@@ -631,6 +631,19 @@ impl Desktop {
                 // The remembered searches of this page, reachable while the
                 // box is empty (the clear button takes the space otherwise).
                 let history_available = !search_history::load(&self.prefs, &self.page).is_empty();
+                // Where the list opens from and how wide it stays: the menu's
+                // just-shut check reads the same record.
+                let history_anchor = {
+                    let anchors = self.ui.anchors.clone();
+                    canvas(
+                        move |bounds, _, _| {
+                            anchors.borrow_mut().insert("search-history".into(), bounds);
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0()
+                };
                 let history_button = (history_available && empty).then(|| {
                     div()
                         .id("search-history")
@@ -649,25 +662,14 @@ impl Desktop {
                             MouseButton::Left,
                             cx.listener(|this, _, window, cx| {
                                 cx.stop_propagation();
-                                this.open_search_history(None, window, cx);
+                                // A second press on the arrow closes the list.
+                                if !this.menu_just_shut("search-history") {
+                                    this.open_search_history(window, cx);
+                                }
                             }),
                         )
                         .child(icon("ChevronDown", p.muted).w(px(12.)).h(px(12.)))
-                        .when(self.options.test, |d| {
-                            let anchors = self.ui.anchors.clone();
-                            d.child(
-                                canvas(
-                                    move |bounds, _, _| {
-                                        anchors
-                                            .borrow_mut()
-                                            .insert("search-history".into(), bounds);
-                                    },
-                                    |_, _, _, _| {},
-                                )
-                                .absolute()
-                                .inset_0(),
-                            )
-                        })
+                        .child(history_anchor)
                 });
                 let mut search_input = widgets::input(&self.search)
                     .appearance(false)

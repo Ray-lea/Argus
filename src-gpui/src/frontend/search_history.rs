@@ -54,6 +54,18 @@ pub(in crate::frontend) fn clear(prefs: &mut Prefs, page: &str) {
     prefs.set(&key(page), Vec::<String>::new());
 }
 
+/// Forgets one search of a page, matching without case as [`record`] does.
+pub(in crate::frontend) fn remove(prefs: &mut Prefs, page: &str, entry: &str) {
+    let mut list = load(prefs, page);
+    if let Some(index) = list
+        .iter()
+        .position(|kept| kept.eq_ignore_ascii_case(entry))
+    {
+        list.remove(index);
+        prefs.set(&key(page), &list);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     // Not the glob: the frontend's imports bring GPUI's own `test` attribute.
@@ -89,6 +101,19 @@ mod tests {
         clear(&mut prefs, "processes");
         assert!(load(&prefs, "processes").is_empty());
         assert_eq!(load(&prefs, "services"), ["spooler"]);
+    }
+
+    #[test]
+    fn removing_one_entry_keeps_the_others() {
+        let mut prefs = store();
+        record(&mut prefs, "processes", "chrome");
+        record(&mut prefs, "processes", "notepad");
+        // The match ignores case, like the repeat rule.
+        super::remove(&mut prefs, "processes", "CHROME");
+        assert_eq!(load(&prefs, "processes"), ["notepad"]);
+        // A missing entry changes nothing.
+        super::remove(&mut prefs, "processes", "chrome");
+        assert_eq!(load(&prefs, "processes"), ["notepad"]);
     }
 
     #[test]

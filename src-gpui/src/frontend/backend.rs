@@ -554,7 +554,6 @@ impl Desktop {
     /// the page as it changes.
     pub(in crate::frontend) fn open_search_history(
         &mut self,
-        at: Option<Point<Pixels>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -570,26 +569,41 @@ impl Desktop {
         if entries.is_empty() {
             return;
         }
+        let items = self.history_menu_items(entries);
+        let bounds = self.ui.search_bounds.borrow().map(|bounds| {
+            // The list drops from the box, as wide as the box itself.
+            (
+                point(bounds.left(), bounds.bottom() + px(4.)),
+                Some(bounds.size.width),
+            )
+        });
+        let (at, width) = bounds.unwrap_or_else(|| {
+            // No measurement yet (the first frame): under the toolbar, centred.
+            (
+                point(window.viewport_size().width / 2. - px(140.), px(52.)),
+                None,
+            )
+        });
+        self.open_popup_sized(items, at, width, window, cx);
+        self.anchor_menu("search-history");
+    }
+
+    /// The history list's entries: one per remembered search, each with a
+    /// trailing forget button, and "clear all" at the end.
+    fn history_menu_items(&self, entries: Vec<String>) -> Vec<MenuItem> {
         let mut items = entries
             .into_iter()
-            .map(|entry| MenuItem::new(entry.clone(), Action::SearchHistory(entry)))
+            .map(|entry| {
+                MenuItem::new(entry.clone(), Action::SearchHistory(entry.clone()))
+                    .dismiss(Action::SearchHistoryRemove(entry))
+            })
             .collect::<Vec<_>>();
         items.push(MenuItem::separator());
         items.push(MenuItem::new(
             label("shell.search.clearHistory"),
             Action::ClearSearchHistory,
         ));
-        let at = at.or_else(|| {
-            self.ui
-                .search_bounds
-                .borrow()
-                .map(|bounds| point(bounds.left(), bounds.bottom() + px(4.)))
-        });
-        let at = at.unwrap_or_else(|| {
-            // No measurement yet (the first frame): under the toolbar, centred.
-            point(window.viewport_size().width / 2. - px(140.), px(52.))
-        });
-        self.open_popup_at(items, at, window, cx);
+        items
     }
     /// Whether a row's processes all started within the last three samples.
     pub(in crate::frontend) fn is_fresh(&self, row: &Row) -> bool {
@@ -1068,6 +1082,17 @@ impl Desktop {
                 search_history::clear(&mut self.prefs, &self.page);
                 cx.notify();
             }
+            Action::SearchHistoryRemove(entry) => {
+                // The list stays open for the next choice; an emptied one closes.
+                search_history::remove(&mut self.prefs, &self.page, &entry);
+                let entries = search_history::load(&self.prefs, &self.page);
+                if entries.is_empty() {
+                    self.close_menu(window, cx);
+                } else {
+                    self.update_popup(self.history_menu_items(entries));
+                }
+                cx.notify();
+            }
             Action::CloseOverlay => self.close_overlay(window, cx),
             Action::Confirm => self.confirm_dialog(window, cx),
         }
@@ -1143,7 +1168,7 @@ impl Desktop {
                 if self.query.trim().is_empty()
                     && !search_history::load(&self.prefs, &self.page).is_empty()
                 {
-                    self.open_search_history(None, window, cx);
+                    self.open_search_history(window, cx);
                     cx.stop_propagation();
                     return;
                 }

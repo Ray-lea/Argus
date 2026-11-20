@@ -64,6 +64,9 @@ pub(super) struct Popup {
     items: Vec<MenuItem>,
     /// The pointer when it opened: the menu grows from there toward free space.
     position: Point<Pixels>,
+    /// A width to keep instead of fitting the widest row, for a list that
+    /// drops from a control as wide as itself (the search history).
+    width: Option<Pixels>,
     /// The window's size then; resizing the window closes the menu.
     viewport: Size<Pixels>,
     opened: Instant,
@@ -240,13 +243,13 @@ struct MenuLayout {
     tops: Vec<f32>,
 }
 
-/// The menu's size: as wide as its widest row
-/// (no narrower than 220 px), 30 px per item and 9 px per separator.
-fn measure(items: &[MenuItem], window: &Window, cx: &App) -> MenuLayout {
+/// The menu's size: as wide as its widest row (no narrower than 220 px,
+/// or the fixed `width`), 30 px per item and 9 px per separator.
+fn measure(items: &[MenuItem], fixed: Option<Pixels>, window: &Window, cx: &App) -> MenuLayout {
     let text = theme::font(13.);
     let hint = theme::font(12.);
     let width = |s: &str, size| f32::from(theme::text_width(s, size, window, cx).ceil());
-    let mut widest = MIN_WIDTH;
+    let mut widest = fixed.map_or(MIN_WIDTH, Pixels::as_f32);
     let mut y = 1. + INSET;
     let mut tops = Vec::with_capacity(items.len());
     for item in items {
@@ -265,7 +268,10 @@ fn measure(items: &[MenuItem], window: &Window, cx: &App) -> MenuLayout {
         if !item.children.is_empty() {
             row += GAP + CHEVRON;
         }
-        widest = widest.max(row + 2. * (INSET + 1.));
+        // A fixed width stays as it is; a long entry clips instead of widening.
+        if fixed.is_none() {
+            widest = widest.max(row + 2. * (INSET + 1.));
+        }
         y += ROW;
     }
     MenuLayout {
@@ -335,6 +341,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_popup_sized(items, at, None, window, cx);
+    }
+
+    /// Opens `items` at `at`, as wide as `width` and kept at that width.
+    pub(in crate::frontend) fn open_popup_sized(
+        &mut self,
+        items: Vec<MenuItem>,
+        at: Point<Pixels>,
+        width: Option<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let interval = self.interval;
         let items = tidy(
             items
@@ -365,6 +383,7 @@ impl Desktop {
             focus: first.map_or(MenuFocus::None, MenuFocus::Top),
             items,
             position: at,
+            width,
             viewport: window.viewport_size(),
             opened: Instant::now(),
             focus_handle,
@@ -405,14 +424,22 @@ impl Desktop {
         }
     }
 
-    /// Replaces the open menu's entries with others of the same arrangement,
-    /// after a staying item changed what the rest say or allow. The keyboard
-    /// and an open submenu stay where they are.
+    /// Replaces the open menu's entries with others, after an entry changed
+    /// what the rest say or allow or the list grew or shrank (a forgotten
+    /// search). The keyboard stays on its item where it survives.
     pub(in crate::frontend) fn update_popup(&mut self, items: Vec<MenuItem>) {
         let items = tidy(items);
-        if let Some(popup) = &mut self.popup
-            && popup.items.len() == items.len()
-        {
+        if let Some(popup) = &mut self.popup {
+            let live = |index: usize| items.get(index).is_some_and(|item| !item.disabled);
+            match popup.focus {
+                MenuFocus::Top(index) if !live(index) => {
+                    popup.focus = enabled(&items)
+                        .next()
+                        .map_or(MenuFocus::None, MenuFocus::Top);
+                }
+                MenuFocus::Sub(_) => popup.focus = MenuFocus::None,
+                _ => {}
+            }
             popup.items = items;
         }
     }
@@ -793,8 +820,28 @@ impl Desktop {
                 gpui_kit::size(size.width * ENTER_SCALE, size.height * ENTER_SCALE)
             }
         };
-        let layout = measure(&popup.items, window, cx);
-        let origin = menu_origin(popup.position, placed(layout.size), viewport);
+        let layout = measure(&popup.items, popup.width, window, cx);
+        let origin = if let Some(width) = popup.width {
+            // A menu sized to its control stays at that control's left edge
+            // instead of turning toward the free side.
+            let placed = placed(layout.size);
+            let margin = px(MARGIN);
+            let y = if popup.position.y + placed.height > viewport.height - margin {
+                (popup.position.y - placed.height).max(margin)
+            } else {
+                popup.position.y
+            };
+            point(
+                popup
+                    .position
+                    .x
+                    .max(margin)
+                    .min((viewport.width - margin - width).max(margin)),
+                y,
+            )
+        } else {
+            menu_origin(popup.position, placed(layout.size), viewport)
+        };
         // One closed while it was still fading in goes on fading in.
         let opacity = entered(popup.opened, reduce);
         *animating |= opacity < 1.;
@@ -821,7 +868,7 @@ impl Desktop {
             let Some(owner) = popup.items.get(sub.owner) else {
                 continue;
             };
-            let sub_layout = measure(&owner.children, window, cx);
+            let sub_layout = measure(&owner.children, None, window, cx);
             let sub_origin = submenu_origin(
                 origin,
                 layout.size,
@@ -958,6 +1005,36 @@ impl Desktop {
                             .when(item.detail.is_none(), |d| d.ml_auto())
                             .flex_shrink_0()
                             .child(icon("ChevronRight", p.faint).size(px(CHEVRON))),
+                    )
+                })
+                .when_some(item.dismiss.clone(), |d, dismiss| {
+                    // The row's trailing forget button: hidden until the row
+                    // is hovered, red as the danger tone it acts in.
+                    let shown = interactive && !item.disabled && popup.hovered == Some(this_entry);
+                    d.child(
+                        div()
+                            .id(("menu-dismiss", index))
+                            .ml_auto()
+                            .flex_shrink_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(ICON))
+                            .rounded(px(3.))
+                            .cursor_pointer()
+                            .when(!shown, |d| d.invisible())
+                            .child(icon("DismissIcon", p.danger).size(px(12.)))
+                            .when(interactive && !item.disabled, |d| {
+                                d.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    // Forget the entry, not the row itself.
+                                    cx.stop_propagation();
+                                    if let Some(popup) = &mut this.popup {
+                                        popup.timer = None;
+                                        popup.focus_visible = false;
+                                    }
+                                    this.act(dismiss.clone(), window, cx);
+                                }))
+                            }),
                     )
                 })
                 .when(interactive, |d| {

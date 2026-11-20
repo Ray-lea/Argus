@@ -125,6 +125,8 @@ enum Action {
     Blacklist(String),
     /// A remembered search to put in the search box.
     SearchHistory(String),
+    /// A remembered search to forget.
+    SearchHistoryRemove(String),
     /// Forgets the current page's searches.
     ClearSearchHistory,
     CloseOverlay,
@@ -179,6 +181,8 @@ struct MenuItem {
     detail: Option<String>,
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
+    /// An action of the trailing hover button, such as forgetting an entry.
+    dismiss: Option<Action>,
     separator: bool,
     children: Vec<MenuItem>,
 }
@@ -194,12 +198,18 @@ impl MenuItem {
             hint: None,
             detail: None,
             stay: false,
+            dismiss: None,
             separator: false,
             children: Vec::new(),
         }
     }
     fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
+        self
+    }
+    /// A trailing button that shows as the row is hovered and runs `action`.
+    fn dismiss(mut self, action: Action) -> Self {
+        self.dismiss = Some(action);
         self
     }
     fn disabled(mut self, disabled: bool) -> Self {
