@@ -114,6 +114,7 @@
     "taskManagerFollow": "Couldn't update the files used by “Replace Task Manager”, so the service wasn't updated; try again later. If it keeps failing, restore Windows Task Manager first, then update",
     "canceled": "Administrator permission was canceled; the service wasn't changed",
     "timeout": "The privileged service didn't respond in time; refresh the status to confirm the result",
+    "startDenied": "Windows refused to start the privileged service, usually because security software blocked it. Add “{path}” to the security software’s trusted list or exclusions, then try again",
     "osError": "{error} ({code})",
     "damaged": {
       "directory": "The privileged service is still registered in Windows, but its folder no longer exists, so it can't start",

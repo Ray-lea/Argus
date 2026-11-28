@@ -27,9 +27,18 @@ pub const TASK_REJECTED: u32 = 0x2000_000A;
 /// it next starts; until then its configuration cannot be read nor the
 /// service started (both fail with 2), and no service of the name created.
 pub const ORPHANED: u32 = 0x2000_000B;
+/// Windows kept refusing to start the service's program (ERROR_ACCESS_DENIED
+/// from StartServiceW, with every access to the service in hand) for as long
+/// as a start waits: security software blocking it, as a report with
+/// Kaspersky showed from the first installation on.
+pub const START_DENIED: u32 = 0x2000_000C;
 
 pub fn message(code: u32) -> String {
     match code {
+        START_DENIED => match crate::install::directory() {
+            Ok(dir) => tr!("service.startDenied", path = dir.display().to_string()),
+            Err(_) => message(5),
+        },
         UNSAFE_PATH => tr!("service.unsafePath"),
         OTHER_OWNER => tr!("service.otherOwner"),
         INCOMPATIBLE => tr!("service.incompatible"),
@@ -179,6 +188,13 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn a_refused_start_names_the_folder_to_trust() {
+        let folder = crate::install::directory().unwrap().display().to_string();
+        assert!(message(START_DENIED).contains(&folder));
+        assert_ne!(message(START_DENIED), message(5));
     }
 
     #[test]

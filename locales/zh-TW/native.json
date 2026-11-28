@@ -111,6 +111,7 @@
     "taskManagerFollow": "無法更新「取代系統工作管理員」所用的檔案，服務未更新；請稍後重試，若仍失敗，可先還原 Windows 工作管理員再更新",
     "canceled": "已取消系統管理員授權，未變更服務",
     "timeout": "特殊權限服務回應逾時，請重新整理狀態後確認操作結果",
+    "startDenied": "Windows 拒絕啟動特殊權限服務，通常是安全軟體攔截了它。可將「{path}」加入安全軟體的信任清單或排除項目後重試",
     "osError": "{error}（{code}）",
     "damaged": {
       "directory": "特殊權限服務仍在 Windows 中登錄，但服務目錄已不存在，服務無法啟動",

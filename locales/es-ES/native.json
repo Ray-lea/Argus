@@ -115,6 +115,7 @@
     "taskManagerFollow": "No se pudieron actualizar los archivos de «Sustituir el Administrador de tareas»; el servicio no se ha actualizado. Vuelva a intentarlo más tarde. Si el error persiste, restaure primero el Administrador de tareas de Windows y después actualice",
     "canceled": "Se ha cancelado la solicitud de autorización de administrador. El servicio no se ha modificado.",
     "timeout": "El servicio privilegiado no respondió a tiempo; actualice el estado para confirmar el resultado",
+    "startDenied": "Windows se negó a iniciar el servicio privilegiado, normalmente porque un software de seguridad lo bloqueó. Agregue «{path}» a la lista de confianza o a las exclusiones del software de seguridad y vuelva a intentarlo",
     "osError": "{error} ({code})",
     "damaged": {
       "directory": "El servicio privilegiado sigue registrado en Windows, pero su carpeta ya no existe, por lo que no puede iniciarse",

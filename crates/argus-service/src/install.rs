@@ -31,8 +31,8 @@ use windows::core::{PCWSTR, PWSTR};
 
 use crate::security;
 use crate::util::{
-    DAMAGED, FOREIGN_SERVICE, Handle, ORPHANED, OTHER_OWNER, Result, TASK_MANAGER_FOLLOW,
-    UNSAFE_PATH, io, message, wide, win,
+    DAMAGED, FOREIGN_SERVICE, Handle, ORPHANED, OTHER_OWNER, Result, START_DENIED,
+    TASK_MANAGER_FOLLOW, UNSAFE_PATH, io, message, wide, win,
 };
 
 static MANAGING: AtomicBool = AtomicBool::new(false);
@@ -694,15 +694,60 @@ fn wait(service: &Service, wanted: SERVICE_STATUS_CURRENT_STATE) -> Result<()> {
     }
 }
 
+/// How long a start waits out Windows refusing to start the service's
+/// program, and how often it asks again. Every handle these flows start with
+/// has every access, so ERROR_ACCESS_DENIED there is the program refused, not
+/// the caller: security software blocking it. On one machine with Kaspersky
+/// the start an installation made was refused and the next one, 22 seconds
+/// later, went through.
+const DENIED_WAIT: Duration = Duration::from_secs(30);
+const DENIED_RETRY: Duration = Duration::from_secs(2);
+
 fn start(service: &Service) -> Result<()> {
     if query(service)?.dwCurrentState == SERVICE_RUNNING {
         return Ok(());
     }
-    crate::util::stage(
-        "service StartServiceW",
-        unsafe { StartServiceW(service.0, None) }.map_err(win),
-    )?;
+    let tries = (DENIED_WAIT.as_millis() / DENIED_RETRY.as_millis()) as u32 + 1;
+    let started = retry_denied(
+        tries,
+        || std::thread::sleep(DENIED_RETRY),
+        || unsafe { StartServiceW(service.0, None) }.map_err(win),
+    );
+    crate::util::stage("service StartServiceW", started)?;
     wait(service, SERVICE_RUNNING)
+}
+
+/// Runs `attempt` up to `tries` times while it fails with ERROR_ACCESS_DENIED,
+/// `pause` between them; still refused at the end, START_DENIED. Each refusal
+/// after the first is logged once, with how many there were.
+fn retry_denied(
+    tries: u32,
+    mut pause: impl FnMut(),
+    mut attempt: impl FnMut() -> Result<()>,
+) -> Result<()> {
+    let mut refused = 0;
+    let result = loop {
+        match attempt() {
+            Err(5) => {
+                refused += 1;
+                if refused >= tries {
+                    break Err(START_DENIED);
+                }
+                pause();
+            }
+            other => break other,
+        }
+    };
+    if refused > 0 {
+        argus_core::diagnostics::warn(
+            "service start refused",
+            format!(
+                "access denied {refused} time(s); started={}",
+                result.is_ok()
+            ),
+        );
+    }
+    result
 }
 
 fn stop(service: &Service) -> Result<()> {
@@ -1640,6 +1685,46 @@ pub fn manage(action: &str) -> std::result::Result<ServiceStatus, String> {
 mod tests {
     use super::*;
     use crate::util::INCOMPATIBLE;
+
+    #[test]
+    fn a_refused_start_is_asked_again_until_it_goes_through_or_time_is_up() {
+        // Refused twice, then started: two pauses, no error.
+        let mut answers = vec![Ok(()), Err(5), Err(5)];
+        let mut pauses = 0;
+        assert_eq!(
+            retry_denied(16, || pauses += 1, || answers.pop().unwrap()),
+            Ok(())
+        );
+        assert_eq!(pauses, 2);
+        // Refused every time: as many tries as allowed, then START_DENIED.
+        let (mut tries, mut pauses) = (0, 0);
+        assert_eq!(
+            retry_denied(
+                4,
+                || pauses += 1,
+                || {
+                    tries += 1;
+                    Err(5)
+                }
+            ),
+            Err(START_DENIED)
+        );
+        assert_eq!((tries, pauses), (4, 3));
+        // Any other failure ends it at once.
+        let mut tries = 0;
+        assert_eq!(
+            retry_denied(
+                16,
+                || panic!("no pause"),
+                || {
+                    tries += 1;
+                    Err(1058)
+                }
+            ),
+            Err(1058)
+        );
+        assert_eq!(tries, 1);
+    }
 
     #[test]
     fn stopped_state_logs_changes_and_rearms_after_recovery_or_removal() {

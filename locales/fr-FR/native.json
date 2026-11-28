@@ -115,6 +115,7 @@
     "taskManagerFollow": "Les fichiers de « Remplacer le Gestionnaire des tâches » n’ont pas pu être actualisés ; le service n’a pas été mis à jour. Réessayez plus tard. Si l’échec persiste, restaurez le Gestionnaire des tâches Windows avant de mettre le service à jour",
     "canceled": "La demande d’autorisation d’administrateur a été annulée. Le service n’a pas été modifié.",
     "timeout": "Le service privilégié n’a pas répondu à temps ; actualisez le statut pour confirmer le résultat",
+    "startDenied": "Windows a refusé de démarrer le service privilégié, généralement parce qu’un logiciel de sécurité l’a bloqué. Ajoutez « {path} » à la liste de confiance ou aux exclusions du logiciel de sécurité, puis réessayez",
     "osError": "{error} ({code})",
     "damaged": {
       "directory": "Le service privilégié est toujours inscrit dans Windows, mais son dossier n’existe plus ; il ne peut pas démarrer",
