@@ -233,6 +233,7 @@
       "notice": "The privileged service is damaged and can't start. See Settings → Permissions.",
       "view": "View"
     },
+    "stopped": "The privileged service stopped, so kernel sensor readings are unavailable. Start it again in Settings → Permissions.",
     "deletePending": "The service has been uninstalled. Windows finishes removing it once programs that show the service, such as the Services console, are closed; refresh the status to check. Restarting Windows also completes the removal.",
     "repair": {
       "title": "Repair the privileged service?",

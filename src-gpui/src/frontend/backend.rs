@@ -526,6 +526,7 @@ impl Desktop {
         self.sensor_layout.observe(&snapshot["hardware"]);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         let previous = std::mem::replace(&mut self.snapshot, snapshot);
+        self.notice_service_stop(previous["hardware"]["cpuSensors"]["state"].as_str());
         // New processes are tinted for a few samples.
         let start_up = previous.is_null();
         let seen = std::mem::take(&mut self.first_seen);

@@ -233,6 +233,7 @@
       "notice": "Der privilegierte Dienst ist beschädigt und kann nicht gestartet werden. Siehe Einstellungen → Berechtigungen.",
       "view": "Anzeigen"
     },
+    "stopped": "Der privilegierte Dienst wurde beendet; Kernelsensor-Messwerte sind nicht verfügbar. Starten Sie ihn unter Einstellungen → Berechtigungen erneut.",
     "deletePending": "Der Dienst wurde deinstalliert. Windows schließt das Entfernen ab, sobald Programme geschlossen sind, die den Dienst anzeigen, etwa die Konsole „Dienste“; aktualisieren Sie den Status zur Kontrolle. Ein Neustart von Windows schließt es ebenfalls ab.",
     "repair": {
       "title": "Privilegierten Dienst reparieren?",

@@ -233,6 +233,7 @@
       "notice": "El servicio privilegiado está dañado y no puede iniciarse. Consulte Configuración → Permisos.",
       "view": "Ver"
     },
+    "stopped": "El servicio privilegiado se detuvo; las lecturas de los sensores del kernel no están disponibles. Vuelva a iniciarlo en Configuración → Permisos.",
     "deletePending": "El servicio se ha desinstalado. Windows completa la eliminación cuando se cierran los programas que lo muestran, como la consola Servicios; actualice el estado para comprobarlo. Reiniciar Windows también la completa.",
     "repair": {
       "title": "¿Reparar el servicio privilegiado?",

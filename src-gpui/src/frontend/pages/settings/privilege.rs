@@ -313,6 +313,57 @@ impl Desktop {
         );
     }
 
+    /// Says once per run that the privileged service stopped while Argus used
+    /// it, with a way to its card: the kernel sensors went from readings to
+    /// "service unavailable" (`before`, then the sample just taken), and not
+    /// through a service action of this window's. Otherwise only readings
+    /// that end show it, as when security software stops the service or
+    /// refuses to start it again.
+    pub(in crate::frontend) fn notice_service_stop(&mut self, before: Option<&str>) {
+        let acted = self
+            .ui
+            .errors
+            .get("privilegeActedAt")
+            .and_then(|at| at.parse().ok());
+        if !service_stopped(
+            before,
+            self.snapshot["hardware"]["cpuSensors"]["state"].as_str(),
+            acted,
+            self.snapshot["timestamp"].as_i64().unwrap_or(0),
+        ) || self.ui.busy.contains("privilege")
+            || self.ui.busy.contains("taskmgr")
+            || self.ui.errors.contains_key("privilegeStopNoticed")
+        {
+            return;
+        }
+        self.ui
+            .errors
+            .insert("privilegeStopNoticed".into(), "1".into());
+        self.toast_with(
+            ToastKind::Error,
+            label("settings.privilege.stopped"),
+            12000,
+            vec![(
+                label("settings.privilege.broken.view"),
+                Rc::new(
+                    |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                        this.locate_setting("privilege", "privilegedService", window, cx)
+                    },
+                ),
+            )],
+        );
+    }
+
+    /// Notes when a service action of this window's ended, in sample time:
+    /// the sensors that go with it a moment later are its doing.
+    pub(super) fn note_service_action_end(&mut self) {
+        if let Some(at) = self.snapshot["timestamp"].as_i64() {
+            self.ui
+                .errors
+                .insert("privilegeActedAt".into(), at.to_string());
+        }
+    }
+
     /// Runs a service action without asking (the onboarding acts in place).
     pub(in crate::frontend) fn service_action(
         &mut self,
@@ -696,9 +747,44 @@ impl Desktop {
     }
 }
 
+/// How long after a service action of this window's ends the sensors may
+/// still go down because of it: the sensor client asks the service about once
+/// a second, and a removal stops the service before it finishes.
+const SERVICE_ACTION_GRACE_MS: i64 = 10_000;
+
+/// Whether the sample at `at` says the privileged service stopped under
+/// Argus: the kernel sensors gave readings (`before`) and now find no service
+/// (`now`), and no service action of this window's ended (`acted`) shortly
+/// before. Sensors turned off have no state, and are not a stop.
+fn service_stopped(before: Option<&str>, now: Option<&str>, acted: Option<i64>, at: i64) -> bool {
+    before == Some("ready")
+        && now == Some("serviceUnavailable")
+        && acted.is_none_or(|acted| at - acted > SERVICE_ACTION_GRACE_MS)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{AdministratorView, administrator_view};
+    use super::{AdministratorView, administrator_view, service_stopped};
+
+    #[test]
+    fn a_service_stop_is_one_from_readings_to_none_away_from_own_actions() {
+        let ready = Some("ready");
+        let gone = Some("serviceUnavailable");
+        assert!(service_stopped(ready, gone, None, 50_000));
+        assert!(service_stopped(ready, gone, Some(20_000), 50_000));
+        // Its own removal or update a moment ago.
+        assert!(!service_stopped(ready, gone, Some(45_000), 50_000));
+        // Not a change, never ready, sensors turned off, another failure.
+        assert!(!service_stopped(gone, gone, None, 50_000));
+        assert!(!service_stopped(Some("pending"), gone, None, 50_000));
+        assert!(!service_stopped(ready, None, None, 50_000));
+        assert!(!service_stopped(
+            ready,
+            Some("driverUnavailable"),
+            None,
+            50_000
+        ));
+    }
     use serde_json::{Value, json};
 
     fn status(enabled: bool, ready: bool, elevated: bool, error: Option<&str>) -> Value {

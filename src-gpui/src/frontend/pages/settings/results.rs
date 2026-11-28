@@ -17,6 +17,7 @@ impl Desktop {
         match command {
             "manage_privileged_service" => {
                 self.ui.busy.remove("privilege");
+                self.note_service_action_end();
                 self.ui.errors.remove("privilegeStatus");
                 self.data.insert("privilege".into(), value.clone());
                 let action = self.ui.errors.remove("privilegeAction").unwrap_or_default();
@@ -142,6 +143,7 @@ impl Desktop {
         match command {
             "manage_privileged_service" => {
                 self.ui.busy.remove("privilege");
+                self.note_service_action_end();
                 self.ui.errors.remove("privilegeAction");
                 self.ui
                     .errors

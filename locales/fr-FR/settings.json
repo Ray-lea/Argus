@@ -233,6 +233,7 @@
       "notice": "Le service privilégié est endommagé et ne peut pas démarrer. Consultez Paramètres → Autorisations.",
       "view": "Voir"
     },
+    "stopped": "Le service privilégié s’est arrêté ; les mesures des capteurs du noyau sont indisponibles. Redémarrez-le dans Paramètres → Autorisations.",
     "deletePending": "Le service a été désinstallé. Windows termine la suppression une fois fermés les programmes qui l’affichent, comme la console Services ; actualisez l’état pour vérifier. Un redémarrage de Windows la termine également.",
     "repair": {
       "title": "Réparer le service privilégié ?",
