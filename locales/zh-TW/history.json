@@ -203,7 +203,10 @@
     "hint": "所需的裝置或計數器可能無法使用。",
     "serviceTitle": "{name}需要特權服務",
     "serviceHint": "從服務啟用後的下一次取樣開始記錄，先前的時段留白。",
-    "install": "安裝特權服務…"
+    "install": "安裝特權服務…",
+    "sensorsState": "核心感測器：{state}",
+    "sensorsOff": "核心感測器已關閉",
+    "permissions": "前往權限設定"
   },
   "tip": {
     "second": "每秒讀數",

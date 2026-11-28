@@ -211,7 +211,10 @@
     "hint": "Es posible que el dispositivo o contador no esté disponible.",
     "serviceTitle": "{name} requiere el servicio privilegiado",
     "serviceHint": "El registro comienza en la siguiente muestra tras activar el servicio. Los intervalos anteriores quedan en blanco.",
-    "install": "Instalar el servicio privilegiado…"
+    "install": "Instalar el servicio privilegiado…",
+    "sensorsState": "Sensores del kernel: {state}",
+    "sensorsOff": "Los sensores del kernel están desactivados",
+    "permissions": "Ir a Permisos"
   },
   "tip": {
     "second": "Lectura por segundo",

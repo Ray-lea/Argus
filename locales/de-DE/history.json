@@ -209,7 +209,10 @@
     "hint": "Das benötigte Gerät oder der Leistungsindikator ist möglicherweise nicht verfügbar.",
     "serviceTitle": "{name} benötigt den privilegierten Dienst",
     "serviceHint": "Die Aufzeichnung beginnt mit der nächsten Messung nach Aktivierung des Dienstes. Frühere Zeiträume bleiben leer.",
-    "install": "Privilegierten Dienst installieren…"
+    "install": "Privilegierten Dienst installieren…",
+    "sensorsState": "Kernelsensoren: {state}",
+    "sensorsOff": "Kernelsensoren sind ausgeschaltet",
+    "permissions": "Zu den Berechtigungen"
   },
   "tip": {
     "second": "Sekundenwert",

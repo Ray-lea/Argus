@@ -209,7 +209,10 @@
     "hint": "The required device or counter may be unavailable.",
     "serviceTitle": "{name} needs the privileged service",
     "serviceHint": "Recording starts with the next sample after the service is enabled. Earlier intervals stay blank.",
-    "install": "Install the privileged service…"
+    "install": "Install the privileged service…",
+    "sensorsState": "Kernel sensors: {state}",
+    "sensorsOff": "Kernel sensors are off",
+    "permissions": "Go to Permissions"
   },
   "tip": {
     "second": "Per-second reading",

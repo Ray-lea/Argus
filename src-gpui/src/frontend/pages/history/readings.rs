@@ -1042,9 +1042,67 @@ pub(super) fn tab_ids(readings: &[Reading]) -> Vec<String> {
     ids
 }
 
+/// Why the kernel sensors give no readings now: what a lane of one of their
+/// readings says when its window has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SensorsDown {
+    /// Turned off in the settings.
+    Off,
+    /// On, but not giving readings: the state's key under
+    /// `performance.cpu.sensorState` (the privileged service stopped or
+    /// missing, the driver unavailable).
+    State(&'static str),
+}
+
+/// What keeps the kernel sensors from giving readings, from whether this
+/// build can read them, the setting and the snapshot's sensor state. None
+/// while they give readings or are about to (the first request on its way),
+/// and for a state this build does not know.
+pub(super) fn sensors_down(
+    supported: bool,
+    enabled: bool,
+    state: Option<&str>,
+) -> Option<SensorsDown> {
+    if !supported {
+        return None;
+    }
+    if !enabled {
+        return Some(SensorsDown::Off);
+    }
+    let state = match state? {
+        "serviceUnavailable" => "serviceUnavailable",
+        "driverUnavailable" => "driverUnavailable",
+        "moduleRejected" => "moduleRejected",
+        "unsupported" => "unsupported",
+        "noData" => "noData",
+        _ => return None,
+    };
+    Some(SensorsDown::State(state))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::device_of;
+    use super::{SensorsDown, device_of, sensors_down};
+
+    #[test]
+    fn sensors_are_down_when_off_or_failing_but_not_while_coming() {
+        assert_eq!(sensors_down(false, false, None), None);
+        assert_eq!(
+            sensors_down(true, false, Some("ready")),
+            Some(SensorsDown::Off)
+        );
+        assert_eq!(
+            sensors_down(true, true, Some("serviceUnavailable")),
+            Some(SensorsDown::State("serviceUnavailable"))
+        );
+        assert_eq!(
+            sensors_down(true, true, Some("driverUnavailable")),
+            Some(SensorsDown::State("driverUnavailable"))
+        );
+        for state in [None, Some("ready"), Some("pending"), Some("later")] {
+            assert_eq!(sensors_down(true, true, state), None);
+        }
+    }
 
     #[test]
     fn device_ids_may_contain_dots() {

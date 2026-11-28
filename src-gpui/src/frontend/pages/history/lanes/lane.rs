@@ -1,5 +1,6 @@
 //! A lane: its plot with the curves, gaps and marks, its axis labels and
 //! its title row (`header`).
+use super::super::readings::{SensorsDown, sensors_down};
 use super::curves::history_curve;
 use super::*;
 
@@ -273,6 +274,10 @@ impl Desktop {
         }
         if !recorded && let Some(reading) = &reading {
             plot = plot.child(self.history_unrecorded(reading, cx));
+        } else if let (Some(reading), Some(points)) = (&reading, points)
+            && let Some(down) = self.history_sensors_down(reading, points, (from, to))
+        {
+            plot = plot.child(self.history_sensors_notice(reading, down, cx));
         }
         // The selection, the pinned moment and the pointer.
         if let Some((a, b)) = self.history.selection {
@@ -746,7 +751,6 @@ impl Desktop {
 
     /// A reading not recorded: why, and what records it.
     fn history_unrecorded(&self, reading: &Reading, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
         let (title, detail) = if reading.service {
             (
                 tr!(
@@ -761,6 +765,77 @@ impl Desktop {
                 label("history.unrecorded.hint"),
             )
         };
+        let button = reading.service.then(|| label("history.unrecorded.install"));
+        self.history_notice(reading.service, title, detail, button, cx)
+    }
+
+    /// Why a lane of a reading only the kernel sensors give has nothing in
+    /// its window `(from, to)`: they are off, or give no readings now (the
+    /// privileged service stopped). None while they give readings, or when
+    /// the window has some: a stretch without them is hatched or left blank.
+    fn history_sensors_down(
+        &self,
+        reading: &Reading,
+        points: &Points,
+        (from, to): (f64, f64),
+    ) -> Option<SensorsDown> {
+        if !reading.service || self.history.source != Source::System {
+            return None;
+        }
+        let key = &reading.keys[0];
+        // Points asked before the lane showed this reading say nothing of it.
+        if !points.keys.contains(key) {
+            return None;
+        }
+        let end = self.history_curve_end(points);
+        if points
+            .highest(key, Part::Mean, from.floor() as i64, to.ceil() as i64, end)
+            .is_some()
+        {
+            return None;
+        }
+        sensors_down(
+            self.kernel_sensors_supported(),
+            boolean(&self.data["settings"], "kernelSensors"),
+            self.snapshot["hardware"]["cpuSensors"]["state"].as_str(),
+        )
+    }
+
+    /// A kernel sensor reading with nothing in the window while the sensors
+    /// give none: why, and where to turn them on or repair the service.
+    fn history_sensors_notice(
+        &self,
+        reading: &Reading,
+        down: SensorsDown,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let detail = match down {
+            SensorsDown::Off => label("history.unrecorded.sensorsOff"),
+            SensorsDown::State(state) => tr!(
+                "history.unrecorded.sensorsState",
+                state = label(&format!("performance.cpu.sensorState.{state}"))
+            ),
+        };
+        self.history_notice(
+            true,
+            tr!("history.unrecorded.title", name = reading.long.clone()),
+            detail,
+            Some(label("history.unrecorded.permissions")),
+            cx,
+        )
+    }
+
+    /// A note over an empty plot: a title, a line under it and, for what the
+    /// privileged service reads, a button to the permission settings.
+    fn history_notice(
+        &self,
+        service: bool,
+        title: String,
+        detail: String,
+        button: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.palette;
         div()
             .absolute()
             .inset_0()
@@ -780,7 +855,7 @@ impl Desktop {
                     .text_color(p.ink)
                     .child(
                         icon(
-                            if reading.service {
+                            if service {
                                 "ShieldAlertIcon"
                             } else {
                                 "InfoIcon"
@@ -792,22 +867,17 @@ impl Desktop {
                     .child(title),
             )
             .child(div().text_color(p.faint).text_center().child(detail))
-            .when(reading.service, |d| {
+            .when_some(button, |d, button| {
                 d.child(
-                    self.btn_small(
-                        "history-service",
-                        label("history.unrecorded.install"),
-                        None,
-                        widgets::Tone::Plain,
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.act(
-                            Action::Preference("settingsSection".into(), json!("permissions")),
-                            window,
-                            cx,
-                        );
-                        this.act(Action::Page("settings".into()), window, cx);
-                    })),
+                    self.btn_small("history-service", button, None, widgets::Tone::Plain)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.act(
+                                Action::Preference("settingsSection".into(), json!("permissions")),
+                                window,
+                                cx,
+                            );
+                            this.act(Action::Page("settings".into()), window, cx);
+                        })),
                 )
             })
             .into_any_element()
