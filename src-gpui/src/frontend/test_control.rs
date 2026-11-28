@@ -634,10 +634,47 @@ impl Desktop {
                 }
             }
         }
+        // `modifiers` ("ctrl", "shift" or "ctrl-shift"): the keys held through
+        // the step, as a Ctrl or Shift click on the process list picks rows.
+        // They are let go after what the step's input set off has run, as a
+        // key's release comes as input of its own: a table reports a click to
+        // the desktop after the input that made it.
+        let changed = |modifiers| {
+            PlatformInput::ModifiersChanged(ModifiersChangedEvent {
+                modifiers,
+                capslock: Default::default(),
+            })
+        };
+        let mut held = false;
+        if touch.is_none()
+            && !pointer.is_empty()
+            && let Some(keys) = step["modifiers"].as_str()
+        {
+            let modifiers = Modifiers {
+                control: keys.contains("ctrl"),
+                shift: keys.contains("shift"),
+                ..Default::default()
+            };
+            for input in &mut pointer {
+                match input {
+                    PlatformInput::MouseDown(event) => event.modifiers = modifiers,
+                    PlatformInput::MouseUp(event) => event.modifiers = modifiers,
+                    PlatformInput::MouseMove(event) => event.modifiers = modifiers,
+                    _ => {}
+                }
+            }
+            pointer.insert(0, changed(modifiers));
+            held = true;
+        }
         if !pointer.is_empty() {
             window.defer(cx, move |window, cx| {
                 for input in pointer {
                     window.dispatch_event(input, cx);
+                }
+                if held {
+                    window.defer(cx, move |window, cx| {
+                        window.dispatch_event(changed(Modifiers::default()), cx);
+                    });
                 }
             });
             // An idle window would hold the input until its next frame.
@@ -826,6 +863,13 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.settings_rail.scroll.max_offset().y),"settingsTop":self.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            // The rows picked together with the selected one (`picks`).
+            layout["pickedRows"] = json!(
+                self.picked_rows()
+                    .iter()
+                    .map(|row| row.title.as_str())
+                    .collect::<Vec<_>>()
+            );
             let watch_lanes = self.watch_lanes_inspect();
             layout["watch"] = json!(self.data.get("processWatch").map(|watch| json!({
                 "pid": watch["pid"],

@@ -235,6 +235,17 @@ impl Desktop {
                     ("↑ / ↓", "settings.shortcuts.select"),
                     ("PageUp / PageDown", "settings.shortcuts.page"),
                     ("Home / End", "settings.shortcuts.ends"),
+                    ("Shift+↑ / Shift+↓", "settings.shortcuts.selectRange"),
+                    ("Ctrl+A", "settings.shortcuts.selectAll"),
+                    // Gestures, named in words.
+                    (
+                        "settings.shortcuts.mouse.ctrlClick",
+                        "settings.shortcuts.pickRow",
+                    ),
+                    (
+                        "settings.shortcuts.mouse.shiftClick",
+                        "settings.shortcuts.pickRange",
+                    ),
                     ("← / →", "settings.shortcuts.expand"),
                     ("Enter", "settings.shortcuts.details"),
                     ("Ctrl+C", "settings.shortcuts.copyName"),

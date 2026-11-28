@@ -132,5 +132,47 @@
       "critical": "{name} 是系统关键进程，结束调试时该进程若随之退出会导致系统崩溃，操作已阻止。",
       "criticalityUnknown": "无法确认 {name} 是否为系统关键进程；已阻止调试。"
     }
+  },
+  "selection": {
+    "end": {
+      "title": "结束所选的 {count} 个进程？",
+      "body": "包括 {names}。未保存的数据会丢失。",
+      "done": "已结束 {count} 个进程。"
+    },
+    "suspend": {
+      "title": "暂停所选的 {count} 个进程？",
+      "body": "包括 {names}。这些进程将停止运行，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。",
+      "on": {
+        "failed": "无法暂停所选进程",
+        "done": "已暂停 {count} 个进程。"
+      },
+      "off": {
+        "failed": "无法恢复所选进程",
+        "done": "已恢复 {count} 个进程。"
+      }
+    },
+    "priority": {
+      "confirmTitle": "将所选的 {count} 个进程设为实时优先级？",
+      "failed": "无法更改所选进程的优先级",
+      "done": "已将 {count} 个进程的优先级设为“{priority}”。"
+    },
+    "ioPriority": {
+      "failed": "无法更改所选进程的 I/O 优先级。{error}",
+      "done": "已将 {count} 个进程的 I/O 优先级设为“{priority}”。"
+    },
+    "memoryPriority": {
+      "failed": "无法更改所选进程的内存优先级。{error}",
+      "done": "已将 {count} 个进程的内存优先级设为“{priority}”。"
+    },
+    "efficiency": {
+      "on": {
+        "failed": "无法为所选进程开启效率模式",
+        "done": "已为 {count} 个进程开启效率模式。"
+      },
+      "off": {
+        "failed": "无法为所选进程关闭效率模式",
+        "done": "已为 {count} 个进程关闭效率模式。"
+      }
+    }
   }
 }

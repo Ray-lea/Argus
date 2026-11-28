@@ -171,5 +171,80 @@
       "critical": "{name} is a critical system process. If it exits when debugging ends, Windows crashes, so the action was blocked.",
       "criticalityUnknown": "Could not check whether {name} is a critical system process. Debugging was blocked."
     }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "End {count} selected process?",
+        "other": "End {count} selected processes?"
+      },
+      "body": "Includes {names}. Unsaved data will be lost.",
+      "done": {
+        "one": "Ended {count} process.",
+        "other": "Ended {count} processes."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "Suspend {count} selected process?",
+        "other": "Suspend {count} selected processes?"
+      },
+      "body": "Includes {names}. They stop until they are resumed. Their windows stop responding and network connections may time out; some programs (games, apps with anti-cheat or self-protection) may fail.",
+      "on": {
+        "failed": "Couldn't suspend the selected processes",
+        "done": {
+          "one": "Suspended {count} process.",
+          "other": "Suspended {count} processes."
+        }
+      },
+      "off": {
+        "failed": "Couldn't resume the selected processes",
+        "done": {
+          "one": "Resumed {count} process.",
+          "other": "Resumed {count} processes."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Set {count} selected process to Realtime priority?",
+        "other": "Set {count} selected processes to Realtime priority?"
+      },
+      "failed": "Couldn't change the priority of the selected processes",
+      "done": {
+        "one": "The priority of {count} process has been set to “{priority}”.",
+        "other": "The priority of {count} processes has been set to “{priority}”."
+      }
+    },
+    "ioPriority": {
+      "failed": "Couldn't change the I/O priority of the selected processes. {error}",
+      "done": {
+        "one": "The I/O priority of {count} process has been set to “{priority}”.",
+        "other": "The I/O priority of {count} processes has been set to “{priority}”."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Couldn't change the memory priority of the selected processes. {error}",
+      "done": {
+        "one": "The memory priority of {count} process has been set to “{priority}”.",
+        "other": "The memory priority of {count} processes has been set to “{priority}”."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Couldn't turn on Efficiency mode for the selected processes",
+        "done": {
+          "one": "Turned on Efficiency mode for {count} process.",
+          "other": "Turned on Efficiency mode for {count} processes."
+        }
+      },
+      "off": {
+        "failed": "Couldn't turn off Efficiency mode for the selected processes",
+        "done": {
+          "one": "Turned off Efficiency mode for {count} process.",
+          "other": "Turned off Efficiency mode for {count} processes."
+        }
+      }
+    }
   }
 }

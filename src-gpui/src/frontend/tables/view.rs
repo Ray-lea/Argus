@@ -140,7 +140,7 @@ fn mirror_selection(
     index: usize,
     cx: &mut Context<TableState<NativeTable>>,
 ) {
-    state.delegate_mut().echo = Some(index);
+    state.delegate_mut().echo.push_back(index);
     state.set_selected_row(index, cx);
     state
         .vertical_scroll_handle
@@ -169,10 +169,14 @@ impl Desktop {
                 .selected
                 .get(&page)
                 .and_then(|key| rows.iter().position(|row| &row.key == key));
+            let picked = self.picked_indices();
             table.update(cx, |state, cx| {
                 let available = state.delegate().available;
                 if available <= px(0.) {
                     return;
+                }
+                if *state.delegate().picked != picked {
+                    state.delegate_mut().picked = Rc::new(picked);
                 }
                 if state.delegate_mut().configure(
                     &page,
@@ -324,16 +328,41 @@ impl Desktop {
                         cx.notify();
                     }
                     TableEvent::SelectRow(index) => {
+                        // The events come in the order the desktop showed the
+                        // rows; one that is not the next shown ends the wait.
                         let echo = this.table.as_ref().is_some_and(|table| {
-                            table.update(cx, |state, _| state.delegate_mut().echo.take())
-                                == Some(*index)
+                            table.update(cx, |state, _| {
+                                let echo = &mut state.delegate_mut().echo;
+                                let next = echo.pop_front() == Some(*index);
+                                if !next {
+                                    echo.clear();
+                                }
+                                next
+                            })
                         });
                         if echo {
                             return;
                         }
                         if let Some(row) = this.rows.get(*index).cloned() {
+                            // Ctrl or Shift with the click picks process rows
+                            // together (`picks`).
+                            let m = window.modifiers();
+                            let pick = (this.page == "processes" && !m.alt && !m.platform)
+                                .then(|| {
+                                    if m.shift {
+                                        Some(picks::Pick::Range(row.key.clone(), m.control))
+                                    } else if m.control {
+                                        Some(picks::Pick::Toggle(row.key.clone()))
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .flatten();
                             if row.section.is_some() {
                                 this.act(Action::Fold(row.key.clone()), window, cx);
+                                this.sync_table_selection(cx);
+                            } else if let Some(pick) = pick {
+                                this.act(Action::Pick(pick), window, cx);
                                 this.sync_table_selection(cx);
                             } else {
                                 this.act(Action::Select(row.key.clone()), window, cx);
@@ -365,6 +394,9 @@ impl Desktop {
                             .is_some_and(|key| this.rows.iter().any(|row| &row.key == key))
                         {
                             this.selected.remove(&this.page);
+                            if this.page == "processes" {
+                                this.end_picks(None);
+                            }
                         }
                         cx.notify();
                     }
@@ -410,6 +442,7 @@ impl Desktop {
             .selected
             .get(&page)
             .and_then(|key| rows.iter().position(|r| &r.key == key));
+        let picked = self.picked_indices();
         // Whether the table is laid out anew. The column totals read every
         // process and only that uses them: a frame that scrolls the list or
         // moves a highlight leaves them alone.
@@ -471,6 +504,10 @@ impl Desktop {
                 } else {
                     state.clear_selection(cx);
                 }
+            }
+            if *state.delegate().picked != picked {
+                changed = true;
+                state.delegate_mut().picked = Rc::new(picked);
             }
             if changed {
                 cx.notify();

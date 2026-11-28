@@ -531,5 +531,21 @@
     "ignored": "Resource leaks in {name} won't be pointed out. You can restore this in Settings.",
     "undo": "Undo",
     "settings": "Leak alert settings"
+  },
+  "selection": {
+    "end": {
+      "one": "End {count} selected process",
+      "other": "End {count} selected processes"
+    },
+    "names": {
+      "one": "{names} ({count} item)",
+      "other": "{names} and more, {count} items in all"
+    },
+    "count": {
+      "one": "{count} item selected",
+      "other": "{count} items selected"
+    },
+    "items": "Selected items ({count})",
+    "only": "Select only this item"
   }
 }

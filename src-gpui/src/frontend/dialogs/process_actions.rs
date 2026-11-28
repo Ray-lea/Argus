@@ -83,7 +83,7 @@ impl Desktop {
         }
         self.next_request += 1;
         let id = self.next_request;
-        let summary = json!({"kind":kind,"command":command,"name":name,"priority":args["priority"],"on":args["on"]});
+        let summary = json!({"kind":kind,"command":command,"name":name,"priority":args["priority"],"on":args["on"],"picked":args["picked"]});
         self.pending.insert(
             id,
             Pending {
@@ -127,8 +127,21 @@ impl Desktop {
         let outdated = failed
             .iter()
             .any(|r| text(&r["value"], "kind") == "serviceOutdated");
+        // Rows picked together have their own texts: they count the
+        // processes instead of naming them (`picks`).
+        let picked = value["picked"].as_u64().is_some();
+        let scope = if picked {
+            "actions.selection"
+        } else {
+            "actions"
+        };
         let (kind_out, text_out, ms) = match kind {
-            "end" if total > 1 => {
+            "end" if picked && failed.is_empty() => (
+                ToastKind::Success,
+                tr!("actions.selection.end.done", count = total),
+                5000,
+            ),
+            "end" if total > 1 || picked => {
                 if failed.is_empty() {
                     (
                         ToastKind::Success,
@@ -204,7 +217,10 @@ impl Desktop {
                         ToastKind::Error,
                         format!(
                             "{}：{first_error}",
-                            tr!("actions.priority.failed", name = name)
+                            argus_core::i18n::format(
+                                &format!("{scope}.priority.failed"),
+                                &[("name", &name)]
+                            )
                         ),
                         5000,
                     )
@@ -225,10 +241,13 @@ impl Desktop {
                 } else {
                     (
                         ToastKind::Success,
-                        tr!(
-                            "actions.priority.done",
-                            name = name,
-                            priority = label(&format!("processes.priority.{wanted}"))
+                        argus_core::i18n::format(
+                            &format!("{scope}.priority.done"),
+                            &[
+                                ("name", &name),
+                                ("count", &total),
+                                ("priority", &label(&format!("processes.priority.{wanted}"))),
+                            ],
                         ),
                         2500,
                     )
@@ -242,7 +261,7 @@ impl Desktop {
                     (
                         ToastKind::Error,
                         argus_core::i18n::format(
-                            &format!("actions.{kind}.failed"),
+                            &format!("{scope}.{kind}.failed"),
                             &[("name", &name), ("error", &first_error)],
                         ),
                         5000,
@@ -264,9 +283,10 @@ impl Desktop {
                     (
                         ToastKind::Success,
                         argus_core::i18n::format(
-                            &format!("actions.{kind}.done"),
+                            &format!("{scope}.{kind}.done"),
                             &[
                                 ("name", &name),
+                                ("count", &total),
                                 ("priority", &label(&format!("processes.{kind}.{wanted}"))),
                             ],
                         ),
@@ -288,7 +308,7 @@ impl Desktop {
                         format!(
                             "{}：{first_error}",
                             argus_core::i18n::format(
-                                &format!("actions.{action}.{state}.failed"),
+                                &format!("{scope}.{action}.{state}.failed"),
                                 &[("name", &name)]
                             )
                         ),
@@ -312,8 +332,8 @@ impl Desktop {
                     (
                         ToastKind::Success,
                         argus_core::i18n::format(
-                            &format!("actions.{action}.{state}.done"),
-                            &[("name", &name)],
+                            &format!("{scope}.{action}.{state}.done"),
+                            &[("name", &name), ("count", &total)],
                         ),
                         2500,
                     )

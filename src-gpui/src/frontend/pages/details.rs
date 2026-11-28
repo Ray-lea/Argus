@@ -8,6 +8,7 @@ use gpui_kit::base::SelectableText;
 use sheet::{Fact, Look};
 use std::hash::{Hash, Hasher};
 
+mod picked;
 mod sheet;
 
 impl Desktop {
@@ -260,19 +261,24 @@ impl Desktop {
         let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
             ExtraCounters::All
         } else if self.page == "processes" && self.details_shown() {
-            let key = self.selected.get("processes").cloned().unwrap_or_default();
-            ExtraCounters::processes(
-                self.details_pick(&key)
-                    .map(|picked| {
-                        picked
-                            .members
-                            .iter()
-                            .filter_map(|member| member["pid"].as_u64())
-                            .filter_map(|pid| u32::try_from(pid).ok())
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            )
+            let pids = |members: &mut dyn Iterator<Item = &Value>| {
+                members
+                    .filter_map(|member| member["pid"].as_u64())
+                    .filter_map(|pid| u32::try_from(pid).ok())
+                    .collect()
+            };
+            // Rows picked together: the pane adds up all of their processes.
+            let picked = self.picked_rows();
+            if !picked.is_empty() {
+                ExtraCounters::processes(pids(&mut picked.iter().flat_map(|row| &row.members)))
+            } else {
+                let key = self.selected.get("processes").cloned().unwrap_or_default();
+                ExtraCounters::processes(
+                    self.details_pick(&key)
+                        .map(|picked| pids(&mut picked.members.into_iter()))
+                        .unwrap_or_default(),
+                )
+            }
         } else {
             ExtraCounters::Off
         };
@@ -321,9 +327,28 @@ impl Desktop {
             .use_keyed_state("details-scroll", cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
+        // Rows picked together show as one selection, which settles in once
+        // rather than with each row picked.
+        let picks = self.picked_rows();
+        let key = if picks.is_empty() {
+            key
+        } else {
+            "picks".into()
+        };
         let (body, actions, motion) = match picked {
+            _ if !picks.is_empty() => {
+                let (body, actions) = self.details_picks(&picks, window, cx);
+                (body, Some(actions), duration_of("details"))
+            }
             Some(picked) if picked.process.is_some() => {
-                let actions = self.details_actions(&picked, cx);
+                let args = json!({
+                    "members": picked.members,
+                    "name": picked.process.map(model::title),
+                });
+                // A group's processes end together; no tree is ended for them.
+                let tree = (!picked.group).then(|| Action::Dialog("endTree".into(), args.clone()));
+                let actions =
+                    self.details_actions(&picked, Action::Dialog("end".into(), args), tree, cx);
                 (
                     self.details_body(&key, &picked, window, cx),
                     Some(actions),
@@ -932,12 +957,19 @@ impl Desktop {
         list.into_any_element()
     }
 
-    fn details_actions(&self, picked: &Picked<'_>, cx: &Context<Self>) -> AnyElement {
+    /// The bar under the details: ending what the pane shows (`end`), and
+    /// its process tree (`tree`) for a single process.
+    fn details_actions(
+        &self,
+        picked: &Picked<'_>,
+        end: Action,
+        tree: Option<Action>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let p = self.palette;
-        let Some(process) = picked.process else {
+        if picked.process.is_none() {
             return div().into_any_element();
-        };
-        let args = json!({"members":picked.members,"name":model::title(process)});
+        }
         let danger = p.danger;
         let on_danger = cx.theme().danger_foreground;
         let control_hover = design_color("control-hover", cx);
@@ -979,7 +1011,7 @@ impl Desktop {
                     } else {
                         "common.endProcess"
                     }),
-                    Action::Dialog("end".into(), args.clone()),
+                    end,
                 )
                 .border_color(danger.opacity(0.))
                 .bg(danger)
@@ -991,17 +1023,13 @@ impl Desktop {
                     })
                 }),
             );
-        if !picked.group {
+        if let Some(tree) = tree {
             row = row.child(
-                action_button(
-                    "details-end-tree",
-                    label("common.endProcessTree"),
-                    Action::Dialog("endTree".into(), args),
-                )
-                .border_color(p.stroke)
-                .bg(p.control)
-                .text_color(p.ink)
-                .hover(move |style| style.bg(control_hover)),
+                action_button("details-end-tree", label("common.endProcessTree"), tree)
+                    .border_color(p.stroke)
+                    .bg(p.control)
+                    .text_color(p.ink)
+                    .hover(move |style| style.bg(control_hover)),
             );
         }
         row.into_any_element()

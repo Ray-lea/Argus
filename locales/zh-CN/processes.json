@@ -516,5 +516,12 @@
     "ignored": "不再提示 {name} 的资源泄漏，可在设置中恢复",
     "undo": "撤销",
     "settings": "泄漏提示设置"
+  },
+  "selection": {
+    "end": "结束所选的 {count} 个进程",
+    "names": "{names} 等 {count} 项",
+    "count": "已选择 {count} 项",
+    "items": "所选项目（{count}）",
+    "only": "仅选中此项"
   }
 }

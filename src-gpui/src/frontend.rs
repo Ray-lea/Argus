@@ -22,6 +22,7 @@ mod model;
 mod monitors;
 mod motion;
 mod pages;
+mod picks;
 mod plain;
 mod portable;
 mod prefs;
@@ -120,6 +121,8 @@ enum Action {
     /// How the connection list shows ("list" or "apps").
     ConnectionView(String),
     Select(String),
+    /// Process rows picked with Ctrl or Shift, or all of them (`picks`).
+    Pick(picks::Pick),
     Fold(String),
     TreeExpand(String, bool),
     TreeExpandAll(bool),
@@ -139,6 +142,12 @@ enum Action {
     CopyAs(String, String),
     /// The details of the process row with this key, as text (`details_text`).
     CopyDetails(String),
+    /// The process rows picked together, a line each: their names, or with
+    /// true their details (`picks`), taken when it is chosen.
+    CopyPicked(bool),
+    /// A process dialog for what is selected: the rows picked together, else
+    /// the selected row (`open_selected_action`).
+    SelectedDialog(&'static str),
     ExportTableCsv,
     /// A command of the history page.
     History(pages::history::Command),
@@ -386,6 +395,8 @@ struct Desktop {
     process_page_height: Rc<Cell<Option<Pixels>>>,
     list: ListState,
     selected: HashMap<String, String>,
+    /// The process rows picked together with the selected one (`picks`).
+    picks: argus_view_logic::selection::Picks,
     data: HashMap<String, Value>,
     /// The connection list as last read, shared with row builds off the UI thread.
     connections: Option<Arc<Value>>,
@@ -595,6 +606,7 @@ impl Desktop {
             queries: HashMap::new(),
             list: ListState::new(0, ListAlignment::Top, px(360.)),
             selected: HashMap::new(),
+            picks: Default::default(),
             data: HashMap::from([("settings".into(), settings), ("info".into(), info)]),
             connections: None,
             connections_read: 0,

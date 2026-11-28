@@ -86,12 +86,13 @@
 
 `dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines", "linesX"?, "shift"? }`。
 
-`pointer` 的值为 `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"? }`，各字段如下：
+`pointer` 的值为 `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`，各字段如下：
 
 - `event`：悬停、按下、按住移动或松开；`context` 为右键单击，`double` 为左键双击。`hover` 在实时数据下也生效，其余事件仅模拟快照。
 - `clicks`：`down` 带 `"clicks": 2` 时为双击的第二次按下，可接着按住移动；`up` 带 `"clicks": 2` 时为结束双击的松开。分开发送的两次单击可模拟间隔较长的双击。
 - `at`：已记录元素、`header:<列>`、`row:<行序号>`（当前表格中从 0 起的行）、`about-scroll` 或窗口内坐标 `[x, y]`。省略 `at` 时相对于手势起点，元素在拖动中移动也不影响。
 - `fraction`：`[fx, fy]`，指定元素内的相对位置，默认中心。
+- `modifiers`：`ctrl`、`shift` 或 `ctrl-shift`，本步骤的输入期间按住的修饰键，用于进程列表的多选。修饰键在本步骤触发的处理完成后才松开，与真实输入相同；按下与松开分两步发送时，两步都要带上。
 
 `touch` 的值为 `{ "id", "at"?, "fraction"?, "event", "dx"?, "dy"? }`，事件经正式手势识别路径。`event` 为 `down`、`move`、`up`、`cancel` 或 `tap`。每次接触使用新的 `id`，同一次接触保持不变；`at` 与 `fraction` 同 `pointer`。长按需在 `down` 后等待至少 500 ms。
 
@@ -226,6 +227,7 @@
 | --- | --- |
 | `page` | 当前页面，取值同 `page` 控制 |
 | `selectedRow` | 当前页选中行的标题，未选中时为 `null` |
+| `pickedRows` | 进程页同时选中的各行标题，按列表顺序；只选中一行或未选中时为空数组 |
 | `processTree` | 进程页的视图，以及列表的可见行与子行数、已展开的父行数、是否在搜索、各行标题与排序是否暂停 |
 | `visibility` | 当前页的**隐藏系统进程**是否开启，以及列表中进程的 PID |
 | `userGroups` | 按用户分组的方式、是否已分组、各会话的用户与分组标题 |

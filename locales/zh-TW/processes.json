@@ -516,5 +516,12 @@
     "ignored": "不再提示 {name} 的資源洩漏，可在設定中還原",
     "undo": "復原",
     "settings": "洩漏提示設定"
+  },
+  "selection": {
+    "end": "結束所選的 {count} 個處理程序",
+    "names": "{names} 等 {count} 項",
+    "count": "已選取 {count} 項",
+    "items": "所選項目（{count}）",
+    "only": "僅選取此項"
   }
 }

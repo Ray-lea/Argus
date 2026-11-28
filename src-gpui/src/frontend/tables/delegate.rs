@@ -33,8 +33,10 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) list_dragged: Option<&'static str>,
     pub(super) cell_values: widths::CellValues,
     pub(super) horizontal: Option<ScrollHandle>,
-    /// A row the desktop selected itself; the table's select event for it is ignored.
-    pub(super) echo: Option<usize>,
+    /// Rows the desktop selected itself, in order; the table's select event
+    /// for each is ignored. Several can wait: rows picked with the keyboard
+    /// are shown at once, each before the table reports the one before.
+    pub(super) echo: std::collections::VecDeque<usize>,
     /// Cell hints (`tips`): the row under the pointer reports its hinted
     /// parts, read from the list's scroll handle once this render lays out rows.
     pub(super) tips: tips::Tips,
@@ -48,6 +50,9 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) own_rows: bool,
     /// The row the table selected last, which the keys go on from (`body`).
     pub(super) selected_row: Option<usize>,
+    /// The rows picked together with the selected one (`picks`), drawn
+    /// selected as it is; the desktop keeps them in step with its picks.
+    pub(super) picked: Rc<HashSet<usize>>,
     pub(super) near: Option<usize>,
     pub(super) near_due: bool,
     /// Why disk readings are missing, as of a sample: bytes, then requests.
@@ -92,6 +97,7 @@ impl NativeTable {
             body: None,
             own_rows: false,
             selected_row: None,
+            picked: Rc::default(),
             near: None,
             near_due: false,
             disk_hint: RefCell::default(),
@@ -127,7 +133,7 @@ impl NativeTable {
             list_dragged: None,
             cell_values: Default::default(),
             horizontal: None,
-            echo: None,
+            echo: Default::default(),
         }
     }
 }
@@ -686,6 +692,19 @@ impl TableDelegate for NativeTable {
                 )
             })
             .unwrap_or_default();
+        // Rows picked together show selected as the selected one does. Rows
+        // Argus draws take the fill with the selection (`body::row`); the
+        // component's own rows only fill the row it has selected.
+        let picked = self.picked.contains(&index);
+        let selected = selected || picked;
+        let picked_fill = (picked && !self.own_rows).then(|| {
+            let theme = cx.theme();
+            if theme.list.active_highlight {
+                theme.tokens.table_active
+            } else {
+                theme.tokens.accent
+            }
+        });
         // A heading cannot fold while a search shows every match; its row says so.
         let locked = (row.section.is_some() && searching && self.is_near(index))
             .then(|| label("processes.sectionSearching"));
@@ -728,6 +747,7 @@ impl TableDelegate for NativeTable {
             // A group's heading in its colour (`groups`).
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))
+            .when_some(picked_fill, |d, fill| d.bg(fill))
             .when(selected, |d| {
                 d.child(
                     div()

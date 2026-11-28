@@ -9,6 +9,7 @@
 - `model`、`collation`、`gpu_usage`、`prefs`
 - `columns` 的列定义与列偏好
 - `visibility` 的筛选规则
+- `selection` 的多选（Ctrl、Shift 与全选）
 - 历史页的 `series`（`history_series`）
 - 任务栏监控的排版（`taskbar_layout`）
 - `regional`
@@ -25,6 +26,12 @@
 `collation` 用 Windows 的 ICU 按界面语言生成排序键，数字按数值比较，字母忽略大小写与重音。
 
 暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。
+
+### 进程的多选
+
+进程页的选中行（`Desktop::selected`）是键盘移动与详细信息面板的依据。`selection::Picks` 记录与它一同选中的其他行，以及 Shift 选择的起点；`frontend/picks.rs` 把单击时的修饰键、按住 Shift 的方向键与 Ctrl+A 交给它，并据此生成批量菜单、确认框参数与复制内容。用户可见的行为见[多选与批量操作](../guide/processes.md#多选与批量操作)。
+
+行重建后只保留仍显示的行（`Desktop::follow_picks`），批量操作的进程按 PID 与创建时间去重，再逐个执行。桌面把选中行同步回表格组件时按顺序记下行号（`NativeTable::echo`），组件随后报告的选中事件逐一认领，不当作新的单击。
 
 ### 服务、启动项与连接的行
 

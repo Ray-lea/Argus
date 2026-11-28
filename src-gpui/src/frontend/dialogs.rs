@@ -323,6 +323,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Rows picked together: the action takes all of them.
+        if self.page == "processes" && self.picking() {
+            let args = Self::selection_args(&self.picked_rows());
+            self.open_dialog(kind, args, window, cx);
+            return;
+        }
         if let Some(row) = self
             .selected
             .get(&self.page)
@@ -466,7 +472,25 @@ impl Desktop {
             _ => {}
         }
         let count = members.len();
+        // Rows picked together: the texts speak of the selection and name
+        // its rows (`picks`).
+        let picked = args["picked"].as_u64().is_some();
         let (title, body, ask) = match kind {
+            "end" if picked => (
+                tr!("actions.selection.end.title", count = count),
+                tr!("actions.selection.end.body", names = name),
+                Some((label("actions.endAll"), true)),
+            ),
+            "suspend" if picked => (
+                tr!("actions.selection.suspend.title", count = count),
+                tr!("actions.selection.suspend.body", names = name),
+                Some((label("actions.suspend.confirm"), true)),
+            ),
+            "priority" if picked => (
+                tr!("actions.selection.priority.confirmTitle", count = count),
+                label("actions.priority.confirmBody"),
+                Some((label("actions.priority.confirm"), true)),
+            ),
             "end" => {
                 let group = count > 1;
                 (

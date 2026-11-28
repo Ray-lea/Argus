@@ -280,6 +280,8 @@ pub(super) struct Frame {
     horizontal: ScrollHandle,
     rows: usize,
     selection: gpui_kit::component::table::TableSelection,
+    /// The rows picked together with the selected one.
+    picked: Rc<HashSet<usize>>,
     right_clicked: Option<usize>,
     /// Whether the rows fill the list's height (the component's `is_filled`).
     filled: bool,
@@ -334,6 +336,7 @@ impl Frame {
             horizontal: state.horizontal_scroll_handle.as_ref().clone(),
             rows,
             selection: state.selection(),
+            picked: delegate.picked.clone(),
             right_clicked: state.right_clicked_row(),
             filled: height > px(0.) && height <= px(ROW_HEIGHT) * rows as f32,
             name: if columns > 0 { width(0) } else { px(0.) },
@@ -450,7 +453,8 @@ fn row(
     cx: &mut Context<TableState<NativeTable>>,
 ) -> AnyElement {
     use gpui_kit::component::table::TableSelection;
-    let selected = frame.selection == TableSelection::Row(index);
+    // Rows picked together are drawn as the selected one (`picks`).
+    let selected = frame.selection == TableSelection::Row(index) || frame.picked.contains(&index);
     let right_clicked = frame.right_clicked == Some(index);
     let bordered = selected || index + 1 != frame.rows || !frame.filled;
     let mut tr = state.delegate_mut().render_tr(index, window, cx);

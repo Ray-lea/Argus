@@ -536,5 +536,24 @@
     "ignored": "Ya no se señalarán las fugas de recursos de {name}. Puede restablecerlo en Configuración.",
     "undo": "Deshacer",
     "settings": "Configuración de avisos de fugas"
+  },
+  "selection": {
+    "end": {
+      "one": "Finalizar {count} proceso seleccionado",
+      "many": "Finalizar los {count} procesos seleccionados",
+      "other": "Finalizar los {count} procesos seleccionados"
+    },
+    "names": {
+      "one": "{names} ({count} elemento)",
+      "many": "{names} y otros, {count} elementos en total",
+      "other": "{names} y otros, {count} elementos en total"
+    },
+    "count": {
+      "one": "{count} elemento seleccionado",
+      "many": "{count} elementos seleccionados",
+      "other": "{count} elementos seleccionados"
+    },
+    "items": "Elementos seleccionados ({count})",
+    "only": "Seleccionar solo este elemento"
   }
 }

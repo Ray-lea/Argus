@@ -145,6 +145,8 @@ impl Desktop {
                 .reset_with_uniform_height(rows.len(), px(ROW_HEIGHT));
         }
         let previous_rows = std::mem::replace(&mut self.rows, rows);
+        // Rows picked together that no longer show drop out of the picks.
+        self.follow_picks();
         self.configure_table(cx);
         // Retain old rows until delegates release them, then reclaim the value trees off-thread.
         if !previous_rows.is_empty() {

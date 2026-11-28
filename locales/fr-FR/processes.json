@@ -536,5 +536,24 @@
     "ignored": "Les fuites de ressources de {name} ne seront plus signalées. Vous pouvez rétablir cela dans les paramètres.",
     "undo": "Annuler",
     "settings": "Paramètres des alertes de fuite"
+  },
+  "selection": {
+    "end": {
+      "one": "Terminer {count} processus sélectionné",
+      "many": "Terminer les {count} processus sélectionnés",
+      "other": "Terminer les {count} processus sélectionnés"
+    },
+    "names": {
+      "one": "{names} ({count} élément)",
+      "many": "{names} et d’autres, {count} éléments au total",
+      "other": "{names} et d’autres, {count} éléments au total"
+    },
+    "count": {
+      "one": "{count} élément sélectionné",
+      "many": "{count} éléments sélectionnés",
+      "other": "{count} éléments sélectionnés"
+    },
+    "items": "Éléments sélectionnés ({count})",
+    "only": "Sélectionner uniquement cet élément"
   }
 }

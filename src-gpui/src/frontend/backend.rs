@@ -805,7 +805,7 @@ impl Desktop {
         // What the details pane shows may change.
         let shows_details = matches!(
             action,
-            Action::Page(_) | Action::Select(_) | Action::Details(_)
+            Action::Page(_) | Action::Select(_) | Action::Pick(_) | Action::Details(_)
         );
         match action {
             Action::Sort(key) => {
@@ -889,9 +889,16 @@ impl Desktop {
                 }
             }
             Action::Select(key) => {
+                // A plain click or move ends a multiple selection: the row
+                // is then selected alone, also when it was selected before.
+                let picking = self.page == "processes" && self.picking();
+                if self.page == "processes" {
+                    self.end_picks(Some(&key).filter(|key| !key.is_empty()).map(String::as_str));
+                }
                 // A click on the selected process row deselects it; the
                 // keyboard clears `last_select` first and never does.
                 let clicked_again = self.page == "processes"
+                    && !picking
                     && !key.is_empty()
                     && self.selected.get(&self.page) == Some(&key)
                     && self
@@ -932,6 +939,7 @@ impl Desktop {
                     }
                 }
             }
+            Action::Pick(pick) => self.pick(pick, window, cx),
             Action::Fold(key) => {
                 if self.page == "network" {
                     // A program's connections; every match shows while searching.
@@ -1075,6 +1083,8 @@ impl Desktop {
                     self.copy_text(details, label("actions.copyWhat.details"), cx);
                 }
             }
+            Action::CopyPicked(details) => self.copy_picked(details, window, cx),
+            Action::SelectedDialog(kind) => self.open_selected_action(kind, window, cx),
             Action::ExportTableCsv => self.export_table_csv(window, cx),
             Action::History(command) => self.history_command(command, window, cx),
             Action::CloseOverlay => self.close_overlay(window, cx),
@@ -1137,6 +1147,9 @@ impl Desktop {
                 cx.notify();
             } else {
                 self.selected.remove(&self.page);
+                if self.page == "processes" {
+                    self.end_picks(None);
+                }
                 cx.notify();
             }
             return;
@@ -1242,8 +1255,15 @@ impl Desktop {
             .unwrap_or(index);
             if let Some(key) = self.rows.get(index).map(|row| row.key.clone()) {
                 // Keyboard moves select; they never toggle the selection off.
+                // With Shift they take the rows from the anchor on the process
+                // list, with Ctrl too besides those picked.
                 self.last_select = None;
-                self.act(Action::Select(key), window, cx);
+                let action = if m.shift && self.page == "processes" {
+                    Action::Pick(picks::Pick::Range(key, m.control))
+                } else {
+                    Action::Select(key)
+                };
+                self.act(action, window, cx);
                 if let Some(table) = &self.table {
                     table.update(cx, |state, cx| state.scroll_to_row(index, cx));
                 }
@@ -1299,6 +1319,20 @@ impl Desktop {
             cx.stop_propagation();
             return;
         }
+        // Ctrl+A picks every row the process list shows, unless text is
+        // selected, as Ctrl+C below leaves that to the window.
+        if self.page == "processes"
+            && key == "a"
+            && m.control
+            && !m.shift
+            && !m.alt
+            && !m.platform
+            && !gpui_kit::base::TextSelection::has_selection(window, cx)
+        {
+            self.act(Action::Pick(picks::Pick::All), window, cx);
+            cx.stop_propagation();
+            return;
+        }
         // Ctrl+C copies the selected row's name and Ctrl+Shift+C its
         // details, unless text is selected: the window copies that instead.
         // A process's details are the details pane's, another list's the
@@ -1310,6 +1344,12 @@ impl Desktop {
             && !m.platform
             && !gpui_kit::base::TextSelection::has_selection(window, cx)
         {
+            // Rows picked together copy a line each.
+            if self.page == "processes" && self.picking() {
+                self.copy_picked(m.shift, window, cx);
+                cx.stop_propagation();
+                return;
+            }
             if let Some(row) = selected
                 .and_then(|index| self.rows.get(index))
                 .filter(|row| row.section.is_none())

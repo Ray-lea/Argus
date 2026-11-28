@@ -184,5 +184,91 @@
       "critical": "{name} est un processus système critique. S’il se ferme à la fin du débogage, Windows plante ; l’opération a été bloquée.",
       "criticalityUnknown": "Impossible de vérifier si {name} est un processus système critique. Le débogage a été bloqué."
     }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "Terminer {count} processus sélectionné ?",
+        "many": "Terminer les {count} processus sélectionnés ?",
+        "other": "Terminer les {count} processus sélectionnés ?"
+      },
+      "body": "Comprend {names}. Les données non enregistrées seront perdues.",
+      "done": {
+        "one": "{count} processus a été terminé.",
+        "many": "{count} processus ont été terminés.",
+        "other": "{count} processus ont été terminés."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "Suspendre {count} processus sélectionné ?",
+        "many": "Suspendre les {count} processus sélectionnés ?",
+        "other": "Suspendre les {count} processus sélectionnés ?"
+      },
+      "body": "Comprend {names}. Ils seront suspendus jusqu’à leur reprise. Leurs fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer.",
+      "on": {
+        "failed": "Impossible de suspendre les processus sélectionnés",
+        "done": {
+          "one": "{count} processus suspendu.",
+          "many": "{count} processus suspendus.",
+          "other": "{count} processus suspendus."
+        }
+      },
+      "off": {
+        "failed": "Impossible de reprendre les processus sélectionnés",
+        "done": {
+          "one": "{count} processus repris.",
+          "many": "{count} processus repris.",
+          "other": "{count} processus repris."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Définir la priorité de {count} processus sélectionné sur Temps réel ?",
+        "many": "Définir la priorité des {count} processus sélectionnés sur Temps réel ?",
+        "other": "Définir la priorité des {count} processus sélectionnés sur Temps réel ?"
+      },
+      "failed": "Impossible de modifier la priorité des processus sélectionnés",
+      "done": {
+        "one": "La priorité de {count} processus a été définie sur {priority}.",
+        "many": "La priorité de {count} processus a été définie sur {priority}.",
+        "other": "La priorité de {count} processus a été définie sur {priority}."
+      }
+    },
+    "ioPriority": {
+      "failed": "Impossible de modifier la priorité d’I/O des processus sélectionnés. {error}",
+      "done": {
+        "one": "La priorité d’I/O de {count} processus est désormais « {priority} ».",
+        "many": "La priorité d’I/O de {count} processus est désormais « {priority} ».",
+        "other": "La priorité d’I/O de {count} processus est désormais « {priority} »."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Impossible de modifier la priorité mémoire des processus sélectionnés. {error}",
+      "done": {
+        "one": "La priorité mémoire de {count} processus est désormais « {priority} ».",
+        "many": "La priorité mémoire de {count} processus est désormais « {priority} ».",
+        "other": "La priorité mémoire de {count} processus est désormais « {priority} »."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Impossible d’activer le mode d’efficacité pour les processus sélectionnés",
+        "done": {
+          "one": "Mode d’efficacité activé pour {count} processus.",
+          "many": "Mode d’efficacité activé pour {count} processus.",
+          "other": "Mode d’efficacité activé pour {count} processus."
+        }
+      },
+      "off": {
+        "failed": "Impossible de désactiver le mode d’efficacité pour les processus sélectionnés",
+        "done": {
+          "one": "Mode d’efficacité désactivé pour {count} processus.",
+          "many": "Mode d’efficacité désactivé pour {count} processus.",
+          "other": "Mode d’efficacité désactivé pour {count} processus."
+        }
+      }
+    }
   }
 }

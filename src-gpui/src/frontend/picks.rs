@@ -1,0 +1,325 @@
+//! Several process rows picked together (`argus_view_logic::selection`):
+//! Ctrl or Shift with a click or an arrow key, and Ctrl+A. What acts on the
+//! selected row acts on all of them then: the row menu, Delete, the copies
+//! and the details pane.
+use super::*;
+
+/// How a click or a key picks process rows besides the selected one.
+#[derive(Clone, Debug)]
+pub(super) enum Pick {
+    /// Ctrl and a click: the row in, or out.
+    Toggle(String),
+    /// Shift and a click or an arrow key: the rows from the anchor to this
+    /// one; with Ctrl as well (true), besides the rows picked.
+    Range(String, bool),
+    /// Ctrl+A: every row the list shows.
+    All,
+}
+
+/// How many picked rows a confirmation names before "and N more".
+const NAMED: usize = 3;
+
+/// The keys of the rows a pick can take: the list's rows less its headings.
+fn pickable(rows: &[Row]) -> Vec<&str> {
+    rows.iter()
+        .filter(|row| row.section.is_none())
+        .map(|row| row.key.as_str())
+        .collect()
+}
+
+/// Every process of `rows`, once each: an app's row picked with one of its
+/// processes acts on that process once.
+pub(super) fn picked_members<'a>(rows: &[&'a Row]) -> Vec<&'a Value> {
+    let mut seen = HashSet::new();
+    rows.iter()
+        .flat_map(|row| &row.members)
+        .filter(|member| seen.insert(model::identity(member)))
+        .collect()
+}
+
+/// The picked rows' names as a confirmation lists them: the first few, then
+/// how many there are in all.
+fn named(rows: &[&Row]) -> String {
+    let names = rows
+        .iter()
+        .take(NAMED)
+        .map(|row| row.title.as_str())
+        .collect::<Vec<_>>()
+        .join(&label("common.listSeparator"));
+    if rows.len() > NAMED {
+        tr!(
+            "processes.selection.names",
+            names = names,
+            count = rows.len()
+        )
+    } else {
+        names
+    }
+}
+
+impl Desktop {
+    /// The process page's selected row.
+    fn process_focus(&self) -> Option<&str> {
+        self.selected
+            .get("processes")
+            .map(String::as_str)
+            .filter(|key| !key.is_empty())
+    }
+
+    /// Whether two or more process rows are picked together.
+    pub(super) fn picking(&self) -> bool {
+        self.picks.holds(self.process_focus())
+    }
+
+    /// Whether the row `key` is one of several picked together.
+    pub(super) fn is_picked(&self, key: &str) -> bool {
+        self.picking() && self.picks.contains(key)
+    }
+
+    /// The rows picked together, with their places in the list, in its
+    /// order; none unless two or more are.
+    fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
+        let picked: HashSet<&str> = if self.page == "processes" && self.picking() {
+            self.picks.keys().iter().map(String::as_str).collect()
+        } else {
+            HashSet::new()
+        };
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(move |(_, row)| row.section.is_none() && picked.contains(row.key.as_str()))
+    }
+
+    /// The rows picked together, in the list's order; none unless two or
+    /// more are.
+    pub(super) fn picked_rows(&self) -> Vec<&Row> {
+        self.picked_places().map(|(_, row)| row).collect()
+    }
+
+    /// Where the rows picked together are in the list, for the table to
+    /// draw them selected.
+    pub(super) fn picked_indices(&self) -> HashSet<usize> {
+        self.picked_places().map(|(index, _)| index).collect()
+    }
+
+    /// A plain selection of the process row `key`, or of none: what is
+    /// picked with it drops, and the next range starts there.
+    pub(super) fn end_picks(&mut self, key: Option<&str>) {
+        self.picks.select(key);
+    }
+
+    /// Picks process rows as `pick` says, and selects the row it leaves
+    /// selected.
+    pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page != "processes" {
+            return;
+        }
+        let focus = self.process_focus().map(str::to_owned);
+        let order = pickable(&self.rows);
+        let next = match &pick {
+            Pick::Toggle(key) => self.picks.toggle(focus.as_deref(), key),
+            Pick::Range(key, add) => self.picks.range(focus.as_deref(), &order, key, *add),
+            Pick::All => self.picks.all(focus.as_deref(), &order),
+        };
+        // A click that picks is never the first of a click that deselects.
+        self.deselect_due = None;
+        self.last_select = None;
+        match &next {
+            Some(key) => {
+                self.selected.insert("processes".into(), key.clone());
+            }
+            None => {
+                self.selected.remove("processes");
+            }
+        }
+        if let Some(key) = next.filter(|key| Some(key) != focus.as_ref()) {
+            self.details_track(&key, window, cx);
+        }
+    }
+
+    /// Keeps the picks among the rows the list shows now: a search, a fold
+    /// or a process that exited takes rows out of the picks, so that what
+    /// acts on them acts on what shows picked.
+    pub(super) fn follow_picks(&mut self) {
+        if self.page != "processes" || !self.picking() {
+            return;
+        }
+        let shown: HashSet<&str> = pickable(&self.rows).into_iter().collect();
+        let focus = self.process_focus().map(str::to_owned);
+        if let Some(key) = self
+            .picks
+            .retain(focus.as_deref(), |key| shown.contains(key))
+            .filter(|key| Some(key) != focus.as_ref())
+        {
+            self.selected.insert("processes".into(), key);
+        }
+    }
+
+    /// What a batch over `rows` takes: their processes, how many rows were
+    /// picked (which makes its texts speak of the selection) and their names
+    /// as a confirmation lists them.
+    pub(super) fn selection_args(rows: &[&Row]) -> Value {
+        json!({
+            "members": picked_members(rows),
+            "picked": rows.len(),
+            "name": named(rows),
+        })
+    }
+
+    /// The rows' text, one row a line, as `text` gives it; none that has
+    /// none.
+    fn picked_lines(rows: &[&Row], text: impl Fn(&Row) -> Option<String>) -> String {
+        rows.iter()
+            .filter_map(|row| text(row))
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The picked rows' details as the pane lists each, a blank line apart.
+    fn picked_details(&self, rows: &[&Row]) -> String {
+        rows.iter()
+            .filter_map(|row| self.details_text(&row.key))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
+    /// Ctrl+C and Ctrl+Shift+C over the picked rows: their names, a line
+    /// each, or their details.
+    pub(super) fn copy_picked(
+        &mut self,
+        details: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = self.picked_rows();
+        let action = if details {
+            Action::CopyAs(
+                self.picked_details(&rows),
+                label("actions.copyWhat.details"),
+            )
+        } else {
+            Action::Copy(
+                Self::picked_lines(&rows, |row| Some(row.title.clone())),
+                "actions.copyWhat.name",
+            )
+        };
+        self.act(action, window, cx);
+    }
+
+    /// The menu of the rows picked together: what acts on all of them, and
+    /// their copies. `column` is the column the right press was over.
+    pub(super) fn selection_menu(&self, column: Option<&'static str>, cx: &App) -> Vec<MenuItem> {
+        let rows = self.picked_rows();
+        let args = Self::selection_args(&rows);
+        let members = values(&args["members"]).to_vec();
+        let identity_ready = members
+            .iter()
+            .all(|member| number(member, "createTime") >= 0.);
+        let mut items = vec![
+            MenuItem::new(
+                tr!("processes.selection.end", count = members.len()),
+                Action::Dialog("end".into(), args.clone()),
+            )
+            .icon("EndIcon")
+            .hint("Del")
+            .disabled(!identity_ready)
+            .danger(),
+            MenuItem::separator(),
+        ];
+        items.extend(self.batch_items(&members, &args, identity_ready));
+        items.push(MenuItem::separator());
+        let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
+        let copy = |name: &str, value: String, what: &'static str| {
+            let empty = value.is_empty();
+            MenuItem::new(label(name), Action::Copy(value, what)).disabled(empty)
+        };
+        let pids = members
+            .iter()
+            .map(|member| member["pid"].to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut copies = vec![
+            copy(
+                "processes.column.name.label",
+                lines(&|row| Some(row.title.clone())),
+                "actions.copyWhat.name",
+            )
+            .hint("Ctrl+C"),
+            copy(
+                "processes.column.imageName.label",
+                lines(&|row| Some(text(&row.raw, "name").to_owned())),
+                "actions.copyWhat.imageName",
+            ),
+            copy(
+                "processes.column.pid.label",
+                pids,
+                "processes.menu.copyPidWhat",
+            ),
+            copy(
+                "processes.column.path.label",
+                lines(&|row| Some(text(&row.raw, "path").to_owned())),
+                "actions.copyWhat.path",
+            ),
+        ];
+        // The column the right press was over, a picked row a line.
+        if let Some(key) = column {
+            let cells = rows
+                .iter()
+                .filter_map(|row| self.cell_copy(row, key, cx))
+                .collect::<Vec<_>>();
+            if let Some((name, _)) = cells.first() {
+                let missing = label("format.missing");
+                let value = cells
+                    .iter()
+                    .map(|(_, value)| value.as_str())
+                    .filter(|value| !value.is_empty() && *value != missing)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                copies.push(
+                    MenuItem::new(
+                        tr!("processes.menu.copyColumn", column = name),
+                        Action::CopyAs(
+                            value.clone(),
+                            tr!("processes.menu.columnWhat", column = name),
+                        ),
+                    )
+                    .disabled(value.is_empty()),
+                );
+            }
+        }
+        copies.push(MenuItem::separator());
+        // Each row's details are put together only if this is chosen.
+        copies.push(
+            MenuItem::new(label("processes.menu.details"), Action::CopyPicked(true))
+                .hint("Ctrl+Shift+C"),
+        );
+        items.push(
+            MenuItem::new(label("common.edit.copy"), Action::CloseOverlay)
+                .icon("CopyIcon")
+                .submenu(copies),
+        );
+        items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // Named imports keep the glob-imported GPUI `test` macro out of scope.
+    use super::{Row, picked_members};
+    use serde_json::json;
+
+    #[test]
+    fn a_process_picked_with_its_app_acts_once() {
+        let process = |pid: u64| json!({"pid": pid, "createTime": pid * 10, "name": "app.exe"});
+        let mut app = Row::item(process(1), "g:app".into(), "App".into());
+        app.members = vec![process(1), process(2)];
+        let mut child = Row::item(process(2), "2:20".into(), "App".into());
+        child.members = vec![process(2)];
+        let mut other = Row::item(process(3), "3:30".into(), "Other".into());
+        other.members = vec![process(3)];
+        let members = picked_members(&[&app, &child, &other]);
+        let pids: Vec<_> = members.iter().map(|m| m["pid"].as_u64()).collect();
+        assert_eq!(pids, [Some(1), Some(2), Some(3)]);
+    }
+}

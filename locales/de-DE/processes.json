@@ -531,5 +531,21 @@
     "ignored": "Ressourcenlecks in {name} werden nicht mehr angezeigt. In den Einstellungen wiederherstellbar.",
     "undo": "Rückgängig",
     "settings": "Einstellungen für Leckhinweise"
+  },
+  "selection": {
+    "end": {
+      "one": "{count} ausgewählten Prozess beenden",
+      "other": "{count} ausgewählte Prozesse beenden"
+    },
+    "names": {
+      "one": "{names} ({count} Element)",
+      "other": "{names} und weitere, insgesamt {count} Elemente"
+    },
+    "count": {
+      "one": "{count} Element ausgewählt",
+      "other": "{count} Elemente ausgewählt"
+    },
+    "items": "Ausgewählte Elemente ({count})",
+    "only": "Nur dieses Element auswählen"
   }
 }

@@ -171,5 +171,80 @@
       "critical": "{name} ist ein kritischer Systemprozess. Wird er mit dem Ende des Debuggens beendet, stürzt Windows ab; die Aktion wurde blockiert.",
       "criticalityUnknown": "Es konnte nicht geprüft werden, ob {name} ein kritischer Systemprozess ist. Das Debuggen wurde blockiert."
     }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "{count} ausgewählten Prozess beenden?",
+        "other": "{count} ausgewählte Prozesse beenden?"
+      },
+      "body": "Umfasst {names}. Nicht gespeicherte Daten gehen verloren.",
+      "done": {
+        "one": "{count} Prozess wurde beendet.",
+        "other": "{count} Prozesse wurden beendet."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "{count} ausgewählten Prozess anhalten?",
+        "other": "{count} ausgewählte Prozesse anhalten?"
+      },
+      "body": "Umfasst {names}. Sie werden angehalten, bis sie fortgesetzt werden. Ihre Fenster reagieren nicht mehr und Netzwerkverbindungen können ablaufen; manche Programme (Spiele, Apps mit Anti-Cheat oder Selbstschutz) können dadurch fehlschlagen.",
+      "on": {
+        "failed": "Die ausgewählten Prozesse konnten nicht angehalten werden",
+        "done": {
+          "one": "{count} Prozess angehalten.",
+          "other": "{count} Prozesse angehalten."
+        }
+      },
+      "off": {
+        "failed": "Die ausgewählten Prozesse konnten nicht fortgesetzt werden",
+        "done": {
+          "one": "{count} Prozess fortgesetzt.",
+          "other": "{count} Prozesse fortgesetzt."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Priorität von {count} ausgewählten Prozess auf Echtzeit setzen?",
+        "other": "Priorität von {count} ausgewählten Prozessen auf Echtzeit setzen?"
+      },
+      "failed": "Die Priorität der ausgewählten Prozesse konnte nicht geändert werden",
+      "done": {
+        "one": "Die Priorität von {count} Prozess wurde auf {priority} gesetzt.",
+        "other": "Die Priorität von {count} Prozessen wurde auf {priority} gesetzt."
+      }
+    },
+    "ioPriority": {
+      "failed": "Die I/O-Priorität der ausgewählten Prozesse konnte nicht geändert werden. {error}",
+      "done": {
+        "one": "Die I/O-Priorität von {count} Prozess wurde auf „{priority}“ gesetzt.",
+        "other": "Die I/O-Priorität von {count} Prozessen wurde auf „{priority}“ gesetzt."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Die Speicherpriorität der ausgewählten Prozesse konnte nicht geändert werden. {error}",
+      "done": {
+        "one": "Die Speicherpriorität von {count} Prozess wurde auf „{priority}“ gesetzt.",
+        "other": "Die Speicherpriorität von {count} Prozessen wurde auf „{priority}“ gesetzt."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Der Effizienzmodus konnte für die ausgewählten Prozesse nicht aktiviert werden",
+        "done": {
+          "one": "Effizienzmodus für {count} Prozess aktiviert.",
+          "other": "Effizienzmodus für {count} Prozesse aktiviert."
+        }
+      },
+      "off": {
+        "failed": "Der Effizienzmodus für die ausgewählten Prozesse konnte nicht deaktiviert werden",
+        "done": {
+          "one": "Effizienzmodus für {count} Prozess deaktiviert.",
+          "other": "Effizienzmodus für {count} Prozesse deaktiviert."
+        }
+      }
+    }
   }
 }

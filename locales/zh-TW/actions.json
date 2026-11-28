@@ -132,5 +132,47 @@
       "critical": "{name} 是系統關鍵處理程序，結束偵錯時該處理程序若隨之結束會導致系統當機，操作已封鎖。",
       "criticalityUnknown": "無法確認 {name} 是否為系統關鍵處理程序；已阻止偵錯。"
     }
+  },
+  "selection": {
+    "end": {
+      "title": "結束所選的 {count} 個處理程序？",
+      "body": "包括 {names}。未儲存的資料將會遺失。",
+      "done": "已結束 {count} 個處理程序。"
+    },
+    "suspend": {
+      "title": "暫停所選的 {count} 個處理程序？",
+      "body": "包括 {names}。這些處理程序將停止執行，直到繼續。其視窗會停止回應，網路連線可能逾時；部分程式（如遊戲、具有防作弊或自我保護機制的軟體）可能因此出錯。",
+      "on": {
+        "failed": "無法暫停所選的處理程序",
+        "done": "已暫停 {count} 個處理程序。"
+      },
+      "off": {
+        "failed": "無法繼續所選的處理程序",
+        "done": "已繼續 {count} 個處理程序。"
+      }
+    },
+    "priority": {
+      "confirmTitle": "將所選的 {count} 個處理程序設為即時優先順序？",
+      "failed": "無法變更所選處理程序的優先順序",
+      "done": "已將 {count} 個處理程序的優先順序設為「{priority}」。"
+    },
+    "ioPriority": {
+      "failed": "無法變更所選處理程序的 I/O 優先順序。{error}",
+      "done": "已將 {count} 個處理程序的 I/O 優先順序設為「{priority}」。"
+    },
+    "memoryPriority": {
+      "failed": "無法變更所選處理程序的記憶體優先順序。{error}",
+      "done": "已將 {count} 個處理程序的記憶體優先順序設為「{priority}」。"
+    },
+    "efficiency": {
+      "on": {
+        "failed": "無法為所選的處理程序開啟效率模式",
+        "done": "已為 {count} 個處理程序開啟效率模式。"
+      },
+      "off": {
+        "failed": "無法為所選的處理程序關閉效率模式",
+        "done": "已為 {count} 個處理程序關閉效率模式。"
+      }
+    }
   }
 }
