@@ -2,7 +2,6 @@
 mod appearance;
 mod assets;
 mod backend;
-mod backend;
 mod blacklist;
 mod caption;
 mod charts;

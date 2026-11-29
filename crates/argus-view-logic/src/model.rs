@@ -1150,8 +1150,7 @@ fn group_rows(
             heading.gpu = Some(gpu_usage::aggregate(grouped.iter().map(Row::gpu_usage)));
             heading.raw["entryCount"] = json!(grouped.len());
             heading.expandable = true;
-            heading.expanded =
-                options.open || !options.sections.contains(section) || searching;
+            heading.expanded = options.open || !options.sections.contains(section) || searching;
             let expanded = heading.expanded;
             out.push(heading);
             if expanded {
