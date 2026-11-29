@@ -291,6 +291,14 @@
       "title": "Aceleración por hardware",
       "desc": "Al desactivarla, la CPU dibuja la interfaz en lugar de la GPU y el uso de CPU aumenta.",
       "error": "No se pudo cambiar la aceleración por hardware: {error}"
+    },
+    "gpu": {
+      "title": "GPU de renderizado",
+      "desc": "Elige qué GPU dibuja la interfaz con la aceleración por hardware activada. Sigue la selección del sistema de forma predeterminada y usa otra GPU disponible si la GPU elegida no está disponible.",
+      "auto": "Automático",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (no disponible)",
+      "error": "No se pudo cambiar la GPU de renderizado: {error}"
     }
   },
   "data": {

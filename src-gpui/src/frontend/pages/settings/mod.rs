@@ -397,11 +397,12 @@ impl Desktop {
                     "settings.motion.chart.desc",
                     vec![chart],
                 ));
+                let acceleration_on = settings["hardwareAcceleration"].as_bool().unwrap_or(true);
                 let acceleration = self.toggle(
                     "hardwareAcceleration",
                     label("settings.motion.acceleration.title"),
                     // Until the settings are read, as saved settings without it.
-                    settings["hardwareAcceleration"].as_bool().unwrap_or(true),
+                    acceleration_on,
                     false,
                     |this, on, window, cx| {
                         this.request(
@@ -421,6 +422,14 @@ impl Desktop {
                     "settings.motion.acceleration.title",
                     "settings.motion.acceleration.desc",
                     vec![acceleration],
+                ));
+                let gpu = self.gpu_select(settings, !acceleration_on, cx);
+                cards.push(self.setting_text(
+                    "graphicsAdapter",
+                    "GpuIcon",
+                    "settings.motion.gpu.title",
+                    "settings.motion.gpu.desc",
+                    vec![gpu],
                 ));
             }
             "data" => self.data_cards(settings, &mut cards, window, cx),

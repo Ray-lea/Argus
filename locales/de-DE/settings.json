@@ -291,6 +291,14 @@
       "title": "Hardwarebeschleunigung",
       "desc": "Bei deaktivierter Option zeichnet die CPU statt der GPU die Oberfläche; die CPU-Auslastung steigt.",
       "error": "Die Hardwarebeschleunigung konnte nicht geändert werden: {error}"
+    },
+    "gpu": {
+      "title": "Render-GPU",
+      "desc": "Legt fest, welche GPU die Oberfläche bei aktivierter Hardwarebeschleunigung zeichnet. Folgt standardmäßig der Systemauswahl und weicht auf eine andere verfügbare GPU aus, wenn die gewählte GPU nicht verfügbar ist.",
+      "auto": "Automatisch",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (nicht verfügbar)",
+      "error": "Die Render-GPU konnte nicht geändert werden: {error}"
     }
   },
   "data": {

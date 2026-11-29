@@ -21,9 +21,9 @@ use serde::Serialize;
 use crate::hotkey::HotkeyError;
 use crate::sampler::Control;
 use crate::settings::{
-    BACKGROUND_INTERVALS, DeskGrouping, DeskLayout, DeskStyle, Language, MONITOR_OPACITIES, Metric,
-    Reading, SettingsStore, SettingsView, TaskbarPlace, TaskbarSize, TaskbarStyle, Theme, TrayIcon,
-    TrayMenu, UpdateChannel, UpdateRoute,
+    BACKGROUND_INTERVALS, DeskGrouping, DeskLayout, DeskStyle, GraphicsAdapter, Language,
+    MONITOR_OPACITIES, Metric, Reading, SettingsStore, SettingsView, TaskbarPlace, TaskbarSize,
+    TaskbarStyle, Theme, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
 };
 use crate::updater::{self, UpdateStatus};
 use crate::{AppState, HistoryDir, shell};
@@ -494,19 +494,24 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
 }
 
 fn settings_view(app: &crate::native_runtime::Host) -> SettingsView {
+    settings_view_with(app, false)
+}
+
+fn settings_view_with(app: &crate::native_runtime::Host, refresh_gpus: bool) -> SettingsView {
     let store = app.state::<SettingsStore>();
     SettingsView {
         settings: store.get(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         hotkey_error: crate::hotkey::error(app),
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
+        graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
     }
 }
 
 pub fn get_settings(app: crate::native_runtime::Host) -> SettingsView {
     autostart::repair_once(&app.package_info().name);
     crate::admin::follow_layout_once(&app.config().identifier);
-    settings_view(&app)
+    settings_view_with(&app, true)
 }
 
 pub fn privileged_service_status() -> Result<ServiceStatus, String> {
@@ -609,12 +614,29 @@ pub fn set_hardware_acceleration(
     app: crate::native_runtime::Host,
     enabled: bool,
 ) -> Result<SettingsView, String> {
-    app.state::<SettingsStore>()
+    let updated = app
+        .state::<SettingsStore>()
         .update(|s| s.hardware_acceleration = enabled)
         .map_err(|e| e.to_string())?;
     log::info!("hardware acceleration set; enabled={enabled}");
-    gpui_kit::gpui::set_windows_software_rendering(!enabled);
-    Ok(settings_view(&app))
+    crate::settings::apply_graphics_settings(&updated);
+    Ok(settings_view_with(&app, true))
+}
+
+/// Selects which hardware graphics adapter draws the interface while hardware
+/// acceleration is on. The open windows move to the selected adapter in place.
+pub fn set_graphics_adapter(
+    app: crate::native_runtime::Host,
+    adapter: GraphicsAdapter,
+) -> Result<SettingsView, String> {
+    let log_id = crate::settings::graphics_adapter_log(&adapter);
+    let updated = app
+        .state::<SettingsStore>()
+        .update(|s| s.graphics_adapter = adapter)
+        .map_err(|e| e.to_string())?;
+    log::info!("graphics adapter set; adapter={log_id}");
+    crate::settings::apply_graphics_settings(&updated);
+    Ok(settings_view_with(&app, true))
 }
 
 /// Records that the first start of this version has been dealt with, so what

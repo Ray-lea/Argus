@@ -291,6 +291,14 @@
       "title": "硬件加速",
       "desc": "关闭后改由 CPU 绘制界面，不再占用 GPU，CPU 占用随之升高。",
       "error": "无法切换硬件加速：{error}"
+    },
+    "gpu": {
+      "title": "渲染 GPU",
+      "desc": "指定硬件加速使用的 GPU。默认跟随系统选择；所选 GPU 不可用时自动换用其他可用 GPU。",
+      "auto": "自动",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name}（不可用）",
+      "error": "无法切换渲染 GPU：{error}"
     }
   },
   "data": {

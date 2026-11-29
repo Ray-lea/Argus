@@ -291,6 +291,14 @@
       "title": "Hardware acceleration",
       "desc": "When off, the CPU draws the interface instead of the GPU, and CPU usage rises.",
       "error": "Couldn't change hardware acceleration: {error}"
+    },
+    "gpu": {
+      "title": "Rendering GPU",
+      "desc": "Choose which GPU draws the interface when hardware acceleration is on. Follows the system choice by default, and falls back to another available GPU if the selected GPU is unavailable.",
+      "auto": "Automatic",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (unavailable)",
+      "error": "Couldn't change the rendering GPU: {error}"
     }
   },
   "data": {

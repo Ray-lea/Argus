@@ -200,10 +200,10 @@ pub fn run() -> anyhow::Result<()> {
     };
     catalog::register();
     let settings = SettingsStore::load(host.path().app_config_dir()?.join("settings.json"));
-    catalog::set_locale(settings.get().language.resolve());
+    let initial_settings = settings.get();
+    catalog::set_locale(initial_settings.language.resolve());
     // Before the event loop creates the graphics device.
-    let hardware_acceleration = settings.get().hardware_acceleration;
-    gpui_kit::gpui::set_windows_software_rendering(!hardware_acceleration);
+    settings::apply_graphics_settings(&initial_settings);
     // A test instance answers its test controls alone: the pointer of whoever
     // uses the desktop neither hovers, clicks, scrolls nor activates it.
     gpui_kit::gpui::set_windows_system_pointer_ignored(options.test);
@@ -212,9 +212,10 @@ pub fn run() -> anyhow::Result<()> {
         std::env::args().any(|arg| arg == "--startup-trace"),
     )?;
     log::info!(
-        "Argus {} started; renderer=GPUI; hardware_acceleration={}; hidden={}; isolated_test={}",
+        "Argus {} started; renderer=GPUI; hardware_acceleration={}; graphics_adapter={}; hidden={}; isolated_test={}",
         env!("ARGUS_VERSION"),
-        hardware_acceleration,
+        initial_settings.hardware_acceleration,
+        settings::graphics_adapter_log(&initial_settings.graphics_adapter),
         options.hidden,
         options.test
     );

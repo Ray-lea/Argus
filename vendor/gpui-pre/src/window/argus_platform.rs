@@ -109,4 +109,9 @@ impl Window {
             .map(|(area, hitbox)| (*area, hitbox.bounds))
             .collect()
     }
+
+    /// Return the hardware identifiers of the Windows graphics adapter currently drawing this window.
+    pub fn windows_graphics_adapter(&self) -> Option<crate::WindowsAdapterTarget> {
+        self.platform_window.windows_graphics_adapter()
+    }
 }

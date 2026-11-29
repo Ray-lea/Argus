@@ -111,8 +111,8 @@ pub(crate) struct DirectXRenderer {
     /// meaning we lost all the allocated gpu textures and scene resources.
     skip_draws: bool,
     disable_direct_composition: bool,
-    /// Whether the devices were made for a software-rendering request.
-    software: bool,
+    /// The adapter request the devices were created for.
+    request: gpui::WindowsGraphicsRequest,
     /// What showed the window before a requested change of device, still on
     /// screen until the new device has presented a frame
     /// (`finish_device_change`).
@@ -322,7 +322,7 @@ impl DirectXRenderer {
             height: 1,
             skip_draws: false,
             disable_direct_composition,
-            software: directx_devices.software,
+            request: directx_devices.request,
             retired: None,
             scroll_seen: Default::default(),
         })
@@ -492,7 +492,7 @@ impl DirectXRenderer {
         // built and the whole scene is drawn again. A window takes one flip
         // chain of its own and its frame callback stops while it is hidden or
         // minimized, so only a composed, visible window keeps the old frame.
-        let keep_showing = directx_devices.software != self.software
+        let keep_showing = directx_devices.request != self.request
             && !hwnd_swap_chain
             && self
                 .devices
@@ -597,7 +597,7 @@ impl DirectXRenderer {
         self.globals = globals;
         self.pipelines = pipelines;
         self.direct_composition = direct_composition;
-        self.software = directx_devices.software;
+        self.request = directx_devices.request;
         self.skip_draws = true;
         Ok(())
     }
@@ -1423,6 +1423,11 @@ impl DirectXRenderer {
             driver_name,
             driver_info: driver_version,
         })
+    }
+
+    pub(crate) fn adapter_target(&self) -> Option<gpui::WindowsAdapterTarget> {
+        let devices = self.devices.as_ref()?;
+        crate::directx_devices::adapter_target(&devices.adapter)
     }
 
     pub(crate) fn get_font_info() -> &'static FontInfo {

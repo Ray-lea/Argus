@@ -210,6 +210,7 @@ impl WindowsPlatform {
         unsafe {
             OleInitialize(None).context("unable to initialize Windows OLE")?;
         }
+        gpui::register_windows_graphics_enumerator(crate::directx_devices::list_hardware_adapters);
         // A platform that can become windowed needs the real text system from the start: the app
         // keeps the one it's created with.
         let text_system: Arc<dyn PlatformTextSystem> = if !headless {
@@ -482,11 +483,10 @@ impl WindowsPlatform {
                     }
                     let lost = check_device_lost(&directx_device.device)
                         || invalidate_devices.fetch_and(false, Ordering::Acquire);
-                    // The application asked for the other kind of renderer
-                    // (`gpui::set_windows_software_rendering`): the windows
-                    // move to a new device as they do after a loss.
-                    let switched =
-                        directx_device.software != gpui::windows_software_rendering_requested();
+                    // The application asked for another graphics adapter or
+                    // software rendering (`gpui::set_windows_graphics_request`):
+                    // the windows move to a new device as they do after a loss.
+                    let switched = directx_device.request != gpui::windows_graphics_request();
                     if lost || switched {
                         if let Err(err) = handle_gpu_device_lost(
                             &mut directx_device,
@@ -1886,11 +1886,7 @@ fn handle_gpu_device_lost(
     } else {
         // A requested change of renderer: the old device still works, and the
         // windows show nothing between giving it up and their next frame.
-        log::info!(
-            target: "argus::graphics",
-            "DirectX renderer change started; software={}",
-            gpui::windows_software_rendering_requested(),
-        );
+        crate::directx_devices::log_renderer_change(gpui::windows_graphics_request());
     }
 
     *directx_devices = try_to_recover_from_device_lost(|| {

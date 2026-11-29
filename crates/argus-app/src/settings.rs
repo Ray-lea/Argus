@@ -675,6 +675,120 @@ pub enum UpdateRoute {
     Proxy,
 }
 
+/// Hardware identifiers and display name of a selectable graphics adapter.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectedAdapter {
+    pub vendor_id: u32,
+    pub device_id: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sub_sys_id: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pci: Option<(u32, u32, u32)>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+}
+
+impl SelectedAdapter {
+    /// Finds the matching adapter among `candidates`: exact PCI address and
+    /// device IDs first, then unique device IDs when moved to another slot.
+    pub fn select(&self, candidates: &[Self]) -> Option<usize> {
+        if let Some(pci) = self.pci {
+            if let Some(sub_sys_id) = self.sub_sys_id
+                && let Some(index) = candidates.iter().position(|c| {
+                    c.vendor_id == self.vendor_id
+                        && c.device_id == self.device_id
+                        && c.sub_sys_id == Some(sub_sys_id)
+                        && c.pci == Some(pci)
+                })
+            {
+                return Some(index);
+            }
+            if let Some(index) = candidates.iter().position(|c| {
+                c.vendor_id == self.vendor_id && c.device_id == self.device_id && c.pci == Some(pci)
+            }) {
+                return Some(index);
+            }
+        }
+        if let Some(sub_sys_id) = self.sub_sys_id {
+            let mut matches = candidates.iter().enumerate().filter(|(_, c)| {
+                c.vendor_id == self.vendor_id
+                    && c.device_id == self.device_id
+                    && c.sub_sys_id == Some(sub_sys_id)
+            });
+            if let Some((index, _)) = matches.next()
+                && matches.next().is_none()
+            {
+                return Some(index);
+            }
+        }
+        let mut matches = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.vendor_id == self.vendor_id && c.device_id == self.device_id);
+        let (index, _) = matches.next()?;
+        matches.next().is_none().then_some(index)
+    }
+}
+
+/// 1-based ordinal for each adapter whose `name` appears more than once among
+/// `adapters`, or `None` when its `name` is unique.
+pub fn adapter_ordinals(adapters: &[SelectedAdapter]) -> Vec<Option<usize>> {
+    let mut totals = std::collections::HashMap::<&str, usize>::new();
+    for adapter in adapters {
+        *totals.entry(adapter.name.as_str()).or_insert(0) += 1;
+    }
+    let mut seen = std::collections::HashMap::<&str, usize>::new();
+    adapters
+        .iter()
+        .map(|adapter| {
+            if totals.get(adapter.name.as_str()).copied().unwrap_or(0) > 1 {
+                let next = seen.entry(adapter.name.as_str()).or_insert(0);
+                *next += 1;
+                Some(*next)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// Which graphics adapter draws the interface while hardware acceleration is on.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum GraphicsAdapter {
+    /// Follow the system's adapter order (including Windows Graphics Settings).
+    #[default]
+    Auto,
+    /// A specific hardware adapter.
+    Adapter(SelectedAdapter),
+}
+
+impl Serialize for GraphicsAdapter {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            GraphicsAdapter::Auto => serializer.serialize_str("auto"),
+            GraphicsAdapter::Adapter(adapter) => adapter.serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for GraphicsAdapter {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        match serde_json::Value::deserialize(d)? {
+            serde_json::Value::String(text) if text == "auto" => Ok(GraphicsAdapter::Auto),
+            value @ serde_json::Value::Object(_) => {
+                let adapter: SelectedAdapter =
+                    serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+                if adapter.vendor_id == 0 && adapter.device_id == 0 {
+                    return Err(serde::de::Error::custom("missing adapter device IDs"));
+                }
+                Ok(GraphicsAdapter::Adapter(adapter))
+            }
+            _ => Err(serde::de::Error::custom("unknown graphics adapter")),
+        }
+    }
+}
+
 /// Groups of settings in it (the monitors, what history records) are saved
 /// without their defaults too: their structs read a missing field as its
 /// default (`#[serde(default)]`).
@@ -743,6 +857,9 @@ pub struct Settings {
     /// Draw the interface with the graphics card; off, the system's software
     /// rasterizer draws it on the processor.
     pub hardware_acceleration: bool,
+    /// Which graphics card draws the interface while `hardware_acceleration` is on.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub graphics_adapter: GraphicsAdapter,
 }
 
 impl Default for Settings {
@@ -778,6 +895,7 @@ impl Default for Settings {
             update_proxy: crate::config::PROXY_PRESETS[0].into(),
             whats_new: true,
             hardware_acceleration: true,
+            graphics_adapter: GraphicsAdapter::default(),
         }
     }
 }
@@ -943,6 +1061,8 @@ pub struct SettingsView<E> {
     /// Why the hotkey is not active (e.g. taken by another app).
     pub hotkey_error: Option<E>,
     pub default_hotkey: &'static str,
+    /// Usable hardware graphics adapters currently reported by the system.
+    pub graphics_adapters: Vec<SelectedAdapter>,
 }
 
 pub struct SettingsStore {
@@ -1429,12 +1549,67 @@ mod tests {
         // Settings saved before the choice existed.
         let old: Settings = serde_json::from_str(r#"{"closeToTray": true}"#).unwrap();
         assert!(old.hardware_acceleration);
+        assert_eq!(old.graphics_adapter, super::GraphicsAdapter::Auto);
         let saved = Settings {
             hardware_acceleration: false,
             ..Settings::default()
         };
         let read: Settings = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
         assert!(!read.hardware_acceleration);
+    }
+
+    #[test]
+    fn graphics_adapter_omits_auto_default_and_round_trips_selected_card() {
+        let dir = scratch();
+        let path = dir.join("settings.json");
+        let store = SettingsStore::load(path.clone());
+        store.update(|s| s.close_to_tray = false).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("graphicsAdapter"));
+
+        let chosen = super::SelectedAdapter {
+            vendor_id: 0x10DE,
+            device_id: 0x28A0,
+            sub_sys_id: Some(0x17431043),
+            pci: Some((1, 0, 0)),
+            name: "Contoso RTX 4060 Laptop GPU".into(),
+        };
+        store
+            .update(|s| s.graphics_adapter = super::GraphicsAdapter::Adapter(chosen.clone()))
+            .unwrap();
+        let reloaded = SettingsStore::load(path.clone()).get();
+        assert_eq!(
+            reloaded.graphics_adapter,
+            super::GraphicsAdapter::Adapter(chosen.clone())
+        );
+
+        // Hand-edited invalid values fall back to Auto without losing other settings.
+        std::fs::write(&path, br#"{"closeToTray":false,"graphicsAdapter":123}"#).unwrap();
+        let lenient = SettingsStore::load(path).get();
+        assert!(!lenient.close_to_tray);
+        assert_eq!(lenient.graphics_adapter, super::GraphicsAdapter::Auto);
+        assert!(serde_json::from_str::<super::GraphicsAdapter>(r#"{}"#).is_err());
+
+        let second = super::SelectedAdapter {
+            pci: Some((65, 0, 0)),
+            ..chosen.clone()
+        };
+        let igpu = super::SelectedAdapter {
+            vendor_id: 0x1002,
+            device_id: 0x15BF,
+            sub_sys_id: Some(0x1F121043),
+            pci: Some((101, 0, 0)),
+            name: "Contoso Radeon 780M Graphics".into(),
+        };
+        assert_eq!(
+            super::adapter_ordinals(&[chosen.clone(), igpu.clone()]),
+            vec![None, None]
+        );
+        assert_eq!(
+            super::adapter_ordinals(&[chosen.clone(), second.clone(), igpu]),
+            vec![Some(1), Some(2), None]
+        );
+        assert_eq!(second.select(&[chosen, second.clone()]), Some(1));
     }
 
     #[test]

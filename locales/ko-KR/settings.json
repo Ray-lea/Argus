@@ -291,6 +291,14 @@
       "title": "하드웨어 가속",
       "desc": "끄면 GPU 대신 CPU로 UI를 그리므로 CPU 사용률이 높아집니다.",
       "error": "하드웨어 가속 설정을 변경하지 못했습니다: {error}"
+    },
+    "gpu": {
+      "title": "렌더링 GPU",
+      "desc": "하드웨어 가속 사용 시 UI를 그릴 GPU를 지정합니다. 기본값은 시스템 선택을 따르며, 선택한 GPU를 사용할 수 없을 때는 다른 사용 가능한 GPU로 자동 전환합니다.",
+      "auto": "자동",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name}(사용 불가)",
+      "error": "렌더링 GPU 설정을 변경하지 못했습니다: {error}"
     }
   },
   "data": {

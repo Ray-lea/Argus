@@ -1,15 +1,15 @@
 {
-  "about": "在设置页单击“硬件加速”开关，核对窗口在运行中换到软件渲染设备、再换回 GPU，并截取两种设备下的设置页、性能页、进程页与托盘快捷面板；两段录制覆盖切换前后的每一帧，用于确认切换期间没有空白画面。`inspectLayout.graphics` 的 `softwareRequested` 为设置所请求的渲染方式，`software` 为窗口实际使用的适配器是否带软件标记。模拟快照下该开关照常执行，只改变测试实例自身的渲染设备与设置文件。步骤需在装有 GPU 的机器上运行，没有 GPU 时两种设置都使用软件适配器。",
+  "about": "在设置页核对“硬件加速”开关与“渲染 GPU”下拉列表：验证运行中切换软件渲染设备与指定显卡、关闭硬件加速期间保留所选显卡并在重开后恢复、多显卡及不可用显卡的选项展示，并截取设置页、性能页、进程页与托盘快捷面板；两段录制覆盖切换前后的每一帧，用于确认切换期间没有空白画面。`inspectLayout.graphics` 的 `softwareRequested` 与 `requestedAdapter` 为设置所请求的渲染方式与适配器，`software` 与 `adapter` 为窗口实际使用的适配器。步骤需在装有 GPU 的机器上运行。",
   "window": [1240, 900],
   "steps": [
     { "note": "Run on a machine with a graphics card: without one the first device is already the software one." },
     { "control": { "page": "performance", "motion": "fluid", "pointerOutside": true }, "capture": "hardware-performance" },
     { "control": { "page": "settings", "settingsSection": "motion", "pointerOutside": true }, "inspect": "layout", "label": "hardware",
-      "expect": { "graphics.softwareRequested": false, "graphics.software": false }, "capture": "hardware-settings" },
+      "expect": { "graphics.softwareRequested": false, "graphics.software": false, "graphics.requestedAdapter": "auto" }, "capture": "hardware-settings" },
     { "note": "Off: the open window moves to the software rasterizer in place." },
     { "record": { "name": "to-software", "ms": 2400 }, "wait": 800 },
     { "control": { "clickAnchor": "hardwareAcceleration" }, "inspect": "layout", "label": "software",
-      "expect": { "graphics.softwareRequested": true, "graphics.software": true }, "capture": "software-settings" },
+      "expect": { "graphics.softwareRequested": true, "graphics.software": true, "graphics.requestedAdapter": "software" }, "capture": "software-settings" },
     { "control": { "page": "performance", "pointerOutside": true }, "capture": "software-performance" },
     { "control": { "page": "processes", "pointerOutside": true }, "capture": "software-processes" },
     { "control": { "theme": "light", "page": "performance", "pointerOutside": true }, "wait": 1200, "capture": "software-performance-light" },
@@ -22,7 +22,29 @@
     { "probe": "show", "wait": 1200 },
     { "record": { "name": "to-hardware", "ms": 2400 }, "wait": 800 },
     { "control": { "clickAnchor": "hardwareAcceleration" }, "inspect": "layout", "label": "hardware-again",
-      "expect": { "graphics.softwareRequested": false, "graphics.software": false }, "capture": "hardware-again" },
+      "expect": { "graphics.softwareRequested": false, "graphics.software": false, "graphics.requestedAdapter": "auto" }, "capture": "hardware-again" },
+    { "note": "Select the first hardware GPU, turn acceleration off and back on, and verify the chosen GPU is kept." },
+    { "control": { "wheel": { "x": 620, "y": 450, "deltaY": -240 }, "pointerOutside": true } },
+    { "control": { "clickAnchor": "graphicsAdapter" } },
+    { "control": { "keys": ["down", "enter"], "pointerOutside": true }, "inspect": "layout", "label": "gpu-explicit",
+      "expect": { "graphics.softwareRequested": false, "graphics.software": false } },
+    { "control": { "clickAnchor": "hardwareAcceleration" }, "inspect": "layout", "label": "gpu-superseded",
+      "expect": { "graphics.softwareRequested": true, "graphics.software": true, "graphics.requestedAdapter": "software" }, "capture": "gpu-superseded" },
+    { "control": { "clickAnchor": "hardwareAcceleration" }, "inspect": "layout", "label": "gpu-restored",
+      "expect": { "graphics.softwareRequested": false, "graphics.software": false } },
+    { "note": "Verify multi-GPU and disconnected-GPU presentation with fictional adapters, then return to Automatic." },
+    { "control": { "data": { "settings": {
+        "hardwareAcceleration": true,
+        "minimizedInterval": 5000,
+        "graphicsAdapter": { "vendorId": 4318, "deviceId": 65534, "name": "Contoso eGPU" },
+        "graphicsAdapters": [
+          { "vendorId": 4318, "deviceId": 10400, "pci": [1, 0, 0], "name": "Contoso GeForce RTX 4060" },
+          { "vendorId": 4098, "deviceId": 5567, "pci": [101, 0, 0], "name": "Contoso Radeon 780M" }
+        ]
+      } }, "pointerOutside": true } },
+    { "control": { "clickAnchor": "graphicsAdapter" }, "capture": "gpu-options" },
+    { "control": { "keys": ["home", "enter"], "pointerOutside": true }, "inspect": "layout", "label": "gpu-auto",
+      "expect": { "graphics.softwareRequested": false, "graphics.software": false, "graphics.requestedAdapter": "auto" } },
     { "control": { "page": "performance", "pointerOutside": true }, "capture": "hardware-performance-again" }
   ]
 }

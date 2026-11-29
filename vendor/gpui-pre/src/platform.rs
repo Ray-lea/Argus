@@ -1,7 +1,10 @@
 mod app_menu;
+mod argus_graphics;
 mod keyboard;
 mod keystroke;
 mod platform_info;
+
+pub use argus_graphics::*;
 
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 #[expect(missing_docs)]
@@ -1418,6 +1421,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn set_client_inset(&self, _inset: Pixels) {}
     fn set_client_corner_radii(&self, _radii: Corners<Pixels>) {}
     fn gpu_specs(&self) -> Option<GpuSpecs>;
+    fn windows_graphics_adapter(&self) -> Option<WindowsAdapterTarget> {
+        None
+    }
 
     fn update_ime_position(&self, _bounds: Bounds<Pixels>);
 
@@ -2928,23 +2934,23 @@ pub fn windows_opaque_window_requested() -> bool {
     })
 }
 
-#[cfg(target_os = "windows")]
-static WINDOWS_SOFTWARE_RENDERING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 /// Asks the Windows renderer to draw with the system's software rasterizer
 /// (WARP) instead of a graphics card, or with a card again. Set before the
 /// application starts, it decides the first device; set later, open windows
 /// move to a device of the other kind within a frame.
 #[cfg(target_os = "windows")]
 pub fn set_windows_software_rendering(requested: bool) {
-    WINDOWS_SOFTWARE_RENDERING.store(requested, std::sync::atomic::Ordering::Release);
+    set_windows_graphics_request(if requested {
+        WindowsGraphicsRequest::Software
+    } else {
+        WindowsGraphicsRequest::Auto
+    });
 }
 
 /// Whether the Windows renderer was asked to draw without a graphics card.
 #[cfg(target_os = "windows")]
 pub fn windows_software_rendering_requested() -> bool {
-    WINDOWS_SOFTWARE_RENDERING.load(std::sync::atomic::Ordering::Acquire)
+    matches!(windows_graphics_request(), WindowsGraphicsRequest::Software)
 }
 
 #[cfg(target_os = "windows")]

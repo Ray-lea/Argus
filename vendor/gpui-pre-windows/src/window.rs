@@ -1183,6 +1183,10 @@ impl PlatformWindow for WindowsWindow {
         self.state.renderer.borrow().gpu_specs().log_err()
     }
 
+    fn windows_graphics_adapter(&self) -> Option<gpui::WindowsAdapterTarget> {
+        self.state.renderer.borrow().adapter_target()
+    }
+
     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
         let scale_factor = self.state.scale_factor.get();
         let caret_position = POINT {

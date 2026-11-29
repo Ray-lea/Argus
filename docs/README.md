@@ -27,7 +27,7 @@
   - [权限](guide/settings/permissions.md)：管理员运行、程序目录的权限与特权服务
   - [内核传感器](guide/settings/kernel-sensors.md)：PawnIO 驱动的准备与升级、故障处理、读数与关闭
   - [替换系统任务管理器](guide/settings/task-manager.md)：开启与恢复、安全软件的拦截、更新与卸载
-  - [动画](guide/settings/animation.md)：窗口过渡、界面与曲线动画，以及硬件加速
+  - [动画](guide/settings/animation.md)：窗口过渡、界面与曲线动画，以及硬件加速和渲染 GPU
   - [数据与历史](guide/settings/data.md)：刷新间隔、单位，以及历史记录的内容、上限与保存位置
   - [规则](guide/settings/rules.md)：程序启动时自动设置优先级或效率模式
   - [更新](guide/settings/updates.md)：检查与安装更新、新版本的提示、Star 提醒与旧版升级

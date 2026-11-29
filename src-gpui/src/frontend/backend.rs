@@ -60,6 +60,7 @@ impl Desktop {
                     | "set_theme"
                     | "set_language"
                     | "set_hardware_acceleration"
+                    | "set_graphics_adapter"
                     | "set_desktop_monitor"
                     | "set_taskbar_monitor"
             ) {

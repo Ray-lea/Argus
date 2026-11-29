@@ -290,6 +290,9 @@ impl Desktop {
                 ToastKind::Error,
                 wrapped("settings.motion.acceleration.error"),
             ),
+            "set_graphics_adapter" => {
+                self.notify_toast(ToastKind::Error, wrapped("settings.motion.gpu.error"))
+            }
             _ => return false,
         }
         cx.notify();

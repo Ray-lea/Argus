@@ -291,6 +291,14 @@
       "title": "Accélération matérielle",
       "desc": "Une fois l’option désactivée, le CPU dessine l’interface à la place du GPU et son utilisation augmente.",
       "error": "Impossible de changer l’accélération matérielle : {error}"
+    },
+    "gpu": {
+      "title": "GPU de rendu",
+      "desc": "Choisissez le GPU qui dessine l’interface lorsque l’accélération matérielle est activée. Suit le choix du système par défaut et bascule sur un autre GPU disponible si le GPU choisi est indisponible.",
+      "auto": "Automatique",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (indisponible)",
+      "error": "Impossible de changer le GPU de rendu : {error}"
     }
   },
   "data": {

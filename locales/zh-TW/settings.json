@@ -269,6 +269,14 @@
       "title": "硬體加速",
       "desc": "關閉後改由 CPU 繪製介面，不再佔用 GPU，CPU 佔用隨之升高。",
       "error": "無法切換硬體加速：{error}"
+    },
+    "gpu": {
+      "title": "轉譯 GPU",
+      "desc": "指定硬體加速使用的 GPU。預設跟隨系統選擇；所選 GPU 無法使用時自動改用其他可用 GPU。",
+      "auto": "自動",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name}（無法使用）",
+      "error": "無法切換轉譯 GPU：{error}"
     }
   },
   "data": {

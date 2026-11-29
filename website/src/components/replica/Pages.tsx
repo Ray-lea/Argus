@@ -1308,6 +1308,7 @@ export function Settings({
     hotkey: true,
     windowMotion: true,
     hardwareAcceleration: true,
+    graphicsAdapter: "auto",
     autoUpdate: true,
     updateNotify: true,
     whatsNew: true,
@@ -1588,6 +1589,22 @@ export function Settings({
               label="硬件加速"
               checked={values.hardwareAcceleration}
               onChange={(v) => set("hardwareAcceleration", v)}
+            />
+          </Setting>
+          <Setting
+            icon="gpu"
+            title="渲染 GPU"
+            desc="指定硬件加速使用的 GPU。默认跟随系统选择；所选 GPU 不可用时自动换用其他可用 GPU。"
+          >
+            <Select
+              context="gpu"
+              label="渲染 GPU"
+              value={values.graphicsAdapter}
+              onChange={(v) => set("graphicsAdapter", v)}
+              options={[
+                { value: "auto", label: "自动" },
+                ...gpus.map((g) => ({ value: g.id, label: g.model })),
+              ]}
             />
           </Setting>
         </section>
