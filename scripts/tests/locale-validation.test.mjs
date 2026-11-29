@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markupError, maySpellOne, textErrors } from "../lib/locale-validation.mjs";
+import { markupError, maySpellOne, sharedKeys, textErrors } from "../lib/locale-validation.mjs";
 
 test("rich text requires properly nested and closed tags", () => {
   assert.equal(markupError("<link>a <u>{count}</u></link>"), null);
@@ -14,6 +14,12 @@ test("catalogs reject blank text and hidden direction or control characters", ()
   assert.deepEqual(textErrors("source", "Français\n日本語\tРусский\u00a0"), []);
   assert.deepEqual(textErrors("", ""), []);
 });
+test("native and desktop catalogs cannot define the same key", () => {
+  // The desktop's startup.json once had a top-level "unavailable" beside native.json's startup.unavailable.
+  assert.deepEqual(sharedKeys(["startup.unavailable", "tray.quit"], ["startup.unavailable", "startup.stateUnavailable"]), ["startup.unavailable"]);
+  assert.deepEqual(sharedKeys(["host.items.other"], ["host.items"]), ["host.items.other"]);
+  assert.deepEqual(sharedKeys(["startup.changed", "startup.blocked.unavailable"], ["startup.changed.title", "startup.unavailable"]), []);
+});
 test("singular words cannot stand in for every French or Russian one count", () => {
   for (const locale of ["fr-FR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
   for (const locale of ["en-US", "de-DE", "es-ES"]) assert.equal(maySpellOne(locale), true);
@@ -25,6 +31,6 @@ test("recovery instructions preserve registry values, JSON literals, paths and s
   for (const token of ["Debugger", "--task-manager", "before.debugger", "taskmgr-recovery.json", "null"]) {
     assert.ok(textErrors(source, source.replace(token, "translated")).some(error => error.includes(token)));
   }
-  const path = "Program Files\\Argus Sensor Setup";
-  assert.ok(textErrors(path, "Programme\\Argus Sensor Setup").some(error => error.includes(path)));
+  const path = "Program Files\\Argus Privileged\\setup";
+  assert.ok(textErrors(path, "Programme\\Argus Privileged\\setup").some(error => error.includes(path)));
 });

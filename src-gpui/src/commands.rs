@@ -22,8 +22,8 @@ use crate::hotkey::HotkeyError;
 use crate::sampler::Control;
 use crate::settings::{
     BACKGROUND_INTERVALS, DeskGrouping, DeskLayout, DeskStyle, Language, MONITOR_OPACITIES, Metric,
-    Reading, SettingsStore, SettingsView, TaskbarPlace, TaskbarStyle, Theme, TrayIcon, TrayMenu,
-    UpdateChannel, UpdateRoute,
+    Reading, SettingsStore, SettingsView, TaskbarPlace, TaskbarSize, TaskbarStyle, Theme, TrayIcon,
+    TrayMenu, UpdateChannel, UpdateRoute,
 };
 use crate::updater::{self, UpdateStatus};
 use crate::{AppState, HistoryDir, shell};
@@ -131,6 +131,8 @@ pub struct AppInfo {
     /// tells what it lacks beside the installed version. Not a development
     /// build: it is no download either.
     portable: bool,
+    /// Whether embedded PawnIO CPU/board sensor modules support this target.
+    kernel_sensors_supported: bool,
 }
 
 pub fn app_info(app: crate::native_runtime::Host) -> AppInfo {
@@ -144,6 +146,7 @@ pub fn app_info(app: crate::native_runtime::Host) -> AppInfo {
         updated: std::env::args().any(|a| a == updater::UPDATED_ARG),
         task_manager: state.task_manager_start,
         portable: !cfg!(debug_assertions) && updater::status(&app).portable,
+        kernel_sensors_supported: crate::platform::KERNEL_SENSORS_SUPPORTED,
     }
 }
 
@@ -156,6 +159,18 @@ pub fn set_interval(state: State<'_, AppState>, ms: u64) {
 
 pub fn set_paused(state: State<'_, AppState>, paused: bool) {
     state.sampler.send(Control::SetPaused(paused));
+}
+
+/// Which process rows carry the counters only some optional columns and the
+/// details pane show (`argus_core::ProcessExtra`); with `fill`, rows that
+/// join are sampled at once. Only the interface calls it, so it stays out of
+/// the generated command adapter (`ExtraCounters` has no JSON form).
+pub(crate) fn set_extra_counters(
+    state: State<'_, AppState>,
+    rows: argus_core::ExtraCounters,
+    fill: bool,
+) {
+    state.sampler.send(Control::SetExtraCounters { rows, fill });
 }
 
 pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
@@ -188,20 +203,42 @@ fn privileged<T>(
         Operation::Suspend { .. } => ("suspend or resume process", operation),
         Operation::ControlService { .. } => ("control Windows service", operation),
         Operation::ServiceStartType { .. } => ("set service start type", operation),
+        Operation::DeleteService { .. } => ("delete Windows service", operation),
+        Operation::ServiceStartTypeRegistry { .. } => {
+            ("set packaged service start type in registry", operation)
+        }
         Operation::CloseConnection { .. } => ("close TCP connection", operation),
         _ => ("privileged operation", operation),
     };
+    // A service change tells a denial with administrator rights in hand from
+    // one without: the route taken says which, not the UI's last status read.
+    let service = matches!(
+        operation.1,
+        Operation::ControlService { .. }
+            | Operation::DeleteService { .. }
+            | Operation::ServiceStartType { .. }
+            | Operation::ServiceStartTypeRegistry { .. }
+    );
     if state.elevated {
-        return action_result(operation.0, "local elevated", local());
+        return action_result(operation.0, "local elevated", guarded(service, local()));
     }
     let routed = argus_service::route(operation.1).map_err(ActionError::Os);
     let routed = action_result(operation.0, "service routing", routed)?;
-    let source = match &routed {
-        Routed::Absent => "local fallback (no service)",
-        Routed::Outdated => "local fallback (incompatible service)",
-        Routed::Replied(_) => "privileged service",
+    let (source, with_rights) = match &routed {
+        Routed::Absent => ("local fallback (no service)", false),
+        Routed::Outdated => ("local fallback (incompatible service)", false),
+        Routed::Replied(_) => ("privileged service", true),
     };
-    action_result(operation.0, source, settle(routed, replied, local))
+    let result = settle(routed, replied, local);
+    action_result(operation.0, source, guarded(service && with_rights, result))
+}
+
+/// A denial with administrator rights in hand: the target guards itself.
+fn guarded<T>(with_rights: bool, result: Result<T, ActionError>) -> Result<T, ActionError> {
+    result.map_err(|e| match e {
+        ActionError::AccessDenied if with_rights => ActionError::AccessDeniedPrivileged,
+        e => e,
+    })
 }
 
 fn action_result<T>(
@@ -407,6 +444,53 @@ pub fn set_suspended(
     result
 }
 
+/// Writes a full memory dump of a process instance to the temporary folder,
+/// as Task Manager's "Create memory dump file" does, and returns its path.
+/// Acts with Argus's own rights: the privileged service writes no dumps.
+pub fn create_dump(
+    state: State<'_, AppState>,
+    pid: u32,
+    create_time: i64,
+) -> Result<String, ActionError> {
+    action_result(
+        "create memory dump",
+        if state.elevated {
+            "local elevated"
+        } else {
+            "local"
+        },
+        guarded(state.elevated, argus_core::dump::create(pid, create_time)),
+    )
+    .map(|path| path.to_string_lossy().into_owned())
+}
+
+/// The file name of the debugger registered for crashing programs, which the
+/// process menu offers as Task Manager's "Debug" does; None without one.
+pub fn registered_debugger() -> Option<String> {
+    argus_core::debugger::registered()
+}
+
+/// Starts the registered debugger on a process instance, with Argus's own
+/// rights (`argus_core::debugger::attach`).
+pub fn debug_process(
+    state: State<'_, AppState>,
+    pid: u32,
+    create_time: i64,
+) -> Result<(), ActionError> {
+    action_result(
+        "debug process",
+        if state.elevated {
+            "local elevated"
+        } else {
+            "local"
+        },
+        guarded(
+            state.elevated,
+            argus_core::debugger::attach(pid, create_time),
+        ),
+    )
+}
+
 /// Opens Explorer with the file selected.
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     if !std::path::Path::new(&path).exists() {
@@ -433,6 +517,7 @@ fn settings_view(app: &crate::native_runtime::Host) -> SettingsView {
 
 pub fn get_settings(app: crate::native_runtime::Host) -> SettingsView {
     autostart::repair_once(&app.package_info().name);
+    crate::admin::follow_layout_once(&app.config().identifier);
     settings_view(&app)
 }
 
@@ -515,6 +600,17 @@ pub fn set_whats_new(
 ) -> Result<SettingsView, String> {
     app.state::<SettingsStore>()
         .update(|s| s.whats_new = enabled)
+        .map_err(|e| e.to_string())?;
+    Ok(settings_view(&app))
+}
+
+/// Whether a Windows notification says that an update waits.
+pub fn set_update_notify(
+    app: crate::native_runtime::Host,
+    enabled: bool,
+) -> Result<SettingsView, String> {
+    app.state::<SettingsStore>()
+        .update(|s| s.update_notify = enabled)
         .map_err(|e| e.to_string())?;
     Ok(settings_view(&app))
 }
@@ -658,6 +754,7 @@ pub fn set_desktop_monitor(
 
 /// The taskbar monitor's settings; each one given changes, and the monitor
 /// follows at once.
+#[allow(clippy::too_many_arguments)]
 pub fn set_taskbar_monitor(
     app: crate::native_runtime::Host,
     enabled: Option<bool>,
@@ -665,8 +762,15 @@ pub fn set_taskbar_monitor(
     order: Option<Vec<Metric>>,
     place: Option<TaskbarPlace>,
     style: Option<TaskbarStyle>,
+    size: Option<TaskbarSize>,
+    rows: Option<u8>,
+    colored: Option<bool>,
+    opacity: Option<u8>,
     display: Option<String>,
 ) -> Result<SettingsView, String> {
+    if opacity.is_some_and(|value| !MONITOR_OPACITIES.contains(&value)) {
+        return Err(tr!("app.invalidRequest"));
+    }
     let saved = app
         .state::<SettingsStore>()
         .update(|s| {
@@ -685,6 +789,18 @@ pub fn set_taskbar_monitor(
             }
             if let Some(style) = style {
                 monitor.style = style;
+            }
+            if let Some(size) = size {
+                monitor.size = size;
+            }
+            if let Some(rows) = rows {
+                monitor.rows = rows.clamp(1, 2);
+            }
+            if let Some(colored) = colored {
+                monitor.colored = colored;
+            }
+            if let Some(opacity) = opacity {
+                monitor.opacity = opacity;
             }
             if let Some(display) = display {
                 monitor.display = display;
@@ -791,7 +907,7 @@ pub fn rule_stats(state: State<'_, AppState>) -> HashMap<String, RuleStats> {
 
 /// Unix ms of the first and last recorded frame.
 pub fn history_range(dir: State<'_, HistoryDir>) -> Option<(i64, i64)> {
-    history::range(&dir.0)
+    history::range(&dir.read())
 }
 
 pub fn history_series(
@@ -800,19 +916,75 @@ pub fn history_series(
     to: i64,
     buckets: usize,
 ) -> Vec<HistoryPoint> {
-    history::series(&dir.0, from, to, buckets.min(4096))
+    history::legacy_series(&dir.read(), from, to, buckets.min(4096))
 }
 
+pub fn history_points(
+    dir: State<'_, HistoryDir>,
+    from: i64,
+    to: i64,
+    bucket: i64,
+    origin: i64,
+    keys: Vec<String>,
+) -> history::HistorySeries {
+    history::series(&dir.read(), from, to, bucket, origin, &keys)
+}
+pub fn history_events(
+    dir: State<'_, HistoryDir>,
+    from: i64,
+    to: i64,
+) -> Result<history::HistoryEvents, String> {
+    history::events(&dir.read(), from, to).ok_or_else(|| tr!("app.invalidRequest"))
+}
+pub fn history_channels(
+    dir: State<'_, HistoryDir>,
+    from: i64,
+    to: i64,
+) -> Vec<history::HistoryChannel> {
+    history::channels(&dir.read(), from, to)
+}
+pub fn history_frame(dir: State<'_, HistoryDir>, ts: i64) -> Option<history::HistoryFrame> {
+    history::frame(&dir.read(), ts)
+}
+pub fn history_table(
+    dir: State<'_, HistoryDir>,
+    from: i64,
+    to: i64,
+    trend: String,
+    points: usize,
+) -> Result<history::HistoryTable, String> {
+    if points > 4096 || !matches!(trend.as_str(), "cpu" | "mem" | "disk" | "net" | "gpu") {
+        return Err(tr!("app.invalidRequest"));
+    }
+    Ok(history::table(&dir.read(), from, to, &trend, points))
+}
 pub fn history_moment(dir: State<'_, HistoryDir>, ts: i64) -> Option<HistoryMoment> {
-    history::moment(&dir.0, ts)
+    history::moment(&dir.read(), ts)
 }
 
-pub fn history_usage(dir: State<'_, HistoryDir>) -> HistoryUsage {
-    let mut usage = history::usage(&dir.0);
-    usage.bytes = usage
-        .bytes
-        .saturating_add(argus_core::watch::WatchRecorder::storage_bytes(&dir.0));
-    usage
+/// What the history keeps, and where: the settings show the folder and
+/// whether it is the default one.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryUsageView {
+    #[serde(flatten)]
+    usage: HistoryUsage,
+    dir: String,
+    default_dir: String,
+    custom: bool,
+}
+
+pub fn history_usage(
+    dir: State<'_, HistoryDir>,
+    settings: State<'_, SettingsStore>,
+) -> HistoryUsageView {
+    let path = dir.read().clone();
+    HistoryUsageView {
+        usage: history::usage_with(&path, settings.get().history_options()),
+        dir: path.display().to_string(),
+        default_dir: dir.default.display().to_string(),
+        custom: path != dir.default,
+    }
 }
 
 /// Explicit observation runs on the sampler, where its file and instance handle live.
@@ -822,10 +994,9 @@ pub fn watch_process(
     action: argus_core::watch::WatchAction,
 ) -> Result<Option<argus_core::watch::WatchView>, String> {
     use argus_core::watch::WatchError;
+    let path = dir.read();
     let (tx, rx) = std::sync::mpsc::channel();
-    state
-        .sampler
-        .send(Control::Watch(dir.0.clone(), action, tx));
+    state.sampler.send(Control::Watch(path.clone(), action, tx));
     let result = rx
         .recv_timeout(std::time::Duration::from_secs(5))
         .map_err(|_| tr!("history.watch.error.unavailable"))?;
@@ -841,6 +1012,41 @@ pub fn watch_process(
     })
 }
 
+/// One observed run's readings over a window, for the observation page's
+/// lanes and navigator (`argus_core::watch::SeriesQuery`). Takes the same
+/// flat arguments as `history_points` plus the run, so that the generated
+/// adapter reads them as the page sends them.
+#[allow(clippy::too_many_arguments)]
+pub fn watch_points(
+    state: State<'_, AppState>,
+    dir: State<'_, HistoryDir>,
+    pid: u32,
+    create_time: i64,
+    from: i64,
+    to: i64,
+    bucket: i64,
+    origin: i64,
+    keys: Vec<String>,
+) -> Result<history::HistorySeries, String> {
+    let query = argus_core::watch::SeriesQuery {
+        pid,
+        create_time,
+        from,
+        to,
+        bucket,
+        origin,
+        keys,
+    };
+    let path = dir.read();
+    let (tx, rx) = std::sync::mpsc::channel();
+    state
+        .sampler
+        .send(Control::WatchSeries(path.clone(), query, tx));
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| tr!("history.watch.error.unavailable"))?
+        .map_err(|_| tr!("history.watch.error.missing"))
+}
+
 /// Starts or stops recording; what is already recorded stays until it expires.
 pub fn set_history_enabled(
     app: crate::native_runtime::Host,
@@ -848,13 +1054,140 @@ pub fn set_history_enabled(
     dir: State<'_, HistoryDir>,
     enabled: bool,
 ) -> Result<SettingsView, String> {
+    let path = dir.write();
     app.state::<SettingsStore>()
         .update(|s| s.history = enabled)
         .map_err(|e| e.to_string())?;
+    state.sampler.send(Control::SetHistoryDir(
+        (enabled && dir.recording_allowed).then(|| path.clone()),
+    ));
+    Ok(settings_view(&app))
+}
+
+pub fn set_history_options(
+    app: crate::native_runtime::Host,
+    options: crate::settings::HistoryOptionsPatch,
+) -> Result<SettingsView, String> {
+    if !options.valid() {
+        return Err(tr!("app.invalidRequest"));
+    }
+    let dir = app.state::<HistoryDir>();
+    let path = dir.write();
+    let saved = app
+        .state::<SettingsStore>()
+        .update(|s| options.apply(s))
+        .map_err(|_| tr!("history.error.save"))?;
+    if dir.recording_allowed {
+        app.state::<AppState>()
+            .sampler
+            .send(Control::SetHistoryOptions(
+                path.clone(),
+                saved.history_options(),
+            ));
+    }
+    Ok(settings_view(&app))
+}
+
+fn resume_history(
+    state: &AppState,
+    path: &std::path::Path,
+    saved: &crate::settings::Settings,
+    keep_observation: bool,
+) {
+    state.sampler.send(Control::SetHistoryOptions(
+        path.into(),
+        saved.history_options(),
+    ));
     state
         .sampler
-        .send(Control::SetHistoryDir(enabled.then(|| dir.0.clone())));
+        .send(Control::SetHistoryDir(saved.history.then(|| path.into())));
+    state.sampler.send(Control::ResumeWatch {
+        dir: path.into(),
+        keep_observation,
+    });
+}
+fn pause_history(
+    state: &AppState,
+    path: &std::path::Path,
+    saved: &crate::settings::Settings,
+) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    state.sampler.send(Control::PauseHistory(tx));
+    if rx.recv_timeout(Duration::from_secs(30)).is_err() {
+        // FIFO order restores recording even if the stalled sampler handles the pause later.
+        resume_history(state, path, saved, true);
+        return Err(tr!("host.samplerStalled"));
+    }
+    Ok(())
+}
+
+pub fn history_move(
+    app: crate::native_runtime::Host,
+    dir: String,
+    move_records: bool,
+) -> Result<SettingsView, String> {
+    let location = app.state::<HistoryDir>();
+    let mut current = location.write();
+    let store = app.state::<SettingsStore>();
+    let saved = store.get();
+    let requested = (!dir.is_empty()).then(|| std::path::PathBuf::from(dir));
+    let destination = match &requested {
+        Some(path) => path.clone(),
+        None => location.default.clone(),
+    };
+    if destination == *current && requested.is_none() {
+        store
+            .update(|s| s.history_dir = None)
+            .map_err(|_| tr!("history.error.save"))?;
+        return Ok(settings_view(&app));
+    }
+    let destination = history::select_directory(&current, &location.default, requested.as_deref())
+        .map_err(|e| {
+            argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
+            tr!("history.error.directory")
+        })?;
+    let state = app.state::<AppState>();
+    if location.recording_allowed {
+        pause_history(&state, &current, &saved)?;
+    }
+    let requested = requested.map(|_| destination.clone());
+    let mut save_failed = false;
+    let save = || {
+        store
+            .update(|s| s.history_dir = requested)
+            .inspect_err(|_| save_failed = true)
+    };
+    let result = if move_records {
+        history::move_records(&current, &destination, save)
+    } else {
+        save()
+    };
+    if result.is_ok() {
+        *current = destination;
+    }
+    if location.recording_allowed {
+        resume_history(&state, &current, &saved, move_records || result.is_err());
+    }
+    result.map_err(|e| {
+        argus_core::diagnostics::file_failure("history move", &current, &e);
+        if save_failed {
+            tr!("history.error.save")
+        } else {
+            tr!("history.error.move")
+        }
+    })?;
     Ok(settings_view(&app))
+}
+
+pub fn history_reset_dir(
+    app: crate::native_runtime::Host,
+    move_records: bool,
+) -> Result<SettingsView, String> {
+    history_move(app, String::new(), move_records)
+}
+
+pub fn history_open_dir(dir: State<'_, HistoryDir>) -> Result<(), String> {
+    open_folder(&dir.read()).map_err(|_| tr!("history.error.open"))
 }
 
 static SENSOR_CHANGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -897,19 +1230,25 @@ pub fn set_kernel_sensors(
 }
 
 /// Deletes all recorded history.
-pub fn clear_history(state: State<'_, AppState>, dir: State<'_, HistoryDir>) -> Result<(), String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    state.sampler.send(Control::ClearHistory(dir.0.clone(), tx));
-    match rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(result) => result.map_err(|e| {
-            argus_core::diagnostics::file_failure("history clear", &dir.0, &e);
-            e.to_string()
-        }),
-        Err(error) => {
-            argus_core::diagnostics::warn("history clear", format!("sampler_reply={error:?}"));
-            Err(tr!("host.samplerStalled"))
-        }
+pub fn clear_history(app: crate::native_runtime::Host) -> Result<(), String> {
+    let dir = app.state::<HistoryDir>();
+    let path = dir.write();
+    let state = app.state::<AppState>();
+    let saved = app.state::<SettingsStore>().get();
+    if dir.recording_allowed {
+        pause_history(&state, &path, &saved)?;
     }
+    let result = history::clear(&path).and_then(|()| {
+        argus_core::watch::WatchRecorder::delete_saved(&path)
+            .map_err(|_| std::io::Error::other("observation cleanup failed"))
+    });
+    if dir.recording_allowed {
+        resume_history(&state, &path, &saved, false);
+    }
+    result.map_err(|e| {
+        argus_core::diagnostics::file_failure("history clear", &path, &e);
+        tr!("history.error.clear")
+    })
 }
 
 pub fn quit(app: crate::native_runtime::Host) {
@@ -984,7 +1323,7 @@ pub fn open_repository() -> Result<(), String> {
 }
 
 /// The website's page at `path` in the language `locale`: Simplified Chinese
-/// at the root, every other language under its own folder.
+/// at the root and every other language in its own folder.
 fn website_page(homepage: &str, locale: argus_core::i18n::Locale, path: &str) -> String {
     use argus_core::i18n::Locale;
     let folder = match locale {
@@ -994,6 +1333,7 @@ fn website_page(homepage: &str, locale: argus_core::i18n::Locale, path: &str) ->
         Locale::EsEs => "/es",
         Locale::DeDe => "/de",
         Locale::JaJp => "/ja",
+        Locale::KoKr => "/ko",
         Locale::FrFr => "/fr",
         Locale::RuRu => "/ru",
     };
@@ -1073,12 +1413,20 @@ pub fn open_log_dir(app: crate::native_runtime::Host) -> Result<(), String> {
         .app_log_dir()
         .map_err(|e| e.to_string())?
         .join("diagnostics");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::process::Command::new("explorer.exe")
-        .arg(&dir)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    open_folder(&dir)
+}
+
+fn open_folder(dir: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let explorer = argus_app::explorer::system_explorer().map_err(|_| tr!("host.fileMissing"))?;
+    let quote = argus_app::tasks::quote;
+    let command = format!(
+        "{} {}",
+        quote(&explorer),
+        quote(dir.to_str().ok_or_else(|| tr!("host.fileMissing"))?)
+    );
+    argus_app::tasks::launch(0, command, false)
+        .map_err(|e| std::io::Error::from_raw_os_error(e.code as i32).to_string())
 }
 
 // ---- Services -----------------------------------------------------------------
@@ -1129,6 +1477,63 @@ pub fn set_service_start_type(
     )
 }
 
+/// What deleting a service came to: gone, or `pending` until it has
+/// stopped and every handle to it is closed.
+#[derive(Debug, Serialize)]
+pub struct ServiceDeletion {
+    pub pending: bool,
+}
+
+pub fn delete_service(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<ServiceDeletion, ActionError> {
+    // The privileged service refuses its own deletion; so does Argus with
+    // its own rights.
+    let result = if argus_service::is_own_service(&name) {
+        action_result("delete Windows service", "local", Err(ActionError::Refused))
+    } else {
+        privileged(
+            &state,
+            Operation::DeleteService { name: name.clone() },
+            |reply| {
+                done(reply)?;
+                state.services.invalidate(&name);
+                Some(())
+            },
+            || state.services.delete(&name),
+        )
+    };
+    state.sampler.send(Control::Refresh);
+    result.map(|()| ServiceDeletion {
+        pending: argus_core::services::remains(&name),
+    })
+}
+
+/// Writes the start type of a packaged service to the registry, after the SCM
+/// refused it and the user agreed.
+pub fn set_service_start_type_registry(
+    state: State<'_, AppState>,
+    name: String,
+    start_type: StartType,
+) -> Result<(), ActionError> {
+    let operation = Operation::ServiceStartTypeRegistry {
+        name: name.clone(),
+        start_type,
+    };
+    operation.validate()?;
+    privileged(
+        &state,
+        operation,
+        |reply| {
+            done(reply)?;
+            state.services.invalidate(&name);
+            Some(())
+        },
+        || state.services.set_start_type_in_registry(&name, start_type),
+    )
+}
+
 /// Opens the Windows Services console, for what Argus does not cover.
 pub fn open_services_console() -> Result<(), String> {
     std::process::Command::new("mmc.exe")
@@ -1154,6 +1559,10 @@ pub fn set_startup_enabled(id: String, enabled: bool) -> Result<(), ActionError>
         "local",
         startup::set_enabled(&id, enabled),
     )
+}
+
+pub fn delete_startup_item(id: String) -> Result<(), ActionError> {
+    action_result("delete startup item", "local", startup::delete(&id))
 }
 
 // ---- Connections ----------------------------------------------------------------
@@ -1218,8 +1627,301 @@ pub fn pick_path(
 mod tests {
     use super::*;
 
+    #[test]
+    fn history_dispatch_serves_both_page_contracts() {
+        use crate::{dispatch::invoke, native_runtime::Host};
+        use serde_json::json;
+        let base = 1_800_000_000_000i64;
+        let dir =
+            std::env::temp_dir().join(format!("argus-history-dispatch-{}", std::process::id()));
+        history::prepare_directory(&dir, None).unwrap();
+        let host = Host::new("dev.argus.taskmanager.test.history-dispatch".into());
+        host.manage(HistoryDir {
+            path: std::sync::RwLock::new(dir.clone()),
+            default: dir.clone(),
+            recording_allowed: true,
+        });
+        host.manage(SettingsStore::load(dir.join("settings.json")));
+        let mut rec = history::HistoryRecorder::new(dir.clone());
+        for n in 0..10 {
+            rec.record(&argus_core::Snapshot {
+                seq: n as u64,
+                timestamp: base + n * 1000,
+                system: argus_core::SystemStats {
+                    cpu: 25.,
+                    mem_used: 85,
+                    mem_total: 100,
+                    ..Default::default()
+                },
+                hardware: Default::default(),
+                processes: Vec::new(),
+                sessions: Vec::new(),
+                leaks: Vec::new(),
+                process_network: false,
+            });
+        }
+        let live = invoke(
+            &host,
+            "history_points",
+            json!({"from":base,"to":base+9000,"bucket":1000,"origin":base,"keys":["cpu","absent"]}),
+        )
+        .unwrap();
+        assert_eq!(live["ts"].as_array().unwrap().len(), 10);
+        assert_eq!(live["series"]["cpu"]["mean"][0], 25.);
+        assert!(live["series"]["absent"]["mean"][0].is_null());
+        drop(rec);
+        let query = |name, args| invoke(&host, name, args).unwrap();
+        let interval = json!({"from":base,"to":base+10000});
+        assert_eq!(
+            query("history_events", interval.clone()),
+            json!({"events":[], "truncated":false})
+        );
+        assert_eq!(
+            query("history_events", json!({"from":base,"to":base+60_000})),
+            json!({"events":[{"kind":"mem","from":base,"to":base+60_000,"peak":85.0,"peakAt":base,"top":null}],"truncated":false})
+        );
+        for invalid in [
+            json!({"from":base,"to":base}),
+            json!({"from":2,"to":1}),
+            json!({"from":0,"to":34_560_000_001i64}),
+            json!({"from":i64::MIN,"to":i64::MAX}),
+            json!({"from":"0","to":1}),
+            json!({"to":1}),
+        ] {
+            assert!(invoke(&host, "history_events", invalid).is_err());
+        }
+        assert!(
+            invoke(
+                &host,
+                "history_events",
+                json!({"from":0,"to":34_560_000_000i64})
+            )
+            .is_ok()
+        );
+        assert_eq!(
+            query("history_range", json!({})),
+            json!([base, base + 5000])
+        );
+        assert_eq!(
+            query(
+                "history_series",
+                json!({"from":base,"to":base+10000,"buckets":2})
+            )[0]["frameTs"],
+            base
+        );
+        assert_eq!(
+            query("history_moment", json!({"ts":base}))["system"]["cpuPeak"],
+            25.
+        );
+        assert_eq!(
+            query("history_frame", json!({"ts":base}))["system"]["cpuKernel"],
+            0.
+        );
+        assert!(
+            query("history_channels", interval)
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["key"] == "cpuVoltage" && v["service"] == true)
+        );
+        assert_eq!(
+            query(
+                "history_table",
+                json!({"from":base,"to":base+10000,"trend":"cpu","points":4})
+            )["recorded"],
+            10_000
+        );
+        let usage = query("history_usage", json!({}));
+        assert_eq!(usage["days"], 1);
+        assert_eq!(usage["breakdown"]["watch"], 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn history_settings_move_clear_and_reset_through_sampler_and_dispatch() {
+        use crate::{dispatch::invoke, native_runtime::Host};
+        use serde_json::json;
+        use std::sync::{Arc, RwLock, mpsc};
+        let root = std::env::temp_dir().join(format!(
+            "argus-history-host-{:?}",
+            unsafe { windows::Win32::System::Com::CoCreateGuid() }.unwrap()
+        ));
+        let default = root.join("default");
+        let other = root.join("other");
+        history::prepare_directory(&default, None).unwrap();
+        let store = SettingsStore::load(root.join("settings.json"));
+        let host = Host::new("dev.argus.taskmanager.test.history-options".into());
+        let meta = argus_core::MetaStore::new();
+        let rules = Arc::new(argus_service::RuleRunner::spawn(false));
+        let sampler = crate::sampler::Sampler::spawn(
+            {
+                let meta = meta.clone();
+                move || argus_core::Collector::new(meta)
+            },
+            rules.clone(),
+        );
+        let (tx, rx) = mpsc::channel();
+        sampler.send(Control::Subscribe(argus_app::channel::Channel::new(
+            move |s: argus_core::Snapshot| {
+                tx.send(
+                    s.processes
+                        .iter()
+                        .find(|p| p.pid == std::process::id())
+                        .map(|p| p.create_time),
+                )?;
+                Ok(())
+            },
+        )));
+        host.manage(AppState {
+            meta,
+            rules,
+            sampler,
+            elevated: false,
+            task_manager_start: false,
+            services: Default::default(),
+        });
+        host.manage(crate::hotkey::HotkeyState::default());
+        host.manage(HistoryDir {
+            path: RwLock::new(default.clone()),
+            default: default.clone(),
+            recording_allowed: true,
+        });
+        host.manage(store);
+        let ask = |name, args| invoke(&host, name, args).unwrap();
+        ask("set_history_enabled", json!({"enabled":true}));
+        let v = ask(
+            "set_history_options",
+            json!({"options":{"keepDays":null,"keepBytes":null,"record":{"cpuExtra":false},"processes":40}}),
+        );
+        assert_eq!(v["historyProcesses"], 40);
+        assert_eq!(v["historyRecord"]["cpuExtra"], false);
+        assert!(v["historyDir"].is_null() && v["historyKeepDays"].is_null());
+        assert!(
+            invoke(
+                &host,
+                "set_history_options",
+                json!({"options":{"processes":2}})
+            )
+            .is_err()
+        );
+        let sample = || rx.recv_timeout(Duration::from_secs(25)).unwrap();
+        sample();
+        let created = sample().unwrap();
+        ask(
+            "watch_process",
+            json!({"action":{"op":"start","pid":std::process::id(),"createTime":created,"name":"test"}}),
+        );
+        history::prepare_directory(&default, Some(&other)).unwrap();
+        let existing = std::fs::read_dir(&default)
+            .unwrap()
+            .flatten()
+            .find(|f| f.path().extension().is_some_and(|ext| ext == "hist"))
+            .unwrap()
+            .file_name();
+        std::fs::write(other.join(&existing), b"existing").unwrap();
+        assert!(
+            invoke(
+                &host,
+                "history_move",
+                json!({"dir":other,"moveRecords":true})
+            )
+            .is_err()
+        );
+        assert!(host.state::<SettingsStore>().get().history_dir.is_none());
+        assert_eq!(
+            ask("watch_process", json!({"action":{"op":"status"}}))["liveRuns"],
+            1
+        );
+        assert_eq!(std::fs::read(other.join(&existing)).unwrap(), b"existing");
+        std::fs::remove_file(other.join(existing)).unwrap();
+        // The move barrier flushes the just-observed frame and closes its writer.
+        let v = ask("history_move", json!({"dir":other,"moveRecords":true}));
+        assert_eq!(v["historyDir"], json!(other));
+        assert_eq!(
+            ask("watch_process", json!({"action":{"op":"status"}}))["liveRuns"],
+            1
+        );
+        assert!(other.join("program-watch.v1.bin").is_file());
+        assert_eq!(std::fs::read_dir(&default).unwrap().count(), 1);
+        let range = ask("history_range", json!({}));
+        let frame = ask("history_frame", json!({"ts":range[1]}));
+        assert!(frame["system"].get("cpuKernel").is_none());
+        assert!(frame["system"]["cpu"].is_number());
+        let usage = ask("history_usage", json!({}));
+        assert_eq!(usage["limit"], json!({"days":null,"bytes":null}));
+        assert!(usage["estimate"]["bytesPerDay"].as_u64().unwrap() > 0);
+        assert!(
+            invoke(
+                &host,
+                "history_move",
+                json!({"dir":other.join("child"),"moveRecords":true})
+            )
+            .is_err()
+        );
+        ask("set_history_enabled", json!({"enabled":false}));
+        let v = ask("history_reset_dir", json!({"moveRecords":false}));
+        assert!(v["historyDir"].is_null());
+        assert!(ask("history_range", json!({})).is_null());
+        ask("history_move", json!({"dir":other,"moveRecords":false}));
+        assert!(ask("history_range", json!({})).is_array());
+        assert!(ask("clear_history", json!({})).is_null());
+        assert_eq!(ask("history_usage", json!({}))["bytes"], 0);
+        let expired = other.join("2001-01-01.hist");
+        std::fs::write(&expired, b"ARGH\x03").unwrap();
+        ask("set_history_options", json!({"options":{"keepDays":1}}));
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while expired.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!expired.exists());
+        let shared = root.join("shared");
+        std::fs::create_dir(&shared).unwrap();
+        std::fs::write(shared.join("notes"), b"keep").unwrap();
+        let view = ask("history_move", json!({"dir":shared,"moveRecords":false}));
+        let actual = shared.join("Argus History");
+        assert_eq!(view["historyDir"], json!(actual));
+        assert_eq!(ask("history_usage", json!({}))["dir"], json!(actual));
+        assert_eq!(
+            SettingsStore::load(root.join("settings.json"))
+                .get()
+                .history_dir,
+            Some(actual)
+        );
+        host.state::<AppState>().sampler.shutdown();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn denied() -> Result<(), ActionError> {
         Err(ActionError::AccessDenied)
+    }
+
+    /// A deletion that fails comes back with its cause, which the log keeps
+    /// too, with the stage that failed but not the entry's name.
+    #[test]
+    fn a_failed_deletion_is_logged_with_its_cause() {
+        argus_core::diagnostics::capture_helper_failures();
+        let name = format!("Argus missing entry {}", std::process::id());
+        let result = delete_startup_item(format!("hklmRun|{name}"));
+        let log = argus_core::diagnostics::take_helper_failures();
+        // Nothing of that name is there, so nothing is deleted either way:
+        // without administrator rights the key does not open.
+        if argus_core::privilege::is_elevated() {
+            assert!(matches!(result, Err(ActionError::NotFound)));
+        } else {
+            assert!(matches!(result, Err(ActionError::AccessDenied)));
+            assert!(
+                log.iter()
+                    .any(|line| line.contains("startup delete RegOpenKeyExW: ")
+                        && line.contains("(0x80070005)")),
+                "{log:#?}"
+            );
+        }
+        assert!(
+            log.iter()
+                .any(|line| line.contains("delete startup item: source=local; ")),
+            "{log:#?}"
+        );
+        assert!(log.iter().all(|line| !line.contains(&name)));
     }
 
     #[test]
@@ -1234,6 +1936,24 @@ mod tests {
             Err(ActionError::NotFound)
         ));
         assert!(matches!(settle(Routed::Outdated, done, || Ok(())), Ok(())));
+    }
+
+    #[test]
+    fn only_a_denial_with_administrator_rights_says_so() {
+        assert!(matches!(
+            guarded(true, denied()),
+            Err(ActionError::AccessDeniedPrivileged)
+        ));
+        // Acting with its own rights, Argus may still lack them.
+        assert!(matches!(
+            guarded(false, denied()),
+            Err(ActionError::AccessDenied)
+        ));
+        assert!(matches!(
+            guarded(true, Err::<(), _>(ActionError::NotFound)),
+            Err(ActionError::NotFound)
+        ));
+        assert!(matches!(guarded(true, Ok(())), Ok(())));
     }
 
     #[test]
@@ -1263,13 +1983,16 @@ mod tests {
             website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
-        // Every other language has a folder of its own, named apart.
+        // Every language has its own address.
         let pages = Locale::ALL
             .iter()
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
         assert_eq!(pages.len(), Locale::ALL.len());
-        assert!(pages.contains("https://argustask.com/en/download/"));
+        assert_eq!(
+            website_page("https://argustask.com", Locale::KoKr, "/download/"),
+            "https://argustask.com/ko/download/"
+        );
     }
 
     #[test]

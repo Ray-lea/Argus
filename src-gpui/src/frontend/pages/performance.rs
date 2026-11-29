@@ -1,5 +1,6 @@
 use super::*;
-use charts::{ChartHeight, GIB, KIB, Line, Look, MIB, MetricFormat, RateScale, Scale};
+use crate::frontend::units::{ByteUnit, GIGA, MEGA};
+use charts::{ChartHeight, Line, Look, MetricFormat, RateScale, Scale};
 use gpui_kit::base::ElementExt;
 mod cpu_motion;
 mod disk_details;
@@ -7,6 +8,12 @@ mod engines;
 mod kernel_fade;
 pub(in crate::frontend) mod rail;
 mod telemetry;
+
+#[derive(Clone, Copy)]
+struct AddressCopy {
+    action: &'static str,
+    what: &'static str,
+}
 
 /// Device list geometry (the interface's `.dev` rows).
 const ROW_HEIGHT: f32 = 58.;
@@ -49,6 +56,9 @@ const STATS_GAP: f32 = 28.;
 const STACK_GAP: f32 = 20.;
 /// Widest a figure's explanation runs before it wraps.
 const HINT_WIDTH: f32 = 420.;
+/// How far a control in a details card's head reaches above and below the
+/// title's line (a segmented control is 32 px tall).
+const CARD_CONTROL_OVERHANG: f32 = 6.;
 /// Figures and specs go side by side once the figures' share holds this many
 /// columns: with fewer, the figures take more rows beside the specs than both
 /// take stacked.
@@ -57,6 +67,12 @@ const SIDE_COLUMNS: usize = 3;
 const SPECS_MIN: f32 = 280.;
 /// Smallest chart heights before the page scrolls (main, half, small).
 const MAIN_MIN: f32 = 120.;
+/// The logical processors' grid holds many graphs: where the figures and
+/// specs would leave it less than this, it takes up to this much of what
+/// shows of the view (all of it, in a short window) rather than shrink its
+/// cards to slivers, and they move below it (the page scrolls to them).
+/// About the height of the native task manager's grid in a small window.
+const CORE_GRID_COMFORT: f32 = 300.;
 const HALF_MIN: f32 = 80.;
 const SMALL_MIN: f32 = 64.;
 /// A detail card at most this tall (its content box) draws the chart
@@ -69,6 +85,18 @@ pub(in crate::frontend) const KERNEL_TIME: &str = "cpuKernelTime";
 /// that deepens the usage curve's own.
 const CORE_KERNEL_LINE: f32 = 0.6;
 const CORE_KERNEL_FILL: f32 = 0.4;
+
+/// How the logical processors' cards draw their captions: the row laid out
+/// above the chart frame (none while hidden) and whether it holds the
+/// frequency; whether the caption and the frequency are drawn at all (also
+/// while they fade out).
+#[derive(Clone, Copy)]
+struct CardCaption {
+    row: Pixels,
+    full: bool,
+    shown: bool,
+    detail: bool,
+}
 
 /// A logical processor's core type on a hybrid CPU, as `hardware.cpu.threads`
 /// tell it.
@@ -232,18 +260,19 @@ pub(super) fn available_devices(snapshot: &Value, p: Palette) -> Vec<Device> {
         ("disk", "disks", "disk", p.io),
         ("network", "nics", "nic", p.network),
         ("gpu", "gpus", "gpu", p.gpu),
+        ("npu", "npus", "npu", p.npu),
         ("battery", "batteries", "bat", p.battery),
     ] {
         for (index, item) in values(&hw[collection]).iter().enumerate() {
-            let info = &item["info"];
-            let identity = if kind == "disk" {
-                info["index"].to_string()
-            } else {
-                text(info, "id").into()
+            let info = if kind == "npu" { item } else { &item["info"] };
+            let identity = match kind {
+                "disk" => info["index"].to_string(),
+                _ => text(info, "id").into(),
             };
             let title = match kind {
                 "disk" => disk_title(info),
                 "gpu" => format!("{} {index}", label("common.resource.gpu")),
+                "npu" => format!("{} {index}", label("common.resource.npu")),
                 "battery" if batteries > 1 => {
                     tr!("performance.battery.titleNumbered", id = text(info, "id"))
                 }
@@ -346,26 +375,29 @@ fn device_row<E: Styled>(row: E, p: Palette, height: Pixels) -> E {
 fn missing() -> String {
     label("format.missing")
 }
+/// Whole-percent utilization of an NPU, or `None` when no reading is available.
+fn npu_percent(npu: &Value) -> Option<u64> {
+    npu["util"]
+        .as_f64()
+        .filter(|v| v.is_finite())
+        .map(|v| v.clamp(0., 100.).round() as u64)
+}
 fn ghz(mhz: f64) -> String {
     crate::regional::number!("{:.2} GHz", mhz / 1000.)
 }
+/// Gigabytes to a tenth, without the symbol (`gb_symbol`).
 fn gb(bytes: f64) -> String {
-    crate::regional::number!("{:.1}", bytes / GIB)
+    ByteUnit::current().gigabytes(bytes)
+}
+fn gb_symbol() -> String {
+    ByteUnit::current().symbol(GIGA).into()
 }
 fn fmt_cache(bytes: f64) -> String {
-    if bytes >= MIB {
-        crate::regional::number!("{:.1} MB", bytes / MIB)
-    } else {
-        format!("{} KB", (bytes / KIB).round())
-    }
+    ByteUnit::current().cache(bytes)
 }
-/// Capacity in binary units, the way Windows reports drive sizes.
+/// A drive's capacity in the chosen byte units.
 fn fmt_capacity(bytes: f64) -> String {
-    if bytes >= 1024. * GIB {
-        crate::regional::number!("{:.1} TB", bytes / (1024. * GIB))
-    } else {
-        format!("{} GB", (bytes / GIB).round())
-    }
+    ByteUnit::current().capacity(bytes)
 }
 fn link_speed(bits: f64) -> String {
     if bits >= 1e9 {
@@ -842,14 +874,16 @@ impl Desktop {
         );
         kernel_fade::stepped(level, graphs)
     }
-    /// The device list, the CPU graphs' kernel time layer and the logical
-    /// processors' grid as tests see them (test control `inspectLayout`).
+    /// The device list, the CPU graphs' view, core type and kernel time layer,
+    /// and the logical processors' grid as tests see them (test control
+    /// `inspectLayout`).
     pub(in crate::frontend) fn performance_test_state(&self) -> Value {
         let devices = self.listed_devices();
         let shown = self.shown_devices(&devices);
         let selected = selected_device(&devices, &shown, &self.device);
         let mut hidden = self.hidden_devices().into_iter().collect::<Vec<_>>();
         hidden.sort();
+        let (room, shows) = self.core_grid_size.get();
         json!({
             "devices": devices
                 .iter()
@@ -862,9 +896,17 @@ impl Desktop {
             "arranged": self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
             "selected": devices.get(selected).map(|device| device.id.as_str()),
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
+            "cpuMode": self.cpu_mode,
+            "coreFilter": self.core_filter(&CoreKind::present(&self.snapshot["hardware"]["cpu"])),
             "overallSeries": self.chart_series("cpu-overall-plot"),
             "coreSeries": self.chart_series("cpu-0"),
             "coreColumns": self.core_columns.get(),
+            "coreRoom": [f32::from(room.width), f32::from(room.height), f32::from(shows)],
+            "coreCaption": match self.core_caption.get() {
+                model::CoreCaption::Full => "full",
+                model::CoreCaption::Short => "short",
+                model::CoreCaption::Hidden => "hidden",
+            },
             "coreKinds": CoreKind::present(&self.snapshot["hardware"]["cpu"])
                 .into_iter()
                 .map(CoreKind::key)
@@ -872,20 +914,59 @@ impl Desktop {
             "diskDetails": self.disk_details_test_state(),
         })
     }
-    /// The CPU graphs' menu.
+    /// The core type the processors' grid shows: `all` or one of `kinds`.
+    /// A type this CPU lacks (a preference from other hardware) shows all.
+    fn core_filter(&self, kinds: &[CoreKind]) -> String {
+        let filter: String = self.prefs.get("coreFilter", "all".into());
+        if kinds.iter().any(|kind| kind.key() == filter) {
+            filter
+        } else {
+            "all".into()
+        }
+    }
+    /// The CPU graphs' menu: the view, the core type the processors' grid
+    /// shows on a hybrid CPU, and the kernel time layer.
     pub(in crate::frontend) fn cpu_graph_menu(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let logical = self.cpu_mode == "logical";
+        let mut items = ["overall", "logical"]
+            .into_iter()
+            .map(|mode| {
+                MenuItem::new(
+                    label(&format!("performance.cpu.view.{mode}")),
+                    Action::CpuMode(mode.into()),
+                )
+                .checked(self.cpu_mode == mode)
+            })
+            .collect::<Vec<_>>();
+        let kinds = CoreKind::present(&self.snapshot["hardware"]["cpu"]);
+        if logical && !kinds.is_empty() {
+            let filter = self.core_filter(&kinds);
+            items.push(MenuItem::separator());
+            items.extend(
+                std::iter::once("all")
+                    .chain(kinds.iter().map(|kind| kind.key()))
+                    .map(|choice| {
+                        MenuItem::new(
+                            label(&format!("performance.cpu.filter.{choice}")),
+                            Action::Preference("coreFilter".into(), json!(choice)),
+                        )
+                        .checked(choice == filter)
+                    }),
+            );
+        }
         let shown = self.prefs.get(KERNEL_TIME, true);
-        let items = vec![
+        items.push(MenuItem::separator());
+        items.push(
             MenuItem::new(
                 label("performance.cpu.showKernelTime"),
                 Action::Preference(KERNEL_TIME.into(), json!(!shown)),
             )
             .checked(shown),
-        ];
+        );
         self.open_popup(items, window, cx);
     }
     /// The device list's width: at most half the page, so the detail never gets squeezed.
@@ -934,6 +1015,7 @@ impl Desktop {
                 "performance.memory.sub",
                 used = gb(number(sys, "memUsed")),
                 total = gb(number(sys, "memTotal")),
+                unit = gb_symbol(),
                 percent = (number(sys, "memUsed") / number(sys, "memTotal").max(1.) * 100.).round()
             ),
             "disk" => {
@@ -973,6 +1055,9 @@ impl Desktop {
                 }
                 parts.join("  ")
             }
+            "npu" => npu_percent(&hw["npus"][device.index])
+                .map(|v| format!("{v}%"))
+                .unwrap_or_else(missing),
             "battery" => {
                 let battery = &hw["batteries"][device.index];
                 let percent = format!("{}%", number(battery, "percent").round());
@@ -1017,6 +1102,10 @@ impl Desktop {
             ),
             "gpu" => (
                 vec![Line::new(format!("hardware.gpus.{}.util", device.index), c)],
+                Scale::Fixed(100.),
+            ),
+            "npu" => (
+                vec![Line::new(format!("hardware.npus.{}.util", device.index), c)],
                 Scale::Fixed(100.),
             ),
             _ => (
@@ -1694,8 +1783,23 @@ impl Desktop {
         match hint {
             Some(hint) => div()
                 .id(id)
+                .relative()
                 .min_w_0()
                 .child(stat)
+                // Where tests hover the figure.
+                .when(self.options.test, |d| {
+                    let anchors = self.ui.anchors.clone();
+                    d.child(
+                        canvas(
+                            move |bounds, _, _| {
+                                anchors.borrow_mut().insert(id.into(), bounds);
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
+                })
                 .tooltip(move |window, cx| {
                     widgets::wrapping_tooltip(hint.clone(), px(HINT_WIDTH), window, cx)
                 })
@@ -1788,6 +1892,13 @@ impl Desktop {
             .gap_y(px(STAT_GAP_Y))
             .content_start()
             .children(stats);
+        if specs.is_empty() {
+            return div()
+                .mt(px(20.))
+                .flex_shrink_0()
+                .child(grid)
+                .into_any_element();
+        }
         let info = if spec_columns > 1 {
             // In reading order down each column, the columns as even as they go.
             let rows = specs.len().div_ceil(usize::from(spec_columns));
@@ -1869,10 +1980,51 @@ impl Desktop {
         body: impl IntoElement,
     ) -> AnyElement {
         let p = self.palette;
+        let summary = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .text_right()
+            .text_size(theme::font(12.))
+            .text_color(if alert { p.danger } else { p.muted })
+            .child(summary.unwrap_or_default());
+        self.card_headed(title, note, summary.into_any_element(), alert, body)
+    }
+    /// A details card whose head ends in a control in place of the summary.
+    /// The control overhangs the title's line rather than heighten the head,
+    /// so the card's body stays where a card without one puts it. Where the
+    /// title leaves it too little room it takes a line of its own, at the
+    /// right: it keeps its width (no `min_w_0`), and the head wraps.
+    fn card_with_control(
+        &self,
+        title: String,
+        note: Option<String>,
+        control: AnyElement,
+        body: impl IntoElement,
+    ) -> AnyElement {
+        let control = div()
+            .flex_1()
+            .flex()
+            .justify_end()
+            .my(px(-CARD_CONTROL_OVERHANG))
+            .child(control);
+        self.card_headed(title, note, control.into_any_element(), false, body)
+    }
+    fn card_headed(
+        &self,
+        title: String,
+        note: Option<String>,
+        trailing: AnyElement,
+        alert: bool,
+        body: impl IntoElement,
+    ) -> AnyElement {
+        let p = self.palette;
         self.card_frame(alert)
             .child(
                 div()
                     .flex()
+                    // Only a control wraps: a summary shrinks and truncates.
+                    .flex_wrap()
                     .items_baseline()
                     .gap_4()
                     .mb(px(12.))
@@ -1895,16 +2047,7 @@ impl Desktop {
                                 )
                             }),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_right()
-                            .text_size(theme::font(12.))
-                            .text_color(if alert { p.danger } else { p.muted })
-                            .child(summary.unwrap_or_default()),
-                    ),
+                    .child(trailing),
             )
             .child(body)
             .into_any_element()
@@ -1951,6 +2094,7 @@ impl Desktop {
             "disk" => self.disk_view(device, window, cx),
             "network" => self.nic_view(device, window, cx),
             "gpu" => self.gpu_view(device, window, cx),
+            "npu" => self.npu_view(device, window, cx),
             "battery" => self.battery_view(device, window, cx),
             _ => Vec::new(),
         };
@@ -1989,58 +2133,12 @@ impl Desktop {
             out.push(self.cpu_details(hw, window, cx));
             return out;
         }
+        // The view and the core type are chosen in the graphs' menu
+        // (`cpu_graph_menu`).
         let kinds = CoreKind::present(cpu);
         let hybrid = !kinds.is_empty();
-        // A type this CPU lacks (a preference from other hardware) shows all.
-        let filter: String = self.prefs.get("coreFilter", "all".into());
-        let filter = if kinds.iter().any(|kind| kind.key() == filter) {
-            filter
-        } else {
-            "all".into()
-        };
+        let filter = self.core_filter(&kinds);
         let logical = self.cpu_mode == "logical";
-        let mut controls = Vec::new();
-        if hybrid && logical {
-            controls.push(
-                self.segments(
-                    "core-filter",
-                    std::iter::once("all")
-                        .chain(kinds.iter().map(|kind| kind.key()))
-                        .map(|choice| {
-                            (
-                                label(&if choice == "all" {
-                                    "performance.cpu.filterAll".into()
-                                } else {
-                                    format!("performance.cpu.filterShort.{choice}")
-                                }),
-                                None,
-                                Action::Preference("coreFilter".into(), json!(choice)),
-                                choice == filter,
-                            )
-                        })
-                        .collect(),
-                    cx,
-                ),
-            );
-        }
-        controls.push(
-            self.segments(
-                "cpu-mode",
-                ["overall", "logical"]
-                    .into_iter()
-                    .map(|mode| {
-                        (
-                            label(&format!("performance.cpu.{mode}")),
-                            None,
-                            Action::CpuMode(mode.into()),
-                            self.cpu_mode == mode,
-                        )
-                    })
-                    .collect(),
-                cx,
-            ),
-        );
-        out.push(self.perf_toolbar(controls));
         out.push(self.cpu_graphs(logical, hybrid, &filter, window, cx));
         // Live figures.
         let mut stats = vec![
@@ -2206,7 +2304,10 @@ impl Desktop {
             ),
         ];
         out.push(self.perf_stats(stats, specs, true, window));
-        if hw["cpuSensors"].is_null() && values(&hw["thermal"]).is_empty() {
+        if self.kernel_sensors_supported()
+            && hw["cpuSensors"].is_null()
+            && values(&hw["thermal"]).is_empty()
+        {
             out.push(self.perf_note(label("performance.cpu.thermalMissing")));
         }
         out
@@ -2239,17 +2340,21 @@ impl Desktop {
         let cores = window.use_keyed_state("cpu-core-motion", cx, |_, _| {
             cpu_motion::CoreMotion::default()
         });
-        let drawn = cores.read(cx).drawn(&motions);
+        let drawn = {
+            let cores = cores.read(cx);
+            (cores.drawn(&motions), cores.drawn_caption(&motions))
+        };
         let done = self.render_page_later(cx);
         let leaving = switch.update(cx, |switch, _| {
             switch.update(logical, animate, &motions, || drawn, done)
         });
-        let (area, ghost, ghost_cards) = {
+        let (area, ghost, ghost_cards, ghost_caption) = {
             let switch = switch.read(cx);
             (
                 switch.area.clone(),
                 switch.ghost.clone(),
                 switch.cards.clone(),
+                switch.caption,
             )
         };
         let lives = |transform: &LiveTransform| charts::Live {
@@ -2303,7 +2408,23 @@ impl Desktop {
                     .iter()
                     .map(|(index, card)| (*index, *card, None))
                     .collect::<Vec<_>>();
-                self.core_layout(hybrid, kernel, &cards, None, None, px(0.), false, cx)
+                let caption = CardCaption {
+                    row: ghost_caption.height,
+                    full: ghost_caption.detail > 0.5,
+                    shown: ghost_caption.height > px(0.),
+                    detail: ghost_caption.detail > 0.5,
+                };
+                self.core_layout(
+                    hybrid,
+                    kernel,
+                    &cards,
+                    caption,
+                    None,
+                    None,
+                    px(0.),
+                    false,
+                    cx,
+                )
             } else {
                 self.cpu_overall_chart(kernel, cx)
             };
@@ -2407,57 +2528,108 @@ impl Desktop {
             .filter(|index| filter == "all" || CoreKind::of(threads.get(*index)).key() == filter)
             .collect::<Vec<_>>();
         let gap = theme::dimension("coreGap");
-        let cell_width = theme::dimension("coreMinWidth");
-        let cell_height = theme::dimension("coreMinHeight");
+        let (caption_width, short_caption_width) =
+            self.core_caption_widths(hybrid, &visible, window, cx);
         let header = theme::dimension("coreHeaderHeight");
-        // Below the preferred card height the cards flatten to this before the view scrolls.
-        let fit_height = theme::dimension("coreFitHeight");
-        // The grid's size in this display; until it is known, the size it last had.
+        // The room the grid has in this display before the view scrolls, and
+        // how much of the view shows below its top (less the legend); until
+        // they are known, as they last were.
         let here_state = window.use_keyed_state("cpu-core-grid-size", cx, |_, _| None);
-        let here: Option<Size<Pixels>> = *here_state.read(cx);
-        let measured = here.unwrap_or_else(|| self.core_grid_size.get());
+        let here: Option<(Size<Pixels>, Pixels)> = *here_state.read(cx);
+        let (measured, shows) = here.unwrap_or_else(|| self.core_grid_size.get());
         let available = if measured.width > px(0.) {
             measured.width
         } else {
             px(self.detail_width(window))
         };
+        // Where the figures and specs leave it less, the grid takes up to a
+        // comfortable height of what shows of the view, and they move below.
+        let floor = shows.min(px(CORE_GRID_COMFORT)).max(px(MAIN_MIN));
+        let room_height = measured.height.max(floor);
+        let legend = if hybrid {
+            px(6.) + theme::font(12.) * 1.4
+        } else {
+            px(0.)
+        };
         let previous = window.use_keyed_state("cpu-core-columns", cx, |_, _| (0usize, 0usize));
         let (previous_count, previous_columns) = *previous.read(cx);
-        let columns = model::core_grid_columns(
-            &model::CoreGrid {
-                count: visible.len(),
-                width: f32::from(available),
-                height: f32::from(measured.height),
-                cell_width: f32::from(cell_width),
-                cell_height: f32::from(cell_height),
-                header_height: f32::from(header),
-                gap: f32::from(gap),
-            },
+        let grid = model::CoreGrid {
+            count: visible.len(),
+            width: f32::from(available),
+            height: f32::from(room_height),
+            caption_width: f32::from(caption_width),
+            short_caption_width: f32::from(short_caption_width),
+            plot_width: f32::from(theme::dimension("corePlotMinWidth")),
+            plot_height: f32::from(theme::dimension("corePlotMinHeight")),
+            header_height: f32::from(header),
+            gap: f32::from(gap),
+        };
+        let chosen = model::core_grid_columns(
+            &grid,
             if previous_count == visible.len() {
                 previous_columns
             } else {
                 0
             },
         );
+        let columns = chosen.columns;
         previous.update(cx, |state, _| *state = (visible.len(), columns));
         self.core_columns.set(columns);
-        let rows = visible.len().div_ceil(columns).max(1);
+        self.core_caption.set(chosen.caption);
+        let rows = chosen.rows;
+        let row_min = px(chosen.row_min);
         let arrangement = cpu_motion::Grid {
             columns,
             rows,
             gap,
-            min_height: fit_height,
+            min_height: row_min,
+            caption: cpu_motion::Caption {
+                height: if chosen.caption == model::CoreCaption::Hidden {
+                    px(0.)
+                } else {
+                    header
+                },
+                detail: if chosen.caption == model::CoreCaption::Full {
+                    1.
+                } else {
+                    0.
+                },
+            },
         };
-        let area = size(available, measured.height);
+        let area = size(available, room_height);
         let grid_size = self.core_grid_size.clone();
         let first_layout = here.is_none() && !visible.is_empty();
         let owner = cx.entity().downgrade();
         let measuring = cores.clone();
+        let scroll = self.device_scroll.clone();
         let measure = canvas(
             move |bounds, window, cx| {
-                grid_size.set(bounds.size);
-                let previous = here_state.update(cx, |size, _| size.replace(bounds.size));
-                if bounds.size != measured {
+                // The view scrolls only where the grid's rows reach their least
+                // height: the room it has is its height less what the view
+                // overflows by (GPUI has measured the overflow before laying
+                // out the content). Whole pixels while it overflows, so that
+                // other arrangements, sized differently, find the same room.
+                let overflow = scroll.max_offset().y;
+                let room = if overflow > px(0.) {
+                    size(
+                        bounds.size.width,
+                        (bounds.size.height - overflow).max(px(0.)).floor(),
+                    )
+                } else {
+                    bounds.size
+                };
+                // From the grid's top, with the view not scrolled, to the
+                // view's bottom, less the legend under the grid.
+                let top = bounds.origin.y - scroll.offset().y;
+                let room = (
+                    room,
+                    (scroll.bounds().bottom() - top - legend)
+                        .max(px(0.))
+                        .floor(),
+                );
+                grid_size.set(room);
+                let previous = here_state.update(cx, |size, _| size.replace(room));
+                if room != (measured, shows) {
                     // Laid out at a size it does not have: again at its own.
                     if first_layout && !bounds.is_empty() {
                         window.defer_presentation_until_layout();
@@ -2548,17 +2720,71 @@ impl Desktop {
                 })
                 .collect::<Vec<_>>(),
         };
+        // Captions that fade out are drawn until they have gone.
+        let laid = arrangement.caption;
+        let caption = CardCaption {
+            row: laid.height,
+            full: laid.detail > 0.,
+            shown: moving
+                .as_ref()
+                .map_or(laid.height > px(0.), |moving| moving.shows_caption()),
+            detail: moving
+                .as_ref()
+                .map_or(laid.detail > 0., |moving| moving.shows_detail()),
+        };
         let grid = self.core_layout(
             hybrid,
             kernel,
             &cards,
+            caption,
             moving.as_deref(),
             Some(measure),
-            (fit_height + gap) * rows as f32 - gap,
+            ((row_min + gap) * rows as f32 - gap).max(floor),
             true,
             cx,
         );
         (grid, place)
+    }
+    /// The narrowest a processor's card goes with its caption (type badge,
+    /// number, frequency and load, as `core_card` draws them) on one line,
+    /// and with the caption short of the frequency, at the widest these take
+    /// for the `visible` processors.
+    fn core_caption_widths(
+        &self,
+        hybrid: bool,
+        visible: &[usize],
+        window: &Window,
+        cx: &App,
+    ) -> (Pixels, Pixels) {
+        let measure = |text: &str, size: f32, weight: FontWeight| {
+            window
+                .text_system()
+                .layout_line(
+                    text,
+                    theme::font(size),
+                    &[theme::text_run(text, weight, cx)],
+                    None,
+                )
+                .width
+        };
+        // Equal-width digits: the widest number has the most of them.
+        let number = visible.iter().max().copied().unwrap_or(0).to_string();
+        let mut name = measure(&number, 12., FontWeight::MEDIUM);
+        if hybrid {
+            let badge = CoreKind::present(&self.snapshot["hardware"]["cpu"])
+                .into_iter()
+                .map(|kind| (measure(kind.badge(), 10., FontWeight::BOLD) + px(6.)).max(px(15.)))
+                .max()
+                .unwrap_or(px(15.));
+            name += badge + px(6.);
+        }
+        let frequency = px(6. + 2.) + measure(&ghz(9990.), 11., FontWeight::NORMAL);
+        let load = measure("100", 13., FontWeight::SEMIBOLD)
+            + px(1.)
+            + measure("%", 10.5, FontWeight::NORMAL);
+        // The caption's gap (`gap_2`) and side padding; a pixel against rounding.
+        let short = name + window.rem_size() * 0.5 + load + px(2. + 1.);
+        ((short + frequency).ceil(), short.ceil())
     }
     /// The grid holding `cards`, with the legend below. While the cards
     /// rearrange (`moving`), each is drawn inside its live transforms;
@@ -2569,6 +2795,7 @@ impl Desktop {
         hybrid: bool,
         kernel: f32,
         cards: &[(usize, cpu_motion::Card, Option<cpu_motion::Slot>)],
+        caption: CardCaption,
         moving: Option<&cpu_motion::Rearrangement>,
         measure: Option<AnyElement>,
         min_height: Pixels,
@@ -2605,6 +2832,7 @@ impl Desktop {
                 *card,
                 *slot,
                 lives,
+                caption,
                 hybrid,
                 kernel,
                 interactive,
@@ -2647,6 +2875,7 @@ impl Desktop {
         card: cpu_motion::Card,
         slot: Option<cpu_motion::Slot>,
         lives: Option<cpu_motion::CardLives>,
+        caption: CardCaption,
         hybrid: bool,
         kernel: f32,
         interactive: bool,
@@ -2765,6 +2994,26 @@ impl Desktop {
         }
         let mhz = number(&hw["coreMhz"], &index.to_string())
             .max(hw["coreMhz"][index].as_f64().unwrap_or(0.));
+        // What the caption leaves out, the tooltip tells, below the
+        // processor's name.
+        let mut left_out = String::new();
+        if caption.row <= px(0.)
+            && let Some(load) = value.as_f64()
+        {
+            left_out.push_str(&format!(
+                "\n{}: {}%",
+                label("performance.cpu.utilization"),
+                load.round()
+            ));
+        }
+        if mhz > 0. && !caption.full {
+            left_out.push_str(&format!(
+                "\n{}: {}",
+                label("performance.cpu.speed"),
+                ghz(mhz)
+            ));
+        }
+        tip.insert_str(tip.find('\n').unwrap_or(tip.len()), &left_out);
         let name = div()
             .flex()
             .items_center()
@@ -2792,16 +3041,24 @@ impl Desktop {
                     .font_weight(FontWeight::MEDIUM)
                     .child(index.to_string()),
             )
-            .when(mhz > 0., |d| {
-                d.child(
-                    div()
-                        .ml(px(2.))
-                        .min_w_0()
-                        .truncate()
-                        .text_size(theme::font(11.))
-                        .text_color(p.muted)
-                        .child(ghz(mhz)),
-                )
+            .when(mhz > 0. && caption.detail, |d| {
+                let frequency = div()
+                    .ml(px(2.))
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme::font(11.))
+                    .text_color(p.muted)
+                    .child(ghz(mhz));
+                d.child(match &lives {
+                    Some(lives) => live(
+                        frequency,
+                        lives.detail.clone(),
+                        Anchor::TopLeft,
+                        Rc::new(Cell::new(Point::default())),
+                    )
+                    .into_any_element(),
+                    None => frequency.into_any_element(),
+                })
             });
         let load = div()
             .flex_none()
@@ -2851,6 +3108,19 @@ impl Desktop {
             .whitespace_nowrap()
             .child(name)
             .child(load);
+        // A caption fading out over a frame laid out without it stands
+        // above the frame as drawn, out of the card's flow.
+        let head = caption.shown.then(|| {
+            if caption.row > px(0.) {
+                head.into_any_element()
+            } else {
+                head.absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .into_any_element()
+            }
+        });
         let cell = div()
             .absolute()
             .map(|d| match slot {
@@ -2868,7 +3138,7 @@ impl Desktop {
             .when(lives.is_none(), |d| d.overflow_hidden())
             .flex()
             .flex_col()
-            .child(head)
+            .children(head)
             .child(chart);
         let cell = if interactive {
             cell.id(("core-cell", index))
@@ -2904,24 +3174,37 @@ impl Desktop {
         let memory = &self.snapshot["hardware"]["memory"];
         let total = number(sys, "memTotal");
         let installed = number(memory, "installed");
-        let model = crate::regional::number!(
-            "{:.0} GB{}",
-            (if installed > 0. { installed } else { total }) / GIB,
+        let model = format!(
+            "{}{}",
+            ByteUnit::current().figure(if installed > 0. { installed } else { total }, GIGA, 0),
             memory["kind"]
                 .as_str()
                 .map(|kind| format!(" {kind}"))
                 .unwrap_or_default()
         );
         let (used, modified, standby, free) = memory_composition(sys);
+        let compression = &sys["memoryCompression"];
+        let compression = compression.is_object().then(|| {
+            (
+                number(compression, "resident"),
+                number(compression, "stored"),
+            )
+        });
+        // Compressed memory is part of the memory in use: the in-use fill in
+        // stripes, at its end next to the modified part. The pattern is laid
+        // out in device pixels.
+        let stripe = 2. * window.scale_factor();
+        let hatch = gpui_kit::gpui::pattern_slash(p.memory.opacity(0.55), stripe, stripe * 1.5);
+        let squeezed = compression.map_or(0., |(resident, _)| resident.clamp(0., used));
         let fraction = |bytes: f64| (bytes / total.max(1.)).clamp(0., 1.) as f32;
-        let segment = |start: f64, length: f64, color: Hsla| {
+        let segment = |start: f64, length: f64, fill: gpui_kit::gpui::Background| {
             div()
                 .absolute()
                 .top_0()
                 .bottom_0()
                 .left(relative(fraction(start)))
                 .w(relative(fraction(length)))
-                .bg(color)
+                .bg(fill)
         };
         let reading = |bytes: Option<f64>| bytes.map(theme::memory).unwrap_or_else(missing);
         let bar = div()
@@ -2933,12 +3216,19 @@ impl Desktop {
             .border_1()
             .border_color(p.memory.opacity(0.45))
             .rounded(px(4.))
-            .child(segment(0., used, p.memory.opacity(0.55)))
-            .child(segment(used, modified.unwrap_or(0.), p.memory.opacity(0.9)))
+            .child(segment(0., used - squeezed, p.memory.opacity(0.55).into()))
+            .when(squeezed > 0., |d| {
+                d.child(segment(used - squeezed, squeezed, hatch))
+            })
+            .child(segment(
+                used,
+                modified.unwrap_or(0.),
+                p.memory.opacity(0.9).into(),
+            ))
             .child(segment(
                 used + modified.unwrap_or(0.),
                 standby.unwrap_or(0.),
-                p.memory.opacity(0.2),
+                p.memory.opacity(0.2).into(),
             ));
         let legend_item =
             |id: &'static str, swatch: Div, description: &'static str, text: String| {
@@ -2975,6 +3265,17 @@ impl Desktop {
                     value = theme::memory(used)
                 ),
             ))
+            .when_some(compression, |d, (resident, _)| {
+                d.child(legend_item(
+                    "memory-legend-compressed",
+                    div().bg(hatch),
+                    "performance.memory.compressedDescription",
+                    tr!(
+                        "performance.memory.legendCompressed",
+                        value = theme::memory(resident)
+                    ),
+                ))
+            })
             .child(legend_item(
                 "memory-legend-modified",
                 div().bg(p.memory.opacity(0.9)),
@@ -2996,10 +3297,63 @@ impl Desktop {
                 "performance.memory.freeDescription",
                 tr!("performance.memory.legendFree", value = reading(free)),
             ));
+        let units = ByteUnit::current();
         let gb_stat =
-            |key: &str, bytes: f64| self.stat(label(key), gb(bytes), Some("GB".into()), None, cx);
+            |key: &str, bytes: f64| self.stat(label(key), gb(bytes), Some(gb_symbol()), None, cx);
+        let in_use = if let Some((resident, stored)) = compression {
+            // "39.5 GB (3.4 GB)", as Task Manager's "In use (Compressed)".
+            let unit = |unit: String| {
+                div()
+                    .ml(px(2.))
+                    .text_size(theme::font(13.))
+                    .text_color(p.muted)
+                    .child(unit)
+            };
+            let (part, part_unit) = if resident >= units.multiple(GIGA) {
+                (gb(resident), units.symbol(GIGA))
+            } else {
+                (
+                    format!("{}", (resident / units.multiple(MEGA)).round()),
+                    units.symbol(MEGA),
+                )
+            };
+            let value = div()
+                .flex()
+                .items_baseline()
+                .child(gb(used))
+                .child(unit(gb_symbol()))
+                .child(div().ml(px(6.)).child(format!("({part}")))
+                .child(unit(part_unit.into()))
+                .child(")")
+                .into_any_element();
+            let hint = [
+                tr!(
+                    "performance.memory.legendInUse",
+                    value = theme::memory(used)
+                ),
+                label("performance.memory.inUseDescription"),
+                String::new(),
+                tr!(
+                    "performance.memory.legendCompressed",
+                    value = theme::memory(resident)
+                ),
+                tr!(
+                    "performance.memory.compressedSaving",
+                    stored = theme::memory(stored),
+                    saved = theme::memory((stored - resident).max(0.))
+                ),
+            ]
+            .join("\n");
+            self.hinted(
+                "memory-stat-in-use",
+                Some(hint),
+                self.stat_element(label("performance.memory.inUseCompressed"), value, None, cx),
+            )
+        } else {
+            gb_stat("performance.memory.inUse", used)
+        };
         let stats = vec![
-            gb_stat("performance.memory.inUse", used),
+            in_use,
             gb_stat("performance.memory.available", number(sys, "memAvailable")),
             self.stat(
                 label("performance.memory.committed"),
@@ -3008,7 +3362,7 @@ impl Desktop {
                     gb(number(sys, "commitUsed")),
                     gb(number(sys, "commitLimit"))
                 ),
-                Some("GB".into()),
+                Some(gb_symbol()),
                 None,
                 cx,
             ),
@@ -3067,7 +3421,7 @@ impl Desktop {
         if reserved > 0. {
             rows.push((
                 label("performance.memory.reserved"),
-                plain(crate::regional::number!("{:.0} MB", reserved / MIB)),
+                plain(units.figure(reserved, MEGA, 0)),
             ));
         }
         vec![
@@ -3078,7 +3432,7 @@ impl Desktop {
                 Some(Scale::Fixed(total.max(1.))),
                 ChartHeight::Fill,
                 Look::boxed(label("performance.memory.usage"))
-                    .top(format!("{} GB", gb(total)))
+                    .top(format!("{} {}", gb(total), gb_symbol()))
                     .format(MetricFormat::Gigabytes)
                     .min_height(px(MAIN_MIN)),
                 cx,
@@ -3310,11 +3664,54 @@ impl Desktop {
             self.perf_stats(stats, rows, false, window),
         ]
     }
+    /// One network address with a button beside it to copy it.
+    fn copyable_address(
+        &self,
+        id: String,
+        address: String,
+        copy: AddressCopy,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let p = self.palette;
+        let id = SharedString::from(id);
+        let tip = label(copy.action);
+        let name = tip.clone();
+        let copied = address.clone();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(div().min_w_0().child(address))
+            .child(
+                Button::new(id.clone())
+                    .relative()
+                    .size(px(20.))
+                    .my(px(-2.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .text_color(p.muted)
+                    .hover(move |s| s.bg(p.hover).text_color(p.ink))
+                    .active(move |s| s.bg(p.press).text_color(p.muted))
+                    .accessibility_label(name)
+                    .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                    .child(self.moving_icon(&id, "CopyIcon", None, Some(px(13.))))
+                    .child(self.icon_probe(&id))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.act(Action::Copy(copied.clone(), copy.what), window, cx)
+                    })),
+            )
+            .into_any_element()
+    }
     /// Addresses past the first three fold behind a toggle.
     fn addresses(
         &self,
         id: String,
         list: Vec<String>,
+        copy: AddressCopy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -3329,20 +3726,26 @@ impl Desktop {
         div()
             .flex()
             .flex_col()
+            .gap(px(2.))
             .children(
                 list.into_iter()
                     .take(if all { total } else { SHOWN })
-                    .map(|address| div().child(address)),
+                    .enumerate()
+                    .map(|(index, address)| {
+                        self.copyable_address(format!("{id}-copy-{index}"), address, copy, cx)
+                    }),
             )
             .when(total > SHOWN, |d| {
                 let owner = cx.entity().downgrade();
+                let toggle = SharedString::from(format!("{id}-toggle"));
                 d.child(
                     div()
-                        .id(SharedString::from(format!("{id}-toggle")))
+                        .id(toggle.clone())
+                        .relative()
+                        .self_start()
                         .flex()
                         .items_center()
                         .gap_1()
-                        .mt(px(2.))
                         .text_size(theme::font(12.))
                         .text_color(p.accent)
                         .cursor_pointer()
@@ -3355,6 +3758,19 @@ impl Desktop {
                             icon(if all { "ChevronUp" } else { "ChevronDown" }, p.accent)
                                 .size(px(12.)),
                         )
+                        .when(self.options.test, |d| {
+                            let anchors = self.ui.anchors.clone();
+                            d.child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        anchors.borrow_mut().insert(toggle.clone(), bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
                         .on_click(move |_, _, cx| {
                             state.update(cx, |all, _| *all = !*all);
                             let _ = owner.update(cx, |_, cx| cx.notify());
@@ -3397,18 +3813,39 @@ impl Desktop {
                 .collect::<Vec<_>>()
         };
         let speed = number(info, "linkSpeed");
+        let nic_id = text(info, "id");
         let ipv4 = self.addresses(
-            format!("nic-{}-ipv4", text(info, "id")),
+            format!("nic-{nic_id}-ipv4"),
             addresses(&info["ipv4"]),
+            AddressCopy {
+                action: "performance.network.copyIpv4",
+                what: "performance.network.copied.ipv4",
+            },
             window,
             cx,
         );
         let ipv6 = self.addresses(
-            format!("nic-{}-ipv6", text(info, "id")),
+            format!("nic-{nic_id}-ipv6"),
             addresses(&info["ipv6"]),
+            AddressCopy {
+                action: "performance.network.copyIpv6",
+                what: "performance.network.copied.ipv6",
+            },
             window,
             cx,
         );
+        let mac = match info["mac"].as_str().filter(|mac| !mac.is_empty()) {
+            Some(mac) => self.copyable_address(
+                format!("nic-{nic_id}-mac-copy"),
+                mac.to_owned(),
+                AddressCopy {
+                    action: "performance.network.copyMac",
+                    what: "performance.network.copied.mac",
+                },
+                cx,
+            ),
+            None => plain(missing()),
+        };
         let rows = vec![
             (
                 label("performance.network.connectionType"),
@@ -3434,15 +3871,7 @@ impl Desktop {
             ),
             (label("performance.network.ipv4"), ipv4),
             (label("performance.network.ipv6"), ipv6),
-            (
-                label("performance.network.mac"),
-                plain(
-                    info["mac"]
-                        .as_str()
-                        .map(String::from)
-                        .unwrap_or_else(missing),
-                ),
-            ),
+            (label("performance.network.mac"), mac),
         ];
         vec![
             self.perf_head(device.title.clone(), Some(device.model.clone()), None, cx),
@@ -3467,6 +3896,41 @@ impl Desktop {
                 cx,
             ),
             self.perf_stats(stats, rows, false, window),
+        ]
+    }
+    fn npu_view(
+        &self,
+        device: &Device,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let p = self.palette;
+        let npu = &self.snapshot["hardware"]["npus"][device.index];
+        let util = npu_percent(npu);
+        let stats = vec![self.stat(
+            label("performance.npu.utilization"),
+            util.map(|v| v.to_string()).unwrap_or_else(missing),
+            util.map(|_| "%".into()),
+            None,
+            cx,
+        )];
+        vec![
+            self.perf_head(device.title.clone(), Some(device.model.clone()), None, cx),
+            self.chart_view(
+                "npu-utilization",
+                &[Line::new(
+                    format!("hardware.npus.{}.util", device.index),
+                    p.npu,
+                )],
+                Some(Scale::Fixed(100.)),
+                ChartHeight::Fill,
+                Look::boxed(label("performance.npu.utilizationChart"))
+                    .top("100%")
+                    .format(MetricFormat::RoundPercent)
+                    .min_height(px(MAIN_MIN)),
+                cx,
+            ),
+            self.perf_stats(stats, Vec::new(), false, window),
         ]
     }
     fn battery_view(
@@ -3660,7 +4124,10 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{StatsLayout, cpu_power, stats_layout};
+    use super::{
+        Palette, StatsLayout, available_devices, cpu_power, npu_percent, selected_device,
+        stats_layout,
+    };
     use serde_json::json;
 
     #[test]
@@ -3772,5 +4239,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn npu_selection_survives_another_adapter_leaving() {
+        let adapter = |id: &str| json!({"id": id, "name": "Example NPU"});
+        let list = |npus: Vec<serde_json::Value>| {
+            available_devices(&json!({"hardware": {"npus": npus}}), Palette::default())
+        };
+        let listed = list(vec![adapter("a"), adapter("b")]);
+        let npus: Vec<_> = listed.iter().filter(|d| d.kind == "npu").collect();
+        assert_eq!(
+            [npus[0].id.as_str(), npus[1].id.as_str()],
+            ["npu:a", "npu:b"]
+        );
+        assert_ne!(npus[0].stable, npus[1].stable);
+        for (devices, expected) in [(vec![adapter("b")], "npu:b"), (vec![], "cpu")] {
+            let listed = list(devices);
+            let index = selected_device(&listed, &vec![true; listed.len()], "npu:b");
+            assert_eq!(listed[index].id, expected);
+        }
+        assert_eq!(npu_percent(&json!({"util": null})), None);
+        assert_eq!(npu_percent(&json!({"util": 0.0})), Some(0));
     }
 }

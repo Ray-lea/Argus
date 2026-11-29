@@ -48,24 +48,39 @@ export function routeFor(file, base) {
 // docs/guide/README.md is the folder's index page; other names keep their stem.
 const pageName = (file) =>
   file.slice("docs/".length).replace(/(^|\/)README\.md$/, "$1index.md").replace(/\.md$/, "");
-export const contentFile = (file, id) => "docs/" + folders[id] + "/" + pageName(file) + ".md";
+// A page that opens a folder of its pages (folderPages) is that folder's index:
+// its address does not change.
+export const contentFile = (file, id, opensFolder = false) =>
+  "docs/" + folders[id] + "/" + pageName(file) + (opensFolder ? "/index" : "") + ".md";
 
 // Sidebar icons (lucide names, resolved in src/lib/source.ts); a new document simply has none.
 const pageIcons = {
   "docs/README.md": "BookOpen",
+  "docs/start/README.md": "CircleHelp",
+  "docs/start/quick-start.md": "Rocket",
+  "docs/start/install.md": "Download",
+  "docs/start/comparison.md": "Scale",
   "docs/guide/README.md": "MousePointerClick",
+  "docs/guide/processes.md": "ListTree",
+  "docs/guide/performance.md": "ChartLine",
+  "docs/guide/services.md": "ServerCog",
+  "docs/guide/connections.md": "Network",
+  "docs/guide/history.md": "History",
   "docs/guide/resident-mode.md": "Keyboard",
   "docs/guide/settings.md": "Settings",
+  "docs/guide/metrics.md": "Calculator",
   "docs/guide/hardware-data.md": "Cpu",
   "docs/development/README.md": "Terminal",
   "docs/development/build.md": "Hammer",
   "docs/development/performance.md": "Gauge",
   "docs/development/gpui.md": "AppWindow",
-  "docs/development/release.md": "Rocket",
+  "docs/development/environment.md": "Variable",
+  "docs/development/release.md": "Tag",
   "docs/development/website.md": "Globe",
   "docs/development/signing.md": "BadgeCheck",
   "docs/development/i18n.md": "Languages",
   "docs/development/security.md": "ShieldCheck",
+  "docs/development/docs-style.md": "PenLine",
   "docs/architecture/README.md": "LayoutDashboard",
   "docs/architecture/tech-stack.md": "Layers",
   "docs/architecture/core.md": "Activity",
@@ -92,7 +107,7 @@ export function excerpt(text, limit = 150) {
   return end >= 40 ? cut.slice(0, end + 1).trimEnd() : cut.slice(0, limit - 1) + "…";
 }
 
-export function documentPage(file, text, id, { updated = "", label = "" } = {}) {
+export function documentPage(file, text, id, { updated = "", label = "", opensFolder = false } = {}) {
   const body = text.replace(/\r\n/g, "\n");
   const heading = /^# (.+)$/m.exec(body);
   if (!heading) throw Error("Missing document title in " + file);
@@ -126,7 +141,7 @@ export function documentPage(file, text, id, { updated = "", label = "" } = {}) 
   };
   return {
     path: routeFor(file, bases[id]),
-    file: contentFile(file, id),
+    file: contentFile(file, id, opensFolder),
     markdown:
       "---\n" +
       Object.entries(front)
@@ -144,10 +159,13 @@ export async function workspaceDocuments() {
     .sort();
 }
 
-// The documentation index lists every chapter in reading order; the sidebar follows it.
+// The documentation index lists every chapter in reading order; the sidebar
+// follows it. An item indented under another is one of its pages: x/y.md's
+// pages live in x/y/, and x/y.md opens the folder they make in the sidebar.
 export function navigation(index, routes) {
   const groups = [];
   let group;
+  const seen = new Set();
   for (const line of index.replace(/\r\n/g, "\n").split("\n")) {
     const heading = /^## (.+)$/.exec(line);
     if (heading) {
@@ -155,18 +173,17 @@ export function navigation(index, routes) {
       groups.push(group);
       continue;
     }
-    const item = /^[-*] \[([^\]]+)\]\(([^)#]+)\)(?:\s*[：:]\s*(.+))?/.exec(line);
+    const item = /^( *)[-*] \[([^\]]+)\]\(([^)#]+)\)(?:\s*[：:]\s*(.+))?/.exec(line);
     if (!item || !group) continue;
-    const file = posix.normalize(posix.join("docs", item[2]));
-    if (routes[file] && !group.items.some((i) => i.file === file))
-      group.items.push({
-        label: item[1],
-        file,
-        path: routes[file],
-        note: item[3]?.replaceAll("`", "").trim() ?? "",
-      });
+    const file = posix.normalize(posix.join("docs", item[3]));
+    if (!routes[file] || seen.has(file)) continue;
+    const entry = { label: item[2], file, path: routes[file], note: item[4]?.replaceAll("`", "").trim() ?? "" };
+    const parent = group.items.at(-1);
+    if (item[1] && parent && file.startsWith(parent.file.slice(0, -3) + "/")) (parent.children ??= []).push(entry);
+    else group.items.push(entry);
+    seen.add(file);
   }
-  const listed = new Set(groups.flatMap((g) => g.items.map((i) => i.file)));
+  const listed = new Set(groups.flatMap((g) => g.items.flatMap((i) => [i.file, ...(i.children ?? []).map((c) => c.file)])));
   const rest = Object.keys(routes).filter(
     (file) => file !== "docs/README.md" && !listed.has(file),
   );
@@ -183,26 +200,41 @@ export function navigation(index, routes) {
   return groups.filter((g) => g.items.length);
 }
 
-// The edition folder's meta.json: a root folder, so the selector at the top of
-// the sidebar lists both editions and moves to the same page in the other one.
-export function editionMeta(edition) {
-  return JSON.stringify(
-    {
-      title: edition.label,
-      description: edition.note,
-      icon: icons[edition.id],
-      root: true,
-      pages: [
-        "index",
-        ...edition.nav.flatMap((group) => [
-          "---" + group.label + "---",
-          ...group.items.map((item) => pageName(item.file)),
-        ]),
-      ],
-    },
+// The pages that open a folder of their own pages (x/y.md with pages in x/y/).
+export const folderPages = (nav) =>
+  new Set(nav.flatMap((group) => group.items.filter((item) => item.children?.length).map((item) => item.file)));
+
+// The edition's meta.json files by path. The edition folder is a root folder,
+// so the selector at the top of the sidebar lists both editions and moves to
+// the same page in the other one. As on fumadocs.dev, each chapter of the
+// index is a section under a separator; a page with pages of its own is a
+// folder that its page opens, with those pages in the index's order.
+export function editionMetas(edition) {
+  const metas = {};
+  const rootPages = ["index"];
+  const folders = folderPages(edition.nav);
+  for (const group of edition.nav) {
+    rootPages.push("---" + group.label + "---");
+    for (const item of group.items) {
+      if (!folders.has(item.file)) {
+        rootPages.push(pageName(item.file));
+        continue;
+      }
+      const folder = pageName(item.file);
+      rootPages.push(folder);
+      metas[folder + "/meta.json"] = JSON.stringify(
+        { title: item.label, pages: item.children.map((child) => pageName(child.file).slice(folder.length + 1)) },
+        null,
+        2,
+      );
+    }
+  }
+  metas["meta.json"] = JSON.stringify(
+    { title: edition.label, description: edition.note, icon: icons[edition.id], root: true, pages: rootPages },
     null,
     2,
   );
+  return metas;
 }
 
 async function prepareEdition({ id, label, requested, worktree }, written) {
@@ -221,7 +253,10 @@ async function prepareEdition({ id, label, requested, worktree }, written) {
   const routes = Object.fromEntries(names.map((file) => [file, routeFor(file, base)]));
   if (!routes["docs/README.md"]) throw Error("Missing " + label + " documentation index");
   const nav = navigation((await source(docs, "docs/README.md")).toString(), routes);
-  const labels = new Map(nav.flatMap((group) => group.items.map((i) => [i.file, i.label])));
+  const labels = new Map(
+    nav.flatMap((group) => group.items.flatMap((i) => [i, ...(i.children ?? [])])).map((i) => [i.file, i.label]),
+  );
+  const opensFolder = folderPages(nav);
   // One git call gives the date of the last commit that touched each document in this edition.
   const updated = {};
   let date = "";
@@ -235,14 +270,17 @@ async function prepareEdition({ id, label, requested, worktree }, written) {
     const page = documentPage(file, (await source(docs, file)).toString(), id, {
       updated: updated[file] ?? "",
       label: file === "docs/README.md" ? "文档首页" : labels.get(file),
+      opensFolder: opensFolder.has(file),
     });
     await putIfChanged(contentDir, page.file, page.markdown);
     written.add(join(contentDir, page.file));
   }
   const edition = { id, label, note: notes[id], ref, base, folder: folders[id], routes, nav };
-  const meta = "docs/" + folders[id] + "/meta.json";
-  await putIfChanged(contentDir, meta, editionMeta(edition));
-  written.add(join(contentDir, meta));
+  for (const [path, json] of Object.entries(editionMetas(edition))) {
+    const meta = "docs/" + folders[id] + "/" + path;
+    await putIfChanged(contentDir, meta, json);
+    written.add(join(contentDir, meta));
+  }
   return edition;
 }
 
@@ -462,7 +500,7 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
       operatingSystem:
         requirements
           .match(/^[-*]\s+\*\*[^*]+\*\*\s*[:：]\s*(.+)$/m)?.[1]
-          ?.trim() ?? "Windows x64",
+          ?.trim() ?? "Windows x64 / ARM64",
       requirements: render(requirements, (href) => {
         const [target, fragment] = href.split("#");
         return docs.routes[target]
@@ -476,6 +514,10 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     };
   }
   await putIfChanged(assetsDir, "argus.svg", await readFile(join(root, "resources/logo.svg")));
+  // The logo's pixel masters, which the app draws below 64 px (widgets.rs
+  // `logo`): the demo window's title bar and About page use them.
+  for (const size of [24, 30, 36, 40, 42, 48])
+    await putIfChanged(assetsDir, `logo-${size}.svg`, await readFile(join(root, `resources/icons/logo-${size}.svg`)));
   // Supporters' avatars for the thanks cards on the home page (scripts/supporters.mjs).
   const avatars = join(websiteRoot, "src/data/supporters");
   for (const file of await readdir(avatars)) await putIfChanged(assetsDir, "supporters/" + file, await readFile(join(avatars, file)));
@@ -495,6 +537,12 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   written.add(join(contentDir, "docs/meta.json"));
   await prune(join(contentDir, "docs"), written);
   const changelog = await changelogs(release, at);
+  // The released version's notes in each language that has them, read by the
+  // demo window's What's new dialog when it opens.
+  for (const [id, notes] of Object.entries(changelog)) {
+    const note = notes.find((note) => note.version === release.version);
+    if (note) await putIfChanged(assetsDir, `release-notes-${id}.json`, JSON.stringify(note));
+  }
   await putIfChanged(
     contentDir,
     "site.json",

@@ -24,8 +24,9 @@ use windows::core::{PCWSTR, w};
 /// One line about the system Argus runs on.
 pub fn log_environment(elevated: bool) {
     log::info!(
-        "environment: {}, renderer {}, {} ({}), language {}",
+        "environment: {}, arch {}, renderer {}, {} ({}), language {}",
         windows_version().unwrap_or("unknown"),
+        std::env::consts::ARCH,
         "GPUI",
         if elevated {
             "administrator"
@@ -182,7 +183,7 @@ pub fn log_hardware_once(s: &Snapshot) {
         .map_or_else(|| "unavailable".to_owned(), |mhz| format!("{mhz} MHz"));
     let clocks_read = hw.core_mhz.iter().filter(|mhz| **mhz > 0).count();
     log::info!(
-        "cpu: model=\"{}\"; family={}; model_id={}; stepping={}; {} logical; temperature: {temperature}; RAPL power: {power}; clock: {clock}; per-processor clocks: {clocks_read}/{}",
+        "cpu: model=\"{}\"; family={}; model_id={}; stepping={}; {} logical; temperature: {temperature}; CPU power: {power}; clock: {clock}; per-processor clocks: {clocks_read}/{}",
         hardware_label(&hw.cpu.name),
         hw.cpu.family,
         hw.cpu.model,
@@ -208,7 +209,7 @@ pub fn log_hardware_once(s: &Snapshot) {
             "none"
         };
         log::info!(
-            "gpu: {}; model=\"{}\"; temperature: {}; power: {power}; clock: {}; intel_integrated={}; kernel_sensor_supported={}",
+            "gpu: {}; model=\"{}\"; temperature: {}; power: {power}; clock: {}; intel_integrated={}; kernel_sensor_supported={}; low_power={}",
             index,
             hardware_label(&g.info.name),
             if g.temperature.is_some() {
@@ -219,6 +220,7 @@ pub fn log_hardware_once(s: &Snapshot) {
             if g.clock_mhz.is_some() { "yes" } else { "none" },
             g.info.intel_integrated,
             g.kernel_sensor_supported,
+            g.low_power,
         );
     }
     log::info!(

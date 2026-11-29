@@ -62,7 +62,7 @@ jobs:
           cache: true
       - name: Install Rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt,clippy --no-self-update
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt,clippy --target aarch64-pc-windows-msvc --no-self-update
           rustup default stable-x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: pnpm install --frozen-lockfile
@@ -77,6 +77,9 @@ jobs:
       # The steps of `pnpm check`, split so a failure names the tool. Keep in sync with package.json.
       - name: Biome
         run: pnpm lint
+      # markdownlint, AutoCorrect (autocorrect-node's win32-x64 binding) and the references to docs/.
+      - name: Docs
+        run: pnpm docs:lint
       - name: Translations
         run: pnpm i18n
       - name: Generated native adapters
@@ -89,6 +92,12 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
-      # After the builds above, which download the crate sources it reads.
+      # notices.mjs reads the dependency graph of both targets offline. The
+      # builds above download the x64 crates only, and the ARM64 ones are in
+      # the restored cache only when an earlier run left them there.
+      - name: Fetch crate sources
+        run: cargo fetch --locked --target x86_64-pc-windows-msvc --target aarch64-pc-windows-msvc
       - name: Third-party notices
         run: node scripts/notices.mjs --check
+      - name: Clippy (ARM64)
+        run: cargo clippy --workspace --all-targets --target aarch64-pc-windows-msvc --locked -- -D warnings

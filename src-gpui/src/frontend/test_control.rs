@@ -3,17 +3,75 @@
 //! what the interface laid out. Never reachable outside test mode.
 use super::*;
 impl Desktop {
+    /// Prints `ui-settled` once the instance has nothing left to do: no
+    /// command awaiting its answer and no shown window with a frame to draw
+    /// or present, at three checks in a row 16 ms apart; or after `within` ms
+    /// with `settled: false`. A hidden window (the tray's flyouts made ahead
+    /// of use, the main window in the tray) draws nothing until shown, so its
+    /// demand does not count. Nor does a timer that will change the interface
+    /// later (a hover card's delay, a tooltip's): the steps wait for those
+    /// themselves.
+    fn settle(&mut self, label: String, within: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let started = Instant::now();
+        let within = std::time::Duration::from_millis(within);
+        cx.spawn_in(window, async move |this, cx| {
+            let mut quiet = 0;
+            loop {
+                smol::Timer::after(std::time::Duration::from_millis(16)).await;
+                let Ok(busy) = this.update_in(cx, |this, window, cx| {
+                    let main = window.window_handle();
+                    let drawing =
+                        |window: &Window| window.is_visible() && window.has_frame_demand();
+                    !this.pending.is_empty()
+                        || drawing(window)
+                        || cx.windows().into_iter().any(|other| {
+                            other != main
+                                && other
+                                    .update(cx, |_, window, _| drawing(window))
+                                    .unwrap_or(false)
+                        })
+                }) else {
+                    return;
+                };
+                quiet = if busy { 0 } else { quiet + 1 };
+                let waited = started.elapsed();
+                if quiet >= 3 || waited >= within {
+                    println!(
+                        "{}",
+                        json!({"event":"ui-settled","label":label,"settled":quiet >= 3,
+                            "ms":waited.as_millis() as u64})
+                    );
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
     pub(in crate::frontend) fn test_control(
         &mut self,
         control: &Value,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Asked on its own line after the controls it waits for, which are
+        // then already applied; answering it changes nothing.
+        if let Some(label) = control["settle"].as_str() {
+            let within = control["within"].as_u64().unwrap_or(5000);
+            self.settle(label.to_owned(), within, window, cx);
+            return;
+        }
         if self.options.fixture.is_some()
             && let Some(fields) = control["formValues"].as_object()
         {
+            // A dialog's fields, or the page's own boxes (`historyReadingSearch`).
             for (key, value) in fields {
-                if let (Some(input), Some(value)) = (self.forms.get(key).cloned(), value.as_str()) {
+                let input = self
+                    .forms
+                    .get(key)
+                    .or_else(|| self.ui.inputs.get(key))
+                    .cloned();
+                if let (Some(input), Some(value)) = (input, value.as_str()) {
                     input.update(cx, |state, cx| state.set_value(value, window, cx));
                 }
             }
@@ -67,6 +125,16 @@ impl Desktop {
                     .filter(|displays| !displays.is_empty());
             crate::shell::displays::set_test(displays);
             self.sync_monitors(cx);
+        }
+        // The edge of the primary display the stand-in taskbars are on
+        // ("bottom", "top", "left", "right"): a vertical one on the left or
+        // right.
+        if let Some(edge) = control.get("taskbarEdge") {
+            assert!(
+                edge.as_str()
+                    .is_some_and(crate::shell::set_test_taskbar_edge),
+                "no taskbar edge {edge}"
+            );
         }
         if let Some(change) = control.get("taskbarMonitor") {
             self.request(
@@ -537,7 +605,13 @@ impl Desktop {
                         click_count: step["clicks"].as_u64().map_or(1, |clicks| clicks as usize),
                         ..Default::default()
                     })),
-                    Some("up") => pointer.push(press(at, false)),
+                    // `clicks` 2: the release that ends a double-click.
+                    Some("up") => pointer.push(PlatformInput::MouseUp(MouseUpEvent {
+                        position: at,
+                        button: MouseButton::Left,
+                        click_count: step["clicks"].as_u64().map_or(1, |clicks| clicks as usize),
+                        ..Default::default()
+                    })),
                     // A second click in place, as the platform reports one.
                     Some("double") => pointer.extend([
                         moved(at, None),
@@ -669,9 +743,22 @@ impl Desktop {
                 && window.window_control_area_at(bar[0].center()).is_none();
             let stretch_drags =
                 window.window_control_area_at(bar[2].center()) == Some(WindowControlArea::Drag);
+            // Keeping on top is the client's own button; the title row's
+            // height under the caption buttons drags the window.
+            let keep_on_top_is_client = self
+                .ui
+                .anchors
+                .borrow()
+                .get(caption::KEEP_ON_TOP_BUTTON)
+                .is_some_and(|bounds| window.window_control_area_at(bounds.center()).is_none());
+            let under_captions_drags = window.window_control_area_at(point(
+                window.viewport_size().width - px(8.),
+                theme::dimension("toolbarHeight") - px(4.),
+            )) == Some(WindowControlArea::Drag);
             println!(
                 "{}",
                 json!({"event":"ui-caption","label":label,"registered":controls.len(),"dragPoints":drag_points,"actionsAreClient":actions_are_client,"stretchDrags":stretch_drags,
+                "keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags,
                 "minimize":control_matches(WindowControlArea::Min),"maximize":control_matches(WindowControlArea::Max),"close":control_matches(WindowControlArea::Close)})
             );
             println!(
@@ -699,6 +786,7 @@ impl Desktop {
                 Some(json!({
                     "visible": unsafe { IsWindowVisible(hwnd).as_bool() },
                     "maximized": unsafe { IsZoomed(hwnd).as_bool() },
+                    "topmost": unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0,
                     "width": client.right, "height": client.bottom,
                     "viewportMatchesClient": (f32::from(viewport.width) - client.right as f32).abs() < 1.
                         && (f32::from(viewport.height) - client.bottom as f32).abs() < 1.
@@ -728,7 +816,7 @@ impl Desktop {
                 "skippedRequest":self.data.get("skippedRequest"),
                 "performance":self.performance_test_state(),
                 "star":self.star_test_state(),
-                "history":{"cursor":self.history_cursor,"requestedFrame":self.data.get("historyMomentAt"),"frame":self.data.get("historyMoment").map(|m| &m["system"]["ts"])},
+                "history":self.history_inspect(cx),
                 "sequence":self.sequence,"timestamp":self.snapshot["timestamp"],"processIcons":self.ui.icons.borrow().len(),
                 "allocationHeadroomBytes":crate::memory_pressure::available_memory(),
                 "nativeWindow":native_window,
@@ -739,8 +827,25 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.settings_rail.scroll.max_offset().y),"settingsTop":self.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
-            layout["watch"] = json!(self.data.get("processWatch").map(|watch|json!({"pid":watch["pid"],"state":watch["state"],"mode":watch["mode"],"runs":values(&watch["runs"]).len(),"liveRuns":watch["liveRuns"],"points":values(&watch["points"]).len(),"missing":values(&watch["points"]).iter().filter(|point|point["memory"].is_null()).count()})));
+            let watch_lanes = self.watch_lanes_inspect();
+            layout["watch"] = json!(self.data.get("processWatch").map(|watch| json!({
+                "pid": watch["pid"],
+                "state": watch["state"],
+                "runs": values(&watch["runs"]).len(),
+                "liveRuns": watch["liveRuns"],
+                "points": values(&watch["points"]).len(),
+                "missing": values(&watch["points"]).iter().filter(|point| point["memory"].is_null()).count(),
+                "lanes": watch_lanes,
+            })));
             layout["watchAction"] = json!(self.data.get("watchLastAction"));
+            // What a copy put in place of the clipboard (`Desktop::copy_text`).
+            layout["lastCopy"] =
+                json!(self.options.fixture.as_ref().and(self.data.get("lastCopy")));
+            layout["tableCsv"] =
+                json!(self.options.fixture.as_ref().and(self.data.get("tableCsv")));
+            layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
+            let (level, tab_icons) = self.bar_state();
+            layout["pageBar"] = json!({"level":level,"tabIcons":tab_icons});
             println!("{layout}");
         }
         if self.options.fixture.is_some()
@@ -980,6 +1085,8 @@ impl Desktop {
                 .map(|row| {
                     let count = if row.section.is_some() {
                         row.raw["entryCount"].clone()
+                    } else if self.page == "network" && row.expandable {
+                        row.raw["connectionCount"].clone()
                     } else {
                         json!(row.members.len())
                     };
@@ -1008,6 +1115,7 @@ impl Desktop {
             "navExpanded",
             "coreFilter",
             "diskPage",
+            "historyPage",
             "uiMotion",
             "windowMotion",
             "historyRange",
@@ -1071,6 +1179,9 @@ impl Desktop {
         if let Some(view) = control["view"].as_str() {
             self.act(Action::View(view.into()), window, cx);
         }
+        if let Some(view) = control["connectionView"].as_str() {
+            self.act(Action::ConnectionView(view.into()), window, cx);
+        }
         if let Some(device) = control["device"].as_str() {
             self.act(Action::Device(device.into()), window, cx);
         }
@@ -1080,6 +1191,9 @@ impl Desktop {
                 "gpu" => self.snapshot["hardware"]["gpus"][0]["info"]["id"]
                     .as_str()
                     .map(|id| format!("gpu:{id}")),
+                "npu" => self.snapshot["hardware"]["npus"][0]["id"]
+                    .as_str()
+                    .map(|id| format!("npu:{id}")),
                 "disk" => self.snapshot["hardware"]["disks"][0]["info"]["index"]
                     .as_u64()
                     .map(|id| format!("disk:{id}")),

@@ -12,6 +12,7 @@
     "mappedFile": "El archivo del programa Argus sigue asignado en memoria. Cierre los programas que lo utilizan o guarde su trabajo y reinicie el equipo antes de volver a intentarlo.",
     "diskFull": "No hay suficiente espacio libre en el disco para escribir el archivo del programa. Libere espacio y vuelva a intentarlo.",
     "copyFailed": "No se pudo actualizar el archivo del programa. Verifique los archivos y el directorio de instalación utilizando el código de error y el registro de diagnóstico.",
+    "folderFailed": "No se pudo preparar la carpeta de instalación. Verifique la ubicación de instalación utilizando el código de error y el registro de diagnóstico.",
     "unsafeTarget": "La ruta del archivo del programa apunta a un enlace o carpeta. La actualización fue detenida. Verifique la ubicación de instalación y vuelva a intentarlo.",
     "restartRequired": "Windows no puede liberar el archivo del programa en este momento. Guarde su trabajo y reinicie el PC antes de instalarlo.",
     "checkFailed": "Windows no pudo completar la verificación del archivo del programa. El paso fallido quedó registrado en el registro.",
@@ -24,7 +25,15 @@
     "retryHint": "Libere el archivo o resuelva la causa anterior, luego haga clic en Reintentar para continuar. Haga clic en Cancelar para salir de la configuración.",
     "errorCode": "Código de error: {code}",
     "logPath": "Registro de diagnóstico: {path}",
-    "logFailed": "No se pudo escribir el registro. Código de error: {code}"
+    "logFailed": "No se pudo escribir el registro. Código de error: {code}",
+    "locationRisk": "No se puede garantizar que solo los administradores puedan modificar la ubicación de instalación «{path}»:",
+    "locationDrive": "La unidad no conserva permisos de archivo o no es una unidad fija de este equipo (por ejemplo, una unidad USB, una ubicación de red o una partición FAT).",
+    "locationParent": "Otras cuentas pueden cambiar el nombre de la carpeta superior «{path}» o modificar sus permisos.",
+    "locationShared": "La carpeta ya contiene otros archivos, y el programa de instalación no modifica sus permisos.",
+    "locationEffect": "La instalación, la actualización y la desinstalación de Argus, así como la instalación del servicio privilegiado, ejecutan programas de esta ubicación como administrador. Otras cuentas podrían reemplazarlos para obtener permisos de administrador.",
+    "locationAdvice": "Se recomienda instalar en la ubicación predeterminada, {default}, o en una carpeta nueva en la raíz de una unidad, como {example}.",
+    "locationAdviceDefault": "Se recomienda instalar en la ubicación predeterminada, {default}.",
+    "locationContinue": "¿Instalar en esta ubicación de todos modos?"
   },
   "tray": {
     "show": "Mostrar Argus",
@@ -73,7 +82,7 @@
       "ipv4Only": "Solo se pueden cerrar las conexiones IPv4 TCP"
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager no pudo comprobar el destino; a continuación se muestran los resultados de la consulta de identificadores"
+      "restartManagerFailed": "No se pudo completar la comprobación de los archivos; los resultados proceden solo de la consulta de identificadores"
     },
     "handles": {
       "tooMany": "Se pueden comprobar hasta 32 rutas a la vez, con una longitud total de como máximo 8 KiB",
@@ -87,6 +96,9 @@
     },
     "services": {
       "stopTimeout": "El servicio no se detuvo en 20 segundos"
+    },
+    "debugger": {
+      "unregistered": "No hay ningún depurador registrado."
     }
   },
   "service": {
@@ -121,6 +133,7 @@
       "helperExited": "El asistente de búsqueda de identificadores salió antes de tiempo; solo se muestran los resultados completados",
       "serviceIncomplete": "El servicio privilegiado no completó esta búsqueda, por lo que se muestran resultados locales: {error}",
       "serviceIncompleteLocal": "El servicio privilegiado no completó esta búsqueda; se muestran los resultados de la búsqueda local.",
+      "bothIncomplete": "Ni el servicio privilegiado ni la búsqueda local se completaron: {error}",
       "unavailable": "La búsqueda no está disponible temporalmente",
       "serviceOutdated": "El servicio privilegiado no admite búsquedas de identificadores, así que actualice el servicio; se muestran los resultados de la búsqueda local.",
       "serviceUnavailable": "El servicio privilegiado no está disponible, por lo que se muestran los resultados de la búsqueda local: {error}"
@@ -167,6 +180,7 @@
     "prepareFailed": "No se pudieron preparar los archivos de reemplazo: {error}",
     "selfTestFailed": "La autoprueba de inicio falló: {error}",
     "uiStartFailed": "No se pudo iniciar la autocomprobación de la interfaz con la cuenta que solicitó la operación: {error}",
+    "programBusy": "{error}. El archivo del programa siguió en uso, posiblemente porque el software de seguridad aún está analizando el programa recién escrito. Vuelva a intentarlo más tarde o revise los informes de bloqueo del software de seguridad",
     "uiNotReady": "La interfaz de Argus con permisos estándar no superó la comprobación de disponibilidad; no se ha activado la sustitución. El motivo se ha registrado en taskmgr.log, en la carpeta de registros",
     "uiExited": "El proceso secundario de la interfaz finalizó antes de completar la confirmación de disponibilidad, con el código de salida {code}",
     "probeNameTaken": "El nombre de la autoprueba de inicio ya está en uso",
@@ -231,7 +245,7 @@
     "driverInUse": "PawnIO no puede detenerse en este momento o todavía está en uso por otra aplicación. La actualización se detuvo. Cierre otras aplicaciones que utilicen sensores de hardware y vuelva a intentarlo; si aún falla, reinicie Windows y vuelva a intentarlo.",
     "unsafeDriverPath": "La ruta del controlador PawnIO falló en la verificación de propiedad, permisos o vínculo. Se detuvo la habilitación. Pídale a un administrador que verifique el archivo del controlador y sus directorios principales.",
     "writableDriverStore": "El directorio de controladores de Windows DriverStore\\FileRepository permite la escritura a usuarios estándar. No se ha activado PawnIO. Solicite a un administrador que restaure los permisos del directorio y vuelva a intentarlo.",
-    "unsafeSetupPath": "El directorio temporal del instalador de PawnIO no superó la comprobación de propietario, permisos o vínculos. La operación se ha detenido. Un administrador debe revisar Program Files\\Argus Sensor Setup y su directorio superior.",
+    "unsafeSetupPath": "El directorio temporal del instalador de PawnIO no superó la comprobación de propietario, permisos o vínculos. La operación se ha detenido. Un administrador debe revisar Program Files\\Argus Privileged\\setup y su directorio superior.",
     "notReady": "PawnIO no se está ejecutando correctamente. Los sensores del kernel permanecen apagados. Verifique el estado del controlador o los mensajes del sistema y vuelva a intentarlo.",
     "deviceDisabled": "El dispositivo PawnIO está deshabilitado en Windows. Los sensores del kernel permanecen apagados. Habilite PawnIO en el Administrador de dispositivos e inténtelo nuevamente.",
     "cancelled": "Se ha cancelado la solicitud de autorización de administrador. Los sensores del kernel permanecen desactivados.",
@@ -244,6 +258,7 @@
     "standardAccount": "Esta cuenta no es de administrador, por lo que no puede activar el inicio automático como administrador. El servicio privilegiado puede realizar las operaciones administrativas compatibles.",
     "fallback": "El inicio automático como administrador no se ha completado. Argus se ejecuta con permisos estándar. Utilice «Reparar autorización» en Configuración.",
     "notReady": "La autorización para iniciar como administrador aún no está preparada.",
+    "taskRejected": "El Programador de tareas de Windows no ha podido crear la tarea de inicio como administrador, por lo que este inicio no está activado. Puede deberse a la protección de tareas programadas de un programa de seguridad como 360. Revise el registro de bloqueos; si corresponde a una operación de Argus, permita el cambio y vuelva a intentarlo. Si no encuentra una entrada correspondiente, facilite el registro de diagnóstico de Argus.",
     "revokedRestartFailed": "Se ha revocado la autorización de inicio como administrador. Este proceso conserva los permisos de administrador; cierre y vuelva a abrir Argus para ejecutarlo con permisos estándar."
   }
 }

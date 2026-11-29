@@ -8,6 +8,7 @@
 // - a translation keeps the source's {placeholders} and <tags>; a locale may
 //   split a message with {count} into plural forms ({"one": …, "other": …});
 // - non-CJK translations contain no Han text except native language names;
+// - native.json and the desktop catalogs share no key;
 // - every key the Rust code looks up (tr!("…")) exists, with the same placeholders;
 // - user-facing text is not written into the code: Chinese outside comments,
 //   tests and tools/window-probe/fixtures is an error. Mark a deliberate exception with
@@ -16,7 +17,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { macroCalls } from "./lib/rust-calls.mjs";
-import { maySpellOne, textErrors } from "./lib/locale-validation.mjs";
+import { maySpellOne, sharedKeys, textErrors } from "./lib/locale-validation.mjs";
 import { installerLanguages } from "./lib/installer-locales.mjs";
 import { terminology, terminologyErrors } from "./lib/terminology.mjs";
 
@@ -79,7 +80,7 @@ const catalogs = new Map(locales.map((l) => [l, load(l)]));
 const source = catalogs.get(SOURCE);
 if (!source) throw new Error(`locales/${SOURCE} is missing`);
 
-const registered = [...readFileSync(join(root, "src-gpui/src/catalog.rs"), "utf8").matchAll(/register!\(\w+,\s*"([^"]+)"\)/g)].map(m => m[1]);
+const registered = [...readFileSync(join(root, "crates/argus-view-logic/src/catalog.rs"), "utf8").matchAll(/register!\(\w+,\s*"([^"]+)"\)/g)].map(m => m[1]);
 const nativeLocales = [...readFileSync(join(root, "crates/argus-core/src/i18n.rs"), "utf8").matchAll(/#\[serde\(rename = "([^"]+)"\)\]/g)].map(m => m[1]);
 for (const [where, tags] of [["desktop catalogs", registered], ["native locales", nativeLocales], ["installer languages", Object.keys(installerLanguages)]]) {
   if (tags.length !== locales.length || !same(new Set(locales), new Set(tags))) error(where, "registered languages differ from locales/");
@@ -167,12 +168,16 @@ for (const name of readdirSync(siteDir).filter(name => name.endsWith(".json"))) 
 
 // ---- Code ----------------------------------------------------------------------------
 
-const rustDirs = ["src-gpui/src", "crates/argus-core/src", "crates/argus-service/src", "crates/argus-app/src"];
+const rustDirs = ["src-gpui/src", "crates/argus-view-logic/src", "crates/argus-core/src", "crates/argus-service/src", "crates/argus-app/src"];
 const rustFiles = rustDirs.flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith(".rs"));
+// The interface and its logic outside GPUI read the desktop catalogs.
+const desktop = (file) => rel(file).startsWith("src-gpui/") || rel(file).startsWith("crates/argus-view-logic/");
+const views = (file) => rel(file).startsWith("src-gpui/src/frontend") || rel(file).startsWith("crates/argus-view-logic/");
 
 // Rust lookups: tr!("key") and tr!("key", name = value, …).
 const native = source.get("native") ?? new Map();
 const application = new Map([...source].filter(([ns]) => ns !== "native" && ns !== "installer").flatMap(([ns, keys]) => [...keys].map(([key, value]) => [`${ns}.${key}`, value])));
+for (const key of sharedKeys(native.keys(), application.keys())) error(`locales/${SOURCE}/native.json`, `${key} is also a desktop catalog key; the window would show this text instead`);
 for (const file of rustFiles) {
   const text = readFileSync(file, "utf8");
   // Each call on its own, with only its own arguments: one nested in another's
@@ -180,7 +185,7 @@ for (const file of rustFiles) {
   for (const { key, names, index } of macroCalls(text, "tr")) {
     const line = text.slice(0, index).split("\n").length;
     const where = `${rel(file)}:${line}`;
-    const template = native.get(key) ?? (rel(file).startsWith("src-gpui/") ? application.get(key) : undefined);
+    const template = native.get(key) ?? (desktop(file) ? application.get(key) : undefined);
     if (template === undefined) {
       error(where, `tr!("${key}") is not in locales/${SOURCE}/native.json`);
       continue;
@@ -192,7 +197,7 @@ for (const file of rustFiles) {
 }
 
 // Native view adapters also look up labels without placeholders.
-for (const file of rustFiles.filter((file) => rel(file).startsWith("src-gpui/src/frontend"))) {
+for (const file of rustFiles.filter(views)) {
   const text = readFileSync(file, "utf8");
   for (const match of text.matchAll(/\b(?:counted|quantity)\(\s*"([\w.]+)"/g)) {
     const template = application.get(match[1]) ?? native.get(match[1]);

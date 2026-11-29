@@ -11,6 +11,7 @@
   "ArgusLocation": "Emplacement d’installation : {installDir}",
   "ArgusChange": "Modifier",
   "ArgusChooseFolder": "Choisir le dossier d’installation d’Argus",
+  "ArgusProgramFilesNote": "Pour des raisons de sécurité, les fichiers du service privilégié, de l’exécution en administrateur et des capteurs du noyau restent dans {programFiles}. Ils ne sont créés qu’à l’activation de ces fonctions.",
   "ArgusInstalling": "Installation d’Argus…",
   "ArgusUpdating": "Mise à jour d’Argus…",
   "ArgusInstalled": "Argus est installé",
@@ -38,5 +39,7 @@
   "ArgusRecoveryFailed": "Impossible de lancer la vérification de récupération du Gestionnaire des tâches. Terminez la récupération d’urgence avant de désinstaller.",
   "ArgusRestoreTaskManager": "Restaurez le Gestionnaire des tâches Windows dans les paramètres d’Argus avant de désinstaller.",
   "ArgusPreparing": "Préparation du fichier programme…",
-  "ArgusCopyFailed": "La mise à jour du fichier programme n’est pas terminée. Code d’erreur : {code}. Réessayez ou quittez l’installateur."
+  "ArgusCopyFailed": "La mise à jour du fichier programme n’est pas terminée. Code d’erreur : {code}. Réessayez ou quittez l’installateur.",
+  "ArgusWrongArchArm64": "Cet installateur est destiné à Windows ARM64 et ne peut pas s’exécuter sur ce PC. Téléchargez l’installateur x64.",
+  "ArgusWrongArchX64": "Ce PC exécute Windows ARM64. Téléchargez l’installateur natif ARM64."
 }

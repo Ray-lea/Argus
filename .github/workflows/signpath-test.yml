@@ -78,7 +78,7 @@ jobs:
         # Do not rebuild the helpers after they have been signed.
         run: node scripts/build.mjs --skip-helpers
       - name: Install NSIS
-        run: choco install nsis --version=3.13 -y --no-progress
+        run: ./scripts/install-nsis.ps1
       - name: Prepare NSIS bundle metadata
         # Render the native installer before the main executable is signed.
         run: node scripts/build.mjs --bundle-only

@@ -4,8 +4,9 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
-import { cleanupTestProfile, testDirectories } from "./lib/owned-test.mjs";
+import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
 import { compareChartPixels } from "./lib/capture-pixels.mjs";
+import { windowProbe } from "./lib/window-probe.mjs";
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
 const label = process.argv[2] ?? `smoke-${Date.now()}`;
@@ -36,6 +37,7 @@ assert(!(chartScroll && (live || retained || snapshots)), "chart scroll checks u
 assert(!(live && retained), "retained comparisons require a fixed fixture");
 assert(!(snapshots && (live || retained)), "snapshot comparisons require a fixed fixture");
 const output = resolve("target/native-validation", label);
+const logs = [];
 mkdirSync(output, { recursive: true });
 const metadata = JSON.parse(readFileSync("resources/app.json"));
 const identifier = `${metadata.identifier}.test.${label}`;
@@ -130,7 +132,7 @@ const overviewStates = [
   ...(hardware.batteries ?? []).map((b, i) => [`battery-${i}`, { device: `bat:${b.info.id}` }]),
 ];
 const probeFlag = process.argv.indexOf("--probe");
-const probe = resolve(probeFlag >= 0 ? process.argv[probeFlag + 1] : "target/release/argus-window-probe.exe");
+const probe = windowProbe(probeFlag >= 0 ? process.argv[probeFlag + 1] : undefined).path;
 const executable = resolve(output, "argus.exe");
 const executableFlag = process.argv.indexOf("--executable");
 copyFileSync(resolve(executableFlag >= 0 ? process.argv[executableFlag + 1] : process.argv.includes("--dev") ? "target/debug/argus.exe" : "target/release/argus.exe"), executable);
@@ -221,7 +223,12 @@ try {
   await sleep(2500);
   if (preview) {
     // Render larger native glyphs rather than enlarging a captured bitmap.
-    send({ page: "processes", view: "apps", navPosition: "top", details: true, sort: "name", preference: { uiScale: 125 } });
+    // Keep the five resource categories visible beside the hardware pane.
+    send({ page: "processes", view: "apps", navPosition: "top", details: true, sort: "name",
+      preference: { uiScale: 125, processColumns: {
+        selected: ["name", "pid", "cpu", "mem", "diskRead", "diskWrite", "net", "gpu"],
+        overrides: { name: 304 },
+      } } });
     await capture("preview-sizing");
     const header = readFileSync(resolve(output, "preview-sizing.png"));
     // WGC includes the nonclient edge. Adjust the physical client dimensions
@@ -262,6 +269,10 @@ try {
       assert(state?.sort === "name" && state.descending === false, "README preview must use ascending name order");
       const conditions = events.findLast(e => e.event === "ui-conditions" && e.label === theme);
       assert.equal(conditions?.processes, fixture.snapshot.processes.length, "README preview fixture missing");
+      send({ inspectColumns: theme });
+      for (let i = 0; i < 100 && !events.some(e => e.event === "ui-process-columns" && e.label === theme); i++) await sleep(50);
+      const columns = events.findLast(e => e.event === "ui-process-columns" && e.label === theme);
+      assert.equal(columns?.state.scroll.maxX, 0, "README preview columns must fit without horizontal scrolling");
     }
   } else if (live) {
     if (process.argv.includes("--exercise-updates")) {
@@ -461,7 +472,7 @@ try {
     await sleep(250);
     await capture("sensor-full", false, false);
     assert(compare("sensor-partial", "sensor-full").maxChannelDelta <= 1, "sensor dependency paint differs");
-    if (fixture.historySeries?.length) {
+    if (fixture.historyPoints?.ts?.length) {
       send({ page: "history", pointerOutside: true, uiMotion: "off" });
       await sleep(1200);
       send({ inspectLayout: "history-plot" });
@@ -825,15 +836,17 @@ try {
     resolve(output, "events.json"),
     JSON.stringify({ identifier, events, stderr: error, exitCode }, null, 2),
   );
-  if (exited) cleanupTestProfile(identifier);
+  if (exited) logs.push(...cleanupTestProfile(identifier, { logs: resolve(output, "logs") }));
 }
 if (exitCode !== 0 || error || events.some((e) => e.event === "focusViolation"))
-  throw Error(`Native validation failed: ${error}`);
+  throw Error(`Native validation failed: ${[error, ...panics(logs)].join("\n")}`);
 for (const event of events.filter((e) => e.event === "ui-caption" && !e.label.endsWith("-dialog"))) {
   assert(event.dragPoints > 0, `${event.label}: empty title bar lost its native drag region`);
   assert(event.actionsAreClient, `${event.label}: search box or page bar controls were classified as draggable caption`);
   assert(event.stretchDrags, `${event.label}: the page bar's empty stretch does not drag the window`);
   assert(event.minimize && event.maximize && event.close, `${event.label}: native caption controls were lost`);
+  assert(event.keepOnTopIsClient, `${event.label}: the keep-on-top button was classified as a caption area`);
+  assert(event.underCaptionsDrags, `${event.label}: the title row under the caption buttons does not drag the window`);
 }
 if (!live && !retained && !snapshots && !chartScroll && !chartGap && !preview && !interactions && !scrollCopy) {
   for (const [label, sort, descending] of [["sorted-name", "name", false], ["sorted-name-reversed", "name", true], ["sorted-cpu", "cpu", true]]) {

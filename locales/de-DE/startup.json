@@ -10,6 +10,20 @@
   "menu": {
     "copyCommand": "Befehl kopieren"
   },
+  "delete": {
+    "title": "Autostart-App {name} löschen?",
+    "registry": "„{entry}“ wird aus {location} entfernt. Dies kann nicht rückgängig gemacht werden; das Programm selbst bleibt erhalten.",
+    "file": "„{entry}“ in {location} wird in den Papierkorb verschoben; das Programm selbst bleibt erhalten.",
+    "program": "„{entry}“ in {location} wird in den Papierkorb verschoben. Diese Datei ist das Programm oder Skript, das beim Start ausgeführt wird.",
+    "done": "Autostart-App {name} wurde gelöscht.",
+    "error": {
+      "accessDenied": "Zugriff verweigert: Autostart-App {name} konnte nicht gelöscht werden. Elemente für alle Benutzer erfordern, dass Argus als Administrator ausgeführt wird; andere Elemente sind möglicherweise durch Datei- oder Registry-Berechtigungen geschützt.",
+      "notFound": "Autostarteintrag {name} wurde nicht gefunden.",
+      "refused": "Autostart-App {name} kann nicht gelöscht werden. Starttasks von App-Paketen können nur deaktiviert werden.",
+      "generic": "Autostart-App {name} konnte nicht gelöscht werden: {error}"
+    },
+    "disableOnly": "Nur deaktivierbar"
+  },
   "copied": {
     "command": "Befehl"
   },
@@ -30,9 +44,9 @@
     "managed": "Diese App erlaubt keine manuellen Änderungen an dieser Startaufgabe.",
     "unavailable": "Der Status dieses Autostarteintrags konnte vorübergehend nicht gelesen werden. Es wurden keine Änderungen vorgenommen."
   },
-  "unavailable": "Nicht verfügbar",
+  "stateUnavailable": "Nicht verfügbar",
   "loading": "Autostart-Apps werden gelesen…",
   "noMatch": "Keine passenden Autostart-Apps",
   "summary": "{enabled} von {total} aktiviert",
-  "note": "Das Deaktivieren verwendet denselben Schalter wie Start-Apps in Task-Manager und kann rückgängig gemacht werden. Elemente für alle Benutzer benötigen Administratorrechte."
+  "note": "Deaktivierte Einträge lassen sich wieder aktivieren. Änderungen an Autostarteinträgen für alle Benutzer erfordern Administratorrechte."
 }

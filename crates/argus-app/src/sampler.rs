@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use crate::channel::Channel;
 use argus_core::history::{self, HistoryRecorder};
-use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
+use argus_core::power::PowerTracker;
+use argus_core::watch::{SeriesQuery, WatchAction, WatchError, WatchRecorder, WatchView};
 use argus_core::{Collector, Snapshot};
 use argus_service::{DiskClient, NetworkClient, RuleRunner, SensorClient};
 
@@ -49,6 +50,7 @@ fn publish_refresh(pending: &mut Option<Instant>, observed: Option<Instant>) -> 
 }
 
 pub enum Control {
+    Shutdown(Sender<()>),
     Subscribe(Channel<Snapshot>),
     SetInterval(Duration),
     /// How often to sample while minimized and while in the tray.
@@ -57,6 +59,13 @@ pub enum Control {
         tray: Duration,
     },
     SetKernelSensors(bool),
+    /// Which process rows carry the counters only optional columns and the
+    /// details pane show. With `fill`, rows that join are sampled at once
+    /// rather than after an interval.
+    SetExtraCounters {
+        rows: argus_core::ExtraCounters,
+        fill: bool,
+    },
     SetPaused(bool),
     /// Take a sample now (e.g. right after ending a process, or on show).
     Refresh,
@@ -64,6 +73,13 @@ pub enum Control {
     SetWindowProbe(Probe),
     /// Starts recording history into this folder, or stops with None.
     SetHistoryDir(Option<PathBuf>),
+    SetHistoryOptions(PathBuf, history::HistoryOptions),
+    /// Close both writers and acknowledge after maintenance has quiesced.
+    PauseHistory(Sender<()>),
+    ResumeWatch {
+        dir: PathBuf,
+        keep_observation: bool,
+    },
     /// Deletes the history in this folder; replies once the files are gone.
     /// Goes through this thread so no frame is being written meanwhile.
     ClearHistory(PathBuf, Sender<io::Result<()>>),
@@ -72,8 +88,120 @@ pub enum Control {
         WatchAction,
         Sender<Result<Option<WatchView>, WatchError>>,
     ),
+    /// One observed run's readings over a window, for the observation page.
+    WatchSeries(
+        PathBuf,
+        SeriesQuery,
+        Sender<Result<history::HistorySeries, WatchError>>,
+    ),
 }
 
+fn maintenance_due(previous: Option<(i64, Instant)>, day: i64, now: Instant) -> bool {
+    previous.is_none_or(|(old, time)| {
+        old != day || now.saturating_duration_since(time) >= Duration::from_secs(3600)
+    })
+}
+enum MaintenanceJob {
+    Run(PathBuf, history::HistoryOptions, i64, i64, u64),
+    Barrier(Sender<()>),
+}
+struct Maintenance {
+    tx: Sender<MaintenanceJob>,
+    dir: Option<PathBuf>,
+    last: Option<(i64, Instant)>,
+    generation: Arc<std::sync::atomic::AtomicU64>,
+}
+impl Maintenance {
+    fn start() -> Self {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+        };
+        let (tx, rx) = mpsc::channel();
+        let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let current = generation.clone();
+        if let Err(e) = std::thread::Builder::new()
+            .name("argus-history-maintenance".into())
+            .spawn(move || {
+                if let Err(e) =
+                    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) }
+                {
+                    argus_core::diagnostics::warn(
+                        "history worker priority",
+                        format!("HRESULT={:#x}", e.code().0),
+                    );
+                }
+                while let Ok(job) = rx.recv() {
+                    match job {
+                        MaintenanceJob::Run(path, options, today, active, version) => {
+                            let cancelled =
+                                || current.load(std::sync::atomic::Ordering::Acquire) != version;
+                            if !cancelled()
+                                && let Err(e) =
+                                    history::maintain_at(&path, options, today, active, cancelled)
+                            {
+                                argus_core::diagnostics::file_failure(
+                                    "history maintenance",
+                                    &path,
+                                    &e,
+                                );
+                            }
+                        }
+                        MaintenanceJob::Barrier(reply) => {
+                            let _ = reply.send(());
+                        }
+                    }
+                }
+            })
+        {
+            argus_core::diagnostics::warn("history worker", argus_core::diagnostics::io(&e));
+        }
+        Self {
+            tx,
+            generation,
+            dir: None,
+            last: None,
+        }
+    }
+    fn tick(
+        &mut self,
+        options: history::HistoryOptions,
+        ts: i64,
+        now: Instant,
+        recorder: Option<&HistoryRecorder>,
+    ) {
+        let today = ts.div_euclid(86_400_000);
+        let Some(dir) = &self.dir else { return };
+        if !maintenance_due(self.last, today, now) {
+            return;
+        }
+        self.last = Some((today, now));
+        let active = recorder
+            .and_then(HistoryRecorder::active_day)
+            .unwrap_or(i64::MIN);
+        let generation = self
+            .generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel)
+            .wrapping_add(1);
+        let _ = self.tx.send(MaintenanceJob::Run(
+            dir.clone(),
+            options,
+            today,
+            active,
+            generation,
+        ));
+    }
+    fn barrier(&self, reply: Sender<()>) {
+        self.generation
+            .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        if self
+            .tx
+            .send(MaintenanceJob::Barrier(reply.clone()))
+            .is_err()
+        {
+            let _ = reply.send(());
+        }
+    }
+}
 pub struct Sampler {
     tx: Sender<Control>,
 }
@@ -206,11 +334,16 @@ impl Sampler {
                 let mut network = NetworkClient::spawn();
                 let mut disk = DiskClient::spawn();
                 let mut sensors = SensorClient::spawn();
+                let mut power = PowerTracker::default();
                 let mut kernel_sensors = false;
+                let mut extra_counters = argus_core::ExtraCounters::Off;
                 let mut subscriber: Option<Channel<Snapshot>> = None;
                 let mut window: Option<Probe> = None;
                 let mut history: Option<HistoryRecorder> = None;
                 let mut watch: Option<WatchRecorder> = None;
+                let mut suspended_watch = None;
+                let mut maintenance = Maintenance::start();
+                let mut history_options = history::HistoryOptions::default();
                 let mut interval = DEFAULT_INTERVAL;
                 let mut minimized = BACKGROUND_INTERVAL;
                 let mut tray = BACKGROUND_INTERVAL;
@@ -228,6 +361,15 @@ impl Sampler {
                             kernel_sensors = enabled;
                             if !enabled {
                                 sensors.disable();
+                            }
+                            true
+                        }
+                        Ok(Control::SetExtraCounters { rows, fill }) => {
+                            let added = fill && rows.adds_to(&extra_counters);
+                            collector.set_extra_counters(rows.clone());
+                            extra_counters = rows;
+                            if !added {
+                                continue;
                             }
                             true
                         }
@@ -253,13 +395,66 @@ impl Sampler {
                             schedule.restart(cadence(state, paused, interval, minimized, tray));
                             continue;
                         }
+                        Ok(Control::Shutdown(reply)) => {
+                            drop(history);
+                            let _ = reply.send(());
+                            return;
+                        }
                         Ok(Control::Refresh) => true,
                         Ok(Control::SetWindowProbe(probe)) => {
                             window = Some(probe);
                             continue;
                         }
+                        Ok(Control::SetHistoryOptions(dir, options)) => {
+                            history_options = options;
+                            if let Some(rec) = &mut history {
+                                rec.configure(options.recording);
+                            }
+                            maintenance.dir = Some(dir);
+                            maintenance.last = None;
+                            let ts = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_millis() as i64;
+                            maintenance.tick(options, ts, Instant::now(), history.as_ref());
+                            continue;
+                        }
+                        Ok(Control::PauseHistory(reply)) => {
+                            drop(history.take());
+                            suspended_watch = watch.take().map(WatchRecorder::suspend);
+                            maintenance.dir = None;
+                            maintenance.barrier(reply);
+                            continue;
+                        }
+                        Ok(Control::ResumeWatch {
+                            dir,
+                            keep_observation,
+                        }) => {
+                            if let Some(resume) =
+                                suspended_watch.take().filter(|_| keep_observation)
+                            {
+                                watch = resume(dir)
+                                    .inspect_err(|_| {
+                                        argus_core::diagnostics::warn(
+                                            "history observation resume",
+                                            "storage unavailable",
+                                        )
+                                    })
+                                    .ok();
+                            }
+                            continue;
+                        }
                         Ok(Control::SetHistoryDir(dir)) => {
-                            history = dir.map(HistoryRecorder::new);
+                            if history.as_ref().map(HistoryRecorder::directory) != dir.as_deref() {
+                                if let Some(mut recorder) = history.take() {
+                                    recorder.stop(dir.is_none());
+                                }
+                                history = dir.map(|p| {
+                                    let mut rec = HistoryRecorder::start(p);
+                                    rec.configure(history_options.recording);
+                                    rec
+                                });
+                            }
                             continue;
                         }
                         Ok(Control::Watch(dir, action, reply)) => {
@@ -274,6 +469,19 @@ impl Sampler {
                                     result
                                 })
                             };
+                            let _ = reply.send(result);
+                            continue;
+                        }
+                        Ok(Control::WatchSeries(dir, query, reply)) => {
+                            // A saved observation is read as `Watch` reads it,
+                            // unless it waits to resume after a folder move.
+                            if watch.is_none() && suspended_watch.is_none() {
+                                watch = WatchRecorder::open(dir).ok();
+                            }
+                            let result =
+                                watch.as_ref().map_or(Err(WatchError::Missing), |recorder| {
+                                    recorder.series(&query)
+                                });
                             let _ = reply.send(result);
                             continue;
                         }
@@ -314,18 +522,21 @@ impl Sampler {
 
                     let stale_after = schedule.taken(now, forced, period);
                     let mut snapshot = collector.sample();
-                    sensors.enrich(&mut snapshot, kernel_sensors, stale_after);
+                    sensors.enrich(&mut snapshot, kernel_sensors, period, stale_after);
                     network.enrich(&mut snapshot, stale_after);
                     disk.enrich(&mut snapshot, stale_after);
                     if let Some(failure) = disk.new_failure() {
                         log::warn!("per-process disk I/O unavailable: {failure}");
                     }
+                    let logical_cpus = snapshot.system.logical_cpus;
+                    power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
                     rules.observe(&snapshot.processes);
                     if let Some(recorder) = &mut history {
                         recorder.record(&snapshot);
                     }
+                    maintenance.tick(history_options, snapshot.timestamp, now, history.as_ref());
                     if let Some(recorder) = &mut watch
-                        && recorder.record(&snapshot).is_err()
+                        && recorder.record_at_interval(&snapshot, stale_after).is_err()
                     {
                         argus_core::diagnostics::warn(
                             "process observation",
@@ -347,6 +558,14 @@ impl Sampler {
         Self { tx }
     }
 
+    pub fn shutdown(&self) {
+        let (tx, rx) = mpsc::channel();
+        if self.tx.send(Control::Shutdown(tx)).is_ok() {
+            // A storage driver can keep the worker inside a query indefinitely.
+            let _ = rx.recv_timeout(Duration::from_secs(2));
+        }
+    }
+
     pub fn send(&self, control: Control) {
         let _ = self.tx.send(control);
     }
@@ -355,6 +574,25 @@ impl Sampler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shutdown_returns_while_a_worker_still_holds_the_request() {
+        let (tx, rx) = mpsc::channel();
+        let (done, result) = mpsc::channel();
+        std::thread::spawn(move || {
+            Sampler { tx }.shutdown();
+            let _ = done.send(());
+        });
+        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+            panic!("unexpected sampler control");
+        };
+        assert_eq!(
+            result.recv_timeout(Duration::from_millis(50)),
+            Err(RecvTimeoutError::Timeout)
+        );
+        result.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(reply.send(()).is_err());
+    }
 
     #[test]
     fn paused_action_refresh_survives_cached_rows_and_a_late_pre_action_reply() {
@@ -381,6 +619,46 @@ mod tests {
     }
 
     #[test]
+    fn history_maintenance_is_due_at_start_rollover_and_hourly() {
+        let start = Instant::now();
+        let previous = Some((100, start));
+        assert!(maintenance_due(None, 100, start));
+        assert!(!maintenance_due(
+            previous,
+            100,
+            start + Duration::from_secs(3599)
+        ));
+        assert!(maintenance_due(
+            previous,
+            100,
+            start + Duration::from_secs(3600)
+        ));
+        assert!(maintenance_due(previous, 101, start));
+    }
+
+    #[test]
+    fn disabled_recorder_expires_history_at_midnight() {
+        let dir =
+            std::env::temp_dir().join(format!("argus-disabled-retention-{}", std::process::id()));
+        history::prepare_directory(&dir, None).unwrap();
+        let past = dir.join("1970-01-02.hist");
+        std::fs::write(&past, b"old").unwrap();
+        let mut m = Maintenance::start();
+        m.dir = Some(dir.clone());
+        let mut options = history::HistoryOptions::default();
+        options.limit.days = Some(7);
+        let start = Instant::now();
+        for (ts, exists) in [(8 * 86_400_000 - 1, true), (8 * 86_400_000, false)] {
+            m.tick(options, ts, start, None);
+            let (tx, rx) = mpsc::channel();
+            m.tx.send(MaintenanceJob::Barrier(tx)).unwrap();
+            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(past.exists(), exists);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn another_action_requires_an_observation_after_the_latest_request() {
         let first = Instant::now();
         let second = first + Duration::from_secs(1);
@@ -404,6 +682,20 @@ mod tests {
         assert_eq!(cadence(WindowState::Shown, true, s(10), s(5), s(5)), s(10));
         // Out of sight, the background cadences apply even while paused.
         assert_eq!(pick(WindowState::Minimized, true), s(10));
+    }
+
+    #[test]
+    fn every_cadence_keeps_the_sensor_service_lease() {
+        // The service keeps counter baselines (CPU power, effective clocks)
+        // across requests up to this far apart; a longer cadence would lose
+        // them in the tray or minimized and on the first frames back.
+        let longest = crate::settings::BACKGROUND_INTERVALS
+            .iter()
+            .map(|ms| Duration::from_millis(*ms))
+            .chain([PAUSED_INTERVAL, BACKGROUND_INTERVAL, DEFAULT_INTERVAL])
+            .max()
+            .unwrap();
+        assert!(longest <= argus_service::MAX_SENSOR_POLL);
     }
 
     #[test]

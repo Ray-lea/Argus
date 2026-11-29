@@ -1,60 +1,23 @@
 {
-  "range": {
-    "hours": {
-      "one": "{count} heure",
-      "many": "{count} heures",
-      "other": "{count} heures"
-    },
-    "days": {
-      "one": "{count} jour",
-      "many": "{count} jours",
-      "other": "{count} jours"
-    }
-  },
-  "latest": {
-    "label": "Retour au dernier",
-    "title": "Effacez le moment sélectionné et affichez les dernières données"
-  },
   "metric": {
-    "peak": "Pic {value} %",
-    "total": "de {value} GB",
-    "charging": "Chargement {value}",
-    "discharging": "Décharge {value}",
-    "average": "Moyenne {value}%"
+    "peak": "Maximum {value}"
   },
-  "exited": "{name} (PID {pid}) s’est arrêté.",
   "copied": {
-    "name": "nom"
-  },
-  "column": {
-    "cpuTitle": "Moyenne sur l’intervalle d’enregistrement (généralement 5 secondes)",
-    "memTitle": "Plage de travail privée"
-  },
-  "noData": "Aucune donnée",
-  "empty": {
-    "off": "L’enregistrement de l’historique est désactivé",
-    "none": "Aucun enregistrement dans cette période",
-    "offHint": "Une fois l’enregistrement activé dans Paramètres, Argus enregistre toutes les 5 secondes, ou selon l’intervalle de la fenêtre réduite ou de la zone de notification si celui-ci est plus long.",
-    "hint": "Argus enregistre toutes les 5 secondes pendant son exécution, ou selon l’intervalle de la fenêtre réduite ou de la zone de notification s’il est plus long. Les données sont conservées 7 jours."
-  },
-  "busiest": "Processus les plus chargés",
-  "busiestAt": "Processus les plus chargés à {time}",
-  "hint": {
-    "pick": "Cliquez à tout moment sur les graphiques pour voir les processus à ce moment-là",
-    "move": "Appuyez sur ← → sur les graphiques pour parcourir le temps, Esc pour revenir aux dernières"
+    "name": "nom",
+    "namePid": "le nom et le PID"
   },
   "noRecordAt": "Aucun enregistrement à cet instant",
   "earliest": "Premier enregistrement",
-  "note": "Enregistre les processus utilisant le plus de CPU, mémoire, I/O, GPU et réseau toutes les 5 secondes, ou selon l’intervalle de la fenêtre réduite ou de la zone de notification s’il est plus long. Les données sont conservées 7 jours.",
-  "off": "L’enregistrement de l’historique est désactivé ; aucune nouvelle donnée n’est enregistrée. <link>Ouvrir les paramètres</link>",
+  "note": "L’enregistrement se fait toutes les 5 secondes en général, ou moins souvent si les mesures en arrière-plan sont plus espacées. Chaque mesure des 10 dernières minutes est conservée.",
+  "off": "L’enregistrement de l’historique est désactivé. <link>Ouvrir les paramètres</link>",
   "watch": {
     "title": "Observation du processus",
-    "empty": "Choisir «Observer cette instance» dans les détails d’un seul processus pour enregistrer la mémoire hors du classement.",
-    "start": "Observer cette instance",
-    "target": "Observation de {name} (PID {pid})",
+    "empty": "Choisir «Observer le processus» dans le menu contextuel ou les détails d’un processus pour enregistrer en continu la mémoire, le CPU, le GPU, le disque et le réseau du programme, même hors du classement.",
+    "openProcesses": "Aller aux processus",
+    "start": "Observer le processus",
     "stop": "Arrêter l’enregistrement",
     "delete": "Supprimer l’enregistrement",
-    "note": "Cette instance uniquement ; jusqu’à 1 heure, 720 points et 1 MiB. Mesures généralement toutes les 5 secondes ; un échantillonnage plus lent peut laisser des lacunes. La croissance du jeu de travail ne prouve pas une fuite. Arrêter conserve les données ; Supprimer arrête et efface cet enregistrement.",
+    "note": "Chaque lancement depuis le même chemin est enregistré séparément. Les données sont conservées jusqu’à 7 jours. Les plus anciennes sont effacées plus tôt si le stockage est plein. L’arrêt conserve les données. La suppression met fin à l’observation et efface l’enregistrement. Après un redémarrage d’Argus, relancez l’observation.",
     "metric": {
       "memory": "Jeu de travail privé",
       "commit": "Mémoire privée engagée"
@@ -76,20 +39,364 @@
       "storage": "Impossible de lire ou d’écrire l’enregistrement. Il est arrêté.",
       "invalid": "L’enregistrement est endommagé ou son format n’est pas pris en charge. Il peut être supprimé."
     },
-    "startProgram": "Observer les prochains lancements",
-    "chooseRun": "Choisir un lancement",
-    "run": "{started} · PID {pid} · {state}",
     "runSummary": "{shown}/{total} lancements affichés ; {points} points enregistrés pour ce lancement",
-    "earlier": "Points antérieurs",
-    "latest": "Derniers points",
-    "programNote": "Les lancements actuels et futurs de ce chemin sont enregistrés séparément. Jusqu’à 7 jours, 131072 points et 9 MiB ; la première limite atteinte supprime les données les plus anciennes. Jusqu’à 512 instances simultanées. La liste affiche les 256 derniers lancements ; chaque page jusqu’à 1000 points enregistrés et des repères de lacunes. Les points antérieurs restent consultables. En général toutes les 5 secondes ; un échantillonnage plus lent laisse des lacunes. La croissance du jeu de travail ne prouve pas une fuite. Arrêter conserve les données ; Supprimer les efface. Redémarrer Argus ne reprend pas l’enregistrement.",
-    "damaged": "Certains enregistrements ont échoué au contrôle d’intégrité ; les intervalles manquants restent des lacunes.",
+    "damaged": "Certains enregistrements sont endommagés. Les périodes concernées restent vides.",
     "earlierRuns": "Lancements antérieurs",
     "latestRuns": "Derniers lancements",
     "waiting": "En attente d’un autre lancement",
-    "unconfirmed": "Identité non confirmée pour {count} instances du même nom ; nouvel essai chaque minute."
+    "liveCount": "{count} en cours",
+    "unconfirmed": "Identité non confirmée pour {count} instances du même nom ; nouvel essai chaque minute.",
+    "column": {
+      "pid": "PID",
+      "started": "Démarré",
+      "last": "Dernier enregistrement",
+      "duration": "Durée",
+      "points": "Enregistrements",
+      "state": "État"
+    }
   },
   "instanceUnavailable": "L’instance enregistrée de {name} (PID {pid}) est terminée ou son identité ne peut pas être confirmée.",
-  "showCpuPeak": "Voir la mesure du pic CPU",
-  "cpuSummary": "CPU : moyenne {average}%, pic {peak}% ; mesure du pic : {time}. Les valeurs des processus sont des moyennes par mesure et ne prouvent pas la cause d’un bref pic."
+  "range": {
+    "5m": "5 minutes",
+    "1h": "1 heure",
+    "3h": "3 heures",
+    "6h": "6 heures",
+    "1d": "1 jour",
+    "3d": "3 jours",
+    "7d": "7 jours",
+    "30d": "30 jours",
+    "all": "Tout",
+    "custom": "Personnalisée",
+    "customMenu": "Personnalisée…"
+  },
+  "now": "Maintenant",
+  "live": {
+    "on": "En direct",
+    "onTitle": "Suspendre le suivi des dernières mesures",
+    "off": "Revenir au plus récent",
+    "offTitle": "Reprendre le suivi des dernières mesures (clic droit sur le graphique ou touche Fin)"
+  },
+  "toast": {
+    "latest": "Retour au plus récent",
+    "paused": "Mise à jour suspendue"
+  },
+  "menu": {
+    "band": "Afficher la plage du minimum au maximum",
+    "settings": "Paramètres de l’historique…",
+    "needsService": "Nécessite le service privilégié",
+    "notRecorded": "Non enregistré",
+    "curve": "Afficher la courbe sur le graphique",
+    "curveOff": "Retirer la courbe du graphique",
+    "copy": "Copier le nom et le PID",
+    "none": "Aucune",
+    "showTitle": "Afficher dans la piste active",
+    "addTitle": "Ajouter une piste",
+    "overlayTitle": "Superposer une deuxième mesure (axe de droite)",
+    "byService": "Fourni par le service privilégié"
+  },
+  "group": {
+    "cpu": "Processeur",
+    "memory": "Mémoire",
+    "disk": "Stockage",
+    "network": "Réseau",
+    "gpu": "Graphiques",
+    "battery": "Batterie",
+    "system": "Système"
+  },
+  "reading": {
+    "long": {
+      "cpu": "Utilisation du CPU",
+      "memUsed": "Mémoire utilisée",
+      "disk": "Lecture et écriture disque",
+      "network": "Envoi et réception réseau",
+      "gpu": "Utilisation du GPU",
+      "battery": "Charge de la batterie",
+      "cpuKernel": "Temps du noyau du CPU",
+      "cpuClock": "Vitesse du CPU",
+      "cpuPower": "Puissance du boîtier CPU",
+      "cpuTemp": "Température du CPU",
+      "cpuVoltage": "Tension des cœurs du CPU",
+      "commitUsed": "Mémoire validée",
+      "memCached": "Mémoire en cache",
+      "memCompressed": "Mémoire compressée",
+      "pagedPool": "Pool paginé",
+      "nonpagedPool": "Pool non paginé",
+      "batteryRate": "Puissance de charge et de décharge",
+      "batteryVoltage": "Tension de la batterie",
+      "batteryTemp": "Température de la batterie",
+      "processes": "Processus",
+      "threads": "Threads",
+      "handles": "Handles"
+    },
+    "short": {
+      "cpuKernel": "Temps du noyau",
+      "cpuClock": "Vitesse CPU",
+      "cpuPower": "Puissance CPU",
+      "cpuTemp": "Temp. CPU",
+      "cpuVoltage": "Tension CPU",
+      "commitUsed": "Validée",
+      "memCached": "En cache",
+      "memCompressed": "Compressée",
+      "pagedPool": "Pool paginé",
+      "nonpagedPool": "Pool non paginé",
+      "batteryRate": "Puissance batterie",
+      "batteryVoltage": "Tension batterie",
+      "batteryTemp": "Temp. batterie"
+    }
+  },
+  "device": {
+    "fan": "Ventilateur {name}",
+    "diskOf": "Lecture et écriture de {name}",
+    "nicOf": "Envoi et réception de {name}",
+    "diskActive": "Temps d’activité de {name}",
+    "diskResponse": "Temps de réponse moyen de {name}",
+    "deviceTemp": "Température de {name}",
+    "gpuUtil": "Utilisation de {name}",
+    "gpuDedicated": "Mémoire GPU dédiée de {name}",
+    "gpuShared": "Mémoire GPU partagée de {name}",
+    "gpuPower": "Puissance de {name}",
+    "gpuClock": "Vitesse de {name}",
+    "gpuFan": "Ventilateur de {name}"
+  },
+  "part": {
+    "read": "Lecture",
+    "write": "Écriture",
+    "receive": "Réception",
+    "send": "Envoi"
+  },
+  "gap": {
+    "sleep": "Veille",
+    "shutdown": "Arrêt ou redémarrage",
+    "notRunning": "Argus ne s’exécutait pas",
+    "off": "Enregistrement désactivé",
+    "unknown": "Aucun enregistrement",
+    "tip": "Aucun enregistrement : {reason}",
+    "missing": "Aucune mesure valide"
+  },
+  "duration": {
+    "seconds": {
+      "one": "{count} seconde",
+      "many": "{count} secondes",
+      "other": "{count} secondes"
+    },
+    "minutes": {
+      "one": "{count} minute",
+      "many": "{count} minutes",
+      "other": "{count} minutes"
+    },
+    "hoursMinutes": "{hours} h {minutes} min",
+    "daysHours": "{days} j {hours} h"
+  },
+  "drop": {
+    "overlay": "Superposer sur cette piste (axe de droite)",
+    "lane": "Nouvelle piste",
+    "move": "Déplacer ici"
+  },
+  "lane": {
+    "add": "Piste",
+    "addTitle": "Ajouter une piste",
+    "grip": "Faire glisser pour réordonner",
+    "remove": "Supprimer cette piste"
+  },
+  "overlay": {
+    "add": "Superposer",
+    "addTitle": "Superposer une deuxième mesure sur l’axe de droite",
+    "shared": "Partage l’axe de gauche",
+    "right": "Axe de droite",
+    "remove": "Retirer la superposition",
+    "change": "Changer la mesure superposée"
+  },
+  "unrecorded": {
+    "title": "Aucun enregistrement de {name}",
+    "hint": "Le périphérique ou le compteur requis est peut-être indisponible.",
+    "serviceTitle": "{name} nécessite le service privilégié",
+    "serviceHint": "L’enregistrement commence à la première mesure après l’activation du service. Les périodes antérieures restent vides.",
+    "install": "Installer le service privilégié…"
+  },
+  "tip": {
+    "second": "Mesure par seconde",
+    "every": "Mesure toutes les {seconds} s",
+    "frame": "Enregistrement de 5 secondes",
+    "average": "Moyenne",
+    "hint": "Cliquer pour épingler · Clic droit pour le plus récent · Échap pour effacer",
+    "otherPrograms": {
+      "one": "{count} autre programme",
+      "many": "{count} autres programmes",
+      "other": "{count} autres programmes"
+    }
+  },
+  "tab": {
+    "add": "Afficher dans une nouvelle piste",
+    "title": "Cliquer pour l’afficher dans la piste active ; faire glisser sur le graphique pour la superposer ou ajouter une piste",
+    "more": "Plus de mesures"
+  },
+  "table": {
+    "latest": "Processus à {time} (plus récent)",
+    "moment": "Processus à {time}",
+    "range": "Processus de {range}",
+    "pid": "PID {pid}",
+    "loading": "Lecture…",
+    "modeMoment": "Instant",
+    "modeRange": "Plage",
+    "columns": "Colonnes",
+    "chooser": {
+      "moment": "Colonnes de « Instant »",
+      "range": "Colonnes de « Plage »"
+    },
+    "trend": "Mini-courbes de tendance",
+    "resetColumns": "Rétablir les colonnes par défaut",
+    "rest": {
+      "one": "{count} autre processus",
+      "many": "{count} autres processus",
+      "other": "{count} autres processus"
+    },
+    "search": "Rechercher des processus",
+    "emptyRange": "Aucun processus enregistré dans cette plage",
+    "netService": "Avec des droits standard, l’enregistrement du trafic réseau par processus nécessite le service privilégié.",
+    "live": "Processus les plus récents"
+  },
+  "column": {
+    "moment": {
+      "cpu": "CPU",
+      "mem": "Mémoire",
+      "disk": "Disque",
+      "diskRead": "Lecture disque",
+      "diskWrite": "Écriture disque",
+      "io": "I/O",
+      "net": "Réseau",
+      "gpu": "GPU",
+      "gpuMem": "Mémoire GPU dédiée",
+      "power": "Consommation d’énergie",
+      "threads": "Threads",
+      "handles": "Handles"
+    },
+    "range": {
+      "cpu": "CPU moyen",
+      "cpuMax": "CPU maximal",
+      "mem": "Mémoire maximale",
+      "disk": "Disque lu et écrit",
+      "diskRead": "Disque lu",
+      "diskWrite": "Disque écrit",
+      "io": "I/O transférées",
+      "net": "Réseau transféré",
+      "gpu": "GPU moyen",
+      "gpuMem": "Mémoire GPU dédiée maximale",
+      "power": "Consommation d’énergie",
+      "seen": "Durée enregistrée",
+      "threads": "Threads",
+      "handles": "Handles"
+    },
+    "trend": "Tendance · {name}",
+    "trendTitle": "Évolution sur la plage sélectionnée, selon la mesure de la piste du haut"
+  },
+  "trend": {
+    "cpu": "CPU",
+    "mem": "Mémoire",
+    "disk": "Disque",
+    "net": "Réseau",
+    "gpu": "GPU"
+  },
+  "clearCursor": "Effacer le curseur (Échap)",
+  "selection": {
+    "zoom": "Zoomer sur la sélection"
+  },
+  "copy": {
+    "text": "{name} (PID {pids})"
+  },
+  "error": {
+    "directory": "Choisissez un dossier accessible en écriture indiqué par son chemin complet ; le nouvel emplacement et l’actuel ne peuvent pas se contenir l’un l’autre.",
+    "move": "Impossible de déplacer l’historique. Vérifiez si la destination contient des fichiers du même nom, ainsi que les droits d’accès des deux dossiers.",
+    "save": "Impossible d’enregistrer les paramètres de l’historique.",
+    "open": "Impossible d’ouvrir le dossier de l’historique dans l’Explorateur de fichiers.",
+    "clear": "Impossible d’effacer l’historique. Vérifiez les autorisations du dossier et si des fichiers sont en cours d’utilisation."
+  },
+  "picker": {
+    "title": "Plage personnalisée",
+    "last5m": "5 dernières minutes",
+    "last15m": "15 dernières minutes",
+    "last1h": "Dernière heure",
+    "last6h": "6 dernières heures",
+    "last24h": "24 dernières heures",
+    "today": "Aujourd’hui",
+    "yesterday": "Hier",
+    "last7d": "7 derniers jours",
+    "last30d": "30 derniers jours",
+    "all": "Tous les enregistrements",
+    "month": "{month} {year}",
+    "weekdays": "lu ma me je ve sa di",
+    "start": "Début",
+    "end": "Fin",
+    "apply": "Appliquer",
+    "follow": "Suivre les derniers enregistrements si la fin est maintenant",
+    "overview": "Afficher l’aperçu sur 30 jours et les événements",
+    "dayTip": {
+      "one": "{date} · {count} heure enregistrée · CPU en moyenne {cpu}",
+      "many": "{date} · {count} heures enregistrées · CPU en moyenne {cpu}",
+      "other": "{date} · {count} heures enregistrées · CPU en moyenne {cpu}"
+    },
+    "error": {
+      "format": "Saisissez les heures au format {example}",
+      "order": "La fin doit être postérieure au début",
+      "none": "Aucun enregistrement sur cette période (le premier date du {first})",
+      "empty": "Aucun enregistrement pour l’instant"
+    },
+    "heatTitle": "Aperçu sur 30 jours",
+    "heatHint": "Une case par heure",
+    "noRecord": "Aucun enregistrement",
+    "heat": {
+      "cpu": "Utilisation du CPU",
+      "gpu": "Utilisation du GPU",
+      "mem": "Utilisation de la mémoire",
+      "temp": "Température du CPU",
+      "net": "Réception réseau"
+    },
+    "eventsTitle": "Événements",
+    "eventsCount": {
+      "one": "{range} · {count} événement",
+      "many": "{range} · {count} événements",
+      "other": "{range} · {count} événements"
+    },
+    "noEvents": "Aucun événement les jours choisis",
+    "eventsLoading": "Recherche des événements…",
+    "filter": {
+      "all": "Tous",
+      "cpu": "CPU",
+      "temp": "Température",
+      "mem": "Mémoire",
+      "gpu": "GPU",
+      "net": "Réseau",
+      "disk": "Disque",
+      "gap": "Aucun enregistrement"
+    },
+    "event": {
+      "cpu": "Forte charge du CPU",
+      "temp": "CPU trop chaud",
+      "mem": "Mémoire saturée",
+      "gpu": "Forte charge prolongée du GPU",
+      "net": "Téléchargement important",
+      "disk": "Disque occupé"
+    },
+    "eventPeak": "{time} · pic {peak}"
+  },
+  "chooser": {
+    "search": "Rechercher une mesure",
+    "all": "Toutes",
+    "empty": "Aucune mesure correspondante"
+  },
+  "devicePart": {
+    "diskOf": "Lecture et écriture",
+    "diskActive": "Temps d’activité",
+    "diskResponse": "Temps de réponse moyen",
+    "deviceTemp": "Température",
+    "nicOf": "Envoi et réception",
+    "gpuUtil": "Utilisation",
+    "gpuDedicated": "Mémoire GPU dédiée",
+    "gpuShared": "Mémoire GPU partagée",
+    "gpuPower": "Puissance",
+    "gpuClock": "Vitesse",
+    "gpuFan": "Ventilateur"
+  },
+  "page": {
+    "system": "Historique système"
+  }
 }

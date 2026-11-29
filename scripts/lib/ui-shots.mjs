@@ -10,13 +10,14 @@ export const INSPECTIONS = {
   vitals: ["inspectVitals", "ui-vitals"],
 };
 
-const KINDS = ["note", "control", "probe", "record", "wait", "inspect", "expect", "capture", "captureFlyout", "captureWindow", "crop", "sheet"];
+const KINDS = ["note", "control", "probe", "record", "wait", "settle", "inspect", "expect", "expectNot", "expectSame", "capture", "captureFlyout", "captureWindow", "crop", "sheet"];
 const NAME = /^[\w.-]+$/;
 
 /**
  * A pointer drag spelled out: hover over `at`, press, move by `dx`, `dy` in
  * `steps` even steps `interval` ms apart, release. A `record` on the drag
- * starts with the press. Presses act only with a fixture.
+ * starts with the press. Presses act only with a fixture. The pointer keeps
+ * its pace: only the hover before and the release settle.
  */
 function expandDrag({ drag, ...rest }, where) {
   assert(drag && typeof drag.at === "string", `${where}: drag needs at`);
@@ -25,10 +26,22 @@ function expandDrag({ drag, ...rest }, where) {
   const pointer = (event, fraction) => ({ pointer: { event, dx: dx * fraction, dy: dy * fraction } });
   return [
     { control: { pointer: { at, event: "hover" } }, wait: 150 },
-    { control: pointer("down", 0), wait: 80, ...(rest.record ? { record: rest.record } : {}) },
-    ...Array.from({ length: steps }, (_, i) => ({ control: pointer("move", (i + 1) / steps), wait: interval })),
-    { control: pointer("up", 1), wait: rest.wait ?? 400 },
+    { control: pointer("down", 0), wait: 80, settle: false, ...(rest.record ? { record: rest.record } : {}) },
+    ...Array.from({ length: steps }, (_, i) => ({ control: pointer("move", (i + 1) / steps), wait: interval, settle: false })),
+    { control: pointer("up", 1), ...(rest.wait ? { wait: rest.wait } : {}) },
   ];
+}
+
+/**
+ * Whether the script waits for the instance to settle after a step: after
+ * anything that can change the window (a control, a probe command, a
+ * recording or a wait), and only with a fixture, unless the step says. With
+ * live data, samples and moving curves keep a window busy: steps there settle
+ * only where they ask to.
+ */
+export function settles(step, live) {
+  if (typeof step.settle === "boolean") return step.settle;
+  return !live && ["control", "probe", "record", "wait"].some((kind) => kind in step);
 }
 
 const region = (value, where) => {
@@ -47,6 +60,7 @@ export function parseSteps(value) {
   assert(Array.isArray(value), "steps must be an array");
   const captures = new Set();
   const recordings = new Set();
+  const inspected = new Set();
   const expanded = value.flatMap((raw, index) => {
     if (!raw || typeof raw !== "object" || !("drag" in raw)) return [raw];
     const extra = Object.keys(raw).filter((key) => !["drag", "record", "wait", "note"].includes(key));
@@ -62,6 +76,7 @@ export function parseSteps(value) {
     if ("control" in step) assert(step.control && typeof step.control === "object", `${where}: control must be an object`);
     if ("probe" in step) assert(typeof step.probe === "string" && !/^(stop|record)\b/.test(step.probe), `${where}: probe takes a command other than stop or record`);
     if ("wait" in step) assert(Number.isFinite(step.wait) && step.wait >= 0, `${where}: wait is milliseconds`);
+    if ("settle" in step) assert(typeof step.settle === "boolean", `${where}: settle is true or false`);
     if ("inspect" in step) {
       assert(step.inspect in INSPECTIONS, `${where}: inspect one of ${Object.keys(INSPECTIONS).join(", ")}`);
       step.label ??= `step-${index + 1}`;
@@ -70,6 +85,19 @@ export function parseSteps(value) {
       assert("inspect" in step, `${where}: expect needs inspect`);
       assert(step.expect && typeof step.expect === "object", `${where}: expect maps paths to values`);
     }
+    if ("expectNot" in step) {
+      assert("inspect" in step, `${where}: expectNot needs inspect`);
+      assert(step.expectNot && typeof step.expectNot === "object", `${where}: expectNot maps paths to values`);
+    }
+    // Values that must not have changed since an earlier inspection, whatever
+    // they are on this machine (widths follow the fonts Windows has).
+    if ("expectSame" in step) {
+      assert("inspect" in step, `${where}: expectSame needs inspect`);
+      assert(step.expectSame && typeof step.expectSame === "object", `${where}: expectSame maps paths to labels`);
+      for (const label of Object.values(step.expectSame))
+        assert(inspected.has(label), `${where}: expectSame names an earlier inspection, not ${JSON.stringify(label)}`);
+    }
+    if ("inspect" in step) inspected.add(step.label);
     if ("capture" in step) {
       assert(NAME.test(step.capture), `${where}: capture names a file`);
       captures.add(step.capture);
@@ -119,6 +147,53 @@ export function parseSteps(value) {
   });
 }
 
+/**
+ * What a steps file is for, from its `about` text: what it checks, which
+ * controls and inspection fields it relies on. An array of steps has none.
+ */
+export function aboutOf(plan) {
+  if (Array.isArray(plan) || plan.about === undefined) return "";
+  assert(typeof plan.about === "string" && plan.about.trim(), "about must be a non-empty text");
+  return plan.about.trim();
+}
+
+/**
+ * What a steps file needs to run at all, from its optional `run` object:
+ * `live` for real data instead of the fixture, `env` for switches of the test
+ * instance (names starting with `ARGUS_`, so a steps file cannot redirect
+ * anything else). Stated in the file, a run needs no remembered flags.
+ * `parity` names switches under which every capture must come out the same:
+ * scripts/ui-steps.mjs then runs the steps a second time with them set and
+ * compares the two runs pixel by pixel. `settings` are saved settings the
+ * instance starts with (top-level keys, over the ones every run writes and
+ * the fixture's): what a start makes of them is checked this way.
+ */
+export function runOptions(plan) {
+  const run = Array.isArray(plan) ? {} : (plan.run ?? {});
+  assert(run && typeof run === "object" && !Array.isArray(run), "run must be an object");
+  for (const key of Object.keys(run)) assert(["live", "env", "parity", "settings"].includes(key), `run: unknown "${key}"`);
+  assert(run.live === undefined || typeof run.live === "boolean", "run.live is true or false");
+  const settings = run.settings ?? {};
+  assert(settings && typeof settings === "object" && !Array.isArray(settings), "run.settings is an object of settings");
+  const switches = (key) => {
+    const value = run[key] ?? {};
+    assert(value && typeof value === "object" && !Array.isArray(value), `run.${key} maps names to values`);
+    for (const [name, text] of Object.entries(value)) assert(/^ARGUS_[A-Z0-9_]+$/.test(name) && typeof text === "string", `run.${key}: ${name} must be an ARGUS_ switch with a string value`);
+    return value;
+  };
+  return { live: run.live === true, env: switches("env"), parity: switches("parity"), settings };
+}
+
+/**
+ * How a step file's run counts in the suite. `known` is the reason the file is
+ * listed as failing, if it is: such a failure is expected, and its passing is
+ * as much news as an unlisted failure, because the list is then out of date.
+ */
+export function verdict(passed, known) {
+  if (passed) return known ? { result: "fixed", unexpected: true } : { result: "passed", unexpected: false };
+  return known ? { result: "known failure", unexpected: false, known } : { result: "failed", unexpected: true };
+}
+
 /** The value at a dotted path; numeric segments index arrays. */
 export function valueAt(object, path) {
   return path.split(".").reduce((value, key) => value?.[key], object);
@@ -131,6 +206,29 @@ export function unmet(event, expect) {
     .map(([path, want]) => `${path}: expected ${JSON.stringify(want)}, got ${JSON.stringify(valueAt(event, path))}`);
 }
 
+/**
+ * Which values an inspected event must not have turned out to hold, as
+ * messages: for a state that has to have changed from a known one (a list
+ * that must have scrolled away from 0) when the new value is not known.
+ */
+export function unwanted(event, expectNot) {
+  return Object.entries(expectNot)
+    .filter(([path, value]) => isDeepStrictEqual(valueAt(event, path), value))
+    .map(([path, value]) => `${path}: must not be ${JSON.stringify(value)}`);
+}
+
+/**
+ * Which values an inspected event fails to share with earlier inspections,
+ * as messages: `expectSame` maps a path to the label of the inspection whose
+ * value at the same path it must equal; `earlier` holds the events by label.
+ */
+export function unlike(event, expectSame, earlier) {
+  return Object.entries(expectSame)
+    .map(([path, label]) => [path, label, valueAt(earlier.get(label), path), valueAt(event, path)])
+    .filter(([, , want, got]) => want === undefined || !isDeepStrictEqual(got, want))
+    .map(([path, label, want, got]) => `${path}: expected ${JSON.stringify(want)} as in ${label}, got ${JSON.stringify(got)}`);
+}
+
 /** Which of `count` frames a sheet shows: every `every`th, the last always, at most `limit`. */
 export function pickFrames(count, every, limit) {
   const picked = [];
@@ -141,8 +239,26 @@ export function pickFrames(count, every, limit) {
   return Array.from({ length: limit }, (_, i) => picked[Math.round((i * (picked.length - 1)) / (limit - 1))]);
 }
 
-/** How long the probe lets the test run: every wait and recording, plus room to start and stop. */
+/**
+ * How long the probe lets the test run: every wait and recording, room for
+ * each step to settle, and to start and stop.
+ */
 export function runSeconds(steps) {
-  const ms = steps.reduce((sum, step) => sum + (step.wait ?? 0) + (step.record?.ms ?? 0) + 500, 0);
+  const ms = steps.reduce((sum, step) => sum + (step.wait ?? 0) + (step.record?.ms ?? 0) + 1500, 0);
   return Math.ceil(ms / 1000) + 60;
+}
+
+/**
+ * What a run produced, by name, for results.json: the answer of each labelled
+ * inspection (`inspections[label]`) and the image files written, in order.
+ * Steps after one that failed produced nothing and have no result.
+ */
+export function summary(steps, results) {
+  const inspections = {};
+  for (const result of results) if (result.label && result.inspect) inspections[result.label] = result.inspect;
+  const captures = [];
+  for (const step of steps.slice(0, results.length))
+    for (const name of [step.capture, step.captureFlyout, step.captureWindow?.name, step.crop?.name, step.sheet?.name])
+      if (name) captures.push(`${name}.png`);
+  return { inspections, captures };
 }

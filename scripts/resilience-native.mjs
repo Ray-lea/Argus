@@ -4,7 +4,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { createInterface } from "node:readline";
-import { cleanupTestProfile, testDirectories } from "./lib/owned-test.mjs";
+import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
+import { windowProbe } from "./lib/window-probe.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -18,6 +19,7 @@ const option = (name, fallback) => {
   return at < 0 ? fallback : process.argv[at + 1];
 };
 const output = resolve("target/native-validation", label);
+const logs = [];
 mkdirSync(output, { recursive: true });
 const executable = join(output, "argus.exe");
 copyFileSync(resolve(input), executable);
@@ -38,7 +40,7 @@ writeFileSync(
     closeToTray: false,
   }),
 );
-const probe = resolve(option("--probe", "target/release/argus-window-probe.exe"));
+const probe = windowProbe(option("--probe")).path;
 const delay = Number(option("--tray-delay", "2000"));
 assert(Number.isInteger(delay) && delay >= 1 && delay <= 10000);
 const events = [];
@@ -115,9 +117,9 @@ try {
   report.exitCode = exitCode;
   report.stderr = stderr;
   writeFileSync(join(output, "result.json"), JSON.stringify(report, null, 2));
-  if (exited) cleanupTestProfile(identifier);
+  if (exited) logs.push(...cleanupTestProfile(identifier, { logs: resolve(output, "logs") }));
 }
-assert.equal(exitCode, 0, stderr);
+assert.equal(exitCode, 0, [stderr, ...panics(logs)].join("\n"));
 assert(!events.some((event) => event.event === "focusViolation"));
 if (process.argv.includes("--expect-responsive")) {
   assert(report.ui.elapsedMs < 400, `UI blocked ${report.ui.elapsedMs.toFixed(1)} ms`);

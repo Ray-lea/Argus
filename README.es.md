@@ -6,7 +6,7 @@
 
 **Un administrador de tareas para Windows rápido, moderno y con información detallada**
 
-[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · **Español** · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Français](README.fr.md) · [Русский](README.ru.md)
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · **Español** · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md)
 
 [![Sitio web y demo](https://img.shields.io/static/v1?label=%F0%9F%8C%90+Sitio+web+y+demo&message=argustask.com&color=2563eb&style=for-the-badge)](https://argustask.com/es/)
 
@@ -14,7 +14,7 @@ Explore la interfaz interactiva y el recorrido de funciones en el [sitio oficial
 
 [![Última versión](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=%C3%9Altima+versi%C3%B3n&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![Descargas](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=Descargas&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
-[![Plataforma](https://img.shields.io/static/v1?label=Plataforma&message=Windows+10+%2F+11+x64&color=0078D4)](#system-requirements)
+[![Plataforma](https://img.shields.io/static/v1?label=Plataforma&message=Windows+10+%2F+11+(x64+%C2%B7+ARM64)&color=0078D4)](#system-requirements)
 [![Licencia](https://img.shields.io/static/v1?label=Licencia&message=AGPL-3.0-or-later&color=A42E2B&logo=gnu&logoColor=white)](LICENSE)
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
@@ -60,7 +60,7 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/performance-es-dark.svg"><img src="docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, además de memoria, discos, red y GPU</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/history-es-dark.svg"><img src="docs/images/features/history-es-light.svg" width="390" alt="Se hace clic en dos momentos de los gráficos de 7 días de la página Historial y debajo aparecen los procesos más ocupados de cada uno"></picture><br><b>Historial</b>: al hacer clic en un momento de los gráficos de 7 días se muestran los procesos más ocupados</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/history-es-dark.svg"><img src="docs/images/features/history-es-light.svg" width="390" alt="En la página Historial se elige 3 días en la lista de intervalos y luego se hace clic en dos periodos del gráfico; debajo aparecen los procesos más ocupados de cada uno"></picture><br><b>Historial</b>: tras elegir un intervalo, al hacer clic en un momento del gráfico se muestran los procesos más ocupados</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/files-es-dark.svg"><img src="docs/images/features/files-es-light.svg" width="390" alt="Al arrastrar una hoja de cálculo a la ventana, un cuadro de diálogo indica que la utilizan Excel y el Explorador de Windows, y se finaliza uno de ellos"></picture><br><b>Archivos en uso</b>: al arrastrar un archivo o carpeta a la ventana se muestran los procesos que lo utilizan</td>
 </tr>
 <tr>
@@ -71,12 +71,12 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar y detener servicios, cambiar su tipo de inicio y activar o desactivar aplicaciones de inicio</td>
-<td width="50%" valign="top"><b>Bandeja del sistema</b><br><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana; consumo mínimo mientras está oculta</td>
+<td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar, detener y eliminar servicios, cambiar su tipo de inicio, y activar, desactivar o eliminar aplicaciones de inicio</td>
+<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja muestra el uso de CPU en tiempo real, y los monitores de escritorio y de la barra de tareas mantienen las lecturas a la vista; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="docs/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en chino— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows</td>
-<td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 8 idiomas de interfaz</td>
+<td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 9 idiomas de interfaz</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Actualizaciones integradas</b><br>Canales Estable y Beta, descarga en segundo plano y notas de la versión en la aplicación</td>
@@ -93,9 +93,9 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 La [página oficial de descargas](https://argustask.com/es/download/) ofrece la última versión estable y sus sumas SHA-256. Todas las versiones están disponibles en [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
 
 | Archivo | Descripción |
-|---|---|
-| `Argus_<version>_x64-setup.exe` | **Instalador, recomendado.** Instala para todos los usuarios en `Program Files`. La instalación y las actualizaciones requieren autorización de administrador. Admite actualizaciones integradas. |
-| `Argus_<version>_x64.exe` | **Versión portátil.** Ejecutable independiente que comparte la configuración y el historial con la versión instalada. No admite actualizaciones automáticas. |
+| --- | --- |
+| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Instalador, recomendado.** Instala para todos los usuarios en `Program Files`. La instalación y las actualizaciones requieren autorización de administrador. Admite actualizaciones integradas. |
+| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Versión portátil.** Ejecutable independiente que comparte la configuración y el historial con la versión instalada. No admite actualizaciones automáticas. |
 | `SHA256SUMS.txt` | Sumas SHA-256 de los archivos de la versión. |
 
 [Política de firma de código](#code-signing-policy) · [Política de privacidad (inglés)](PRIVACY.md#english)
@@ -104,7 +104,7 @@ La [página oficial de descargas](https://argustask.com/es/download/) ofrece la 
 
 ## 💻 Requisitos del sistema
 
-- **Sistema operativo**: Windows 10 22H2 —compilación 19045— o posterior, incluido Windows 11; arquitectura x64.
+- **Sistema operativo**: Windows 10 22H2 —compilación 19045— o posterior, incluido Windows 11; arquitecturas x64 y ARM64.
 - **Gráficos**: dispositivo gráfico y controlador compatibles con DirectX 11.
 
 Las versiones de Windows verificadas, las diferencias entre funciones y los permisos necesarios se detallan en la [guía de compatibilidad](docs/guide/hardware-data.md#系统兼容范围), en chino.
@@ -115,7 +115,7 @@ Las versiones de Windows verificadas, las diferencias entre funciones y los perm
 
 Requisitos:
 
-- Cadena de herramientas Rust `stable-x86_64-pc-windows-msvc`, versión 1.100.0 o posterior.
+- Cadena de herramientas Rust `stable-x86_64-pc-windows-msvc` o `stable-aarch64-pc-windows-msvc`, versión 1.100.0 o posterior.
 - Node.js 26.x desde 26.13.1, o 24.x LTS desde 24.22.3, y pnpm 12.18.0.
 - Visual Studio Build Tools con la carga de trabajo de desarrollo de escritorio con C++.
 
@@ -133,8 +133,9 @@ La [guía de desarrollo](docs/development/README.md), en chino, explica las comp
 ## 🔑 Atajos de teclado
 
 | Acción | Teclas |
-|---|---|
-| Cambiar de página | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>8</kbd> |
+| --- | --- |
+| Cambiar de página | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
+| Página siguiente / anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Buscar procesos | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Pausar temporalmente las actualizaciones | Mantener <kbd>Ctrl</kbd>; soltar para reanudar, en Procesos y Rendimiento |
 | Abrir detalles | <kbd>Enter</kbd> |
@@ -150,7 +151,8 @@ La lista completa está en **Configuración → Atajos de teclado → Ver atajos
 Las guías detalladas están en chino. La [documentación en línea](https://argustask.com/docs/) ofrece ediciones estable y de desarrollo.
 
 | Documento | Contenido |
-|---|---|
+| --- | --- |
+| [Primeros pasos](docs/start/quick-start.md) | Inicio rápido, presentación de Argus, instalación y actualizaciones, comparación con el Administrador de tareas de Windows |
 | [Guía de uso](docs/guide/README.md) | Interfaz y operaciones, bandeja y atajos, configuración, fuentes y límites de los datos de hardware |
 | [Guía de desarrollo](docs/development/README.md) | Entorno y comandos, compilación y cachés, referencias y medición del rendimiento |
 | [Arquitectura](docs/architecture/README.md) | Capas del sistema, flujo de datos, tecnologías y responsabilidades de los módulos |
@@ -204,7 +206,7 @@ Las actualizaciones integradas utilizan una clave de publicación Minisign indep
 Argus se basa en los siguientes proyectos de código abierto:
 
 | Proyecto | Uso |
-|---|---|
+| --- | --- |
 | [GPUI Kit](https://gpui-kit.com/) | Componentes nativos de escritorio, ventanas, tablas y gráficos |
 | [windows-rs](https://github.com/microsoft/windows-rs) | Enlaces de Rust para las API nativas de Windows |
 | [Biome](https://biomejs.dev/), [NSIS](https://nsis.sourceforge.io/) | Comprobaciones de desarrollo y empaquetado para Windows |

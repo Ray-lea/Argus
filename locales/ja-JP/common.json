@@ -3,6 +3,7 @@
   "close": "閉じる",
   "enable": "有効にする",
   "disable": "無効にする",
+  "delete": "削除",
   "enabled": "有効",
   "disabled": "無効",
   "on": "オン",
@@ -32,6 +33,7 @@
     "disk": "ディスク",
     "network": "ネットワーク",
     "gpu": "GPU",
+    "npu": "NPU",
     "battery": "バッテリー",
     "temperature": "温度"
   },
@@ -63,6 +65,7 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
     "ruRU": "Русский"
   },

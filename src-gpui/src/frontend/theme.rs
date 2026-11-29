@@ -2,11 +2,14 @@
 use gpui_kit::component::{ActiveTheme, Icon, Theme, ThemeMode};
 use gpui_kit::*;
 
+use super::units::ByteUnit;
+
 /// Emphasis for names, headings and navigation. Segoe UI Variable supplies
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
 pub const LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
 #[derive(Clone, Copy)]
+#[cfg_attr(test, derive(Default))]
 pub struct Palette {
     pub ink: Hsla,
     pub muted: Hsla,
@@ -30,7 +33,10 @@ pub struct Palette {
     pub io: Hsla,
     pub network: Hsla,
     pub gpu: Hsla,
+    pub npu: Hsla,
     pub battery: Hsla,
+    /// Temperatures on the history page.
+    pub temperature: Hsla,
     pub danger: Hsla,
     /// The process list's categories (`processes.section.*`): apps,
     /// background processes and Windows processes. Apart from the heat of
@@ -172,7 +178,9 @@ impl Palette {
             io: colors.chart_3,
             network: colors.chart_4,
             gpu: colors.chart_5,
+            npu: token("npu", dark),
             battery: colors.chart_bullish,
+            temperature: token("temp", dark),
             danger: role(cx, "danger"),
             group_apps: token("group-apps", dark),
             group_background: token("group-background", dark),
@@ -354,6 +362,7 @@ fn fallbacks(kind: &str, cx: &App) -> FontFallbacks {
         let family = installed_font(kind, cx);
         let cjk = match locale {
             argus_core::i18n::Locale::JaJp => "japanese",
+            argus_core::i18n::Locale::KoKr => "korean",
             argus_core::i18n::Locale::ZhTw => "traditionalChinese",
             _ => "fallback",
         };
@@ -490,8 +499,14 @@ pub fn set_font_size(size: f32) {
 }
 pub fn heat_alpha(field: &str, value: f64) -> f32 {
     let heat = &design()["heat"];
+    if matches!(field, "power" | "powerTrend") {
+        // By the level shown, none for the lowest.
+        let top = argus_core::power::LEVELS.len() - 1;
+        let level = argus_core::power::level(value) as f64 / top as f64;
+        return (level * heat["opacity"].as_f64().unwrap()) as f32;
+    }
     let kind = match field {
-        "cpu" | "gpu" => "percent",
+        "cpu" | "cpuKernel" | "cpuUser" | "gpu" => "percent",
         "mem" | "workingSet" | "commit" | "gpuDedicated" | "gpuShared" => "memory",
         "io" | "ioRead" | "ioWrite" | "ioOther" | "diskRead" | "diskWrite" | "net"
         | "netReceived" | "netSent" => "rate",
@@ -651,47 +666,24 @@ pub fn cpu(value: f64) -> String {
         crate::regional::number!("{value:.1}")
     }
 }
+/// Memory in the chosen byte units (`ByteUnit::memory`).
 pub fn memory(value: f64) -> String {
-    let gb = value / 1073741824.;
-    if gb >= 10. {
-        crate::regional::number!("{gb:.1} GB")
-    } else if gb >= 1. {
-        crate::regional::number!("{gb:.2} GB")
-    } else {
-        crate::regional::number!("{:.1} MB", value / 1048576.)
-    }
+    ByteUnit::current().memory(value)
 }
+/// A size or, with `rate`, a rate in the chosen byte units; idle rates show a bare 0.
 pub fn bytes(value: f64, rate: bool) -> String {
     if rate {
-        // Rates read in whole kilobytes at least; idle shows a bare 0.
-        const KB: f64 = 1024.;
-        const MB: f64 = KB * 1024.;
-        const GB: f64 = MB * 1024.;
-        return if value < 1. {
-            "0".into()
-        } else if value < MB {
-            format!("{} KB/s", (value / KB).round().max(1.))
-        } else if value < GB {
-            crate::regional::number!("{:.1} MB/s", value / MB)
-        } else {
-            crate::regional::number!("{:.2} GB/s", value / GB)
-        };
-    }
-    let suffix = "";
-    let mut amount = value;
-    let mut unit = 0;
-    while amount >= 1024. && unit < 4 {
-        amount /= 1024.;
-        unit += 1;
-    }
-    let names = ["B", "KB", "MB", "GB", "TB"];
-    if value == 0. {
-        return "0".into();
-    }
-    if unit <= 1 {
-        crate::regional::number!("{amount:.0} {}{suffix}", names[unit])
+        ByteUnit::current().rate(value)
     } else {
-        crate::regional::number!("{amount:.1} {}{suffix}", names[unit])
+        ByteUnit::current().size(value)
+    }
+}
+/// An idle rate with its unit: "0 KB/s", or "0 Kbps" in bits.
+pub fn idle_rate(bits: bool) -> String {
+    if bits {
+        "0 Kbps".into()
+    } else {
+        ByteUnit::current().rate_shown(0.)
     }
 }
 pub fn network(value: f64, bits: bool) -> String {
@@ -734,9 +726,13 @@ mod tests {
             "gpuShared",
             "net",
             "io",
+            "power",
+            "powerTrend",
         ] {
             assert!(super::heat_alpha(field, 1_000_000_000.) > 0.);
         }
+        // An idle process's power level has no heat.
+        assert_eq!(super::heat_alpha("power", 0.), 0.);
         assert_eq!(
             super::bytes(2_199_023_255_552., false),
             crate::regional::numeric("2.0 TB".into())

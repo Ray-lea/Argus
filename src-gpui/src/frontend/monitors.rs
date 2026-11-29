@@ -6,6 +6,7 @@
 //! default device, or of one GPU, disk or network adapter of several.
 use super::pages::components::{TASKBAR_STYLES, TaskbarChoice};
 use super::pages::performance::rail;
+use super::units::{ByteUnit, GIGA, MEGA};
 use super::*;
 use crate::settings::{
     DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarMonitor, TaskbarStyle,
@@ -529,10 +530,11 @@ pub(in crate::frontend) fn gauges(
             false,
         )
     };
-    let gigabytes = |bytes: f64| crate::regional::number!("{:.1} GB", bytes / 1073741824.);
+    let units = ByteUnit::current();
+    let gigabytes = |bytes: f64| units.figure(bytes, GIGA, 1);
     let rate = |value: Option<f64>, network: bool| match value {
         None => missing.clone(),
-        Some(value) if value < 1. => if network && bits { "0 Kbps" } else { "0 KB/s" }.into(),
+        Some(value) if value < 1. => theme::idle_rate(network && bits),
         Some(value) if network => theme::network(value, bits),
         Some(value) => theme::bytes(value, true),
     };
@@ -540,7 +542,7 @@ pub(in crate::frontend) fn gauges(
         if network && bits {
             crate::regional::number!("{:.1} Mbps", 999.9)
         } else {
-            crate::regional::number!("{:.1} MB/s", 999.9)
+            crate::regional::number!("{:.1} {}", 999.9, units.rate_symbol(MEGA))
         }
     };
     let pair = |marks: [String; 2], rates: [Option<f64>; 2], network: bool| Shown {
@@ -657,7 +659,7 @@ pub(in crate::frontend) fn gauges(
                     single(
                         used.map(gigabytes),
                         // Used memory never shows more digits than the total.
-                        gigabytes(total.max(1073741824. * 8.88)),
+                        gigabytes(total.max(units.multiple(GIGA) * 8.88)),
                         used.map(|used| used / total),
                         true,
                         used.is_some_and(|used| (used / total * 100.).round() >= HIGH),
@@ -1179,6 +1181,10 @@ impl PartialEq for TaskbarPanel {
 #[derive(Default)]
 pub(in crate::frontend) struct Monitors {
     desk: Option<Open>,
+    /// A sample came in: the desktop monitor opened as its saved settings
+    /// say (`Desktop::refresh_monitors`). Only changes to them open or
+    /// close it otherwise.
+    sampled: bool,
     /// Changes to a monitor made while a settings change was on its way
     /// (readings chosen or arranged, its look): per monitor's settings key,
     /// its command and the fields changed, the latest of each, sent once
@@ -1436,6 +1442,18 @@ impl Desktop {
         if !self.data.contains_key("settings") {
             return;
         }
+        self.sync_desk_monitor(cx);
+        self.refresh_taskbar_monitor();
+        // The taskbar monitor's panel follows its settings.
+        self.refresh_tray(cx);
+    }
+
+    /// Shows, rearranges or closes the desktop monitor as the settings now
+    /// say.
+    fn sync_desk_monitor(&mut self, cx: &mut Context<Self>) {
+        if !self.data.contains_key("settings") {
+            return;
+        }
         let desktop: DesktopMonitor = self.monitor_settings("desktopMonitor");
         let wanted = desktop.enabled && !desktop.metrics.is_empty();
         let gauges = gauges(&self.snapshot, &desktop.metrics, self.bits());
@@ -1454,9 +1472,6 @@ impl Desktop {
             }
             (false, None) => {}
         }
-        self.refresh_taskbar_monitor();
-        // The taskbar monitor's panel follows its settings.
-        self.refresh_tray(cx);
     }
 
     /// The recent values the desktop monitor's curves show, by gauge; none
@@ -1653,9 +1668,21 @@ impl Desktop {
         self.refresh_taskbar_monitor();
     }
 
-    /// A new sample: the monitors that show follow it.
+    /// A new sample: the monitors that show follow it. The first opens the
+    /// desktop monitor when its saved settings show it, as at a start: the
+    /// settings are read before any sample, and nothing else opens it until
+    /// they change (the taskbar monitor is attached by the shell as the
+    /// main window is made).
     pub(in crate::frontend) fn refresh_monitors(&mut self, cx: &mut Context<Self>) {
-        if let Some(Open { view, .. }) = self.monitors.desk.clone() {
+        if !self.monitors.sampled {
+            self.monitors.sampled = true;
+            // After this update: a fixture's samples come in while the main
+            // window is still being made.
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |this, cx| this.sync_desk_monitor(cx));
+            });
+        } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = view.read(cx).settings.clone();
             let gauges = gauges(&self.snapshot, &settings.metrics, self.bits());
             let curves = self.desk_curves(&settings, &gauges);
@@ -1724,6 +1751,10 @@ impl Desktop {
         }
         let key = super::charts::hash_of((
             shown.iter().map(Reading::text).collect::<Vec<_>>(),
+            String::from(monitor.size),
+            monitor.rows,
+            monitor.colored,
+            monitor.opacity,
             light,
             scale.to_bits(),
         ));
@@ -1738,12 +1769,16 @@ impl Desktop {
                     &gauges(&self.snapshot, &shown, self.bits()),
                     Some(&self.timeline),
                 );
+                let base = crate::shell::TaskbarLook::from(&monitor);
                 let previews = TASKBAR_STYLES
                     .iter()
                     .map(|style| {
-                        let style = TaskbarStyle::from(style.to_string());
+                        let look = crate::shell::TaskbarLook {
+                            style: TaskbarStyle::from(style.to_string()),
+                            ..base
+                        };
                         let (width, height, pixels) =
-                            crate::shell::taskbar_preview(&groups, style, light, scale)?;
+                            crate::shell::taskbar_preview(&groups, look, light, scale)?;
                         let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
                         Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
                     })
@@ -1939,10 +1974,15 @@ impl Desktop {
                 })).collect::<Vec<_>>(),
             })
         });
+        let taskbar: TaskbarMonitor = self.monitor_settings("taskbarMonitor");
         json!({
             "desktop": desk,
             "taskbar": crate::shell::taskbar_monitor_rect(),
             "taskbarStyle": self.data["settings"]["taskbarMonitor"]["style"],
+            "taskbarSize": String::from(taskbar.size),
+            "taskbarRows": taskbar.rows,
+            "taskbarColored": taskbar.colored,
+            "taskbarOpacity": taskbar.opacity,
             // The kinds of reading as arranged, for each monitor.
             "kinds": {
                 "desktop": arranged(&super::pages::components::saved_order(&self.data["settings"]["desktopMonitor"]["order"])).iter().map(|kind| kind.key).collect::<Vec<_>>(),

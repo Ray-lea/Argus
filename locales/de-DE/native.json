@@ -12,6 +12,7 @@
     "mappedFile": "Die Argus-Programmdatei ist noch in den Arbeitsspeicher eingeblendet. Beenden Sie die verwendenden Programme oder speichern Sie Ihre Arbeit und starten Sie den PC vor einem erneuten Versuch neu.",
     "diskFull": "Es ist nicht genügend freier Speicherplatz zum Schreiben der Programmdatei vorhanden. Geben Sie Speicherplatz frei und versuchen Sie es erneut.",
     "copyFailed": "Die Programmdatei konnte nicht aktualisiert werden. Überprüfen Sie die Dateien und das Installationsverzeichnis anhand des Fehlercodes und des Diagnoseprotokolls.",
+    "folderFailed": "Der Installationsordner konnte nicht vorbereitet werden. Überprüfen Sie den Installationsort anhand des Fehlercodes und des Diagnoseprotokolls.",
     "unsafeTarget": "Der Programmdateipfad verweist auf einen Link oder Ordner. Das Update wurde gestoppt. Überprüfen Sie den Installationsort und versuchen Sie es erneut.",
     "restartRequired": "Windows kann die Programmdatei derzeit nicht freigeben. Speichern Sie Ihre Arbeit und starten Sie den PC vor der Installation neu.",
     "checkFailed": "Windows konnte die Programmdateiprüfung nicht abschließen. Der fehlgeschlagene Schritt wurde im Protokoll aufgezeichnet.",
@@ -23,7 +24,15 @@
     "retryHint": "Geben Sie die Datei frei oder beheben Sie die oben genannte Ursache. Klicken Sie dann auf „Wiederholen“, um fortzufahren. Klicken Sie auf „Abbrechen“, um das Setup zu beenden.",
     "errorCode": "Fehlercode: {code}",
     "logPath": "Diagnoseprotokoll: {path}",
-    "logFailed": "Das Protokoll konnte nicht geschrieben werden. Fehlercode: {code}"
+    "logFailed": "Das Protokoll konnte nicht geschrieben werden. Fehlercode: {code}",
+    "locationRisk": "Es kann nicht sichergestellt werden, dass nur Administratoren den Installationsort „{path}“ ändern können:",
+    "locationDrive": "Das Laufwerk speichert keine Dateiberechtigungen oder ist kein festes Laufwerk dieses Computers (zum Beispiel ein USB-Laufwerk, ein Netzwerkspeicherort oder eine FAT-Partition).",
+    "locationParent": "Andere Konten können den übergeordneten Ordner „{path}“ umbenennen oder seine Berechtigungen ändern.",
+    "locationShared": "Der Ordner enthält bereits andere Dateien, deren Berechtigungen das Setup nicht ändert.",
+    "locationEffect": "Beim Installieren, Aktualisieren und Deinstallieren von Argus sowie beim Installieren des privilegierten Dienstes werden Programme an diesem Ort mit Administratorrechten ausgeführt. Andere Konten könnten sie dort ersetzen und so Administratorrechte erlangen.",
+    "locationAdvice": "Empfohlen wird der Standardort {default} oder ein neuer Ordner direkt im Stammverzeichnis eines Laufwerks, zum Beispiel {example}.",
+    "locationAdviceDefault": "Empfohlen wird der Standardort {default}.",
+    "locationContinue": "Trotzdem an diesem Ort installieren?"
   },
   "tray": {
     "show": "Argus anzeigen",
@@ -72,7 +81,7 @@
       "ipv4Only": "Nur IPv4 TCP Verbindungen können geschlossen werden"
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager konnte das Ziel nicht überprüfen; die folgenden Ergebnisse stammen aus einer Handle-Suche"
+      "restartManagerFailed": "Die Dateiprüfung konnte nicht abgeschlossen werden; die Ergebnisse stammen nur aus einer Handle-Suche"
     },
     "handles": {
       "tooMany": "Es können bis zu 32 Pfade gleichzeitig überprüft werden, mit einer Gesamtlänge von maximal 8 KiB",
@@ -86,6 +95,9 @@
     },
     "services": {
       "stopTimeout": "Der Dienst wurde nicht innerhalb von 20 Sekunden beendet"
+    },
+    "debugger": {
+      "unregistered": "Es ist kein Debugger registriert."
     }
   },
   "service": {
@@ -120,6 +132,7 @@
       "helperExited": "Der Handle-Suchhelfer wurde vorzeitig beendet; es werden nur abgeschlossene Ergebnisse angezeigt",
       "serviceIncomplete": "Der privilegierte Dienst hat diese Suche nicht abgeschlossen, daher werden lokale Ergebnisse angezeigt: {error}",
       "serviceIncompleteLocal": "Der privilegierte Dienst hat diese Suche nicht abgeschlossen. Lokale Suchergebnisse werden angezeigt",
+      "bothIncomplete": "Weder der privilegierte Dienst noch die lokale Suche wurde abgeschlossen: {error}",
       "unavailable": "Die Suche ist vorübergehend nicht verfügbar",
       "serviceOutdated": "Der privilegierte Dienst unterstützt keine Handle-Suchen. Aktualisieren Sie daher den Dienst. Lokale Suchergebnisse werden angezeigt",
       "serviceUnavailable": "Der privilegierte Dienst ist nicht verfügbar, daher werden lokale Suchergebnisse angezeigt: {error}"
@@ -166,6 +179,7 @@
     "prepareFailed": "Die Ersatzdateien konnten nicht vorbereitet werden: {error}",
     "selfTestFailed": "Der Start-Selbsttest ist fehlgeschlagen: {error}",
     "uiStartFailed": "Der Selbsttest der Oberfläche konnte nicht unter dem Konto gestartet werden, das den Vorgang angefordert hat: {error}",
+    "programBusy": "{error}. Die Programmdatei blieb in Verwendung; möglicherweise prüft Ihre Sicherheitssoftware das neu geschriebene Programm noch. Versuchen Sie es später erneut oder prüfen Sie die Blockierungsberichte Ihrer Sicherheitssoftware",
     "uiNotReady": "Das Standardbenutzerfenster Argus hat die Bereitschaftsprüfung nicht bestanden. Der Ersatz wurde nicht aktiviert. Der Grund liegt in taskmgr.log im Protokollordner",
     "uiExited": "Der untergeordnete Prozess der Oberfläche wurde vor Abschluss der Bereitschaftsbestätigung mit dem Exit-Code {code} beendet",
     "probeNameTaken": "Der Name des Startselbsttests wird bereits verwendet",
@@ -230,7 +244,7 @@
     "driverInUse": "PawnIO kann derzeit nicht gestoppt werden oder wird noch von einer anderen Anwendung verwendet. Das Upgrade wurde gestoppt. Schließen Sie andere Anwendungen, die Hardwaresensoren verwenden, und versuchen Sie es erneut. Wenn es immer noch fehlschlägt, starten Sie Windows neu und versuchen Sie es erneut.",
     "unsafeDriverPath": "Eigentümer, Berechtigungen oder Links im PawnIO-Treiberpfad haben die Sicherheitsprüfung nicht bestanden. Die Aktivierung wurde gestoppt. Bitten Sie einen Administrator, die Treiberdatei und ihre übergeordneten Verzeichnisse zu prüfen.",
     "writableDriverStore": "Das Windows-Treiberspeicherverzeichnis DriverStore\\FileRepository ermöglicht Standardbenutzern das Schreiben. PawnIO wurde nicht aktiviert. Bitten Sie einen Administrator, die Berechtigungen dieses Verzeichnisses wiederherzustellen, und versuchen Sie es dann erneut.",
-    "unsafeSetupPath": "Das temporäre Installationsverzeichnis von PawnIO hat die Prüfung auf Eigentümer, Berechtigungen oder Verknüpfungen nicht bestanden. Der Vorgang wurde gestoppt. Ein Administrator sollte Program Files\\Argus Sensor Setup und das übergeordnete Verzeichnis prüfen.",
+    "unsafeSetupPath": "Das temporäre Installationsverzeichnis von PawnIO hat die Prüfung auf Eigentümer, Berechtigungen oder Verknüpfungen nicht bestanden. Der Vorgang wurde gestoppt. Ein Administrator sollte Program Files\\Argus Privileged\\setup und das übergeordnete Verzeichnis prüfen.",
     "notReady": "PawnIO läuft nicht korrekt. Kernelsensoren bleiben ausgeschaltet. Überprüfen Sie den Treiberstatus oder die Systemmeldungen und versuchen Sie es erneut.",
     "deviceDisabled": "Das Gerät PawnIO ist in Windows deaktiviert. Kernelsensoren bleiben ausgeschaltet. Aktivieren Sie PawnIO im Geräte-Manager und versuchen Sie es erneut.",
     "cancelled": "Die Administratorfreigabe wurde abgebrochen. Die Kernelsensoren bleiben deaktiviert.",
@@ -243,6 +257,7 @@
     "standardAccount": "Dieses Konto hat keine Administratoridentität, daher ist der automatische Administratorstart nicht verfügbar. Der privilegierte Dienst kann unterstützte Verwaltungsaktionen ausführen.",
     "fallback": "Der automatische Administratorstart wurde nicht abgeschlossen. Argus läuft mit Standardrechten. Verwenden Sie „Berechtigung reparieren“ in den Einstellungen.",
     "notReady": "Die Administrator-Startautorisierung ist nicht bereit.",
+    "taskRejected": "Die Windows-Aufgabenplanung konnte die Aufgabe für den Administratorstart nicht erstellen, daher ist der Administratorstart nicht aktiviert. Möglicherweise ist der Aufgabenschutz in Sicherheitssoftware wie 360 dafür verantwortlich. Überprüfen Sie das entsprechende Blockprotokoll. Wenn es einen Vorgang von Argus identifiziert, lassen Sie diese Änderung zu und versuchen Sie es erneut. Wenn kein passender Datensatz vorhanden ist, stellen Sie das Argus-Diagnoseprotokoll bereit.",
     "revokedRestartFailed": "Die Freigabe für den Administratorstart wurde widerrufen. Dieser Prozess hat weiterhin Administratorrechte. Argus beenden und erneut öffnen, um es mit Standardrechten auszuführen."
   }
 }

@@ -36,12 +36,18 @@ use windows::core::{PCWSTR, w};
 use crate::util::{Handle, Result, io, wide, win};
 use crate::{security, util};
 
+/// Embedded PawnIO sensor modules target x86_64 MSR/SMU/LPC interfaces only.
+/// The PawnIO driver itself ships ARM64 builds, but each embedded module's
+/// `main()` returns `STATUS_NOT_SUPPORTED` unless `get_arch()` is x64. The only
+/// official ARM64 module (ARMMSR, as of PawnIO.Modules 0.2.12) allows reading
+/// just `MIDR_EL1`, the CPU identity the registry already provides.
+pub const SUPPORTED: bool = cfg!(target_arch = "x86_64");
+
 pub(crate) const MANAGE_ARG: &str = "--argus-sensor-driver-manage";
 /// Run by the NSIS uninstaller after the other helpers; see `remove_setup_folder`.
 pub(crate) const CLEANUP_ARG: &str = "--argus-sensor-setup-remove";
 /// Under Program Files: this setup's lock and staging folders, and the
 /// failure reports of every elevated helper (`diagnostics`).
-pub(crate) const SETUP_DIR: &str = "Argus Sensor Setup";
 const SETUP_LOCK: &str = "install.lock";
 const INSTALLER: &str = "PawnIO_setup.exe";
 const LEGACY_INSTALLER: &str = "PawnIO_legacy_setup.exe";
@@ -59,6 +65,7 @@ const REBOOT_REQUIRED: u32 = 3010;
 const MIN_VERSION: (u32, u32, u32, u32) = (2, 2, 0, 0);
 const MIN_DEVICE_VERSION: u32 = (MIN_VERSION.0 << 16) | (MIN_VERSION.1 << 8) | MIN_VERSION.2;
 const INSTALL_ARGS: [&str; 2] = ["-install", "-silent"];
+const UNINSTALL_ARGS: [&str; 2] = ["-uninstall", "-silent"];
 
 struct Service(SC_HANDLE);
 impl Drop for Service {
@@ -74,6 +81,9 @@ enum Plan {
     Ready,
     Start,
     Install,
+    /// A compatible driver whose `Root\PawnIO` node is gone: official
+    /// uninstall, then install, recreates it.
+    Reinstall,
     MigrateLegacy,
 }
 
@@ -106,6 +116,7 @@ impl Inspection {
             Ok(Plan::Ready) => "ready".into(),
             Ok(Plan::Start) => "start required".into(),
             Ok(Plan::Install) => "install/update required".into(),
+            Ok(Plan::Reinstall) => "reinstall required (no PnP device node)".into(),
             Ok(Plan::MigrateLegacy) => "legacy migration required".into(),
             Err(code) => format!("error {code:#010x}"),
         };
@@ -159,6 +170,38 @@ fn plan(installed: bool, compatible: bool, running: bool) -> Plan {
     }
 }
 
+/// The driver creates its device only for the `Root\PawnIO` node, which a
+/// rerun of the pinned setup does not restore: it exits 183 while its version
+/// is registered. Its uninstall clears that registration (keeping the service
+/// and driver package), after which install recreates the node. A driver newer
+/// than the pinned setup belongs to other software and is never downgraded.
+fn missing_node_plan(
+    installed: (u32, u32, u32, u32),
+    pinned: Option<(u32, u32, u32, u32)>,
+) -> Result<Plan> {
+    if pinned.is_some_and(|pinned| installed <= pinned) {
+        Ok(Plan::Reinstall)
+    } else {
+        Err(NOT_READY)
+    }
+}
+
+fn package_version() -> Option<(u32, u32, u32, u32)> {
+    parse_version(package::version())
+}
+
+fn parse_version(text: &str) -> Option<(u32, u32, u32, u32)> {
+    let parts = text
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect::<Option<Vec<u32>>>()?;
+    match parts[..] {
+        [a, b, c] => Some((a, b, c, 0)),
+        [a, b, c, d] => Some((a, b, c, d)),
+        _ => None,
+    }
+}
+
 fn finish_preparation(
     plan: Plan,
     install: impl FnOnce() -> Result<()>,
@@ -167,7 +210,7 @@ fn finish_preparation(
     if plan == Plan::Ready {
         return Ok(());
     }
-    if matches!(plan, Plan::Install | Plan::MigrateLegacy) {
+    if matches!(plan, Plan::Install | Plan::Reinstall | Plan::MigrateLegacy) {
         install()?;
     }
     start()
@@ -653,8 +696,12 @@ fn inspect_with_trace(service: &Service, trace: &mut Inspection) -> Result<(Plan
     let running = state(service)?.dwCurrentState == SERVICE_RUNNING;
     if compatible {
         trace.stage = "PnP device state";
-        trace.device = Some(device::inspect()?);
-        trace.device.as_ref().unwrap().check(running)?;
+        let device = trace.device.insert(device::inspect()?);
+        if device.missing() {
+            trace.stage = "inspection complete";
+            return missing_node_plan(version, package_version()).map(|plan| (plan, pins));
+        }
+        device.check(running)?;
     }
     trace.stage = "inspection complete";
     Ok((plan(true, compatible, running), pins))
@@ -767,7 +814,7 @@ fn start() -> Result<()> {
     let service =
         open(SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START)?.ok_or(NOT_READY)?;
     let (plan, _pins) = util::stage("PawnIO startup precheck", inspect(&service))?;
-    if matches!(plan, Plan::Install | Plan::MigrateLegacy) {
+    if matches!(plan, Plan::Install | Plan::Reinstall | Plan::MigrateLegacy) {
         return Err(NOT_READY);
     }
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -911,6 +958,17 @@ fn migrate_then_install(
     install()
 }
 
+/// Repairs a missing `Root\PawnIO` node (see `missing_node_plan`). The
+/// uninstall exits 0 again when nothing is registered, so an interrupted
+/// repair can be retried.
+fn reinstall(
+    uninstall: impl FnOnce() -> Result<()>,
+    install: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    uninstall()?;
+    install()
+}
+
 fn install_package(root: &Path, migrate: bool) -> Result<()> {
     // Acquire both payloads before touching a working legacy installation.
     let bytes = package::download(package::manifest())?;
@@ -936,7 +994,7 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
             }
             legacy::protect_installation(&program_files()?)?;
             migrate_then_install(
-                || run_installer(&legacy_installer, &["-uninstall", "-silent"], true),
+                || run_installer(&legacy_installer, &UNINSTALL_ARGS, true),
                 || match open(SERVICE_QUERY_STATUS) {
                     Ok(service) => Ok(service.is_none()),
                     Err(1072) => Ok(false),
@@ -945,8 +1003,13 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
                 install,
             )
         } else {
+            // Rechecked: other software may have repaired the node meanwhile.
             match current_plan()? {
                 Plan::Install => install(),
+                Plan::Reinstall => reinstall(
+                    || run_installer(&installer, &UNINSTALL_ARGS, false),
+                    install,
+                ),
                 Plan::Ready | Plan::Start => Ok(()),
                 Plan::MigrateLegacy => Err(LEGACY_LAYOUT),
             }
@@ -969,7 +1032,10 @@ pub(crate) fn run_helper() -> Result<()> {
         &programs,
         protect_setup_path(&programs),
     )?;
-    let root = programs.join(SETUP_DIR);
+    // The protected folder, which the setup may make before the service does.
+    let base = crate::layout::root()?;
+    let _base = util::file_stage("PawnIO setup parent", &base, protected_dir(&base))?;
+    let root = crate::layout::setup()?;
     let pin = util::file_stage("PawnIO setup directory", &root, protected_dir(&root))?;
     let lock = util::file_stage(
         "PawnIO setup lock",
@@ -982,36 +1048,66 @@ pub(crate) fn run_helper() -> Result<()> {
             .open(root.join(SETUP_LOCK))
             .map_err(io),
     )?;
+    // What the setups of Argus 0.5 and earlier left (a portable Argus never
+    // runs the installer's maintenance that removes it otherwise).
+    let _ = retire_legacy_setup();
     let result = current_plan().and_then(|plan| {
         let migrate = plan == Plan::MigrateLegacy;
         finish_preparation(plan, || install_package(&root, migrate), start)
     });
     drop(lock);
     drop(pin);
+    drop(_base);
     release_setup_folder(&root);
     result
 }
 
-/// Leaves no folder behind once a setup is over. Another Argus that took the
-/// lock meanwhile, a staging folder an interrupted setup left or a report the
-/// host has yet to read keeps it; the uninstaller removes those.
+/// Leaves no folder behind once a setup is over, nor the protected folder
+/// when the setup alone made it. Another Argus that took the lock meanwhile,
+/// a staging folder an interrupted setup left or a report the host has yet to
+/// read keeps it; the uninstaller removes those.
 fn release_setup_folder(root: &Path) {
     if let Ok(Some(directory)) = crate::cleanup::Directory::open(root)
         && directory.remove_file(SETUP_LOCK).is_ok()
+        && directory.remove_empty().is_ok()
     {
-        let _ = directory.remove_empty();
+        remove_empty_parent(root);
+    }
+}
+
+fn remove_empty_parent(root: &Path) {
+    if let Some(parent) = root.parent()
+        && let Ok(Some(parent)) = crate::cleanup::Directory::open(parent)
+    {
+        let _ = parent.remove_empty();
     }
 }
 
 /// For the uninstaller, after every other helper: once Argus is gone nothing
 /// reads the failure reports or an interrupted setup's staging folder. Removes
-/// those and the lock by name, then the folder if empty; unknown files stay,
-/// and a setup still running in another session keeps everything.
+/// those and the lock by name, then the folder if empty, here and where Argus
+/// 0.5 and earlier kept them, then the protected folder if nothing else is
+/// left in it; unknown files stay, and a setup still running in another
+/// session keeps everything.
 pub(crate) fn remove_setup_folder() -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
-    remove_setup_folder_in(&program_files()?.join(SETUP_DIR))
+    let setup = crate::layout::setup()?;
+    let result = remove_setup_folder_in(&setup);
+    remove_empty_parent(&setup);
+    result.and(retire_legacy_setup())
+}
+
+/// Removes what the setups of Argus 0.5 and earlier left in
+/// `Program Files\Argus Sensor Setup`, as `remove_setup_folder` does: this
+/// version keeps it in the protected folder. An installer's maintenance and
+/// the uninstaller run it.
+pub(crate) fn retire_legacy_setup() -> Result<()> {
+    if !argus_core::privilege::is_elevated() {
+        return Err(5);
+    }
+    remove_setup_folder_in(&crate::layout::legacy_setup()?)
 }
 
 fn remove_setup_folder_in(root: &Path) -> Result<()> {
@@ -1051,6 +1147,11 @@ fn remove_setup_folder_in(root: &Path) -> Result<()> {
 /// Called only when the settings switch is explicitly turned on. Only this
 /// action may migrate a shared driver; saved preferences never trigger UAC.
 pub fn ensure_ready() -> std::result::Result<(), String> {
+    if !SUPPORTED {
+        return Err(argus_core::i18n::text(
+            "performance.cpu.sensorState.unsupported",
+        ));
+    }
     require_service()?;
     if current_plan().map_err(message)? == Plan::Ready {
         return Ok(());
@@ -1282,6 +1383,54 @@ mod tests {
     }
 
     #[test]
+    fn missing_device_node_is_reinstalled_without_downgrading() {
+        let pinned = package_version();
+        assert!(pinned.is_some_and(|version| version >= MIN_VERSION));
+        assert_eq!(missing_node_plan(MIN_VERSION, pinned), Ok(Plan::Reinstall));
+        assert_eq!(
+            missing_node_plan((2, 1, 9, 0), Some((2, 2, 0, 0))),
+            Ok(Plan::Reinstall)
+        );
+        assert_eq!(missing_node_plan((3, 0, 0, 0), pinned), Err(NOT_READY));
+        assert_eq!(missing_node_plan(MIN_VERSION, None), Err(NOT_READY));
+        assert_eq!(parse_version("2.2.0"), Some((2, 2, 0, 0)));
+        assert_eq!(parse_version("2.2.0.7"), Some((2, 2, 0, 7)));
+        for text in ["2.2", "2.x.0", "", "1.2.3.4.5"] {
+            assert_eq!(parse_version(text), None);
+        }
+
+        for code in [1223, 5, 1641] {
+            assert_eq!(
+                reinstall(|| Err(code), || panic!("uninstall failed")),
+                Err(code)
+            );
+        }
+        let order = std::cell::RefCell::new(Vec::new());
+        finish_preparation(
+            Plan::Reinstall,
+            || {
+                reinstall(
+                    || {
+                        order.borrow_mut().push("uninstall");
+                        Ok(())
+                    },
+                    || {
+                        order.borrow_mut().push("install");
+                        Ok(())
+                    },
+                )
+            },
+            || {
+                order.borrow_mut().push("start");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(*order.borrow(), ["uninstall", "install", "start"]);
+        assert_eq!(UNINSTALL_ARGS, ["-uninstall", "-silent"]);
+    }
+
+    #[test]
     fn legacy_migration_stops_on_failure_or_pending_removal() {
         for code in [1223, 3010, 1641, 5, 1061, 1072] {
             assert_eq!(
@@ -1352,7 +1501,13 @@ mod tests {
         assert!(result.is_err());
         let line = trace.summary(&Err(FOREIGN_DRIVER));
         assert!(line.contains("image location policy") && line.contains("outside supported roots"));
-        assert!(line.contains("Private Person") && line.contains("Secret Folder"));
+        // The rejected path is kept, with the account's profile folder named
+        // `<user>` as every logged path is (`diagnostics::path`).
+        assert!(
+            line.contains("<user>") && line.contains("Secret Folder"),
+            "{line}"
+        );
+        assert!(!line.contains("Private Person"), "{line}");
         assert!(line.contains("image_path="));
         let mut trace = Inspection::default();
         assert!(

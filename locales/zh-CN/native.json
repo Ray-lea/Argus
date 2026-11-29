@@ -12,6 +12,7 @@
     "mappedFile": "Argus 程序文件仍被内存映射占用。请退出相关程序，或保存工作并重启电脑后重试。",
     "diskFull": "磁盘剩余空间不足，无法写入程序文件。释放空间后可重试。",
     "copyFailed": "程序文件更新失败。可根据错误代码和诊断日志检查文件与安装目录。",
+    "folderFailed": "未能准备安装文件夹。可根据错误代码和诊断日志检查安装位置。",
     "unsafeTarget": "目标程序文件是链接或文件夹，已停止更新。请检查安装位置后重试。",
     "restartRequired": "Windows 暂时无法释放程序文件。可保存工作并重启电脑后安装。",
     "checkFailed": "Windows 未能完成程序文件检查。具体失败步骤已记录到日志。",
@@ -20,7 +21,15 @@
     "retryHint": "释放文件占用或处理上述原因后，单击“重试”继续安装；单击“取消”退出安装。",
     "errorCode": "错误代码：{code}",
     "logPath": "诊断日志：{path}",
-    "logFailed": "日志写入失败，错误代码：{code}"
+    "logFailed": "日志写入失败，错误代码：{code}",
+    "locationRisk": "无法保证只有管理员能修改安装位置“{path}”：",
+    "locationDrive": "该磁盘不保存文件权限，或不是本机的固定磁盘（例如 U 盘、网络位置或 FAT 格式的分区）。",
+    "locationParent": "其他账户可以重命名上层文件夹“{path}”或更改其权限。",
+    "locationShared": "文件夹中已有其他文件，安装程序不会更改它们的权限。",
+    "locationEffect": "安装、更新和卸载 Argus 以及安装特权服务时，会以管理员身份运行该位置的程序。其他账户可借此替换程序，获得管理员权限。",
+    "locationAdvice": "建议安装到默认位置 {default}，或磁盘根目录下的新文件夹，例如 {example}。",
+    "locationAdviceDefault": "建议安装到默认位置 {default}。",
+    "locationContinue": "仍要安装到此位置吗？"
   },
   "tray": {
     "show": "显示 Argus",
@@ -69,7 +78,7 @@
       "ipv4Only": "只能关闭 IPv4 TCP 连接"
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager 无法检查目标，以下为句柄查询结果"
+      "restartManagerFailed": "未能完成文件检查，结果仅来自句柄查询"
     },
     "handles": {
       "tooMany": "一次最多查询 32 个路径，路径总长度不能超过 8 KiB",
@@ -83,6 +92,9 @@
     },
     "services": {
       "stopTimeout": "服务没有在 20 秒内停止"
+    },
+    "debugger": {
+      "unregistered": "未注册调试器。"
     }
   },
   "service": {
@@ -117,6 +129,7 @@
       "helperExited": "句柄查询辅助进程提前退出，以下仅为已完成的结果",
       "serviceIncomplete": "特权服务未完成此次查询，以下为本地结果：{error}",
       "serviceIncompleteLocal": "特权服务未完成此次查询，以下为本地查询结果",
+      "bothIncomplete": "特权服务与本地查询均未完成：{error}",
       "unavailable": "查询暂不可用",
       "serviceOutdated": "特权服务未提供句柄查询，请更新服务；以下为本地查询结果",
       "serviceUnavailable": "特权服务不可用，以下为本地查询结果：{error}"
@@ -163,6 +176,7 @@
     "prepareFailed": "无法准备替换所需的文件：{error}",
     "selfTestFailed": "启动自检失败：{error}",
     "uiStartFailed": "无法以发起操作的账户启动界面自检：{error}",
+    "programBusy": "{error}。程序文件持续被占用，可能是安全软件正在检查新写入的程序。可稍后重试，或查看安全软件的拦截记录",
     "uiNotReady": "标准权限界面的就绪检查失败，未启用替换；原因记录在日志文件夹的 taskmgr.log 中",
     "uiExited": "界面子进程在完成就绪握手前退出，退出码为 {code}",
     "probeNameTaken": "启动自检名称冲突",
@@ -227,7 +241,7 @@
     "driverInUse": "PawnIO 暂时无法停止或仍被其他程序使用，升级已停止。请退出使用硬件传感器的其他程序后重试；若仍失败，请重启 Windows 后重试。",
     "unsafeDriverPath": "PawnIO 驱动路径的所有者、权限或链接未通过安全检查，已停止启用。请由管理员检查驱动文件及其父目录的权限。",
     "writableDriverStore": "Windows 驱动存储目录 DriverStore\\FileRepository 允许普通用户写入，已停止启用 PawnIO。请由管理员恢复此目录的权限后重试。",
-    "unsafeSetupPath": "PawnIO 安装暂存目录的所有者、权限或链接未通过安全检查，已停止操作。请由管理员检查 Program Files\\Argus Sensor Setup 及其父目录的权限。",
+    "unsafeSetupPath": "PawnIO 安装暂存目录的所有者、权限或链接未通过安全检查，已停止操作。请由管理员检查 Program Files\\Argus Privileged\\setup 及其父目录的权限。",
     "notReady": "PawnIO 尚未正常运行，内核传感器保持关闭。请检查驱动状态或系统提示后重试。",
     "deviceDisabled": "PawnIO 设备已在 Windows 中禁用，内核传感器保持关闭。请在设备管理器中启用 PawnIO 后重试。",
     "cancelled": "已取消管理员授权，内核传感器保持关闭。",
@@ -240,6 +254,7 @@
     "standardAccount": "当前账户没有管理员身份，无法开启自动管理员运行。可使用特权服务执行受支持的管理操作。",
     "fallback": "自动管理员启动未完成，当前仍以普通权限运行。可在设置中修复授权。",
     "notReady": "管理员启动授权尚未就绪。",
+    "taskRejected": "Windows 任务计划程序未能创建管理员启动任务，管理员运行未开启。可能受到 360 等安全软件的计划任务防护：可查看对应的拦截记录，确认是 Argus 的操作后允许本次修改，再重试；若无对应记录，请提供 Argus 诊断日志。",
     "revokedRestartFailed": "管理员启动授权已撤销。当前进程仍以管理员权限运行；退出后重新打开 Argus 可按普通权限启动。"
   }
 }

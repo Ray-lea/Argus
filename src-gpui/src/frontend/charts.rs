@@ -2,7 +2,9 @@
 use super::*;
 mod raster;
 mod rate;
-pub(in crate::frontend) use raster::{paint_fade, release_all as release_textures};
+pub(in crate::frontend) use raster::{
+    paint_fade, release_all as release_textures, sparkline_image,
+};
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,
 };
@@ -15,6 +17,8 @@ use gpui_kit::component::plot::{
     tooltip::{Tooltip, TooltipState},
 };
 use gpui_kit::gpui::Axis;
+
+use super::units::{ByteUnit, GIGA};
 #[derive(Clone, Copy)]
 pub(super) enum ChartHeight {
     Fixed(Pixels),
@@ -38,11 +42,15 @@ pub struct Series {
     pub fill: f32,
     /// A layer over the chart's other series that comes and goes (`Line::layer`).
     layer: bool,
-    geometry: Arc<Vec<Vec<(f64, f64)>>>,
+    geometry: Runs,
+    /// A band's lower edge, run for run with `geometry` (its upper edge).
+    band: Option<Runs>,
     geometry_key: u64,
     /// Identifies the data shown (series key and transform); 0 when unnamed.
     source: u64,
 }
+/// A series' known samples, split into runs at its unknown ones.
+type Runs = Arc<Vec<Vec<(f64, f64)>>>;
 /// Default area opacity under a solid line.
 pub(in crate::frontend) const FILL: f32 = 0.3;
 /// Opacity of a compact chart's secondary series: a solid line, as dashes
@@ -213,9 +221,36 @@ impl Series {
             fill: FILL,
             layer: false,
             geometry,
+            band: None,
             geometry_key,
             source: 0,
         }
+    }
+    /// A band from the lower to the upper value at each time, filled evenly at
+    /// its `fill` opacity and drawn without a line (the history page's range
+    /// from lowest to highest). A time where either is unknown breaks it.
+    pub(in crate::frontend) fn band(
+        name: String,
+        points: Vec<(f64, Option<(f64, f64)>)>,
+        color: Hsla,
+        format: MetricFormat,
+    ) -> Self {
+        let known =
+            |v: Option<(f64, f64)>| v.filter(|(low, high)| low.is_finite() && high.is_finite());
+        let upper = points
+            .iter()
+            .map(|(at, v)| (*at, known(*v).map(|v| v.1)))
+            .collect::<Vec<_>>();
+        let lower = points
+            .iter()
+            .map(|(at, v)| (*at, known(*v).map(|v| v.0)))
+            .collect::<Vec<_>>();
+        let mut series = Self::new(name, upper, color, format);
+        let lower = Arc::new(segments(&lower));
+        series.geometry_key = hash_of((series.geometry_key, raster::geometry_key(&lower)));
+        series.band = Some(lower);
+        series.fill = 0.13;
+        series
     }
     /// Names the data shown: a texture drawn for other data is never shown for it.
     pub(in crate::frontend) fn source(mut self, source: u64) -> Self {
@@ -250,7 +285,10 @@ impl MetricFormat {
             Self::Percent => format!("{}%", theme::cpu(value)),
             Self::RoundPercent => format!("{}%", value.round()),
             Self::Memory => theme::memory(value),
-            Self::Gigabytes => crate::regional::number!("{:.1} GB", value / GIB),
+            Self::Gigabytes => {
+                let units = ByteUnit::current();
+                format!("{} {}", units.gigabytes(value), units.symbol(GIGA))
+            }
             Self::Rate => theme::bytes(value, true),
             Self::ByteRate => byte_rate(value),
             Self::Count => theme::count(value),
@@ -266,9 +304,6 @@ impl MetricFormat {
         }
     }
 }
-pub(in crate::frontend) const KIB: f64 = 1024.;
-pub(in crate::frontend) const MIB: f64 = KIB * 1024.;
-pub(in crate::frontend) const GIB: f64 = MIB * 1024.;
 /// Watts with sensible precision: 7.4, 78, and the sub-watt readings of an
 /// idle integrated GPU kept: 0.012.
 pub(in crate::frontend) fn watts(value: f64) -> String {
@@ -288,15 +323,7 @@ pub(in crate::frontend) fn watts_tenths(value: f64) -> String {
 }
 /// A byte rate with its unit always shown: "0 KB/s", "312 KB/s", "1.2 MB/s".
 pub(in crate::frontend) fn byte_rate(bytes: f64) -> String {
-    if bytes < 1. {
-        "0 KB/s".into()
-    } else if bytes < MIB {
-        format!("{} KB/s", (bytes / KIB).round().max(1.))
-    } else if bytes < GIB {
-        crate::regional::number!("{:.1} MB/s", bytes / MIB)
-    } else {
-        crate::regional::number!("{:.2} GB/s", bytes / GIB)
-    }
+    ByteUnit::current().rate_shown(bytes)
 }
 /// A rate in bits per second, the unit links and broadband plans are sold in.
 pub(in crate::frontend) fn bit_rate(bytes: f64) -> String {
@@ -374,8 +401,10 @@ pub struct TimePlot {
     pub(in crate::frontend) background_separate: bool,
     /// Smooth monotone curves; history charts join their points with straight lines.
     pub smooth: bool,
-    /// Vertical grid lines at these times instead of even columns (history's clock ticks).
-    pub ticks: Option<Arc<Vec<f64>>>,
+    /// Vertical lines at these times, in this colour, drawn into the curve's
+    /// texture under the series: they move with a curve that glides by
+    /// moving its texture (history's clock ticks).
+    pub ticks: Option<(Arc<Vec<f64>>, Hsla)>,
     pub geometry_start: f64,
     pub measured_width: Rc<Cell<f32>>,
     pub live_clock: Option<Rc<RefCell<motion::Clock>>>,
@@ -388,6 +417,18 @@ pub struct TimePlot {
     pub readout: Rc<Cell<ReadoutClock>>,
     /// Captions drawn inside the frame, over the curve (set by the chart layer).
     pub(in crate::frontend) captions: Option<Rc<FrameCaptions>>,
+    /// A texture that lands draws only the cached view the plot is drawn in
+    /// (the history page's chart card), not the views around it: drawing
+    /// the whole page for it held the page's entrance still.
+    pub(in crate::frontend) redraw_alone: bool,
+    /// How long a window the texture is drawn for, from `geometry_start`,
+    /// when it is not the one shown: a curve drawn once for a window and
+    /// moved and scaled as the window shown eases to or from it (the history
+    /// page's range switch). None draws the window shown.
+    pub(in crate::frontend) raster_span: Option<f64>,
+    /// How far each bend of a straight line is rounded, in pixels: the
+    /// history page's steps; none elsewhere.
+    pub(in crate::frontend) corner: f32,
 }
 /// How often a hover readout's text follows a curve gliding under a resting
 /// pointer, as the interface's text timer: its dots ride the curve on every
@@ -510,6 +551,21 @@ impl TimePlot {
         Some((max / shown) as f32)
             .filter(|k| k.is_finite() && *k > 0.)
             .unwrap_or(1.)
+    }
+    /// Moves the curve this plot last painted, laid out at `bounds`, to the
+    /// window ending at `end`, without drawing anything again: in a frame
+    /// callback, while nothing else draws. False when it must be drawn
+    /// instead (the window drew since, the texture is not painted yet, or it
+    /// would leave its clip).
+    pub(in crate::frontend) fn glide(
+        &self,
+        bounds: Bounds<Pixels>,
+        end: f64,
+        window: &mut Window,
+    ) -> bool {
+        self.image_surface
+            .borrow()
+            .translate(self, bounds, end, window)
     }
 }
 pub(super) struct ChartEntry {
@@ -948,6 +1004,7 @@ struct ChartRevision {
     grid: bool,
     format: Option<MetricFormat>,
     network_bits: bool,
+    byte_unit: ByteUnit,
 }
 /// Grid lines and frames in the chart's own color.
 const GRID_OPACITY: f32 = 0.13;
@@ -992,38 +1049,6 @@ impl TimePlot {
                 .first()
                 .map(|s| s.color)
                 .unwrap_or(cx.theme().border);
-            if let Some(ticks) = &self.ticks {
-                // Quarters across, the clock ticks down.
-                let line = color.opacity(GRID_OPACITY * alpha);
-                for fraction in [0.25, 0.5, 0.75] {
-                    window.paint_rule(
-                        Axis::Horizontal,
-                        Bounds::new(
-                            point(
-                                bounds.left(),
-                                bounds.top() + px((height * fraction).round()),
-                            ),
-                            size(bounds.size.width, px(1.)),
-                        ),
-                        line,
-                    );
-                }
-                let span = (self.end - self.start).max(1.);
-                for tick in ticks.iter() {
-                    let x = ((tick - self.start) / span) as f32 * width;
-                    if (0. ..=width).contains(&x) {
-                        window.paint_rule(
-                            Axis::Vertical,
-                            Bounds::new(
-                                point(bounds.left() + px(x.round()), bounds.top()),
-                                size(px(1.), bounds.size.height),
-                            ),
-                            line,
-                        );
-                    }
-                }
-                return;
-            }
             for (count, vertical) in [
                 (
                     theme::design()["layout"]["chartGridRows"].as_u64().unwrap(),
@@ -1599,6 +1624,7 @@ impl Desktop {
             grid: look.frame,
             format: look.format,
             network_bits: bits,
+            byte_unit: ByteUnit::current(),
         };
         self.active_charts.borrow_mut().insert(id.into());
         let render = self.render_count;
@@ -1749,6 +1775,9 @@ impl Desktop {
             rescale,
             readout,
             captions: None,
+            redraw_alone: false,
+            raster_span: None,
+            corner: 0.,
         };
         let plot_rc = if let Some(entry) = entries.get_mut(id) {
             *entry.plot.borrow_mut() = plot;
@@ -1810,6 +1839,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The history page's curves glide on a tick of their own.
+        self.schedule_history_glide(window, cx);
         let active = matches!(self.page.as_str(), "processes" | "performance")
             && self.modal.is_none()
             && (self.options.fixture.is_none() || self.fixture_samples)
@@ -1981,6 +2012,8 @@ fn series_name(snapshot: &Value, key: &str) -> String {
         "mem" | "memUsed" => "common.resource.memory",
         "disk" => "common.resource.disk",
         "net" | "network" => "common.resource.network",
+        "npu" => "common.resource.npu",
+        "util" if key.contains(".npus.") => "common.resource.npu",
         "gpu" | "util" => "common.resource.gpu",
         "rx" => "performance.network.receive",
         "tx" => "performance.network.send",
@@ -2055,6 +2088,9 @@ mod tests {
             rescale: Default::default(),
             readout: Default::default(),
             captions: None,
+            redraw_alone: false,
+            raster_span: None,
+            corner: 0.,
         }
     }
     #[test]

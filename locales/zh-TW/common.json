@@ -3,6 +3,7 @@
   "close": "關閉",
   "enable": "啟用",
   "disable": "停用",
+  "delete": "刪除",
   "enabled": "已啟用",
   "disabled": "已停用",
   "on": "開啟",
@@ -32,6 +33,7 @@
     "disk": "磁碟",
     "network": "網路",
     "gpu": "GPU",
+    "npu": "NPU",
     "battery": "電池",
     "temperature": "溫度"
   },
@@ -63,6 +65,7 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
     "ruRU": "Русский"
   },

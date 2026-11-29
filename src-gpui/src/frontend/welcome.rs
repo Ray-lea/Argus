@@ -144,6 +144,27 @@ impl Desktop {
         boolean(&self.data["info"], "taskManager")
     }
 
+    pub(in crate::frontend) fn kernel_sensors_supported(&self) -> bool {
+        self.data
+            .get("info")
+            .and_then(|info| info.get("kernelSensorsSupported"))
+            .and_then(Value::as_bool)
+            .unwrap_or(if self.options.fixture.is_some() {
+                true
+            } else {
+                crate::platform::KERNEL_SENSORS_SUPPORTED
+            })
+    }
+
+    fn onboarding_steps(&self) -> Vec<&'static str> {
+        let sensors = self.kernel_sensors_supported();
+        values(&configuration()["onboardingSteps"])
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|step| sensors || *step != "sensors")
+            .collect()
+    }
+
     pub(in crate::frontend) fn check_welcome(
         &mut self,
         window: &mut Window,
@@ -211,26 +232,30 @@ impl Desktop {
         }
     }
 
-    /// Says once per version that an update waits, with a way to its dialog;
-    /// after an update, offers to update an older privileged service.
+    /// Says once per version that an update waits, with a way to its dialog:
+    /// in the window while it is in use, otherwise in a Windows notification
+    /// (`update_notice`). After an update, offers to update an older
+    /// privileged service.
     pub(in crate::frontend) fn announce_update(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        use argus_view_logic::update_notice::{self, Notice, Offer, Shown};
         let onboarding = self
             .modal
             .iter()
             .chain(&self.ui.below)
             .any(|m| m.kind == "onboarding");
+        if onboarding || self.options.test {
+            return;
+        }
         let visible = self
             .host
             .get_window("main")
             .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
-        if onboarding || !visible || self.options.test {
-            return;
-        }
-        if self.modal.is_none()
+        if visible
+            && self.modal.is_none()
             && self.ui.errors.contains_key("offerService")
             && let Some(service) = self.data.get("privilege").cloned()
         {
@@ -261,19 +286,48 @@ impl Desktop {
         };
         let state = text(status, "state").to_owned();
         let version = text(status, "version").to_owned();
-        if version.is_empty() || !matches!(state.as_str(), "ready" | "available") {
-            return;
-        }
         let announced = self.prefs.get::<Option<String>>("update.announced", None);
-        if announced.as_deref() == Some(version.as_str()) {
+        let dismissed = self.prefs.get::<String>("updateDismissed", String::new());
+        let offer = Offer {
+            state: &state,
+            version: &version,
+            announced: announced.as_deref(),
+            dismissed: &dismissed,
+        };
+        let shown = Shown {
+            visible,
+            active: visible && window.is_window_active(),
+        };
+        let notify = boolean(&self.data["settings"], "updateNotify");
+        let Some(notice) = update_notice::notice(offer, shown, notify) else {
             return;
-        }
+        };
         self.prefs.set("update.announced", &version);
+        // The open dialog says it already.
         if self.modal.as_ref().is_some_and(|m| m.kind == "update") {
             return;
         }
-        self.show_update_notice(&state, &version);
-        cx.notify();
+        match notice {
+            Notice::System => self.notify_update(&state, &version),
+            Notice::Window => {
+                self.show_update_notice(&state, &version);
+                cx.notify();
+            }
+        }
+    }
+
+    /// The Windows notification that an update waits, from the tray icon; a
+    /// click on it opens the update dialog (`shell::notify_update`).
+    fn notify_update(&self, state: &str, version: &str) {
+        let (title, body) = if state == "available" {
+            ("updates.availableToast", "updates.notification.available")
+        } else {
+            ("updates.readyToast", "updates.notification.ready")
+        };
+        crate::shell::notify_update(
+            &argus_core::i18n::format(title, &[("version", &version)]),
+            &label(body),
+        );
     }
 
     pub(in crate::frontend) fn show_update_notice(&mut self, state: &str, version: &str) {
@@ -322,7 +376,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let steps = values(&configuration()["onboardingSteps"]).len();
+        let steps = self.onboarding_steps().len();
         let step = self
             .modal
             .as_ref()
@@ -710,8 +764,8 @@ impl Desktop {
         let id = modal.id;
         let step = modal.args["step"].as_u64().unwrap_or(0) as usize;
         let dir = modal.args["dir"].as_i64().unwrap_or(0) as f32;
-        let steps = values(&configuration()["onboardingSteps"]);
-        let section = steps.get(step).and_then(Value::as_str).unwrap_or("tips");
+        let steps = self.onboarding_steps();
+        let section = steps.get(step).copied().unwrap_or("tips");
         let last = step + 1 >= steps.len();
         let settings = self.data["settings"].clone();
         let mut body = div().flex().flex_col().gap(px(12.));
@@ -847,6 +901,7 @@ impl Desktop {
                         Some(label("onboarding.background.autostartHint")),
                         self.setting_toggle(
                             "onboarding-autostart",
+                            "onboarding.background.autostart",
                             boolean(&settings, "autostart"),
                             "set_autostart",
                             "enabled",
@@ -859,6 +914,7 @@ impl Desktop {
                         Some(label("onboarding.background.closeToTrayHint")),
                         self.setting_toggle(
                             "onboarding-tray",
+                            "onboarding.background.closeToTray",
                             boolean(&settings, "closeToTray"),
                             "set_close_to_tray",
                             "value",
@@ -869,12 +925,12 @@ impl Desktop {
                     .child(self.onboarding_row(
                         label("onboarding.background.minimizedInterval"),
                         Some(label("onboarding.background.minimizedIntervalHint")),
-                        self.background_select("onboarding", "minimized", cx),
+                        self.background_select("onboarding", "minimized", false, cx),
                     ))
                     .child(self.onboarding_row(
                         label("onboarding.background.trayInterval"),
                         Some(label("onboarding.background.trayIntervalHint")),
-                        self.background_select("onboarding", "tray", cx),
+                        self.background_select("onboarding", "tray", false, cx),
                     ))
                     .child(match problem {
                         Some(problem) => self.onboarding_note(problem, true),
@@ -1010,7 +1066,8 @@ impl Desktop {
                 } else {
                     widgets::service_state(&status)
                 };
-                let hint = if connected {
+                let sensors_supported = self.kernel_sensors_supported();
+                let hint = if connected && sensors_supported {
                     label("onboarding.privilege.replace")
                 } else if action.is_some() || busy {
                     label("onboarding.privilege.later")
@@ -1040,6 +1097,7 @@ impl Desktop {
                         self.onboarding_list(
                             ["end", "tune", "inspect", "control", "sensors"]
                                 .into_iter()
+                                .filter(|f| sensors_supported || *f != "sensors")
                                 .map(|f| {
                                     label(&format!("onboarding.privilege.features.{f}"))
                                         .into_any_element()
@@ -1084,10 +1142,7 @@ impl Desktop {
                 } else {
                     label("onboarding.sensors.later")
                 };
-                let privilege_step = steps
-                    .iter()
-                    .position(|s| s.as_str() == Some("privilege"))
-                    .unwrap_or(0);
+                let privilege_step = steps.iter().position(|s| *s == "privilege").unwrap_or(0);
                 let control = if !ready {
                     Some(
                         self.btn(
@@ -2474,7 +2529,7 @@ mod tests {
     fn missing_and_blank_release_translations_follow_the_same_fallback() {
         let release = json!({"notes":"source", "translations":{"en-US":"english","fr-FR":" \n","ja-JP":"japanese"}});
         assert_eq!(notes_in("ja-JP", &release), "japanese");
-        for locale in ["fr-FR", "de-DE", "ru-RU", "es-ES"] {
+        for locale in ["fr-FR", "de-DE", "ru-RU", "es-ES", "ko-KR"] {
             assert_eq!(notes_in(locale, &release), "english");
         }
         assert_eq!(notes_in("zh-CN", &release), "source");

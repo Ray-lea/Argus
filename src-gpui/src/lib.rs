@@ -26,6 +26,7 @@ mod regional;
 mod sampler;
 mod settings;
 mod shell;
+mod subclass;
 mod tasks;
 mod update_transport;
 mod updater;
@@ -56,7 +57,19 @@ pub(crate) fn stop_network_session() {
         argus_core::net_process::stop_session(session);
     }
 }
-pub struct HistoryDir(pub PathBuf);
+pub struct HistoryDir {
+    path: RwLock<PathBuf>,
+    default: PathBuf,
+    recording_allowed: bool,
+}
+impl HistoryDir {
+    fn read(&self) -> std::sync::RwLockReadGuard<'_, PathBuf> {
+        self.path.read().unwrap_or_else(|e| e.into_inner())
+    }
+    fn write(&self) -> std::sync::RwLockWriteGuard<'_, PathBuf> {
+        self.path.write().unwrap_or_else(|e| e.into_inner())
+    }
+}
 pub struct AppState {
     sampler: Sampler,
     elevated: bool,
@@ -137,7 +150,13 @@ pub fn run() -> anyhow::Result<()> {
     }
     let mut options = Options::parse();
     anyhow::ensure!(
-        !options.test || options.identifier != argus_app::config::identifier(),
+        !options.test
+            || (!options
+                .identifier
+                .eq_ignore_ascii_case(argus_app::config::identifier())
+                && !options.identifier.eq_ignore_ascii_case(
+                    &argus_app::config::development_identifier(env!("CARGO_MANIFEST_DIR"))
+                )),
         "tests require an isolated identifier"
     );
     anyhow::ensure!(
@@ -188,6 +207,9 @@ pub fn run() -> anyhow::Result<()> {
     // Before the event loop creates the graphics device.
     let hardware_acceleration = settings.get().hardware_acceleration;
     gpui_kit::gpui::set_windows_software_rendering(!hardware_acceleration);
+    // A test instance answers its test controls alone: the pointer of whoever
+    // uses the desktop neither hovers, clicks, scrolls nor activates it.
+    gpui_kit::gpui::set_windows_system_pointer_ignored(options.test);
     logging::init(
         host.path().app_log_dir()?.join("diagnostics"),
         std::env::args().any(|arg| arg == "--startup-trace"),
@@ -252,24 +274,53 @@ pub fn run() -> anyhow::Result<()> {
     host.manage(hotkey::HotkeyState::default());
     host.manage(Latest::default());
     let local_data = host.path().app_local_data_dir()?;
-    let history = local_data.join("history");
-    if !options.test {
-        argus_core::history::prune_expired(&history);
-    }
+    let saved = host.state::<SettingsStore>().get();
+    let default = local_data.join("history");
+    let configured = saved.history_dir.as_deref().unwrap_or(&default);
+    let history =
+        match argus_core::history::prepare_directory(&default, saved.history_dir.as_deref()) {
+            Ok(actual) => {
+                if actual != configured
+                    && let Err(e) = host
+                        .state::<SettingsStore>()
+                        .update(|s| s.history_dir = Some(actual.clone()))
+                {
+                    argus_core::diagnostics::file_failure("history save directory", &actual, &e);
+                }
+                actual
+            }
+            Err(e) => {
+                argus_core::diagnostics::file_failure("history prepare directory", configured, &e);
+                configured.to_owned()
+            }
+        };
+    let record_history =
+        !options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1");
     // Before the interface restores a disk's details page and reads for it.
     disk_reads::install(&local_data);
     leftovers::remove_webview_data(local_data);
-    host.manage(HistoryDir(history.clone()));
-    let saved = host.state::<SettingsStore>().get();
+    host.manage(HistoryDir {
+        path: RwLock::new(history.clone()),
+        default,
+        recording_allowed: record_history,
+    });
     let state = host.state::<AppState>();
-    if !options.test {
-        state.rules.set_rules(saved.rules.clone());
+    if record_history {
+        state.sampler.send(Control::SetHistoryOptions(
+            history.clone(),
+            saved.history_options(),
+        ));
         state
             .sampler
             .send(Control::SetHistoryDir(saved.history.then_some(history)));
-        state
-            .sampler
-            .send(Control::SetKernelSensors(saved.kernel_sensors));
+    }
+    if !options.test {
+        state.rules.set_rules(saved.rules.clone());
+        if platform::KERNEL_SENSORS_SUPPORTED {
+            state
+                .sampler
+                .send(Control::SetKernelSensors(saved.kernel_sensors));
+        }
     }
     state.sampler.send(saved.background_intervals());
     state.sampler.send(Control::Subscribe(Channel::new({
@@ -288,6 +339,7 @@ pub fn run() -> anyhow::Result<()> {
                         memory = format!("{mem:.0}")
                     )),
                     f64::from(snapshot.system.cpu),
+                    mem.round().clamp(0., 100.) as u8,
                 );
             }
             *host.state::<Latest>().0.write().unwrap() = Some(Arc::new(snapshot));
@@ -318,6 +370,7 @@ pub fn run() -> anyhow::Result<()> {
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
         frontend::run(host.clone(), options)
     });
+    host.state::<AppState>().sampler.shutdown();
     shell::shutdown(&host);
     instance::shutdown(&host);
     stop_network_session();

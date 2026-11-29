@@ -10,6 +10,20 @@
   "menu": {
     "copyCommand": "复制命令"
   },
+  "delete": {
+    "title": "删除启动项 {name}？",
+    "registry": "将从{location}中删除“{entry}”，此操作无法撤销；程序本身保留。",
+    "file": "将把{location}中的“{entry}”移到回收站；程序本身保留。",
+    "program": "将把{location}中的“{entry}”移到回收站。该文件即启动时运行的程序或脚本。",
+    "done": "已删除启动项 {name}。",
+    "error": {
+      "accessDenied": "没有权限删除启动项 {name}。“所有用户”的项需要以管理员身份运行 Argus；其他项可能受文件或注册表权限保护。",
+      "notFound": "找不到启动项 {name}。",
+      "refused": "不能删除启动项 {name}。应用包的启动任务只能禁用。",
+      "generic": "无法删除启动项 {name}：{error}"
+    },
+    "disableOnly": "仅可禁用"
+  },
   "copied": {
     "command": "命令"
   },
@@ -30,9 +44,9 @@
     "managed": "此应用不允许手动更改该启动任务。",
     "unavailable": "暂时无法读取此启动项的状态，未进行更改。"
   },
-  "unavailable": "无法读取",
+  "stateUnavailable": "无法读取",
   "loading": "正在读取启动项…",
   "noMatch": "没有匹配的启动项",
   "summary": "已启用 {enabled} / 共 {total} 项",
-  "note": "禁用操作与任务管理器的“启动应用”使用同一开关，可重新启用；“所有用户”的项需要管理员权限。"
+  "note": "禁用后可重新启用。更改“所有用户”的启动项需要管理员权限。"
 }

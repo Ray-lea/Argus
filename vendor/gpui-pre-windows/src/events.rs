@@ -1,4 +1,4 @@
-use std::{cell::Cell, rc::Rc, sync::OnceLock, sync::atomic::Ordering};
+use std::{cell::Cell, rc::Rc, sync::atomic::Ordering};
 
 use anyhow::Context as _;
 use gpui_util::ResultExt;
@@ -39,46 +39,12 @@ const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 #[cfg(test)]
 mod paint_tests;
 
-fn is_touch_pointer(pointer: u32, message: u32, flags: u32) -> bool {
-    let mut kind = POINTER_INPUT_TYPE::default();
-    if unsafe { GetPointerType(pointer, &mut kind) }.is_ok() {
-        return kind == PT_TOUCH;
-    }
-    let mut source = INPUT_MESSAGE_SOURCE::default();
-    let _ = unsafe { GetCurrentInputMessageSource(&mut source) };
-    if source.deviceType != IMDT_UNAVAILABLE {
-        return source.deviceType == IMDT_TOUCH;
-    }
-    // A forwarded pointer message can lack both a local pointer ID and a
-    // device type. Only adopt an explicit primary contact performing a left press.
-    const PRIMARY_PRESS: u32 = POINTER_MESSAGE_FLAG_PRIMARY
-        | POINTER_MESSAGE_FLAG_INCONTACT
-        | POINTER_MESSAGE_FLAG_FIRSTBUTTON;
-    const OTHER_BUTTONS: u32 = POINTER_MESSAGE_FLAG_SECONDBUTTON
-        | POINTER_MESSAGE_FLAG_THIRDBUTTON
-        | POINTER_MESSAGE_FLAG_FOURTHBUTTON
-        | POINTER_MESSAGE_FLAG_FIFTHBUTTON;
-    message == WM_POINTERDOWN && flags & (PRIMARY_PRESS | OTHER_BUTTONS) == PRIMARY_PRESS
-}
-
-/// Takes the update region of a hidden window; false for a visible one, which
-/// is drawn as usual. `ValidateRect` succeeds on a hidden window and leaves
-/// its update region in place, so the system generates `WM_PAINT` again each
-/// time the queue runs empty and the UI thread never idles. Setting the
-/// layered attributes of a hidden window without a redirection bitmap leaves
-/// such a region behind (a fade-out restoring the opacity once the window is
-/// gone). `BeginPaint` takes it whatever the visibility.
-pub(crate) fn acknowledge_hidden_paint(handle: HWND) -> bool {
-    unsafe {
-        if IsWindowVisible(handle).as_bool() {
-            return false;
-        }
-        let mut paint = PAINTSTRUCT::default();
-        BeginPaint(handle, &mut paint);
-        let _ = EndPaint(handle, &paint);
-    }
-    true
-}
+#[path = "paint_messages.rs"]
+mod paint_messages;
+use paint_messages::acknowledge_hidden_paint;
+#[path = "pointer_messages.rs"]
+mod pointer_messages;
+use pointer_messages::ignored_pointer_result;
 
 /// Coordinates window draws on the UI thread. Owned by the platform and
 /// shared with every window (like `WindowsPlatformState::cursor_visible`),
@@ -134,6 +100,13 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        // Argus patch: an application that drives its windows with synthetic
+        // input leaves the system's pointer out (`windows_system_pointer_ignored`).
+        if gpui::windows_system_pointer_ignored()
+            && let Some(result) = ignored_pointer_result(msg)
+        {
+            return LRESULT(result);
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -589,147 +562,6 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn dispatch_touch(self: &Rc<Self>, event: TouchEvent) {
-        let cancelled = event.phase == TouchPhase::Cancelled;
-        self.state.pending_touches.borrow_mut().push_back(event);
-        if cancelled {
-            self.defer_touches();
-        } else {
-            self.flush_touches();
-        }
-    }
-
-    fn flush_touches(self: &Rc<Self>) {
-        let Some(mut callback) = self.state.callbacks.input.take() else {
-            return;
-        };
-        let mut released_at = None;
-        loop {
-            let event = self.state.pending_touches.borrow_mut().pop_front();
-            let Some(event) = event else { break };
-            released_at = (event.phase == TouchPhase::Ended).then_some(event.position);
-            callback(PlatformInput::Touch(event));
-        }
-        self.state.callbacks.input.set(Some(callback));
-        if let Some(position) = released_at {
-            self.update_touch_keyboard(position);
-        }
-    }
-
-    fn cancel_touches(self: &Rc<Self>) {
-        let events = self.state.touch.borrow_mut().cancel_all();
-        if events.is_empty() {
-            return;
-        }
-        self.state.pending_touches.borrow_mut().extend(events);
-        // Hiding or disabling a window can synchronously re-enter its window
-        // procedure while GPUI is borrowed. Preserve ordering with later
-        // touches, but deliver cancellation after the current update returns.
-        self.defer_touches();
-    }
-
-    fn defer_touches(self: &Rc<Self>) {
-        let this = self.clone();
-        self.executor
-            .spawn(async move { this.flush_touches() })
-            .detach();
-    }
-
-    fn update_touch_keyboard(&self, position: Point<Pixels>) {
-        // Synthetic/hidden/background input must never show desktop UI.
-        if unsafe { GetForegroundWindow() } != self.hwnd
-            || !unsafe { IsWindowVisible(self.hwnd) }.as_bool()
-        {
-            return;
-        }
-        let editing = self
-            .with_input_handler(|handler| {
-                handler.query_accepts_focused_text_input()
-                    && handler
-                        .element_bounds()
-                        .is_some_and(|bounds| bounds.contains(&position))
-            })
-            .unwrap_or(false);
-        if !editing && !self.state.touch_keyboard_shown.get() {
-            return;
-        }
-        use windows::{UI::ViewManagement::InputPane, Win32::System::WinRT::IInputPaneInterop};
-        let pane = windows::core::factory::<InputPane, IInputPaneInterop>()
-            .and_then(|factory| unsafe { factory.GetForWindow::<InputPane>(self.hwnd) });
-        if let Ok(pane) = pane {
-            if editing {
-                if pane.TryShow().unwrap_or(false) {
-                    self.state.touch_keyboard_shown.set(true);
-                }
-            } else if pane.TryHide().unwrap_or(false) {
-                self.state.touch_keyboard_shown.set(false);
-            }
-        }
-    }
-
-    fn handle_touch_msg(
-        self: &Rc<Self>,
-        handle: HWND,
-        message: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> Option<isize> {
-        let pointer = wparam.loword() as u32;
-        let flags = u32::from(wparam.hiword());
-        if !self.state.touch.borrow().contains(pointer)
-            && !is_touch_pointer(pointer, message, flags)
-        {
-            return None;
-        }
-        // Consume the entire touch sequence so DefWindowProc does not also
-        // promote it to mouse input. Pen and touchpad retain their own paths.
-        if matches!(message, WM_POINTERLEAVE | WM_POINTERCAPTURECHANGED)
-            || flags & POINTER_MESSAGE_FLAG_CANCELED != 0
-        {
-            let event = self.state.touch.borrow_mut().cancel(pointer);
-            if let Some(event) = event {
-                self.dispatch_touch(event);
-            }
-            return Some(0);
-        }
-        let phase = match message {
-            WM_POINTERDOWN => TouchPhase::Started,
-            WM_POINTERUPDATE => TouchPhase::Moved,
-            WM_POINTERUP => TouchPhase::Ended,
-            _ => return Some(0),
-        };
-        // Detailed pointer data can expire after another message is retrieved.
-        // The message itself still carries the contact's flags and screen point.
-        let mut info = POINTER_INFO::default();
-        let has_info = unsafe { GetPointerInfo(pointer, &mut info) }.is_ok();
-        let mut position = if has_info {
-            info.ptPixelLocation
-        } else {
-            POINT {
-                x: lparam.signed_loword().into(),
-                y: lparam.signed_hiword().into(),
-            }
-        };
-        let cancelled = has_info && info.pointerFlags.contains(POINTER_FLAG_CANCELED);
-        let event = if !cancelled && unsafe { ScreenToClient(handle, &mut position) }.as_bool() {
-            self.state.touch.borrow_mut().update(
-                pointer,
-                phase,
-                logical_point(
-                    position.x as f32,
-                    position.y as f32,
-                    self.state.scale_factor.get(),
-                ),
-            )
-        } else {
-            self.state.touch.borrow_mut().cancel(pointer)
-        };
-        if let Some(event) = event {
-            self.dispatch_touch(event);
-        }
-        Some(0)
-    }
-
     fn handle_mouse_up_msg(
         &self,
         _handle: HWND,
@@ -1049,54 +881,6 @@ impl WindowsWindowInner {
             self.draw_before_resize(handle, (*params).rgrc[0]);
             Some(result.0 as isize)
         }
-    }
-
-    /// Paints and presents the client size the system is about to apply.
-    ///
-    /// The window takes its new rectangle when this message returns, and DWM
-    /// composes that rectangle at its next frame, while `WM_SIZE` arrives only
-    /// at the end of `SetWindowPos` (4–13 ms later when another process
-    /// resized the window). A frame first painted for `WM_SIZE` left the new
-    /// size showing the old content, with the window background in the
-    /// uncovered strip and the caption buttons at their old place, for two or
-    /// three refreshes.
-    fn draw_before_resize(&self, handle: HWND, client: RECT) {
-        static DEFERRED: OnceLock<bool> = OnceLock::new();
-        if *DEFERRED.get_or_init(|| std::env::var_os("ARGUS_GPUI_DEFER_RESIZE_PAINT").is_some()) {
-            return;
-        }
-        let new_size = size(
-            DevicePixels((client.right - client.left).max(1)),
-            DevicePixels((client.bottom - client.top).max(1)),
-        );
-        let mut current = RECT::default();
-        unsafe {
-            if !IsWindowVisible(handle).as_bool()
-                || IsIconic(handle).as_bool()
-                || GetClientRect(handle, &mut current).is_err()
-            {
-                return;
-            }
-        }
-        // A draw in progress may hold the renderer, and a minimized window has
-        // no frame callback until `WM_SIZE` restores it: both keep the
-        // `WM_SIZE` path.
-        if new_size == size(DevicePixels(current.right), DevicePixels(current.bottom))
-            || self.state.draw_coordinator.drawing.get()
-        {
-            return;
-        }
-        let Some(request_frame) = self.state.callbacks.request_frame.take() else {
-            return;
-        };
-        self.state.callbacks.request_frame.set(Some(request_frame));
-        crate::frame_trace::record(
-            16,
-            (new_size.width.0 as u64) << 16 | new_size.height.0 as u64,
-        );
-        self.handle_size_change(new_size, self.state.scale_factor.get());
-        self.state.presized.set(Some(new_size));
-        self.draw_window(handle, false);
     }
 
     fn handle_activate_msg(self: &Rc<Self>, wparam: WPARAM) -> Option<isize> {
@@ -1714,16 +1498,19 @@ impl WindowsWindowInner {
             }
             // Validate the region so a nested message pump doesn't keep
             // re-dispatching WM_PAINT for the still-invalid region in a busy
-            // loop until the in-progress draw unwinds. The vsync thread
-            // re-invalidates every window on each vsync (see
-            // `begin_vsync_thread`), so the deferred frame still gets drawn,
-            // at most one vsync late.
+            // loop until the in-progress draw unwinds, and ask the frame clock
+            // to invalidate the window at the next vblank (see `frame_clock`),
+            // so the deferred frame still gets drawn, at most one vblank late.
             unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+            self.state.frame_demand.request();
             return Some(0);
         };
-        // Acknowledge this paint before drawing. A vsync that invalidates the
-        // window during drawing must remain pending for the next WM_PAINT.
+        // Acknowledge this paint before drawing. A vblank that invalidates the
+        // window during drawing must remain pending for the next WM_PAINT;
+        // while painting, the frame clock invalidates the window at each
+        // vblank whether or not it has asked for a frame yet.
         unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+        let _painting = self.state.frame_demand.paint();
         let mut request_frame = self.state.callbacks.request_frame.take()?;
 
         self.state.direct_manipulation.update();

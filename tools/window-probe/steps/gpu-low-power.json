@@ -1,0 +1,22 @@
+{
+  "about": "用 `sample` 把模拟快照的显卡改为已断电（`lowPower` 为真，驱动读数为空，只保留采集层沿用的最高核心频率），核对性能页不显示温度、频率与功耗，规格中出现“电源状态”一行及其悬停说明，“最高核心频率”一行保持显示，并覆盖浅色主题与最小窗口加 20 px 字号；再改回使用中，核对该行消失、读数恢复。",
+  "window": [1600, 1054],
+  "steps": [
+    {"note":"A GPU that has powered down: the readings its driver gives are absent, and the specs name the power state with the reason in a hint. The highest core clock, a capability the collector keeps, stays in the specs. In use again, the row leaves and the readings return."},
+    {"probe":"size 1600 1054","wait":700},
+    {"control":{"page":"performance","deviceKind":"gpu","pointerOutside":true},"inspect":"layout","label":"awake","capture":"gpu-awake"},
+    {"control":{"sample":{"at":-1000,"set":{"/hardware/gpus/0/lowPower":true,"/hardware/gpus/0/util":0,"/hardware/gpus/0/engines":[0,0,0,0,0,0],"/hardware/gpus/0/temperature":null,"/hardware/gpus/0/boardPower":null,"/hardware/gpus/0/boardPowerLimit":null,"/hardware/gpus/0/powerSource":null,"/hardware/gpus/0/clockMhz":null,"/hardware/gpus/0/memoryClockMhz":null}}},"wait":400},
+    {"control":{"sample":{"at":0,"set":{}}},"wait":1300},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"asleep","capture":"gpu-asleep"},
+    {"control":{"pointer":{"at":"gpu-power-state","event":"hover"}},"wait":1200,"capture":"gpu-asleep-hint"},
+    {"control":{"pointerOutside":true,"theme":"light"},"wait":900,"capture":"gpu-asleep-light"},
+    {"control":{"pointer":{"at":"gpu-power-state","event":"hover"}},"wait":1200,"capture":"gpu-asleep-light-hint"},
+    {"note":"The smallest window with large text, scrolled to the specs: the row and its hint."},
+    {"control":{"pointerOutside":true,"theme":"dark","fontSize":20},"probe":"size 800 560","wait":1200},
+    {"control":{"wheel":{"x":520,"y":420,"lines":-100}},"capture":"gpu-asleep-small"},
+    {"control":{"pointer":{"at":"gpu-power-state","event":"hover"}},"wait":1200,"capture":"gpu-asleep-small-hint"},
+    {"control":{"pointerOutside":true,"fontSize":13},"probe":"size 1600 1054","wait":1200},
+    {"control":{"sample":{"at":0,"set":{"/hardware/gpus/0/lowPower":false,"/hardware/gpus/0/util":37,"/hardware/gpus/0/engines":[37,2,0,0,0,0],"/hardware/gpus/0/temperature":54,"/hardware/gpus/0/boardPower":41.5,"/hardware/gpus/0/boardPowerLimit":115,"/hardware/gpus/0/powerSource":"nvml","/hardware/gpus/0/clockMhz":2100,"/hardware/gpus/0/clockMaxMhz":3105,"/hardware/gpus/0/memoryClockMhz":7001}}},"wait":1300},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"in-use","capture":"gpu-in-use"}
+  ]
+}

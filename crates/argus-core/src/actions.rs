@@ -40,6 +40,11 @@ pub enum ActionError {
     /// service speaks another protocol and refused it: updating the service
     /// lets it act again. Only the host reports it; the service never sends it.
     ServiceOutdated,
+    /// Denied although Argus acted with administrator rights (elevated, or
+    /// through the privileged service): the target guards itself, so advising
+    /// those rights is no help. Only the host reports it, for service
+    /// changes; the service never sends it.
+    AccessDeniedPrivileged,
     /// Resuming could not be confirmed: every thread is still suspended
     /// (another tool suspended the process more than once, so it needs
     /// another resume), or the thread states could not be read.
@@ -68,6 +73,7 @@ impl ActionError {
             Self::CriticalityUnknown => "process criticality could not be checked".into(),
             Self::Refused => "operation refused by policy".into(),
             Self::ServiceOutdated => "privileged service protocol incompatible".into(),
+            Self::AccessDeniedPrivileged => "access denied with administrator rights".into(),
             Self::StillSuspended => "threads remain suspended or unreadable after resume".into(),
             Self::Os(message) => crate::diagnostics::failure(message),
         }
@@ -76,7 +82,7 @@ impl ActionError {
 
 /// Opens the process instance identified by `pid` + `create_time` (Unix ms;
 /// 0 skips the identity check), so a reused PID is never acted on.
-fn open_instance(
+pub(crate) fn open_instance(
     pid: u32,
     create_time: i64,
     access: PROCESS_ACCESS_RIGHTS,
@@ -153,7 +159,7 @@ pub fn end_and_wait(targets: &[(u32, i64)], wait: Duration) -> usize {
 /// Query the same instance handle used for termination. IsProcessCritical
 /// requires only QUERY_LIMITED_INFORMATION, which open_instance already has.
 /// A denied or failed check is distinct from a successful negative answer.
-fn criticality(handle: &OwnedHandle) -> Result<bool, ActionError> {
+pub(crate) fn criticality(handle: &OwnedHandle) -> Result<bool, ActionError> {
     let mut critical = windows::core::BOOL::default();
     unsafe { IsProcessCritical(handle.0, &mut critical) }
         .inspect_err(|error| {
@@ -415,14 +421,19 @@ const SETTLE: Duration = Duration::from_millis(250);
 /// Image names whose stall cannot be undone from Argus, though Windows does
 /// not mark them critical: the Desktop Window Manager (the whole screen,
 /// Argus's window included, stops updating) and Argus's own privileged
-/// service (`argus-service-<pid>-<stamp>.exe`, which every Argus waits on).
-fn essential_image(name: &str) -> bool {
+/// service (`argus-service.exe`, or `argus-service-<pid>-<stamp>.exe` as
+/// Argus 0.5 and earlier named it), which every Argus waits on.
+pub(crate) fn essential_image(name: &str) -> bool {
     let name = name.to_lowercase();
-    name == "dwm.exe" || (name.starts_with("argus-service-") && name.ends_with(".exe"))
+    name == "dwm.exe"
+        || name == "argus-service.exe"
+        || (name.starts_with("argus-service-") && name.ends_with(".exe"))
 }
 
 /// The file name of the process's image, from a handle with limited query rights.
-fn image_name(handle: windows::Win32::Foundation::HANDLE) -> Result<String, ActionError> {
+pub(crate) fn image_name(
+    handle: windows::Win32::Foundation::HANDLE,
+) -> Result<String, ActionError> {
     use windows::Win32::System::Threading::{PROCESS_NAME_WIN32, QueryFullProcessImageNameW};
     let mut buffer = [0u16; 1024];
     let mut length = buffer.len() as u32;
@@ -771,7 +782,12 @@ mod tests {
 
     #[test]
     fn the_desktop_window_manager_and_argus_service_are_essential() {
-        for name in ["dwm.exe", "DWM.EXE", "argus-service-123-456.exe"] {
+        for name in [
+            "dwm.exe",
+            "DWM.EXE",
+            "argus-service.exe",
+            "argus-service-123-456.exe",
+        ] {
             assert!(super::essential_image(name), "{name}");
         }
         for name in [
@@ -961,6 +977,10 @@ mod tests {
         assert_eq!(
             json(ActionError::ServiceOutdated),
             r#"{"kind":"serviceOutdated"}"#
+        );
+        assert_eq!(
+            json(ActionError::AccessDeniedPrivileged),
+            r#"{"kind":"accessDeniedPrivileged"}"#
         );
         assert_eq!(
             json(ActionError::StillSuspended),

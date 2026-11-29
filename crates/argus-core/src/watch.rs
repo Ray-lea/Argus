@@ -1,38 +1,50 @@
-//! Explicit, bounded observation of an instance or program, independent of top lists.
+//! Explicit, bounded observation of a process and its future launches, independent of top lists.
 //! Local versioned storage. A closed observation is never resumed implicitly.
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
-use crate::{Snapshot, util::OwnedHandle};
+use crate::Snapshot;
 use serde::{Deserialize, Serialize};
-use windows::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
-use windows::Win32::System::Threading::WaitForSingleObject;
 mod identity;
 mod program;
+mod series;
 mod store;
 pub use identity::ProgramIdentity;
 pub use store::{
-    CAPACITY as PROGRAM_CAPACITY, MAX_BYTES as PROGRAM_MAX_BYTES,
+    CAPACITY as PROGRAM_CAPACITY, FILE_NAME, MAX_BYTES as PROGRAM_MAX_BYTES,
     RETENTION_MS as PROGRAM_RETENTION_MS,
 };
 
 pub const SAMPLE_MS: i64 = 5_000;
-pub const MAX_POINTS: usize = 720;
-pub const MAX_BYTES: u64 = 1 << 20;
-const FILE_NAME: &str = "process-watch.jsonl";
+/// The layout of the views returned to the interface.
+const VERSION: u32 = 1;
+
+/// One run's readings over a window, asked for as the history page asks for
+/// the system's (`history::series`): buckets of `bucket` ms aligned to
+/// `origin`, for the readings named in `keys` (a `WatchPoint`'s fields).
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesQuery {
+    pub pid: u32,
+    pub create_time: i64,
+    pub from: i64,
+    pub to: i64,
+    pub bucket: i64,
+    pub origin: i64,
+    pub keys: Vec<String>,
+}
+
+impl SeriesQuery {
+    /// Query a run for which only the saved observation records are available.
+    pub fn recorded(&self, points: &[WatchPoint]) -> crate::history::HistorySeries {
+        series::series(|_| points.iter(), None, self)
+    }
+}
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum WatchAction {
     Start {
-        pid: u32,
-        #[serde(rename = "createTime")]
-        create_time: i64,
-        name: String,
-    },
-    StartProgram {
         pid: u32,
         #[serde(rename = "createTime")]
         create_time: i64,
@@ -69,17 +81,98 @@ pub enum WatchState {
 #[serde(rename_all = "camelCase")]
 pub struct WatchPoint {
     pub ts: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_set: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_memory: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_write: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io_read: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io_write: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_received: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_sent: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threads: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handles: Option<u32>,
     pub state: WatchState,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum WatchMode {
-    #[default]
-    Instance,
-    Program,
+impl WatchPoint {
+    pub fn marker(ts: i64, state: WatchState) -> Self {
+        Self {
+            ts,
+            memory: None,
+            commit: None,
+            working_set: None,
+            cpu: None,
+            gpu: None,
+            gpu_memory: None,
+            disk_read: None,
+            disk_write: None,
+            io_read: None,
+            io_write: None,
+            net_received: None,
+            net_sent: None,
+            threads: None,
+            handles: None,
+            state,
+        }
+    }
+
+    /// The reading named `key` (the field's name as serialized), if recorded.
+    pub fn metric(&self, key: &str) -> Option<f64> {
+        let bytes = |v: Option<u64>| v.map(|v| v as f64);
+        match key {
+            "memory" => bytes(self.memory),
+            "commit" => bytes(self.commit),
+            "workingSet" => bytes(self.working_set),
+            "cpu" => self.cpu.map(f64::from),
+            "gpu" => self.gpu.map(f64::from),
+            "gpuMemory" => bytes(self.gpu_memory),
+            "diskRead" => bytes(self.disk_read),
+            "diskWrite" => bytes(self.disk_write),
+            "ioRead" => bytes(self.io_read),
+            "ioWrite" => bytes(self.io_write),
+            "netReceived" => bytes(self.net_received),
+            "netSent" => bytes(self.net_sent),
+            "threads" => self.threads.map(f64::from),
+            "handles" => self.handles.map(f64::from),
+            _ => None,
+        }
+        .filter(|v| v.is_finite())
+    }
+
+    pub fn has_any_metric(&self) -> bool {
+        self.memory.is_some()
+            || self.commit.is_some()
+            || self.working_set.is_some()
+            || self.cpu.is_some()
+            || self.gpu.is_some()
+            || self.gpu_memory.is_some()
+            || self.disk_read.is_some()
+            || self.disk_write.is_some()
+            || self.io_read.is_some()
+            || self.io_write.is_some()
+            || self.net_received.is_some()
+            || self.net_sent.is_some()
+            || self.threads.is_some()
+            || self.handles.is_some()
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -102,8 +195,6 @@ pub struct WatchView {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<ProgramIdentity>,
-    #[serde(default)]
-    pub mode: WatchMode,
     #[serde(default)]
     pub runs: Vec<WatchRun>,
     #[serde(default)]
@@ -138,155 +229,63 @@ pub enum WatchError {
     Invalid,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-enum Record {
-    Header {
-        version: u32,
-        pid: u32,
-        created: i64,
-        name: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        program: Option<ProgramIdentity>,
-    },
-    Point(WatchPoint),
-}
-
 pub struct WatchRecorder {
+    _owner: fs::File,
     dir: PathBuf,
-    program_watch: Option<program::ProgramWatch>,
-    view: Option<WatchView>,
-    handle: Option<OwnedHandle>,
-    file: Option<File>,
-    bytes: u64,
-    started: Option<Instant>,
-    last: Option<Instant>,
+    watch: Option<program::ProgramWatch>,
 }
 
 impl WatchRecorder {
-    pub fn storage_bytes(dir: &std::path::Path) -> u64 {
-        [FILE_NAME, store::FILE_NAME]
-            .iter()
-            .map(|name| fs::metadata(dir.join(name)).map_or(0, |meta| meta.len()))
-            .sum()
-    }
-    pub fn delete_saved(dir: &std::path::Path) -> Result<(), WatchError> {
-        for name in [FILE_NAME, store::FILE_NAME] {
-            match fs::remove_file(dir.join(name)) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return Err(WatchError::Storage),
-            }
+    pub fn suspend(mut self) -> impl FnOnce(PathBuf) -> Result<Self, WatchError> {
+        let watch = self.watch.take().map(program::ProgramWatch::suspend);
+        drop(self);
+        move |dir| {
+            let owner = crate::history::owned_directory(&dir).map_err(|_| WatchError::Storage)?;
+            Ok(Self {
+                watch: watch.map(|resume| resume(&dir)).transpose()?,
+                dir,
+                _owner: owner,
+            })
         }
-        Ok(())
+    }
+
+    pub(crate) fn prune_saved(dir: &std::path::Path) -> std::io::Result<()> {
+        store::Store::prune_saved(&dir.join(FILE_NAME), now_ms())
+    }
+
+    pub fn storage_bytes(dir: &std::path::Path) -> u64 {
+        fs::metadata(dir.join(FILE_NAME)).map_or(0, |meta| meta.len())
+    }
+
+    pub fn delete_saved(dir: &std::path::Path) -> Result<(), WatchError> {
+        let _owner = crate::history::owned_directory(dir).map_err(|_| WatchError::Storage)?;
+        store::Store::delete_saved(&dir.join(FILE_NAME))
     }
 
     pub fn open(dir: PathBuf) -> Result<Self, WatchError> {
-        let mut recorder = Self {
-            dir,
-            program_watch: None,
-            view: None,
-            handle: None,
-            file: None,
-            bytes: 0,
-            started: None,
-            last: None,
-        };
-        let path = recorder.dir.join(FILE_NAME);
-        if recorder
-            .dir
-            .join(store::FILE_NAME)
+        let _owner = crate::history::owned_directory(&dir).map_err(|_| WatchError::Storage)?;
+        let watch = if dir
+            .join(FILE_NAME)
             .try_exists()
             .map_err(|_| WatchError::Storage)?
         {
-            if path.try_exists().map_err(|_| WatchError::Storage)? {
-                return Err(WatchError::Existing);
-            }
-            recorder.program_watch = Some(program::ProgramWatch::open(&recorder.dir)?);
-            return Ok(recorder);
-        }
-        let bytes = match File::open(&path) {
-            Ok(file) => {
-                let mut bytes = Vec::new();
-                file.take(MAX_BYTES + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(|_| WatchError::Storage)?;
-                if bytes.len() as u64 > MAX_BYTES {
-                    return Err(WatchError::Invalid);
-                }
-                bytes
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(recorder),
-            Err(_) => return Err(WatchError::Storage),
+            Some(program::ProgramWatch::open(&dir)?)
+        } else {
+            None
         };
-        let mut lines = bytes.split(|b| *b == b'\n');
-        let header: Record = serde_json::from_slice(lines.next().ok_or(WatchError::Invalid)?)
-            .map_err(|_| WatchError::Invalid)?;
-        let Record::Header {
-            version,
-            pid,
-            created,
-            name,
-            program,
-        } = header
-        else {
-            return Err(WatchError::Invalid);
-        };
-        if !matches!(version, 1 | 2) || program.as_ref().is_some_and(|program| !program.valid()) {
-            return Err(WatchError::Invalid);
-        }
-        let mut view = WatchView {
-            version,
-            pid,
-            create_time: created,
-            name,
-            program,
-            mode: WatchMode::Instance,
-            runs: Vec::new(),
-            total_runs: 0,
-            total_points: 0,
-            damaged: false,
-            first_sequence: None,
-            has_earlier: false,
-            has_later: false,
-            run_offset: 0,
-            live_runs: 0,
-            unconfirmed: 0,
-            state: WatchState::Interrupted,
-            points: Vec::new(),
-        };
-        let mut damaged = false;
-        for line in lines.filter(|line| !line.is_empty()) {
-            let Ok(Record::Point(point)) = serde_json::from_slice(line) else {
-                damaged = true;
-                break;
-            };
-            if view.points.len() > MAX_POINTS {
-                return Err(WatchError::Invalid);
-            }
-            view.state = point.state;
-            view.points.push(point);
-        }
-        if damaged || matches!(view.state, WatchState::Recording | WatchState::Gap) {
-            view.state = WatchState::Interrupted;
-        }
-        recorder.bytes = bytes.len() as u64;
-        recorder.view = Some(view);
-        Ok(recorder)
+        Ok(Self { dir, watch, _owner })
     }
 
     pub fn view(&self) -> Option<WatchView> {
-        self.program_watch
+        self.watch.as_ref().map(program::ProgramWatch::view)
+    }
+
+    /// One run's readings over a window (`SeriesQuery`).
+    pub fn series(&self, query: &SeriesQuery) -> Result<crate::history::HistorySeries, WatchError> {
+        self.watch
             .as_ref()
-            .map(program::ProgramWatch::view)
-            .or_else(|| {
-                self.view.clone().map(|mut view| {
-                    view.live_runs = usize::from(self.handle.is_some());
-                    view.total_runs = 1;
-                    view.total_points = view.points.len();
-                    view
-                })
-            })
+            .map(|watch| watch.series(query))
+            .ok_or(WatchError::Missing)
     }
 
     pub fn action(&mut self, action: WatchAction) -> Result<Option<WatchView>, WatchError> {
@@ -297,74 +296,13 @@ impl WatchRecorder {
                 create_time,
                 name,
             } => {
-                if self.view.is_some() || self.program_watch.is_some() {
+                if self.watch.is_some() {
                     return Err(WatchError::Existing);
                 }
                 if pid == 0 || create_time <= 0 || name.is_empty() || name.len() > 1024 {
                     return Err(WatchError::Identity);
                 }
-                let instance = identity::Instance::open(pid, create_time)?;
-                // Image identity is optional for a single-run observation.
-                let program = instance.program().ok();
-                let handle = instance.into_handle();
-                fs::create_dir_all(&self.dir).map_err(|_| WatchError::Storage)?;
-                let mut file = OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(self.dir.join(FILE_NAME))
-                    .map_err(|_| WatchError::Storage)?;
-                let mut header = serde_json::to_vec(&Record::Header {
-                    version: 2,
-                    pid,
-                    created: create_time,
-                    name: name.clone(),
-                    program: program.clone(),
-                })
-                .map_err(|_| WatchError::Storage)?;
-                header.push(b'\n');
-                if file.write_all(&header).and_then(|()| file.flush()).is_err() {
-                    drop(file);
-                    let _ = fs::remove_file(self.dir.join(FILE_NAME));
-                    return Err(WatchError::Storage);
-                }
-                self.bytes = header.len() as u64;
-                self.file = Some(file);
-                self.handle = Some(handle);
-                self.started = Some(Instant::now());
-                self.last = None;
-                self.view = Some(WatchView {
-                    version: 2,
-                    pid,
-                    create_time,
-                    name,
-                    program,
-                    mode: WatchMode::Instance,
-                    runs: Vec::new(),
-                    total_runs: 0,
-                    total_points: 0,
-                    damaged: false,
-                    first_sequence: None,
-                    has_earlier: false,
-                    has_later: false,
-                    run_offset: 0,
-                    live_runs: 1,
-                    unconfirmed: 0,
-                    state: WatchState::Recording,
-                    points: Vec::new(),
-                });
-            }
-            WatchAction::StartProgram {
-                pid,
-                create_time,
-                name,
-            } => {
-                if self.view.is_some() || self.program_watch.is_some() {
-                    return Err(WatchError::Existing);
-                }
-                if name.is_empty() || name.len() > 1024 {
-                    return Err(WatchError::Identity);
-                }
-                self.program_watch = Some(program::ProgramWatch::start(
+                self.watch = Some(program::ProgramWatch::start(
                     &self.dir,
                     pid,
                     create_time,
@@ -372,185 +310,50 @@ impl WatchRecorder {
                 )?);
             }
             WatchAction::SelectRun { pid, create_time } => {
-                self.program_watch
+                self.watch
                     .as_mut()
                     .ok_or(WatchError::Missing)?
                     .select(pid, create_time)?;
             }
             WatchAction::Page { before } => {
-                self.program_watch
+                self.watch
                     .as_mut()
                     .ok_or(WatchError::Missing)?
                     .page(before)?;
             }
             WatchAction::Runs { offset } => {
-                self.program_watch
+                self.watch
                     .as_mut()
                     .ok_or(WatchError::Missing)?
                     .runs_page(offset);
             }
             WatchAction::Stop => {
-                if let Some(program) = &mut self.program_watch {
-                    program.stop(WatchState::Stopped, now_ms())?;
-                    return Ok(self.view());
-                }
-                if self.view.is_none() {
-                    return Err(WatchError::Missing);
-                }
-                if self.file.is_some() {
-                    self.finish(WatchState::Stopped, now_ms())?;
-                }
+                self.watch
+                    .as_mut()
+                    .ok_or(WatchError::Missing)?
+                    .stop(WatchState::Stopped, now_ms())?;
             }
             WatchAction::Delete => {
-                self.program_watch = None;
-                self.file = None;
-                self.handle = None;
-                if Self::delete_saved(&self.dir).is_err() {
-                    if let Some(view) = &mut self.view {
-                        view.state = WatchState::Interrupted;
-                    }
-                    return Err(WatchError::Storage);
-                }
-                self.view = None;
-                self.started = None;
-                self.last = None;
-                self.bytes = 0;
+                self.watch = None;
+                Self::delete_saved(&self.dir)?;
             }
         }
         Ok(self.view())
     }
 
     pub fn record(&mut self, snapshot: &Snapshot) -> Result<(), WatchError> {
-        if let Some(program) = &mut self.program_watch {
-            return program.record(snapshot);
-        }
-        let result = self.record_sample(snapshot);
-        if result.is_err() {
-            self.file = None;
-            self.handle = None;
-            if let Some(view) = &mut self.view {
-                view.state = WatchState::Interrupted;
-            }
-        }
-        result
+        self.record_at_interval(snapshot, std::time::Duration::from_secs(1))
     }
 
-    fn record_sample(&mut self, snapshot: &Snapshot) -> Result<(), WatchError> {
-        let Some(handle) = &self.handle else {
-            return Ok(());
-        };
-        match unsafe { WaitForSingleObject(handle.0, 0) } {
-            WAIT_OBJECT_0 => return self.finish(WatchState::Exited, snapshot.timestamp),
-            WAIT_TIMEOUT => {}
-            _ => return self.finish(WatchState::Interrupted, snapshot.timestamp),
+    pub fn record_at_interval(
+        &mut self,
+        snapshot: &Snapshot,
+        cadence: std::time::Duration,
+    ) -> Result<(), WatchError> {
+        if let Some(watch) = &mut self.watch {
+            return watch.record_at_interval(snapshot, cadence);
         }
-        if self
-            .started
-            .is_some_and(|start| start.elapsed() >= Duration::from_secs(3600))
-            || self
-                .view
-                .as_ref()
-                .is_some_and(|view| view.points.len() >= MAX_POINTS)
-        {
-            return self.finish(WatchState::Limit, snapshot.timestamp);
-        }
-        if self
-            .last
-            .is_some_and(|last| last.elapsed() < Duration::from_millis(SAMPLE_MS as u64))
-        {
-            return Ok(());
-        }
-        let view = self.view.as_ref().ok_or(WatchError::Missing)?;
-        if let Some(previous) = view.points.last() {
-            if snapshot.timestamp < previous.ts {
-                return self.finish(WatchState::Interrupted, previous.ts);
-            }
-            if snapshot.timestamp - previous.ts > SAMPLE_MS * 2 {
-                let missing = previous.ts + SAMPLE_MS;
-                self.push(WatchPoint {
-                    ts: missing,
-                    memory: None,
-                    commit: None,
-                    state: WatchState::Gap,
-                })?;
-                if self.handle.is_none() {
-                    return Ok(());
-                }
-            }
-        }
-        let view = self.view.as_ref().ok_or(WatchError::Missing)?;
-        let row = snapshot.processes.iter().find(|p| {
-            p.pid == view.pid
-                && p.create_time == view.create_time
-                && !p.stale
-                && !p.sample_reused
-                && !p.counters_pending
-        });
-        let point = WatchPoint {
-            ts: snapshot.timestamp,
-            memory: row.map(|p| p.private_ws),
-            commit: row.map(|p| p.commit),
-            state: if row.is_some() {
-                WatchState::Recording
-            } else {
-                WatchState::Gap
-            },
-        };
-        self.push(point)?;
-        self.last = Some(Instant::now());
         Ok(())
-    }
-
-    fn push(&mut self, point: WatchPoint) -> Result<(), WatchError> {
-        if matches!(point.state, WatchState::Recording | WatchState::Gap)
-            && self
-                .view
-                .as_ref()
-                .is_some_and(|view| view.points.len() >= MAX_POINTS)
-        {
-            return self.finish(WatchState::Limit, point.ts);
-        }
-        let mut bytes =
-            serde_json::to_vec(&Record::Point(point.clone())).map_err(|_| WatchError::Storage)?;
-        bytes.push(b'\n');
-        if self.bytes + bytes.len() as u64 > MAX_BYTES - 512
-            && matches!(point.state, WatchState::Recording | WatchState::Gap)
-        {
-            return self.finish(WatchState::Limit, point.ts);
-        }
-        if self.bytes + bytes.len() as u64 > MAX_BYTES {
-            return Err(WatchError::Storage);
-        }
-        self.file
-            .as_mut()
-            .ok_or(WatchError::Storage)?
-            .write_all(&bytes)
-            .map_err(|_| WatchError::Storage)?;
-        self.bytes += bytes.len() as u64;
-        let view = self.view.as_mut().ok_or(WatchError::Missing)?;
-        view.state = point.state;
-        view.points.push(point);
-        Ok(())
-    }
-
-    fn finish(&mut self, state: WatchState, ts: i64) -> Result<(), WatchError> {
-        let result = self.push(WatchPoint {
-            ts,
-            memory: None,
-            commit: None,
-            state,
-        });
-        self.file = None;
-        self.handle = None;
-        self.started = None;
-        if let Some(view) = &mut self.view {
-            view.state = if result.is_ok() {
-                state
-            } else {
-                WatchState::Interrupted
-            };
-        }
-        result
     }
 }
 
@@ -565,7 +368,7 @@ fn now_ms() -> i64 {
 mod tests {
     use super::*;
     use crate::ProcessRow;
-    use crate::util::{filetime_ticks, ticks_to_unix_ms};
+    use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
     use windows::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -588,6 +391,7 @@ mod tests {
     fn folder(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!("argus-watch-{tag}-{}", std::process::id()))
     }
+
     fn sample(view: &WatchView) -> Snapshot {
         Snapshot {
             seq: 1,
@@ -595,6 +399,7 @@ mod tests {
             system: Default::default(),
             hardware: Default::default(),
             sessions: Vec::new(),
+            leaks: Vec::new(),
             process_network: false,
             processes: vec![ProcessRow {
                 pid: view.pid,
@@ -607,24 +412,10 @@ mod tests {
     }
 
     #[test]
-    fn legacy_observation_has_no_invented_program_identity_and_is_not_rewritten() {
-        let dir = folder("legacy-program");
-        fs::create_dir(&dir).unwrap();
-        let header =
-            b"{\"kind\":\"header\",\"version\":1,\"pid\":42,\"created\":1,\"name\":\"same.exe\"}\n";
-        fs::write(dir.join(FILE_NAME), header).unwrap();
-        let recorder = WatchRecorder::open(dir.clone()).unwrap();
-        let view = recorder.view().unwrap();
-        assert_eq!(view.version, 1);
-        assert!(view.program.is_none());
-        assert_eq!(fs::read(dir.join(FILE_NAME)).unwrap(), header);
-        WatchRecorder::delete_saved(&dir).unwrap();
-        fs::remove_dir(dir).unwrap();
-    }
-
-    #[test]
     fn observes_below_top_and_never_attaches_to_a_replacement() {
         let dir = folder("identity");
+        let _ = fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
         let mut rec = WatchRecorder::open(dir.clone()).unwrap();
         rec.action(own_start()).unwrap();
         assert!(
@@ -644,12 +435,14 @@ mod tests {
         }
         rec.record(&snapshot).unwrap();
         assert_eq!(rec.view().unwrap().points[0].memory, Some(1024));
-        rec.last = None;
+        rec.watch.as_mut().unwrap().clear_sample_timer_for_test();
         snapshot.processes[0].create_time += 1;
+        snapshot.timestamp += SAMPLE_MS;
         rec.record(&snapshot).unwrap();
         assert_eq!(rec.view().unwrap().points[1].state, WatchState::Gap);
         assert_eq!(rec.view().unwrap().points[1].memory, None);
         rec.action(WatchAction::Stop).unwrap();
+        drop(rec);
         let mut reopened = WatchRecorder::open(dir.clone()).unwrap();
         assert_eq!(reopened.view().unwrap().state, WatchState::Stopped);
         assert!(matches!(
@@ -659,48 +452,78 @@ mod tests {
         reopened.action(WatchAction::Delete).unwrap();
         assert!(!dir.join(FILE_NAME).exists());
         assert!(reopened.view().is_none());
-        fs::remove_dir(dir).unwrap();
+        drop(reopened);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn restart_is_interrupted_and_storage_is_bounded() {
-        let dir = folder("bounded");
+    fn samples_between_disk_writes_survive_a_folder_move_and_expire_after_stop() {
+        let dir = folder("recent-cadence");
+        let _ = fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
+        let mut rec = WatchRecorder::open(dir.clone()).unwrap();
+        rec.action(own_start()).unwrap();
+        let view = rec.view().unwrap();
+        let mut snapshot = sample(&view);
+        let start = snapshot.timestamp;
+        let q = SeriesQuery {
+            pid: view.pid,
+            create_time: view.create_time,
+            from: start,
+            to: start + 60_000,
+            bucket: 1_000,
+            origin: 0,
+            keys: vec!["memory".into()],
+        };
+        for (dt, expected) in [(0, 500), (492, 500), (1_518, 1_000), (31_530, 30_000)] {
+            snapshot.timestamp = start + dt;
+            snapshot.processes[0].private_ws = dt as u64;
+            rec.record_at_interval(&snapshot, std::time::Duration::from_millis(expected))
+                .unwrap();
+        }
+        let query = rec.series(&q).unwrap();
+        assert_eq!(query.span, [500, 492, 1_026, 30_012]);
+        assert!(query.gaps.is_empty());
+        assert_eq!(rec.view().unwrap().total_points, 1);
+        assert_eq!(rec.view().unwrap().runs[0].last_ts, snapshot.timestamp);
+        let other_run = SeriesQuery {
+            create_time: q.create_time + 1,
+            ..q.clone()
+        };
+        assert!(rec.series(&other_run).unwrap().ts.is_empty());
+        let resume = rec.suspend();
+        let moved = folder("recent-cadence-moved");
+        fs::rename(&dir, &moved).unwrap();
+        let dir = moved;
+        rec = resume(dir.clone()).unwrap();
+        assert_eq!(rec.series(&q).unwrap().ts, query.ts);
+        rec.action(WatchAction::Stop).unwrap();
+        assert_eq!(rec.series(&q).unwrap().ts, query.ts);
+        snapshot.timestamp += crate::history::RECENT_MS + 1;
+        rec.record(&snapshot).unwrap();
+        assert_eq!(rec.series(&q).unwrap().ts, [start]);
+        drop(rec);
+        assert_eq!(
+            WatchRecorder::open(dir.clone())
+                .unwrap()
+                .series(&q)
+                .unwrap()
+                .ts,
+            [start]
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn restart_is_interrupted_and_invalid_store_can_be_deleted() {
+        let dir = folder("restart");
+        let _ = fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
         let mut rec = WatchRecorder::open(dir.clone()).unwrap();
         rec.action(own_start()).unwrap();
         let snapshot = sample(&rec.view().unwrap());
         rec.record(&snapshot).unwrap();
-        assert_eq!(
-            WatchRecorder::open(dir.clone())
-                .unwrap()
-                .view()
-                .unwrap()
-                .state,
-            WatchState::Interrupted
-        );
-        for _ in 1..=MAX_POINTS {
-            rec.last = None;
-            rec.record(&snapshot).unwrap();
-        }
-        assert_eq!(rec.view().unwrap().state, WatchState::Limit);
-        assert!(fs::metadata(dir.join(FILE_NAME)).unwrap().len() <= MAX_BYTES);
-        assert!(rec.handle.is_none());
-        rec.action(WatchAction::Delete).unwrap();
-        fs::remove_dir(dir).unwrap();
-    }
-
-    #[test]
-    fn torn_or_oversized_records_are_bounded_and_can_be_deleted() {
-        let dir = folder("corrupt");
-        let mut rec = WatchRecorder::open(dir.clone()).unwrap();
-        rec.action(own_start()).unwrap();
-        rec.record(&sample(&rec.view().unwrap())).unwrap();
-        rec.action(WatchAction::Stop).unwrap();
-        OpenOptions::new()
-            .append(true)
-            .open(dir.join(FILE_NAME))
-            .unwrap()
-            .write_all(b"{\"kind\":")
-            .unwrap();
+        drop(rec);
         assert_eq!(
             WatchRecorder::open(dir.clone())
                 .unwrap()
@@ -710,41 +533,58 @@ mod tests {
             WatchState::Interrupted
         );
         WatchRecorder::delete_saved(&dir).unwrap();
-        let file = File::create(dir.join(FILE_NAME)).unwrap();
-        file.set_len(MAX_BYTES + 1).unwrap();
-        drop(file);
+        fs::write(dir.join(FILE_NAME), b"corrupt").unwrap();
         assert!(matches!(
             WatchRecorder::open(dir.clone()),
             Err(WatchError::Invalid)
         ));
         WatchRecorder::delete_saved(&dir).unwrap();
-        fs::remove_dir(dir).unwrap();
+        assert!(!dir.join(FILE_NAME).exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn gaps_at_the_quota_boundary_remain_readable() {
-        let dir = folder("gap-quota");
-        let mut rec = WatchRecorder::open(dir.clone()).unwrap();
-        rec.action(own_start()).unwrap();
-        let mut snapshot = sample(&rec.view().unwrap());
-        for _ in 0..MAX_POINTS - 1 {
-            rec.last = None;
-            rec.record(&snapshot).unwrap();
-        }
-        snapshot.timestamp += 60_000;
-        rec.last = None;
-        rec.record(&snapshot).unwrap();
-        assert_eq!(rec.view().unwrap().state, WatchState::Limit);
-        assert!(rec.view().unwrap().points.len() <= MAX_POINTS + 1);
-        assert_eq!(
-            WatchRecorder::open(dir.clone())
-                .unwrap()
-                .view()
-                .unwrap()
-                .state,
-            WatchState::Limit
-        );
-        rec.action(WatchAction::Delete).unwrap();
-        fs::remove_dir(dir).unwrap();
+    fn observation_without_program_identity_stays_valid_and_keeps_exited_state() {
+        let dir = folder("no-program");
+        let _ = fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
+        let mut store = store::Store::create(
+            &dir.join(FILE_NAME),
+            store::Metadata {
+                name: "no-path.exe".into(),
+                program: None,
+            },
+        )
+        .unwrap();
+        let ts = now_ms();
+        store
+            .push(
+                42,
+                1,
+                WatchPoint {
+                    memory: Some(4096),
+                    commit: Some(8192),
+                    ..WatchPoint::marker(ts, WatchState::Recording)
+                },
+            )
+            .unwrap();
+        store
+            .push(
+                42,
+                1,
+                WatchPoint::marker(ts + SAMPLE_MS, WatchState::Exited),
+            )
+            .unwrap();
+        store.flush().unwrap();
+        drop(store);
+        let recorder = WatchRecorder::open(dir.clone()).unwrap();
+        let view = recorder.view().unwrap();
+        assert_eq!(view.version, VERSION);
+        assert!(view.program.is_none());
+        assert_eq!(view.state, WatchState::Exited);
+        assert_eq!(view.points.len(), 2);
+        drop(recorder);
+        WatchRecorder::delete_saved(&dir).unwrap();
+        fs::remove_dir_all(dir).unwrap();
     }
 }

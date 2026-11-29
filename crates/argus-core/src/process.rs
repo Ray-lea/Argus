@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
 use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::System::SystemInformation::{GetSystemTimePreciseAsFileTime, GetTickCount64};
 use windows::Win32::System::Threading::{
     GetProcessInformation, GetProcessTimes, OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
     PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
@@ -18,7 +19,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 
-use crate::cpu::{CycleBudget, CycleClock, SystemCycles};
+use crate::cpu::{CycleBudget, CycleClock, CycleUsage, SystemCycles, cycle_usage};
 use crate::meta::{FileMeta, MetaStore};
 use crate::nt::{
     ProcessEntry, ProcessIter, THREAD_STATE_WAITING, WAIT_REASON_SUSPENDED,
@@ -102,6 +103,12 @@ pub struct ProcessRow {
     /// Network bytes per second, when per-process traffic is measured (ETW).
     pub net_sent: u64,
     pub net_received: u64,
+    /// Estimated power usage from CPU, GPU and disk activity, in busy
+    /// logical processors (`power`); None until the counters arrive.
+    pub power: Option<f32>,
+    /// That estimate averaged over about the last two minutes; None until
+    /// ten seconds of the process have been seen.
+    pub power_trend: Option<f32>,
     pub threads: u32,
     pub handles: u32,
     pub session_id: u32,
@@ -120,6 +127,13 @@ pub struct ProcessRow {
     pub app_window: bool,
     /// Windows component identity for display grouping, not an action safety check.
     pub windows_process: bool,
+    /// The counters only optional columns and the details pane show, for
+    /// the rows asked for (`ProcessTracker::set_extra_counters`): for every
+    /// process, they make serializing a snapshot about half as costly again. Boxed: inline,
+    /// they would add about 250 bytes to every row that sampling moves and
+    /// sorts, shown or not.
+    #[serde(flatten)]
+    pub extra: Option<Box<ProcessExtra>>,
 }
 
 /// Additional columns from the same system snapshot, without per-process queries.
@@ -155,6 +169,241 @@ impl ProcessCounters {
     }
 }
 
+/// Counters of optional columns, from the same system snapshot without
+/// per-process queries.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessExtra {
+    /// `cpu` split by the kernel-mode share of the interval's CPU time (of
+    /// the lifetime's when the interval has none), percent.
+    pub cpu_kernel: f32,
+    pub cpu_user: f32,
+    /// The working set's pages other processes can map too.
+    pub shared_ws: u64,
+    /// Peak private committed bytes.
+    pub peak_commit: u64,
+    pub peak_virtual_size: u64,
+    /// Kernel pool usage charged to the process, bytes.
+    pub paged_pool: u64,
+    pub non_paged_pool: u64,
+    /// The page faults resolved by reading from disk.
+    pub hard_faults: u32,
+    /// Page faults, the hard ones among them, and context switches per second.
+    pub page_fault_rate: u64,
+    pub hard_fault_rate: u64,
+    pub context_switch_rate: u64,
+    /// Context switches of the threads it has now: those of exited threads
+    /// leave the sum.
+    pub context_switches: u64,
+    /// I/O operations per second, then over the process's lifetime, across
+    /// file, network, and device I/O.
+    pub io_read_ops: u64,
+    pub io_write_ops: u64,
+    pub io_other_ops: u64,
+    pub io_read_ops_total: u64,
+    pub io_write_ops_total: u64,
+    pub io_other_ops_total: u64,
+    /// Disk requests per second, absent like `disk_read` and also from a
+    /// privileged service that does not report them.
+    pub disk_read_ops: Option<u64>,
+    pub disk_write_ops: Option<u64>,
+    /// Lifetime disk bytes and requests; absent without a disk source.
+    pub disk_read_total: Option<u64>,
+    pub disk_write_total: Option<u64>,
+    pub disk_read_ops_total: Option<u64>,
+    pub disk_write_ops_total: Option<u64>,
+    /// The most threads the process has had at once.
+    pub peak_threads: u32,
+    /// Processes in the list started by this instance (`ppid` and a later
+    /// creation time).
+    pub children: u32,
+    /// Time since the instance started, ms; absent while that is unknown.
+    pub runtime: Option<u64>,
+}
+
+impl ProcessExtra {
+    /// What the snapshot and the interval's rates give; the CPU split, the
+    /// disk counts and the lineage are filled in later.
+    fn of(
+        p: &crate::nt::SystemProcessInformation,
+        totals: &Totals,
+        rates: &Rates,
+        private_ws: u64,
+    ) -> Self {
+        Self {
+            shared_ws: (p.working_set_size as u64).saturating_sub(private_ws),
+            peak_commit: p.peak_pagefile_usage as u64,
+            peak_virtual_size: p.peak_virtual_size as u64,
+            paged_pool: p.quota_paged_pool_usage as u64,
+            non_paged_pool: p.quota_non_paged_pool_usage as u64,
+            hard_faults: p.hard_fault_count,
+            page_fault_rate: rates.page_faults,
+            hard_fault_rate: rates.hard_faults,
+            context_switch_rate: rates.context_switches,
+            context_switches: totals.context_switches,
+            io_read_ops: rates.io_ops[0],
+            io_write_ops: rates.io_ops[1],
+            io_other_ops: rates.io_ops[2],
+            io_read_ops_total: p.read_operation_count.max(0) as u64,
+            io_write_ops_total: p.write_operation_count.max(0) as u64,
+            io_other_ops_total: p.other_operation_count.max(0) as u64,
+            peak_threads: p.number_of_threads_high_watermark,
+            ..Self::default()
+        }
+    }
+}
+
+/// Which process rows carry `ProcessExtra`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum ExtraCounters {
+    #[default]
+    Off,
+    /// The rows of these PIDs, sorted: the processes a details pane shows,
+    /// which costs next to nothing next to every row's.
+    Processes(Vec<u32>),
+    /// Every row's, for a column.
+    All,
+}
+
+impl ExtraCounters {
+    /// The rows of `pids`, or none for no PIDs.
+    pub fn processes(mut pids: Vec<u32>) -> Self {
+        pids.sort_unstable();
+        pids.dedup();
+        if pids.is_empty() {
+            Self::Off
+        } else {
+            Self::Processes(pids)
+        }
+    }
+
+    fn covers(&self, pid: u32) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Processes(pids) => pids.binary_search(&pid).is_ok(),
+            Self::All => true,
+        }
+    }
+
+    /// Whether rows that carried none under `previous` carry them now.
+    pub fn adds_to(&self, previous: &Self) -> bool {
+        match (self, previous) {
+            (Self::Off, _) | (_, Self::All) => false,
+            (Self::All, _) | (Self::Processes(_), Self::Off) => true,
+            (Self::Processes(now), Self::Processes(before)) => {
+                now.iter().any(|pid| before.binary_search(pid).is_err())
+            }
+        }
+    }
+}
+
+/// A process instance's cumulative counters, whose differences between two
+/// samples give its rates. Kept for every process, so the optional columns
+/// have rates as soon as one is shown.
+#[derive(Clone, Copy, Default)]
+struct Totals {
+    /// Kernel and user time, 100 ns.
+    kernel_ticks: i64,
+    cpu_ticks: i64,
+    cycles: u64,
+    /// Read, write and other I/O: bytes, then operations.
+    io: [i64; 3],
+    io_ops: [i64; 3],
+    page_faults: u32,
+    hard_faults: u32,
+    context_switches: u64,
+    disk: Option<crate::disk_process::DiskCounts>,
+}
+
+impl Totals {
+    fn of(
+        p: &crate::nt::SystemProcessInformation,
+        threads: &[crate::nt::SystemThreadInformation],
+        disk: Option<crate::disk_process::DiskCounts>,
+    ) -> Self {
+        Self {
+            kernel_ticks: p.kernel_time,
+            cpu_ticks: p.kernel_time + p.user_time,
+            cycles: p.cycle_time,
+            io: [
+                p.read_transfer_count,
+                p.write_transfer_count,
+                p.other_transfer_count,
+            ],
+            io_ops: [
+                p.read_operation_count,
+                p.write_operation_count,
+                p.other_operation_count,
+            ],
+            page_faults: p.page_fault_count,
+            hard_faults: p.hard_fault_count,
+            context_switches: threads.iter().map(|t| u64::from(t.context_switches)).sum(),
+            disk,
+        }
+    }
+
+    /// What a process started since the previous sample had then: nothing.
+    fn started(&self) -> Self {
+        Self {
+            disk: self.disk.map(|disk| crate::disk_process::DiskCounts {
+                operations: disk.operations.map(|_| (0, 0)),
+                ..Default::default()
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// The kernel-mode share of the CPU time since `previous`, or of the
+    /// lifetime's when there was none in between.
+    fn kernel_share(&self, previous: Option<&Self>) -> f32 {
+        let share = |kernel: i64, total: i64| {
+            (total > 0).then(|| kernel.clamp(0, total) as f32 / total as f32)
+        };
+        previous
+            .and_then(|p| {
+                share(
+                    self.kernel_ticks - p.kernel_ticks,
+                    self.cpu_ticks - p.cpu_ticks,
+                )
+            })
+            .or_else(|| share(self.kernel_ticks, self.cpu_ticks))
+            .unwrap_or(0.)
+    }
+}
+
+/// Per-second rates of a process's counters over one interval.
+#[derive(Default)]
+struct Rates {
+    io: [u64; 3],
+    io_ops: [u64; 3],
+    page_faults: u64,
+    hard_faults: u64,
+    context_switches: u64,
+}
+
+impl Rates {
+    fn between(previous: &Totals, now: &Totals, secs: f64) -> Self {
+        // Bytes round down; events to the nearest whole one. A count that
+        // went down (threads exited with their switches) counts as none.
+        let bytes = |now: i64, before: i64| ((now - before).max(0) as f64 / secs) as u64;
+        let events =
+            |now: u64, before: u64| (now.saturating_sub(before) as f64 / secs).round() as u64;
+        let ops = |i: usize| {
+            events(
+                now.io_ops[i].max(0) as u64,
+                previous.io_ops[i].max(0) as u64,
+            )
+        };
+        Self {
+            io: [0, 1, 2].map(|i| bytes(now.io[i], previous.io[i])),
+            io_ops: [ops(0), ops(1), ops(2)],
+            page_faults: events(now.page_faults.into(), previous.page_faults.into()),
+            hard_faults: events(now.hard_faults.into(), previous.hard_faults.into()),
+            context_switches: events(now.context_switches, previous.context_switches),
+        }
+    }
+}
+
 fn kernel_process(pid: u32, parent: u32, name: &str, has_path: bool) -> bool {
     pid == 4
         || (!has_path
@@ -173,10 +422,7 @@ struct Tracked {
     name: Arc<str>,
     path: Option<Arc<str>>,
     meta: Option<Arc<FileMeta>>,
-    cpu_ticks: i64,
-    cpu_cycles: u64,
-    io: [i64; 3],
-    disk: Option<(u64, u64)>,
+    totals: Totals,
     /// Query handle, opened once per running instance and released when its
     /// snapshot has no threads. Access denial is final for that instance.
     handle: Option<OwnedHandle>,
@@ -222,8 +468,13 @@ pub(crate) struct ProcessTracker {
     last_aligned: bool,
     last_systime: i64,
     native_disk: bool,
+    /// The rows that carry `ProcessExtra`.
+    extra: ExtraCounters,
     previous_cycles: Option<SystemCycles>,
     cycle_clock: CycleClock,
+    /// Total and per-processor usage from idle cycles over the latest
+    /// interval, where the processor clock checked out.
+    cycle_usage: Option<CycleUsage>,
 }
 
 impl ProcessTracker {
@@ -244,9 +495,23 @@ impl ProcessTracker {
             last_aligned: false,
             last_systime: 0,
             native_disk: crate::disk_process::standard_supported(),
+            extra: ExtraCounters::Off,
             previous_cycles: None,
             cycle_clock: CycleClock::new(),
+            cycle_usage: None,
         }
+    }
+
+    /// CPU usage from idle cycles over the latest process interval, when the
+    /// processor clock checked out for it (`cpu::cycle_usage`).
+    pub fn cycle_usage(&self) -> Option<&CycleUsage> {
+        self.cycle_usage.as_ref()
+    }
+
+    /// Which rows carry the counters only optional columns and the details
+    /// pane show (`ProcessRow::extra`), from the next sample on.
+    pub fn set_extra_counters(&mut self, rows: ExtraCounters) {
+        self.extra = rows;
     }
 
     /// When the latest accepted native counter query started.
@@ -261,7 +526,7 @@ impl ProcessTracker {
     ) -> Vec<ProcessRow> {
         let counters = self.sample_counters(logical_cpus, precise_idle_fraction);
         self.roster.refresh();
-        self.roster.merge(counters, self.counted, |identity| {
+        let mut rows = self.roster.merge(counters, self.counted, |identity| {
             let created = identity_time(identity.pid, identity.sequence).unwrap_or(-1);
             ProcessRow {
                 pid: identity.pid,
@@ -278,7 +543,12 @@ impl ProcessTracker {
                 ),
                 ..Default::default()
             }
-        })
+        });
+        if self.extra != ExtraCounters::Off {
+            let now = ticks_to_unix_ms(filetime_ticks(unsafe { GetSystemTimePreciseAsFileTime() }));
+            count_lineage(&mut rows, now, unsafe { GetTickCount64() });
+        }
+        rows
     }
 
     fn sample_counters(
@@ -287,6 +557,7 @@ impl ProcessTracker {
         precise_idle_fraction: Option<f64>,
     ) -> Vec<ProcessRow> {
         let poll_started = Instant::now();
+        self.cycle_usage = None;
         if let Some(reader) = &self.facts {
             for (key, facts) in reader.answers() {
                 if let Some(entry) = self.tracked.get_mut(&key) {
@@ -335,6 +606,10 @@ impl ProcessTracker {
             .as_ref()
             .zip(self.previous_cycles.as_ref())
             .and_then(|(n, p)| n.delta(p));
+        let idle_deltas = cycles
+            .as_ref()
+            .zip(self.previous_cycles.as_ref())
+            .and_then(|(n, p)| n.idle_deltas(p));
         let mut budget = CycleBudget::new(system_delta.map(|d| d.total()));
         self.previous_cycles = cycles;
         let elapsed = self
@@ -349,6 +624,7 @@ impl ProcessTracker {
         self.generation = !self.generation;
         let mut rows = Vec::with_capacity(self.tracked.len() + 32);
         let mut cycle_deltas = Vec::with_capacity(self.tracked.len() + 32);
+        let mut kernel_shares = Vec::with_capacity(self.tracked.len() + 32);
         self.webviews.clear();
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
@@ -357,21 +633,16 @@ impl ProcessTracker {
                 continue; // System Idle Process: it is the absence of load, not a process.
             }
             let key = (pid, p.create_time);
-            let cpu_ticks = p.kernel_time + p.user_time;
-            let io = [
-                p.read_transfer_count,
-                p.write_transfer_count,
-                p.other_transfer_count,
-            ];
             let disk = self
                 .native_disk
                 .then(|| crate::disk_process::standard_counters(buf, returned, p))
                 .flatten();
+            let totals = Totals::of(p, threads, disk);
 
             let (entry, prev) = match self.tracked.entry(key) {
                 Entry::Occupied(slot) => {
                     let t = slot.into_mut();
-                    let prev = (t.cpu_ticks, t.cpu_cycles, t.io, t.disk);
+                    let prev = t.totals;
                     (t, Some(prev))
                 }
                 Entry::Vacant(slot) => {
@@ -382,7 +653,7 @@ impl ProcessTracker {
                     self.by_pid.insert(pid, p.create_time);
                     // Started since the last sample: everything it consumed is new.
                     let started = elapsed.is_some() && p.create_time > prev_systime;
-                    let prev = started.then_some((0, 0, [0; 3], Some((0, 0))));
+                    let prev = started.then(|| totals.started());
                     // Exited objects can remain in native snapshots while
                     // another owner holds a handle. Do not prolong that lifetime.
                     let handle = (p.number_of_threads != 0)
@@ -410,10 +681,7 @@ impl ProcessTracker {
                             name,
                             path,
                             meta: None,
-                            cpu_ticks,
-                            cpu_cycles: p.cycle_time,
-                            io,
-                            disk,
+                            totals,
                             handle,
                             facts: Facts::default(),
                             fact_reads: 0,
@@ -468,32 +736,31 @@ impl ProcessTracker {
                 package.app = Some(app);
             }
 
-            let (cpu, rates) = match (prev, capacity_ticks, elapsed) {
-                (Some((pc, _, pio, _)), Some(cap), Some(secs)) if cap > 0.0 => {
-                    let cpu = ((cpu_ticks - pc).max(0) as f64 / cap * 100.0).min(100.0) as f32;
-                    let rate = |i: usize| ((io[i] - pio[i]).max(0) as f64 / secs) as u64;
-                    (cpu, [rate(0), rate(1), rate(2)])
+            let (cpu, rates) = match (&prev, capacity_ticks, elapsed) {
+                (Some(previous), Some(cap), Some(secs)) if cap > 0.0 => {
+                    let cpu = ((totals.cpu_ticks - previous.cpu_ticks).max(0) as f64 / cap * 100.0)
+                        .min(100.0) as f32;
+                    (cpu, Rates::between(previous, &totals, secs))
                 }
-                _ => (0.0, [0; 3]),
+                _ => (0.0, Rates::default()),
             };
             let delta = prev
-                .and_then(|(_, previous, _, _)| p.cycle_time.checked_sub(previous))
-                .filter(|_| p.cycle_time != 0 || cpu_ticks == 0);
+                .and_then(|previous| p.cycle_time.checked_sub(previous.cycles))
+                .filter(|_| p.cycle_time != 0 || totals.cpu_ticks == 0);
             budget.add(delta);
             cycle_deltas.push(delta);
-            entry.cpu_ticks = cpu_ticks;
-            entry.cpu_cycles = p.cycle_time;
-            entry.io = io;
+            kernel_shares.push(totals.kernel_share(prev.as_ref()));
+            entry.totals = totals;
             let disk_rates = crate::disk_process::interval_rates(
-                prev.and_then(|(_, _, _, disk)| disk),
+                prev.and_then(|previous| previous.disk),
                 disk,
                 elapsed,
             );
-            entry.disk = disk;
 
             let suspended = all_suspended(threads);
             let meta = entry.meta.as_deref();
-            rows.push(ProcessRow {
+            let private_ws = p.working_set_private_size.max(0) as u64;
+            let mut row = ProcessRow {
                 listed_by_roster: false,
                 counters_pending: false,
                 sequence_number: entry.sequence_number,
@@ -523,16 +790,17 @@ impl ProcessTracker {
                 icon: meta.and_then(|m| m.icon),
                 web_view: None,
                 cpu,
-                cpu_time: (cpu_ticks.max(0) / 10_000) as u64,
+                cpu_time: (totals.cpu_ticks.max(0) / 10_000) as u64,
                 counters: ProcessCounters::from_snapshot(p),
-                private_ws: p.working_set_private_size.max(0) as u64,
+                private_ws,
                 working_set: p.working_set_size as u64,
                 commit: p.private_page_count as u64,
-                io_read: rates[0],
-                io_write: rates[1],
-                io_other: rates[2],
-                disk_read: disk_rates.map(|v| v.0),
-                disk_write: disk_rates.map(|v| v.1),
+                io_read: rates.io[0],
+                io_write: rates.io[1],
+                io_other: rates.io[2],
+                // Filled from `disk` below.
+                disk_read: None,
+                disk_write: None,
                 gpu: 0.0,
                 gpu_engine: None,
                 gpu_engines: Vec::new(),
@@ -540,6 +808,9 @@ impl ProcessTracker {
                 gpu_shared: None,
                 net_sent: 0,
                 net_received: 0,
+                // The host estimates them once the disk rates are in.
+                power: None,
+                power_trend: None,
                 threads: p.number_of_threads,
                 handles: p.handle_count,
                 session_id: p.session_id,
@@ -560,7 +831,13 @@ impl ProcessTracker {
                 app_window: false,
                 windows_process: meta.is_some_and(|m| m.windows_component)
                     || kernel_process(pid, entry.parent, &entry.name, entry.path.is_some()),
-            });
+                extra: self
+                    .extra
+                    .covers(pid)
+                    .then(|| Box::new(ProcessExtra::of(p, &totals, &rates, private_ws))),
+            };
+            crate::disk_process::fill(&mut row, disk, disk_rates);
+            rows.push(row);
         }
         // A retained handle keeps the old instance queryable after exit and PID
         // reuse. Include its last interval before releasing the handle. Never
@@ -574,7 +851,7 @@ impl ProcessTracker {
                     .handle
                     .as_ref()
                     .and_then(|handle| process_cycles(handle.0))
-                    .and_then(|last| last.checked_sub(removed.cpu_cycles)),
+                    .and_then(|last| last.checked_sub(removed.totals.cycles)),
             );
             if self.by_pid.get(&key.0) == Some(&key.1) {
                 self.by_pid.remove(&key.0);
@@ -637,9 +914,57 @@ impl ProcessTracker {
                     row.cpu = (delta as f64 / capacity * 100.).clamp(0., 100.) as f32;
                 }
             }
+            self.cycle_usage = idle_deltas
+                .as_deref()
+                .and_then(|idle| cycle_usage(capacity, idle));
+        }
+        for (row, kernel) in rows.iter_mut().zip(kernel_shares) {
+            if let Some(extra) = row.extra.as_mut() {
+                extra.cpu_kernel = row.cpu * kernel;
+                extra.cpu_user = row.cpu - extra.cpu_kernel;
+            }
         }
         self.last_rows.clone_from(&rows);
         rows
+    }
+}
+
+/// Each listed instance's children and its time since it started, `now`
+/// being the wall clock and `uptime` the time since system startup, in ms.
+/// A child is a later instance naming it as parent: a reused PID's earlier
+/// owner is no parent of later processes. A creation time of 0 is system
+/// startup; a negative one is unknown.
+fn count_lineage(rows: &mut [ProcessRow], now: i64, uptime: u64) {
+    // Only rows carrying the counters keep a count: for the details pane's
+    // few, the lookup stays that small.
+    let started: HashMap<u32, i64> = rows
+        .iter()
+        .filter(|row| row.extra.is_some() && row.create_time >= 0)
+        .map(|row| (row.pid, row.create_time))
+        .collect();
+    let mut children: HashMap<u32, u32> = HashMap::new();
+    for row in rows
+        .iter()
+        .filter(|row| row.create_time >= 0 && row.ppid != row.pid)
+    {
+        if started
+            .get(&row.ppid)
+            .is_some_and(|&parent| parent <= row.create_time)
+        {
+            *children.entry(row.ppid).or_default() += 1;
+        }
+    }
+    for row in rows {
+        let created = row.create_time;
+        let Some(extra) = row.extra.as_mut() else {
+            continue;
+        };
+        extra.children = children.get(&row.pid).copied().unwrap_or(0);
+        extra.runtime = match created {
+            0 => Some(uptime),
+            created if created > 0 => Some(now.saturating_sub(created).max(0) as u64),
+            _ => None,
+        };
     }
 }
 
@@ -906,6 +1231,19 @@ mod tests {
         snapshot.read_transfer_count = 9_876_543;
         snapshot.write_transfer_count = 123;
         snapshot.other_transfer_count = -1;
+        snapshot.hard_fault_count = 45;
+        snapshot.read_operation_count = 77;
+        snapshot.write_operation_count = 8;
+        snapshot.other_operation_count = -3;
+        snapshot.number_of_threads_high_watermark = 31;
+        snapshot.peak_pagefile_usage = 4096;
+        snapshot.peak_virtual_size = 99_999;
+        snapshot.quota_paged_pool_usage = 512;
+        snapshot.quota_non_paged_pool_usage = 64;
+        let mut threads: [crate::nt::SystemThreadInformation; 2] = unsafe { std::mem::zeroed() };
+        threads[0].context_switches = u32::MAX;
+        threads[1].context_switches = 2;
+        snapshot.working_set_size = 10_000;
         let counters = ProcessCounters::from_snapshot(&snapshot);
         assert_eq!(counters.cpu_user_time, 1234);
         assert_eq!(counters.cpu_kernel_time, 4567);
@@ -915,8 +1253,126 @@ mod tests {
         assert_eq!(counters.io_read_total, 9_876_543);
         assert_eq!(counters.io_write_total, 123);
         assert_eq!(counters.io_other_total, 0);
+        let totals = Totals::of(&snapshot, &threads, None);
+        // Summed wide: one thread's count alone fills 32 bits.
+        assert_eq!(totals.context_switches, u64::from(u32::MAX) + 2);
+        let extra = ProcessExtra::of(&snapshot, &totals, &Rates::default(), 7_000);
+        assert_eq!(extra.shared_ws, 3_000);
+        assert_eq!(extra.hard_faults, 45);
+        assert_eq!(
+            [
+                extra.io_read_ops_total,
+                extra.io_write_ops_total,
+                extra.io_other_ops_total
+            ],
+            [77, 8, 0]
+        );
+        assert_eq!(extra.peak_threads, 31);
+        assert_eq!(extra.peak_commit, 4096);
+        assert_eq!(extra.peak_virtual_size, 99_999);
+        assert_eq!((extra.paged_pool, extra.non_paged_pool), (512, 64));
+        assert_eq!(extra.context_switches, totals.context_switches);
+        // More private than in the working set: a reading between two updates.
+        assert_eq!(
+            ProcessExtra::of(&snapshot, &totals, &Rates::default(), 20_000).shared_ws,
+            0
+        );
         snapshot.user_time = -1;
         assert_eq!(ProcessCounters::from_snapshot(&snapshot).cpu_user_time, 0);
+    }
+
+    #[test]
+    fn rates_count_events_to_the_nearest_and_never_go_negative() {
+        let before = Totals {
+            io: [1000, 0, 5],
+            io_ops: [10, 0, 0],
+            page_faults: 100,
+            hard_faults: 4,
+            context_switches: 900,
+            ..Totals::default()
+        };
+        let after = Totals {
+            io: [4001, 2, 1],
+            io_ops: [13, 1, 0],
+            page_faults: 103,
+            hard_faults: 4,
+            // A thread with many switches exited.
+            context_switches: 500,
+            ..Totals::default()
+        };
+        let rates = Rates::between(&before, &after, 2.0);
+        assert_eq!(rates.io, [1500, 1, 0]);
+        assert_eq!(rates.io_ops, [2, 1, 0]);
+        assert_eq!((rates.page_faults, rates.hard_faults), (2, 0));
+        assert_eq!(rates.context_switches, 0);
+    }
+
+    #[test]
+    fn kernel_share_follows_the_interval_then_the_lifetime() {
+        let at = |kernel, total| Totals {
+            kernel_ticks: kernel,
+            cpu_ticks: total,
+            ..Totals::default()
+        };
+        assert_eq!(at(30, 100).kernel_share(Some(&at(10, 20))), 0.25);
+        // No CPU time in between: the lifetime's share.
+        assert_eq!(at(30, 100).kernel_share(Some(&at(30, 100))), 0.3);
+        assert_eq!(at(30, 100).kernel_share(None), 0.3);
+        assert_eq!(at(0, 0).kernel_share(None), 0.);
+        // A process started since the last sample starts from nothing.
+        assert_eq!(at(5, 10).kernel_share(Some(&at(5, 10).started())), 0.5);
+    }
+
+    #[test]
+    fn lineage_counts_later_children_and_time_since_start() {
+        let row = |pid, ppid, create_time| ProcessRow {
+            pid,
+            ppid,
+            create_time,
+            extra: Some(Box::default()),
+            ..ProcessRow::default()
+        };
+        let mut rows = [
+            // Started with the system.
+            row(4, 0, 0),
+            row(100, 4, 1_000),
+            row(200, 100, 2_000),
+            row(201, 100, 3_000),
+            // An older instance than PID 100's: PID reuse, no child of it.
+            row(202, 100, 500),
+            // Identity known, creation time not yet.
+            row(203, 100, -1),
+            row(300, 300, 4_000),
+        ];
+        // A row without the optional counters still has its children counted.
+        rows[3].extra = None;
+        count_lineage(&mut rows, 10_000, 60_000);
+        let extra = |row: &ProcessRow| row.extra.clone().unwrap_or_default();
+        let children = rows
+            .iter()
+            .map(|row| extra(row).children)
+            .collect::<Vec<_>>();
+        assert_eq!(children, [1, 2, 0, 0, 0, 0, 0]);
+        assert_eq!(extra(&rows[0]).runtime, Some(60_000));
+        assert_eq!(extra(&rows[1]).runtime, Some(9_000));
+        assert_eq!(extra(&rows[5]).runtime, None);
+    }
+
+    #[test]
+    fn extra_counters_cover_the_rows_asked_for_and_tell_when_rows_join() {
+        let shown = ExtraCounters::processes(vec![30, 10, 30]);
+        assert_eq!(shown, ExtraCounters::Processes(vec![10, 30]));
+        assert!(shown.covers(10) && shown.covers(30) && !shown.covers(20));
+        assert_eq!(ExtraCounters::processes(Vec::new()), ExtraCounters::Off);
+        assert!(!ExtraCounters::Off.covers(4) && ExtraCounters::All.covers(4));
+
+        assert!(shown.adds_to(&ExtraCounters::Off));
+        assert!(shown.adds_to(&ExtraCounters::processes(vec![10])));
+        assert!(!ExtraCounters::processes(vec![30]).adds_to(&shown));
+        assert!(!shown.adds_to(&ExtraCounters::All));
+        assert!(ExtraCounters::All.adds_to(&shown));
+        assert!(!ExtraCounters::All.adds_to(&ExtraCounters::All));
+        assert!(!ExtraCounters::Off.adds_to(&ExtraCounters::Off));
     }
 
     #[test]

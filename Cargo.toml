@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "src-gpui", "tools/window-probe", "tools/update-signer"]
+members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer"]
 default-members = ["src-gpui"]
 exclude = ["vendor/gpui-pre", "vendor/gpui-pre-windows"]
 
@@ -9,7 +9,7 @@ gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 [workspace.package]
-version = "0.5.0"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "AGPL-3.0-or-later"
@@ -37,6 +37,7 @@ windows = { version = "0.62.2", features = [
   "Win32_Graphics_Direct3D",
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Direct3D12",
+  "Win32_Graphics_DXCore",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Gdi",
   "Win32_NetworkManagement_IpHelper",
@@ -100,6 +101,19 @@ opt-level = 3
 panic = "abort"
 strip = true
 
+# Quick builds: the release configuration without link-time optimization
+# across crates, which is where nearly all the time of a release rebuild goes
+# (the whole dependency graph is optimized again after any change). Line
+# tables are kept for the window probe's stack sampler. What such a build is
+# good for, and what only the release build can tell, is in
+# docs/development/build.md (`node scripts/build.mjs --quick`).
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+strip = false
+debug = "line-tables-only"
+
 # Debug builds: keep backtraces readable but skip full debuginfo, which made
 # the dev exe ~250 MB and dominated target/ size and link time. For stepping
 # through code in a debugger, build with CARGO_PROFILE_DEV_DEBUG=full.
@@ -114,9 +128,19 @@ debug = false
 
 # The interface and collection code run every frame and every sample: at
 # opt-level 0 the dev app scrolled tables at ~85 fps where release reaches
-# ~125. Level 2 keeps a one-line change rebuilding in about 30 s.
+# ~125. At level 2 a one-line change in the interface crate rebuilds in about
+# a minute, nearly all of it code generation of that one crate.
 [profile.dev.package.argus]
 opt-level = 2
+
+# The interface's logic outside GPUI (process rows, columns, formats), which
+# runs every sample as the interface does. Its tests need no speed: at
+# opt-level 0 they rebuild after a change in about 4 s instead of 9.
+[profile.dev.package.argus-view-logic]
+opt-level = 2
+
+[profile.test.package.argus-view-logic]
+opt-level = 0
 
 [profile.dev.package.argus-core]
 opt-level = 2

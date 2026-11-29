@@ -1,58 +1,23 @@
 {
-  "range": {
-    "hours": {
-      "one": "{count} hour",
-      "other": "{count} hours"
-    },
-    "days": {
-      "one": "{count} day",
-      "other": "{count} days"
-    }
-  },
-  "latest": {
-    "label": "Back to latest",
-    "title": "Clear the selected moment and show the latest data"
-  },
   "metric": {
-    "peak": "Peak {value}%",
-    "total": "of {value} GB",
-    "charging": "Charging {value}",
-    "discharging": "Discharging {value}",
-    "average": "Average {value}%"
+    "peak": "Peak {value}"
   },
-  "exited": "{name} (PID {pid}) has exited.",
   "copied": {
-    "name": "name"
-  },
-  "column": {
-    "cpuTitle": "Average over the recording interval (usually 5 seconds)",
-    "memTitle": "Private working set"
-  },
-  "noData": "No data",
-  "empty": {
-    "off": "History recording is off",
-    "none": "No records in this period",
-    "offHint": "Once turned on in Settings, Argus records every 5 seconds, or at the minimized or tray refresh rate when that is slower.",
-    "hint": "Argus records every 5 seconds while running, or at the minimized or tray refresh rate when that is slower, and keeps 7 days."
-  },
-  "busiest": "Busiest processes",
-  "busiestAt": "Busiest processes at {time}",
-  "hint": {
-    "pick": "Click any moment on the charts to see the processes at that time",
-    "move": "Press ← → on the charts to step through time, Esc to return to the latest"
+    "name": "name",
+    "namePid": "name and PID"
   },
   "noRecordAt": "No records at this moment",
   "earliest": "Earliest record",
-  "note": "Records the top processes by CPU, memory, I/O, GPU and network every 5 seconds (or at the minimized or tray refresh rate when that is slower) and keeps them for 7 days.",
-  "off": "History recording is off; no new data is being recorded. <link>Open Settings</link>",
+  "note": "Usually recorded every 5 seconds, or less often if background sampling is slower. Every sample is available for the last 10 minutes.",
+  "off": "History recording is off. <link>Open Settings</link>",
   "watch": {
     "title": "Process observation",
-    "empty": "Choose “Watch this instance” in the details of a single process to record memory even below the top list.",
-    "start": "Watch this instance",
-    "target": "Watching {name} (PID {pid})",
+    "empty": "Choose “Watch process” from a process’s context menu or details to keep recording the program’s memory, CPU, GPU, disk and network readings, even below the top list.",
+    "openProcesses": "Go to Processes",
+    "start": "Watch process",
     "stop": "Stop recording",
     "delete": "Delete recording",
-    "note": "This instance only; up to 1 hour, 720 points and 1 MiB. Samples are usually 5 seconds apart; slower background sampling may leave gaps. Working set growth alone does not prove a memory leak. Stop keeps data; Delete stops and removes this recording.",
+    "note": "Each launch from the same path is recorded separately. Data is kept for up to 7 days. Older data is cleared sooner if storage fills up. Stopping keeps the data. Deleting ends observation and erases the recording. Start observation again after restarting Argus.",
     "metric": {
       "memory": "Private working set",
       "commit": "Private commit"
@@ -74,20 +39,358 @@
       "storage": "The recording could not be read or written. Recording has stopped.",
       "invalid": "The recording is damaged or uses an unsupported format. It can be deleted."
     },
-    "startProgram": "Watch future launches",
-    "chooseRun": "Choose a launch",
-    "run": "{started} · PID {pid} · {state}",
     "runSummary": "Showing {shown}/{total} launches; {points} saved points in this launch",
-    "earlier": "Earlier points",
-    "latest": "Latest points",
-    "programNote": "Current and future launches at this image path are recorded separately. Up to 7 days, 131072 points and 9 MiB; the first limit reached removes oldest data. Up to 512 concurrent instances. The list shows the latest 256 launches; each page shows up to 1000 saved points plus gap markers. Earlier points remain browsable. Samples are usually 5 seconds apart; slower sampling leaves gaps. Working set growth does not prove a leak. Stop keeps data; Delete removes it. Restarting Argus does not resume recording.",
-    "damaged": "Some stored records failed integrity checks; missing intervals remain gaps.",
+    "damaged": "Some records are damaged. The affected intervals are blank.",
     "earlierRuns": "Earlier launches",
     "latestRuns": "Latest launches",
     "waiting": "Waiting for another launch",
-    "unconfirmed": "Could not confirm {count} same-named instances; retrying once per minute."
+    "liveCount": "{count} running",
+    "unconfirmed": "Could not confirm {count} same-named instances; retrying once per minute.",
+    "column": {
+      "pid": "PID",
+      "started": "Started",
+      "last": "Last record",
+      "duration": "Duration",
+      "points": "Records",
+      "state": "Status"
+    }
   },
   "instanceUnavailable": "The recorded instance of {name} (PID {pid}) has exited or its identity cannot be confirmed.",
-  "showCpuPeak": "Show CPU peak frame",
-  "cpuSummary": "CPU average {average}%, peak {peak}%; peak frame: {time}. Process readings are frame averages and do not establish the cause of a brief peak."
+  "range": {
+    "5m": "5 minutes",
+    "1h": "1 hour",
+    "3h": "3 hours",
+    "6h": "6 hours",
+    "1d": "1 day",
+    "3d": "3 days",
+    "7d": "7 days",
+    "30d": "30 days",
+    "all": "All",
+    "custom": "Custom",
+    "customMenu": "Custom…"
+  },
+  "now": "Now",
+  "live": {
+    "on": "Live",
+    "onTitle": "Pause following the latest readings",
+    "off": "Back to latest",
+    "offTitle": "Resume following the latest readings (right-click the chart or press End)"
+  },
+  "toast": {
+    "latest": "Back to the latest",
+    "paused": "Updates paused"
+  },
+  "menu": {
+    "band": "Show the range from lowest to highest",
+    "settings": "History settings…",
+    "needsService": "Needs the privileged service",
+    "notRecorded": "Not recorded",
+    "curve": "Show curve on the chart",
+    "curveOff": "Remove curve from the chart",
+    "copy": "Copy name and PID",
+    "none": "None",
+    "showTitle": "Show in the current lane",
+    "addTitle": "Add a lane",
+    "overlayTitle": "Overlay a second reading (right axis)",
+    "byService": "Provided by the privileged service"
+  },
+  "group": {
+    "cpu": "Processor",
+    "memory": "Memory",
+    "disk": "Storage",
+    "network": "Network",
+    "gpu": "Graphics",
+    "battery": "Battery",
+    "system": "System"
+  },
+  "reading": {
+    "long": {
+      "cpu": "CPU utilization",
+      "memUsed": "Memory in use",
+      "disk": "Disk read and write",
+      "network": "Network send and receive",
+      "gpu": "GPU utilization",
+      "battery": "Battery charge",
+      "cpuKernel": "CPU kernel time",
+      "cpuClock": "CPU speed",
+      "cpuPower": "CPU package power",
+      "cpuTemp": "CPU temperature",
+      "cpuVoltage": "CPU core voltage",
+      "commitUsed": "Committed memory",
+      "memCached": "Cached memory",
+      "memCompressed": "Compressed memory",
+      "pagedPool": "Paged pool",
+      "nonpagedPool": "Non-paged pool",
+      "batteryRate": "Battery charge and discharge power",
+      "batteryVoltage": "Battery voltage",
+      "batteryTemp": "Battery temperature",
+      "processes": "Processes",
+      "threads": "Threads",
+      "handles": "Handles"
+    },
+    "short": {
+      "cpuKernel": "Kernel time",
+      "cpuClock": "CPU speed",
+      "cpuPower": "CPU power",
+      "cpuTemp": "CPU temp",
+      "cpuVoltage": "CPU voltage",
+      "commitUsed": "Committed",
+      "memCached": "Cached",
+      "memCompressed": "Compressed",
+      "pagedPool": "Paged pool",
+      "nonpagedPool": "Non-paged pool",
+      "batteryRate": "Battery power",
+      "batteryVoltage": "Battery voltage",
+      "batteryTemp": "Battery temp"
+    }
+  },
+  "device": {
+    "fan": "Fan {name}",
+    "diskOf": "{name} read and write",
+    "nicOf": "{name} send and receive",
+    "diskActive": "{name} active time",
+    "diskResponse": "{name} average response time",
+    "deviceTemp": "{name} temperature",
+    "gpuUtil": "{name} utilization",
+    "gpuDedicated": "{name} dedicated GPU memory",
+    "gpuShared": "{name} shared GPU memory",
+    "gpuPower": "{name} power",
+    "gpuClock": "{name} speed",
+    "gpuFan": "{name} fan"
+  },
+  "part": {
+    "read": "Read",
+    "write": "Write",
+    "receive": "Receive",
+    "send": "Send"
+  },
+  "gap": {
+    "sleep": "Sleep",
+    "shutdown": "Shut down or restarted",
+    "notRunning": "Argus not running",
+    "off": "Recording off",
+    "unknown": "No records",
+    "tip": "No records: {reason}",
+    "missing": "No valid sample"
+  },
+  "duration": {
+    "seconds": {
+      "one": "{count} second",
+      "other": "{count} seconds"
+    },
+    "minutes": {
+      "one": "{count} minute",
+      "other": "{count} minutes"
+    },
+    "hoursMinutes": "{hours} h {minutes} min",
+    "daysHours": "{days} d {hours} h"
+  },
+  "drop": {
+    "overlay": "Overlay on this lane (right axis)",
+    "lane": "New lane",
+    "move": "Move here"
+  },
+  "lane": {
+    "add": "Lane",
+    "addTitle": "Add a lane",
+    "grip": "Drag to reorder",
+    "remove": "Remove this lane"
+  },
+  "overlay": {
+    "add": "Overlay",
+    "addTitle": "Overlay a second reading on the right axis",
+    "shared": "Shares the left axis",
+    "right": "Right axis",
+    "remove": "Remove the overlay",
+    "change": "Change the overlaid reading"
+  },
+  "unrecorded": {
+    "title": "No records of {name}",
+    "hint": "The required device or counter may be unavailable.",
+    "serviceTitle": "{name} needs the privileged service",
+    "serviceHint": "Recording starts with the next sample after the service is enabled. Earlier intervals stay blank.",
+    "install": "Install the privileged service…"
+  },
+  "tip": {
+    "second": "Per-second reading",
+    "every": "Reading every {seconds} s",
+    "frame": "5-second record",
+    "average": "Average",
+    "hint": "Click to pin · Right-click for the latest · Esc to clear",
+    "otherPrograms": {
+      "one": "{count} other program",
+      "other": "{count} other programs"
+    }
+  },
+  "tab": {
+    "add": "Show in a new lane",
+    "title": "Click to show in the current lane; drag onto the chart to overlay or add a lane",
+    "more": "More readings"
+  },
+  "table": {
+    "latest": "Processes at {time} (latest)",
+    "moment": "Processes at {time}",
+    "range": "Processes from {range}",
+    "pid": "PID {pid}",
+    "loading": "Reading…",
+    "modeMoment": "Moment",
+    "modeRange": "Range",
+    "columns": "Columns",
+    "chooser": {
+      "moment": "Columns for “Moment”",
+      "range": "Columns for “Range”"
+    },
+    "trend": "Trend sparklines",
+    "resetColumns": "Restore default columns",
+    "rest": {
+      "one": "{count} more process",
+      "other": "{count} more processes"
+    },
+    "search": "Search processes",
+    "emptyRange": "No processes recorded in this range",
+    "netService": "Recording network usage per process with standard permissions requires the privileged service.",
+    "live": "Latest processes"
+  },
+  "column": {
+    "moment": {
+      "cpu": "CPU",
+      "mem": "Memory",
+      "disk": "Disk",
+      "diskRead": "Disk read",
+      "diskWrite": "Disk write",
+      "io": "I/O",
+      "net": "Network",
+      "gpu": "GPU",
+      "gpuMem": "Dedicated GPU memory",
+      "power": "Power usage",
+      "threads": "Threads",
+      "handles": "Handles"
+    },
+    "range": {
+      "cpu": "Average CPU",
+      "cpuMax": "Peak CPU",
+      "mem": "Peak memory",
+      "disk": "Disk read and written",
+      "diskRead": "Disk read",
+      "diskWrite": "Disk written",
+      "io": "I/O transferred",
+      "net": "Network transferred",
+      "gpu": "Average GPU",
+      "gpuMem": "Peak dedicated GPU memory",
+      "power": "Power usage",
+      "seen": "Time recorded",
+      "threads": "Threads",
+      "handles": "Handles"
+    },
+    "trend": "Trend · {name}",
+    "trendTitle": "Change over the selected range, in the reading of the top lane"
+  },
+  "trend": {
+    "cpu": "CPU",
+    "mem": "Memory",
+    "disk": "Disk",
+    "net": "Network",
+    "gpu": "GPU"
+  },
+  "clearCursor": "Clear the cursor (Esc)",
+  "selection": {
+    "zoom": "Zoom to selection"
+  },
+  "copy": {
+    "text": "{name} (PID {pids})"
+  },
+  "error": {
+    "directory": "Choose a writable folder given by its full path; the new and the current location cannot contain each other.",
+    "move": "Could not move the history. Check whether the destination has files with the same names, and the access rights of both folders.",
+    "save": "Could not save the history settings.",
+    "open": "Could not open the history folder in File Explorer.",
+    "clear": "Could not clear the history. Check the folder’s permissions and whether its files are in use."
+  },
+  "picker": {
+    "title": "Custom time range",
+    "last5m": "Last 5 minutes",
+    "last15m": "Last 15 minutes",
+    "last1h": "Last hour",
+    "last6h": "Last 6 hours",
+    "last24h": "Last 24 hours",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "last7d": "Last 7 days",
+    "last30d": "Last 30 days",
+    "all": "All records",
+    "month": "{month} {year}",
+    "weekdays": "Mo Tu We Th Fr Sa Su",
+    "start": "Start",
+    "end": "End",
+    "apply": "Apply",
+    "follow": "Follow the latest records when ending now",
+    "overview": "Show the 30-day overview and events",
+    "dayTip": {
+      "one": "{date} · {count} hour recorded · CPU average {cpu}",
+      "other": "{date} · {count} hours recorded · CPU average {cpu}"
+    },
+    "error": {
+      "format": "Enter times as {example}",
+      "order": "The end must be later than the start",
+      "none": "Nothing was recorded then (the first record is from {first})",
+      "empty": "No records yet"
+    },
+    "heatTitle": "30-day overview",
+    "heatHint": "One cell per hour",
+    "noRecord": "No records",
+    "heat": {
+      "cpu": "CPU usage",
+      "gpu": "GPU usage",
+      "mem": "Memory usage",
+      "temp": "CPU temperature",
+      "net": "Network receive"
+    },
+    "eventsTitle": "Events",
+    "eventsCount": {
+      "one": "{range} · {count} event",
+      "other": "{range} · {count} events"
+    },
+    "noEvents": "No events on the days picked",
+    "eventsLoading": "Looking for events…",
+    "filter": {
+      "all": "All",
+      "cpu": "CPU",
+      "temp": "Temperature",
+      "mem": "Memory",
+      "gpu": "GPU",
+      "net": "Network",
+      "disk": "Disk",
+      "gap": "No records"
+    },
+    "event": {
+      "cpu": "High CPU load",
+      "temp": "CPU too hot",
+      "mem": "Memory pressure",
+      "gpu": "Long high GPU load",
+      "net": "Heavy download",
+      "disk": "Busy disk"
+    },
+    "eventPeak": "{time} · peak {peak}"
+  },
+  "chooser": {
+    "search": "Search readings",
+    "all": "All",
+    "empty": "No matching readings"
+  },
+  "devicePart": {
+    "diskOf": "Read and write",
+    "diskActive": "Active time",
+    "diskResponse": "Average response time",
+    "deviceTemp": "Temperature",
+    "nicOf": "Send and receive",
+    "gpuUtil": "Utilization",
+    "gpuDedicated": "Dedicated GPU memory",
+    "gpuShared": "Shared GPU memory",
+    "gpuPower": "Power",
+    "gpuClock": "Speed",
+    "gpuFan": "Fan"
+  },
+  "page": {
+    "system": "System history"
+  }
 }

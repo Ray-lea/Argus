@@ -6,7 +6,7 @@
 
 **Быстрый, современный и информативный диспетчер задач для Windows**
 
-[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [Français](README.fr.md) · **Русский**
+[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · **Русский**
 
 [![Сайт и демо](https://img.shields.io/static/v1?label=%F0%9F%8C%90+%D0%A1%D0%B0%D0%B9%D1%82+%D0%B8+%D0%B4%D0%B5%D0%BC%D0%BE&message=argustask.com&color=2563eb&style=for-the-badge)](https://argustask.com/ru/)
 
@@ -14,7 +14,7 @@
 
 [![Последняя версия](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=%D0%9F%D0%BE%D1%81%D0%BB%D0%B5%D0%B4%D0%BD%D1%8F%D1%8F+%D0%B2%D0%B5%D1%80%D1%81%D0%B8%D1%8F&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![Загрузки](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=%D0%97%D0%B0%D0%B3%D1%80%D1%83%D0%B7%D0%BA%D0%B8&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
-[![Платформа](https://img.shields.io/static/v1?label=%D0%9F%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0&message=Windows+10+%2F+11+x64&color=0078D4)](#system-requirements)
+[![Платформа](https://img.shields.io/static/v1?label=%D0%9F%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B0&message=Windows+10+%2F+11+(x64+%C2%B7+ARM64)&color=0078D4)](#system-requirements)
 [![Лицензия](https://img.shields.io/static/v1?label=%D0%9B%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F&message=AGPL-3.0-or-later&color=A42E2B&logo=gnu&logoColor=white)](LICENSE)
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
@@ -60,7 +60,7 @@ Argus обращается к нативным API Windows напрямую из
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/performance-ru-dark.svg"><img src="docs/images/features/performance-ru-light.svg" width="390" alt="Страница «Производительность» показывает загрузку, частоту, температуру и мощность CPU и графики по каждому P- и E-ядру"></picture><br><b>Производительность</b>: нагрузка по ядрам, частота, температура и мощность CPU, а также память, диски, сеть и GPU</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/history-ru-dark.svg"><img src="docs/images/features/history-ru-light.svg" width="390" alt="На графиках за 7 дней на странице «История» выбираются два момента, и ниже появляются самые загруженные процессы для каждого"></picture><br><b>История</b>: щелчок по любому моменту на графиках за 7 дней показывает самые загруженные процессы в то время</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/history-ru-dark.svg"><img src="docs/images/features/history-ru-light.svg" width="390" alt="На странице «История» в списке диапазонов выбирается «3 дня», затем на графике по очереди выбираются два периода, и ниже появляются самые загруженные процессы для каждого"></picture><br><b>История</b>: после выбора диапазона времени щелчок по любому моменту на графике показывает самые загруженные процессы в то время</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/files-ru-dark.svg"><img src="docs/images/features/files-ru-light.svg" width="390" alt="После перетаскивания таблицы в окно диалог показывает, что её используют Excel и Проводник, и один из процессов завершается"></picture><br><b>Занятые файлы</b>: перетащите файл или папку в окно, чтобы увидеть использующие их процессы</td>
 </tr>
 <tr>
@@ -71,12 +71,12 @@ Argus обращается к нативным API Windows напрямую из
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Службы и автозагрузка</b><br>Запуск и остановка служб, изменение типа запуска, включение и отключение автозагрузки</td>
-<td width="50%" valign="top"><b>Область уведомлений</b><br><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> показывает и скрывает окно; в скрытом состоянии расход ресурсов минимален</td>
+<td width="50%" valign="top"><b>Службы и автозагрузка</b><br>Запуск, остановка и удаление служб, изменение типа запуска, включение, отключение и удаление элементов автозагрузки</td>
+<td width="50%" valign="top"><b>Область уведомлений и мониторы</b><br>Значок в области уведомлений показывает загрузку CPU в реальном времени, мониторы на рабочем столе и на панели задач постоянно показывают показатели; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> показывает и скрывает окно</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Замена Диспетчера задач</b><br>Можно <a href="docs/architecture/task-manager.md">заменить Диспетчер задач Windows</a> —описание на китайском— и открывать Argus по <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; запуск новых задач и перезапуск Проводника</td>
-<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 8 языков интерфейса</td>
+<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 9 языков интерфейса</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Обновления в приложении</b><br>Стабильный и бета-каналы, загрузка в фоне, список изменений в приложении</td>
@@ -93,9 +93,9 @@ Argus обращается к нативным API Windows напрямую из
 Последняя стабильная версия и контрольные суммы SHA-256 доступны на [официальной странице загрузки](https://argustask.com/ru/download/). Все версии находятся в [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
 
 | Файл | Описание |
-|---|---|
-| `Argus_<version>_x64-setup.exe` | **Установщик, рекомендуется.** Устанавливает программу для всех пользователей в `Program Files`. Установка и обновления требуют разрешения администратора. Поддерживает обновления из приложения. |
-| `Argus_<version>_x64.exe` | **Портативная версия.** Отдельный исполняемый файл с общими настройками и историей для портативной и установленной версий. Автоматическое обновление не поддерживается. |
+| --- | --- |
+| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Установщик, рекомендуется.** Устанавливает программу для всех пользователей в `Program Files`. Установка и обновления требуют разрешения администратора. Поддерживает обновления из приложения. |
+| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Портативная версия.** Отдельный исполняемый файл с общими настройками и историей для портативной и установленной версий. Автоматическое обновление не поддерживается. |
 | `SHA256SUMS.txt` | Контрольные суммы SHA-256 файлов выпуска. |
 
 [Политика подписи кода](#code-signing-policy) · [Политика конфиденциальности на английском](PRIVACY.md#english)
@@ -104,7 +104,7 @@ Argus обращается к нативным API Windows напрямую из
 
 ## 💻 Системные требования
 
-- **Операционная система**: Windows 10 22H2, сборка 19045, или новее, включая Windows 11; только x64.
+- **Операционная система**: Windows 10 22H2, сборка 19045, или новее, включая Windows 11; архитектуры x64 и ARM64.
 - **Графика**: графическое устройство и драйвер с поддержкой DirectX 11.
 
 Проверенные версии Windows, различия функций и требования к правам описаны в [документации по совместимости](docs/guide/hardware-data.md#系统兼容范围) на китайском.
@@ -115,7 +115,7 @@ Argus обращается к нативным API Windows напрямую из
 
 Необходимы:
 
-- Набор инструментов Rust `stable-x86_64-pc-windows-msvc`, версия 1.100.0 или новее.
+- Набор инструментов Rust `stable-x86_64-pc-windows-msvc` или `stable-aarch64-pc-windows-msvc`, версия 1.100.0 или новее.
 - Node.js 26.x начиная с 26.13.1 либо 24.x LTS начиная с 24.22.3, а также pnpm 12.18.0.
 - Visual Studio Build Tools с рабочей нагрузкой «Разработка классических приложений на C++».
 
@@ -133,8 +133,9 @@ Argus обращается к нативным API Windows напрямую из
 ## 🔑 Сочетания клавиш
 
 | Действие | Клавиши |
-|---|---|
-| Переключить страницу | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>8</kbd> |
+| --- | --- |
+| Переключить страницу | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
+| Следующая / предыдущая страница | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Найти процесс | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Временно приостановить обновление | Удерживать <kbd>Ctrl</kbd>, отпустить для продолжения; страницы «Процессы» и «Производительность» |
 | Открыть подробности | <kbd>Enter</kbd> |
@@ -150,7 +151,8 @@ Argus обращается к нативным API Windows напрямую из
 Подробная документация написана на китайском. [Онлайн-документация](https://argustask.com/docs/) содержит материалы для стабильной версии и версии в разработке.
 
 | Документ | Содержание |
-|---|---|
+| --- | --- |
+| [Начало работы](docs/start/quick-start.md) | Быстрый старт, знакомство с Argus, установка и обновление, сравнение с Диспетчером задач Windows |
 | [Руководство пользователя](docs/guide/README.md) | Интерфейс и действия, область уведомлений и сочетания клавиш, параметры, источники и ограничения данных оборудования |
 | [Руководство разработчика](docs/development/README.md) | Среда и команды, сборка и кэши, базовые показатели и измерение производительности |
 | [Архитектура](docs/architecture/README.md) | Слои системы, потоки данных, технологии и ответственность модулей |
@@ -204,7 +206,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 Argus использует следующие проекты с открытым исходным кодом:
 
 | Проект | Назначение |
-|---|---|
+| --- | --- |
 | [GPUI Kit](https://gpui-kit.com/) | Нативные компоненты интерфейса, окна, таблицы и графики |
 | [windows-rs](https://github.com/microsoft/windows-rs) | Привязки Rust к нативным API Windows |
 | [Biome](https://biomejs.dev/), [NSIS](https://nsis.sourceforge.io/) | Проверки при разработке и создание пакетов Windows |

@@ -39,6 +39,14 @@
     ClearErrors
   ${EndIf}
 !endif
+
+  ; An update replaces argus.exe, and the refresh above argus.ico, under the
+  ; same names. Explorer caches icons by path and index, so the shortcuts on
+  ; the desktop and pinned to the taskbar, and the taskbar button, would keep
+  ; the previous version's icon until Explorer restarts. The new argus.exe
+  ; makes the shell drop that cache and the taskbar reread its pinned items:
+  ; SHCNE_ASSOCCHANGED from this 32-bit installer itself has no effect.
+  ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-refresh-icons'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
@@ -62,6 +70,15 @@
       !insertmacro ARGUS_TEXT $2 ArgusDisableAdmin
       MessageBox MB_OK|MB_ICONSTOP "$2" /SD IDOK
       Abort
+    ${EndIf}
+
+    ; No service registered, though another program (a security product, say)
+    ; may have deleted the registration and left its files: those go without a
+    ; question. --argus-service-remove does only that then, and returns 0.
+    ClearErrors
+    ReadRegStr $1 HKLM "SYSTEM\CurrentControlSet\Services\ArgusPrivileged" "ImagePath"
+    ${If} ${Errors}
+      ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-service-remove'
     ${EndIf}
 
     !insertmacro ARGUS_TEXT $2 ArgusRemoveService
@@ -95,7 +112,8 @@
 
     ; Last, after the helpers above may have written failure reports: remove
     ; them, the PawnIO setup lock and staging leftovers from Program Files\Argus
-    ; Sensor Setup, then the empty folder. Never blocks the uninstall.
+    ; Privileged\setup (and Argus Sensor Setup, where 0.5 and earlier kept them),
+    ; then the empty folders. Never blocks the uninstall.
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-sensor-setup-remove'
     ClearErrors
   ${EndIf}

@@ -3,6 +3,7 @@
   "close": "Закрыть",
   "enable": "Включить",
   "disable": "Отключить",
+  "delete": "Удалить",
   "enabled": "Включено",
   "disabled": "Отключено",
   "on": "Вкл.",
@@ -32,6 +33,7 @@
     "disk": "Диск",
     "network": "Сеть",
     "gpu": "GPU",
+    "npu": "NPU",
     "battery": "Батарея",
     "temperature": "Температура"
   },
@@ -63,6 +65,7 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
     "ruRU": "Русский"
   },

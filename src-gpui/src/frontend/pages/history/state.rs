@@ -1,0 +1,1424 @@
+//! The page's state: the window on screen and how it follows the clock, the
+//! lanes, the cursor and selection, drags in progress, and the data at hand.
+use super::readings::{Channel, Reading};
+use super::series::{DAY, HOUR, MINUTE, Points, SECOND, min_span};
+use super::transition::{Crossfade, OverlayFade, Reveal, ease_in_out, fade_in};
+use crate::frontend::theme::ease_out as ease;
+use gpui_kit::gpui::{Bounds, Pixels, Point};
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// Direct input (wheel, keys) and layout changes (ranges, lanes) ease over these.
+pub(super) const FAST: Duration = Duration::from_millis(167);
+pub(super) const SLOW: Duration = Duration::from_millis(250);
+/// How many answers for other windows are kept (`HistoryState::stash`).
+const STASHED: usize = 4;
+/// The narrowest a lane can be dragged, header included.
+pub(super) const MIN_LANE: f32 = 76.;
+/// The lanes as a list arranged by dragging (`reorder`), each by its id.
+pub(super) const LANES: &str = "history-lanes";
+
+/// Whose readings the page draws: the system's recorded history, or one run
+/// of an observed program (`watch_points`). Each has a state of its own; the
+/// one not shown waits in `Desktop::history_parked`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::frontend) enum Source {
+    #[default]
+    System,
+    Watch,
+}
+
+impl Source {
+    /// Where this source keeps preference `name` ("range", "lanes", "band",
+    /// "split"): the system history's keys as they always were, the
+    /// observation's under `watch.`.
+    pub(super) fn pref(self, name: &str) -> String {
+        match (self, name) {
+            (Source::System, "range") => "historyRange".into(),
+            (Source::System, name) => format!("history.{name}"),
+            (Source::Watch, name) => format!("watch.{name}"),
+        }
+    }
+}
+
+/// The observed run the page draws, and when it ran: from its first record to
+/// its last, or on to the present while it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct WatchRun {
+    pub(super) pid: u32,
+    pub(super) created: i64,
+    pub(super) first: i64,
+    pub(super) last: i64,
+    pub(super) live: bool,
+}
+
+/// A preset range in the range menu, or one picked by its ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Range {
+    /// The last so long, following the clock.
+    Last(i64),
+    /// Everything recorded, following the clock.
+    All,
+    Today,
+    /// A start chosen in the picker, with the end following the clock.
+    Since(i64),
+    /// Fixed ends, picked in the range picker.
+    Fixed(i64, i64),
+}
+
+/// The ranges a saved preference names: the drop-down's, and those it
+/// offered before (kept for preferences saved then, and named as they were
+/// when "Custom…" picks as long a range).
+pub(super) const PRESETS: [(&str, i64); 8] = [
+    ("5m", 5 * MINUTE),
+    ("1h", HOUR),
+    ("3h", 3 * HOUR),
+    ("6h", 6 * HOUR),
+    ("1d", DAY),
+    ("3d", 3 * DAY),
+    ("7d", 7 * DAY),
+    ("30d", 30 * DAY),
+];
+
+impl Range {
+    /// The saved preference (`historyRange`); earlier versions saved `24h`.
+    pub(super) fn parse(saved: &str) -> Self {
+        let saved = if saved == "24h" { "1d" } else { saved };
+        if saved == "all" {
+            return Self::All;
+        }
+        PRESETS
+            .iter()
+            .find(|(id, _)| *id == saved)
+            .map_or(Self::Last(5 * MINUTE), |(_, length)| Self::Last(*length))
+    }
+    pub(super) fn id(self) -> Option<&'static str> {
+        match self {
+            Self::Last(length) => PRESETS
+                .iter()
+                .find(|(_, l)| *l == length)
+                .map(|(id, _)| *id),
+            Self::All => Some("all"),
+            Self::Today | Self::Since(_) | Self::Fixed(..) => None,
+        }
+    }
+
+    fn start(self, end: i64, first: Option<i64>) -> FollowStart {
+        let (from, minimum) = match self {
+            Self::Last(span) => return FollowStart::Last(span),
+            Self::All => match first {
+                Some(first) => (first, 5 * MINUTE),
+                None => return FollowStart::Last(DAY),
+            },
+            Self::Today => (super::picker::day_start(end), SECOND),
+            Self::Since(from) | Self::Fixed(from, _) => (from, SECOND),
+        };
+        if from <= end - minimum {
+            FollowStart::At(from)
+        } else {
+            FollowStart::Last(minimum)
+        }
+    }
+}
+
+/// A following window either keeps its duration or grows from a timestamp.
+#[derive(Clone, Copy)]
+pub(super) enum FollowStart {
+    At(i64),
+    Last(i64),
+}
+
+impl FollowStart {
+    fn time(self, end: i64) -> i64 {
+        match self {
+            Self::At(from) => from,
+            Self::Last(span) => end - span,
+        }
+    }
+
+    pub(super) fn at(self, end: f64) -> f64 {
+        match self {
+            Self::At(from) => from as f64,
+            Self::Last(span) => end - span as f64,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct FlowWindow {
+    pub(super) start: FollowStart,
+    pub(super) sample_end: f64,
+}
+
+impl FlowWindow {
+    /// The texture is built at the sampling cadence and fitted to the
+    /// displayed window between samples.
+    pub(super) fn raster(self) -> (f64, Option<f64>) {
+        let from = self.start.at(self.sample_end);
+        (from, Some((self.sample_end - from).max(1.)))
+    }
+}
+
+/// What the process table lists: one moment's processes, or a range's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TableMode {
+    Moment,
+    Range,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct Lane {
+    pub(super) id: u64,
+    pub(super) reading: String,
+    /// A second reading on the right axis.
+    pub(super) overlay: Option<String>,
+    /// Share of the lanes' height, and the share drawn while it changes.
+    pub(super) weight: f32,
+    pub(super) shown: f32,
+    from: f32,
+    started: Option<Instant>,
+    pub(super) removing: bool,
+}
+
+impl Lane {
+    fn new(id: u64, reading: String, overlay: Option<String>, weight: f32) -> Self {
+        Self {
+            id,
+            reading,
+            overlay,
+            weight,
+            shown: weight,
+            from: weight,
+            started: None,
+            removing: false,
+        }
+    }
+    /// How much of it is there, 0 to 1, while it comes or goes.
+    pub(super) fn presence(&self) -> f32 {
+        let full = if self.removing {
+            self.from
+        } else {
+            self.weight
+        };
+        if full <= 0. {
+            0.
+        } else {
+            (self.shown / full).clamp(0., 1.)
+        }
+    }
+}
+
+/// Where the pointer is over the lanes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Hover {
+    /// Window coordinates.
+    pub(super) position: Point<Pixels>,
+    pub(super) lane: u64,
+    /// The time under the pointer.
+    pub(super) at: i64,
+}
+
+/// Where a dragged reading or lane lands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Drop {
+    /// Onto a lane's plot: overlaid on the right axis.
+    Overlay(u64),
+    /// Between lanes, or below the last: a new lane at this index.
+    Insert(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Brush {
+    Start,
+    End,
+    Move { grab: i64 },
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum Drag {
+    /// Selecting a range on the lanes, from `start` (both are times).
+    Select { start: i64, moved: bool, x: f32 },
+    /// A divider between lanes `index` and `index + 1`.
+    Divider {
+        index: usize,
+        y: f32,
+        weights: (f32, f32),
+        height: f32,
+    },
+    /// The splitter between the chart and the table.
+    Split { y: f32, split: f32, height: f32 },
+    /// The navigator's window, over the range as it was when the drag began.
+    Brush { mode: Brush, extent: (i64, i64) },
+    /// A reading from the tabs, or a lane by its grip.
+    Reading {
+        id: String,
+        start: Point<Pixels>,
+        at: Point<Pixels>,
+        moved: bool,
+        target: Option<Drop>,
+    },
+    /// A lane by its grip (`lanes_order` has where it is).
+    Lane {
+        id: u64,
+        start: Point<Pixels>,
+        moved: bool,
+    },
+}
+
+/// Where things were laid out in the last frame, for the pointer.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Geometry {
+    /// The lanes' area: headers, plots and dividers.
+    pub(super) area: Bounds<Pixels>,
+    /// Each lane: its id, its whole box, its plot.
+    pub(super) lanes: Vec<(u64, Bounds<Pixels>, Bounds<Pixels>)>,
+    /// The navigator's track.
+    pub(super) track: Bounds<Pixels>,
+    /// The chart card and the page's content, for the splitter.
+    pub(super) content: Bounds<Pixels>,
+    /// The table card's head (title, notice) and foot, as tall as they
+    /// wrapped: the card keeps room for them and three rows.
+    pub(super) table_head: Pixels,
+    pub(super) table_foot: Pixels,
+}
+
+impl Geometry {
+    /// The plot's left edge and width, the same for every lane.
+    pub(super) fn plot_x(&self) -> Option<(f32, f32)> {
+        let (_, _, plot) = self.lanes.first()?;
+        Some((f32::from(plot.left()), f32::from(plot.size.width).max(1.)))
+    }
+}
+
+/// A curve moved with the clock between draws: the plot as the chart card
+/// drew it, and where it was laid out (written when it prepaints).
+pub(super) struct Glide {
+    pub(super) plot: crate::frontend::charts::TimePlot,
+    pub(super) bounds: Rc<std::cell::Cell<Bounds<Pixels>>>,
+    pub(super) start: FollowStart,
+}
+
+/// While the window glides with the clock in the fluid and balanced chart
+/// modes: the curves the chart card drew, when it drew them, and how long
+/// the window takes to move a step. The curves' textures move on every
+/// frame; the labels, gaps and marks the card lays out move a step at a
+/// time, when the card is drawn again.
+pub(super) struct Gliding {
+    pub(super) plots: Vec<Glide>,
+    pub(super) drawn: Instant,
+    pub(super) end: f64,
+    pub(super) step: Duration,
+}
+
+/// The displayed window moving towards the target.
+#[derive(Clone, Copy, Debug)]
+struct Tween {
+    from: (f64, f64),
+    started: Instant,
+    duration: Duration,
+    /// Waiting for a new range's points (`HOLD` at most): the window stays
+    /// where it was until they land, and then eases there with them.
+    held: bool,
+    /// Easing in as well as out: a range switch, whose zoom starts and ends
+    /// gently (the curves' textures keep up with it), where direct input
+    /// answers at once.
+    smooth: bool,
+    /// The navigator's range when the change began.
+    extent_from: (f64, f64),
+}
+
+pub(in crate::frontend) struct HistoryState {
+    /// Whose readings these are.
+    pub(super) source: Source,
+    /// The observed run drawn (`Source::Watch`), once the observation is read.
+    pub(super) run: Option<WatchRun>,
+    /// Following the newest readings: the window's end stays on the clock.
+    pub(super) follow: bool,
+    pub(super) range: Range,
+    /// The navigator's range; while following it ends at the clock.
+    pub(super) extent: (i64, i64),
+    /// The window asked for, and the one drawn while it eases there.
+    pub(super) view: (i64, i64),
+    shown: (f64, f64),
+    /// The navigator's range as drawn: easing with the window from the range
+    /// before a switch to the new one.
+    extent_shown: (f64, f64),
+    /// A range switch cross-fading the curves, while it does.
+    pub(super) fading: Option<Crossfade>,
+    /// Counts range switches: the curves of each switch are plots of their
+    /// own (their textures cached apart), so that those of the window before
+    /// it keep theirs while they fade out.
+    pub(super) generation: u64,
+    tween: Option<Tween>,
+    pub(super) lanes: Vec<Lane>,
+    pub(super) active: u64,
+    next_lane: u64,
+    pub(super) pin: Option<i64>,
+    /// The lane the moment was pinned in: its line and mark are drawn there.
+    pub(super) pin_lane: Option<u64>,
+    /// What the tooltip asked for lists (`TipList`).
+    pub(super) tip_kind: super::tip::TipList,
+    /// Each lane's overlay as last drawn, and those coming in or going.
+    pub(super) overlays_seen: std::collections::HashMap<u64, Option<String>>,
+    pub(super) overlay_fades: std::collections::HashMap<u64, OverlayFade>,
+    pub(super) selection: Option<(i64, i64)>,
+    pub(super) mode: TableMode,
+    pub(super) hover: Option<Hover>,
+    pub(super) band: bool,
+    /// The chart card's share of the page's height.
+    pub(super) split: f32,
+    pub(super) drag: Option<Drag>,
+    pub(super) geometry: Rc<RefCell<Geometry>>,
+    /// What was recorded, and the readings that makes.
+    pub(super) channels: Vec<Channel>,
+    pub(super) readings: Vec<Reading>,
+    /// The points of the window on screen (and some way either side).
+    pub(super) points: Option<Points>,
+    /// The navigator's overview of the whole range.
+    pub(super) overview: Option<Points>,
+    /// The points an answer for another window replaced: drawn with the new
+    /// ones (`Points::spliced`) while the window eases from the one to the
+    /// other.
+    pub(super) previous: Option<Points>,
+    /// Answers for other windows, newest first: the ranges switched away
+    /// from, and those the range's drop-down read ahead. Taken up again when
+    /// a window they cover is asked for.
+    pub(super) stash: Vec<Points>,
+    /// The wait for a held window's points: since when, and the timer that
+    /// ends it (`HOLD`).
+    pub(super) hold_wait: Option<(Instant, gpui_kit::gpui::Task<()>)>,
+    /// Where the curves end while following a range in buckets (`reveal_to`),
+    /// and whether that moved in the last draw.
+    pub(super) reveal: Reveal,
+    pub(super) reveal_moving: bool,
+    /// Each lane's axes easing to new ranges, by lane.
+    pub(super) axes: std::collections::HashMap<u64, super::axes::AxisEase>,
+    /// Whether an axis was easing in the last draw.
+    pub(super) axes_moving: bool,
+    /// The table's processes: of a moment (`history_frame`), or of a range (`history_table`).
+    pub(super) frame: Option<Value>,
+    pub(super) table: Option<Value>,
+    /// The earliest record, for "All".
+    pub(super) first: Option<i64>,
+    /// A short note over the lanes ("Back to the latest"), and when it shows until.
+    pub(super) toast: Option<(String, Instant)>,
+    /// The range picker, while it is open.
+    pub(super) picker: Option<super::picker::Picker>,
+    /// The reading chooser, while it is open.
+    pub(super) chooser: Option<super::chooser::Chooser>,
+    /// While the window glides with the clock: where the curves' textures
+    /// start (lanes, navigator), the window drawn when the newest reading came
+    /// in; the window on screen is a little ahead and moves them.
+    pub(super) flow_windows: Option<(FlowWindow, FlowWindow)>,
+    /// The curves the chart card draws, collected while it renders.
+    pub(super) glides: Vec<Glide>,
+    /// While the curves glide frame by frame.
+    pub(super) gliding: Option<Gliding>,
+    /// Frames counted for the balanced chart mode's pace.
+    pub(super) glide_frames: u64,
+    /// What the range pill says for a range picked by name (today, yesterday,
+    /// custom ends), a locale key; none for the drop-down's ranges.
+    pub(super) range_name: Option<&'static str>,
+    /// Restored from the preferences once.
+    pub(super) restored: bool,
+    /// Theme and language the readings' names and colours were made for.
+    pub(super) catalogue_key: (bool, u8),
+    /// When each query was last sent, and what the table's answer is for.
+    pub(super) channels_asked: Option<Instant>,
+    pub(super) range_asked: Option<Instant>,
+    pub(super) points_asked: Option<Instant>,
+    /// The window's points were wanted while a query was on its way.
+    pub(super) points_again: bool,
+    pub(super) overview_asked: Option<Instant>,
+    pub(super) frame_at: Option<i64>,
+    /// Table rows expanded to their instances, by name.
+    pub(super) expanded: std::collections::HashSet<String>,
+    /// What each process name is, for the table's categories, and the
+    /// categories folded (`history.foldedSections`).
+    pub(super) kinds: Kinds,
+    pub(super) folded: std::collections::HashSet<String>,
+    /// A lane dragged by its grip, and the lanes gliding aside (`LANES`).
+    pub(super) lanes_order: crate::frontend::reorder::Reorder,
+    /// The lanes that do not fit the card scroll there.
+    pub(super) lanes_scroll: gpui_kit::gpui::ScrollHandle,
+    /// The table's selected row (name, or name and PID).
+    pub(super) selected: Option<String>,
+    /// The processes the tooltip ranks, for the point (start, span) they were asked for.
+    pub(super) tip: Option<((i64, i64), Value)>,
+    pub(super) tip_for: Option<(i64, i64)>,
+    /// Each process's trend over the window, for the table in moment mode.
+    pub(super) trends: Option<Value>,
+    /// The process drawn on the lanes as a dashed curve, by name, and its
+    /// readings over the window by trend key.
+    pub(super) curve: Option<String>,
+    pub(super) curves: std::collections::HashMap<&'static str, Value>,
+    /// What each range-table query was last sent for, and when.
+    pub(super) ranges_asked: std::collections::HashMap<String, (RangeAsked, Instant)>,
+}
+
+/// A range-table query's window and trend: from, to, the trend's reading and
+/// how many points it has.
+pub(super) type RangeAsked = (i64, i64, &'static str, usize);
+
+/// The process page's categories, which the table takes when sorted by name.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Section {
+    Apps,
+    Background,
+    Windows,
+}
+
+impl Section {
+    pub(super) const ALL: [Section; 3] = [Section::Apps, Section::Background, Section::Windows];
+
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Section::Apps => "apps",
+            Section::Background => "background",
+            Section::Windows => "windows",
+        }
+    }
+
+    /// The category of running instances, as the process page decides it:
+    /// an app when one owns a taskbar window, Windows' own when all are.
+    pub(super) fn of(app: bool, windows: bool) -> Self {
+        if app {
+            Section::Apps
+        } else if windows {
+            Section::Windows
+        } else {
+            Section::Background
+        }
+    }
+}
+
+/// What the process names seen running are, so that the table sorts records
+/// into the process page's categories, which they do not keep: names that
+/// owned a taskbar window at some point, and names whose running instances
+/// were all Windows' own when last seen. Learned from the samples and kept
+/// in the preferences (`history.kinds`), so that programs no longer running
+/// sort the same; a name never seen counts as a background process.
+#[derive(Default)]
+pub(super) struct Kinds {
+    apps: std::collections::HashSet<String>,
+    windows: std::collections::HashSet<String>,
+    pub(super) loaded: bool,
+}
+
+impl Kinds {
+    /// The most names kept of each kind.
+    const MOST: usize = 2000;
+
+    pub(super) fn from_saved(saved: &Value) -> Self {
+        let names = |key: &str| {
+            saved[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .take(Self::MOST)
+                .map(str::to_lowercase)
+                .collect()
+        };
+        Self {
+            apps: names("apps"),
+            windows: names("windows"),
+            loaded: true,
+        }
+    }
+
+    pub(super) fn saved(&self) -> Value {
+        let sorted = |set: &std::collections::HashSet<String>| {
+            let mut names = set.iter().cloned().collect::<Vec<_>>();
+            names.sort();
+            names
+        };
+        json!({"apps": sorted(&self.apps), "windows": sorted(&self.windows)})
+    }
+
+    /// Notes what the instances of `name` running now are. True when that
+    /// changed what the name is.
+    pub(super) fn note(&mut self, name: &str, app: bool, windows: bool) -> bool {
+        let name = name.to_lowercase();
+        let mut changed = false;
+        if app && !self.apps.contains(&name) && self.apps.len() < Self::MOST {
+            self.apps.insert(name.clone());
+            changed = true;
+        }
+        if windows {
+            if !self.windows.contains(&name) && self.windows.len() < Self::MOST {
+                self.windows.insert(name);
+                changed = true;
+            }
+        } else {
+            changed |= self.windows.remove(&name);
+        }
+        changed
+    }
+
+    pub(super) fn section(&self, name: &str) -> Section {
+        let name = name.to_lowercase();
+        Section::of(self.apps.contains(&name), self.windows.contains(&name))
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.apps.clear();
+        self.windows.clear();
+    }
+}
+
+impl Default for HistoryState {
+    fn default() -> Self {
+        Self {
+            source: Source::System,
+            run: None,
+            follow: true,
+            range: Range::Last(5 * MINUTE),
+            extent: (0, 5 * MINUTE),
+            view: (0, 5 * MINUTE),
+            shown: (0., (5 * MINUTE) as f64),
+            tween: None,
+            extent_shown: (0., 0.),
+            fading: None,
+            generation: 0,
+            lanes: vec![Lane::new(1, "cpu".into(), None, 1.)],
+            active: 1,
+            next_lane: 2,
+            pin: None,
+            pin_lane: None,
+            tip_kind: super::tip::TipList::Nothing,
+            overlays_seen: Default::default(),
+            overlay_fades: Default::default(),
+            selection: None,
+            mode: TableMode::Moment,
+            hover: None,
+            band: true,
+            split: 0.6,
+            drag: None,
+            geometry: Rc::default(),
+            channels: Vec::new(),
+            readings: Vec::new(),
+            points: None,
+            overview: None,
+            previous: None,
+            stash: Vec::new(),
+            hold_wait: None,
+            reveal: Reveal::default(),
+            reveal_moving: false,
+            axes: Default::default(),
+            axes_moving: false,
+            frame: None,
+            table: None,
+            first: None,
+            toast: None,
+            picker: None,
+            chooser: None,
+            flow_windows: None,
+            glides: Vec::new(),
+            gliding: None,
+            glide_frames: 0,
+            range_name: None,
+            restored: false,
+            catalogue_key: (false, u8::MAX),
+            channels_asked: None,
+            range_asked: None,
+            points_asked: None,
+            points_again: false,
+            overview_asked: None,
+            frame_at: None,
+            expanded: Default::default(),
+            kinds: Kinds::default(),
+            folded: Default::default(),
+            lanes_order: Default::default(),
+            lanes_scroll: gpui_kit::gpui::ScrollHandle::new(),
+            selected: None,
+            tip: None,
+            tip_for: None,
+            trends: None,
+            curve: None,
+            curves: Default::default(),
+            ranges_asked: Default::default(),
+        }
+    }
+}
+
+impl HistoryState {
+    /// The observation's state: a lane of the private working set with the
+    /// private commit over it, over the whole run.
+    pub(in crate::frontend) fn watch() -> Self {
+        Self {
+            source: Source::Watch,
+            lanes: vec![Lane::new(1, "memory".into(), Some("commit".into()), 1.)],
+            ..Self::default()
+        }
+    }
+
+    /// Draws `run` from now on: another run forgets what was read for the
+    /// one before and takes up the saved range again over its own records
+    /// (`history_restore`). Whether the run changed.
+    pub(super) fn set_run(&mut self, run: Option<WatchRun>) -> bool {
+        let same = self.run.map(|r| (r.pid, r.created)) == run.map(|r| (r.pid, r.created));
+        self.first = run.map(|run| run.first);
+        self.run = run;
+        if same {
+            return false;
+        }
+        self.points = None;
+        self.overview = None;
+        self.previous = None;
+        self.stash.clear();
+        self.pin = None;
+        self.pin_lane = None;
+        self.selection = None;
+        self.hover = None;
+        self.tip = None;
+        self.tip_for = None;
+        self.points_asked = None;
+        self.overview_asked = None;
+        self.follow = true;
+        self.restored = false;
+        true
+    }
+
+    pub(super) fn span(&self) -> i64 {
+        (self.view.1 - self.view.0).max(SECOND)
+    }
+    /// The window drawn in the last frame.
+    pub(super) fn shown_now(&self) -> (f64, f64) {
+        self.shown
+    }
+    /// The navigator's range drawn in the last frame.
+    pub(super) fn extent_shown(&self) -> (f64, f64) {
+        if self.extent_shown.1 > self.extent_shown.0 {
+            self.extent_shown
+        } else {
+            (self.extent.0 as f64, self.extent.1 as f64)
+        }
+    }
+    pub(super) fn length(&self) -> i64 {
+        (self.extent.1 - self.extent.0).max(SECOND)
+    }
+
+    /// While following, ties the window and the range to `clock`: the newest
+    /// reading's time. Ranges over six hours move a minute at a time.
+    pub(super) fn anchor(&mut self, clock: i64) {
+        if !self.follow {
+            return;
+        }
+        let (view, extent) = self.follow_starts(clock);
+        let end = if clock - view.time(clock) > 6 * HOUR {
+            clock.div_euclid(MINUTE) * MINUTE
+        } else {
+            clock
+        };
+        self.extent = (extent.time(end), end);
+        self.view = (view.time(end).max(self.extent.0), end);
+    }
+
+    fn follow_starts(&self, end: i64) -> (FollowStart, FollowStart) {
+        let extent = self.range.start(end, self.first);
+        let view = if self.view == self.extent || self.span() >= end - extent.time(end) {
+            extent
+        } else {
+            FollowStart::Last(self.span())
+        };
+        (view, extent)
+    }
+
+    pub(super) fn show_flow(&mut self, end: f64, sample: i64) {
+        let (view, extent) = self.follow_starts(end.floor() as i64);
+        self.shown = (view.at(end), end);
+        self.extent_shown = (extent.at(end), end);
+        let window = |start| FlowWindow {
+            start,
+            sample_end: sample as f64,
+        };
+        self.flow_windows = Some((window(view), window(extent)));
+    }
+
+    /// The window drawn now, easing towards the target; whether it still moves.
+    pub(super) fn shown(&mut self, now: Instant, motion: bool) -> ((f64, f64), bool) {
+        let target = (self.view.0 as f64, self.view.1 as f64);
+        let extent = (self.extent.0 as f64, self.extent.1 as f64);
+        self.fading = None;
+        let Some(tween) = self.tween.filter(|_| motion) else {
+            self.tween = None;
+            self.shown = target;
+            self.extent_shown = extent;
+            return (target, false);
+        };
+        // Waiting for the new range's points: still where it was.
+        if tween.held {
+            self.shown = tween.from;
+            self.extent_shown = tween.extent_from;
+            return (tween.from, false);
+        }
+        let progress = (now.saturating_duration_since(tween.started).as_secs_f64()
+            / tween.duration.as_secs_f64().max(1e-6))
+        .clamp(0., 1.);
+        let e = f64::from(if tween.smooth {
+            ease_in_out(progress as f32)
+        } else {
+            ease(progress as f32)
+        });
+        self.shown = super::series::zoom_between(tween.from, target, e);
+        self.extent_shown = super::series::zoom_between(tween.extent_from, extent, e);
+        self.fading = (tween.smooth && progress < 1.).then(|| {
+            // Narrowing, the new curves cover only the end of the window shown
+            // (their points are read for the window they go to): they come in
+            // as they cover it, the old ones holding the rest until then.
+            let cover = ((target.1 - target.0) * 1.25 / (self.shown.1 - self.shown.0).max(1.))
+                .min(1.) as f32;
+            let covered = ((cover - 0.5) / 0.5).clamp(0., 1.);
+            Crossfade {
+                from: tween.from,
+                extent_from: tween.extent_from,
+                alpha: fade_in(progress as f32).min(covered * covered * (3. - 2. * covered)),
+            }
+        });
+        if progress >= 1. {
+            self.tween = None;
+        }
+        (self.shown, self.tween.is_some())
+    }
+
+    /// Puts the window and the lanes where they are going, without easing:
+    /// for a page coming into view. Eased from where it was when the page was
+    /// last shown, or from nowhere the first time, the window swept the time
+    /// axis across all that lies between while the page slid in.
+    pub(super) fn settle(&mut self) {
+        self.tween = None;
+        self.fading = None;
+        self.previous = None;
+        self.extent_shown = (self.extent.0 as f64, self.extent.1 as f64);
+        self.shown = (self.view.0 as f64, self.view.1 as f64);
+        self.lanes.retain(|lane| !lane.removing);
+        for lane in &mut self.lanes {
+            lane.shown = lane.weight;
+            lane.from = lane.weight;
+            lane.started = None;
+        }
+    }
+
+    /// Moves the target, the drawn window easing there from where it is.
+    fn retarget(&mut self, duration: Duration) {
+        self.tween = (!duration.is_zero()).then(|| Tween {
+            from: self.shown,
+            started: Instant::now(),
+            duration,
+            held: false,
+            smooth: false,
+            extent_from: self.extent_shown,
+        });
+        if duration.is_zero() {
+            self.shown = (self.view.0 as f64, self.view.1 as f64);
+        }
+    }
+
+    /// Eases to the window asked for once its points land, or `HOLD` has
+    /// passed (`release_hold`).
+    fn retarget_held(&mut self, duration: Duration) {
+        self.retarget(duration);
+        if let Some(tween) = &mut self.tween {
+            tween.held = true;
+            tween.smooth = true;
+        }
+    }
+
+    /// The switch whose curves are the window's own: the one before the
+    /// latest while the window waits for the points of the new range.
+    pub(super) fn drawn_generation(&self) -> u64 {
+        if self.held_since().is_some() {
+            self.generation.wrapping_sub(1)
+        } else {
+            self.generation
+        }
+    }
+
+    /// Since when the window has waited for its points, while it does.
+    pub(super) fn held_since(&self) -> Option<Instant> {
+        self.tween
+            .filter(|tween| tween.held)
+            .map(|tween| tween.started)
+    }
+
+    /// The new range's points landed, or have been waited for long enough:
+    /// the window eases there from now. Whether it was waiting.
+    pub(super) fn release_hold(&mut self) -> bool {
+        self.hold_wait = None;
+        match &mut self.tween {
+            Some(tween) if tween.held => {
+                tween.held = false;
+                tween.started = Instant::now();
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Where the curves end while following a range in buckets: at the newest
+    /// complete bucket (`settled`), the bucket still filling left out (its
+    /// value moved with every reading). One that completes is drawn on over
+    /// `REVEAL`; a jump (another range, a gap, the first answer) shows at
+    /// once. Whether it still moves.
+    pub(super) fn reveal_to(
+        &mut self,
+        settled: i64,
+        bucket: i64,
+        now: Instant,
+        motion: bool,
+    ) -> (i64, bool) {
+        let target = settled as f64;
+        if self.reveal.to != target {
+            let shown = self.reveal.at(now);
+            let step = target - self.reveal.to;
+            self.reveal = if motion && step > 0. && step <= 3. * bucket as f64 && shown < target {
+                Reveal {
+                    from: shown,
+                    to: target,
+                    started: Some(now),
+                }
+            } else {
+                Reveal {
+                    from: target,
+                    to: target,
+                    started: None,
+                }
+            };
+        }
+        let shown = self.reveal.at(now);
+        (shown.round() as i64, shown < self.reveal.to)
+    }
+
+    /// The points an answer for another window replaces: drawn with it while
+    /// the window eases, and kept for a return to their window.
+    pub(super) fn set_aside(&mut self, old: Points) {
+        self.stash_points(old.clone());
+        self.previous = Some(old);
+    }
+
+    /// Keeps points for another window, in place of any for the same query.
+    pub(super) fn stash_points(&mut self, points: Points) {
+        self.stash
+            .retain(|kept| !kept.matches(points.bucket, points.origin, &points.keys));
+        self.stash.insert(0, points);
+        self.stash.truncate(STASHED);
+    }
+
+    /// What the lanes draw: the points, spliced with those they replaced
+    /// while the window eases from them.
+    pub(super) fn drawn_points(&self) -> Option<Points> {
+        match (&self.points, &self.previous) {
+            (Some(points), Some(previous)) => Some(points.spliced(previous)),
+            (points, _) => points.clone(),
+        }
+    }
+
+    /// Shows `a..b`, no longer following.
+    pub(super) fn set_window(&mut self, a: i64, b: i64, duration: Duration) {
+        self.follow = false;
+        self.view = (a, b);
+        self.retarget(duration);
+    }
+
+    /// Keeps the window's end, at a new width.
+    pub(super) fn set_span(&mut self, span: i64, duration: Duration) {
+        self.view = (self.view.1 - span, self.view.1);
+        self.retarget(duration);
+    }
+
+    /// A range from the menu: the last so long (or everything), following the
+    /// clock; or fixed ends, unless they reach the present.
+    pub(super) fn set_range(&mut self, range: Range, clock: i64) {
+        self.generation = self.generation.wrapping_add(1);
+        self.range = range;
+        self.range_name = None;
+        self.pin = None;
+        self.selection = None;
+        self.mode = TableMode::Moment;
+        match range {
+            Range::Last(_) | Range::All | Range::Today | Range::Since(_) => {
+                self.follow = true;
+                self.extent = (range.start(clock, self.first).time(clock), clock);
+                self.view = self.extent;
+            }
+            Range::Fixed(from, to) => {
+                self.follow = false;
+                self.extent = (from, to.max(from + MINUTE));
+                self.view = self.extent;
+            }
+        }
+        // Longer the more the scale changes, so that the zoom keeps a pace the
+        // eye can follow: from 250 ms, 30 ms more for each doubling, up to
+        // 420 ms (five minutes to three hours and beyond).
+        let was = (self.shown.1 - self.shown.0).max(1.);
+        let will = ((self.view.1 - self.view.0) as f64).max(1.);
+        let doublings = (will / was).max(was / will).log2();
+        self.retarget_held(SLOW + Duration::from_secs_f64((doublings * 0.03).clamp(0., 0.17)));
+    }
+
+    /// Fixed ends from the range picker, not following the clock.
+    pub(super) fn set_fixed(&mut self, from: i64, to: i64) {
+        self.set_range(Range::Fixed(from, to), to);
+    }
+
+    /// Back to the newest readings, following them, at the width shown.
+    pub(super) fn go_latest(&mut self, clock: i64) {
+        let length = self.length();
+        // Fixed ends give way to as long a range following the clock.
+        if let Range::Fixed(..) = self.range {
+            self.range = Range::Last(length);
+            self.range_name = None;
+        }
+        self.follow = true;
+        self.pin = None;
+        self.selection = None;
+        self.mode = TableMode::Moment;
+        self.anchor(clock);
+        self.retarget(SLOW);
+    }
+
+    /// Stops following where the window is.
+    pub(super) fn pause(&mut self) {
+        self.follow = false;
+    }
+
+    /// Zooms by `factor` about `at` (the time under the pointer), which keeps
+    /// its place, and holds the window there: the wheel, following or not.
+    /// Whether the window changed (at the whole range, zooming out does not).
+    pub(super) fn zoom_at(&mut self, factor: f64, at: i64, duration: Duration) -> bool {
+        let length = self.length();
+        let narrowest = min_span(length);
+        let span = ((self.span() as f64 * factor).round() as i64).clamp(narrowest, length);
+        let (a, b) = self.view;
+        let at = at.clamp(a, b);
+        let ratio = (at - a) as f64 / (b - a).max(1) as f64;
+        let from = (at - (span as f64 * ratio).round() as i64)
+            .clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0));
+        if (from, from + span) == (a, b) {
+            return false;
+        }
+        self.set_window(from, from + span, duration);
+        true
+    }
+
+    /// Zooms by `factor` around `at`; while following the end stays on the clock.
+    pub(super) fn zoom(&mut self, factor: f64, at: i64, duration: Duration) {
+        let length = self.length();
+        let narrowest = min_span(length);
+        let span = ((self.span() as f64 * factor).round() as i64).clamp(narrowest, length);
+        if self.follow {
+            self.set_span(span, duration);
+            return;
+        }
+        let (a, b) = self.view;
+        let at = at.clamp(a, b);
+        let ratio = (at - a) as f64 / (b - a).max(1) as f64;
+        let mut from = at - (span as f64 * ratio).round() as i64;
+        from = from.clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0));
+        self.set_window(from, from + span, duration);
+    }
+
+    /// Moves the window by `dt` inside the range; this pauses following.
+    pub(super) fn pan(&mut self, dt: i64, duration: Duration) {
+        let span = self.span();
+        let from =
+            (self.view.0 + dt).clamp(self.extent.0, (self.extent.1 - span).max(self.extent.0));
+        self.set_window(from, from + span, duration);
+    }
+
+    /// The whole range again.
+    pub(super) fn reset_zoom(&mut self) {
+        if self.follow {
+            self.set_span(self.length(), SLOW);
+        } else {
+            self.set_window(self.extent.0, self.extent.1, SLOW);
+        }
+    }
+
+    pub(super) fn clear_cursor(&mut self) -> bool {
+        if self.pin.is_none() && self.selection.is_none() {
+            return false;
+        }
+        self.pin = None;
+        self.selection = None;
+        self.mode = TableMode::Moment;
+        true
+    }
+
+    /// Shows the selection across the lanes; one too narrow widens to the
+    /// narrowest window around its middle.
+    pub(super) fn zoom_selection(&mut self) {
+        let Some((mut a, mut b)) = self.selection else {
+            return;
+        };
+        let narrowest = min_span(self.length());
+        if b - a < narrowest {
+            let middle = (a + b) / 2;
+            a = middle - narrowest / 2;
+            b = middle + narrowest / 2;
+        }
+        self.selection = None;
+        self.mode = TableMode::Range;
+        self.set_window(a.max(self.extent.0), b.min(self.extent.1), SLOW);
+    }
+
+    // ---- Lanes ------------------------------------------------------------------
+
+    pub(super) fn live_lanes(&self) -> impl Iterator<Item = &Lane> {
+        self.lanes.iter().filter(|lane| !lane.removing)
+    }
+
+    pub(super) fn active_lane(&self) -> &Lane {
+        self.live_lanes()
+            .find(|lane| lane.id == self.active)
+            .or_else(|| self.live_lanes().next())
+            .unwrap_or(&self.lanes[0])
+    }
+
+    /// A new lane showing `reading` at `index`, growing in.
+    pub(super) fn insert_lane(&mut self, reading: String, index: usize, motion: bool) {
+        let id = self.next_lane;
+        self.next_lane += 1;
+        let mut lane = Lane::new(id, reading, None, 1.);
+        if motion {
+            lane.shown = 0.;
+            lane.from = 0.;
+            lane.started = Some(Instant::now());
+        }
+        self.lanes.insert(index.min(self.lanes.len()), lane);
+        self.active = id;
+    }
+
+    /// Removes a lane, shrinking it away; the last one stays.
+    pub(super) fn remove_lane(&mut self, id: u64, motion: bool) {
+        if self.live_lanes().count() < 2 {
+            return;
+        }
+        if let Some(lane) = self.lanes.iter_mut().find(|lane| lane.id == id) {
+            lane.removing = true;
+            lane.from = lane.shown;
+            lane.weight = 0.;
+            lane.started = Some(Instant::now());
+            if !motion {
+                lane.shown = 0.;
+            }
+        }
+        if !motion {
+            self.lanes
+                .retain(|lane| !(lane.removing && lane.shown <= 0.));
+        }
+        let next = self.live_lanes().next().map(|lane| lane.id);
+        if self.active == id
+            && let Some(next) = next
+        {
+            self.active = next;
+        }
+    }
+
+    /// Shows `reading` in the active lane, or makes active the lane that shows it.
+    pub(super) fn show(&mut self, reading: &str) {
+        let owner = self
+            .live_lanes()
+            .find(|lane| lane.reading == reading)
+            .map(|lane| lane.id);
+        if let Some(owner) = owner {
+            self.active = owner;
+            return;
+        }
+        let active = self.active_lane().id;
+        self.set_reading(active, reading);
+    }
+
+    pub(super) fn set_reading(&mut self, lane: u64, reading: &str) {
+        if let Some(lane) = self.lanes.iter_mut().find(|l| l.id == lane) {
+            lane.reading = reading.into();
+            if lane.overlay.as_deref() == Some(reading) {
+                lane.overlay = None;
+            }
+            self.active = lane.id;
+        }
+    }
+
+    pub(super) fn set_overlay(&mut self, lane: u64, reading: Option<String>) {
+        if let Some(lane) = self.lanes.iter_mut().find(|l| l.id == lane) {
+            lane.overlay = reading.filter(|r| *r != lane.reading);
+            self.active = lane.id;
+        }
+    }
+
+    /// Moves the lane `id` to `index` (counted before it is taken out).
+    /// Puts the lanes in `order` (by id), as a drag arranged them; any not in
+    /// it keep their turn after those that are.
+    pub(super) fn arrange_lanes(&mut self, order: &[u64]) {
+        let turn = |lane: &Lane| {
+            order
+                .iter()
+                .position(|id| *id == lane.id)
+                .unwrap_or(order.len())
+        };
+        self.lanes.sort_by_key(turn);
+    }
+
+    /// Steps the lanes' heights; whether any still moves.
+    pub(super) fn step_lanes(&mut self, now: Instant, motion: bool) -> bool {
+        let mut moving = false;
+        for lane in &mut self.lanes {
+            let Some(started) = lane.started else {
+                continue;
+            };
+            let progress = if motion {
+                (now.saturating_duration_since(started).as_secs_f32() / SLOW.as_secs_f32())
+                    .clamp(0., 1.)
+            } else {
+                1.
+            };
+            lane.shown = lane.from + (lane.weight - lane.from) * ease(progress);
+            if progress >= 1. {
+                lane.shown = lane.weight;
+                lane.started = None;
+            } else {
+                moving = true;
+            }
+        }
+        self.lanes
+            .retain(|lane| !(lane.removing && lane.started.is_none() && lane.shown <= 0.));
+        moving
+    }
+
+    /// The lanes as the preference keeps them.
+    pub(super) fn saved_lanes(&self) -> Value {
+        json!(self
+            .live_lanes()
+            .map(|lane| json!({"reading": lane.reading, "overlay": lane.overlay, "weight": lane.weight}))
+            .collect::<Vec<_>>())
+    }
+
+    /// Lanes from the preference; none saved keeps the default.
+    pub(super) fn restore_lanes(&mut self, saved: &Value) {
+        let Some(list) = saved.as_array().filter(|list| !list.is_empty()) else {
+            return;
+        };
+        let lanes = list
+            .iter()
+            .filter_map(|lane| {
+                let reading = lane["reading"].as_str()?.to_owned();
+                let overlay = lane["overlay"].as_str().map(str::to_owned);
+                let weight = lane["weight"].as_f64().unwrap_or(1.).clamp(0.1, 10.) as f32;
+                Some((reading, overlay, weight))
+            })
+            .collect::<Vec<_>>();
+        if lanes.is_empty() {
+            return;
+        }
+        self.lanes = lanes
+            .into_iter()
+            .enumerate()
+            .map(|(index, (reading, overlay, weight))| {
+                Lane::new(index as u64 + 1, reading, overlay, weight)
+            })
+            .collect();
+        self.next_lane = self.lanes.len() as u64 + 1;
+        self.active = 1;
+    }
+
+    /// Resizes lanes `index` and `index + 1` by `dy` pixels of a lanes' area
+    /// `height` tall; neither gets narrower than `MIN_LANE`.
+    pub(super) fn resize(&mut self, index: usize, (a, b): (f32, f32), dy: f32, height: f32) {
+        let sum: f32 = self
+            .live_lanes()
+            .map(|lane| lane.weight)
+            .sum::<f32>()
+            .max(1e-3);
+        let per_pixel = sum / height.max(1.);
+        let narrowest = MIN_LANE * per_pixel;
+        let mut first = a + dy * per_pixel;
+        let mut second = b - dy * per_pixel;
+        if first < narrowest {
+            second -= narrowest - first;
+            first = narrowest;
+        }
+        if second < narrowest {
+            first -= narrowest - second;
+            second = narrowest;
+        }
+        let ids = self
+            .lanes
+            .iter()
+            .filter(|lane| !lane.removing)
+            .map(|lane| lane.id)
+            .collect::<Vec<_>>();
+        for (id, weight) in [(ids.get(index), first), (ids.get(index + 1), second)] {
+            if let Some(lane) = id.and_then(|id| self.lanes.iter_mut().find(|lane| lane.id == *id))
+            {
+                lane.weight = weight.max(narrowest);
+                lane.shown = lane.weight;
+                lane.from = lane.weight;
+                lane.started = None;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HistoryState, Kinds, Range, Section, TableMode};
+    use crate::frontend::pages::history::series::{HOUR, MINUTE, SECOND};
+    use std::time::Duration;
+
+    const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn names_keep_the_category_they_were_seen_in() {
+        let mut kinds = Kinds::default();
+        assert!(kinds.note("Code.exe", true, false));
+        assert!(kinds.note("svchost.exe", false, true));
+        assert!(
+            !kinds.note("code.exe", false, false),
+            "an app stays one once it had a window"
+        );
+        assert_eq!(kinds.section("CODE.EXE"), Section::Apps);
+        assert_eq!(kinds.section("svchost.exe"), Section::Windows);
+        assert_eq!(kinds.section("never-seen.exe"), Section::Background);
+        // Windows' own only while every instance seen is.
+        assert!(kinds.note("svchost.exe", false, false));
+        assert_eq!(kinds.section("svchost.exe"), Section::Background);
+        let restored = Kinds::from_saved(&kinds.saved());
+        assert_eq!(restored.section("code.exe"), Section::Apps);
+        assert!(restored.loaded);
+    }
+
+    #[test]
+    fn following_ties_the_window_to_the_clock_and_zoom_keeps_its_end() {
+        let mut state = HistoryState::default();
+        state.set_range(Range::Last(HOUR), NOW);
+        state.anchor(NOW + 7 * SECOND);
+        assert_eq!(state.view, (NOW + 7 * SECOND - HOUR, NOW + 7 * SECOND));
+        state.zoom(0.5, NOW, Duration::ZERO);
+        assert!(state.follow);
+        assert_eq!(state.view.1, NOW + 7 * SECOND);
+        assert_eq!(state.span(), HOUR / 2);
+        // The narrowest window is a fifth of the range.
+        state.zoom(0.01, NOW, Duration::ZERO);
+        assert_eq!(state.span(), 10 * MINUTE);
+    }
+
+    #[test]
+    fn panning_pauses_and_only_going_back_to_the_latest_follows_again() {
+        let mut state = HistoryState::default();
+        state.set_range(Range::Last(HOUR), NOW);
+        state.zoom(0.5, NOW, Duration::ZERO);
+        state.pan(-10 * MINUTE, Duration::ZERO);
+        assert!(!state.follow);
+        // Back to the far right is still paused.
+        state.pan(HOUR, Duration::ZERO);
+        assert!(!state.follow);
+        assert_eq!(state.view.1, NOW);
+        state.anchor(NOW + MINUTE);
+        assert_eq!(state.view.1, NOW, "a paused window stays put");
+        state.pin = Some(NOW - MINUTE);
+        state.go_latest(NOW + MINUTE);
+        assert!(state.follow && state.pin.is_none());
+        assert_eq!(state.view, (NOW + MINUTE - HOUR / 2, NOW + MINUTE));
+        assert_eq!(state.mode, TableMode::Moment);
+    }
+
+    #[test]
+    fn all_records_keep_the_full_window_as_records_arrive_and_expire() {
+        let mut state = HistoryState::default();
+        state.set_range(Range::All, NOW);
+        state.first = Some(NOW - 8 * HOUR + 13 * SECOND);
+        state.anchor(NOW + 29 * SECOND);
+        assert_eq!(state.extent, (state.first.unwrap(), NOW));
+        assert_eq!(state.view, state.extent);
+        state.first = Some(NOW - 10 * MINUTE);
+        state.anchor(NOW + SECOND);
+        assert_eq!(state.view, (NOW - 10 * MINUTE, NOW + SECOND));
+        assert_eq!(state.view, state.extent);
+
+        state.zoom(0.5, NOW, Duration::ZERO);
+        let span = state.span();
+        state.anchor(NOW + 2 * MINUTE);
+        assert_eq!(state.view, (NOW + 2 * MINUTE - span, NOW + 2 * MINUTE));
+        assert_eq!(state.extent.0, NOW - 10 * MINUTE);
+        let end = state.view.1 as f64 + 0.75;
+        state.show_flow(end, NOW + 2 * MINUTE + SECOND);
+        assert_eq!(state.shown_now(), (end - span as f64, end));
+        assert_eq!(state.extent_shown(), ((NOW - 10 * MINUTE) as f64, end));
+        state.reset_zoom();
+        state.pause();
+        let paused = state.view;
+        state.anchor(NOW + 3 * MINUTE);
+        assert_eq!(state.view, paused);
+        state.go_latest(NOW + 3 * MINUTE);
+        assert_eq!(state.view, (NOW - 10 * MINUTE, NOW + 3 * MINUTE));
+        assert_eq!(state.view, state.extent);
+    }
+
+    #[test]
+    fn a_new_observation_rolls_for_five_minutes_then_keeps_its_first_record() {
+        let mut state = HistoryState::watch();
+        assert_eq!(state.range, Range::Last(5 * MINUTE));
+        state.first = Some(NOW);
+        state.set_range(Range::All, NOW);
+        state.anchor(NOW + 4 * MINUTE);
+        assert_eq!(state.view, (NOW - MINUTE, NOW + 4 * MINUTE));
+        state.anchor(NOW + 6 * MINUTE);
+        assert_eq!(state.view, (NOW, NOW + 6 * MINUTE));
+        let end = (NOW + 6 * MINUTE) as f64 + 0.5;
+        state.show_flow(end, NOW + 6 * MINUTE + SECOND);
+        assert_eq!(state.shown_now(), (NOW as f64, end));
+        assert_eq!(state.shown_now(), state.extent_shown());
+    }
+
+    #[test]
+    fn custom_start_and_today_keep_their_calendar_boundaries() {
+        let mut state = HistoryState::default();
+        let midnight = super::super::picker::day_start(NOW);
+        state.set_range(Range::Today, midnight - SECOND);
+        state.anchor(midnight + 10 * SECOND);
+        assert_eq!(state.view, (midnight, midnight + 10 * SECOND));
+        state.zoom(0.5, midnight, Duration::ZERO);
+        assert_eq!(state.view, state.extent);
+        state.set_range(Range::Since(NOW - HOUR), NOW);
+        state.anchor(NOW + MINUTE);
+        assert_eq!(state.view, (NOW - HOUR, NOW + MINUTE));
+        assert_eq!(state.view, state.extent);
+    }
+
+    #[test]
+    fn saved_ranges_read_back_and_unknown_ones_fall_back() {
+        assert_eq!(Range::parse("24h"), Range::Last(24 * HOUR));
+        assert_eq!(Range::parse("all"), Range::All);
+        assert_eq!(Range::parse("nonsense"), Range::Last(5 * MINUTE));
+    }
+
+    #[test]
+    fn lanes_keep_their_order_and_at_least_one() {
+        let mut state = HistoryState::default();
+        state.insert_lane("memUsed".into(), 1, false);
+        state.insert_lane("disk".into(), 2, false);
+        state.arrange_lanes(&[3, 1, 2]);
+        assert_eq!(
+            state
+                .lanes
+                .iter()
+                .map(|l| l.reading.as_str())
+                .collect::<Vec<_>>(),
+            ["disk", "cpu", "memUsed"]
+        );
+        state.show("memUsed");
+        assert_eq!(state.active, 2);
+        state.remove_lane(1, false);
+        state.remove_lane(2, false);
+        assert_eq!(state.lanes.len(), 1);
+        state.remove_lane(3, false);
+        assert_eq!(state.lanes.len(), 1, "the last lane stays");
+        let saved = state.saved_lanes();
+        let mut restored = HistoryState::default();
+        restored.restore_lanes(&saved);
+        assert_eq!(restored.lanes[0].reading, "disk");
+    }
+}

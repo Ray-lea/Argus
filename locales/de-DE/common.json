@@ -3,6 +3,7 @@
   "close": "Schließen",
   "enable": "Aktivieren",
   "disable": "Deaktivieren",
+  "delete": "Löschen",
   "enabled": "Aktiviert",
   "disabled": "Deaktiviert",
   "on": "Ein",
@@ -32,6 +33,7 @@
     "disk": "Datenträger",
     "network": "Netzwerk",
     "gpu": "GPU",
+    "npu": "NPU",
     "battery": "Akku",
     "temperature": "Temperatur"
   },
@@ -63,6 +65,7 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
     "ruRU": "Русский"
   },

@@ -1,11 +1,31 @@
-//! Prints device telemetry (CPU, sensors, memory, disks, NICs, GPUs, batteries) to verify the collectors.
+//! Prints device telemetry (CPU, sensors, memory, disks, NICs, GPUs, NPUs, batteries) to verify the collectors.
 //! `cargo run -p argus-core --example hardware --release`
 
 use std::time::{Duration, Instant};
 
 use argus_core::{Collector, MetaStore};
 
+/// Prints the collectors' diagnostics lines, such as `sensor sources`, which
+/// list every energy meter and thermal zone Windows reports.
+struct Diagnostics;
+
+impl log::Log for Diagnostics {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.target() == "argus_diagnostics" && metadata.level() <= log::Level::Info
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            println!("log: {}", record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
 fn main() {
+    log::set_logger(&Diagnostics).expect("diagnostics logger");
+    log::set_max_level(log::LevelFilter::Info);
     let t = Instant::now();
     let mut c = Collector::new(MetaStore::new());
     println!("init: {:?}", t.elapsed());
@@ -94,6 +114,9 @@ fn main() {
             println!("    {name:<20} {u:.1}%");
         }
         println!("    => util {:.1}%", g.util);
+    }
+    for npu in &hw.npus {
+        println!("NPU {}", serde_json::to_string(npu).expect("NPU telemetry"));
     }
     for b in &hw.batteries {
         println!("BAT {:?}", b.info);

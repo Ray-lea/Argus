@@ -3,12 +3,12 @@ mod about;
 mod blacklist_page;
 pub(in crate::frontend) mod components;
 mod details;
-mod history;
+pub(in crate::frontend) mod history;
 pub(in crate::frontend) mod performance;
-mod process_watch;
 pub(in crate::frontend) mod section_rail;
 mod settings;
 mod vitals;
+pub(in crate::frontend) mod watch;
 use super::*;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
@@ -280,54 +280,14 @@ impl Desktop {
     /// drop-down), and its "Latest".
     pub(in crate::frontend) fn page_controls(
         &self,
-        compact: bool,
+        _compact: bool,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut row = div().flex().items_center().gap_2();
         if self.page == "history" {
-            row = row.child(
-                self.choice(
-                    "history-range",
-                    history::RANGES
-                        .into_iter()
-                        .map(|(key, _)| {
-                            (
-                                history::range_label(key),
-                                None,
-                                Action::Preference("historyRange".into(), json!(key)),
-                                self.history_range == key,
-                            )
-                        })
-                        .collect(),
-                    compact,
-                    cx,
-                ),
-            );
-            if self.history_cursor.is_some() {
-                // A plain `.btn` whose text is not a `.btn-text`: it keeps its
-                // label at every compact level of the page bar.
-                row = row.child(
-                    self.btn(
-                        "history-latest",
-                        label("history.latest.label"),
-                        None,
-                        widgets::Tone::Plain,
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.act(
-                            Action::Preference("historyLatest".into(), Value::Null),
-                            window,
-                            cx,
-                        )
-                    }))
-                    .tooltip(|window, cx| {
-                        widgets::tooltip(label("history.latest.title"), window, cx)
-                    }),
-                );
-            }
+            return self.history_controls(cx);
         }
-        row.into_any_element()
+        div().into_any_element()
     }
     pub(in crate::frontend) fn preference(
         &mut self,
@@ -337,6 +297,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         match key {
+            caption::KEEP_ON_TOP => {
+                self.keep_on_top(value.as_bool().unwrap_or(false));
+                cx.notify();
+                return;
+            }
             "hideSystem.processes" | "hideSystem.network" => {
                 self.prefs.set(key, value.as_bool().unwrap_or(false));
                 self.rebuild_rows(false, cx);
@@ -350,6 +315,15 @@ impl Desktop {
                     self.rebuild_rows(self.holds_order(), cx);
                 }
                 cx.notify();
+                return;
+            }
+            // Leak alerts apply to the sample on screen at once.
+            leaks::ALERTS => {
+                self.set_leak_alerts(value.as_bool().unwrap_or(true), cx);
+                return;
+            }
+            leaks::IGNORED => {
+                self.set_ignored_leaks(serde_json::from_value(value).unwrap_or_default(), cx);
                 return;
             }
             model::USER_GROUPING => {
@@ -465,6 +439,15 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            units::PREFERENCE => {
+                let unit = units::ByteUnit::parse(value.as_str().unwrap_or_default());
+                self.prefs.set(key, unit.key());
+                unit.apply();
+                // Cached views and the tables' widths hold figures in the old units.
+                window.refresh();
+                cx.notify();
+                return;
+            }
             "fontSize" => {
                 let size = appearance::FONT_SIZE.parse(&value.to_string());
                 self.font_size = size;
@@ -499,6 +482,19 @@ impl Desktop {
                 return;
             }
             "diskPage" => self.disk_page = value.as_str().unwrap_or("overview").into(),
+            "historyPage" => {
+                let next = if value.as_str() == Some("watch") {
+                    "watch"
+                } else {
+                    "system"
+                };
+                if self.set_history_page(next) && self.page == "history" {
+                    self.load_history(window, cx);
+                }
+                cx.notify();
+                return;
+            }
+            DISK_RAW_HEX => self.disk_raw_hex = value.as_bool().unwrap_or(false),
             "refreshDiskDetails" => {
                 if let Some(index) = value.as_u64() {
                     self.read_disk_details(index, window, cx);
@@ -514,11 +510,10 @@ impl Desktop {
             "navPosition" => self.nav_top = value.as_str() != Some("side"),
             "navExpanded" => self.nav_expanded = value.as_bool().unwrap_or(false),
             "historyRange" => {
-                self.history_range = value.as_str().unwrap_or("1h").into();
-                self.history_hover = None;
-                self.load_history(window, cx);
+                if let Some(id) = value.as_str() {
+                    self.history_range_preference(id, window, cx);
+                }
             }
-            "historyMetric" => self.history_metric = value.as_str().unwrap_or("cpu").into(),
             "watchProcess" => {
                 if self.pending.values().any(|pending| {
                     pending.command == "watch_process" && pending.args["action"]["op"] != "status"
@@ -544,23 +539,6 @@ impl Desktop {
                     cx,
                 );
                 return;
-            }
-            "historyPeak" => {
-                self.data.remove("historySelection");
-                if let Some(at) = value.as_i64() {
-                    self.history_hover = None;
-                    self.history_cursor = Some(at);
-                    self.data.insert("historyPeakAt".into(), json!(at));
-                    self.load_history(window, cx);
-                    cx.notify();
-                }
-                return;
-            }
-            "historyLatest" => {
-                self.data.remove("historyPeakAt");
-                self.history_cursor = None;
-                self.history_hover = None;
-                self.load_history(window, cx);
             }
             "goToService" => {
                 if let Some(name) = value.as_str() {
@@ -688,6 +666,11 @@ impl Desktop {
             _ => {}
         }
         self.prefs.set(key, value);
+        // Columns set as a whole (by a test control) still tell the sampler
+        // which counters the rows need.
+        if key == columns::PREFERENCE {
+            self.sync_extra_counters(true);
+        }
         cx.notify();
     }
     /// Shows a process in the list: clears the search, unfolds its category, group

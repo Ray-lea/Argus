@@ -1,8 +1,14 @@
 //! The process details pane: the selected row looked up in the snapshot, or this computer's parts.
 use super::*;
+use crate::frontend::charts::{bit_rate, byte_rate};
+use crate::frontend::units::{ByteUnit, GIGA};
+use argus_core::ExtraCounters;
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::SelectableText;
+use sheet::{Fact, Look};
 use std::hash::{Hash, Hasher};
+
+mod sheet;
 
 impl Desktop {
     /// Whether the process page shows its details pane now.
@@ -66,11 +72,11 @@ struct Part {
     detail: String,
 }
 
-const KB: f64 = 1024.;
-const MB: f64 = KB * 1024.;
-const GB: f64 = MB * 1024.;
-/// Width of the box around each fact name.
+/// Narrowest box around the fact names; it widens to the longest name.
 const FACT_NAME_WIDTH: f32 = 84.;
+/// Widest share of the pane's content the names take: a longer name wraps
+/// rather than squeeze the readings.
+const FACT_NAME_SHARE: f32 = 0.4;
 /// Pane width change per arrow key.
 const KEY_STEP: f32 = 16.;
 /// Largest share of the window the pane takes.
@@ -243,6 +249,39 @@ impl Desktop {
             members: process.into_iter().collect(),
             group: false,
         })
+    }
+
+    /// Tells the sampler which process rows need the counters only some
+    /// optional columns and this pane show: every row's for such a column,
+    /// else those of the processes the pane shows. With `fill`, rows that
+    /// join are sampled at once; not for the pane while paused, as that
+    /// would move the list held still.
+    pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
+        let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
+            ExtraCounters::All
+        } else if self.page == "processes" && self.details_shown() {
+            let key = self.selected.get("processes").cloned().unwrap_or_default();
+            ExtraCounters::processes(
+                self.details_pick(&key)
+                    .map(|picked| {
+                        picked
+                            .members
+                            .iter()
+                            .filter_map(|member| member["pid"].as_u64())
+                            .filter_map(|pid| u32::try_from(pid).ok())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+            )
+        } else {
+            ExtraCounters::Off
+        };
+        if *self.extra_counters.borrow() == rows {
+            return;
+        }
+        let fill = fill && (rows == ExtraCounters::All || !(self.paused || self.control_paused));
+        self.extra_counters.replace(rows.clone());
+        crate::commands::set_extra_counters(self.host.state(), rows, fill);
     }
 
     /// Starts following a newly selected row's slow details; the timeline
@@ -459,19 +498,65 @@ impl Desktop {
         if let Some(company) = process["company"].as_str().filter(|c| !c.is_empty()) {
             subtitle = subtitle.child(company.to_owned());
         }
-        let close = self.details_icon_button(
-            "deselect-process",
-            "DismissIcon",
-            label("details.deselect"),
-            Action::Select(String::new()),
-            px(14.),
-            cx,
-        );
+        let watch_target = if picked.group {
+            picked
+                .members
+                .iter()
+                .copied()
+                .find(|member| number(member, "createTime") > 0.)
+        } else {
+            (number(process, "createTime") > 0.).then_some(process)
+        };
+        let controls = div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap(px(2.))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(2.))
+                    .child(self.details_icon_button(
+                        "copy-process-details",
+                        "CopyIcon",
+                        label("details.copy.action"),
+                        Action::CopyDetails(key.to_owned()),
+                        px(14.),
+                        cx,
+                    ))
+                    .child(self.details_icon_button(
+                        "deselect-process",
+                        "DismissIcon",
+                        label("details.deselect"),
+                        Action::Select(String::new()),
+                        px(14.),
+                        cx,
+                    )),
+            )
+            .children(watch_target.map(|target| {
+                self.details_icon_button(
+                    "details-watch",
+                    "EyeIcon",
+                    label("history.watch.start"),
+                    Action::Preference(
+                        "watchProcess".into(),
+                        json!({
+                            "op": "start",
+                            "pid": target["pid"],
+                            "createTime": target["createTime"],
+                            "name": target["name"],
+                        }),
+                    ),
+                    px(14.),
+                    cx,
+                )
+                .child(self.watch_anchor("details-watch"))
+            }));
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
             model::title(process),
             Some(subtitle),
-            close.into_any_element(),
+            controls.into_any_element(),
             cx,
         );
         let sum = |field: &str| {
@@ -512,442 +597,191 @@ impl Desktop {
                     cx,
                 ),
             );
-        let mut body = div().flex().flex_col().child(head).child(charts);
+        // A leak alert comes first after the heading: it is why to look here.
+        let leak = self.leak_card(&picked.members, cx);
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .child(head)
+            .children(leak)
+            .child(charts);
 
-        let pids: HashSet<u64> = picked
-            .members
-            .iter()
-            .filter_map(|m| m["pid"].as_u64())
-            .collect();
-        let hosted: Vec<&Value> = self
-            .data
-            .get("services")
-            .map(values)
-            .unwrap_or_default()
-            .iter()
-            .filter(|s| s["pid"].as_u64().is_some_and(|pid| pids.contains(&pid)))
-            .collect();
+        let hosted = self.hosted_service_list(&picked.members);
         if !hosted.is_empty() {
             body = body
                 .child(self.details_section_title(tr!("details.services", count = hosted.len())))
                 .child(self.details_services(&hosted, cx));
         }
 
-        if picked.group {
-            let mut rows = self.details_resources(&picked.members, true);
-            rows.push((
-                label("details.cpuTime"),
-                sum("cpuTime")
-                    .map(cpu_time)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ));
-            let earliest = picked
-                .members
-                .iter()
-                .filter_map(|m| model::process_metric(m, "createTime"))
-                .reduce(f64::min);
-            rows.push((
-                label("details.group.earliest"),
-                earliest
-                    .map(date_time)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ));
+        let sheet = self.details_sheet(picked, info);
+        // One name width for every section, so the readings line up.
+        let names = self.fact_name_width(
+            [
+                &sheet.process,
+                &sheet.resources,
+                &sheet.totals,
+                &sheet.version,
+            ]
+            .into_iter()
+            .flatten()
+            .map(|fact| fact.label.as_str()),
+            window,
+            cx,
+        );
+        if !picked.group {
             body = body
-                .child(self.details_section_title(label("details.section.resources")))
-                .child(self.details_facts(rows))
+                .child(self.details_section_title(label("details.section.process")))
+                .child(self.details_fact_rows(sheet.process, names, cx));
+        }
+        body = body
+            .child(self.details_section_title(label("details.section.resources")))
+            .child(self.details_fact_rows(sheet.resources, names, cx))
+            .child(self.details_section_title(label("details.section.totals")))
+            .child(self.details_fact_rows(sheet.totals, names, cx));
+        if picked.group {
+            body = body
                 .child(self.details_section_title(tr!(
                     "details.group.members",
                     count = picked.members.len()
                 )))
                 .child(self.details_members(&picked.members, cx));
-            let mut paths: Vec<&str> = Vec::new();
-            for path in picked
-                .members
-                .iter()
-                .filter_map(|m| m["path"].as_str())
-                .filter(|path| !path.is_empty())
-            {
-                if !paths.contains(&path) {
-                    paths.push(path);
-                }
-            }
-            if !paths.is_empty() {
-                body = body.child(self.details_section_title(label("details.section.location")));
-                for (index, path) in paths.into_iter().enumerate() {
-                    body = body.child(
-                        self.details_path_row(&format!("group-path-{index}"), path, &mono, cx)
-                            .when(index > 0, |row| row.mt(px(4.))),
-                    );
-                }
-            }
-        } else {
-            body = body
-                .child(self.details_section_title(label("details.section.process")))
-                .child(self.details_facts(self.details_process_facts(process, info, cx)))
-                .child(self.details_section_title(label("details.section.resources")))
-                .child(self.details_facts(self.details_resources(&picked.members, false)));
-            if let Some(path) = process["path"].as_str().filter(|path| !path.is_empty()) {
-                body = body
-                    .child(self.details_section_title(label("details.section.location")))
-                    .child(self.details_path_row("process-path", path, &mono, cx));
-            }
-            if let Some(command) = info
-                .and_then(|info| info["commandLine"].as_str())
-                .filter(|command| !command.is_empty())
-            {
-                body = body
-                    .child(self.details_section_title(label("details.section.commandLine")))
-                    .child(self.details_code("process-command", command, &mono));
-            }
-            if info.is_some_and(|info| !boolean(info, "accessible")) {
+        }
+        if !sheet.paths.is_empty() {
+            body = body.child(self.details_section_title(label("details.section.location")));
+            for (index, path) in sheet.paths.iter().enumerate() {
+                let id = if picked.group {
+                    format!("group-path-{index}")
+                } else {
+                    "process-path".into()
+                };
                 body = body.child(
-                    div()
-                        .mt(px(14.))
-                        .px(px(10.))
-                        .py(px(8.))
-                        .flex()
-                        .gap(px(8.))
-                        .rounded(px(6.))
-                        .bg(p.hover)
-                        .text_color(p.muted)
-                        .text_size(theme::font(12.))
-                        .child(
-                            div()
-                                .flex_shrink_0()
-                                .mt(px(1.))
-                                .child(icon("InfoIcon", p.muted)),
-                        )
-                        .child(div().flex_1().min_w_0().child(label("details.noAccess"))),
+                    self.details_path_row(&id, path, &mono, cx)
+                        .when(index > 0, |row| row.mt(px(4.))),
                 );
             }
         }
+        if let Some(command) = &sheet.command_line {
+            body = body
+                .child(self.details_section_title(label("details.section.commandLine")))
+                .child(self.details_code("process-command", command, &mono));
+        }
+        if !picked.group && info.is_some_and(|info| !boolean(info, "accessible")) {
+            body = body.child(
+                div()
+                    .mt(px(14.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .flex()
+                    .gap(px(8.))
+                    .rounded(px(6.))
+                    .bg(p.hover)
+                    .text_color(p.muted)
+                    .text_size(theme::font(12.))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .mt(px(1.))
+                            .child(icon("InfoIcon", p.muted)),
+                    )
+                    .child(div().flex_1().min_w_0().child(label("details.noAccess"))),
+            );
+        }
 
-        let version = info.map(|info| &info["version"]);
-        let product = version
-            .and_then(|v| v["productName"].as_str())
-            .filter(|s| !s.is_empty());
-        let file_version = version
-            .and_then(|v| v["fileVersion"].as_str())
-            .filter(|s| !s.is_empty());
-        if product.is_some() || file_version.is_some() {
-            let mut rows = Vec::new();
-            if let Some(product) = product {
-                rows.push((
-                    label("details.product"),
-                    selectable("details-product", product),
-                ));
-            }
-            if let Some(file_version) = file_version {
-                rows.push((
-                    label("details.version"),
-                    selectable("details-file-version", file_version),
-                ));
-            }
+        if !sheet.version.is_empty() {
             body = body
                 .child(self.details_section_title(label("details.section.version")))
-                .child(self.details_facts(rows));
+                .child(self.details_fact_rows(sheet.version, names, cx));
         }
         body.into_any_element()
     }
 
-    fn details_process_facts(
+    /// The width of the fact names' box: the longest name on one line, at
+    /// least `FACT_NAME_WIDTH` and at most `FACT_NAME_SHARE` of the content.
+    fn fact_name_width<'a>(
         &self,
-        process: &Value,
-        info: Option<&Value>,
-        cx: &Context<Self>,
-    ) -> Vec<(String, AnyElement)> {
-        let p = self.palette;
-        let missing = || label("format.missing");
-        let parent = values(&self.snapshot["processes"])
-            .iter()
-            .find(|candidate| {
-                !process["ppid"].is_null()
-                    && candidate["pid"] == process["ppid"]
-                    && model::parent_predates(candidate, process)
-            });
-        let parent = match parent {
-            Some(parent) => {
-                let key = model::identity(parent);
-                let accent = p.accent;
-                Button::new("details-parent")
-                    .justify_start()
-                    .line_height(relative(1.4))
-                    .text_color(accent)
-                    .hover(|style| style.underline())
-                    .child(tr!(
-                        "details.parentLink",
-                        name = text(parent, "name"),
-                        pid = parent["pid"]
-                    ))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(Action::Select(key.clone()), window, cx)
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .into_any_element()
-            }
-            None => div()
-                .text_color(p.faint)
-                .child(tr!("details.noParent", pid = process["ppid"]))
-                .into_any_element(),
-        };
-        let localized = |field: &str, namespace: &str| {
-            info.and_then(|info| info[field].as_str())
-                .map(|value| label(&format!("{namespace}.{value}")))
-                .unwrap_or_else(missing)
-        };
-        let priority = tables::base_priority(process).unwrap_or_else(missing);
-        // I/O and memory priority as the menus name them.
-        let level = |key: &str| {
-            process[key]
-                .as_str()
-                .map(|value| label(&format!("processes.{key}.{value}")))
-                .unwrap_or_else(missing)
-        };
-        let plain = |value: &Value| {
-            value
-                .as_u64()
-                .map(|v| v.to_string())
-                .unwrap_or_else(missing)
-        };
-        vec![
-            (
-                label("processes.column.pid.label"),
-                selectable("details-pid", plain(&process["pid"])),
-            ),
-            (label("details.parent"), parent),
-            (
-                label("details.started"),
-                selectable(
-                    "details-started",
-                    model::process_metric(process, "createTime")
-                        .map(date_time)
-                        .unwrap_or_else(missing),
-                ),
-            ),
-            (
-                label("details.cpuTime"),
-                selectable(
-                    "details-cpu-time",
-                    model::process_metric(process, "cpuTime")
-                        .map(cpu_time)
-                        .unwrap_or_else(missing),
-                ),
-            ),
-            (
-                label("details.user"),
-                selectable(
-                    "details-user",
-                    info.and_then(|info| info["user"].as_str())
-                        .map(str::to_owned)
-                        .unwrap_or_else(missing),
-                ),
-            ),
-            (
-                label("details.integrity"),
-                selectable(
-                    "details-integrity",
-                    localized("integrity", "details.integrityLevel"),
-                ),
-            ),
-            (
-                label("details.architecture"),
-                selectable(
-                    "details-architecture",
-                    localized("architecture", "details.arch"),
-                ),
-            ),
-            (
-                label("details.priority"),
-                selectable("details-priority", priority),
-            ),
-            (
-                label("processes.column.ioPriority.label"),
-                selectable("details-io-priority", level("ioPriority")),
-            ),
-            (
-                label("processes.column.memoryPriority.label"),
-                selectable("details-memory-priority", level("memoryPriority")),
-            ),
-            (
-                label("common.efficiencyMode"),
-                selectable(
-                    "details-efficiency",
-                    if boolean(process, "countersPending") {
-                        missing()
-                    } else {
-                        label(if boolean(process, "efficiency") {
-                            "common.on"
-                        } else {
-                            "common.off"
-                        })
-                    },
-                ),
-            ),
-            (
-                label("details.session"),
-                selectable(
-                    "details-session",
-                    if boolean(process, "countersPending") {
-                        missing()
-                    } else {
-                        plain(&process["sessionId"])
-                    },
-                ),
-            ),
-        ]
+        names: impl IntoIterator<Item = &'a str>,
+        window: &Window,
+        cx: &App,
+    ) -> f32 {
+        let size = theme::font(13.);
+        let widest = names
+            .into_iter()
+            .map(|name| f32::from(theme::text_width(name, size, window, cx)).ceil() + 1.)
+            .fold(0., f32::max);
+        let content = self.details_display_width(window) - 32. - scrollbar::SIZE;
+        widest.clamp(
+            FACT_NAME_WIDTH,
+            (content * FACT_NAME_SHARE).max(FACT_NAME_WIDTH),
+        )
     }
 
-    /// Resource facts of one process, or of an app group's members added up.
-    fn details_resources(&self, members: &[&Value], group: bool) -> Vec<(String, AnyElement)> {
+    /// Facts as the pane shows them: name and value in two columns.
+    fn details_fact_rows(&self, facts: Vec<Fact>, names: f32, cx: &Context<Self>) -> AnyElement {
         let p = self.palette;
-        let sum = |field: &str| members.iter().map(|m| number(m, field)).sum::<f64>();
-        let measured = |field: &str| {
-            members
-                .iter()
-                .filter_map(|m| model::process_metric(m, field))
-                .reduce(|a, b| a + b)
-        };
-        let mut rows = vec![
-            (
-                label("details.privateWs"),
-                measured("privateWs")
-                    .map(theme::memory)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ),
-            (
-                label("details.workingSet"),
-                measured("workingSet")
-                    .map(theme::memory)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ),
-            (
-                label("details.commit"),
-                measured("commit")
-                    .map(theme::memory)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ),
-        ];
-        for field in ["diskRead", "diskWrite"] {
-            // Only measured members count; none measured is no reading at all.
-            let measured = members
-                .iter()
-                .filter_map(|m| model::process_metric(m, field))
-                .reduce(|a, b| a + b);
-            let (value, tip) = match measured {
-                Some(rate) => (
-                    byte_rate(rate),
-                    label(&format!("processes.column.{field}.title")),
-                ),
-                None => (label("format.missing"), self.missing_disk_hint()),
-            };
-            rows.push((
-                label(&format!("processes.column.{field}.label")),
-                div()
-                    .id(SharedString::from(format!("details-{field}")))
-                    .child(value)
-                    .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
-                    .into_any_element(),
-            ));
-        }
-        if !values(&self.snapshot["hardware"]["gpus"]).is_empty() {
-            let busiest = members
-                .iter()
-                .copied()
-                .max_by(|a, b| number(a, "gpu").total_cmp(&number(b, "gpu")));
-            let engine = busiest
-                .filter(|b| !group || number(b, "gpu") > 0.)
-                .and_then(|b| b["gpuEngine"].as_str())
-                .filter(|engine| !engine.is_empty());
-            rows.push((
-                label("common.resource.gpu"),
-                div()
-                    .child(format!("{}%", theme::cpu(sum("gpu").min(100.))))
-                    .when_some(engine, |d, engine| {
-                        d.child(
-                            div()
-                                .text_color(p.faint)
-                                .child(tr!("details.gpuEngine", engine = engine)),
-                        )
-                    })
-                    .flex()
-                    .flex_wrap()
-                    .into_any_element(),
-            ));
-            rows.push((
-                label("details.gpuDedicated"),
-                members
-                    .iter()
-                    .try_fold(0., |sum, member| {
-                        member["gpuDedicated"].as_f64().map(|value| sum + value)
-                    })
-                    .map(theme::memory)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ));
-            rows.push((
-                label("details.gpuShared"),
-                members
-                    .iter()
-                    .try_fold(0., |sum, member| {
-                        member["gpuShared"].as_f64().map(|value| sum + value)
-                    })
-                    .map(theme::memory)
-                    .unwrap_or_else(|| label("format.missing"))
-                    .into_any_element(),
-            ));
-        }
-        rows.push((
-            label("common.resource.network"),
-            if boolean(&self.snapshot, "processNetwork") && measured("netSent").is_none() {
-                label("format.missing").into_any_element()
-            } else if boolean(&self.snapshot, "processNetwork") {
-                tr!(
-                    "processes.netRates",
-                    sent = self.network_rate(sum("netSent")),
-                    received = self.network_rate(sum("netReceived"))
-                )
-                .into_any_element()
-            } else {
-                div()
-                    .text_color(p.faint)
-                    .child(label("details.netNeedsAdmin"))
-                    .into_any_element()
-            },
-        ));
-        rows.push((
-            label("details.threads"),
-            measured("threads")
-                .map(theme::count)
-                .unwrap_or_else(|| label("format.missing"))
-                .into_any_element(),
-        ));
-        rows.push((
-            label("details.handles"),
-            measured("handles")
-                .map(theme::count)
-                .unwrap_or_else(|| label("format.missing"))
-                .into_any_element(),
-        ));
-        rows
+        let rows = facts
+            .into_iter()
+            .map(|fact| {
+                let value = match fact.look {
+                    Look::Plain => fact.text.into_any_element(),
+                    Look::Selectable(id) => selectable(id, fact.text),
+                    Look::Faint => div()
+                        .text_color(p.faint)
+                        .child(fact.text)
+                        .into_any_element(),
+                    Look::Hinted(id, tip) => div()
+                        .id(SharedString::from(id))
+                        .child(fact.text)
+                        .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                        .into_any_element(),
+                    Look::Link(key) => {
+                        let accent = p.accent;
+                        Button::new("details-parent")
+                            .justify_start()
+                            .line_height(relative(1.4))
+                            .text_color(accent)
+                            .hover(|style| style.underline())
+                            .child(fact.text)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.act(Action::Select(key.clone()), window, cx)
+                            }))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .into_any_element()
+                    }
+                };
+                let value = match fact.quiet {
+                    // Wrapped as a whole after the reading when the pane is narrow.
+                    Some(quiet) => div()
+                        .flex()
+                        .flex_wrap()
+                        .child(value)
+                        .child(div().text_color(p.faint).child(quiet))
+                        .into_any_element(),
+                    None => value,
+                };
+                (fact.label, value)
+            })
+            .collect();
+        self.details_facts(rows, names)
     }
 
-    /// Why a process shows no disk reading.
-    pub(in crate::frontend) fn missing_disk_hint(&self) -> String {
-        let measured = values(&self.snapshot["processes"])
-            .iter()
-            .any(|p| !p["diskRead"].is_null() || !p["diskWrite"].is_null());
+    /// Why a process shows no disk reading, of `requests` or of bytes.
+    pub(in crate::frontend) fn missing_disk_hint(&self, requests: bool) -> String {
+        let processes = values(&self.snapshot["processes"]);
+        let measured = |keys: &[&str]| {
+            processes
+                .iter()
+                .any(|p| keys.iter().any(|key| !p[*key].is_null()))
+        };
+        let bytes = measured(&["diskRead", "diskWrite", "diskReadTotal"]);
         let elevated = self
             .data
             .get("info")
             .is_some_and(|info| boolean(info, "elevated"));
         let service = self.data.get("privilege").filter(|s| s.is_object());
         let reason = match service {
-            _ if measured => "pending",
+            // A privileged service from before requests were reported.
+            _ if requests && bytes && !measured(&["diskReadOpsTotal"]) => "requests",
+            _ if bytes => "pending",
             None => "unavailable",
             _ if elevated => "unavailable",
             Some(service) if text(service, "state") == "notInstalled" => "enable",
@@ -1239,28 +1073,7 @@ impl Desktop {
                     }),
             );
         }
-        let mut actions = div().flex_none().flex().flex_col();
-        if !picked.group && number(process, "createTime") > 0. {
-            actions = actions.child(div().px(px(16.)).pt(px(8.)).child(
-                self.btn_small("details-watch", label("history.watch.start"), None, widgets::Tone::Plain)
-                    .child(self.watch_anchor("details-watch"))
-                    .w_full()
-                    .on_click(cx.listener({
-                        let target = json!({"op":"start","pid":process["pid"],"createTime":process["createTime"],"name":process["name"]});
-                        move |this, _, window, cx| this.preference("watchProcess",target.clone(),window,cx)
-                    }))
-            ));
-            actions = actions.child(div().px(px(16.)).pt(px(8.)).child(
-                self.btn_small("details-watch-program", label("history.watch.startProgram"), None, widgets::Tone::Plain)
-                    .child(self.watch_anchor("details-watch-program"))
-                    .w_full()
-                    .on_click(cx.listener({
-                        let target = json!({"op":"startProgram","pid":process["pid"],"createTime":process["createTime"],"name":process["name"]});
-                        move |this, _, window, cx| this.preference("watchProcess",target.clone(),window,cx)
-                    }))
-            ));
-        }
-        actions.child(row).into_any_element()
+        row.into_any_element()
     }
 
     fn details_exited(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -1280,15 +1093,11 @@ impl Desktop {
         self.details_head(
             glyph,
             label("details.exited.title"),
-            Some(
-                div()
-                    .mt(px(2.))
-                    .text_color(p.muted)
-                    .child(label("details.exited.hint")),
-            ),
+            None,
             close.into_any_element(),
             cx,
         )
+        .items_center()
         .into_any_element()
     }
 
@@ -1413,7 +1222,7 @@ impl Desktop {
     }
 
     /// Name and value pairs in two columns.
-    fn details_facts(&self, rows: Vec<(String, AnyElement)>) -> AnyElement {
+    fn details_facts(&self, rows: Vec<(String, AnyElement)>, names: f32) -> AnyElement {
         let p = self.palette;
         div()
             .flex()
@@ -1426,7 +1235,7 @@ impl Desktop {
                     .gap(px(12.))
                     .child(
                         div()
-                            .w(px(FACT_NAME_WIDTH))
+                            .w(px(names))
                             .flex_shrink_0()
                             .text_color(p.muted)
                             .child(name),
@@ -1603,6 +1412,7 @@ impl Desktop {
             .relative()
             .w_full()
             .h(px(TIP_HEADING_HEIGHT))
+            .line_height(relative(TIP_LINE_HEIGHT))
             .px(px(12.))
             .gap(px(8.))
             .justify_start()
@@ -1855,7 +1665,7 @@ impl Desktop {
                 name: joined_with(
                     " ",
                     [
-                        crate::regional::number!("{:.0} GB", installed / GB),
+                        ByteUnit::current().figure(installed, GIGA, 0),
                         text(memory, "kind").into(),
                     ],
                 ),
@@ -1951,7 +1761,7 @@ impl Desktop {
                 detail: if dedicated > 0. {
                     tr!(
                         "details.overview.vram",
-                        size = crate::regional::number!("{:.1} GB", dedicated / GB)
+                        size = ByteUnit::current().figure(dedicated, GIGA, 1)
                     )
                 } else {
                     label("details.overview.sharedMemory")
@@ -2089,33 +1899,6 @@ fn duration_of(key: &str) -> Duration {
         .unwrap_or_else(theme::motion_duration)
 }
 
-/// Byte rate with its unit even when idle.
-fn byte_rate(bytes_per_second: f64) -> String {
-    if bytes_per_second < 1. {
-        "0 KB/s".into()
-    } else if bytes_per_second < MB {
-        crate::regional::number!("{:.0} KB/s", (bytes_per_second / KB).round().max(1.))
-    } else if bytes_per_second < GB {
-        crate::regional::number!("{:.1} MB/s", bytes_per_second / MB)
-    } else {
-        crate::regional::number!("{:.2} GB/s", bytes_per_second / GB)
-    }
-}
-
-/// Rate in bits per second.
-fn bit_rate(bytes_per_second: f64) -> String {
-    let bits = bytes_per_second * 8.;
-    if bits < 1. {
-        "0 Kbps".into()
-    } else if bits < 1e6 {
-        crate::regional::number!("{:.*} Kbps", if bits < 1e4 { 1 } else { 0 }, bits / 1e3)
-    } else if bits < 1e9 {
-        crate::regional::number!("{:.*} Mbps", if bits < 1e7 { 2 } else { 1 }, bits / 1e6)
-    } else {
-        crate::regional::number!("{:.2} Gbps", bits / 1e9)
-    }
-}
-
 /// CPU time as h:mm:ss.
 pub(in crate::frontend) fn cpu_time(milliseconds: f64) -> String {
     let seconds = (milliseconds.max(0.) / 1000.) as u64;
@@ -2141,13 +1924,9 @@ pub(in crate::frontend) fn date_time(unix_ms: f64) -> String {
     crate::regional::date_time(value)
 }
 
-/// Capacity in binary units, the way Windows reports drive sizes.
+/// A drive's capacity in the chosen byte units.
 fn capacity(bytes: f64) -> String {
-    if bytes >= 1024. * GB {
-        crate::regional::number!("{:.1} TB", bytes / (1024. * GB))
-    } else {
-        crate::regional::number!("{:.0} GB", (bytes / GB).round())
-    }
+    ByteUnit::current().capacity(bytes)
 }
 
 fn link_speed(bits_per_second: f64) -> String {
@@ -2196,9 +1975,12 @@ fn disk_kind(info: &Value) -> String {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{GB, MB, bit_rate, byte_rate, capacity, cpu_time, disk_kind, joined, link_speed};
+    use super::{bit_rate, byte_rate, capacity, cpu_time, disk_kind, joined, link_speed};
     use crate::regional;
     use serde_json::json;
+
+    const MB: f64 = 1_048_576.;
+    const GB: f64 = 1_073_741_824.;
 
     #[test]
     fn rates_match_the_table_formats() {
