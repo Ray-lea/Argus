@@ -3,8 +3,8 @@
 use serde::Serialize;
 use std::collections::BTreeMap;
 use windows::Win32::System::Power::{
-    CallNtPowerInformation, PROCESSOR_POWER_INFORMATION, PowerInformationInternal,
-    ProcessorInformation, ProcessorInformationEx,
+    PROCESSOR_POWER_INFORMATION, PowerInformationInternal, ProcessorInformation,
+    ProcessorInformationEx,
 };
 use windows::Win32::System::SystemInformation::{
     GROUP_AFFINITY, GetLogicalProcessorInformationEx, RelationAll, RelationCache, RelationNumaNode,
@@ -18,6 +18,7 @@ use windows::Win32::System::Threading::{
 use windows::core::{PCWSTR, w};
 
 use super::registry::reg_string;
+use crate::nt::NtPowerInformation;
 use crate::util::AlignedBuf;
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -409,6 +410,8 @@ pub fn cpu_info() -> CpuInfo {
     info
 }
 
+const VALID_MHZ: std::ops::RangeInclusive<u32> = 100..=12000;
+
 fn cpuid_base_frequency() -> Option<u32> {
     #[cfg(target_arch = "x86_64")]
     {
@@ -421,17 +424,42 @@ fn cpuid_base_frequency() -> Option<u32> {
     }
 }
 
-fn base_frequency() -> (u32, Option<&'static str>) {
-    if let Some(mhz) = cpuid_base_frequency().filter(|v| (100..=12000).contains(v)) {
+fn max_valid_mhz(values: impl IntoIterator<Item = u32>) -> Option<u32> {
+    values
+        .into_iter()
+        .filter(|mhz| VALID_MHZ.contains(mhz))
+        .max()
+}
+
+fn select_base_frequency(
+    windows_mhz: Option<u32>,
+    cpuid_mhz: impl FnOnce() -> Option<u32>,
+) -> (u32, Option<&'static str>) {
+    if let Some(mhz) = windows_mhz.filter(|v| VALID_MHZ.contains(v)) {
+        return (mhz, Some("windows"));
+    }
+    if let Some(mhz) = cpuid_mhz().filter(|v| VALID_MHZ.contains(v)) {
         return (mhz, Some("cpuid"));
     }
-    match processor_power_info(0)
-        .and_then(|info| info.first().map(|p| p.MaxMhz))
-        .filter(|mhz| (100..=12000).contains(mhz))
-    {
-        Some(mhz) => (mhz, Some("windows")),
-        None => (0, None),
-    }
+    (0, None)
+}
+
+fn windows_base_frequency() -> Option<u32> {
+    let groups = unsafe { GetActiveProcessorGroupCount() }.max(1);
+    max_valid_mhz(
+        (0..groups)
+            .filter_map(processor_power_info)
+            .flatten()
+            .map(|p| p.MaxMhz),
+    )
+}
+
+fn base_frequency() -> (u32, Option<&'static str>) {
+    // CPUID.16H reports the silicon's fused reference/non-turbo ratio (e.g.
+    // 2900 MHz on i9-12900H, 3000 MHz on Core Ultra 7 155H) rather than the
+    // configured nominal base clock. Prefer Windows' processor power domain
+    // nominal MHz across active groups, matching Task Manager.
+    select_base_frequency(windows_base_frequency(), cpuid_base_frequency)
 }
 
 fn processor_power_info(group: u16) -> Option<Vec<PROCESSOR_POWER_INFORMATION>> {
@@ -439,26 +467,34 @@ fn processor_power_info(group: u16) -> Option<Vec<PROCESSOR_POWER_INFORMATION>> 
     if !(1..=64).contains(&count) {
         return None;
     }
-    let (level, input, len) = if unsafe { GetActiveProcessorGroupCount() } == 1 {
-        (ProcessorInformation, None, 0)
-    } else {
-        (
-            ProcessorInformationEx,
-            Some(std::ptr::from_ref(&group).cast()),
-            size_of::<u16>() as u32,
-        )
-    };
     let mut info = vec![PROCESSOR_POWER_INFORMATION::default(); count as usize];
+    let out_len = size_of_val(info.as_slice()) as u32;
+    // PowrProf's CallNtPowerInformation rejects ProcessorInformationEx with
+    // STATUS_INVALID_PARAMETER; query ntdll!NtPowerInformation directly.
     let status = unsafe {
-        CallNtPowerInformation(
-            level,
-            input,
-            len,
-            Some(info.as_mut_ptr().cast()),
-            size_of_val(info.as_slice()) as u32,
+        NtPowerInformation(
+            ProcessorInformationEx,
+            std::ptr::from_ref(&group).cast(),
+            size_of::<u16>() as u32,
+            info.as_mut_ptr().cast(),
+            out_len,
         )
     };
-    status.is_ok().then_some(info)
+    if status.is_ok() {
+        return Some(info);
+    }
+    (group == 0
+        && unsafe {
+            NtPowerInformation(
+                ProcessorInformation,
+                std::ptr::null(),
+                0,
+                info.as_mut_ptr().cast(),
+                out_len,
+            )
+        }
+        .is_ok())
+    .then_some(info)
 }
 
 /// The nominal MHz of this processor's Windows performance domain.
@@ -480,17 +516,17 @@ fn branded_frequency(thread: &CpuThread) -> Option<u32> {
         processor: thread.processor,
         reserved: 0,
     };
-    let mut reply = [1u32, 0]; // Version, NominalFrequency (MHz).
+    let mut reply = [0u32; 2]; // Version, NominalFrequency (MHz).
     let status = unsafe {
-        CallNtPowerInformation(
+        NtPowerInformation(
             PowerInformationInternal,
-            Some(std::ptr::from_ref(&request).cast()),
+            std::ptr::from_ref(&request).cast(),
             size_of_val(&request) as u32,
-            Some(reply.as_mut_ptr().cast()),
+            reply.as_mut_ptr().cast(),
             size_of_val(&reply) as u32,
         )
     };
-    (status.is_ok() && reply[0] == 1 && (100..=12000).contains(&reply[1])).then_some(reply[1])
+    (status.is_ok() && reply[0] == 1 && VALID_MHZ.contains(&reply[1])).then_some(reply[1])
 }
 
 fn specified_mhz(
@@ -500,7 +536,7 @@ fn specified_mhz(
 ) -> Option<u32> {
     let number = info.Number as usize;
     ((number == usize::from(processor) || number == system_index)
-        && (100..=12000).contains(&info.MaxMhz))
+        && VALID_MHZ.contains(&info.MaxMhz))
     .then_some(info.MaxMhz)
 }
 
@@ -962,5 +998,23 @@ mod tests {
             features,
             vec!["ARMv8", "NEON", "AES", "SHA", "LSE", "DotProd", "BF16"]
         );
+    }
+
+    #[test]
+    fn base_frequency_prefers_windows_nominal_mhz_over_cpuid_reference_ratio() {
+        // Core i9-12900H: Windows reports the 2.50 GHz P-core base clock while
+        // CPUID.16H reports the 2900 MHz fused reference ratio.
+        assert_eq!(
+            select_base_frequency(Some(2500), || Some(2900)),
+            (2500, Some("windows"))
+        );
+        assert_eq!(max_valid_mhz([0, 1800, 2500, 20_000]), Some(2500));
+        for missing in [None, Some(0), Some(99), Some(12_001)] {
+            assert_eq!(
+                select_base_frequency(missing, || Some(2900)),
+                (2900, Some("cpuid"))
+            );
+        }
+        assert_eq!(select_base_frequency(None, || Some(0)), (0, None));
     }
 }

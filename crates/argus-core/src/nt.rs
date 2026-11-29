@@ -27,6 +27,13 @@ unsafe extern "system" {
         information: *const core::ffi::c_void,
         length: u32,
     ) -> NTSTATUS;
+    pub fn NtPowerInformation(
+        level: windows::Win32::System::Power::POWER_INFORMATION_LEVEL,
+        input: *const core::ffi::c_void,
+        input_len: u32,
+        output: *mut core::ffi::c_void,
+        output_len: u32,
+    ) -> NTSTATUS;
 }
 
 pub const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;

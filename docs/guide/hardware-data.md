@@ -16,7 +16,7 @@ CPU 与主板各项数据的来源如下：
 | 累计 CPU 时间、内核占用 | Windows 用户态与内核态时间计数 | 保留系统原始时间口径；系统计时粒度可使短时运行的累计时间差量与占用率换算值产生差异 |
 | CPU 标识 | CPUID、Windows 硬件注册表、处理器拓扑 API | 厂商、家族／型号／步进、微码、硬件指令集、物理核心与逻辑处理器、缓存 |
 | CPU 频率 | 性能计数器 `Processor Information`；内核 MSR | 整体、逻辑处理器与每核的频率，见[CPU 频率](#cpu-频率) |
-| CPU 基准速度 | CPUID `0x16`，缺失时使用 Windows `ProcessorInformation` 电源接口 | 指针悬停在读数上可查看来源 |
+| CPU 基准速度 | Windows 处理器电源接口，缺失时使用 CPUID `0x16` | 指针悬停在读数上可查看来源 |
 | CPU 空闲状态 | Windows `Processor Information`、已映射的 AMD SMU 表 | Windows 的 C1／C2／C3 表示系统空闲类别；支持的 AMD 处理器另列 SMU 的 C0／C1／CC6 |
 | CPU 限制状态 | Intel `IA32_THERM_STATUS` 和封装热状态 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；当前位与历史锁存位分别呈现，读取不清除记录 |
 | CPU 温度 | 处理器内部传感器；无读数时回退至 ACPI 热区（`Thermal Zone Information`） | 内部温度需启用内核传感器；ACPI 通常反映封装附近温度，部分主板没有该接口或只提供固定值 |

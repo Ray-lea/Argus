@@ -58,6 +58,8 @@ Windows 10 22H2 的 `Processor Information` 提供第 33、34 号计数器，其
 - 采样通过 `PDH_FMT_NOCAP100` 保留睿频比例。
 - 所有换算基准一致时可使用系统总百分比，基准不同时对完整的逻辑处理器 MHz 读数求均值。
 
+CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`，取有效范围内的最大值。电源接口无有效读数时，采集器回退至 `CPUID.16H`。移动与混合架构处理器在 `CPUID.16H` 中常报告参考频率，与额定基准频率不同。
+
 结构定义见 [phnt 性能域查询结构](https://github.com/winsiderss/systeminformer/blob/952a0e7a4efb45b5e1acc4c733916684a7803406/phnt/include/ntpoapi.h#L3052-L3085)与 [Windows 处理器电源信息](https://learn.microsoft.com/en-us/windows/win32/power/processor-power-information-str)。
 
 ## 温度与功耗
