@@ -2,6 +2,7 @@ use super::*;
 mod file_lock;
 mod presence;
 mod process_actions;
+mod run_task;
 mod service_actions;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::WindowExt;
@@ -209,7 +210,7 @@ impl DialogFrame {
 const OVERFLOW_TOLERANCE: f32 = 4.;
 
 /// Dialogs that open over whatever is open.
-const STACKING: [&str; 9] = [
+const STACKING: [&str; 10] = [
     "confirm",
     "end",
     "endTree",
@@ -219,6 +220,7 @@ const STACKING: [&str; 9] = [
     "deleteService",
     "deleteStartup",
     "priority",
+    "taskDanger",
 ];
 
 /// Whether a service's command runs a program in the Windows folder, which
@@ -612,6 +614,7 @@ impl Desktop {
                 )
             }
             "task" => (label("tasks.title"), label("tasks.description"), None),
+            "taskDanger" => (label("tasks.danger.title"), String::new(), None),
             "filelock" => (label("fileLock.title"), label("fileLock.intro"), None),
             "columns" => (label("processes.columns.choose"), String::new(), None),
             "visibility" => (label("processes.visibility.edit"), String::new(), None),
@@ -682,28 +685,7 @@ impl Desktop {
                         },
                     ));
                 }
-                "task" => {
-                    self.form("value", text(&args, "command"), window, cx);
-                    if let Some(input) = self.forms.get("value").cloned() {
-                        self.ui.input_subscriptions.push(cx.subscribe_in(
-                            &input,
-                            window,
-                            |this, _, event, window, cx| match event {
-                                InputEvent::Change => {
-                                    if let Some(modal) = &mut this.modal
-                                        && modal.kind == "task"
-                                    {
-                                        modal.error = None;
-                                        modal.args["failure"] = Value::Null;
-                                    }
-                                    window.refresh();
-                                }
-                                InputEvent::PressEnter { .. } => this.run_task(window, cx),
-                                _ => {}
-                            },
-                        ));
-                    }
-                }
+                "task" => self.init_task_forms(&mut args, window, cx),
                 "note" => self.form(
                     "value",
                     text(&self.marks()[text(&args, "key")], "note"),
@@ -940,6 +922,10 @@ impl Desktop {
         }
         if matches!(closed.kind.as_str(), "task" | "columns") {
             self.ui.input_subscriptions.clear();
+            if closed.kind == "task" {
+                self.forms.remove("taskPassword");
+                self.forms.remove("taskUser");
+            }
         }
         if closed.kind == "historyRange" {
             self.history_picker_closed();
@@ -1070,6 +1056,10 @@ impl Desktop {
         let frame = frames.get(&modal.id);
         json!({"kind":modal.kind,"title":modal.title,"ready":frame.is_some() && self.ui.dialog_shown.borrow().contains_key(&modal.id),
             "hasError":modal.error.is_some(),
+            "identity":modal.args.get("identity"),
+            "allPrivileges":modal.args.get("allPrivileges"),
+            "identitySummary":modal.args.get("identitySummary"),
+            "failureKind":modal.args["failure"].get("kind"),
             "settled":frame.is_some_and(|frame| frame.height(Instant::now(), theme::motion_duration()) == frame.to),
             "centered":frame.is_some_and(|frame| (f32::from(frame.top+frame.to/2.-frame.viewport/2.)).abs()<0.5),
             "top":frame.map(|frame|f32::from(frame.top)),"height":frame.map(|frame|f32::from(frame.to)),
@@ -1345,6 +1335,10 @@ impl Desktop {
                     .bg(widgets::solid(theme::token("window-bg", self.palette.dark)));
                 self.task_dialog(dialog, &modal, window, cx)
             }
+            "taskDanger" => {
+                let dialog = self.surface(dialog, id, 480., 20., window, cx);
+                self.task_danger_dialog(dialog, &modal, cx)
+            }
             "filelock" => {
                 let dialog = self.surface(dialog, id, 620., 16., window, cx);
                 self.filelock_dialog(dialog, &modal, window, cx)
@@ -1490,6 +1484,7 @@ impl Desktop {
         }
         match modal.kind.as_str() {
             "task" => self.run_task(window, cx),
+            "taskDanger" => self.confirm_task_danger(window, cx),
             "columns" if !in_input => self.apply_process_columns(window, cx),
             "columns" => {}
             "note" => self.confirm_dialog(window, cx),
@@ -1553,6 +1548,10 @@ impl Desktop {
             }
             "task" => {
                 self.run_task(window, cx);
+                return;
+            }
+            "taskDanger" => {
+                self.confirm_task_danger(window, cx);
                 return;
             }
             "closeConnection" => self.request("close_connection", args.clone(), None, window, cx),
@@ -1891,12 +1890,20 @@ impl Desktop {
         match command {
             "run_task" => {
                 self.ui.busy.remove("task");
-                if let Some(input) = self.forms.get("value") {
+                let err_kind = text(error, "kind");
+                let target_field = match err_kind {
+                    "logonFailed" => "taskPassword",
+                    "emptyUser" => "taskUser",
+                    _ => "value",
+                };
+                if let Some(input) = self
+                    .forms
+                    .get(target_field)
+                    .or_else(|| self.forms.get("value"))
+                {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }
-                if let Some(modal) = &mut self.modal
-                    && modal.kind == "task"
-                {
+                if let Some(modal) = self.task_modal_mut() {
                     modal.args["failure"] = if error.is_object() {
                         error.clone()
                     } else {

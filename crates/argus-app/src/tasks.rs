@@ -3,7 +3,10 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde::Serialize;
+mod identities;
+
+pub use identities::{TaskIdentity, TaskOptions, launch_with, requires_danger_warning};
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{
     CloseHandle, E_ACCESSDENIED, GENERIC_ALL, HANDLE, HLOCAL, HWND, LocalFree,
 };
@@ -55,13 +58,15 @@ unsafe extern "system" {
     fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorKind {
     Invalid,
     Cancelled,
     NotFound,
     AccessDenied,
+    LogonFailed,
+    IdentityUnavailable,
     StandardUnavailable,
     ElevationRequired,
     NoAssociation,
@@ -87,6 +92,7 @@ impl TaskError {
             740 => ErrorKind::ElevationRequired,
             1155 => ErrorKind::NoAssociation,
             1223 => ErrorKind::Cancelled,
+            1315 | 1317 | 1326..=1331 | 1907 | 1909 => ErrorKind::LogonFailed,
             _ => ErrorKind::Os,
         };
         Self { kind, code, stage }
@@ -787,9 +793,12 @@ fn adopt_account_environment() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// An ordinary-rights helper exits before native window, single-instance or settings setup.
+/// A task-launch helper exits before native window, single-instance or settings setup.
 pub fn run_mode() -> Option<i32> {
     let args: Vec<_> = std::env::args().collect();
+    if let Some(code) = identities::run_elevated_helper_mode(&args) {
+        return Some(code);
+    }
     if args.get(1).is_none_or(|s| s != HELPER_ARG) {
         return None;
     }

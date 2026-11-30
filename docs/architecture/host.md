@@ -398,6 +398,15 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 安装程序完成页的**启动 Argus** 与应用内更新后的重新启动（`argus.exe --argus-launch-installed`）交给桌面账户的外壳。UAC 采用其他管理员的凭据时，Argus 仍以桌面账户运行，令牌和登录会话与之后从快捷方式启动时相同。外壳自身已提升（关闭 UAC 或内置 Administrator 账户）时直接启动，结果与该环境下的其他启动方式一致。
 
+### 多身份启动与一次性提权助手
+
+`crates/argus-app/src/tasks/identities.rs` 处理**运行新任务**的多身份选项与**启用全部特权**：
+
+- **其他用户（标准权限）**：通过 `CreateProcessWithLogonW` 在交互桌面直接启动，工作目录固定为系统目录。
+- **SYSTEM 与 TrustedInstaller**：在管理员工作线程中复制 `winlogon.exe` 的 SYSTEM 令牌并临时模拟。选择 TrustedInstaller 时按需启动该服务并校验固定服务 SID，复制主令牌后设置交互会话 ID 与对应环境块。
+- **其他用户（管理员）与启用全部特权**：通过 `LogonUserW` 与 `TokenLinkedToken` 取得提升令牌，由 Secondary Logon 配置窗口站与桌面访问控制。勾选**启用全部特权**时，通过 `AdjustTokenPrivileges` 启用目标主令牌中的全部特权。
+- **一次性 UAC 助手**：常驻特权服务 `ArgusPrivileged` 不开放任意程序启动接口。标准权限下需要管理员能力时，宿主创建单实例本机命名管道，以 `runas` 拉起 `argus.exe --argus-run-task-elevated` 并核对子进程 PID。命令行与诊断日志均不写入命令、用户名或密码，密码缓冲区用后清零。
+
 ## 更新
 
 更新器负责下载、取消和安装前复验。客户端用 `resources/app.json` 中的公钥验证安装包与更新说明的签名，并核对签名绑定的版本。

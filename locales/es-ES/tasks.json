@@ -31,13 +31,48 @@
   },
   "error": {
     "invalid": "Ingrese un nombre de aplicación, ruta o comando válido, hasta 8192 caracteres.",
+    "emptyUser": "Introduzca un nombre de usuario de destino válido (como DOMINIO\\Usuario o una cuenta local).",
     "cancelled": "Se ha cancelado la autorización de Windows. La tarea no se ha iniciado.",
     "notFound": "No se pudo encontrar la aplicación o la ruta. Verifique la entrada o elija Examinar.",
     "accessDenied": "Windows negó el lanzamiento. Verifique los permisos de acceso.",
+    "logonFailed": "El nombre de usuario o la contraseña no son correctos, o la cuenta no puede iniciar sesión de forma interactiva.",
+    "identityUnavailable": "No se pudo obtener un token para la identidad del sistema seleccionada. Asegúrese de que su servicio de Windows no esté deshabilitado.",
     "standardUnavailable": "No se pudo preparar el entorno de lanzamiento con permiso estándar.",
     "elevationRequired": "Esta aplicación requiere permisos de administrador. Seleccione Ejecutar como administrador y vuelva a intentarlo.",
     "noAssociation": "No hay ninguna aplicación asociada con este elemento.",
     "busy": "Hay otra solicitud de inicio en curso. Vuelva a intentarlo más tarde.",
     "os": "Windows no pudo iniciar esta tarea."
+  },
+  "identity": {
+    "label": "Ejecutar como",
+    "standard": "Usuario actual (estándar)",
+    "administrator": "Usuario actual (administrador)",
+    "otherUser": "Otro usuario…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Habilitar todos los privilegios",
+  "allPrivilegesHint": "Habilita todos los privilegios presentes en el token de destino (depuración, copia de seguridad, restauración, toma de posesión y otros).",
+  "administratorReadyHint": "Se inicia directamente con los privilegios de administrador actuales.",
+  "otherUser": {
+    "user": "Nombre de usuario",
+    "userPlaceholder": "DOMINIO\\Usuario o cuenta local",
+    "pickSession": "Elegir cuenta con sesión iniciada",
+    "password": "Contraseña",
+    "passwordPlaceholder": "Contraseña de la cuenta (dejar en blanco si no tiene)",
+    "showPassword": "Mostrar contraseña",
+    "hidePassword": "Ocultar contraseña",
+    "hint": "Se inicia en el escritorio actual con las credenciales indicadas.",
+    "elevatedHint": "Se inicia con el token de administrador de la cuenta de destino; solicita permiso a Windows primero si se ejecuta con permisos estándar."
+  },
+  "danger": {
+    "hint": "Privilegios del sistema de alto riesgo; al ejecutar se pedirá confirmación primero.",
+    "title": "Advertencia de privilegios elevados",
+    "intro": "Esta tarea se iniciará con privilegios exentos de los controles de acceso habituales y de la protección de archivos del sistema. Un comando inadecuado puede dañar Windows o provocar pérdida de datos. Tenga presentes las reglas clásicas:",
+    "rule1": "Respete la privacidad de los demás.",
+    "rule2": "Piense antes de ejecutar y verifique el comando y los argumentos.",
+    "rule3": "Un gran poder conlleva una gran responsabilidad.",
+    "identityWithPrivileges": "{identity} · Todos los privilegios",
+    "confirm": "Ejecutar de todos modos"
   }
 }

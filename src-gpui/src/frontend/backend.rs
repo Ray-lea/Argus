@@ -68,9 +68,18 @@ impl Desktop {
                 // what a control asked for, in place of doing it. Polls come
                 // on their own every few seconds and would hide it.
                 if !polled(command) {
+                    let mut recorded = args.clone();
+                    if command == "run_task"
+                        && let Some(opts) =
+                            recorded.get_mut("options").and_then(Value::as_object_mut)
+                        && let Some(pwd) = opts.get("password").and_then(Value::as_str)
+                    {
+                        opts.insert("hasPassword".into(), json!(!pwd.is_empty()));
+                        opts.remove("password");
+                    }
                     self.data.insert(
                         "skippedRequest".into(),
-                        json!({"command": command, "args": args}),
+                        json!({"command": command, "args": recorded}),
                     );
                 }
                 return;
@@ -78,12 +87,20 @@ impl Desktop {
         }
         self.next_request += 1;
         let id = self.next_request;
+        let mut pending_args = args.clone();
+        if command == "run_task"
+            && let Some(opts) = pending_args
+                .get_mut("options")
+                .and_then(Value::as_object_mut)
+        {
+            opts.remove("password");
+        }
         self.pending.insert(
             id,
             Pending {
                 command: command.into(),
                 cache: cache.map(str::to_owned),
-                args: args.clone(),
+                args: pending_args,
             },
         );
         let main = matches!(

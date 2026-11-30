@@ -26,8 +26,7 @@ pub fn invoke(host: &Host, name: &str, args: Value) -> Result<Value, Value> {
         .map_err(|error| serde_json::to_value(error).unwrap_or(serde_json::Value::Null)),
         "run_task" => crate::commands::run_task(
             host.clone(),
-            argument::<String>(&args, "command")?,
-            argument::<bool>(&args, "elevated")?,
+            argument::<crate::tasks::TaskOptions>(&args, "options")?,
         )
         .map(|value| serde_json::to_value(value).expect("serializable command response"))
         .map_err(|error| serde_json::to_value(error).unwrap_or(serde_json::Value::Null)),

@@ -468,6 +468,7 @@ pub(in crate::frontend) enum Field {
     Boxed,
     /// The run dialog's command box (`.new-task-input > input`): 36 px with no
     /// face of its own; focused, the 2 px accent ring of `:focus-visible`.
+    #[allow(dead_code)]
     Bare,
 }
 

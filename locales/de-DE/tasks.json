@@ -31,13 +31,48 @@
   },
   "error": {
     "invalid": "Geben Sie einen gültigen App-Namen, Pfad oder Befehl mit bis zu 8192 Zeichen ein.",
+    "emptyUser": "Geben Sie einen gültigen Zielbenutzernamen ein (z. B. DOMÄNE\\Benutzer oder ein lokales Konto).",
     "cancelled": "Windows-Autorisierung wurde abgebrochen. Die Aufgabe wurde nicht gestartet.",
     "notFound": "Die App oder der Pfad konnte nicht gefunden werden. Überprüfen Sie die Eingabe oder wählen Sie Durchsuchen.",
     "accessDenied": "Windows hat den Start verweigert. Überprüfen Sie die Zugriffsberechtigungen.",
+    "logonFailed": "Der Benutzername oder das Kennwort ist falsch, oder das Konto darf sich nicht interaktiv anmelden.",
+    "identityUnavailable": "Für die ausgewählte Systemidentität konnte kein Token abgerufen werden. Stellen Sie sicher, dass der zugehörige Windows-Dienst nicht deaktiviert ist.",
     "standardUnavailable": "Die Startumgebung mit Standardberechtigungen konnte nicht vorbereitet werden.",
     "elevationRequired": "Diese App erfordert Administratorrechte. Wählen Sie „Als Administrator ausführen“ und versuchen Sie es erneut.",
     "noAssociation": "Diesem Element ist keine Anwendung zum Öffnen zugeordnet.",
     "busy": "Eine weitere Startanfrage ist noch in Bearbeitung. Versuchen Sie es in Kürze noch einmal.",
     "os": "Windows konnte diese Aufgabe nicht starten."
+  },
+  "identity": {
+    "label": "Ausführen als",
+    "standard": "Aktueller Benutzer (Standard)",
+    "administrator": "Aktueller Benutzer (Administrator)",
+    "otherUser": "Anderer Benutzer…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Alle Berechtigungen aktivieren",
+  "allPrivilegesHint": "Aktiviert alle im Zieltoken vorhandenen Berechtigungen (Debuggen, Sichern, Wiederherstellen, Besitzübernahme u. a.).",
+  "administratorReadyHint": "Wird direkt mit den aktuellen Administratorrechten gestartet.",
+  "otherUser": {
+    "user": "Benutzername",
+    "userPlaceholder": "DOMÄNE\\Benutzer oder lokales Konto",
+    "pickSession": "Angemeldetes Konto auswählen",
+    "password": "Kennwort",
+    "passwordPlaceholder": "Kontokennwort (leer lassen, falls keines vorhanden)",
+    "showPassword": "Kennwort anzeigen",
+    "hidePassword": "Kennwort ausblenden",
+    "hint": "Wird auf dem aktuellen Desktop mit den angegebenen Anmeldeinformationen gestartet.",
+    "elevatedHint": "Startet mit dem Administratortoken des Zielkontos; fragt bei Standardrechten zuerst Windows nach der Berechtigung."
+  },
+  "danger": {
+    "hint": "Systemberechtigungen mit hohem Risiko; vor dem Ausführen ist eine Bestätigung erforderlich.",
+    "title": "Warnung vor hohen Berechtigungen",
+    "intro": "Diese Aufgabe wird mit Berechtigungen gestartet, die normalen Zugriffsprüfungen und dem Systemdateischutz nicht unterliegen. Ungeeignete Befehle können Windows beschädigen oder zu Datenverlust führen. Beachten Sie die folgenden Grundsätze:",
+    "rule1": "Respektieren Sie die Privatsphäre anderer.",
+    "rule2": "Prüfen Sie Befehl und Parameter sorgfältig vor dem Ausführen.",
+    "rule3": "Mit großer Macht geht große Verantwortung einher.",
+    "identityWithPrivileges": "{identity} · Alle Berechtigungen",
+    "confirm": "Trotzdem ausführen"
   }
 }

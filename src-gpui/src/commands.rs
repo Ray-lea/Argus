@@ -40,14 +40,13 @@ pub fn restart_explorer(pid: u32, create_time: i64) -> Result<(), crate::explore
 
 pub fn run_task(
     app: crate::native_runtime::Host,
-    command: String,
-    elevated: bool,
+    options: crate::tasks::TaskOptions,
 ) -> Result<(), crate::tasks::TaskError> {
     let owner = app
         .get_window("main")
         .and_then(|w| w.hwnd().ok())
         .map_or(0, |h| h.0 as usize);
-    crate::tasks::launch(owner, command, elevated)
+    crate::tasks::launch_with(owner, options)
 }
 
 /// Opens Control Panel's User Accounts, as Task Manager's "Manage user
