@@ -289,7 +289,13 @@ impl Desktop {
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.ui.hotkey.done = None;
                     this.ui.hotkey.message = None;
-                    this.request("resume_hotkey", json!({}), Some("settings"), window, cx);
+                    this.request(
+                        crate::app_command::AppCommand::ResumeHotkey,
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
                 })),
             );
         }
@@ -389,7 +395,13 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         // Each start renews the host's wait for the hotkey to come back.
-        self.request("suspend_hotkey", json!({}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::SuspendHotkey,
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
         let card = &mut self.ui.hotkey;
         card.recording = from.unwrap_or_default();
         card.candidate.clear();
@@ -419,7 +431,13 @@ impl Desktop {
             card.message = None;
         }
         if resume {
-            self.request("resume_hotkey", json!({}), Some("settings"), window, cx);
+            self.request(
+                crate::app_command::AppCommand::ResumeHotkey,
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
         self.focus_for("hotkey-change", cx).focus(window, cx);
         cx.notify();
@@ -452,9 +470,9 @@ impl Desktop {
         card.candidate = hotkey.clone();
         card.mode = HotkeyMode::Saving;
         self.request(
-            "set_hotkey",
-            json!({"hotkey":hotkey}),
+            crate::app_command::AppCommand::SetHotkey { hotkey },
             Some("settings"),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -466,9 +484,9 @@ impl Desktop {
         self.ui.hotkey.message = None;
         self.ui.hotkey.switching = true;
         self.request(
-            "set_hotkey_enabled",
-            json!({"enabled":on}),
+            crate::app_command::AppCommand::SetHotkeyEnabled { enabled: on },
             Some("settings"),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -485,7 +503,13 @@ impl Desktop {
                 card.message = Some(HotkeyMessage::Warning(warnings, hotkey));
                 card.mode = HotkeyMode::Confirm;
                 card.last_key = Some(Instant::now());
-                self.request("suspend_hotkey", json!({}), None, window, cx);
+                self.request(
+                    crate::app_command::AppCommand::SuspendHotkey,
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
                 self.focus_for("hotkey-again", cx).focus(window, cx);
             }
             Verdict::Ok => self.save_hotkey(hotkey, window, cx),
@@ -557,9 +581,9 @@ impl Desktop {
                 self.ui.hotkey.candidate.clear();
                 self.ui.errors.insert("hotkeyOff".into(), "1".into());
                 self.request(
-                    "set_hotkey_enabled",
-                    json!({"enabled":false}),
+                    crate::app_command::AppCommand::SetHotkeyEnabled { enabled: false },
                     Some("settings"),
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -663,7 +687,13 @@ impl Desktop {
         if self.ui.hotkey.mode != HotkeyMode::Idle {
             self.finish_hotkey(false, false, window, cx);
         }
-        self.request("get_settings", json!({}), Some("settings"), window, cx);
+        self.request(
+            crate::app_command::AppCommand::GetSettings,
+            Some("settings"),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// The window lost focus: a recording ends, as the interface's blur did.

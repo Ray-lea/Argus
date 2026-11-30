@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::RestartManager::{
     CCH_RM_SESSION_KEY, RM_PROCESS_INFO, RmEndSession, RmGetList, RmRegisterResources,
@@ -21,8 +21,8 @@ use crate::util::{filetime_ticks, from_wide, wide};
 const MAX_FILES: usize = 20_000;
 const REGISTER_BATCH: usize = 500;
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Locker {
     pub pid: u32,
     /// Unix ms, to tell a reused PID apart.
@@ -30,13 +30,13 @@ pub struct Locker {
     pub app_name: String,
     pub service: Option<String>,
     /// `window` | `service` | `explorer` | `console` | `critical` | `other`
-    pub kind: &'static str,
+    pub kind: std::borrow::Cow<'static, str>,
     pub handle_count: usize,
     pub handle_path: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct LockReport {
     pub lockers: Vec<Locker>,
     pub files_checked: usize,
@@ -84,7 +84,7 @@ impl LockReport {
                     create_time: hit.create_time,
                     app_name: hit.name,
                     service: None,
-                    kind: "other",
+                    kind: "other".into(),
                     handle_count: hit.count,
                     handle_path: Some(hit.path),
                 });
@@ -144,7 +144,8 @@ pub fn find_lockers(paths: &[String]) -> Result<LockReport, ActionError> {
                 5 => "console",
                 1000 => "critical",
                 _ => "other",
-            },
+            }
+            .into(),
             handle_count: 0,
             handle_path: None,
         })
@@ -279,7 +280,7 @@ mod tests {
                 create_time: ProcessBirthMs::from_raw(20),
                 app_name: "Friendly name".into(),
                 service: Some("service".into()),
-                kind: "service",
+                kind: "service".into(),
                 handle_count: 0,
                 handle_path: None,
             }],

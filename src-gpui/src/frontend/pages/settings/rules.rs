@@ -43,13 +43,15 @@ impl Desktop {
                 .as_nanos()
         );
         rules.push(json!({"id":id,"name":name,"enabled":true,"priority":null,"efficiency":true}));
-        self.request(
-            "set_rules",
-            json!({"rules":rules}),
-            Some("settings"),
-            window,
-            cx,
-        );
+        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+            self.request(
+                crate::app_command::AppCommand::SetRules { rules },
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
         input.update(cx, |state, cx| state.set_value("", window, cx));
         self.ui.errors.remove("ruleDraft");
         self.ui.focus_rule = Some((id, Instant::now()));
@@ -65,13 +67,15 @@ impl Desktop {
                 }
             }
         }
-        self.request(
-            "set_rules",
-            json!({"rules":rules}),
-            Some("settings"),
-            window,
-            cx,
-        );
+        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+            self.request(
+                crate::app_command::AppCommand::SetRules { rules },
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
     }
 
     pub(super) fn rule_cards(
@@ -251,13 +255,15 @@ impl Desktop {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let mut rules = values(&this.data["settings"]["rules"]).to_vec();
                     rules.retain(|r| r["id"] != id.as_str());
-                    this.request(
-                        "set_rules",
-                        json!({"rules":rules}),
-                        Some("settings"),
-                        window,
-                        cx,
-                    );
+                    if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+                        this.request(
+                            crate::app_command::AppCommand::SetRules { rules },
+                            Some("settings"),
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
+                        );
+                    }
                 }))
                 .into_any_element()
             };

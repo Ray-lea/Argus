@@ -118,7 +118,7 @@ fn remove_for_uninstall() -> i32 {
         _ => match manage("uninstall") {
             // Deleted, with its files: a registration that another program's
             // handle still keeps goes when that closes.
-            Ok(s) if matches!(s.state, "notInstalled" | "deletePending") => 0,
+            Ok(s) if matches!(s.state.as_ref(), "notInstalled" | "deletePending") => 0,
             _ => 1,
         },
     }

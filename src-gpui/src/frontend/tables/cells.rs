@@ -375,7 +375,7 @@ impl NativeTable {
             CellKind::Enabled => {
                 let enabled = boolean(&row.raw, "enabled");
                 let blocked = !row.raw["blocked"].is_null();
-                let id = row.raw["id"].clone();
+                let id = text(&row.raw, "id").to_owned();
                 let item_name = text(&row.raw, "name").to_owned();
                 let switch =
                     gpui_kit::component::switch::Switch::new(("startup-toggle", row_index))
@@ -394,13 +394,16 @@ impl NativeTable {
                             window.defer(cx, move |window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
                                     this.act(
-                                Action::Invoke(
-                                    "set_startup_enabled".into(),
-                                    json!({"id": id, "name": item_name, "enabled": !enabled}),
-                                ),
-                                window,
-                                cx,
-                            )
+                                        Action::Invoke(
+                                            crate::app_command::UiCommand::SetStartupEnabled {
+                                                id,
+                                                name: Some(item_name),
+                                                enabled: !enabled,
+                                            },
+                                        ),
+                                        window,
+                                        cx,
+                                    )
                                 });
                             });
                         });

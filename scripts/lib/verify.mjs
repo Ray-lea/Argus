@@ -118,12 +118,6 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   if (docsLint.length) add("docs lint", "pnpm", ["docs:lint"], [...docsLint, ...documents]);
   else add("docs lint", "pnpm", ["docs:lint", ...documents], documents);
   add("translations", "pnpm", ["i18n"], why((f) => /^locales\//.test(f) || f === "scripts/i18n.mjs" || f === "resources/locales.json"));
-  add(
-    "generated adapters",
-    "pnpm",
-    ["check:generated"],
-    why((f) => ["src-gpui/src/commands.rs", "src-gpui/src/dispatch.rs", "scripts/native-dispatch.mjs"].includes(f)),
-  );
   const scripts = why((f) => /^scripts\/.*\.(mjs|ts)$/.test(f) || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures)\//.test(f));
   for (const file of scripts.filter((f) => /^scripts\/.*\.mjs$/.test(f))) add(`syntax ${file}`, "node", ["--check", file], [file]);
   add("script tests", "pnpm", ["test"], scripts);

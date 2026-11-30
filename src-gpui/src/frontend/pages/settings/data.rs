@@ -167,7 +167,13 @@ impl Desktop {
                     return;
                 }
                 this.ui.busy.insert("clearHistory".into());
-                this.request("clear_history", json!({}), None, window, cx);
+                this.request(
+                    crate::app_command::AppCommand::ClearHistory,
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             },
             window,
             cx,
@@ -193,17 +199,35 @@ impl Desktop {
             label(&format!("settings.data.{away}.title")),
             choices
                 .iter()
-                .map(|ms| tr!("shell.interval.option", seconds = crate::regional::seconds(*ms)))
+                .map(|ms| {
+                    tr!(
+                        "shell.interval.option",
+                        seconds = crate::regional::seconds(*ms)
+                    )
+                })
                 .collect(),
             choices.iter().position(|ms| Some(*ms) == current),
             superseded,
             move |this, index, window, cx| {
                 let ms = choices[index];
-                let save = move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                let save = move |this: &mut Desktop,
+                                 window: &mut Window,
+                                 cx: &mut Context<Desktop>| {
                     let settings = &this.data["settings"];
-                    let mut args = json!({"minimized":settings["minimizedInterval"],"tray":settings["trayInterval"]});
-                    args[away] = json!(ms);
-                    this.request("set_background_intervals", args, Some("settings"), window, cx);
+                    let mut minimized = settings["minimizedInterval"].as_u64().unwrap_or(10000);
+                    let mut tray = settings["trayInterval"].as_u64().unwrap_or(10000);
+                    if away == "minimized" {
+                        minimized = ms;
+                    } else {
+                        tray = ms;
+                    }
+                    this.request(
+                        crate::app_command::AppCommand::SetBackgroundIntervals { minimized, tray },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
                 };
                 if ms >= 5000 {
                     save(this, window, cx);

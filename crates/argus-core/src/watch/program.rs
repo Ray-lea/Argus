@@ -8,8 +8,9 @@ use super::{
 use crate::identity::{BirthTime, ProcessBirthMs, UnixBirthMs};
 use crate::{Snapshot, util::OwnedHandle};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::Path,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use windows::Win32::{
@@ -22,8 +23,15 @@ const MAX_ACTIVE: usize = 512;
 const PREVIEW_POINTS: usize = 1000;
 const PREVIEW_RUNS: usize = 256;
 
+pub(super) struct WatchSnapshot {
+    pub entries: Arc<VecDeque<store::Entry>>,
+    pub recent: HashMap<Key, RecentRun>,
+}
+
 pub(super) struct ProgramWatch {
     store: Store,
+    cached_entries: Arc<VecDeque<store::Entry>>,
+    cached_generation: u64,
     handles: HashMap<Key, OwnedHandle>,
     recent: HashMap<Key, RecentRun>,
     seen: HashSet<Key>,
@@ -50,8 +58,12 @@ impl ProgramWatch {
         let program = instance.program().ok();
         std::fs::create_dir_all(dir).map_err(|_| WatchError::Storage)?;
         let store = Store::create(&dir.join(store::FILE_NAME), Metadata { program, name })?;
+        let cached_entries = Arc::new(store.entries.clone());
+        let cached_generation = store.generation;
         Ok(Self {
             store,
+            cached_entries,
+            cached_generation,
             handles: HashMap::from([((pid, created), instance.into_handle())]),
             recent: HashMap::new(),
             seen: HashSet::from([(pid, created)]),
@@ -71,6 +83,8 @@ impl ProgramWatch {
     pub(super) fn suspend(self) -> impl FnOnce(&Path) -> Result<Self, WatchError> {
         let Self {
             store,
+            cached_entries: _,
+            cached_generation: _,
             handles,
             recent,
             seen,
@@ -85,8 +99,13 @@ impl ProgramWatch {
         } = self;
         drop(store);
         move |dir| {
+            let store = Store::open(&dir.join(store::FILE_NAME), super::now_ms())?;
+            let cached_entries = Arc::new(store.entries.clone());
+            let cached_generation = store.generation;
             Ok(Self {
-                store: Store::open(&dir.join(store::FILE_NAME), super::now_ms())?,
+                store,
+                cached_entries,
+                cached_generation,
                 handles,
                 recent,
                 seen,
@@ -110,8 +129,12 @@ impl ProgramWatch {
             Some(WatchState::Exited) if store.meta.program.is_none() => WatchState::Exited,
             _ => WatchState::Interrupted,
         };
+        let cached_entries = Arc::new(store.entries.clone());
+        let cached_generation = store.generation;
         Ok(Self {
             store,
+            cached_entries,
+            cached_generation,
             handles: HashMap::new(),
             recent: HashMap::new(),
             seen: HashSet::new(),
@@ -371,30 +394,21 @@ impl ProgramWatch {
         Ok(())
     }
 
+    pub(super) fn snapshot(&mut self) -> WatchSnapshot {
+        if self.cached_generation != self.store.generation {
+            self.cached_entries = Arc::new(self.store.entries.clone());
+            self.cached_generation = self.store.generation;
+        }
+        WatchSnapshot {
+            entries: self.cached_entries.clone(),
+            recent: self.recent.clone(),
+        }
+    }
+
     /// One run's readings over a window (`SeriesQuery`), from its records.
     pub fn series(&self, query: &super::SeriesQuery) -> crate::history::HistorySeries {
         let key = (query.pid, query.create_time.raw());
-        super::series::series(
-            |from| {
-                let entries = &self.store.entries;
-                let at = entries.partition_point(|e| e.point.ts < from);
-                // Two earlier readings give both the cadence at the left edge
-                // and the start of a gap crossing it. Markers between them stay.
-                let start = entries
-                    .range(..at)
-                    .enumerate()
-                    .rev()
-                    .filter(|(_, e)| (e.pid, e.created) == key && e.point.has_any_metric())
-                    .nth(1)
-                    .map_or(0, |(i, _)| i);
-                entries
-                    .range(start..)
-                    .filter(move |e| (e.pid, e.created) == key)
-                    .map(|e| &e.point)
-            },
-            self.recent.get(&key),
-            query,
-        )
+        super::series::series_from_entries(&self.store.entries, self.recent.get(&key), query)
     }
 
     pub fn view(&self) -> WatchView {

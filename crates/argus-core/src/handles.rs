@@ -55,7 +55,7 @@ pub struct HandleLocker {
 }
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(default, rename_all = "camelCase")]
 pub struct HandleSummary {
     pub available: bool,
     pub via_service: bool,

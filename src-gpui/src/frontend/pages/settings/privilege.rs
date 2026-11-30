@@ -157,9 +157,9 @@ impl Desktop {
                 this.ui.errors.remove("privilegeStatus");
                 this.data.remove("privilege");
                 this.request(
-                    "privileged_service_status",
-                    json!({}),
+                    crate::app_command::AppCommand::PrivilegedServiceStatus,
                     Some("privilege"),
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -284,8 +284,11 @@ impl Desktop {
     /// way to its card. A crash or an update that was cut short leaves it so,
     /// and Windows then fails to start it at every boot until it is repaired
     /// or removed. The onboarding shows the state itself.
-    pub(in crate::frontend) fn notice_service_damage(&mut self, status: &Value) {
-        if text(status, "state") != "broken"
+    pub(in crate::frontend) fn notice_service_damage(
+        &mut self,
+        status: &argus_service::ServiceStatus,
+    ) {
+        if status.state != "broken"
             || self.ui.errors.contains_key("privilegeDamageNoticed")
             || self
                 .modal
@@ -380,9 +383,9 @@ impl Desktop {
             .errors
             .insert("privilegeAction".into(), action.clone());
         self.request(
-            "manage_privileged_service",
-            json!({"action":action}),
+            crate::app_command::AppCommand::ManagePrivilegedService { action },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -418,7 +421,13 @@ impl Desktop {
             )
             .inert(busy)
             .on_click(cx.listener(|this, _, window, cx| {
-                this.request("open_sensor_driver_page", json!({}), None, window, cx);
+                this.request(
+                    crate::app_command::AppCommand::OpenSensorDriverPage,
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }))
             .into_any_element();
         let switch = self.toggle(
@@ -459,9 +468,9 @@ impl Desktop {
         self.ui.busy.insert("sensors".into());
         self.ui.errors.remove("sensors");
         self.request(
-            "set_kernel_sensors",
-            json!({"enabled":enabled}),
+            crate::app_command::AppCommand::SetKernelSensors { enabled },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -503,9 +512,9 @@ impl Desktop {
                 this.ui.errors.remove("taskmgr");
                 this.data.remove("taskmgr");
                 this.request(
-                    "task_manager_status",
-                    json!({}),
+                    crate::app_command::AppCommand::TaskManagerStatus,
                     Some("taskmgr"),
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -569,7 +578,13 @@ impl Desktop {
                         return;
                     }
                     this.ui.errors.remove("taskmgr");
-                    this.request("open_native_task_manager", json!({}), None, window, cx);
+                    this.request(
+                        crate::app_command::AppCommand::OpenNativeTaskManager,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
                 }))
                 .into_any_element(),
         );
@@ -644,9 +659,9 @@ impl Desktop {
             .errors
             .insert("taskmgrAction".into(), action.clone());
         self.request(
-            "manage_task_manager",
-            json!({"action":action}),
+            crate::app_command::AppCommand::ManageTaskManager { action },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -737,9 +752,13 @@ impl Desktop {
         self.ui.busy.insert("administrator".into());
         self.ui.errors.remove("administrator");
         self.request(
-            "set_administrator_mode",
-            json!({"enabled":enabled,"defer":onboarding,"repair":repair}),
+            crate::app_command::AppCommand::SetAdministratorMode {
+                enabled,
+                defer: onboarding,
+                repair: Some(repair),
+            },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );

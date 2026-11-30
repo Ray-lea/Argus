@@ -93,23 +93,30 @@ impl Desktop {
             let anchor = json!(crate::shell::sample_anchor());
             match flyout.as_str() {
                 Some("card") => {
-                    self.tray_card(&json!({"open": true, "anchor": anchor}), window, cx)
+                    self.tray_card(true, serde_json::from_value(anchor).ok(), window, cx)
                 }
-                Some("panel") => self.tray_flyout(super::tray::Kind::Panel, &anchor, window, cx),
+                Some("panel") => {
+                    if let Ok(anchor) = serde_json::from_value::<crate::shell::Anchor>(anchor) {
+                        self.tray_flyout(super::tray::Kind::Panel, anchor, window, cx);
+                    }
+                }
                 Some("warm") => self.warm_tray(window, cx),
                 _ => {
-                    self.tray_card(&json!({"open": false}), window, cx);
+                    self.tray_card(false, None, window, cx);
                     self.close_tray_panel(cx);
                 }
             }
         }
         // The monitors' settings, through the commands the components page
         // sends; a test instance's taskbar monitor sits on its stand-in.
-        if let Some(change) = control.get("desktopMonitor") {
+        if let Some(change) = control.get("desktopMonitor")
+            && let Ok(patch) =
+                serde_json::from_value::<crate::settings::DesktopMonitorPatch>(change.clone())
+        {
             self.request(
-                "set_desktop_monitor",
-                change.clone(),
+                crate::app_command::AppCommand::SetDesktopMonitor(patch),
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -136,21 +143,37 @@ impl Desktop {
                 "no taskbar edge {edge}"
             );
         }
-        if let Some(change) = control.get("taskbarMonitor") {
+        if let Some(change) = control.get("taskbarMonitor")
+            && let Ok(patch) =
+                serde_json::from_value::<crate::settings::TaskbarMonitorPatch>(change.clone())
+        {
             self.request(
-                "set_taskbar_monitor",
-                change.clone(),
+                crate::app_command::AppCommand::SetTaskbarMonitor(patch),
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
         }
         // An item of the desktop monitor's menu, as if chosen: the ones
         // that change its settings.
-        if let Some(item) = control["desktopMonitorMenu"].as_str().filter(|item| {
-            matches!(*item, "topmost" | "locked" | "hide") || item.starts_with("look:")
-        }) {
-            self.desktop_monitor_event(&json!({ "menu": item }), window, cx);
+        if let Some(item) = control["desktopMonitorMenu"].as_str() {
+            use crate::native_runtime::{DeskMenuAction, DesktopMonitorEvent};
+            let action = match item {
+                "topmost" => Some(DeskMenuAction::Topmost),
+                "locked" => Some(DeskMenuAction::Locked),
+                "hide" => Some(DeskMenuAction::Hide),
+                "look:strip" => Some(DeskMenuAction::LookStrip),
+                look if look.starts_with("look:") => {
+                    serde_json::from_value::<crate::settings::DeskStyle>(json!(&look[5..]))
+                        .ok()
+                        .map(DeskMenuAction::LookPanel)
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.desktop_monitor_event(&DesktopMonitorEvent::Menu(action), window, cx);
+            }
         }
         // The taskbar monitor's panel, opened over the monitor on its
         // stand-in but never activated ("open"), closed ("close"), or one of
@@ -159,7 +182,7 @@ impl Desktop {
         match control["taskbarPanel"].as_str() {
             Some("open") => {
                 let anchor = crate::shell::taskbar_monitor_anchor().expect("taskbar monitor shown");
-                self.tray_flyout(super::tray::Kind::Monitor, &json!(anchor), window, cx);
+                self.tray_flyout(super::tray::Kind::Monitor, anchor, window, cx);
             }
             Some("close") => self.close_tray_panel(cx),
             Some(item) => assert!(
@@ -185,8 +208,11 @@ impl Desktop {
         }
         if self.options.fixture.is_some()
             && let Some(restored) = control.get("restored")
+            && let Ok(info) =
+                serde_json::from_value::<crate::native_runtime::RestoredInfo>(restored.clone())
         {
-            let _ = self.host.emit("argus-restored", restored.clone());
+            self.host
+                .emit(crate::native_runtime::HostEvent::Restored(info));
         }
         if self.options.fixture.is_some()
             && let Some(saved) = control.get("restoreWindow")
@@ -1014,14 +1040,16 @@ impl Desktop {
         // view shows what it shows while waiting, until `resolve` answers it.
         if self.options.fixture.is_some()
             && let Some(command) = control["hold"]["command"].as_str()
+            && let Ok((cmd, meta)) =
+                crate::app_command::AppCommand::from_test_control(command, &control["hold"]["args"])
         {
             self.next_request += 1;
             self.pending.insert(
                 self.next_request,
                 Pending {
-                    command: command.to_owned(),
+                    command: cmd.pending(),
                     cache: control["hold"]["cache"].as_str().map(str::to_owned),
-                    args: control["hold"]["args"].clone(),
+                    meta,
                 },
             );
         }
@@ -1034,27 +1062,36 @@ impl Desktop {
             let held = self
                 .pending
                 .iter()
-                .find(|(_, pending)| pending.command == command)
+                .find(|(_, pending)| pending.command.command_name() == command)
                 .map(|(id, _)| *id);
-            let id = held.unwrap_or_else(|| {
-                self.next_request += 1;
-                self.pending.insert(
-                    self.next_request,
-                    Pending {
-                        command: command.to_owned(),
-                        cache: answer["cache"].as_str().map(str::to_owned),
-                        args: answer["args"].clone(),
-                    },
-                );
-                self.next_request
-            });
-            let value = answer["value"].clone();
-            let result = if boolean(answer, "ok") {
-                Ok(value)
-            } else {
-                Err(value)
+            let id = match held {
+                Some(id) => Some(id),
+                None => crate::app_command::AppCommand::from_test_control(command, &answer["args"])
+                    .ok()
+                    .map(|(cmd, meta)| {
+                        self.next_request += 1;
+                        self.pending.insert(
+                            self.next_request,
+                            Pending {
+                                command: cmd.pending(),
+                                cache: answer["cache"].as_str().map(str::to_owned),
+                                meta,
+                            },
+                        );
+                        self.next_request
+                    }),
             };
-            self.complete(id, result, window, cx);
+            if let Some(id) = id {
+                let value = answer["value"].clone();
+                let result = if boolean(answer, "ok") {
+                    crate::app_command::AppReply::from_resolve(command, value)
+                } else {
+                    Err(crate::app_command::HostActionError::from_resolve(
+                        command, value,
+                    ))
+                };
+                self.complete(id, result, window, cx);
+            }
         }
         if let Some(text) = control["toast"].as_str() {
             self.notify_toast(widgets::ToastKind::Info, text.to_owned());
@@ -1210,11 +1247,13 @@ impl Desktop {
         if let Some(mode) = control["motion"].as_str() {
             self.preference("motion.chartMode", json!(mode), window, cx);
         }
-        if let Some(language) = control["language"].as_str() {
+        if let Some(language) = control["language"].as_str()
+            && let Ok(language) = serde_json::from_value(json!(language))
+        {
             self.request(
-                "set_language",
-                json!({"language":language}),
+                crate::app_command::AppCommand::SetLanguage { language },
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -1288,11 +1327,13 @@ impl Desktop {
         if let Some(dialog) = control["dialog"].as_str() {
             self.open_dialog(dialog, control["args"].clone(), window, cx);
         }
-        if let Some(theme) = control["theme"].as_str() {
+        if let Some(theme) = control["theme"].as_str()
+            && let Ok(theme) = serde_json::from_value(json!(theme))
+        {
             self.request(
-                "set_theme",
-                json!({"theme":theme}),
+                crate::app_command::AppCommand::SetTheme { theme },
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -1306,14 +1347,17 @@ impl Desktop {
                 Value::String(s) if s == "start" => self.begin_window_pick(cx),
                 Value::String(s) if s == "cancel" => self.cancel_window_pick(cx),
                 Value::String(s) if s == "clicked" => {
-                    self.window_picked(&json!({ "state": "clicked" }), window, cx);
+                    self.window_picked(
+                        &crate::native_runtime::WindowPickOutcome::Clicked,
+                        window,
+                        cx,
+                    );
                 }
                 Value::Object(_) => self.window_picked(
-                    &json!({
-                        "state": "picked",
-                        "pid": pick["pid"],
-                        "createTime": pick["createTime"],
-                    }),
+                    &crate::native_runtime::WindowPickOutcome::Picked {
+                        pid: pick["pid"].as_u64().unwrap_or(0),
+                        create_time: pick["createTime"].as_i64(),
+                    },
                     window,
                     cx,
                 ),

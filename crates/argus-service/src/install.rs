@@ -92,14 +92,14 @@ impl Drop for Service {
     }
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct ServiceStatus {
     /// `notInstalled`, `running`, `stopped`, `startPending`, `stopPending`;
     /// `broken`: registered, but part of the installation is gone (`damage`);
     /// `deletePending`: deleted, the registration going with its last handle;
     /// `unavailable`: nothing can be said or trusted (`error`).
-    pub state: &'static str,
+    pub state: std::borrow::Cow<'static, str>,
     pub authorized: bool,
     pub version: Option<String>,
     pub error: Option<String>,
@@ -113,7 +113,7 @@ pub struct ServiceStatus {
     /// names it, `repair` when the record has to be written anew, which is
     /// confirmed as an installation is. None when the record names another
     /// account: only removing is left.
-    pub repair: Option<&'static str>,
+    pub repair: Option<std::borrow::Cow<'static, str>>,
     /// The authorization record was read and names another account.
     #[serde(skip)]
     pub(crate) other_owner: bool,
@@ -124,7 +124,7 @@ pub struct ServiceStatus {
 impl ServiceStatus {
     pub(crate) fn new(state: &'static str) -> Self {
         Self {
-            state,
+            state: state.into(),
             authorized: false,
             version: None,
             error: None,
@@ -152,7 +152,7 @@ impl ServiceStatus {
 }
 
 /// What a registered service lacks of its files.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Damage {
     /// The service folder.
@@ -595,9 +595,9 @@ fn broken(finding: Finding, account: &str) -> ServiceStatus {
         other_owner,
         damage: Some(finding.damage),
         repair: match finding.owner {
-            Some(_) if authorized => Some("update"),
+            Some(_) if authorized => Some("update".into()),
             Some(_) => None,
-            None => Some("repair"),
+            None => Some("repair".into()),
         },
         error: Some(if other_owner {
             tr!("app.join", first = text, second = message(OTHER_OWNER))
@@ -2014,7 +2014,10 @@ mod tests {
         assert!(pins.is_some());
         assert_eq!(health, Health::Whole(account.clone()));
         let status = inspect().unwrap();
-        assert_eq!((status.state, status.authorized), ("running", true));
+        assert_eq!(
+            (status.state.as_ref(), status.authorized),
+            ("running", true)
+        );
         assert!(status.damage.is_none() && status.repair.is_none() && !status.other_owner());
         assert!(running_pid().unwrap().is_some());
 
@@ -2053,7 +2056,7 @@ mod tests {
             let status = describe(damaged(damage, 2, None), &stopped(2), ACCOUNT, unreached);
             assert_eq!(status.state, "broken");
             assert_eq!(status.damage, Some(damage));
-            assert_eq!(status.repair, Some("repair"));
+            assert_eq!(status.repair.as_deref(), Some("repair"));
             assert_eq!(status.error_code, Some(2));
             assert_eq!(status.error, Some(damage.text()));
             assert!(!status.authorized && !status.other_owner());
@@ -2066,7 +2069,10 @@ mod tests {
             ACCOUNT,
             unreached,
         );
-        assert_eq!((status.state, status.repair), ("broken", Some("update")));
+        assert_eq!(
+            (status.state.as_ref(), status.repair.as_deref()),
+            ("broken", Some("update"))
+        );
         assert!(status.authorized && !status.other_owner());
         assert_eq!(status.error, Some(Damage::Image.text()));
 
@@ -2077,7 +2083,10 @@ mod tests {
             ACCOUNT,
             unreached,
         );
-        assert_eq!((status.state, status.repair), ("broken", None));
+        assert_eq!(
+            (status.state.as_ref(), status.repair.as_deref()),
+            ("broken", None)
+        );
         assert_eq!(status.error_code, Some(3));
         assert!(!status.authorized && status.other_owner());
         assert_ne!(status.error, Some(Damage::Image.text()));
@@ -2117,7 +2126,10 @@ mod tests {
             ACCOUNT,
             unreached,
         );
-        assert_eq!((status.state, status.authorized), ("stopped", true));
+        assert_eq!(
+            (status.state.as_ref(), status.authorized),
+            ("stopped", true)
+        );
         assert!(status.error.is_none() && status.damage.is_none() && status.repair.is_none());
 
         let status = describe(

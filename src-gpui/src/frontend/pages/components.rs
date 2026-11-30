@@ -270,13 +270,19 @@ impl Desktop {
             looks.iter().position(|value| *value == look),
             false,
             move |this, index, window, cx| {
-                this.request(
-                    "set_tray",
-                    json!({ "icon": looks[index] }),
-                    Some("settings"),
-                    window,
-                    cx,
-                );
+                if let Ok(icon) = serde_json::from_value(json!(looks[index])) {
+                    this.request(
+                        crate::app_command::AppCommand::SetTray {
+                            icon: Some(icon),
+                            card: None,
+                            menu: None,
+                        },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }
             },
             cx,
         );
@@ -286,13 +292,18 @@ impl Desktop {
             "setting-trayMenu",
             menus
                 .iter()
-                .map(|value| {
-                    (
+                .filter_map(|value| {
+                    let parsed = serde_json::from_value(json!(value)).ok()?;
+                    Some((
                         label(&format!("components.tray.menu.{value}")),
                         None,
-                        Action::Invoke("set_tray".into(), json!({ "menu": value })),
+                        Action::Invoke(crate::app_command::UiCommand::SetTray {
+                            icon: None,
+                            card: None,
+                            menu: Some(parsed),
+                        }),
                         menu == *value || (menu.is_empty() && *value == "panel"),
-                    )
+                    ))
                 })
                 .collect(),
             cx,
@@ -301,8 +312,11 @@ impl Desktop {
             "trayCard",
             "components.tray.card.title",
             settings["trayCard"].as_bool().unwrap_or(true),
-            "set_tray",
-            "card",
+            |card| crate::app_command::AppCommand::SetTray {
+                icon: None,
+                card: Some(card),
+                menu: None,
+            },
             window,
             cx,
         );
@@ -310,8 +324,7 @@ impl Desktop {
             "closeToTray",
             "settings.startup.closeToTray.title",
             boolean(settings, "closeToTray"),
-            "set_close_to_tray",
-            "value",
+            |enabled| crate::app_command::AppCommand::SetCloseToTray { enabled },
             window,
             cx,
         );
@@ -813,7 +826,7 @@ impl Desktop {
                     }),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.choose_metrics(settings_key, command, next.clone(), window, cx);
+                    this.choose_metrics(settings_key, next.clone(), window, cx);
                 }))
                 .when(row.metrics.len() > 1, |option| {
                     option.on_drag(Lifted, move |_, _, window, cx| {
@@ -1053,7 +1066,7 @@ impl Desktop {
         &mut self,
         card: &str,
         settings_key: &'static str,
-        command: &'static str,
+        _command: &'static str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1067,7 +1080,7 @@ impl Desktop {
         {
             let saved = saved_order(&self.data["settings"][settings_key]["order"]);
             let arranged = arranged_order(&lift, card, &saved, order);
-            self.arrange_readings(settings_key, command, arranged, window, cx);
+            self.arrange_readings(settings_key, arranged, window, cx);
         }
         cx.notify();
     }
@@ -1080,35 +1093,60 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        use crate::settings::DesktopMonitorPatch;
         let monitor: DesktopMonitor =
             serde_json::from_value(settings["desktopMonitor"].clone()).unwrap_or_default();
         let command = "set_desktop_monitor";
-        let mut toggle = |id: &str, title: &str, value: bool, field: &str| {
-            self.setting_toggle(id, title, value, command, field, window, cx)
-        };
+        let mut toggle =
+            |id: &str,
+             title: &str,
+             value: bool,
+             make: fn(bool) -> crate::app_command::AppCommand| {
+                self.setting_toggle(id, title, value, make, window, cx)
+            };
         let enabled = toggle(
             "desktopMonitor",
             "components.desktop.title",
             monitor.enabled,
-            "enabled",
+            |enabled| {
+                crate::app_command::AppCommand::SetDesktopMonitor(DesktopMonitorPatch {
+                    enabled: Some(enabled),
+                    ..Default::default()
+                })
+            },
         );
         let topmost = toggle(
             "desktopTopmost",
             "components.desktop.topmost.title",
             monitor.topmost,
-            "topmost",
+            |topmost| {
+                crate::app_command::AppCommand::SetDesktopMonitor(DesktopMonitorPatch {
+                    topmost: Some(topmost),
+                    ..Default::default()
+                })
+            },
         );
         let locked = toggle(
             "desktopLocked",
             "components.desktop.locked.title",
             monitor.locked,
-            "locked",
+            |locked| {
+                crate::app_command::AppCommand::SetDesktopMonitor(DesktopMonitorPatch {
+                    locked: Some(locked),
+                    ..Default::default()
+                })
+            },
         );
         let through = toggle(
             "desktopClickThrough",
             "components.desktop.clickThrough.title",
             monitor.click_through,
-            "clickThrough",
+            |click_through| {
+                crate::app_command::AppCommand::SetDesktopMonitor(DesktopMonitorPatch {
+                    click_through: Some(click_through),
+                    ..Default::default()
+                })
+            },
         );
         let opacity = self.select(
             "components-desktop-opacity",
@@ -1122,39 +1160,64 @@ impl Desktop {
                 .position(|value| *value == monitor.opacity),
             false,
             move |this, index, window, cx| {
-                this.desk_look(json!({ "opacity": MONITOR_OPACITIES[index] }), window, cx);
+                this.desk_look(
+                    DesktopMonitorPatch {
+                        opacity: Some(MONITOR_OPACITIES[index]),
+                        ..Default::default()
+                    },
+                    window,
+                    cx,
+                );
             },
             cx,
         );
-        let choices = |key: &str, values: &[&str], chosen: &str| {
-            values
-                .iter()
-                .map(|value| {
-                    (
-                        label(&format!("components.desktop.{key}.{value}")),
-                        None,
-                        Action::Invoke(command.into(), json!({ key: value })),
-                        *value == chosen,
-                    )
-                })
-                .collect::<Vec<_>>()
-        };
         let layout = self.segments(
             "setting-desktopLayout",
-            choices("layout", &["panel", "strip"], &String::from(monitor.layout)),
+            [("panel", DeskLayout::Panel), ("strip", DeskLayout::Strip)]
+                .iter()
+                .map(|&(name, layout)| {
+                    (
+                        label(&format!("components.desktop.layout.{name}")),
+                        None,
+                        Action::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                            DesktopMonitorPatch {
+                                layout: Some(layout),
+                                ..Default::default()
+                            },
+                        )),
+                        monitor.layout == layout,
+                    )
+                })
+                .collect(),
             cx,
         );
         let panel = monitor.layout == DeskLayout::Panel;
         let style = panel.then(|| self.desk_style_card(monitor.style, window, cx));
         // Gauges are tiles: set apart already.
         let grouping = (panel && monitor.style != DeskStyle::Gauges).then(|| {
+            use crate::settings::DeskGrouping;
             let segments = self.segments(
                 "setting-desktopGrouping",
-                choices(
-                    "grouping",
-                    &["cards", "stripes", "rules"],
-                    &String::from(monitor.grouping),
-                ),
+                [
+                    ("cards", DeskGrouping::Cards),
+                    ("stripes", DeskGrouping::Stripes),
+                    ("rules", DeskGrouping::Rules),
+                ]
+                .iter()
+                .map(|&(name, grouping)| {
+                    (
+                        label(&format!("components.desktop.grouping.{name}")),
+                        None,
+                        Action::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                            DesktopMonitorPatch {
+                                grouping: Some(grouping),
+                                ..Default::default()
+                            },
+                        )),
+                        monitor.grouping == grouping,
+                    )
+                })
+                .collect(),
                 cx,
             );
             self.setting_text(
@@ -1290,7 +1353,14 @@ impl Desktop {
                     })
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.desk_look(json!({ "style": String::from(style) }), window, cx);
+                        this.desk_look(
+                            crate::settings::DesktopMonitorPatch {
+                                style: Some(style),
+                                ..Default::default()
+                            },
+                            window,
+                            cx,
+                        );
                     }))
                     .into_any_element()
             })
@@ -1316,11 +1386,15 @@ impl Desktop {
     /// and by the monitor, and saved.
     pub(in crate::frontend) fn desk_look(
         &mut self,
-        change: Value,
+        patch: crate::settings::DesktopMonitorPatch,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_monitor("desktopMonitor", "set_desktop_monitor", change, window, cx);
+        self.change_monitor(
+            crate::frontend::monitors::MonitorPatch::Desktop(patch),
+            window,
+            cx,
+        );
     }
 
     /// The taskbar monitor: on or off, its metrics and where it sits.
@@ -1330,6 +1404,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        use crate::settings::{TaskbarMonitorPatch, TaskbarPlace, TaskbarSize};
         let monitor: TaskbarMonitor =
             serde_json::from_value(settings["taskbarMonitor"].clone()).unwrap_or_default();
         let command = "set_taskbar_monitor";
@@ -1337,22 +1412,31 @@ impl Desktop {
             "taskbarMonitor",
             "components.taskbar.title",
             monitor.enabled,
-            command,
-            "enabled",
+            |enabled| {
+                crate::app_command::AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    enabled: Some(enabled),
+                    ..Default::default()
+                })
+            },
             window,
             cx,
         );
         let place = text(&settings["taskbarMonitor"], "place");
         let place = self.segments(
             "setting-taskbarPlace",
-            ["tray", "start"]
+            [("tray", TaskbarPlace::Tray), ("start", TaskbarPlace::Start)]
                 .iter()
-                .map(|value| {
+                .map(|&(name, place_val)| {
                     (
-                        label(&format!("components.taskbar.place.{value}")),
+                        label(&format!("components.taskbar.place.{name}")),
                         None,
-                        Action::Invoke(command.into(), json!({ "place": value })),
-                        place == *value || (place.is_empty() && *value == "tray"),
+                        Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                            TaskbarMonitorPatch {
+                                place: Some(place_val),
+                                ..Default::default()
+                            },
+                        )),
+                        place == name || (place.is_empty() && name == "tray"),
                     )
                 })
                 .collect(),
@@ -1363,14 +1447,19 @@ impl Desktop {
         let style = self.style_card(&style, window, cx);
         let rows = self.segments(
             "setting-taskbarRows",
-            [(2, "two"), (1, "one")]
+            [(2u8, "two"), (1u8, "one")]
                 .iter()
-                .map(|(value, name)| {
+                .map(|&(value, name)| {
                     (
                         label(&format!("components.taskbar.rows.{name}")),
                         None,
-                        Action::Invoke(command.into(), json!({ "rows": value })),
-                        monitor.rows.clamp(1, 2) == *value,
+                        Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                            TaskbarMonitorPatch {
+                                rows: Some(value),
+                                ..Default::default()
+                            },
+                        )),
+                        monitor.rows.clamp(1, 2) == value,
                     )
                 })
                 .collect(),
@@ -1380,12 +1469,17 @@ impl Desktop {
             "setting-taskbarColor",
             [(false, "ink"), (true, "tone")]
                 .iter()
-                .map(|(value, name)| {
+                .map(|&(value, name)| {
                     (
                         label(&format!("components.taskbar.color.{name}")),
                         None,
-                        Action::Invoke(command.into(), json!({ "colored": value })),
-                        monitor.colored == *value,
+                        Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                            TaskbarMonitorPatch {
+                                colored: Some(value),
+                                ..Default::default()
+                            },
+                        )),
+                        monitor.colored == value,
                     )
                 })
                 .collect(),
@@ -1393,17 +1487,26 @@ impl Desktop {
         );
         let size = self.segments(
             "setting-taskbarSize",
-            ["small", "medium", "large"]
-                .iter()
-                .map(|value| {
-                    (
-                        label(&format!("components.taskbar.size.{value}")),
-                        None,
-                        Action::Invoke(command.into(), json!({ "size": value })),
-                        String::from(monitor.size) == *value,
-                    )
-                })
-                .collect(),
+            [
+                ("small", TaskbarSize::Small),
+                ("medium", TaskbarSize::Medium),
+                ("large", TaskbarSize::Large),
+            ]
+            .iter()
+            .map(|&(name, size_val)| {
+                (
+                    label(&format!("components.taskbar.size.{name}")),
+                    None,
+                    Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            size: Some(size_val),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.size == size_val,
+                )
+            })
+            .collect(),
             cx,
         );
         let opacity = self.select(
@@ -1419,9 +1522,10 @@ impl Desktop {
             false,
             move |this, index, window, cx| {
                 this.change_monitor(
-                    "taskbarMonitor",
-                    command,
-                    json!({ "opacity": MONITOR_OPACITIES[index] }),
+                    crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                        opacity: Some(MONITOR_OPACITIES[index]),
+                        ..Default::default()
+                    }),
                     window,
                     cx,
                 );

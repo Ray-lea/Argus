@@ -382,9 +382,13 @@ impl Desktop {
             }
             "configurePrivilege" => {
                 self.request(
-                    "complete_onboarding",
-                    json!({"version":welcome::configuration()["onboardingVersion"]}),
+                    crate::app_command::AppCommand::CompleteOnboarding {
+                        version: welcome::configuration()["onboardingVersion"]
+                            .as_u64()
+                            .unwrap_or(0) as u32,
+                    },
                     Some("settings"),
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -514,7 +518,10 @@ impl Desktop {
             }
             "watchProcess" => {
                 if self.pending.values().any(|pending| {
-                    pending.command == "watch_process" && pending.args["action"]["op"] != "status"
+                    matches!(
+                        &pending.command,
+                        crate::app_command::PendingCommand::WatchProcess { op } if *op != "status"
+                    )
                 }) {
                     return;
                 }
@@ -529,13 +536,19 @@ impl Desktop {
                 if self.options.fixture.is_some() {
                     self.data.insert("watchLastAction".into(), value.clone());
                 }
-                self.request(
-                    "watch_process",
-                    json!({"action":value,"generation":generation}),
-                    None,
-                    window,
-                    cx,
-                );
+                if let Ok(action) = serde_json::from_value::<argus_core::watch::WatchAction>(value)
+                {
+                    self.request(
+                        crate::app_command::AppCommand::WatchProcess { action },
+                        None,
+                        crate::app_command::RequestMeta {
+                            generation: Some(generation),
+                            ..Default::default()
+                        },
+                        window,
+                        cx,
+                    );
+                }
                 return;
             }
             "goToService" => {
@@ -594,19 +607,37 @@ impl Desktop {
                         }
                     }
                 }
-                self.request(
-                    "set_rules",
-                    json!({"rules":rules}),
-                    Some("settings"),
-                    window,
-                    cx,
-                );
+                if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+                    self.request(
+                        crate::app_command::AppCommand::SetRules { rules },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }
                 return;
             }
             "updateCheck" | "updateChannel" | "updateRoute" | "updateProxy" => {
                 let mut settings = self.data["settings"].clone();
                 settings[key] = value;
-                self.request("set_update_settings",json!({"check":settings["updateCheck"],"channel":settings["updateChannel"],"route":settings["updateRoute"],"proxy":settings["updateProxy"]}),Some("settings"),window,cx);
+                if let (Ok(channel), Ok(route)) = (
+                    serde_json::from_value(settings["updateChannel"].clone()),
+                    serde_json::from_value(settings["updateRoute"].clone()),
+                ) {
+                    self.request(
+                        crate::app_command::AppCommand::SetUpdateSettings {
+                            check: boolean(&settings, "updateCheck"),
+                            channel,
+                            route,
+                            proxy: text(&settings, "updateProxy").to_owned(),
+                        },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }
                 return;
             }
             "openDetails" => {

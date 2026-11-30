@@ -102,7 +102,7 @@ pub fn set_mode(
             .unwrap_or_else(|| argus_core::tr!("admin.notReady")));
     }
     // Keep the existing Startup Apps toggle; only its target follows the policy.
-    crate::commands::autostart::follow_admin(app, old_source.as_deref());
+    crate::autostart::follow_admin(app, old_source.as_deref());
     if defer {
         *DEFERRED.lock().unwrap() = Some(enabled);
     } else if restart {

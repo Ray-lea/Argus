@@ -572,10 +572,19 @@ impl Desktop {
             }
             let margin = span / 4 + bucket;
             self.request(
-                "history_points",
-                json!({"from": from - margin, "to": now + bucket, "bucket": bucket,
-                    "origin": origin, "keys": keys, "part": "main", "incremental": false}),
+                crate::app_command::AppCommand::HistoryPoints {
+                    from: from - margin,
+                    to: now + bucket,
+                    bucket,
+                    origin,
+                    keys: keys.clone(),
+                },
                 Some(&format!("{AHEAD}{id}")),
+                crate::app_command::RequestMeta {
+                    history_part: crate::app_command::HistoryPart::Points,
+                    history_incremental: false,
+                    ..Default::default()
+                },
                 window,
                 cx,
             );

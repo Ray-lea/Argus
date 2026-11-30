@@ -9,9 +9,9 @@ mod tray_anchor;
 mod tray_icon;
 mod tray_identity;
 use crate::{
-    native_runtime::{Host, NativeWindow},
+    native_runtime::{Host, HostEvent, NativeWindow, RestoredInfo},
     sampler::{Control, WindowState},
-    settings::{Settings, SettingsStore, TaskbarMonitor, Theme, TrayIcon, TrayMenu},
+    settings::{Settings, TaskbarMonitor, Theme, TrayIcon, TrayMenu},
 };
 use argus_core::tr;
 use std::sync::{
@@ -75,10 +75,10 @@ fn card_due(app: &Host, hwnd: HWND) {
         let _ = KillTimer(Some(hwnd), CARD_TIMER);
     }
     if let Some(anchor) = CARD_DUE.lock().unwrap().take() {
-        let _ = app.emit(
-            "argus-tray-card",
-            serde_json::json!({ "open": true, "anchor": anchor }),
-        );
+        app.emit(HostEvent::TrayCard {
+            open: true,
+            anchor: Some(anchor),
+        });
     }
 }
 
@@ -93,7 +93,10 @@ pub fn tray_hover(app: &Host, rest: bool) {
         delay_card(hwnd, sample_anchor());
     } else {
         cancel_card(hwnd);
-        let _ = app.emit("argus-tray-card", serde_json::json!({ "open": false }));
+        app.emit(HostEvent::TrayCard {
+            open: false,
+            anchor: None,
+        });
     }
 }
 
@@ -644,17 +647,18 @@ pub fn resync_visibility(hwnd: HWND) {
         let first_show = !HAS_SHOWN.swap(true, Ordering::Relaxed);
         if let Some(app) = HOST.get() {
             let away = AWAY.lock().unwrap().take();
-            app.state::<crate::AppState>()
-                .sampler
-                .send(Control::Refresh);
-            let _ = app.emit(
-                "argus-restored",
-                serde_json::json!({
-                    "from": if away.is_some_and(|a| a.0) { "tray" } else { "minimized" },
-                    "awayMs": away.and_then(|a| a.1).map_or(0, |i| i.elapsed().as_millis() as u64),
-                    "firstShow": first_show,
-                }),
-            );
+            app.app().sampler.send(Control::Refresh);
+            app.emit(HostEvent::Restored(RestoredInfo {
+                from: if away.is_some_and(|a| a.0) {
+                    "tray".into()
+                } else {
+                    "minimized".into()
+                },
+                away_ms: away
+                    .and_then(|a| a.1)
+                    .map_or(0, |i| i.elapsed().as_millis() as u64),
+                first_show: Some(first_show),
+            }));
         }
     } else {
         *AWAY.lock().unwrap() = Some((next == WindowState::Hidden, Some(Instant::now())));
@@ -679,7 +683,7 @@ fn warm_flyouts(soon: bool) {
         *warmed = Some(Instant::now());
     }
     if let Some(app) = HOST.get() {
-        let _ = app.emit("argus-tray-warm", serde_json::json!({ "soon": soon }));
+        app.emit(HostEvent::TrayWarm { soon });
     }
 }
 pub fn follow_visibility(window: &NativeWindow) {
@@ -792,14 +796,14 @@ pub fn apply_theme(app: &Host, theme: Theme) {
             );
         }
     }
-    let _ = app.emit("argus-theme", dark != 0);
+    app.emit(HostEvent::ThemeChanged { dark: dark != 0 });
 }
 pub fn apply_language(app: &Host) {
     if let Some(window) = app.get_window("main") {
         let _ = window.set_title(&app_title());
     }
     set_tray_tooltip(app, &app_title());
-    let _ = app.emit("argus-language", argus_core::i18n::locale().tag());
+    app.emit(HostEvent::LanguageChanged);
 }
 pub fn tray_tooltip(usage: &str) -> String {
     format!("{}\n{usage}", app_title())
@@ -828,7 +832,7 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
         runner: None,
         notified: 0,
     };
-    let settings = app.state::<SettingsStore>().get();
+    let settings = app.settings().get();
     let initial = tray::Update {
         title: app_title(),
         look: settings.tray_icon,
@@ -1008,9 +1012,7 @@ pub fn set_desktop_monitor_shown(shown: bool) {
         && !before
         && let Some(app) = HOST.get()
     {
-        app.state::<crate::AppState>()
-            .sampler
-            .send(Control::Refresh);
+        app.app().sampler.send(Control::Refresh);
     }
 }
 /// The window's state as the sampler paces itself by it.
@@ -1036,7 +1038,10 @@ pub fn apply_tray(settings: &Settings) {
     if !settings.tray_card
         && let Some(app) = HOST.get()
     {
-        let _ = app.emit("argus-tray-card", serde_json::json!({ "open": false }));
+        app.emit(HostEvent::TrayCard {
+            open: false,
+            anchor: None,
+        });
     }
 }
 /// `text` in a fixed-size, null-terminated UTF-16 field, cut between characters.
@@ -1661,7 +1666,7 @@ fn tray_menu(app: &Host, hwnd: HWND) {
             1 => show_main(app),
             2 => {
                 show_main(app);
-                let _ = app.emit("argus-show-update", ());
+                app.emit(HostEvent::ShowUpdate);
             }
             3 => app.exit(0),
             _ => {}
@@ -1760,7 +1765,10 @@ fn anchor_around(icon: RECT) -> Anchor {
 fn taskbar_action(app: &Host, action: taskbar::Action) {
     let test = std::env::args().any(|arg| arg == "--test");
     let close_card = || {
-        let _ = app.emit("argus-tray-card", serde_json::json!({ "open": false }));
+        app.emit(HostEvent::TrayCard {
+            open: false,
+            anchor: None,
+        });
     };
     match action {
         taskbar::Action::Toggle => {
@@ -1772,10 +1780,7 @@ fn taskbar_action(app: &Host, action: taskbar::Action) {
         taskbar::Action::Context => {
             close_card();
             if !test && let Some(anchor) = taskbar_monitor_anchor() {
-                let _ = app.emit(
-                    "argus-taskbar-monitor",
-                    serde_json::json!({ "panel": anchor }),
-                );
+                app.emit(HostEvent::TaskbarMonitor(anchor));
             }
         }
         taskbar::Action::Warm => warm_flyouts(true),
@@ -1875,7 +1880,7 @@ unsafe extern "system" fn foreground_changed(
         && root.0 as isize != opener
         && let Some(app) = HOST.get()
     {
-        let _ = app.emit("argus-tray-dismiss", ());
+        app.emit(HostEvent::TrayDismiss);
     }
 }
 
@@ -1924,7 +1929,10 @@ fn tray_callback(app: &Host, hwnd: HWND, w: WPARAM, l: LPARAM) {
     };
     let close_card = || {
         cancel_card(hwnd);
-        let _ = app.emit("argus-tray-card", serde_json::json!({ "open": false }));
+        app.emit(HostEvent::TrayCard {
+            open: false,
+            anchor: None,
+        });
     };
     match action {
         TrayAction::Toggle => {
@@ -1942,14 +1950,14 @@ fn tray_callback(app: &Host, hwnd: HWND, w: WPARAM, l: LPARAM) {
         }
         TrayAction::Context => {
             close_card();
-            if app.state::<SettingsStore>().get().tray_menu == TrayMenu::Menu {
+            if app.settings().get().tray_menu == TrayMenu::Menu {
                 tray_menu(app, hwnd);
             } else {
-                let _ = app.emit("argus-tray-panel", tray_anchor(hwnd, point));
+                app.emit(HostEvent::TrayPanel(tray_anchor(hwnd, point)));
             }
         }
         TrayAction::CardOpen => {
-            if app.state::<SettingsStore>().get().tray_card {
+            if app.settings().get().tray_card {
                 delay_card(hwnd, tray_anchor(hwnd, point));
             }
         }
@@ -1960,7 +1968,7 @@ fn tray_callback(app: &Host, hwnd: HWND, w: WPARAM, l: LPARAM) {
             close_card();
             // The dialog first: the window coming back then finds it open
             // and says nothing about the background refresh rate.
-            let _ = app.emit("argus-show-update", ());
+            app.emit(HostEvent::ShowUpdate);
             show_main(app);
         }
     }
@@ -1996,7 +2004,7 @@ unsafe extern "system" fn procedure(
             return LRESULT(0);
         }
         if message == WM_CLOSE {
-            if app.state::<SettingsStore>().get().close_to_tray {
+            if app.settings().get().close_to_tray {
                 if let Some(window) = app.get_window("main") {
                     hide_main(&window);
                 }
@@ -2006,16 +2014,14 @@ unsafe extern "system" fn procedure(
             return LRESULT(0);
         }
         if message == WM_SETFOCUS {
-            app.state::<crate::AppState>()
-                .sampler
-                .send(Control::Refresh);
+            app.app().sampler.send(Control::Refresh);
             crate::hotkey::retry_failed(app);
         }
         if message == WM_KILLFOCUS {
-            let _ = app.emit("argus-blur", ());
+            app.emit(HostEvent::Blur);
         }
         if message == WM_SETTINGCHANGE {
-            apply_theme(app, app.state::<SettingsStore>().get().theme);
+            apply_theme(app, app.settings().get().theme);
             // The taskbar's theme can change apart from the apps'.
             if let Some(worker) = TRAY.lock().unwrap().clone() {
                 worker.taskbar(taskbar_light());

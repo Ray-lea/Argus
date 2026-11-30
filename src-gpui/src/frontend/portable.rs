@@ -44,7 +44,7 @@ impl Desktop {
             || self
                 .pending
                 .values()
-                .any(|pending| pending.command == "apply_administrator_mode");
+                .any(|pending| pending.command.command_name() == "apply_administrator_mode");
         let ready = visible
             && self.welcome_checked
             && onboarded
@@ -74,10 +74,16 @@ impl Desktop {
 
     /// Brings the notice in, whatever was shown before.
     pub(in crate::frontend) fn show_portable_notice(&mut self) {
-        let open = |command: &'static str| -> Handler {
+        let open = |make: fn() -> crate::app_command::AppCommand| -> Handler {
             Rc::new(
                 move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                    this.request(command, json!({}), None, window, cx)
+                    this.request(
+                        make(),
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 },
             )
         };
@@ -87,8 +93,14 @@ impl Desktop {
             label("shell.portable.body"),
             STAY,
             vec![
-                (label("shell.portable.website"), open("open_download_page")),
-                (label("shell.portable.github"), open("open_latest_release")),
+                (
+                    label("shell.portable.website"),
+                    open(|| crate::app_command::AppCommand::OpenDownloadPage),
+                ),
+                (
+                    label("shell.portable.github"),
+                    open(|| crate::app_command::AppCommand::OpenLatestRelease),
+                ),
             ],
         );
     }

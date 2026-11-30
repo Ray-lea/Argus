@@ -287,7 +287,7 @@ impl Desktop {
         }
         let fill = fill && (rows == ExtraCounters::All || !(self.paused || self.control_paused));
         self.extra_counters.replace(rows.clone());
-        crate::commands::set_extra_counters(self.host.state(), rows, fill);
+        crate::commands::set_extra_counters(self.host.app(), rows, fill);
     }
 
     /// Starts following a newly selected row's slow details; the timeline
@@ -301,14 +301,14 @@ impl Desktop {
         let Some(picked) = self.details_pick(key) else {
             return;
         };
-        let process = picked
-            .process
-            .map(|p| json!({"pid":p["pid"],"path":p["path"]}));
-        if let Some(args) = process {
+        if let Some(p) = picked.process {
             self.request(
-                "process_details",
-                args,
+                crate::app_command::AppCommand::ProcessDetails {
+                    pid: p["pid"].as_u64().unwrap_or(0) as u32,
+                    path: p["path"].as_str().map(str::to_owned),
+                },
                 Some(&format!("details:{key}")),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -1249,7 +1249,9 @@ impl Desktop {
                         format!("{id}-reveal"),
                         "FolderIcon",
                         label("common.openFileLocation"),
-                        Action::Invoke("reveal_in_explorer".into(), json!({"path":path})),
+                        Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                            path: path.to_owned(),
+                        }),
                         px(14.),
                         cx,
                     ))

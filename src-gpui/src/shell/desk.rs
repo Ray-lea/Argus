@@ -10,7 +10,7 @@
 //! pointer goes, and the menu runs its own message loop outside GPUI's event
 //! handling, as the tray's menu does.
 use super::{HOST, show_main, wide};
-use crate::settings::{DeskLayout, DeskStyle, DesktopMonitor, SettingsStore};
+use crate::settings::{DeskLayout, DesktopMonitor};
 use argus_core::tr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,9 +63,9 @@ fn client_origin(hwnd: HWND) -> POINT {
     origin
 }
 
-fn emit(value: serde_json::Value) {
+fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
     if let Some(app) = HOST.get() {
-        let _ = app.emit("argus-desktop-monitor", value);
+        app.emit(crate::native_runtime::HostEvent::DesktopMonitor(event));
     }
 }
 
@@ -132,7 +132,9 @@ unsafe extern "system" fn procedure(
             match press {
                 Some(press) if press.moved => {
                     let origin = client_origin(hwnd);
-                    emit(serde_json::json!({ "moved": [origin.x, origin.y] }));
+                    emit(crate::native_runtime::DesktopMonitorEvent::Moved([
+                        origin.x, origin.y,
+                    ]));
                 }
                 Some(_) => {
                     let mut clicked = CLICKED.lock().unwrap();
@@ -157,7 +159,9 @@ unsafe extern "system" fn procedure(
                 && press.moved
             {
                 let origin = client_origin(hwnd);
-                emit(serde_json::json!({ "moved": [origin.x, origin.y] }));
+                emit(crate::native_runtime::DesktopMonitorEvent::Moved([
+                    origin.x, origin.y,
+                ]));
             }
         }
         WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK => return LRESULT(0),
@@ -194,7 +198,7 @@ fn menu(hwnd: HWND) {
     let Some(app) = HOST.get() else {
         return;
     };
-    let monitor = app.state::<SettingsStore>().get().desktop_monitor;
+    let monitor = app.settings().get().desktop_monitor;
     unsafe {
         let Ok(menu) = CreatePopupMenu() else {
             return;
@@ -272,22 +276,24 @@ fn menu(hwnd: HWND) {
         )
         .0;
         let _ = DestroyMenu(menu);
+        use crate::native_runtime::DeskMenuAction;
+        use argus_app::settings::DeskStyle;
         let item = match selected {
             1 => {
                 show_main(app);
                 return;
             }
-            2 => "topmost",
-            3 => "locked",
-            4 => "settings",
-            5 => "hide",
-            10 => "look:list",
-            11 => "look:curves",
-            12 => "look:gauges",
-            13 => "look:strip",
+            2 => DeskMenuAction::Topmost,
+            3 => DeskMenuAction::Locked,
+            4 => DeskMenuAction::Settings,
+            5 => DeskMenuAction::Hide,
+            10 => DeskMenuAction::LookPanel(DeskStyle::List),
+            11 => DeskMenuAction::LookPanel(DeskStyle::Curves),
+            12 => DeskMenuAction::LookPanel(DeskStyle::Gauges),
+            13 => DeskMenuAction::LookStrip,
             _ => return,
         };
-        emit(serde_json::json!({ "menu": item }));
+        emit(crate::native_runtime::DesktopMonitorEvent::Menu(item));
     }
 }
 

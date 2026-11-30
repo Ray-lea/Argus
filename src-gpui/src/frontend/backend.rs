@@ -1,8 +1,13 @@
+use super::command_backend::DispatchOutcome;
 use super::*;
+use crate::app_command::{
+    AppCommand, AppReply, HostActionError, PendingCommand, RequestMeta, UiCommand,
+};
+use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
 /// The reads the pages repeat to keep external state current (`poll_page`
 /// and the like), as opposed to what an action or a control asks for.
-fn polled(command: &str) -> bool {
+pub(in crate::frontend) fn polled(command: &str) -> bool {
     matches!(
         command,
         "desktop_shell"
@@ -30,9 +35,9 @@ impl Desktop {
 
     pub(in crate::frontend) fn request(
         &mut self,
-        command: &str,
-        args: Value,
+        command: AppCommand,
         cache: Option<&str>,
+        meta: RequestMeta,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -43,108 +48,58 @@ impl Desktop {
         }) {
             return;
         }
-        if self.options.fixture.is_some() {
-            if let Some(key) = cache
-                && self.data.contains_key(key)
-                && !command.starts_with("set_")
-            {
-                return;
-            }
-            if !matches!(
-                command,
-                "get_settings"
-                    | "app_info"
-                    | "set_interval"
-                    | "set_paused"
-                    | "update_status"
-                    | "set_theme"
-                    | "set_language"
-                    | "set_hardware_acceleration"
-                    | "set_graphics_adapter"
-                    | "set_desktop_monitor"
-                    | "set_taskbar_monitor"
-            ) {
-                // Kept for the tests to read (`inspectLayout.skippedRequest`):
-                // what a control asked for, in place of doing it. Polls come
-                // on their own every few seconds and would hide it.
-                if !polled(command) {
-                    let mut recorded = args.clone();
-                    if command == "run_task"
-                        && let Some(opts) =
-                            recorded.get_mut("options").and_then(Value::as_object_mut)
-                        && let Some(pwd) = opts.get("password").and_then(Value::as_str)
-                    {
-                        opts.insert("hasPassword".into(), json!(!pwd.is_empty()));
-                        opts.remove("password");
-                    }
-                    self.data.insert(
-                        "skippedRequest".into(),
-                        json!({"command": command, "args": recorded}),
-                    );
-                }
-                return;
-            }
-        }
-        self.next_request += 1;
-        let id = self.next_request;
-        let mut pending_args = args.clone();
-        if command == "run_task"
-            && let Some(opts) = pending_args
-                .get_mut("options")
-                .and_then(Value::as_object_mut)
+        let pending_cmd = command.pending();
+        match self
+            .backend
+            .dispatch(command, &meta, cache, &mut self.data, cx)
         {
-            opts.remove("password");
-        }
-        self.pending.insert(
-            id,
-            Pending {
-                command: command.into(),
-                cache: cache.map(str::to_owned),
-                args: pending_args,
-            },
-        );
-        let main = matches!(
-            command,
-            "get_settings"
-                | "app_info"
-                | "set_theme"
-                | "set_language"
-                | "set_interval"
-                | "set_paused"
-                | "set_hotkey"
-                | "set_hotkey_enabled"
-                | "suspend_hotkey"
-                | "resume_hotkey"
-                | "quit"
-                | "task_manager_ready"
-        );
-        if main {
-            let result = crate::dispatch::invoke(&self.host, command, args);
-            self.complete(id, result, window, cx);
-        } else {
-            let host = self.host.clone();
-            let command = command.to_owned();
-            std::thread::spawn(move || {
-                let result = crate::dispatch::invoke(&host, &command, args);
-                let _ = host.emit(
-                    "command-response",
-                    json!({"id":id,"ok":result.is_ok(),"value":result.unwrap_or_else(|e|e)}),
+            DispatchOutcome::Handled => {}
+            DispatchOutcome::Immediate(result) => {
+                self.next_request += 1;
+                let id = self.next_request;
+                self.pending.insert(
+                    id,
+                    Pending {
+                        command: pending_cmd,
+                        cache: cache.map(str::to_owned),
+                        meta,
+                    },
                 );
-            });
+                self.complete(id, result, window, cx);
+            }
+            DispatchOutcome::Deferred(task) => {
+                self.next_request += 1;
+                let id = self.next_request;
+                self.pending.insert(
+                    id,
+                    Pending {
+                        command: pending_cmd,
+                        cache: cache.map(str::to_owned),
+                        meta,
+                    },
+                );
+                cx.spawn_in(window, async move |this, cx| {
+                    let result = task.await;
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.complete(id, result, window, cx);
+                    });
+                })
+                .detach();
+            }
         }
     }
     pub(in crate::frontend) fn complete(
         &mut self,
         id: u64,
-        result: Result<Value, Value>,
+        result: Result<AppReply, HostActionError>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
-        if pending.command == "watch_process"
-            && pending.args["generation"].as_u64().unwrap_or(0)
+        if matches!(pending.command, PendingCommand::WatchProcess { .. })
+            && pending.meta.generation.unwrap_or(0)
                 != self
                     .data
                     .get("watchGeneration")
@@ -157,7 +112,7 @@ impl Desktop {
         if self.history_complete(
             &pending.command,
             pending.cache.as_deref(),
-            &pending.args,
+            &pending.meta,
             &result,
             window,
             cx,
@@ -165,45 +120,49 @@ impl Desktop {
             return;
         }
         match result {
-            Ok(value) if pending.command == "list_connections" => {
+            Ok(AppReply::Connections(list)) => {
                 // The rows are built off the UI thread from the shared list
                 // and installed when ready; an identical read changes nothing.
+                let value = serde_json::to_value(list).expect("serializable connections");
                 if self.set_connections(value) {
                     self.refresh_connections(cx);
                 }
                 return;
             }
-            Ok(value) => {
+            Ok(reply) => {
+                let cmd_name = pending.command.command_name();
+                let cache_val = reply.cache_value();
                 // Polling keeps external state current; identical read results do
                 // not invalidate the process table or the rest of the desktop.
-                if polled(&pending.command)
-                    && pending
-                        .cache
-                        .as_ref()
-                        .is_some_and(|key| self.data.get(key) == Some(&value))
+                if polled(cmd_name)
+                    && let (Some(key), Some(val)) = (pending.cache.as_ref(), cache_val.as_ref())
+                    && self.data.get(key) == Some(val)
                 {
                     return;
                 }
+                let is_settings_reply = matches!(reply, AppReply::Settings(_));
                 let settings = pending.cache.as_deref() == Some("settings")
-                    || (pending.command.starts_with("set_") && value.get("closeToTray").is_some());
-                if let Some(key) = pending.cache {
-                    self.data.insert(key, value.clone());
+                    || (pending.command.is_setter() && is_settings_reply);
+                if let (Some(key), Some(val)) = (pending.cache.as_ref(), cache_val.as_ref()) {
+                    self.data.insert(key.clone(), val.clone());
                 }
-                if pending.command == "watch_process" {
+                if let PendingCommand::WatchProcess { op } = &pending.command {
                     self.data.remove("watchError");
-                    self.data.insert("processWatch".into(), value.clone());
+                    if let Some(val) = cache_val.as_ref() {
+                        self.data.insert("processWatch".into(), val.clone());
+                    }
                     // The lanes draw the run the answer names.
                     self.watch_sync_run();
                     if self.page == "history" && self.history_page == "watch" {
                         self.load_history(window, cx);
                     }
+                    if *op == "start" {
+                        self.set_history_page("watch");
+                        self.act(Action::Page("history".into()), window, cx);
+                    }
                 }
-                if pending.command == "watch_process" && pending.args["action"]["op"] == "start" {
-                    self.set_history_page("watch");
-                    self.act(Action::Page("history".into()), window, cx);
-                }
-                if pending.command.starts_with("set_") && value.get("closeToTray").is_some() {
-                    self.data.insert("settings".into(), value.clone());
+                if is_settings_reply && let Some(val) = cache_val {
+                    self.data.insert("settings".into(), val);
                 }
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
@@ -211,7 +170,7 @@ impl Desktop {
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(cx);
                 }
-                self.command_completed(&pending.command, &pending.args, &value, window, cx);
+                self.command_completed(&pending.command, &pending.meta, &reply, window, cx);
                 if self.page == "network" {
                     // Its rows follow the list, its owners and how the page
                     // shows them: rebuilt only when one of those changed.
@@ -224,16 +183,24 @@ impl Desktop {
                 if pending.cache.as_deref() == Some("settings") {
                     self.send_queued_monitor_changes(window, cx);
                 }
-                let message = error
-                    .as_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| self.action_error(&pending.command, &pending.args, &error));
-                if pending.command == "watch_process" && pending.args["action"]["op"] == "status" {
+                let message = match &error {
+                    HostActionError::Message(msg) => msg.clone(),
+                    _ => self.action_error(
+                        pending.command.command_name(),
+                        pending.command.pid(),
+                        &pending.meta,
+                        &error,
+                    ),
+                };
+                if matches!(
+                    pending.command,
+                    PendingCommand::WatchProcess { op: "status" }
+                ) {
                     self.data.insert("watchError".into(), json!(message));
                     cx.notify();
                     return;
                 }
-                self.command_failed(&pending.command, &pending.args, &error, message, window, cx);
+                self.command_failed(&pending.command, &pending.meta, &error, message, window, cx);
             }
         }
         if self.modal.is_some() {
@@ -253,16 +220,13 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let mut changed = false;
-        for mut event in self.host.drain() {
+        for event in self.host.drain() {
             let started = Instant::now();
+            let trace_name = event.trace_name();
             // What ran, for the frame trace only.
             let what = gpui_kit::gpui::profiler::phase_trace_enabled()
-                .then(|| match event.name.as_str() {
-                    "command-response" => event.value["id"]
-                        .as_u64()
-                        .and_then(|id| self.pending.get(&id))
-                        .map(|pending| pending.command.clone()),
-                    "test-control" => event.value.as_object().map(|control| {
+                .then(|| match &event {
+                    HostEvent::TestControl(value) => value.as_object().map(|control| {
                         control
                             .keys()
                             .filter(|key| *key != "pointerOutside")
@@ -273,73 +237,62 @@ impl Desktop {
                     _ => None,
                 })
                 .flatten();
-            match event.name.as_str() {
-                "command-response" => self.complete(
-                    event.value["id"].as_u64().unwrap_or(0),
-                    // Taken, not copied: a list read can hold thousands of entries.
-                    if event.value["ok"].as_bool().unwrap_or(false) {
-                        Ok(event.value["value"].take())
-                    } else {
-                        Err(event.value["value"].take())
-                    },
-                    window,
-                    cx,
-                ),
-                "update-status" => {
-                    changed |= self.data.get("updates") != Some(&event.value);
-                    self.data.insert("updates".into(), event.value);
+            match event {
+                HostEvent::UpdateStatus(status) => {
+                    let value = serde_json::to_value(status).expect("serializable update status");
+                    changed |= self.data.get("updates") != Some(&value);
+                    self.data.insert("updates".into(), value);
                     self.refresh_tray(cx);
                 }
-                "argus-theme" => {
-                    self.set_theme(event.value.as_bool().unwrap_or(false), window, cx);
+                HostEvent::ThemeChanged { dark } => {
+                    self.set_theme(dark, window, cx);
                 }
-                "argus-language" => {
+                HostEvent::LanguageChanged => {
                     changed = true;
                     self.restyle_monitors(cx);
                 }
-                "argus-blur" => {
+                HostEvent::Blur => {
                     self.set_control_paused(false, window, cx);
                     self.hotkey_blur(window, cx);
                 }
-                "argus-restored" => self.restored(&event.value, window, cx),
-                "argus-hotkey-changed" => self.hotkey_changed(window, cx),
-                "argus-show-update" => self.open_dialog("update", json!({}), window, cx),
-                "argus-tray-panel" => {
-                    self.tray_flyout(super::tray::Kind::Panel, &event.value, window, cx)
+                HostEvent::Restored(info) => self.restored(&info, window, cx),
+                HostEvent::HotkeyChanged => self.hotkey_changed(window, cx),
+                HostEvent::ShowUpdate => self.open_dialog("update", json!({}), window, cx),
+                HostEvent::TrayPanel(anchor) => {
+                    self.tray_flyout(super::tray::Kind::Panel, anchor, window, cx)
                 }
-                "argus-tray-card" => self.tray_card(&event.value, window, cx),
+                HostEvent::TrayCard { open, anchor } => self.tray_card(open, anchor, window, cx),
                 // Another window took the foreground from a panel that did not
                 // take it (one opened from the hidden icons flyout).
-                "argus-tray-dismiss" => self.close_tray_panel(cx),
-                "argus-desktop-monitor" => self.desktop_monitor_event(&event.value, window, cx),
-                "argus-taskbar-monitor" => self.taskbar_monitor_event(&event.value, window, cx),
-                "argus-tray-warm" => {
-                    self.schedule_tray_warm(event.value["soon"].as_bool() == Some(true), window, cx)
-                }
-                "argus-files-dropped" => {
-                    if let Ok(paths) = serde_json::from_value::<Vec<String>>(event.value) {
-                        changed = true;
-                        self.accept_file_paths(paths, window, cx);
-                    }
-                }
-                "argus-taskmgr-ready" => {
-                    self.request("task_manager_ready", json!({}), None, window, cx)
-                }
-                "argus-window-picked" => {
+                HostEvent::TrayDismiss => self.close_tray_panel(cx),
+                HostEvent::DesktopMonitor(event) => self.desktop_monitor_event(&event, window, cx),
+                HostEvent::TaskbarMonitor(anchor) => self.taskbar_monitor_event(anchor, window, cx),
+                HostEvent::TrayWarm { soon } => self.schedule_tray_warm(soon, window, cx),
+                HostEvent::FilesDropped(paths) => {
                     changed = true;
-                    self.window_picked(&event.value, window, cx);
+                    self.accept_file_paths(paths, window, cx);
                 }
-                "test-control" => self.test_control(&event.value, window, cx),
-                _ => {}
+                HostEvent::TaskManagerReady => self.request(
+                    AppCommand::TaskManagerReady,
+                    None,
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                ),
+                HostEvent::WindowPicked(outcome) => {
+                    changed = true;
+                    self.window_picked(&outcome, window, cx);
+                }
+                HostEvent::TestControl(value) => self.test_control(&value, window, cx),
             }
-            super::trace_work(&event.name, what.as_deref(), started);
+            super::trace_work(trace_name, what.as_deref(), started);
         }
         if self.host.exit_code().is_some() {
             cx.quit();
             return;
         }
         if self.options.fixture.is_none() {
-            let latest = self.host.state::<crate::Latest>().0.read().unwrap().clone();
+            let latest = self.host.latest().0.read().unwrap().clone();
             if let Some(snapshot) = latest
                 && snapshot.seq != self.sequence
                 && !self.snapshot_pending
@@ -442,8 +395,8 @@ impl Desktop {
             self.first_frame_at = Some(Instant::now());
             // An administrator start counts as succeeded once data is on screen.
             crate::admin::painted();
-            if self.host.state::<AppState>().task_manager_start {
-                crate::commands::task_manager_ready(self.host.clone());
+            if self.host.app().task_manager_start {
+                crate::commands::task_manager_ready(&self.host);
             }
         }
         self.check_welcome(window, cx);
@@ -670,9 +623,9 @@ impl Desktop {
         }
         self.prefetched = true;
         for (command, cache) in [
-            ("list_services", "services"),
-            ("list_startup", "startup"),
-            ("list_connections", "connections"),
+            (AppCommand::ListServices, "services"),
+            (AppCommand::ListStartup, "startup"),
+            (AppCommand::ListConnections, "connections"),
         ] {
             let read = if cache == "connections" {
                 self.connections.is_some()
@@ -680,30 +633,54 @@ impl Desktop {
                 self.data.contains_key(cache)
             };
             if !read {
-                self.request(command, json!({}), Some(cache), window, cx);
+                self.request(command, Some(cache), RequestMeta::default(), window, cx);
             }
         }
     }
     pub(in crate::frontend) fn poll_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.page.as_str() {
             "processes" => {
-                self.request("desktop_shell", json!({}), Some("desktopShell"), window, cx);
-                self.request("list_services", json!({}), Some("services"), window, cx);
+                self.request(
+                    AppCommand::DesktopShell,
+                    Some("desktopShell"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
+                self.request(
+                    AppCommand::ListServices,
+                    Some("services"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
                 // The process menu's "Debug" follows a debugger installed or removed meanwhile.
                 self.request(
-                    "registered_debugger",
-                    json!({}),
+                    AppCommand::RegisteredDebugger,
                     Some("debugger"),
+                    RequestMeta::default(),
                     window,
                     cx,
                 );
             }
-            "services" => self.request("list_services", json!({}), Some("services"), window, cx),
-            "startup" => self.request("list_startup", json!({}), Some("startup"), window, cx),
+            "services" => self.request(
+                AppCommand::ListServices,
+                Some("services"),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
+            "startup" => self.request(
+                AppCommand::ListStartup,
+                Some("startup"),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
             "network" => self.request(
-                "list_connections",
-                json!({}),
+                AppCommand::ListConnections,
                 Some("connections"),
+                RequestMeta::default(),
                 window,
                 cx,
             ),
@@ -725,8 +702,9 @@ impl Desktop {
     pub(in crate::frontend) fn action_error(
         &self,
         command: &str,
-        args: &Value,
-        error: &Value,
+        pid: Option<u32>,
+        meta: &RequestMeta,
+        error: &HostActionError,
     ) -> String {
         // A deletion says what it could not delete and why, in Windows's own
         // words where no text of Argus's tells the cause.
@@ -736,29 +714,29 @@ impl Desktop {
             _ => None,
         };
         if let Some(texts) = deleting {
-            let name = super::dialogs::deleted_name(command, args);
-            let kind = error.get("kind").and_then(Value::as_str).unwrap_or("os");
+            let name = super::dialogs::deleted_name(command, meta);
+            let kind = error.kind();
             let key = format!("{texts}.error.{kind}");
             let message = argus_core::i18n::format(&key, &[("name", &name)]);
             if message != key {
                 return message;
             }
-            let reason = error["message"].as_str().unwrap_or(kind).trim().to_owned();
+            let reason = error.message_str().unwrap_or(kind).trim().to_owned();
             return argus_core::i18n::format(
                 &format!("{texts}.error.generic"),
                 &[("name", &name), ("error", &reason)],
             );
         }
-        if let Some(message) = error["message"].as_str() {
+        if let Some(message) = error.message_str() {
             return message.into();
         }
-        let kind = error
-            .as_str()
-            .or_else(|| error.get("kind").and_then(Value::as_str))
-            .unwrap_or("failed");
-        if command.contains("hotkey") {
-            let shortcut = text(error, "shortcut");
-            let issue = text(error, "issue");
+        let kind = error.kind();
+        if let HostActionError::Hotkey(err) = error
+            && command.contains("hotkey")
+        {
+            let value = serde_json::to_value(err).unwrap_or(Value::Null);
+            let shortcut = text(&value, "shortcut");
+            let issue = text(&value, "issue");
             let reason = argus_core::i18n::format(
                 &format!("settings.hotkey.issue.{issue}"),
                 &[("shortcut", &shortcut), ("key", &shortcut)],
@@ -769,22 +747,21 @@ impl Desktop {
                 &[
                     ("shortcut", &shortcut),
                     ("reason", &reason),
-                    ("code", &error["code"]),
+                    ("code", &value["code"]),
                 ],
             );
             if message != key {
                 return message;
             }
         }
-        let name = args["pid"]
-            .as_u64()
+        let name = pid
             .and_then(|pid| {
                 values(&self.snapshot["processes"])
                     .iter()
-                    .find(|p| p["pid"].as_u64() == Some(pid))
+                    .find(|p| p["pid"].as_u64() == Some(pid as u64))
                     .map(model::title)
             })
-            .unwrap_or_else(|| text(args, "name").into());
+            .unwrap_or_else(|| meta.target_name.clone().unwrap_or_default());
         // The general `actions.error` texts are about ending a process;
         // suspending, the priority setters, dumps and debugging have their
         // own wherever the cause differs.
@@ -810,8 +787,8 @@ impl Desktop {
             command,
             "control_service" | "set_service_start_type" | "set_service_start_type_registry"
         );
-        let name = match text(args, "display") {
-            display if service && !display.is_empty() => display.to_owned(),
+        let name = match meta.display.as_deref() {
+            Some(display) if service && !display.is_empty() => display.to_owned(),
             _ => name,
         };
         let key = format!(
@@ -829,7 +806,7 @@ impl Desktop {
         let result = argus_core::i18n::format(&key, &[("name", &name)]);
         if result == key {
             error
-                .as_str()
+                .message_str()
                 .map(str::to_owned)
                 .unwrap_or_else(|| tr!("app.invalidRequest"))
         } else {
@@ -1071,9 +1048,11 @@ impl Desktop {
                     .borrow_mut()
                     .set_paused(self.paused || self.control_paused);
                 self.request(
-                    "set_paused",
-                    json!({"paused":self.paused||self.control_paused}),
+                    AppCommand::SetPaused {
+                        paused: self.paused || self.control_paused,
+                    },
                     None,
+                    RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -1081,7 +1060,13 @@ impl Desktop {
             Action::Interval(ms) => {
                 self.interval = ms;
                 self.prefs.set("interval", ms);
-                self.request("set_interval", json!({"ms":ms}), None, window, cx);
+                self.request(
+                    AppCommand::SetInterval { ms },
+                    None,
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             Action::Device(device) => {
                 // A device opened while hidden from the list returns to it.
@@ -1102,14 +1087,21 @@ impl Desktop {
                 }
                 self.prefs.set("cpuPage", &self.cpu_page);
             }
-            Action::Invoke(command, args) => match command.as_str() {
-                "set_desktop_monitor" => {
-                    self.change_monitor("desktopMonitor", "set_desktop_monitor", args, window, cx)
+            Action::Invoke(cmd) => match cmd {
+                UiCommand::SetDesktopMonitor(patch) => self.change_monitor(
+                    crate::frontend::monitors::MonitorPatch::Desktop(patch),
+                    window,
+                    cx,
+                ),
+                UiCommand::SetTaskbarMonitor(patch) => self.change_monitor(
+                    crate::frontend::monitors::MonitorPatch::Taskbar(patch),
+                    window,
+                    cx,
+                ),
+                other => {
+                    let (cmd, meta) = other.into_request();
+                    self.request(cmd, None, meta, window, cx);
                 }
-                "set_taskbar_monitor" => {
-                    self.change_monitor("taskbarMonitor", "set_taskbar_monitor", args, window, cx)
-                }
-                _ => self.request(&command, args, None, window, cx),
             },
             Action::Dialog(kind, args) => self.open_dialog(&kind, args, window, cx),
             Action::Popup(items) => {
@@ -1487,14 +1479,11 @@ impl Desktop {
             "startup" => {
                 if row.raw["blocked"].is_null() {
                     self.act(
-                        Action::Invoke(
-                            "set_startup_enabled".into(),
-                            json!({
-                                "id": row.raw["id"],
-                                "name": text(&row.raw, "name"),
-                                "enabled": !boolean(&row.raw, "enabled"),
-                            }),
-                        ),
+                        Action::Invoke(UiCommand::SetStartupEnabled {
+                            id: text(&row.raw, "id").to_owned(),
+                            name: Some(text(&row.raw, "name").to_owned()),
+                            enabled: !boolean(&row.raw, "enabled"),
+                        }),
                         window,
                         cx,
                     );
@@ -1534,9 +1523,11 @@ impl Desktop {
                 .borrow_mut()
                 .set_paused(self.paused || paused);
             self.request(
-                "set_paused",
-                json!({"paused":self.paused||paused}),
+                AppCommand::SetPaused {
+                    paused: self.paused || paused,
+                },
                 None,
+                RequestMeta::default(),
                 window,
                 cx,
             );
@@ -1576,20 +1567,21 @@ impl Desktop {
     }
     pub(in crate::frontend) fn window_picked(
         &mut self,
-        event: &Value,
+        outcome: &WindowPickOutcome,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.picking_window = false;
-        match text(event, "state") {
-            "picked" => {
+        match outcome {
+            WindowPickOutcome::Picked { pid, create_time } => {
                 let notice = label("shell.pickWindow.dragNotice");
                 self.ui.toasts.retain(|toast| toast.text != notice);
-                let Some(pid) = event["pid"].as_u64().filter(|pid| *pid != 0) else {
+                if *pid == 0 {
                     cx.notify();
                     return;
-                };
-                let create_time = event["createTime"].as_i64();
+                }
+                let pid = *pid;
+                let create_time = *create_time;
                 self.act(Action::CloseOverlay, window, cx);
                 if let Some(process) = self.find_picked_process(pid, create_time) {
                     self.pending_window_pick = None;
@@ -1600,7 +1592,7 @@ impl Desktop {
                     self.pending_window_pick = Some((pid, create_time));
                     self.act(Action::Page("processes".into()), window, cx);
                     self.host
-                        .state::<AppState>()
+                        .app()
                         .sampler
                         .send(crate::sampler::Control::Refresh);
                 } else {
@@ -1610,13 +1602,13 @@ impl Desktop {
                     );
                 }
             }
-            "clicked" => {
+            WindowPickOutcome::Clicked => {
                 self.notify_toast(
                     widgets::ToastKind::Info,
                     label("shell.pickWindow.dragNotice"),
                 );
             }
-            _ => {}
+            WindowPickOutcome::Cancelled => {}
         }
         cx.notify();
     }

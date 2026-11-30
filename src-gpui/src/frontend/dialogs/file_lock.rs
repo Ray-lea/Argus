@@ -87,14 +87,20 @@ impl Desktop {
         self.ui.lock_searches += 1;
         self.data.remove("lockers");
         self.request(
-            "find_lockers",
-            json!({"paths":paths}),
+            crate::app_command::AppCommand::FindLockers { paths },
             Some("lockers"),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
         // The desktop's own Explorer is offered a restart instead of an end.
-        self.request("desktop_shell", json!({}), Some("desktopShell"), window, cx);
+        self.request(
+            crate::app_command::AppCommand::DesktopShell,
+            Some("desktopShell"),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
         window.refresh();
     }
 
@@ -599,7 +605,13 @@ impl Desktop {
         if self.options.fixture.is_some() {
             return;
         }
-        self.request("pick_path", json!({"folder":folder}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::PickPath { folder, task: None },
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// Ends a locker after asking, then checks again.
@@ -617,8 +629,8 @@ impl Desktop {
             .as_ref()
             .map(|q| text(q, "name").to_owned())
             .unwrap_or_else(|| text(&locker, "appName").to_owned());
-        let pid = locker["pid"].clone();
-        let create = locker["createTime"].clone();
+        let pid = locker["pid"].as_u64().unwrap_or(0) as u32;
+        let create = locker["createTime"].as_i64().unwrap_or(0);
         let label_name = name.clone();
         self.ask(
             tr!("actions.end.title", name = name),
@@ -635,9 +647,17 @@ impl Desktop {
                     return;
                 }
                 this.request(
-                    "kill_process",
-                    json!({"pid":pid,"createTime":create,"force":false,"locker":true}),
+                    crate::app_command::AppCommand::KillProcess {
+                        pid,
+                        create_time: create,
+                        force: false,
+                    },
                     None,
+                    crate::app_command::RequestMeta {
+                        target_name: Some(label_name.clone()),
+                        locker: true,
+                        ..Default::default()
+                    },
                     window,
                     cx,
                 );

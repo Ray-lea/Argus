@@ -1178,6 +1178,76 @@ impl PartialEq for TaskbarPanel {
 }
 
 /// The monitors the desktop keeps.
+#[derive(Clone)]
+pub(in crate::frontend) enum MonitorPatch {
+    Desktop(crate::settings::DesktopMonitorPatch),
+    Taskbar(crate::settings::TaskbarMonitorPatch),
+}
+
+impl MonitorPatch {
+    pub(in crate::frontend) fn settings_key(&self) -> &'static str {
+        match self {
+            Self::Desktop(_) => "desktopMonitor",
+            Self::Taskbar(_) => "taskbarMonitor",
+        }
+    }
+
+    pub(in crate::frontend) fn apply_to_cache(&self, settings: &mut Value) {
+        let Ok(Value::Object(fields)) = (match self {
+            Self::Desktop(patch) => serde_json::to_value(patch),
+            Self::Taskbar(patch) => serde_json::to_value(patch),
+        }) else {
+            return;
+        };
+        if let Some(Value::Object(monitor)) = settings.get_mut(self.settings_key()) {
+            for (k, v) in fields {
+                if !v.is_null() {
+                    monitor.insert(k, v);
+                }
+            }
+        }
+    }
+
+    pub(in crate::frontend) fn into_command(self) -> crate::app_command::AppCommand {
+        match self {
+            Self::Desktop(patch) => crate::app_command::AppCommand::SetDesktopMonitor(patch),
+            Self::Taskbar(patch) => crate::app_command::AppCommand::SetTaskbarMonitor(patch),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(in crate::frontend) struct QueuedMonitorChanges {
+    pub(in crate::frontend) desktop: Option<crate::settings::DesktopMonitorPatch>,
+    pub(in crate::frontend) taskbar: Option<crate::settings::TaskbarMonitorPatch>,
+}
+
+impl QueuedMonitorChanges {
+    fn is_empty(&self) -> bool {
+        self.desktop.is_none() && self.taskbar.is_none()
+    }
+
+    fn take_next(&mut self) -> Option<MonitorPatch> {
+        self.desktop
+            .take()
+            .map(MonitorPatch::Desktop)
+            .or_else(|| self.taskbar.take().map(MonitorPatch::Taskbar))
+    }
+
+    fn push(&mut self, patch: MonitorPatch) {
+        match patch {
+            MonitorPatch::Desktop(next) => match &mut self.desktop {
+                Some(existing) => existing.merge(next),
+                None => self.desktop = Some(next),
+            },
+            MonitorPatch::Taskbar(next) => match &mut self.taskbar {
+                Some(existing) => existing.merge(next),
+                None => self.taskbar = Some(next),
+            },
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::frontend) struct Monitors {
     desk: Option<Open>,
@@ -1186,10 +1256,9 @@ pub(in crate::frontend) struct Monitors {
     /// close it otherwise.
     sampled: bool,
     /// Changes to a monitor made while a settings change was on its way
-    /// (readings chosen or arranged, its look): per monitor's settings key,
-    /// its command and the fields changed, the latest of each, sent once
-    /// that change has come back.
-    queued: Vec<(&'static str, &'static str, serde_json::Map<String, Value>)>,
+    /// (readings chosen or arranged, its look): latest fields per monitor,
+    /// sent once that change has come back.
+    queued: QueuedMonitorChanges,
     /// The taskbar monitor's look in each style, for its panel and the
     /// components page, and what they were drawn for: the latest first, at
     /// most two (the panel's display and the main window's may differ in
@@ -1557,12 +1626,26 @@ impl Desktop {
     pub(in crate::frontend) fn choose_metrics(
         &mut self,
         key: &'static str,
-        command: &'static str,
         metrics: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.change_monitor(key, command, json!({ "metrics": metrics }), window, cx);
+        let metrics = metrics
+            .iter()
+            .filter_map(|reading| Reading::parse(reading))
+            .collect::<Vec<_>>();
+        let patch = if key == "desktopMonitor" {
+            MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
+                metrics: Some(metrics),
+                ..Default::default()
+            })
+        } else {
+            MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                metrics: Some(metrics),
+                ..Default::default()
+            })
+        };
+        self.change_monitor(patch, window, cx);
     }
 
     /// A monitor's readings arranged in `order` (a kind or a reading
@@ -1570,7 +1653,6 @@ impl Desktop {
     pub(in crate::frontend) fn arrange_readings(
         &mut self,
         key: &'static str,
-        command: &'static str,
         order: Vec<Metric>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1579,17 +1661,21 @@ impl Desktop {
             .iter()
             .filter_map(|reading| reading.as_str().and_then(Reading::parse))
             .collect::<Vec<_>>();
-        let readings = arrange(&self.snapshot, &order, readings)
-            .iter()
-            .map(Reading::text)
-            .collect::<Vec<_>>();
-        self.change_monitor(
-            key,
-            command,
-            json!({ "order": order, "metrics": readings }),
-            window,
-            cx,
-        );
+        let metrics = arrange(&self.snapshot, &order, readings);
+        let patch = if key == "desktopMonitor" {
+            MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
+                order: Some(order),
+                metrics: Some(metrics),
+                ..Default::default()
+            })
+        } else {
+            MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                order: Some(order),
+                metrics: Some(metrics),
+                ..Default::default()
+            })
+        };
+        self.change_monitor(patch, window, cx);
     }
 
     /// A change to a monitor's settings (`key`) from the components page or
@@ -1599,38 +1685,27 @@ impl Desktop {
     /// that quick clicks all count.
     pub(in crate::frontend) fn change_monitor(
         &mut self,
-        key: &'static str,
-        command: &'static str,
-        change: Value,
+        patch: MonitorPatch,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Value::Object(change) = change else {
-            return;
-        };
-        if let Some(Value::Object(monitor)) = self
-            .data
-            .get_mut("settings")
-            .and_then(|settings| settings.get_mut(key))
-        {
-            monitor.extend(change.clone());
+        if let Some(settings) = self.data.get_mut("settings") {
+            patch.apply_to_cache(settings);
         }
         if self
             .pending
             .values()
             .any(|pending| pending.cache.as_deref() == Some("settings"))
         {
-            match self
-                .monitors
-                .queued
-                .iter_mut()
-                .find(|(queued, ..)| *queued == key)
-            {
-                Some((_, _, fields)) => fields.extend(change),
-                None => self.monitors.queued.push((key, command, change)),
-            }
+            self.monitors.queued.push(patch);
         } else {
-            self.request(command, Value::Object(change), Some("settings"), window, cx);
+            self.request(
+                patch.into_command(),
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
         self.sync_monitors(cx);
         cx.notify();
@@ -1646,17 +1721,23 @@ impl Desktop {
         if self.monitors.queued.is_empty() {
             return;
         }
-        for (key, _, change) in &self.monitors.queued {
-            if let Some(Value::Object(monitor)) = self
-                .data
-                .get_mut("settings")
-                .and_then(|settings| settings.get_mut(*key))
-            {
-                monitor.extend(change.clone());
+        if let Some(settings) = self.data.get_mut("settings") {
+            if let Some(desktop) = &self.monitors.queued.desktop {
+                MonitorPatch::Desktop(desktop.clone()).apply_to_cache(settings);
+            }
+            if let Some(taskbar) = &self.monitors.queued.taskbar {
+                MonitorPatch::Taskbar(taskbar.clone()).apply_to_cache(settings);
             }
         }
-        let (_, command, change) = self.monitors.queued.remove(0);
-        self.request(command, Value::Object(change), Some("settings"), window, cx);
+        if let Some(patch) = self.monitors.queued.take_next() {
+            self.request(
+                patch.into_command(),
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
     }
 
     /// The theme or language changed: the desktop monitor draws again, and
@@ -1694,44 +1775,72 @@ impl Desktop {
     /// The desktop monitor was dragged, or an item of its menu chosen.
     pub(in crate::frontend) fn desktop_monitor_event(
         &mut self,
-        event: &Value,
+        event: &crate::native_runtime::DesktopMonitorEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        use crate::native_runtime::{DeskMenuAction, DesktopMonitorEvent};
         let current: DesktopMonitor = self.monitor_settings("desktopMonitor");
-        let change = if let Some(position) = event["moved"].as_array() {
-            json!({ "position": position })
-        } else {
-            match event["menu"].as_str() {
-                Some("topmost") => json!({ "topmost": !current.topmost }),
-                Some("locked") => json!({ "locked": !current.locked }),
-                Some("hide") => json!({ "enabled": false }),
-                Some("look:strip") => json!({ "layout": "strip" }),
-                Some(look) if look.starts_with("look:") => {
-                    json!({ "layout": "panel", "style": &look[5..] })
+        let patch = match event {
+            DesktopMonitorEvent::Moved(position) => crate::settings::DesktopMonitorPatch {
+                position: Some(*position),
+                ..Default::default()
+            },
+            DesktopMonitorEvent::Menu(DeskMenuAction::Topmost) => {
+                crate::settings::DesktopMonitorPatch {
+                    topmost: Some(!current.topmost),
+                    ..Default::default()
                 }
-                Some("settings") => {
-                    self.open_components("desktop", window, cx);
-                    crate::shell::show_main(&self.host);
-                    return;
+            }
+            DesktopMonitorEvent::Menu(DeskMenuAction::Locked) => {
+                crate::settings::DesktopMonitorPatch {
+                    locked: Some(!current.locked),
+                    ..Default::default()
                 }
-                _ => return,
+            }
+            DesktopMonitorEvent::Menu(DeskMenuAction::Hide) => {
+                crate::settings::DesktopMonitorPatch {
+                    enabled: Some(false),
+                    ..Default::default()
+                }
+            }
+            DesktopMonitorEvent::Menu(DeskMenuAction::LookStrip) => {
+                crate::settings::DesktopMonitorPatch {
+                    layout: Some(DeskLayout::Strip),
+                    ..Default::default()
+                }
+            }
+            DesktopMonitorEvent::Menu(DeskMenuAction::LookPanel(style)) => {
+                crate::settings::DesktopMonitorPatch {
+                    layout: Some(DeskLayout::Panel),
+                    style: Some(*style),
+                    ..Default::default()
+                }
+            }
+            DesktopMonitorEvent::Menu(DeskMenuAction::Settings) => {
+                self.open_components("desktop", window, cx);
+                crate::shell::show_main(&self.host);
+                return;
             }
         };
-        self.request("set_desktop_monitor", change, Some("settings"), window, cx);
+        self.request(
+            crate::app_command::AppCommand::SetDesktopMonitor(patch),
+            Some("settings"),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// A right click on the taskbar monitor: its panel opens over it, or
     /// closes when open (`panel`, where the shell would put it).
     pub(in crate::frontend) fn taskbar_monitor_event(
         &mut self,
-        event: &Value,
+        anchor: crate::shell::Anchor,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(anchor) = event.get("panel") {
-            self.tray_flyout(super::tray::Kind::Monitor, anchor, window, cx);
-        }
+        self.tray_flyout(super::tray::Kind::Monitor, anchor, window, cx);
     }
 
     /// The taskbar monitor's look in each style (`TASKBAR_STYLES`) at
@@ -1863,36 +1972,57 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (key, command) = ("taskbarMonitor", "set_taskbar_monitor");
+        let key = "taskbarMonitor";
         let saved = || super::pages::components::saved_order(&self.data["settings"][key]["order"]);
         match choice {
             TaskbarChoice::Style(style) => {
-                self.change_monitor(key, command, json!({ "style": style }), window, cx)
+                if let Ok(style) = serde_json::from_value(json!(style)) {
+                    self.change_monitor(
+                        MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                            style: Some(style),
+                            ..Default::default()
+                        }),
+                        window,
+                        cx,
+                    );
+                }
             }
-            TaskbarChoice::Readings(next) => self.choose_metrics(key, command, next, window, cx),
+            TaskbarChoice::Readings(next) => self.choose_metrics(key, next, window, cx),
             TaskbarChoice::Kinds(kinds) => {
                 let kinds = kinds.iter().map(String::as_str).collect::<Vec<_>>();
                 let order = with_kinds(&saved(), &kinds);
-                self.arrange_readings(key, command, order, window, cx);
+                self.arrange_readings(key, order, window, cx);
             }
             TaskbarChoice::Metrics(metrics) => {
                 let metrics = super::pages::components::metrics_named(&metrics);
                 let order = with_metrics(&saved(), &metrics);
-                self.arrange_readings(key, command, order, window, cx);
+                self.arrange_readings(key, order, window, cx);
             }
             TaskbarChoice::Display(display) => {
                 // The monitor leaves the panel behind on the taskbar it was on.
                 self.close_tray_panel(cx);
-                self.change_monitor(key, command, json!({ "display": display }), window, cx)
+                self.change_monitor(
+                    MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                        display: Some(display),
+                        ..Default::default()
+                    }),
+                    window,
+                    cx,
+                );
             }
             TaskbarChoice::Settings => {
                 self.open_components("taskbar", window, cx);
                 crate::shell::show_main(&self.host);
             }
             TaskbarChoice::Hide => self.request(
-                command,
-                json!({ "enabled": false }),
+                crate::app_command::AppCommand::SetTaskbarMonitor(
+                    crate::settings::TaskbarMonitorPatch {
+                        enabled: Some(false),
+                        ..Default::default()
+                    },
+                ),
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             ),

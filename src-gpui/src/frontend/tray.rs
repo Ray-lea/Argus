@@ -640,9 +640,7 @@ impl Flyout {
         }
         match &ask {
             Ask::Quit => host.exit(0),
-            Ask::Update => {
-                let _ = host.emit("argus-show-update", ());
-            }
+            Ask::Update => host.emit(crate::native_runtime::HostEvent::ShowUpdate),
             Ask::Pause => self.readings.paused = !self.readings.paused,
             _ => {}
         }
@@ -1480,7 +1478,7 @@ impl Desktop {
         crate::shell::set_flyout_open(true);
         // A fresh sample now; the sampler keeps the shown window's pace meanwhile.
         self.host
-            .state::<AppState>()
+            .app()
             .sampler
             .send(crate::sampler::Control::Refresh);
     }
@@ -1507,7 +1505,7 @@ impl Desktop {
     pub(in crate::frontend) fn tray_flyout(
         &mut self,
         kind: Kind,
-        anchor: &Value,
+        anchor: crate::shell::Anchor,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1527,9 +1525,6 @@ impl Desktop {
             }
             return;
         }
-        let Ok(anchor) = serde_json::from_value::<Anchor>(anchor.clone()) else {
-            return;
-        };
         self.open_tray(kind, anchor, window, cx);
     }
 
@@ -1542,11 +1537,12 @@ impl Desktop {
     /// The pointer rests on the tray icon, or left it.
     pub(in crate::frontend) fn tray_card(
         &mut self,
-        event: &Value,
+        open: bool,
+        anchor: Option<crate::shell::Anchor>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event["open"].as_bool() != Some(true) {
+        if !open {
             self.close_tray(Some(Kind::Card), cx);
             return;
         }
@@ -1559,7 +1555,7 @@ impl Desktop {
         {
             return;
         }
-        let Ok(anchor) = serde_json::from_value::<Anchor>(event["anchor"].clone()) else {
+        let Some(anchor) = anchor else {
             return;
         };
         self.open_tray(Kind::Card, anchor, window, cx);

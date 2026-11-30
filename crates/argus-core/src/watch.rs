@@ -1,10 +1,13 @@
 //! Explicit, bounded observation of a process and its future launches, independent of top lists.
 //! Local versioned storage. A closed observation is never resumed implicitly.
+use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
 
 use crate::Snapshot;
 use crate::identity::{BirthTime, ProcessBirthMs};
+use arc_swap::ArcSwap;
 use serde::{Deserialize, Serialize};
 mod identity;
 mod program;
@@ -42,7 +45,7 @@ impl SeriesQuery {
     }
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum WatchAction {
     Start {
@@ -230,23 +233,66 @@ pub enum WatchError {
     Invalid,
 }
 
+type SharedWatch = Arc<ArcSwap<Option<program::WatchSnapshot>>>;
+static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedWatch>>> = LazyLock::new(Default::default);
+
+fn register_active(dir: PathBuf, shared: SharedWatch) {
+    ACTIVE.rcu(|active| {
+        let mut entries = (**active).clone();
+        entries.insert(dir.clone(), shared.clone());
+        entries
+    });
+}
+
+fn unregister_active(dir: &Path, shared: &SharedWatch) {
+    ACTIVE.rcu(|active| {
+        let mut entries = (**active).clone();
+        if entries
+            .get(dir)
+            .is_some_and(|existing| Arc::ptr_eq(existing, shared))
+        {
+            entries.remove(dir);
+        }
+        entries
+    });
+}
+
 pub struct WatchRecorder {
     _owner: fs::File,
     dir: PathBuf,
     watch: Option<program::ProgramWatch>,
+    shared: SharedWatch,
+}
+
+impl Drop for WatchRecorder {
+    fn drop(&mut self) {
+        unregister_active(&self.dir, &self.shared);
+        self.shared.store(Arc::new(None));
+    }
 }
 
 impl WatchRecorder {
+    fn publish(&mut self) {
+        self.shared.store(Arc::new(
+            self.watch.as_mut().map(program::ProgramWatch::snapshot),
+        ));
+    }
+
     pub fn suspend(mut self) -> impl FnOnce(PathBuf) -> Result<Self, WatchError> {
         let watch = self.watch.take().map(program::ProgramWatch::suspend);
         drop(self);
         move |dir| {
             let owner = crate::history::owned_directory(&dir).map_err(|_| WatchError::Storage)?;
-            Ok(Self {
+            let shared = SharedWatch::default();
+            let mut rec = Self {
                 watch: watch.map(|resume| resume(&dir)).transpose()?,
-                dir,
+                dir: dir.clone(),
                 _owner: owner,
-            })
+                shared: shared.clone(),
+            };
+            rec.publish();
+            register_active(dir, shared);
+            Ok(rec)
         }
     }
 
@@ -274,7 +320,16 @@ impl WatchRecorder {
         } else {
             None
         };
-        Ok(Self { dir, watch, _owner })
+        let shared = SharedWatch::default();
+        let mut rec = Self {
+            dir: dir.clone(),
+            watch,
+            _owner,
+            shared: shared.clone(),
+        };
+        rec.publish();
+        register_active(dir, shared);
+        Ok(rec)
     }
 
     pub fn view(&self) -> Option<WatchView> {
@@ -287,6 +342,31 @@ impl WatchRecorder {
             .as_ref()
             .map(|watch| watch.series(query))
             .ok_or(WatchError::Missing)
+    }
+
+    /// Lock-free query of an observed run's readings over a window (`SeriesQuery`):
+    /// reads from the active recorder's published snapshot when open on `dir`,
+    /// falling back to a shared read-only disk read when inactive.
+    pub fn query_series(
+        dir: &Path,
+        query: &SeriesQuery,
+    ) -> Result<crate::history::HistorySeries, WatchError> {
+        let key = (query.pid, query.create_time.raw());
+        if let Some(shared) = ACTIVE.load().get(dir).cloned() {
+            let guard = shared.load();
+            return guard
+                .as_ref()
+                .as_ref()
+                .map_or(Err(WatchError::Missing), |snap| {
+                    Ok(series::series_from_entries(
+                        &snap.entries,
+                        snap.recent.get(&key),
+                        query,
+                    ))
+                });
+        }
+        let entries = store::Store::read_only(&dir.join(FILE_NAME), now_ms())?;
+        Ok(series::series_from_entries(&entries, None, query))
     }
 
     pub fn action(&mut self, action: WatchAction) -> Result<Option<WatchView>, WatchError> {
@@ -337,6 +417,7 @@ impl WatchRecorder {
                 Self::delete_saved(&self.dir)?;
             }
         }
+        self.publish();
         Ok(self.view())
     }
 
@@ -350,7 +431,9 @@ impl WatchRecorder {
         cadence: std::time::Duration,
     ) -> Result<(), WatchError> {
         if let Some(watch) = &mut self.watch {
-            return watch.record_at_interval(snapshot, cadence);
+            let result = watch.record_at_interval(snapshot, cadence);
+            self.publish();
+            return result;
         }
         Ok(())
     }
@@ -585,6 +668,69 @@ mod tests {
         assert_eq!(view.points.len(), 2);
         drop(recorder);
         WatchRecorder::delete_saved(&dir).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn query_series_reads_live_snapshot_and_disk_fallback() {
+        let dir = folder("query-series");
+        let _ = fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
+        let mut rec = WatchRecorder::open(dir.clone()).unwrap();
+        assert!(matches!(
+            WatchRecorder::query_series(
+                &dir,
+                &SeriesQuery {
+                    pid: 1,
+                    create_time: ProcessBirthMs::from_raw(1),
+                    from: 0,
+                    to: 10_000,
+                    bucket: 1_000,
+                    origin: 0,
+                    keys: vec!["memory".into()],
+                }
+            ),
+            Err(WatchError::Missing)
+        ));
+        rec.action(own_start()).unwrap();
+        let view = rec.view().unwrap();
+        let mut snapshot = sample(&view);
+        let start = snapshot.timestamp;
+        let q = SeriesQuery {
+            pid: view.pid,
+            create_time: view.create_time,
+            from: start,
+            to: start + 10_000,
+            bucket: 1_000,
+            origin: 0,
+            keys: vec!["memory".into()],
+        };
+        for (dt, mem) in [(0, 1000u64), (500, 2000), (1500, 3000)] {
+            snapshot.timestamp = start + dt;
+            snapshot.processes[0].private_ws = mem;
+            rec.record_at_interval(&snapshot, std::time::Duration::from_millis(500))
+                .unwrap();
+        }
+        // Sub-5s recent points are visible lock-free while the recorder holds the store open.
+        let live = WatchRecorder::query_series(&dir, &q).unwrap();
+        assert_eq!(live.ts, [start, start + 500, start + 1500]);
+        assert_eq!(
+            live.series["memory"].mean,
+            [Some(1000.), Some(2000.), Some(3000.)]
+        );
+        // Inactive fallback reads persisted entries from disk (with shared read/write mode).
+        drop(rec);
+        let from_disk = WatchRecorder::query_series(&dir, &q).unwrap();
+        assert_eq!(from_disk.ts, [start]);
+        assert_eq!(from_disk.series["memory"].mean, [Some(1000.)]);
+        // Deleting clears both active snapshot and saved file.
+        let mut rec = WatchRecorder::open(dir.clone()).unwrap();
+        rec.action(WatchAction::Delete).unwrap();
+        assert!(matches!(
+            WatchRecorder::query_series(&dir, &q),
+            Err(WatchError::Missing)
+        ));
+        drop(rec);
         fs::remove_dir_all(dir).unwrap();
     }
 }

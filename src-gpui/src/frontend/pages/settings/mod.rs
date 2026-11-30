@@ -72,34 +72,53 @@ impl Desktop {
         if self.ui.errors.get("settingsEpoch").map(String::as_str)
             != Some(&self.page_epoch.to_string())
         {
+            use crate::app_command::{AppCommand, RequestMeta};
             self.ui
                 .errors
                 .insert("settingsEpoch".into(), self.page_epoch.to_string());
-            self.request("history_usage", json!({}), Some("historyUsage"), window, cx);
             self.request(
-                "task_manager_status",
-                json!({}),
+                AppCommand::HistoryUsage,
+                Some("historyUsage"),
+                RequestMeta::default(),
+                window,
+                cx,
+            );
+            self.request(
+                AppCommand::TaskManagerStatus,
                 Some("taskmgr"),
+                RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
-                "privileged_service_status",
-                json!({}),
+                AppCommand::PrivilegedServiceStatus,
                 Some("privilege"),
+                RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
-                "administrator_status",
-                json!({}),
+                AppCommand::AdministratorStatus,
                 Some("administrator"),
+                RequestMeta::default(),
                 window,
                 cx,
             );
-            self.request("update_status", json!({}), Some("updates"), window, cx);
+            self.request(
+                AppCommand::UpdateStatus,
+                Some("updates"),
+                RequestMeta::default(),
+                window,
+                cx,
+            );
         }
-        self.request("rule_stats", json!({}), Some("ruleStats"), window, cx);
+        self.request(
+            crate::app_command::AppCommand::RuleStats,
+            Some("ruleStats"),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// Opens Settings at a card, pointing it out.
@@ -215,7 +234,9 @@ impl Desktop {
                         "theme",
                         text(settings, "theme"),
                         &themes,
-                        Some("set_theme"),
+                        Some(|theme| crate::app_command::UiCommand::SetTheme {
+                            theme: serde_json::from_value(json!(theme)).unwrap_or_default(),
+                        }),
                         cx,
                     )],
                 ));
@@ -311,8 +332,7 @@ impl Desktop {
                     "autostart",
                     "settings.startup.autostart.title",
                     boolean(settings, "autostart"),
-                    "set_autostart",
-                    "enabled",
+                    |enabled| crate::app_command::AppCommand::SetAutostart { enabled },
                     window,
                     cx,
                 );
@@ -406,9 +426,9 @@ impl Desktop {
                     false,
                     |this, on, window, cx| {
                         this.request(
-                            "set_hardware_acceleration",
-                            json!({"enabled": on}),
+                            crate::app_command::AppCommand::SetHardwareAcceleration { enabled: on },
                             Some("settings"),
+                            crate::app_command::RequestMeta::default(),
                             window,
                             cx,
                         );

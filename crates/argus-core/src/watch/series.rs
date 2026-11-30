@@ -6,7 +6,7 @@ use crate::history::{Column, Gap, HistorySeries};
 use std::collections::VecDeque;
 
 /// Full-resolution snapshots of one (PID, creation time) in this session.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct RecentRun {
     samples: VecDeque<(WatchPoint, i64)>,
     evicted: bool,
@@ -259,6 +259,35 @@ pub(super) fn series<'a, I: Iterator<Item = &'a WatchPoint>>(
     }
     out.settled = newest.unwrap_or(query.from);
     out
+}
+
+/// Queries one run's readings from saved `entries` and optional live `recent`.
+pub(super) fn series_from_entries(
+    entries: &VecDeque<super::store::Entry>,
+    recent: Option<&RecentRun>,
+    query: &SeriesQuery,
+) -> HistorySeries {
+    let key = (query.pid, query.create_time.raw());
+    series(
+        |from| {
+            let at = entries.partition_point(|e| e.point.ts < from);
+            // Two earlier readings give both the cadence at the left edge
+            // and the start of a gap crossing it. Markers between them stay.
+            let start = entries
+                .range(..at)
+                .enumerate()
+                .rev()
+                .filter(|(_, e)| (e.pid, e.created) == key && e.point.has_any_metric())
+                .nth(1)
+                .map_or(0, |(i, _)| i);
+            entries
+                .range(start..)
+                .filter(move |e| (e.pid, e.created) == key)
+                .map(|e| &e.point)
+        },
+        recent,
+        query,
+    )
 }
 
 #[cfg(test)]

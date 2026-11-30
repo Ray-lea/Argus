@@ -34,13 +34,15 @@ impl Desktop {
             values.iter().position(|v| *v == current),
             false,
             move |this, index, window, cx| {
-                this.request(
-                    "set_language",
-                    json!({"language":values[index]}),
-                    Some("settings"),
-                    window,
-                    cx,
-                );
+                if let Ok(language) = serde_json::from_value(json!(values[index])) {
+                    this.request(
+                        crate::app_command::AppCommand::SetLanguage { language },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }
             },
             cx,
         )

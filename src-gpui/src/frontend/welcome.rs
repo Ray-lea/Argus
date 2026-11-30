@@ -220,12 +220,18 @@ impl Desktop {
                     )],
                 );
             }
-            self.request("note_version_seen", json!({}), Some("settings"), window, cx);
+            self.request(
+                crate::app_command::AppCommand::NoteVersionSeen,
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
             self.ui.errors.insert("offerService".into(), "1".into());
             self.request(
-                "privileged_service_status",
-                json!({}),
+                crate::app_command::AppCommand::PrivilegedServiceStatus,
                 Some("privilege"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -408,9 +414,11 @@ impl Desktop {
         // Not keyed to the settings cache: a settings change still under way
         // must not swallow this request.
         self.request(
-            "complete_onboarding",
-            json!({"version":configuration()["onboardingVersion"]}),
+            crate::app_command::AppCommand::CompleteOnboarding {
+                version: configuration()["onboardingVersion"].as_u64().unwrap_or(0) as u32,
+            },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -420,21 +428,23 @@ impl Desktop {
     /// administrator choice restarts Argus with those permissions.
     pub(in crate::frontend) fn onboarding_saved(
         &mut self,
-        value: &Value,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.welcome_checked = false;
-        if value.get("closeToTray").is_some() {
-            self.data.insert("settings".into(), value.clone());
-        }
         if !self.ui.busy.remove("onboarding") {
             return;
         }
         if self.modal.as_ref().is_some_and(|m| m.kind == "onboarding") {
             self.act(Action::CloseOverlay, window, cx);
         }
-        self.request("apply_administrator_mode", json!({}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::ApplyAdministratorMode,
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// Once the window shows after a start whose administrator relaunch fell
@@ -630,9 +640,15 @@ impl Desktop {
     fn onboarding_portable(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
         let mut downloads = div().flex().flex_wrap().gap(px(8.)).mt(px(4.));
-        for (id, command) in [
-            ("website", "open_download_page"),
-            ("github", "open_latest_release"),
+        for (id, make) in [
+            (
+                "website",
+                (|| crate::app_command::AppCommand::OpenDownloadPage)
+                    as fn() -> crate::app_command::AppCommand,
+            ),
+            ("github", || {
+                crate::app_command::AppCommand::OpenLatestRelease
+            }),
         ] {
             downloads = downloads.child(
                 self.btn(
@@ -642,7 +658,13 @@ impl Desktop {
                     Tone::Plain,
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.request(command, json!({}), None, window, cx)
+                    this.request(
+                        make(),
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 })),
             );
         }
@@ -903,8 +925,7 @@ impl Desktop {
                             "onboarding-autostart",
                             "onboarding.background.autostart",
                             boolean(&settings, "autostart"),
-                            "set_autostart",
-                            "enabled",
+                            |enabled| crate::app_command::AppCommand::SetAutostart { enabled },
                             window,
                             cx,
                         ),
@@ -916,8 +937,7 @@ impl Desktop {
                             "onboarding-tray",
                             "onboarding.background.closeToTray",
                             boolean(&settings, "closeToTray"),
-                            "set_close_to_tray",
-                            "value",
+                            |enabled| crate::app_command::AppCommand::SetCloseToTray { enabled },
                             window,
                             cx,
                         ),
@@ -1932,9 +1952,11 @@ impl Desktop {
             }
             "available" => {
                 self.request(
-                    "open_release_page",
-                    json!({"version":status["version"]}),
+                    crate::app_command::AppCommand::OpenReleasePage {
+                        version: text(&status, "version").to_owned(),
+                    },
                     None,
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -2063,9 +2085,11 @@ impl Desktop {
             .inert(target.is_empty())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.request(
-                    "open_release_page",
-                    json!({"version":target_open}),
+                    crate::app_command::AppCommand::OpenReleasePage {
+                        version: target_open.clone(),
+                    },
                     None,
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );

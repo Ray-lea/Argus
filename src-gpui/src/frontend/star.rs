@@ -237,7 +237,13 @@ impl Desktop {
         card.starred = Some(Instant::now());
         card.expires = None;
         self.prefs.set(REMIND, false);
-        self.request("open_repository", json!({}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::OpenRepository,
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
         cx.notify();
     }
 

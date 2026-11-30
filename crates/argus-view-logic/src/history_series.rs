@@ -283,6 +283,86 @@ impl Points {
         }
     }
 
+    /// Converts a typed [`argus_core::history::HistorySeries`] answer directly
+    /// without going through JSON.
+    pub fn from_series(
+        answer: argus_core::history::HistorySeries,
+        from: i64,
+        to: i64,
+        bucket: i64,
+        origin: i64,
+        keys: Vec<String>,
+    ) -> Self {
+        let n = answer.ts.len();
+        let fit = |mut list: Vec<Option<f64>>| {
+            for slot in &mut list {
+                if slot.is_some_and(|v| !v.is_finite()) {
+                    *slot = None;
+                }
+            }
+            list.resize(n, None);
+            list
+        };
+        let bucket = if answer.bucket > 0 {
+            answer.bucket
+        } else {
+            bucket
+        }
+        .max(1);
+        let mut span = answer.span;
+        span.resize(n, bucket.max(SECOND));
+        let mut sample = answer.sample;
+        sample.resize(n, false);
+        let mut frame = answer.frame;
+        frame.resize(n, 0);
+        let mut peak: Vec<Option<i64>> = answer
+            .peak
+            .into_iter()
+            .map(|at| (at > 0).then_some(at))
+            .collect();
+        peak.resize(n, None);
+        let columns = answer
+            .series
+            .into_iter()
+            .map(|(key, column)| {
+                (
+                    key,
+                    Column {
+                        mean: fit(column.mean),
+                        low: fit(column.low),
+                        high: fit(column.high),
+                    },
+                )
+            })
+            .collect();
+        let mut gaps: Vec<Gap> = answer
+            .gaps
+            .into_iter()
+            .map(|gap| Gap {
+                from: gap.from,
+                to: gap.to,
+                reason: GapReason::parse(gap.reason),
+            })
+            .collect();
+        gaps.sort_by_key(|gap| gap.from);
+        Self {
+            bucket,
+            origin,
+            keys,
+            from,
+            to,
+            settled: answer.settled,
+            ts: answer.ts,
+            span,
+            sample,
+            frame,
+            peak,
+            columns,
+            gaps,
+            reach: Default::default(),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.ts.is_empty()
     }

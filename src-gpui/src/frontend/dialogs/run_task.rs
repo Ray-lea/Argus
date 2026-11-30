@@ -252,37 +252,47 @@ impl Desktop {
             .map(|v| v.read(cx).value().to_string())
             .unwrap_or_default();
 
-        let Some((identity, all_privileges, other_elevated)) = self.task_modal_mut().map(|modal| {
-            modal.args["failure"] = Value::Null;
-            let mut id_key = text(&modal.args, "identity").to_owned();
-            if id_key.is_empty() {
-                id_key = "standard".into();
-            }
-            let all_priv = boolean(&modal.args, "allPrivileges");
-            if all_priv && id_key == "standard" {
-                id_key = "administrator".into();
-                modal.args["identity"] = json!("administrator");
-            }
-            let other_elev = boolean(&modal.args, "otherElevated");
-            (id_key, all_priv, other_elev)
-        }) else {
+        let Some((identity_key, all_privileges, other_elevated)) =
+            self.task_modal_mut().map(|modal| {
+                modal.args["failure"] = Value::Null;
+                let mut id_key = text(&modal.args, "identity").to_owned();
+                if id_key.is_empty() {
+                    id_key = "standard".into();
+                }
+                let all_priv = boolean(&modal.args, "allPrivileges");
+                if all_priv && id_key == "standard" {
+                    id_key = "administrator".into();
+                    modal.args["identity"] = json!("administrator");
+                }
+                let other_elev = boolean(&modal.args, "otherElevated");
+                (id_key, all_priv, other_elev)
+            })
+        else {
             return;
+        };
+
+        let identity = match identity_key.as_str() {
+            "administrator" => crate::tasks::TaskIdentity::Administrator,
+            "otherUser" => crate::tasks::TaskIdentity::OtherUser,
+            "system" => crate::tasks::TaskIdentity::System,
+            "trustedInstaller" => crate::tasks::TaskIdentity::TrustedInstaller,
+            _ => crate::tasks::TaskIdentity::Standard,
+        };
+        let options = crate::tasks::TaskOptions {
+            command: command.trim().to_owned(),
+            identity,
+            all_privileges,
+            user: user.trim().to_owned(),
+            password: password.into(),
+            other_elevated,
+            elevated: None,
         };
 
         self.ui.busy.insert("task".into());
         self.request(
-            "run_task",
-            json!({
-                "options": {
-                    "command": command.trim(),
-                    "identity": identity,
-                    "allPrivileges": all_privileges,
-                    "user": user.trim(),
-                    "password": password,
-                    "otherElevated": other_elevated,
-                }
-            }),
+            crate::app_command::AppCommand::RunTask(options),
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -536,9 +546,12 @@ impl Desktop {
                                                         }
                                                         this.ui.busy.insert("pick".into());
                                                         this.request(
-                                                            "pick_path",
-                                                            json!({"folder":false,"task":true}),
+                                                            crate::app_command::AppCommand::PickPath {
+                                                                folder: false,
+                                                                task: Some(true),
+                                                            },
                                                             None,
+                                                            crate::app_command::RequestMeta::default(),
                                                             window,
                                                             cx,
                                                         );

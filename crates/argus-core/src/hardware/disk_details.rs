@@ -38,8 +38,8 @@ impl Serialize for DiskCounter {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct DiskDetails {
     pub index: u32,
     /// Unix milliseconds when this explicit query started.
@@ -64,8 +64,8 @@ pub struct DiskDetails {
     pub queries: Vec<DiskQueryStatus>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct DiskIdentity {
     pub model: Option<String>,
     /// Returned only by this detail API; never added to periodic snapshots/logs.
@@ -119,6 +119,7 @@ pub enum DiskQueryState {
 pub struct DiskQueryStatus {
     pub query: DiskQuery,
     pub state: DiskQueryState,
+    #[serde(default)]
     pub win32_error: Option<u32>,
 }
 

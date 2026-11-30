@@ -6,7 +6,6 @@ use std::cell::RefCell;
 use std::sync::OnceLock;
 
 use argus_core::app_windows::{PickedWindow, pick_at};
-use serde_json::json;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
@@ -33,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-use crate::native_runtime::Host;
+use crate::native_runtime::{Host, HostEvent, WindowPickOutcome};
 
 const SUBCLASS: usize = 0x4152_5750;
 const WM_PICKER_START: u32 = WM_APP + 0x4D;
@@ -193,7 +192,7 @@ fn finish_session(
     hwnd: HWND,
     picker: &PickerState,
     mut session: Session,
-    outcome: serde_json::Value,
+    outcome: WindowPickOutcome,
     release_via_gpui: bool,
     raise_normal: bool,
 ) {
@@ -207,7 +206,7 @@ fn finish_session(
             let _ = DefSubclassProc(hwnd, WM_LBUTTONUP, WPARAM(0), OUT_OF_BOUNDS_LPARAM);
         }
     }
-    let _ = picker.host.emit("argus-window-picked", outcome);
+    picker.host.emit(HostEvent::WindowPicked(outcome));
 }
 
 unsafe extern "system" fn procedure(
@@ -229,9 +228,9 @@ unsafe extern "system" fn procedure(
                 return LRESULT(0);
             }
             if !primary_button_down() {
-                let _ = picker
+                picker
                     .host
-                    .emit("argus-window-picked", json!({ "state": "clicked" }));
+                    .emit(HostEvent::WindowPicked(WindowPickOutcome::Clicked));
                 return LRESULT(0);
             }
             let keep_topmost =
@@ -258,7 +257,7 @@ unsafe extern "system" fn procedure(
                     hwnd,
                     picker,
                     session,
-                    json!({ "state": "cancelled" }),
+                    WindowPickOutcome::Cancelled,
                     true,
                     active,
                 );
@@ -318,18 +317,17 @@ unsafe extern "system" fn procedure(
                 return LRESULT(0);
             };
             let outcome = if !session.dragged {
-                json!({ "state": "clicked" })
+                WindowPickOutcome::Clicked
             } else {
                 let now = cursor();
                 let picked =
                     pick_at(now.x, now.y, Some(std::process::id())).or(session.target.take());
                 match picked {
-                    Some(target) => json!({
-                        "state": "picked",
-                        "pid": target.pid,
-                        "createTime": target.create_time,
-                    }),
-                    None => json!({ "state": "cancelled" }),
+                    Some(target) => WindowPickOutcome::Picked {
+                        pid: u64::from(target.pid),
+                        create_time: target.create_time.map(Into::into),
+                    },
+                    None => WindowPickOutcome::Cancelled,
                 }
             };
             finish_session(hwnd, picker, session, outcome, true, true);
@@ -343,7 +341,7 @@ unsafe extern "system" fn procedure(
                     hwnd,
                     picker,
                     session,
-                    json!({ "state": "cancelled" }),
+                    WindowPickOutcome::Cancelled,
                     true,
                     true,
                 );
@@ -358,7 +356,7 @@ unsafe extern "system" fn procedure(
                     hwnd,
                     picker,
                     session,
-                    json!({ "state": "cancelled" }),
+                    WindowPickOutcome::Cancelled,
                     true,
                     true,
                 );
@@ -372,7 +370,7 @@ unsafe extern "system" fn procedure(
                     hwnd,
                     picker,
                     session,
-                    json!({ "state": "cancelled" }),
+                    WindowPickOutcome::Cancelled,
                     message == WM_KILLFOCUS,
                     active,
                 );

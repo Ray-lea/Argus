@@ -40,6 +40,7 @@ pub(super) struct Store {
     pub entries: VecDeque<Entry>,
     next: u64,
     pub damaged: bool,
+    pub generation: u64,
 }
 
 // Integrity detection for torn records, not authentication of local files.
@@ -178,6 +179,15 @@ impl Entry {
     }
 }
 
+struct ParsedStore {
+    meta: Metadata,
+    entries: Vec<Entry>,
+    next: u64,
+    damaged: bool,
+    invalid_slots: Vec<usize>,
+    raw_len: usize,
+}
+
 // Opening a saved store also prunes it. Let an in-process observer wait for
 // that short-lived writer; an already open observer prunes its own records.
 static OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -220,6 +230,7 @@ impl Store {
             entries: VecDeque::new(),
             next: 1,
             damaged: false,
+            generation: 0,
         })
     }
 
@@ -227,6 +238,30 @@ impl Store {
         let _guard = OPEN.lock().unwrap_or_else(|e| e.into_inner());
         let file = Self::open_writer(path).map_err(|_| WatchError::Storage)?;
         Self::read(file, now)
+    }
+
+    /// Reads valid, non-expired entries without opening a write handle or
+    /// modifying the file on disk. Shares read/write access so a concurrently
+    /// open writer (which uses `FILE_SHARE_READ`) does not block or fail.
+    pub(super) fn read_only(path: &Path, now: i64) -> Result<VecDeque<Entry>, WatchError> {
+        let mut file = OpenOptions::new()
+            .read(true)
+            .share_mode(1 | 2)
+            .open(path)
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    WatchError::Missing
+                } else {
+                    WatchError::Storage
+                }
+            })?;
+        let parsed = Self::parse(&mut file)?;
+        let cutoff = now.saturating_sub(RETENTION_MS);
+        Ok(parsed
+            .entries
+            .into_iter()
+            .filter(|entry| entry.point.ts >= cutoff)
+            .collect())
     }
 
     fn open_writer(path: &Path) -> std::io::Result<File> {
@@ -259,7 +294,7 @@ impl Store {
         }
     }
 
-    fn read(mut file: File, now: i64) -> Result<Self, WatchError> {
+    fn parse(file: &mut File) -> Result<ParsedStore, WatchError> {
         let size = file.metadata().map_err(|_| WatchError::Storage)?.len();
         if !(HEADER..=MAX_BYTES).contains(&size) {
             return Err(WatchError::Invalid);
@@ -323,22 +358,35 @@ impl Store {
         if entries.windows(2).any(|p| p[0].point.ts > p[1].point.ts) {
             return Err(WatchError::Invalid);
         }
+        Ok(ParsedStore {
+            meta,
+            entries,
+            next,
+            damaged,
+            invalid_slots,
+            raw_len: raw.len(),
+        })
+    }
+
+    fn read(mut file: File, now: i64) -> Result<Self, WatchError> {
+        let parsed = Self::parse(&mut file)?;
         // Remove unreadable values as well: expiry must not leave damaged payloads indefinitely.
-        for slot in invalid_slots {
+        for slot in parsed.invalid_slots {
             file.seek(SeekFrom::Start(HEADER + slot as u64 * RECORD))
                 .and_then(|_| file.write_all(&[0; RECORD as usize]))
                 .map_err(|_| WatchError::Storage)?;
         }
-        if raw.len() % RECORD as usize != 0 {
-            file.set_len(HEADER + (raw.len() as u64 / RECORD) * RECORD)
+        if parsed.raw_len % RECORD as usize != 0 {
+            file.set_len(HEADER + (parsed.raw_len as u64 / RECORD) * RECORD)
                 .map_err(|_| WatchError::Storage)?;
         }
         let mut store = Self {
             file,
-            meta,
-            entries: entries.into(),
-            next,
-            damaged,
+            meta: parsed.meta,
+            entries: parsed.entries.into(),
+            next: parsed.next,
+            damaged: parsed.damaged,
+            generation: 0,
         };
         store.prune(now)?;
         Ok(store)
@@ -350,6 +398,7 @@ impl Store {
 
     pub fn prune(&mut self, now: i64) -> Result<(), WatchError> {
         let cutoff = now.saturating_sub(RETENTION_MS);
+        let mut pruned = false;
         while self
             .entries
             .front()
@@ -361,6 +410,10 @@ impl Store {
                 .and_then(|_| self.file.write_all(&[0; RECORD as usize]))
                 .map_err(|_| WatchError::Storage)?;
             self.entries.pop_front();
+            pruned = true;
+        }
+        if pruned {
+            self.generation = self.generation.wrapping_add(1);
         }
         self.file.flush().map_err(|_| WatchError::Storage)
     }
@@ -400,6 +453,7 @@ impl Store {
             self.entries.pop_front();
         }
         self.entries.push_back(entry);
+        self.generation = self.generation.wrapping_add(1);
         Ok(())
     }
 

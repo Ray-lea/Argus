@@ -580,9 +580,11 @@ impl Desktop {
             .detach();
         }
         self.request(
-            "disk_details",
-            json!({ "index": index }),
+            crate::app_command::AppCommand::DiskDetails {
+                index: index as u32,
+            },
             Some(&key(index)),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );

@@ -1,13 +1,13 @@
 mod activation;
 mod admin;
+mod app_command;
 mod async_runtime;
-
+mod autostart;
 mod catalog;
 mod commands;
 
 mod diagnostics;
 mod disk_reads;
-mod dispatch;
 mod explorer;
 mod frontend;
 mod hotkey;
@@ -176,7 +176,7 @@ pub fn run() -> anyhow::Result<()> {
     if let Some(code) = argus_service::admin::run_mode(&options.identifier) {
         std::process::exit(code);
     }
-    let host = Host::new(options.identifier.clone());
+    let paths = native_runtime::Paths::new(options.identifier.clone());
     if std::env::args().any(|a| leftovers::is_close_arg(&a)) {
         leftovers::close_copies(&options.identifier);
         return Ok(());
@@ -197,7 +197,7 @@ pub fn run() -> anyhow::Result<()> {
         }
     };
     catalog::register();
-    let settings = SettingsStore::load(host.path().app_config_dir()?.join("settings.json"));
+    let settings = SettingsStore::load(paths.app_config_dir()?.join("settings.json"));
     let initial_settings = settings.get();
     catalog::set_locale(initial_settings.language.resolve());
     // Before the event loop creates the graphics device.
@@ -206,7 +206,7 @@ pub fn run() -> anyhow::Result<()> {
     // uses the desktop neither hovers, clicks, scrolls nor activates it.
     gpui_kit::gpui::set_windows_system_pointer_ignored(options.test);
     logging::init(
-        host.path().app_log_dir()?.join("diagnostics"),
+        paths.app_log_dir()?.join("diagnostics"),
         std::env::args().any(|arg| arg == "--startup-trace"),
     )?;
     log::info!(
@@ -258,28 +258,23 @@ pub fn run() -> anyhow::Result<()> {
     let task_manager_start =
         argus_service::taskmgr::ready::queue(&std::env::args().collect::<Vec<_>>());
     options.hidden |= task_manager_start;
-    host.manage(AppState {
+    let app_state = AppState {
         sampler,
         elevated,
         task_manager_start,
         meta,
         services: ServiceCatalog::default(),
         rules,
-    });
-    host.manage(settings);
-    host.manage(hotkey::HotkeyState::default());
-    host.manage(Latest::default());
-    let local_data = host.path().app_local_data_dir()?;
-    let saved = host.state::<SettingsStore>().get();
+    };
+    let local_data = paths.app_local_data_dir()?;
+    let saved = settings.get();
     let default = local_data.join("history");
     let configured = saved.history_dir.as_deref().unwrap_or(&default);
     let history =
         match argus_core::history::prepare_directory(&default, saved.history_dir.as_deref()) {
             Ok(actual) => {
                 if actual != configured
-                    && let Err(e) = host
-                        .state::<SettingsStore>()
-                        .update(|s| s.history_dir = Some(actual.clone()))
+                    && let Err(e) = settings.update(|s| s.history_dir = Some(actual.clone()))
                 {
                     argus_core::diagnostics::file_failure("history save directory", &actual, &e);
                 }
@@ -294,12 +289,22 @@ pub fn run() -> anyhow::Result<()> {
         !options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1");
     // Before the interface restores a disk's details page and reads for it.
     disk_reads::install(&local_data);
-    host.manage(HistoryDir {
+    let history_dir = HistoryDir {
         path: RwLock::new(history.clone()),
         default,
         recording_allowed: record_history,
-    });
-    let state = host.state::<AppState>();
+    };
+    let (updates, update_worker) = updater::init_updates(&options.identifier);
+    let host = Host::new(
+        options.identifier.clone(),
+        app_state,
+        settings,
+        hotkey::HotkeyState::default(),
+        Latest::default(),
+        history_dir,
+        updates,
+    );
+    let state = host.app();
     if record_history {
         state.sampler.send(Control::SetHistoryOptions(
             history.clone(),
@@ -337,12 +342,11 @@ pub fn run() -> anyhow::Result<()> {
                     mem.round().clamp(0., 100.) as u8,
                 );
             }
-            *host.state::<Latest>().0.write().unwrap() = Some(Arc::new(snapshot));
+            *host.latest().0.write().unwrap() = Some(Arc::new(snapshot));
             host.wake();
             Ok(())
         }
     })));
-    drop(state);
     if task_manager_start && !options.test {
         let host = host.clone();
         std::thread::spawn(move || {
@@ -353,7 +357,9 @@ pub fn run() -> anyhow::Result<()> {
             }
         });
     }
-    updater::init(&host);
+    if update_worker {
+        updater::start(&host);
+    }
     options.hidden |= updater::take_relaunch_hidden(&host);
     if let Some(seconds) = options.stop_after {
         let host = host.clone();
@@ -365,9 +371,13 @@ pub fn run() -> anyhow::Result<()> {
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
         frontend::run(host.clone(), options)
     });
-    host.state::<AppState>().sampler.shutdown();
-    shell::shutdown(&host);
-    instance::shutdown(&host);
+    shutdown_all(&host);
     stop_network_session();
     output
+}
+
+pub fn shutdown_all(host: &native_runtime::HostServices) {
+    host.app().sampler.shutdown();
+    shell::shutdown(host);
+    instance::shutdown(host);
 }

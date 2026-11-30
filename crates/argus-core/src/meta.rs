@@ -115,6 +115,18 @@ impl MetaStore {
         store
     }
 
+    /// Empty store without background resolver threads, for unit tests.
+    pub fn inactive() -> Arc<Self> {
+        let (queue, _) = mpsc::sync_channel(0);
+        let (apps, _) = mpsc::sync_channel(0);
+        Arc::new(Self {
+            inner: RwLock::default(),
+            queue,
+            apps,
+            last_sweep: Mutex::new(None),
+        })
+    }
+
     /// Cached metadata for `path`; schedules resolution on a miss.
     pub fn get_or_request(&self, path: &str) -> Option<Arc<FileMeta>> {
         let key = path.to_lowercase();

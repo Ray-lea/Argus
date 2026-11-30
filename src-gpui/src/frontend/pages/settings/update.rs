@@ -16,13 +16,23 @@ impl Desktop {
     ) {
         let mut settings = self.data["settings"].clone();
         settings[key] = value;
-        self.request(
-            "set_update_settings",
-            json!({"check":settings["updateCheck"],"channel":settings["updateChannel"],"route":settings["updateRoute"],"proxy":settings["updateProxy"]}),
-            Some("settings"),
-            window,
-            cx,
-        );
+        if let (Ok(channel), Ok(route)) = (
+            serde_json::from_value(settings["updateChannel"].clone()),
+            serde_json::from_value(settings["updateRoute"].clone()),
+        ) {
+            self.request(
+                crate::app_command::AppCommand::SetUpdateSettings {
+                    check: boolean(&settings, "updateCheck"),
+                    channel,
+                    route,
+                    proxy: text(&settings, "updateProxy").to_owned(),
+                },
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
     }
 
     fn save_proxy_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -144,9 +154,11 @@ impl Desktop {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.request(
-                        "open_release_page",
-                        json!({"version":version}),
+                        crate::app_command::AppCommand::OpenReleasePage {
+                            version: version.clone(),
+                        },
                         None,
+                        crate::app_command::RequestMeta::default(),
                         window,
                         cx,
                     );
@@ -164,7 +176,13 @@ impl Desktop {
                 )
                 .inert(status.is_null() || busy)
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.request("check_update", json!({}), None, window, cx);
+                    this.request(
+                        crate::app_command::AppCommand::CheckUpdate,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
                 }))
                 .into_any_element(),
             );
@@ -217,8 +235,7 @@ impl Desktop {
             "updateNotify",
             "settings.update.notify.title",
             boolean(settings, "updateNotify"),
-            "set_update_notify",
-            "enabled",
+            |enabled| crate::app_command::AppCommand::SetUpdateNotify { enabled },
             window,
             cx,
         );
@@ -244,8 +261,7 @@ impl Desktop {
             "whatsNew",
             "settings.update.whatsNew.title",
             boolean(settings, "whatsNew"),
-            "set_whats_new",
-            "enabled",
+            |enabled| crate::app_command::AppCommand::SetWhatsNew { enabled },
             window,
             cx,
         );
@@ -432,7 +448,13 @@ impl Desktop {
         }
         self.ui.busy.insert("install".into());
         self.ui.errors.remove("install");
-        self.request("install_update", json!({}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::InstallUpdate,
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// The version shown for this build: a test build's names its commit

@@ -12,12 +12,11 @@
 //! Registration goes to the main window and runs on the main thread, which
 //! owns it; synchronous commands run there.
 
-use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::thread::ThreadId;
 use std::time::Duration;
 
-use crate::native_runtime::{Host, NativeWindow};
+use crate::native_runtime::{Host, HostEvent, NativeWindow};
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{ERROR_HOTKEY_ALREADY_REGISTERED, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -45,7 +44,6 @@ const WIN: u32 = 8;
 
 /// Tells the page that the hotkey changed without it asking (a suspended one
 /// came back, a retry succeeded).
-const CHANGED_EVENT: &str = "argus-hotkey-changed";
 /// A suspended hotkey comes back on its own after this, should the page that
 /// suspended it never resume it.
 const SUSPEND_LIMIT: Duration = Duration::from_secs(60);
@@ -165,7 +163,7 @@ impl Accelerator {
 }
 
 /// Why a combination is refused; the page explains each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Issue {
     /// Not of the form `Modifier+…+Key`.
@@ -265,7 +263,7 @@ pub fn check(a: &Accelerator) -> Result<(), Issue> {
 
 /// Why the hotkey is not active, or why a change failed. The page words it;
 /// `shortcut` is the stored form.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum HotkeyError {
     Invalid {
@@ -446,16 +444,17 @@ impl Hotkey {
 pub struct HotkeyState(Mutex<Hotkey>);
 
 /// RegisterHotKey on the main window, from the thread that owns it.
-struct System;
+struct System<'a>(&'a Host);
 
-static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MAIN_THREAD: OnceLock<ThreadId> = OnceLock::new();
 static APP: OnceLock<Host> = OnceLock::new();
 
-impl Registrar for System {
+impl Registrar for System<'_> {
     fn register(&mut self, a: &Accelerator) -> Result<(), RegisterError> {
         debug_assert_eq!(MAIN_THREAD.get(), Some(&std::thread::current().id()));
-        let hwnd = HWND(WINDOW.load(Ordering::Relaxed) as _);
+        let Some(hwnd) = self.0.hwnd() else {
+            return Err(RegisterError::Os(0));
+        };
         let mods = HOT_KEY_MODIFIERS(a.mods) | MOD_NOREPEAT;
         unsafe { RegisterHotKey(Some(hwnd), a.id(), mods, u32::from(a.key().vk)) }.map_err(|e| {
             let code = (e.code().0 as u32) & 0xFFFF;
@@ -468,8 +467,9 @@ impl Registrar for System {
     }
 
     fn unregister(&mut self, a: &Accelerator) {
-        let hwnd = HWND(WINDOW.load(Ordering::Relaxed) as _);
-        let _ = unsafe { UnregisterHotKey(Some(hwnd), a.id()) };
+        if let Some(hwnd) = self.0.hwnd() {
+            let _ = unsafe { UnregisterHotKey(Some(hwnd), a.id()) };
+        }
     }
 }
 
@@ -480,22 +480,21 @@ const HOTKEY_SUBCLASS: usize = 1;
 pub fn init(app: &Host, window: &NativeWindow) {
     let Ok(hwnd) = window.hwnd() else { return };
     let hwnd = HWND(hwnd.0 as _);
-    WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
     let _ = MAIN_THREAD.set(std::thread::current().id());
     let _ = APP.set(app.clone());
     unsafe {
         let _ = SetWindowSubclass(hwnd, Some(hotkey_proc), HOTKEY_SUBCLASS, 0);
     }
-    let store = app.state::<SettingsStore>();
+    let store = app.settings();
     let saved = store.get().hotkey;
     // A hand-written value reads the same from now on; it is written back
     // with the next change.
     if let Ok(a) = parse(&saved) {
         store.current.lock().unwrap().hotkey = a.canonical();
     }
-    let state = app.state::<HotkeyState>();
+    let state = app.hotkey();
     let mut hotkey = state.0.lock().unwrap();
-    hotkey.restore(&mut System, saved_hotkey(&store).as_deref());
+    hotkey.restore(&mut System(app), saved_hotkey(store).as_deref());
     if let Some(e) = &hotkey.error {
         log::warn!("hotkey not registered: {}", e.summary());
     }
@@ -527,21 +526,25 @@ fn saved_hotkey(store: &SettingsStore) -> Option<String> {
 }
 
 pub fn error(app: &Host) -> Option<HotkeyError> {
-    app.state::<HotkeyState>().0.lock().unwrap().error.clone()
+    app.hotkey().0.lock().unwrap().error.clone()
 }
 
 /// Replaces the hotkey with `text`, turns it on and saves it.
 pub fn set(app: &Host, text: &str) -> Result<(), HotkeyError> {
-    let store = app.state::<SettingsStore>();
-    let state = app.state::<HotkeyState>();
-    let result = state.0.lock().unwrap().change(&mut System, text, |value| {
-        store
-            .update(|s| {
-                s.hotkey = value.into();
-                s.hotkey_enabled = true;
-            })
-            .map(|_| ())
-    });
+    let store = app.settings();
+    let state = app.hotkey();
+    let result = state
+        .0
+        .lock()
+        .unwrap()
+        .change(&mut System(app), text, |value| {
+            store
+                .update(|s| {
+                    s.hotkey = value.into();
+                    s.hotkey_enabled = true;
+                })
+                .map(|_| ())
+        });
     if let Err(e) = &result {
         log::warn!("hotkey not changed: {}", e.summary());
     }
@@ -550,14 +553,14 @@ pub fn set(app: &Host, text: &str) -> Result<(), HotkeyError> {
 
 /// Turns the hotkey on or off and saves that; the combination stays.
 pub fn set_enabled(app: &Host, enabled: bool) -> Result<(), HotkeyError> {
-    let store = app.state::<SettingsStore>();
+    let store = app.settings();
     let saved = store.get().hotkey;
-    let state = app.state::<HotkeyState>();
+    let state = app.hotkey();
     let result = state
         .0
         .lock()
         .unwrap()
-        .set_enabled(&mut System, enabled, &saved, || {
+        .set_enabled(&mut System(app), enabled, &saved, || {
             store.update(|s| s.hotkey_enabled = enabled).map(|_| ())
         });
     if let Err(e) = &result {
@@ -570,9 +573,8 @@ pub fn set_enabled(app: &Host, enabled: bool) -> Result<(), HotkeyError> {
 /// with [`resume`], when the window hides, or after [`SUSPEND_LIMIT`].
 pub fn suspend(app: &Host) {
     let generation = {
-        let state = app.state::<HotkeyState>();
-        let mut hotkey = state.0.lock().unwrap();
-        hotkey.suspend(&mut System);
+        let mut hotkey = app.hotkey().0.lock().unwrap();
+        hotkey.suspend(&mut System(app));
         hotkey.generation
     };
     let app = app.clone();
@@ -581,12 +583,11 @@ pub fn suspend(app: &Host) {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             let stale = {
-                let state = handle.state::<HotkeyState>();
-                let hotkey = state.0.lock().unwrap();
+                let hotkey = handle.hotkey().0.lock().unwrap();
                 !hotkey.suspended || hotkey.generation != generation
             };
             if !stale && resume(&handle) {
-                let _ = handle.emit(CHANGED_EVENT, ());
+                handle.emit(HostEvent::HotkeyChanged);
             }
         });
     });
@@ -595,20 +596,19 @@ pub fn suspend(app: &Host) {
 /// Registers the saved hotkey again (ends a suspension, retries a failure).
 /// Returns whether anything changed.
 pub fn resume(app: &Host) -> bool {
-    let saved = saved_hotkey(&app.state::<SettingsStore>());
-    let state = app.state::<HotkeyState>();
-    state
+    let saved = saved_hotkey(app.settings());
+    app.hotkey()
         .0
         .lock()
         .unwrap()
-        .restore(&mut System, saved.as_deref())
+        .restore(&mut System(app), saved.as_deref())
 }
 
 /// Ends a suspension the page left behind when the window hides.
 pub fn resume_if_suspended(app: &Host) {
-    let suspended = app.state::<HotkeyState>().0.lock().unwrap().suspended;
+    let suspended = app.hotkey().0.lock().unwrap().suspended;
     if suspended && resume(app) {
-        let _ = app.emit(CHANGED_EVENT, ());
+        app.emit(HostEvent::HotkeyChanged);
     }
 }
 
@@ -617,8 +617,7 @@ pub fn resume_if_suspended(app: &Host) {
 /// on any thread.
 pub fn retry_failed(app: &Host) {
     let failed = |app: &Host| {
-        let state = app.state::<HotkeyState>();
-        let hotkey = state.0.lock().unwrap();
+        let hotkey = app.hotkey().0.lock().unwrap();
         !hotkey.suspended
             && matches!(
                 hotkey.error,
@@ -630,7 +629,7 @@ pub fn retry_failed(app: &Host) {
         let _ = app.run_on_main_thread(move || {
             // Again on the main thread: a recording may have started since.
             if failed(&handle) && resume(&handle) {
-                let _ = handle.emit(CHANGED_EVENT, ());
+                handle.emit(HostEvent::HotkeyChanged);
             }
         });
     }

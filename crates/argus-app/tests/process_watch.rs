@@ -1,7 +1,7 @@
 //! Real sampler integration; only observes this test process and writes its own temp folder.
 use argus_app::{
     channel::Channel,
-    sampler::{Control, Sampler},
+    sampler::{Control, Sampler, StorageController},
 };
 use argus_core::{
     Collector, MetaStore,
@@ -82,12 +82,7 @@ fn observes_and_deletes_through_the_real_sampler() {
         },
     )
     .unwrap();
-    let (clear_tx, clear_rx) = mpsc::channel();
-    sampler.send(Control::ClearHistory(dir.clone(), clear_tx));
-    clear_rx
-        .recv_timeout(Duration::from_secs(15))
-        .unwrap()
-        .unwrap();
+    StorageController::clear_history(&sampler, &dir, true, false, Default::default()).unwrap();
     assert!(
         request(&sampler, &dir, WatchAction::Status)
             .unwrap()

@@ -34,8 +34,9 @@ const HELPER: &str = "--argus-restart-explorer";
 const EXIT_EXPLORER: u32 = 0x5B4;
 static RESTARTING: AtomicBool = AtomicBool::new(false);
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy)]
 enum Stage {
+    #[default]
     Validate = 0,
     Token = 1,
     Environment = 2,
@@ -46,9 +47,10 @@ enum Stage {
     ForceShutdown = 12,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Default, Clone, Copy, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorKind {
+    #[default]
     Stale = 1,
     Unsupported,
     Permission,
@@ -58,11 +60,11 @@ pub enum ErrorKind {
     Busy,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct RestartError {
-    kind: ErrorKind,
-    code: u32,
+    pub kind: ErrorKind,
+    pub code: u32,
     pub shell_missing: bool,
     #[serde(skip)]
     stage: Stage,
@@ -101,7 +103,7 @@ impl RestartError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
     pub pid: u32,

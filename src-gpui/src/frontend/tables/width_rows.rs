@@ -143,7 +143,7 @@ impl Desktop {
             return;
         };
         let latest = if self.options.fixture.is_none() {
-            self.host.state::<crate::Latest>().0.read().unwrap().clone()
+            self.host.latest().0.read().unwrap().clone()
         } else {
             None
         };

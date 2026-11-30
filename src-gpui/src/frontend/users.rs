@@ -87,7 +87,7 @@ impl Desktop {
             MenuItem::separator(),
             MenuItem::new(
                 label("processes.user.manage"),
-                Action::Invoke("open_user_accounts".into(), json!({})),
+                Action::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
             )
             .icon("AccountsIcon"),
             sign_out,
@@ -112,10 +112,24 @@ impl Desktop {
         if self.options.fixture.is_some() {
             return;
         }
+        let user = text(&args, "user").to_owned();
+        let domain = text(&args, "domain").to_owned();
+        let sessions = args["sessions"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
         self.request(
-            "sign_out_user",
-            json!({"user": args["user"], "domain": args["domain"], "sessions": args["sessions"]}),
+            crate::app_command::AppCommand::SignOutUser {
+                user,
+                domain,
+                sessions,
+            },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -123,7 +137,10 @@ impl Desktop {
 
     /// The answer to signing a user out: a notice either way. Signing the
     /// own user out ends Argus with the session, usually before it shows.
-    pub(in crate::frontend) fn signed_out(&mut self, failure: Option<(&Value, &str)>) {
+    pub(in crate::frontend) fn signed_out(
+        &mut self,
+        failure: Option<(&crate::app_command::HostActionError, &str)>,
+    ) {
         self.ui.busy.remove("signOut");
         let name = self.ui.errors.remove("signOutName").unwrap_or_default();
         match failure {
@@ -133,11 +150,7 @@ impl Desktop {
                 2500,
             ),
             Some((error, message)) => {
-                let kind = error
-                    .as_str()
-                    .or_else(|| error.get("kind").and_then(Value::as_str))
-                    .unwrap_or_default();
-                let text = match kind {
+                let text = match error.kind() {
                     "accessDenied" => tr!("processes.user.signOut.denied", name = name),
                     "notFound" => tr!("processes.user.signOut.gone", name = name),
                     _ => tr!(

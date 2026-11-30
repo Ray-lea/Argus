@@ -86,7 +86,7 @@ pub(super) struct Picker {
     /// Where the map was laid out, for the pointer.
     map: Rc<Cell<Bounds<Pixels>>>,
     /// What the hours were last asked for, and the events when.
-    asked: Option<Value>,
+    asked: Option<(i64, i64, Vec<String>)>,
     events_asked: Option<Instant>,
     /// The days and hours worked out from the answer, and for which answer.
     derived: Option<(DerivedKey, Derived)>,
@@ -385,16 +385,11 @@ impl Desktop {
         if let Some((_, needs)) = HEATS.iter().find(|(key, _)| *key == heat) {
             keys.extend(needs.iter().filter(|k| **k != "cpu"));
         }
-        let args = json!({
-            "from": from,
-            "to": now,
-            "bucket": HOUR,
-            "origin": from,
-            "keys": keys,
-        });
-        let ask_hours = picker.asked.as_ref() != Some(&args);
+        let keys = keys.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        let ask_key = (from, now, keys.clone());
+        let ask_hours = picker.asked.as_ref() != Some(&ask_key);
         if ask_hours {
-            picker.asked = Some(args.clone());
+            picker.asked = Some(ask_key);
         }
         let ask_events = overview
             && picker
@@ -404,11 +399,31 @@ impl Desktop {
             picker.events_asked = Some(Instant::now());
         }
         if ask_hours {
-            self.request("history_points", args, Some("historyDays"), window, cx);
+            self.request(
+                crate::app_command::AppCommand::HistoryPoints {
+                    from,
+                    to: now,
+                    bucket: HOUR,
+                    origin: from,
+                    keys,
+                },
+                Some("historyDays"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
         if ask_events {
-            let args = json!({ "from": start, "to": now });
-            self.request("history_events", args, Some("historyEvents"), window, cx);
+            self.request(
+                crate::app_command::AppCommand::HistoryEvents {
+                    from: start,
+                    to: now,
+                },
+                Some("historyEvents"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
     }
 
@@ -539,12 +554,16 @@ impl Desktop {
         let Some(picker) = &mut self.history.picker else {
             return;
         };
-        let Some(asked) = picker.asked.clone().or_else(|| {
-            // Test snapshots answer without asking: read the window from the answer.
-            let ts = answer["ts"].as_array()?;
-            Some(json!({"from": ts.first()?, "to": now, "bucket": HOUR, "keys": [heat]}))
-        }) else {
-            return;
+        let asked = match &picker.asked {
+            Some((from, to, keys)) => {
+                json!({"from": from, "to": to, "bucket": HOUR, "keys": keys})
+            }
+            None => {
+                let Some(first) = answer["ts"].as_array().and_then(|ts| ts.first()) else {
+                    return;
+                };
+                json!({"from": first, "to": now, "bucket": HOUR, "keys": [heat]})
+            }
         };
         let points = Points::parse(answer, &asked);
         let key = (

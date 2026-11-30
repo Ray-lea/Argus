@@ -10,33 +10,35 @@ impl Desktop {
     pub(in crate::frontend) fn settings_completed(
         &mut self,
         command: &str,
-        value: &Value,
+        reply: &crate::app_command::AppReply,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        use crate::app_command::{AppCommand, AppReply, RequestMeta};
         match command {
             "manage_privileged_service" => {
                 self.ui.busy.remove("privilege");
                 self.note_service_action_end();
                 self.ui.errors.remove("privilegeStatus");
+                let value = reply.cache_value().unwrap_or(Value::Null);
                 self.data.insert("privilege".into(), value.clone());
                 let action = self.ui.errors.remove("privilegeAction").unwrap_or_default();
                 if action == "uninstall" {
                     // A registration another program still holds is on its
                     // way out: the card says what it waits for.
-                    if text(value, "state") == "notInstalled" {
+                    if text(&value, "state") == "notInstalled" {
                         self.notify_toast(
                             ToastKind::Success,
                             label("settings.privilege.uninstalled"),
                         );
                     }
-                } else if service_connected(value) {
+                } else if service_connected(&value) {
                     self.notify_toast(ToastKind::Success, label("settings.privilege.ready"));
                 }
                 self.request(
-                    "task_manager_status",
-                    json!({}),
+                    AppCommand::TaskManagerStatus,
                     Some("taskmgr"),
+                    RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -46,7 +48,9 @@ impl Desktop {
             }
             "manage_task_manager" => {
                 self.ui.busy.remove("taskmgr");
-                self.data.insert("taskmgr".into(), value.clone());
+                if let Some(value) = reply.cache_value() {
+                    self.data.insert("taskmgr".into(), value);
+                }
                 let action = self.ui.errors.remove("taskmgrAction").unwrap_or_default();
                 self.notify_toast(
                     ToastKind::Success,
@@ -66,7 +70,9 @@ impl Desktop {
             }
             "set_administrator_mode" => {
                 self.ui.busy.remove("administrator");
-                self.data.insert("administrator".into(), value.clone());
+                if let Some(value) = reply.cache_value() {
+                    self.data.insert("administrator".into(), value);
+                }
             }
             "clear_history" => {
                 self.ui.busy.remove("clearHistory");
@@ -88,11 +94,23 @@ impl Desktop {
                     2500,
                 );
                 self.data.remove("historyUsage");
-                self.request("history_usage", json!({}), Some("historyUsage"), window, cx);
+                self.request(
+                    AppCommand::HistoryUsage,
+                    Some("historyUsage"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             // What a day takes and what is kept follow the options.
             "set_history_options" => {
-                self.request("history_usage", json!({}), Some("historyUsage"), window, cx);
+                self.request(
+                    AppCommand::HistoryUsage,
+                    Some("historyUsage"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             "history_move" | "history_reset_dir" => {
                 self.ui.busy.remove("historyMove");
@@ -101,11 +119,19 @@ impl Desktop {
                     ToastKind::Success,
                     label("settings.data.history.place.moved"),
                 );
-                self.request("history_usage", json!({}), Some("historyUsage"), window, cx);
+                self.request(
+                    AppCommand::HistoryUsage,
+                    Some("historyUsage"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             "set_hotkey" => {
-                if self.ui.hotkey.mode == HotkeyMode::Saving {
-                    let saved = text(value, "hotkey").to_owned();
+                if self.ui.hotkey.mode == HotkeyMode::Saving
+                    && let AppReply::Settings(view) = reply
+                {
+                    let saved = view.settings.hotkey.clone();
                     self.succeed_hotkey(false, saved, window, cx);
                 }
             }
@@ -119,10 +145,12 @@ impl Desktop {
                 self.ui.busy.remove("install");
             }
             "set_update_settings" => {
-                let proxy = text(value, "updateProxy");
-                if crate::updater::PROXY_PRESETS.contains(&proxy) {
-                    self.ui.proxy_draft = None;
-                    self.ui.inputs.remove("proxyDraft");
+                if let AppReply::Settings(view) = reply {
+                    let proxy = view.settings.update_proxy.as_str();
+                    if crate::updater::PROXY_PRESETS.contains(&proxy) {
+                        self.ui.proxy_draft = None;
+                        self.ui.inputs.remove("proxyDraft");
+                    }
                 }
             }
             _ => {}
@@ -133,12 +161,12 @@ impl Desktop {
     pub(in crate::frontend) fn settings_failed(
         &mut self,
         command: &str,
-        _args: &Value,
-        error: &Value,
+        error: &crate::app_command::HostActionError,
         message: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        use crate::app_command::{AppCommand, HostActionError, RequestMeta};
         let wrapped = |key: &str| argus_core::i18n::format(key, &[("error", &message)]);
         match command {
             "manage_privileged_service" => {
@@ -150,9 +178,9 @@ impl Desktop {
                     .insert("privilege".into(), message.to_owned());
                 self.data.remove("privilege");
                 self.request(
-                    "privileged_service_status",
-                    json!({}),
+                    AppCommand::PrivilegedServiceStatus,
                     Some("privilege"),
+                    RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -179,9 +207,9 @@ impl Desktop {
                 self.ui.errors.insert("taskmgr".into(), message.to_owned());
                 self.data.remove("taskmgr");
                 self.request(
-                    "task_manager_status",
-                    json!({}),
+                    AppCommand::TaskManagerStatus,
                     Some("taskmgr"),
+                    RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -204,9 +232,9 @@ impl Desktop {
                     .insert("administrator".into(), message.to_owned());
                 self.ui.busy.insert("administratorStatus".into());
                 self.request(
-                    "administrator_status",
-                    json!({}),
+                    AppCommand::AdministratorStatus,
                     Some("administrator"),
+                    RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -221,13 +249,19 @@ impl Desktop {
                     ToastKind::Error,
                     wrapped("settings.data.history.clearError"),
                 );
-                self.request("history_usage", json!({}), Some("historyUsage"), window, cx);
+                self.request(
+                    AppCommand::HistoryUsage,
+                    Some("historyUsage"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             "set_hotkey" | "set_hotkey_enabled" => {
                 self.ui.hotkey.switching = false;
                 let off = self.ui.errors.remove("hotkeyOff").is_some();
-                let kind = text(error, "kind").to_owned();
-                self.ui.hotkey.message = Some(HotkeyMessage::Error(error.clone()));
+                let kind = error.kind().to_owned();
+                self.ui.hotkey.message = Some(HotkeyMessage::Error(error.to_value()));
                 if command == "set_hotkey"
                     && self.ui.hotkey.mode == HotkeyMode::Saving
                     && matches!(kind.as_str(), "taken" | "failed" | "invalid")
@@ -251,7 +285,7 @@ impl Desktop {
             }
             "install_update" => {
                 self.ui.busy.remove("install");
-                if boolean(error, "cancelled") {
+                if matches!(error, HostActionError::Install(err) if err.cancelled) {
                     self.notify_toast_for(ToastKind::Info, message.to_owned(), 4000);
                 } else {
                     self.ui.errors.insert("install".into(), message.to_owned());
@@ -279,7 +313,13 @@ impl Desktop {
             "history_move" | "history_reset_dir" => {
                 self.ui.busy.remove("historyMove");
                 self.notify_toast(ToastKind::Error, message.to_owned());
-                self.request("history_usage", json!({}), Some("historyUsage"), window, cx);
+                self.request(
+                    AppCommand::HistoryUsage,
+                    Some("historyUsage"),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }
             "history_open_dir" => self.notify_toast(ToastKind::Error, message.to_owned()),
             "set_rules" => self.notify_toast(ToastKind::Error, wrapped("settings.rules.error")),

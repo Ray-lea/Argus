@@ -623,8 +623,8 @@ pub fn set_suspended(
     }
 }
 
-#[derive(Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct TreeKillReport {
     pub terminated: u32,
     pub failed: u32,

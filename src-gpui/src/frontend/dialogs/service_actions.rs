@@ -3,28 +3,35 @@
 use super::*;
 
 impl Desktop {
-    /// Asks before writing the start type in `args` (the refused
-    /// `set_service_start_type` request) to the service's registry key.
+    /// Asks before writing the refused `set_service_start_type` request's
+    /// start type to the service's registry key.
     pub(super) fn offer_registry_start_type(
         &mut self,
-        args: &Value,
+        name: String,
+        start_type: argus_core::services::StartType,
+        display: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = text(args, "name").to_owned();
-        let start_type = text(args, "startType").to_owned();
-        let display = match text(args, "display") {
-            "" => name.clone(),
-            display => display.to_owned(),
+        let display_label = display
+            .as_deref()
+            .filter(|d| !d.is_empty())
+            .unwrap_or(&name)
+            .to_owned();
+        let display_meta = Some(display_label.clone());
+        let start_key = match start_type {
+            argus_core::services::StartType::Auto => "auto",
+            argus_core::services::StartType::AutoDelayed => "autoDelayed",
+            argus_core::services::StartType::Manual => "manual",
+            argus_core::services::StartType::Disabled => "disabled",
         };
-        let display_arg = display.clone();
-        let chosen = label(&format!("services.startType.{start_type}"));
+        let chosen = label(&format!("services.startType.{start_key}"));
         self.ask(
             label("services.packaged.title"),
             argus_core::i18n::format(
                 "services.packaged.body",
                 &[
-                    ("name", &display as &dyn std::fmt::Display),
+                    ("name", &display_label as &dyn std::fmt::Display),
                     ("type", &chosen as &dyn std::fmt::Display),
                 ],
             ),
@@ -32,9 +39,15 @@ impl Desktop {
             false,
             move |this, window, cx| {
                 this.request(
-                    "set_service_start_type_registry",
-                    json!({"name":name,"startType":start_type,"display":display_arg}),
+                    crate::app_command::AppCommand::SetServiceStartTypeRegistry {
+                        name: name.clone(),
+                        start_type,
+                    },
                     None,
+                    crate::app_command::RequestMeta {
+                        display: display_meta.clone(),
+                        ..Default::default()
+                    },
                     window,
                     cx,
                 );

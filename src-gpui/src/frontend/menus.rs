@@ -1095,16 +1095,19 @@ impl Desktop {
                         } else {
                             "common.enable"
                         }),
-                        Action::Invoke(
-                            "set_startup_enabled".into(),
-                            json!({"id":raw["id"],"name":text(raw,"name"),"enabled":!boolean(raw,"enabled")}),
-                        ),
+                        Action::Invoke(crate::app_command::UiCommand::SetStartupEnabled {
+                            id: text(raw, "id").to_owned(),
+                            name: Some(text(raw, "name").to_owned()),
+                            enabled: !boolean(raw, "enabled"),
+                        }),
                     )
                     .disabled(!raw["blocked"].is_null()),
                     MenuItem::separator(),
                     MenuItem::new(
                         label("common.openFileLocation"),
-                        Action::Invoke("reveal_in_explorer".into(), json!({"path":path})),
+                        Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                            path: path.unwrap_or_default().to_owned(),
+                        }),
                     )
                     .icon("FolderIcon")
                     .disabled(!boolean(raw, "exists") || path.is_none()),
@@ -1274,7 +1277,9 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("common.openFileLocation"),
-                Action::Invoke("reveal_in_explorer".into(), json!({"path":path})),
+                Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                    path: path.unwrap_or_default().to_owned(),
+                }),
             )
             .icon("FolderIcon")
             .disabled(path.is_none()),
@@ -1485,15 +1490,18 @@ impl Desktop {
         items
     }
     fn service_menu(&self, row: &Row) -> Vec<MenuItem> {
+        use argus_core::services::{ServiceAction, StartType};
         let raw = &row.raw;
         let name = text(raw, "name");
+        let display = text(raw, "displayName");
         let state = text(raw, "state");
         let pending = state.ends_with("Pending");
-        let control = |action: &str| {
-            Action::Invoke(
-                "control_service".into(),
-                json!({"name":name,"action":action,"display":text(raw, "displayName")}),
-            )
+        let control = |action: ServiceAction| {
+            Action::Invoke(crate::app_command::UiCommand::ControlService {
+                name: name.to_owned(),
+                action,
+                display: (!display.is_empty()).then(|| display.to_owned()),
+            })
         };
         // The binary is the first token of the image path, quoted or not.
         let command = text(raw, "path").trim();
@@ -1509,18 +1517,23 @@ impl Desktop {
         };
         let registry_allowed = boolean(raw, "registryStartTypeAllowed");
         let mut items = vec![
-            MenuItem::new(label("common.start"), control("start"))
+            MenuItem::new(label("common.start"), control(ServiceAction::Start))
                 .icon("PlayIcon")
                 .disabled(state == "running" || pending),
-            MenuItem::new(label("common.stop"), control("stop"))
+            MenuItem::new(label("common.stop"), control(ServiceAction::Stop))
                 .icon("StopIcon")
                 .disabled(!boolean(raw, "canStop") || pending),
-            MenuItem::new(label("common.restart"), control("restart"))
+            MenuItem::new(label("common.restart"), control(ServiceAction::Restart))
                 .icon("RestartIcon")
                 .disabled(!boolean(raw, "canStop") || pending),
             MenuItem::separator(),
         ];
-        for start_type in ["auto", "autoDelayed", "manual", "disabled"] {
+        for (start_key, start_type) in [
+            ("auto", StartType::Auto),
+            ("autoDelayed", StartType::AutoDelayed),
+            ("manual", StartType::Manual),
+            ("disabled", StartType::Disabled),
+        ] {
             items.push(
                 MenuItem::new(
                     // `type` is a keyword, so the placeholder is passed by name.
@@ -1528,21 +1541,18 @@ impl Desktop {
                         "services.menu.startType",
                         &[(
                             "type",
-                            &label(&format!("services.startType.{start_type}"))
+                            &label(&format!("services.startType.{start_key}"))
                                 as &dyn std::fmt::Display,
                         )],
                     ),
-                    Action::Invoke(
-                        "set_service_start_type".into(),
-                        json!({
-                            "name":name,
-                            "startType":start_type,
-                            "registryStartTypeAllowed":registry_allowed,
-                            "display":text(raw, "displayName"),
-                        }),
-                    ),
+                    Action::Invoke(crate::app_command::UiCommand::SetServiceStartType {
+                        name: name.to_owned(),
+                        start_type,
+                        display: (!display.is_empty()).then(|| display.to_owned()),
+                        registry_start_type_allowed: registry_allowed,
+                    }),
                 )
-                .checked(current == start_type),
+                .checked(current == start_key),
             );
         }
         let pid = raw["pid"].as_u64().unwrap_or(0);
@@ -1556,7 +1566,9 @@ impl Desktop {
             .disabled(pid == 0),
             MenuItem::new(
                 label("common.openFileLocation"),
-                Action::Invoke("reveal_in_explorer".into(), json!({"path":binary})),
+                Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                    path: binary.unwrap_or_default().to_owned(),
+                }),
             )
             .icon("FolderIcon")
             .disabled(binary.is_none()),
@@ -1642,7 +1654,12 @@ impl Desktop {
             end,
             MenuItem::new(
                 label("connections.menu.close"),
-                Action::Invoke("close_connection".into(), raw.clone()),
+                Action::Invoke(crate::app_command::UiCommand::CloseConnection {
+                    local_address: text(raw, "localAddress").to_owned(),
+                    local_port: raw["localPort"].as_u64().unwrap_or(0) as u16,
+                    remote_address: text(raw, "remoteAddress").to_owned(),
+                    remote_port: raw["remotePort"].as_u64().unwrap_or(0) as u16,
+                }),
             )
             .icon("DismissIcon")
             .disabled(!closable),
@@ -1752,16 +1769,14 @@ fn window_submenu(
 ) -> MenuItem {
     use argus_core::app_windows::{WindowAction, WindowState};
 
+    let create_time = create_time.as_i64().unwrap_or(0);
     let invoke = |action: WindowAction| {
-        Action::Invoke(
-            "control_process_window".into(),
-            json!({
-                "pid": pid,
-                "createTime": create_time,
-                "action": action,
-                "name": name,
-            }),
-        )
+        Action::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
+            pid,
+            create_time,
+            action,
+            name: (!name.is_empty()).then(|| name.to_owned()),
+        })
     };
     MenuItem::new(label("processes.window.label"), Action::CloseOverlay)
         .icon("AppIcon")

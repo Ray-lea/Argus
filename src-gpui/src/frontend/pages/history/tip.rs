@@ -136,9 +136,12 @@ impl Desktop {
         if frame_of {
             let ts = if frame > 0 { frame } else { point.0 };
             self.request(
-                "history_frame",
-                json!({"ts": ts, "tip": [point.0, point.1]}),
+                crate::app_command::AppCommand::HistoryFrame { ts },
                 Some("historyTip"),
+                crate::app_command::RequestMeta {
+                    history_tip: Some(point),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
@@ -151,10 +154,17 @@ impl Desktop {
                 .cloned();
             let trend = lane.map_or("cpu", |lane| self.history_trend_of(&lane));
             self.request(
-                "history_table",
-                json!({"from": point.0, "to": point.0 + point.1, "trend": trend, "points": 1,
-                    "tip": [point.0, point.1]}),
+                crate::app_command::AppCommand::HistoryTable {
+                    from: point.0,
+                    to: point.0 + point.1,
+                    trend: trend.to_owned(),
+                    points: 1,
+                },
                 Some("historyTip"),
+                crate::app_command::RequestMeta {
+                    history_tip: Some(point),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );

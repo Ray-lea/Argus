@@ -299,22 +299,18 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// A settings toggle running a command with `{argument: !value}`,
-    /// named for assistive technology by the catalog text `title`: the title
-    /// of the setting it switches.
+    /// A settings toggle running a typed command builder, named for assistive
+    /// technology by the catalog text `title`: the title of the setting it switches.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::frontend) fn setting_toggle(
         &self,
         id: &str,
         title: &str,
         value: bool,
-        command: &str,
-        argument: &str,
+        make: fn(bool) -> crate::app_command::AppCommand,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let command = command.to_owned();
-        let argument = argument.to_owned();
         self.toggle(
             id.to_owned(),
             label(title),
@@ -322,9 +318,9 @@ impl Desktop {
             false,
             move |this, on, window, cx| {
                 this.request(
-                    &command,
-                    json!({argument.as_str(): on}),
+                    make(on),
                     Some("settings"),
+                    crate::app_command::RequestMeta::default(),
                     window,
                     cx,
                 );
@@ -340,7 +336,7 @@ impl Desktop {
         key: &str,
         selected: &str,
         options: &[(&str, String)],
-        command: Option<&str>,
+        make: Option<fn(&str) -> crate::app_command::UiCommand>,
         cx: &Context<Self>,
     ) -> AnyElement {
         self.segments(
@@ -351,8 +347,8 @@ impl Desktop {
                     (
                         name.clone(),
                         None,
-                        if let Some(command) = command {
-                            Action::Invoke(command.into(), json!({key:value}))
+                        if let Some(make) = make {
+                            Action::Invoke(make(value))
                         } else {
                             Action::Preference(key.into(), json!(value))
                         },

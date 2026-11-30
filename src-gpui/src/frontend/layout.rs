@@ -1075,7 +1075,11 @@ impl Desktop {
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
                     .on_click(cx.listener(|this, _, window, cx| {
                         if this.options.fixture.is_some() && this.picking_window {
-                            this.window_picked(&json!({ "state": "clicked" }), window, cx);
+                            this.window_picked(
+                                &crate::native_runtime::WindowPickOutcome::Clicked,
+                                window,
+                                cx,
+                            );
                         }
                     })),
             )
@@ -1131,7 +1135,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("services.control.openConsoleTitle"),
-                    Action::Invoke("open_services_console".into(), json!({})),
+                    Action::Invoke(crate::app_command::UiCommand::OpenServicesConsole),
                 )
                 .icon("ExternalIcon"),
             );
@@ -1365,10 +1369,11 @@ impl Desktop {
             .and_then(|name| services.iter().find(|s| text(s, "name") == name));
         let pending = selected.is_none_or(|s| text(s, "state").ends_with("Pending"));
         let mut row = div().flex().items_center().gap_2();
-        for (id, glyph, action, title, disabled) in [
+        for (id, glyph, action, action_key, title, disabled) in [
             (
                 "svc-start",
                 "PlayIcon",
+                argus_core::services::ServiceAction::Start,
                 "start",
                 "common.start",
                 pending || selected.is_some_and(|s| text(s, "state") == "running"),
@@ -1376,6 +1381,7 @@ impl Desktop {
             (
                 "svc-stop",
                 "StopIcon",
+                argus_core::services::ServiceAction::Stop,
                 "stop",
                 "common.stop",
                 pending || !selected.is_some_and(|s| boolean(s, "canStop")),
@@ -1383,6 +1389,7 @@ impl Desktop {
             (
                 "svc-restart",
                 "RestartIcon",
+                argus_core::services::ServiceAction::Restart,
                 "restart",
                 "common.restart",
                 pending || !selected.is_some_and(|s| boolean(s, "canStop")),
@@ -1400,16 +1407,17 @@ impl Desktop {
                     id,
                     String::new(),
                     Some(glyph),
-                    Action::Invoke(
-                        "control_service".into(),
-                        json!({"name": name, "action": action, "display": display}),
-                    ),
+                    Action::Invoke(crate::app_command::UiCommand::ControlService {
+                        name,
+                        action,
+                        display: (!display.is_empty()).then_some(display),
+                    }),
                     false,
                     cx,
                 )
                 .disabled(disabled)
                 .when(disabled, |b| b.opacity(0.4))
-                .accessibility_label(label(&format!("services.control.{action}")))
+                .accessibility_label(label(&format!("services.control.{action_key}")))
                 .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx)),
             );
         }

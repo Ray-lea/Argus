@@ -833,9 +833,7 @@ impl Worker {
             && !before
             && let Some(app) = super::HOST.get()
         {
-            app.state::<crate::AppState>()
-                .sampler
-                .send(crate::sampler::Control::Refresh);
+            app.app().sampler.send(crate::sampler::Control::Refresh);
         }
     }
 

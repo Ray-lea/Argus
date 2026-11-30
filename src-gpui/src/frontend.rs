@@ -6,6 +6,7 @@ mod caption;
 mod charts;
 mod collation;
 mod columns;
+mod command_backend;
 mod diagnostic_summary;
 mod dialogs;
 mod flip;
@@ -45,7 +46,7 @@ mod users;
 mod visibility;
 mod welcome;
 mod widgets;
-use crate::{AppState, Options, native_runtime::Host};
+use crate::{Options, native_runtime::Host};
 use argus_core::tr;
 use gpui_kit::base::Button;
 use gpui_kit::component::{
@@ -107,11 +108,13 @@ fn start_page(saved: &Value) -> &'static str {
 }
 /// Only a subsequent return from the tray can override the current page.
 /// The first show keeps startup's choice, including an update's saved page.
-fn tray_page(mode: &str, saved: &Value, restored: &Value) -> Option<&'static str> {
-    (mode == "default"
-        && text(restored, "from") == "tray"
-        && restored["firstShow"].as_bool() == Some(false))
-    .then(|| start_page(saved))
+fn tray_page(
+    mode: &str,
+    saved: &Value,
+    restored: &crate::native_runtime::RestoredInfo,
+) -> Option<&'static str> {
+    (mode == "default" && restored.from == "tray" && restored.first_show == Some(false))
+        .then(|| start_page(saved))
 }
 #[derive(Clone)]
 enum Action {
@@ -132,7 +135,7 @@ enum Action {
     Interval(u64),
     Device(String),
     CpuMode(String),
-    Invoke(String, Value),
+    Invoke(crate::app_command::UiCommand),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
     Preference(String, Value),
@@ -231,9 +234,9 @@ impl MenuItem {
     }
 }
 struct Pending {
-    command: String,
+    command: crate::app_command::PendingCommand,
     cache: Option<String>,
-    args: Value,
+    meta: crate::app_command::RequestMeta,
 }
 /// A disk's details page as it was opened: each opening reads once.
 #[derive(Clone, Copy)]
@@ -416,6 +419,7 @@ struct Desktop {
     /// A desktop render (and connection rows) waiting for the end of a
     /// list page's entrance (`after_entrance`).
     entrance_queued: bool,
+    backend: Box<dyn command_backend::CommandBackend>,
     pending: HashMap<u64, Pending>,
     next_request: u64,
     nav_top: bool,
@@ -489,7 +493,7 @@ impl Desktop {
         if self.options.fixture.is_some() {
             return self.fixture_icons.get(id as usize)?.clone();
         }
-        self.host.state::<AppState>().meta.icon_png(id)
+        self.host.app().meta.icon_png(id)
     }
 
     fn new(
@@ -501,8 +505,15 @@ impl Desktop {
     ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
         let settings =
-            crate::dispatch::invoke(&host, "get_settings", json!({})).unwrap_or(Value::Null);
-        let info = crate::dispatch::invoke(&host, "app_info", json!({})).unwrap_or(Value::Null);
+            serde_json::to_value(crate::commands::get_settings(&host)).unwrap_or(Value::Null);
+        let info = serde_json::to_value(crate::commands::app_info(&host)).unwrap_or(Value::Null);
+        let backend: Box<dyn command_backend::CommandBackend> = if options.fixture.is_some() {
+            Box::new(command_backend::FixtureCommandBackend {
+                live: command_backend::LiveCommandBackend { host: host.clone() },
+            })
+        } else {
+            Box::new(command_backend::LiveCommandBackend { host: host.clone() })
+        };
         let palette = Palette::current(cx);
         let saved_sort: Value = prefs.get("sort", json!({"key":"cpu","desc":true}));
         let tips = tips::Tips::default();
@@ -620,6 +631,7 @@ impl Desktop {
             connection_build: 0,
             connection_building: None,
             entrance_queued: false,
+            backend,
             pending: HashMap::new(),
             next_request: 0,
             nav_top: prefs.get::<String>("navPosition", "top".into()) == "top",
@@ -726,17 +738,17 @@ impl Desktop {
             }
         }
         this.request(
-            "set_interval",
-            json!({"ms":this.interval}),
+            crate::app_command::AppCommand::SetInterval { ms: this.interval },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
         // Whether an administrator start fell back to standard permissions.
         this.request(
-            "administrator_status",
-            json!({}),
+            crate::app_command::AppCommand::AdministratorStatus,
             Some("administrator"),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -795,9 +807,9 @@ impl Desktop {
                             {
                                 this.last_privilege = Instant::now();
                                 this.request(
-                                    "privileged_service_status",
-                                    json!({}),
+                                    crate::app_command::AppCommand::PrivilegedServiceStatus,
                                     Some("privilege"),
+                                    crate::app_command::RequestMeta::default(),
                                     window,
                                     cx,
                                 );
@@ -823,7 +835,7 @@ impl Desktop {
                         if value["exit"].as_bool() == Some(true) {
                             host.exit(0);
                         } else if test {
-                            let _ = host.emit("test-control", value);
+                            host.emit(crate::native_runtime::HostEvent::TestControl(value));
                         }
                     }
                 }
@@ -891,7 +903,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 appearance::apply_font_size(appearance::FONT_SIZE.load(&prefs));
                 appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
                 units::ByteUnit::load(&prefs).apply();
-                let saved = host.state::<crate::settings::SettingsStore>().get();
+                let saved = host.settings().get();
                 theme::apply(
                     if crate::platform::is_dark(saved.theme) {
                         ThemeMode::Dark
@@ -1077,7 +1089,11 @@ mod tests {
 
     #[test]
     fn tray_page_is_opt_in_and_uses_the_current_default() {
-        let restored = json!({"from":"tray", "firstShow":false});
+        let restored = crate::native_runtime::RestoredInfo {
+            from: "tray".into(),
+            away_ms: 0,
+            first_show: Some(false),
+        };
         for mode in ["", "current", "unknown"] {
             assert_eq!(tray_page(mode, &json!("processes"), &restored), None);
         }
@@ -1093,11 +1109,31 @@ mod tests {
     #[test]
     fn tray_page_preserves_initial_update_and_minimized_restores() {
         for restored in [
-            json!({"from":"tray", "firstShow":true}),
-            json!({"from":"minimized", "firstShow":false}),
-            json!({"from":"minimized", "firstShow":true}),
-            json!({"from":"tray"}),
-            json!({"from":"unknown", "firstShow":false}),
+            crate::native_runtime::RestoredInfo {
+                from: "tray".into(),
+                away_ms: 0,
+                first_show: Some(true),
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "minimized".into(),
+                away_ms: 0,
+                first_show: Some(false),
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "minimized".into(),
+                away_ms: 0,
+                first_show: Some(true),
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "tray".into(),
+                away_ms: 0,
+                first_show: None,
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "unknown".into(),
+                away_ms: 0,
+                first_show: Some(false),
+            },
         ] {
             assert_eq!(tray_page("default", &json!("processes"), &restored), None);
         }

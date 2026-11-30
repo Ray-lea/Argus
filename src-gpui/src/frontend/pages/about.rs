@@ -76,9 +76,9 @@ impl Desktop {
         if self.ui.errors.get("aboutEpoch") != Some(&epoch) {
             self.ui.errors.insert("aboutEpoch".into(), epoch);
             self.request(
-                "privileged_service_status",
-                json!({}),
+                crate::app_command::AppCommand::PrivilegedServiceStatus,
                 Some("privilege"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -225,7 +225,13 @@ impl Desktop {
                             Tone::Plain,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.request("quit", json!({}), None, window, cx)
+                            this.request(
+                                crate::app_command::AppCommand::Quit,
+                                None,
+                                crate::app_command::RequestMeta::default(),
+                                window,
+                                cx,
+                            )
                         })),
                     ),
             );
@@ -294,7 +300,13 @@ impl Desktop {
                     Tone::Accent,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.request("open_community", json!({}), None, window, cx)
+                    this.request(
+                        crate::app_command::AppCommand::OpenCommunity,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 }))
                 .into_any_element(),
             ],
@@ -330,7 +342,13 @@ impl Desktop {
                     Tone::Accent,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.request("open_channel", json!({}), None, window, cx)
+                    this.request(
+                        crate::app_command::AppCommand::OpenChannel,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 }))
                 .into_any_element(),
             ],
@@ -379,7 +397,13 @@ impl Desktop {
             vec![
                 self.btn("log", label("settings.about.log.open"), None, Tone::Plain)
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.request("open_log_dir", json!({}), None, window, cx)
+                        this.request(
+                            crate::app_command::AppCommand::OpenLogDir,
+                            None,
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
+                        )
                     }))
                     .into_any_element(),
             ],
@@ -443,7 +467,7 @@ impl Desktop {
                 website_mark,
                 address(website),
                 p.accent,
-                "open_homepage",
+                || crate::app_command::AppCommand::OpenHomepage,
                 &WEBSITE_PAGES,
                 cx,
             ))
@@ -452,7 +476,7 @@ impl Desktop {
                 repository_mark,
                 address(crate::updater::REPO),
                 p.ink,
-                "open_repository",
+                || crate::app_command::AppCommand::OpenRepository,
                 &REPOSITORY_PAGES,
                 cx,
             ))
@@ -469,7 +493,7 @@ impl Desktop {
         mark: AnyElement,
         address: String,
         tone: Hsla,
-        command: &'static str,
+        command: fn() -> crate::app_command::AppCommand,
         pages: &[(&'static str, &'static str)],
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -571,7 +595,15 @@ impl Desktop {
                 )
                 .role(Role::Link)
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.request("open_project_page", json!({"page": page}), None, window, cx)
+                    this.request(
+                        crate::app_command::AppCommand::OpenProjectPage {
+                            page: page.to_owned(),
+                        },
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 }))
                 .into_any_element()
             }));
@@ -657,7 +689,13 @@ impl Desktop {
                 }),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.request(command, json!({}), None, window, cx)
+                this.request(
+                    command(),
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                )
             }));
         live(card, lift.card, Anchor::Center, anchor()).into_any_element()
     }

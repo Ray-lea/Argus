@@ -74,13 +74,23 @@ pub enum ErrorKind {
     Os,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct TaskError {
     pub kind: ErrorKind,
     pub code: u32,
     #[serde(skip)]
     stage: &'static str,
+}
+
+impl Default for TaskError {
+    fn default() -> Self {
+        Self {
+            kind: ErrorKind::Os,
+            code: 0,
+            stage: "",
+        }
+    }
 }
 
 impl TaskError {

@@ -128,6 +128,13 @@ pub struct RuleRunner {
 }
 
 impl RuleRunner {
+    pub fn inactive() -> Self {
+        Self {
+            shared: RuleShared::default(),
+            thread: None,
+        }
+    }
+
     pub fn spawn(elevated: bool) -> Self {
         Self::with_executor(ServiceExecutor {
             elevated,

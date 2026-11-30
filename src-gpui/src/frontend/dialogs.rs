@@ -243,12 +243,16 @@ fn runs_from_windows(command: &str) -> bool {
 
 /// The name a deletion's notices give what it deleted: a service by its
 /// display name where it has one, a startup entry by the name it shows.
-pub(in crate::frontend) fn deleted_name(command: &str, args: &Value) -> String {
-    let title = text(args, "title");
-    if command == "delete_service" && !title.is_empty() {
+pub(in crate::frontend) fn deleted_name(
+    command: &str,
+    meta: &crate::app_command::RequestMeta,
+) -> String {
+    if command == "delete_service"
+        && let Some(title) = meta.title.as_deref().filter(|t| !t.is_empty())
+    {
         title.to_owned()
     } else {
-        text(args, "name").to_owned()
+        meta.target_name.clone().unwrap_or_default()
     }
 }
 
@@ -728,23 +732,23 @@ impl Desktop {
         );
         if kind == "onboarding" {
             self.request(
-                "privileged_service_status",
-                json!({}),
+                crate::app_command::AppCommand::PrivilegedServiceStatus,
                 Some("privilege"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
-                "task_manager_status",
-                json!({}),
+                crate::app_command::AppCommand::TaskManagerStatus,
                 Some("taskmgr"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
-                "administrator_status",
-                json!({}),
+                crate::app_command::AppCommand::AdministratorStatus,
                 Some("administrator"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -913,9 +917,13 @@ impl Desktop {
     ) {
         if closed.kind == "onboarding" && cancelled {
             self.request(
-                "complete_onboarding",
-                json!({"version":welcome::configuration()["onboardingVersion"]}),
+                crate::app_command::AppCommand::CompleteOnboarding {
+                    version: welcome::configuration()["onboardingVersion"]
+                        .as_u64()
+                        .unwrap_or(0) as u32,
+                },
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -1538,7 +1546,20 @@ impl Desktop {
             }
             "debug" => {
                 self.close_overlay(window, cx);
-                self.request("debug_process", args.clone(), None, window, cx);
+                self.request(
+                    crate::app_command::AppCommand::DebugProcess {
+                        pid: args["pid"].as_u64().unwrap_or(0) as u32,
+                        create_time: args["createTime"].as_i64().unwrap_or(0),
+                    },
+                    None,
+                    crate::app_command::RequestMeta {
+                        target_name: Some(text(args, "name").to_owned()),
+                        debugger: Some(text(args, "debugger").to_owned()),
+                        ..Default::default()
+                    },
+                    window,
+                    cx,
+                );
                 return;
             }
             "end" | "endTree" | "priority" | "suspend" => {
@@ -1554,9 +1575,44 @@ impl Desktop {
                 self.confirm_task_danger(window, cx);
                 return;
             }
-            "closeConnection" => self.request("close_connection", args.clone(), None, window, cx),
-            "deleteService" => self.request("delete_service", args.clone(), None, window, cx),
-            "deleteStartup" => self.request("delete_startup_item", args.clone(), None, window, cx),
+            "closeConnection" => self.request(
+                crate::app_command::AppCommand::CloseConnection {
+                    local_address: text(args, "localAddress").to_owned(),
+                    local_port: args["localPort"].as_u64().unwrap_or(0) as u16,
+                    remote_address: text(args, "remoteAddress").to_owned(),
+                    remote_port: args["remotePort"].as_u64().unwrap_or(0) as u16,
+                },
+                None,
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            ),
+            "deleteService" => self.request(
+                crate::app_command::AppCommand::DeleteService {
+                    name: text(args, "name").to_owned(),
+                },
+                None,
+                crate::app_command::RequestMeta {
+                    target_name: Some(text(args, "name").to_owned()),
+                    title: (!text(args, "title").is_empty())
+                        .then(|| text(args, "title").to_owned()),
+                    ..Default::default()
+                },
+                window,
+                cx,
+            ),
+            "deleteStartup" => self.request(
+                crate::app_command::AppCommand::DeleteStartupItem {
+                    id: text(args, "id").to_owned(),
+                },
+                None,
+                crate::app_command::RequestMeta {
+                    target_name: Some(text(args, "name").to_owned()),
+                    ..Default::default()
+                },
+                window,
+                cx,
+            ),
             "update" => {
                 self.update_primary(window, cx);
                 return;
@@ -1768,18 +1824,20 @@ impl Desktop {
 
     pub(in crate::frontend) fn command_completed(
         &mut self,
-        command: &str,
-        args: &Value,
-        value: &Value,
+        pending: &crate::app_command::PendingCommand,
+        meta: &crate::app_command::RequestMeta,
+        reply: &crate::app_command::AppReply,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match command {
-            "delete_service" => {
-                let name = deleted_name(command, args);
+        use crate::app_command::{AppReply, PendingCommand};
+        match pending {
+            PendingCommand::Unit("delete_service") => {
+                let name = deleted_name("delete_service", meta);
+                let pending_delete = matches!(reply, AppReply::ServiceDeletion(del) if del.pending);
                 self.notify_toast(
                     ToastKind::Success,
-                    if boolean(value, "pending") {
+                    if pending_delete {
                         tr!("services.delete.pending", name = name)
                     } else {
                         tr!("services.delete.done", name = name)
@@ -1787,19 +1845,24 @@ impl Desktop {
                 );
                 self.poll_page(window, cx);
             }
-            "delete_startup_item" => {
-                let name = deleted_name(command, args);
+            PendingCommand::Unit("delete_startup_item") => {
+                let name = deleted_name("delete_startup_item", meta);
                 self.notify_toast(ToastKind::Success, tr!("startup.delete.done", name = name));
                 self.poll_page(window, cx);
             }
-            "complete_onboarding" => self.onboarding_saved(value, window, cx),
-            "batch" => self.batch_done(value),
-            "pick_path" => {
+            PendingCommand::Unit("complete_onboarding") => self.onboarding_saved(window, cx),
+            PendingCommand::Unit("batch") => {
+                if let AppReply::Batch(batch) = reply {
+                    self.batch_done(batch);
+                }
+            }
+            PendingCommand::Unit("pick_path") => {
                 self.ui.busy.remove("pick");
-                let Some(path) = value.as_str() else {
+                let AppReply::OptionalText(Some(path)) = reply else {
                     self.ui.busy.remove("pickHistory");
                     return;
                 };
+                let path = path.as_str();
                 match self.modal.as_ref().map(|m| m.kind.as_str()) {
                     Some("task") => {
                         if let Some(input) = self.forms.get("value") {
@@ -1822,39 +1885,55 @@ impl Desktop {
                     _ => {}
                 }
             }
-            "run_task" => {
+            PendingCommand::Unit("run_task") => {
                 self.ui.busy.remove("task");
                 self.close_overlay(window, cx);
                 self.notify_toast(ToastKind::Success, label("tasks.started"));
             }
-            "sign_out_user" => self.signed_out(None),
-            "create_dump" => self.dump_finished(args, Ok(value)),
-            "debug_process" => self.notify_toast_for(
+            PendingCommand::Unit("sign_out_user") => self.signed_out(None),
+            PendingCommand::CreateDump { pid, create_time } => {
+                if let AppReply::Text(path) = reply {
+                    self.dump_finished(
+                        *pid,
+                        *create_time,
+                        meta.target_name.as_deref().unwrap_or(""),
+                        Ok(path),
+                    );
+                }
+            }
+            PendingCommand::Pid {
+                command: "debug_process",
+                ..
+            } => self.notify_toast_for(
                 ToastKind::Success,
                 tr!(
                     "actions.debug.started",
-                    name = text(args, "name"),
-                    debugger = text(args, "debugger")
+                    name = meta.target_name.as_deref().unwrap_or(""),
+                    debugger = meta.debugger.as_deref().unwrap_or("")
                 ),
                 2500,
             ),
-            "restart_explorer" => {
+            PendingCommand::Unit("restart_explorer") => {
                 let from_lockers = self.ui.errors.contains_key("explorerLocker");
                 self.explorer_finished(None);
                 if from_lockers {
                     self.recheck_lockers(window, cx);
                 }
             }
-            "set_theme" => {
-                let saved = self.host.state::<crate::settings::SettingsStore>().get();
+            PendingCommand::Unit("set_theme") => {
+                let saved = self.host.settings().get();
                 self.set_theme(crate::platform::is_dark(saved.theme), window, cx);
             }
-            "privileged_service_status" => {
-                self.data.insert("privilege".into(), value.clone());
-                self.ui.errors.remove("privilegeStatus");
-                self.notice_service_damage(value);
+            PendingCommand::Unit("privileged_service_status") => {
+                if let AppReply::PrivilegedServiceStatus(status) = reply {
+                    self.ui.errors.remove("privilegeStatus");
+                    self.notice_service_damage(status);
+                }
             }
-            "kill_process" => {
+            PendingCommand::Pid {
+                command: "kill_process",
+                ..
+            } => {
                 if let Some(name) = self.ui.errors.remove("lockerEnd") {
                     self.notify_toast_for(
                         ToastKind::Success,
@@ -1864,15 +1943,15 @@ impl Desktop {
                     self.recheck_lockers(window, cx);
                 }
             }
-            "control_service"
-            | "set_service_start_type"
-            | "set_startup_enabled"
-            | "close_connection" => self.poll_page(window, cx),
-            "set_service_start_type_registry" => {
+            PendingCommand::Unit(
+                "control_service" | "set_startup_enabled" | "close_connection",
+            )
+            | PendingCommand::ServiceStartType { .. } => self.poll_page(window, cx),
+            PendingCommand::Unit("set_service_start_type_registry") => {
                 self.notify_toast(ToastKind::Success, label("services.packaged.done"));
                 self.poll_page(window, cx);
             }
-            _ => self.settings_completed(command, value, window, cx),
+            _ => self.settings_completed(pending.command_name(), reply, window, cx),
         }
     }
 
@@ -1880,17 +1959,18 @@ impl Desktop {
     /// as a notice. Returns whether it was shown in place.
     pub(in crate::frontend) fn command_failed(
         &mut self,
-        command: &str,
-        args: &Value,
-        error: &Value,
+        pending: &crate::app_command::PendingCommand,
+        meta: &crate::app_command::RequestMeta,
+        error: &crate::app_command::HostActionError,
         message: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match command {
-            "run_task" => {
+        use crate::app_command::{HostActionError, PendingCommand};
+        match pending {
+            PendingCommand::Unit("run_task") => {
                 self.ui.busy.remove("task");
-                let err_kind = text(error, "kind");
+                let err_kind = error.kind();
                 let target_field = match err_kind {
                     "logonFailed" => "taskPassword",
                     "emptyUser" => "taskUser",
@@ -1904,22 +1984,22 @@ impl Desktop {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }
                 if let Some(modal) = self.task_modal_mut() {
-                    modal.args["failure"] = if error.is_object() {
-                        error.clone()
+                    modal.args["failure"] = if matches!(error, HostActionError::Message(_)) {
+                        json!({"kind": "os"})
                     } else {
-                        json!({"kind":"os"})
+                        error.to_value()
                     };
                 }
             }
-            "pick_path" => {
+            PendingCommand::Unit("pick_path") => {
                 self.ui.busy.remove("pick");
                 self.ui.busy.remove("pickHistory");
                 self.notify_toast(ToastKind::Error, message);
             }
-            "find_lockers" => {
-                let text_error = if text(error, "kind") == "notFound" {
+            PendingCommand::Unit("find_lockers") => {
+                let text_error = if error.kind() == "notFound" {
                     label("fileLock.error.notFound")
-                } else if text(error, "kind") == "os" {
+                } else if error.kind() == "os" {
                     message
                 } else {
                     tr!("fileLock.error.failed", error = message)
@@ -1930,17 +2010,34 @@ impl Desktop {
                     modal.error = Some(text_error);
                 }
             }
-            "restart_explorer" => self.explorer_finished(Some(error)),
-            "create_dump" => self.dump_finished(args, Err(error)),
-            "debug_process" => {
-                let message = self.single_error("debug", command, args, error);
+            PendingCommand::Unit("restart_explorer") => self.explorer_finished(Some(error)),
+            PendingCommand::CreateDump { pid, create_time } => self.dump_finished(
+                *pid,
+                *create_time,
+                meta.target_name.as_deref().unwrap_or(""),
+                Err(error),
+            ),
+            PendingCommand::Pid {
+                command: "debug_process",
+                pid,
+            } => {
+                let message = self.single_error(
+                    "debug",
+                    "debug_process",
+                    Some(*pid),
+                    meta.target_name.as_deref().unwrap_or(""),
+                    error,
+                );
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
-            "sign_out_user" => self.signed_out(Some((error, &message))),
-            "open_user_accounts" => {
+            PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            PendingCommand::Unit("open_user_accounts") => {
                 self.notify_toast(ToastKind::Error, label("processes.user.manageFailed"));
             }
-            "kill_process" if boolean(args, "locker") => {
+            PendingCommand::Pid {
+                command: "kill_process",
+                ..
+            } if meta.locker => {
                 self.ui.errors.remove("lockerEnd");
                 self.notify_toast(ToastKind::Error, message);
             }
@@ -1948,14 +2045,20 @@ impl Desktop {
             // changing it even for administrators: offer its registry value,
             // which takes the same rights. The host says whether it acted with
             // them (`accessDeniedPrivileged`); without them the usual guidance shows.
-            "set_service_start_type"
-                if boolean(args, "registryStartTypeAllowed")
-                    && text(error, "kind") == "accessDeniedPrivileged" =>
+            PendingCommand::ServiceStartType { name, start_type }
+                if meta.registry_start_type_allowed
+                    && matches!(error, HostActionError::AccessDeniedPrivileged) =>
             {
-                self.offer_registry_start_type(args, window, cx);
+                self.offer_registry_start_type(
+                    name.clone(),
+                    *start_type,
+                    meta.display.clone(),
+                    window,
+                    cx,
+                );
             }
             _ => {
-                if !self.settings_failed(command, args, error, &message, window, cx) {
+                if !self.settings_failed(pending.command_name(), error, &message, window, cx) {
                     self.notify_toast(ToastKind::Error, message);
                 }
             }
@@ -1968,7 +2071,7 @@ impl Desktop {
     /// Apply tray navigation before the independent background-cadence notice.
     pub(in crate::frontend) fn restored(
         &mut self,
-        value: &Value,
+        info: &crate::native_runtime::RestoredInfo,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1980,7 +2083,7 @@ impl Desktop {
             && let Some(page) = tray_page(
                 &self.prefs.get::<String>("trayPage", "current".into()),
                 &self.prefs.get("startPage", Value::Null),
-                value,
+                info,
             )
             && self.page != page
         {
@@ -1988,7 +2091,7 @@ impl Desktop {
             self.ui.select_leaving = None;
             self.act(Action::Page(page.into()), window, cx);
         }
-        let tray = text(value, "from") == "tray";
+        let tray = info.from == "tray";
         let quiet = if tray {
             "notice.trayRate"
         } else {
@@ -2005,7 +2108,7 @@ impl Desktop {
         };
         let hidden = number(&self.data["settings"], field);
         let shown = self.interval as f64;
-        if hidden <= shown || number(value, "awayMs") <= shown {
+        if hidden <= shown || (info.away_ms as f64) <= shown {
             return;
         }
         self.toast_with(

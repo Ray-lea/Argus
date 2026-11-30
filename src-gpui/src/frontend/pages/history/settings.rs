@@ -89,13 +89,15 @@ impl Desktop {
 
     /// Saves a part of the history's options; the rest stay as they are.
     fn history_set(&mut self, options: Value, window: &mut Window, cx: &mut Context<Self>) {
-        self.request(
-            "set_history_options",
-            json!({ "options": options }),
-            Some("settings"),
-            window,
-            cx,
-        );
+        if let Ok(options) = serde_json::from_value(options) {
+            self.request(
+                crate::app_command::AppCommand::SetHistoryOptions { options },
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
     }
 
     fn history_recording_card(
@@ -109,8 +111,7 @@ impl Desktop {
             "history",
             "settings.data.history.title",
             history,
-            "set_history_enabled",
-            "enabled",
+            |enabled| crate::app_command::AppCommand::SetHistoryEnabled { enabled },
             window,
             cx,
         );
@@ -514,7 +515,13 @@ impl Desktop {
             )
             .inert(busy)
             .on_click(cx.listener(|this, _, window, cx| {
-                this.request("history_open_dir", json!({}), None, window, cx);
+                this.request(
+                    crate::app_command::AppCommand::HistoryOpenDir,
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }))
             .into_any_element();
         let change = self
@@ -527,7 +534,16 @@ impl Desktop {
             .inert(busy)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.ui.busy.insert("pickHistory".into());
-                this.request("pick_path", json!({ "folder": true }), None, window, cx);
+                this.request(
+                    crate::app_command::AppCommand::PickPath {
+                        folder: true,
+                        task: None,
+                    },
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             }))
             .into_any_element();
         let mut controls = vec![open, change];
@@ -622,13 +638,24 @@ impl Desktop {
                 else {
                     return;
                 };
-                let (command, args) = if to.is_empty() {
-                    ("history_reset_dir", json!({ "moveRecords": along }))
+                let command = if to.is_empty() {
+                    crate::app_command::AppCommand::HistoryResetDir {
+                        move_records: along,
+                    }
                 } else {
-                    ("history_move", json!({ "dir": to, "moveRecords": along }))
+                    crate::app_command::AppCommand::HistoryMove {
+                        dir: to,
+                        move_records: along,
+                    }
                 };
                 this.ui.busy.insert("historyMove".into());
-                this.request(command, args, Some("settings"), window, cx);
+                this.request(
+                    command,
+                    Some("settings"),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
                 cx.notify();
             }))
             .into_any_element();

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use crate::channel::Channel;
 use argus_core::history::{self, HistoryRecorder};
 use argus_core::power::PowerTracker;
-use argus_core::watch::{SeriesQuery, WatchAction, WatchError, WatchRecorder, WatchView};
+use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
 use argus_core::{Collector, Snapshot};
 use argus_service::{DiskClient, NetworkClient, RuleRunner, SensorClient};
 
@@ -80,19 +80,10 @@ pub enum Control {
         dir: PathBuf,
         keep_observation: bool,
     },
-    /// Deletes the history in this folder; replies once the files are gone.
-    /// Goes through this thread so no frame is being written meanwhile.
-    ClearHistory(PathBuf, Sender<io::Result<()>>),
     Watch(
         PathBuf,
         WatchAction,
         Sender<Result<Option<WatchView>, WatchError>>,
-    ),
-    /// One observed run's readings over a window, for the observation page.
-    WatchSeries(
-        PathBuf,
-        SeriesQuery,
-        Sender<Result<history::HistorySeries, WatchError>>,
     ),
 }
 
@@ -472,33 +463,6 @@ impl Sampler {
                             let _ = reply.send(result);
                             continue;
                         }
-                        Ok(Control::WatchSeries(dir, query, reply)) => {
-                            // A saved observation is read as `Watch` reads it,
-                            // unless it waits to resume after a folder move.
-                            if watch.is_none() && suspended_watch.is_none() {
-                                watch = WatchRecorder::open(dir).ok();
-                            }
-                            let result =
-                                watch.as_ref().map_or(Err(WatchError::Missing), |recorder| {
-                                    recorder.series(&query)
-                                });
-                            let _ = reply.send(result);
-                            continue;
-                        }
-                        Ok(Control::ClearHistory(dir, reply)) => {
-                            let observed = match &mut watch {
-                                Some(recorder) => recorder.action(WatchAction::Delete).map(|_| ()),
-                                None => WatchRecorder::delete_saved(&dir),
-                            };
-                            let result = observed
-                                .map_err(|_| io::Error::other("process observation cleanup failed"))
-                                .and_then(|()| match &mut history {
-                                    Some(recorder) => recorder.clear(),
-                                    None => history::clear(&dir),
-                                });
-                            let _ = reply.send(result);
-                            continue;
-                        }
                         Err(RecvTimeoutError::Timeout) => false,
                         Err(RecvTimeoutError::Disconnected) => return,
                     };
@@ -570,6 +534,68 @@ impl Sampler {
 
     pub fn send(&self, control: Control) {
         let _ = self.tx.send(control);
+    }
+}
+
+#[derive(Debug)]
+pub enum ClearHistoryError {
+    SamplerStalled,
+    Io(io::Error),
+}
+
+/// Coordinates history and observation storage pauses and cleanup against the sampler thread.
+pub struct StorageController;
+
+impl StorageController {
+    pub fn resume_history(
+        sampler: &Sampler,
+        dir: &std::path::Path,
+        history_enabled: bool,
+        options: history::HistoryOptions,
+        keep_observation: bool,
+    ) {
+        sampler.send(Control::SetHistoryOptions(dir.into(), options));
+        sampler.send(Control::SetHistoryDir(history_enabled.then(|| dir.into())));
+        sampler.send(Control::ResumeWatch {
+            dir: dir.into(),
+            keep_observation,
+        });
+    }
+
+    pub fn pause_history(
+        sampler: &Sampler,
+        dir: &std::path::Path,
+        history_enabled: bool,
+        options: history::HistoryOptions,
+    ) -> Result<(), ClearHistoryError> {
+        let (tx, rx) = mpsc::channel();
+        sampler.send(Control::PauseHistory(tx));
+        if rx.recv_timeout(Duration::from_secs(30)).is_err() {
+            // FIFO order restores recording even if the stalled sampler handles the pause later.
+            Self::resume_history(sampler, dir, history_enabled, options, true);
+            return Err(ClearHistoryError::SamplerStalled);
+        }
+        Ok(())
+    }
+
+    pub fn clear_history(
+        sampler: &Sampler,
+        dir: &std::path::Path,
+        recording_allowed: bool,
+        history_enabled: bool,
+        options: history::HistoryOptions,
+    ) -> Result<(), ClearHistoryError> {
+        if recording_allowed {
+            Self::pause_history(sampler, dir, history_enabled, options)?;
+        }
+        let result = history::clear(dir).and_then(|()| {
+            WatchRecorder::delete_saved(dir)
+                .map_err(|_| io::Error::other("observation cleanup failed"))
+        });
+        if recording_allowed {
+            Self::resume_history(sampler, dir, history_enabled, options, false);
+        }
+        result.map_err(ClearHistoryError::Io)
     }
 }
 

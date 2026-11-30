@@ -52,9 +52,14 @@ impl Desktop {
         {
             self.data.insert("watchQueryAt".into(), json!(now));
             self.request(
-                "watch_process",
-                json!({"action":{"op":"status"},"generation":self.data.get("watchGeneration").and_then(Value::as_u64).unwrap_or(0)}),
+                crate::app_command::AppCommand::WatchProcess {
+                    action: argus_core::watch::WatchAction::Status,
+                },
                 Some("processWatch"),
+                crate::app_command::RequestMeta {
+                    generation: self.data.get("watchGeneration").and_then(Value::as_u64),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );

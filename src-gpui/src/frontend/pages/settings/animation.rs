@@ -132,9 +132,11 @@ impl Desktop {
             move |this, index, window, cx| {
                 if let Some(choice) = choices.get(index) {
                     this.request(
-                        "set_graphics_adapter",
-                        json!({"adapter": choice}),
+                        crate::app_command::AppCommand::SetGraphicsAdapter {
+                            adapter: choice.clone(),
+                        },
                         Some("settings"),
+                        crate::app_command::RequestMeta::default(),
                         window,
                         cx,
                     );
