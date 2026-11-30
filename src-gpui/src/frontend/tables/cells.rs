@@ -376,29 +376,31 @@ impl NativeTable {
                 let enabled = boolean(&row.raw, "enabled");
                 let blocked = !row.raw["blocked"].is_null();
                 let id = row.raw["id"].clone();
+                let item_name = text(&row.raw, "name").to_owned();
                 let switch =
                     gpui_kit::component::switch::Switch::new(("startup-toggle", row_index))
                         .checked(enabled)
                         .disabled(blocked)
                         .small()
                         .accessibility_label(if enabled {
-                            tr!("startup.toggle.disable", name = text(&row.raw, "name"))
+                            tr!("startup.toggle.disable", name = &item_name)
                         } else {
-                            tr!("startup.toggle.enable", name = text(&row.raw, "name"))
+                            tr!("startup.toggle.enable", name = &item_name)
                         })
                         .on_click(move |_, window, cx| {
                             let owner = owner.clone();
                             let id = id.clone();
+                            let item_name = item_name.clone();
                             window.defer(cx, move |window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
                                     this.act(
-                                        Action::Invoke(
-                                            "set_startup_enabled".into(),
-                                            json!({"id": id, "enabled": !enabled}),
-                                        ),
-                                        window,
-                                        cx,
-                                    )
+                                Action::Invoke(
+                                    "set_startup_enabled".into(),
+                                    json!({"id": id, "name": item_name, "enabled": !enabled}),
+                                ),
+                                window,
+                                cx,
+                            )
                                 });
                             });
                         });

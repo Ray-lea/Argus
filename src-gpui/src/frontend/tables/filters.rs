@@ -28,6 +28,17 @@ const SERVICE_FILTERS: &[ColumnFilter] = &[ColumnFilter {
         ("stopped", "services.filter.stopped"),
     ],
 }];
+const STARTUP_FILTERS: &[ColumnFilter] = &[ColumnFilter {
+    column: "location",
+    preference: "startup.locationFilter",
+    choices: &[
+        ("all", "startup.locationFilter.all"),
+        ("registry", "startup.locationFilter.registry"),
+        ("folder", "startup.locationFilter.folder"),
+        ("package", "startup.locationFilter.package"),
+        ("task", "startup.locationFilter.task"),
+    ],
+}];
 /// Protocols as the table names them: "tcp6" is TCP over IPv6.
 const CONNECTION_FILTERS: &[ColumnFilter] = &[
     ColumnFilter {
@@ -55,6 +66,7 @@ const CONNECTION_FILTERS: &[ColumnFilter] = &[
 pub(in crate::frontend) fn column_filters(page: &str) -> &'static [ColumnFilter] {
     match page {
         "services" => SERVICE_FILTERS,
+        "startup" => STARTUP_FILTERS,
         "network" => CONNECTION_FILTERS,
         _ => &[],
     }
@@ -69,7 +81,10 @@ pub(in crate::frontend) fn column_filter(
         .find(|filter| filter.column == column)
 }
 fn all_filters() -> impl Iterator<Item = &'static ColumnFilter> {
-    SERVICE_FILTERS.iter().chain(CONNECTION_FILTERS)
+    SERVICE_FILTERS
+        .iter()
+        .chain(STARTUP_FILTERS)
+        .chain(CONNECTION_FILTERS)
 }
 /// The column filter's button, and the key its menus hang from.
 pub(super) const FILTER_BUTTON: f32 = 22.;
@@ -123,7 +138,7 @@ mod tests {
         std::fs::write(
             &file,
             // "udp" was a status choice before the protocol column had its own filter.
-            br#"{"values":{"services.filter":"stopped","connections.filter":"udp","connections.protocolFilter":"tcp6"}}"#,
+            br#"{"values":{"services.filter":"stopped","startup.locationFilter":"task","connections.filter":"udp","connections.protocolFilter":"tcp6"}}"#,
         )
         .unwrap();
         let prefs = prefs::Prefs::load(file.clone());
@@ -132,6 +147,10 @@ mod tests {
         assert_eq!(
             filters.get("services.filter").map(String::as_str),
             Some("stopped")
+        );
+        assert_eq!(
+            filters.get("startup.locationFilter").map(String::as_str),
+            Some("task")
         );
         assert_eq!(
             filters

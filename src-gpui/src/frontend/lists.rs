@@ -141,6 +141,9 @@ pub(super) fn list_rows(spec: &ListSpec, source: &[Value], owners: &Owners) -> V
                         .map_or((choice.as_str(), false), |protocol| (protocol, true));
                     text(raw, "protocol") == protocol && boolean(raw, "ipv6") == ipv6
                 }
+                "location" if page == "startup" => {
+                    startup_location_group(text(raw, "location")) == choice
+                }
                 column => text(raw, column) == choice,
             })
         })
@@ -317,6 +320,18 @@ pub(super) fn list_rows(spec: &ListSpec, source: &[Value], owners: &Owners) -> V
 
 /// The key of a connection row's group heading.
 pub(super) const APP_PREFIX: &str = "c:";
+
+/// Maps a user-scoped startup `location` key to its user-agnostic source kind
+/// for the `location` column filter.
+fn startup_location_group(location: &str) -> &'static str {
+    match location {
+        "hkcuRun" | "hklmRun" | "hklmRun32" => "registry",
+        "userFolder" | "commonFolder" => "folder",
+        "package" => "package",
+        "userTask" | "commonTask" | "systemTask" | "otherTask" => "task",
+        _ => "",
+    }
+}
 
 /// Unknown owners keep their fold state across interface languages.
 fn app_key<'a>(row: &Row, owners: &'a Owners) -> &'a str {
@@ -933,5 +948,34 @@ mod tests {
             [(8080, false)]
         );
         assert!(shown(&[("protocol", "udp"), ("state", "listen")]).is_empty());
+    }
+
+    #[test]
+    fn startup_location_filter_groups_sources_without_splitting_by_user() {
+        let source = vec![
+            json!({"id":"hkcuRun|OneDrive","name":"OneDrive","location":"hkcuRun"}),
+            json!({"id":"hklmRun|Driver","name":"Driver","location":"hklmRun"}),
+            json!({"id":"hklmRun32|Updater","name":"Updater","location":"hklmRun32"}),
+            json!({"id":"userFolder|Note.lnk","name":"Note","location":"userFolder"}),
+            json!({"id":"commonFolder|Kiosk.lnk","name":"Kiosk","location":"commonFolder"}),
+            json!({"id":"package|Contoso!Start","name":"Contoso","location":"package"}),
+            json!({"id":"userTask|\\Sync","name":"Sync","location":"userTask"}),
+            json!({"id":"commonTask|\\AllLogon","name":"AllLogon","location":"commonTask"}),
+            json!({"id":"systemTask|\\Agent","name":"Agent","location":"systemTask"}),
+            json!({"id":"otherTask|\\Guest","name":"Guest","location":"otherTask"}),
+        ];
+        let shown = |choice: &str| {
+            let mut list_spec = spec("name", false, "", json!({}));
+            list_spec.page = "startup".into();
+            list_spec.filters = vec![("location", choice.into())];
+            list_rows(&list_spec, &source, &std::collections::HashMap::new())
+                .into_iter()
+                .map(|row| row.title)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shown("registry"), ["Driver", "OneDrive", "Updater"]);
+        assert_eq!(shown("folder"), ["Kiosk", "Note"]);
+        assert_eq!(shown("package"), ["Contoso"]);
+        assert_eq!(shown("task"), ["Agent", "AllLogon", "Guest", "Sync"]);
     }
 }

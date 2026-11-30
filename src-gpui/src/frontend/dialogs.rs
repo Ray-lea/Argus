@@ -603,6 +603,8 @@ impl Desktop {
                         tr!("startup.delete.file", location = place, entry = entry)
                     } else if location.ends_with("Folder") {
                         tr!("startup.delete.program", location = place, entry = entry)
+                    } else if location.ends_with("Task") {
+                        tr!("startup.delete.task", entry = entry)
                     } else {
                         tr!("startup.delete.registry", location = place, entry = entry)
                     },

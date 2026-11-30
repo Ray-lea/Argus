@@ -801,6 +801,8 @@ impl Desktop {
             "{}.{kind}",
             if command == "run_task" {
                 "tasks.error"
+            } else if command == "set_startup_enabled" {
+                "startup.toggle.error"
             } else if service {
                 "services.error"
             } else {
@@ -1470,7 +1472,11 @@ impl Desktop {
                     self.act(
                         Action::Invoke(
                             "set_startup_enabled".into(),
-                            json!({"id": row.raw["id"], "enabled": !boolean(&row.raw, "enabled")}),
+                            json!({
+                                "id": row.raw["id"],
+                                "name": text(&row.raw, "name"),
+                                "enabled": !boolean(&row.raw, "enabled"),
+                            }),
                         ),
                         window,
                         cx,

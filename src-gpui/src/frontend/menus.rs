@@ -1097,7 +1097,7 @@ impl Desktop {
                         }),
                         Action::Invoke(
                             "set_startup_enabled".into(),
-                            json!({"id":raw["id"],"enabled":!boolean(raw,"enabled")}),
+                            json!({"id":raw["id"],"name":text(raw,"name"),"enabled":!boolean(raw,"enabled")}),
                         ),
                     )
                     .disabled(!raw["blocked"].is_null()),

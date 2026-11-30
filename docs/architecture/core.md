@@ -33,7 +33,7 @@
 | `debugger.rs` | 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
 | `rules.rs` | 规则引擎：按程序名匹配，新进程出现时套用一次 | [自动规则](core/operations.md#自动规则) |
 | `services.rs` | 经服务控制管理器读取与控制服务 | [服务](core/operations.md#服务) |
-| `startup.rs`、`startup/packaged.rs` | 读取启动项及其启用状态，删除传统项目 | [启动项](core/operations.md#启动项) |
+| `startup.rs`、`startup/packaged.rs`、`startup/scheduled.rs` | 读取启动项与计划任务及其状态，启停或删除条目 | [启动项](core/operations.md#启动项) |
 | `sessions.rs` | 列出有用户登录的会话，注销用户 | [登录会话](core/operations.md#登录会话) |
 | `connections.rs` | TCP / UDP（IPv4 / IPv6）端点与所属进程（`netstat -ano` 显示的内容）；断开 IPv4 TCP 连接 | 无 |
 | `filelock.rs` | 经 Restart Manager 查找打开文件或加载 DLL 的进程 | [文件占用](core/operations.md#文件占用) |

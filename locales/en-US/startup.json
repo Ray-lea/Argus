@@ -5,7 +5,11 @@
     "hklmRun32": "Registry (all users, 32-bit)",
     "userFolder": "Startup folder (current user)",
     "commonFolder": "Startup folder (all users)",
-    "package": "App package (current user)"
+    "package": "App package (current user)",
+    "userTask": "Scheduled task (current user)",
+    "commonTask": "Scheduled task (all users)",
+    "systemTask": "Scheduled task (SYSTEM)",
+    "otherTask": "Scheduled task (other user)"
   },
   "menu": {
     "copyCommand": "Copy command"
@@ -15,6 +19,7 @@
     "registry": "“{entry}” will be removed from {location}. This cannot be undone; the program itself is kept.",
     "file": "“{entry}” in {location} will be moved to the Recycle Bin; the program itself is kept.",
     "program": "“{entry}” in {location} will be moved to the Recycle Bin. This file is the program or script that runs at startup.",
+    "task": "Scheduled task “{entry}” will be removed from Task Scheduler. This cannot be undone; the program itself is kept.",
     "done": "Deleted startup app {name}.",
     "error": {
       "accessDenied": "Access denied: startup app {name} could not be deleted. Items for all users need Argus running as administrator; other items may be protected by file or registry permissions.",
@@ -38,7 +43,12 @@
   },
   "toggle": {
     "enable": "Enable {name}",
-    "disable": "Disable {name}"
+    "disable": "Disable {name}",
+    "error": {
+      "accessDenied": "Access denied: startup item {name} could not be changed. Items and scheduled tasks for all users, other accounts or SYSTEM require running Argus as administrator.",
+      "notFound": "Startup item {name} was not found.",
+      "refused": "Startup item {name} cannot be changed."
+    }
   },
   "blocked": {
     "managed": "This app does not allow manual changes to this startup task.",
@@ -48,5 +58,12 @@
   "loading": "Reading startup apps…",
   "noMatch": "No matching startup apps",
   "summary": "{enabled} of {total} enabled",
-  "note": "Disabled items can be enabled again. Changing an all-users startup item requires administrator rights."
+  "note": "Disabled items can be enabled again. Changing an all-users startup item requires administrator rights.",
+  "locationFilter": {
+    "all": "All",
+    "registry": "Registry",
+    "folder": "Startup folder",
+    "package": "App package",
+    "task": "Scheduled task"
+  }
 }

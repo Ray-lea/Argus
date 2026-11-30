@@ -54,16 +54,17 @@ Windows 服务控制管理器拒绝修改 MSIX 包服务的启动类型时，Arg
 
 ### 启动项
 
-`startup.rs` 与 `startup/packaged.rs` 读取三类启动项：注册表 Run 键、启动文件夹（解析 `.lnk`）与当前账户的应用包启动任务。列表显示程序名称和应用包的本地化名称，并保留原始的项目标识。
+`startup.rs`、`startup/packaged.rs` 与 `startup/scheduled.rs` 读取四类启动项：注册表 Run 键、启动文件夹（解析 `.lnk`）、当前账户的应用包启动任务，以及带登录或开机触发器的非系统计划任务。列表显示程序名称、应用包本地化名称或脚本任务名，并保留原始的项目标识或任务路径。
 
-传统项目按 `StartupApproved` 中的值判断是否启用，应用包结合 AppModel 注册状态、首次激活与用户授权标记判断。包清单与名称按包版本、位置和清单修改时间缓存，状态每次重新读取。
+`startup/scheduled.rs` 经 `ITaskService` 在标准权限下遍历任务计划程序目录，跳过 `\Microsoft\Windows` 树及 `\Microsoft` 下运行 Windows 系统组件的任务。仅保留至少含一个已启用登录（`TASK_TRIGGER_LOGON`）或开机（`TASK_TRIGGER_BOOT`）触发器且带可执行操作的任务，并按主体与触发范围区分当前用户、所有用户、SYSTEM 与其他用户。
 
-启用与禁用只改写这些状态，不改动项目本身。两类项目在禁用时都记录禁用时间：
+传统项目按 `StartupApproved` 中的值判断是否启用，应用包结合 AppModel 注册状态、首次激活与用户授权标记判断，计划任务直接读写 `IRegisteredTask` 的启用状态：
 
 - **传统项目**：`StartupApproved` 的值写入启用或禁用标记，禁用时一并写入当时的时间（FILETIME）。
 - **应用包启动任务**：写入 `State`；禁用时另写 `LastDisabledTime`（Unix 时间，单位为秒），启用时另写 `UserEnabledStartupOnce`。
+- **计划任务**：调用 `IRegisteredTask::SetEnabled` 切换状态；高权限、所有用户、其他账户与 SYSTEM 任务需要管理员权限。
 
-删除传统项目时，删去 Run 值或把启动文件夹中的文件移到回收站，并清除其 `StartupApproved` 记录；删除过程不显示任何确认或错误界面。应用包启动任务不删除。
+删除操作删去注册表 Run 值、把启动文件夹中的文件移到回收站（并清除其 `StartupApproved` 记录），或调用 `ITaskFolder::DeleteTask` 移除计划任务；删除过程不显示额外系统界面。应用包启动任务不删除。
 
 ### 登录会话
 

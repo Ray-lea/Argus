@@ -5,7 +5,11 @@
     "hklmRun32": "注册表（所有用户，32 位）",
     "userFolder": "启动文件夹（当前用户）",
     "commonFolder": "启动文件夹（所有用户）",
-    "package": "应用包（当前用户）"
+    "package": "应用包（当前用户）",
+    "userTask": "计划任务（当前用户）",
+    "commonTask": "计划任务（所有用户）",
+    "systemTask": "计划任务（SYSTEM）",
+    "otherTask": "计划任务（其他用户）"
   },
   "menu": {
     "copyCommand": "复制命令"
@@ -15,6 +19,7 @@
     "registry": "将从{location}中删除“{entry}”，此操作无法撤销；程序本身保留。",
     "file": "将把{location}中的“{entry}”移到回收站；程序本身保留。",
     "program": "将把{location}中的“{entry}”移到回收站。该文件即启动时运行的程序或脚本。",
+    "task": "将从任务计划程序中删除计划任务“{entry}”，此操作无法撤销；程序本身保留。",
     "done": "已删除启动项 {name}。",
     "error": {
       "accessDenied": "没有权限删除启动项 {name}。“所有用户”的项需要以管理员身份运行 Argus；其他项可能受文件或注册表权限保护。",
@@ -38,7 +43,12 @@
   },
   "toggle": {
     "enable": "启用 {name}",
-    "disable": "禁用 {name}"
+    "disable": "禁用 {name}",
+    "error": {
+      "accessDenied": "没有权限更改启动项 {name}。“所有用户”、其他账户或 SYSTEM 的启动项与计划任务需要以管理员身份运行 Argus。",
+      "notFound": "找不到启动项 {name}。",
+      "refused": "不能更改启动项 {name}。"
+    }
   },
   "blocked": {
     "managed": "此应用不允许手动更改该启动任务。",
@@ -48,5 +58,12 @@
   "loading": "正在读取启动项…",
   "noMatch": "没有匹配的启动项",
   "summary": "已启用 {enabled} / 共 {total} 项",
-  "note": "禁用后可重新启用。更改“所有用户”的启动项需要管理员权限。"
+  "note": "禁用后可重新启用。更改“所有用户”的启动项需要管理员权限。",
+  "locationFilter": {
+    "all": "全部",
+    "registry": "注册表",
+    "folder": "启动文件夹",
+    "package": "应用包",
+    "task": "计划任务"
+  }
 }

@@ -303,7 +303,7 @@ fn app_worker(store: Weak<MetaStore>, rx: Receiver<Identity>) {
     }
 }
 
-fn windows_directory() -> String {
+pub(crate) fn windows_directory() -> String {
     let mut directory = vec![0; 260];
     let mut len = unsafe { GetWindowsDirectoryW(Some(&mut directory)) } as usize;
     if len >= directory.len() && len < 32_768 {
@@ -318,7 +318,7 @@ fn windows_directory() -> String {
 }
 
 /// A display category, not a signature check or permission to terminate a process.
-fn windows_component(path: &str, version: &VersionInfo, system_root: &str) -> bool {
+pub(crate) fn windows_component(path: &str, version: &VersionInfo, system_root: &str) -> bool {
     if system_root.is_empty()
         || !version
             .company

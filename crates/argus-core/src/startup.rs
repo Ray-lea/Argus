@@ -1,7 +1,9 @@
-//! Programs that start at logon: Run keys, Startup folders and packaged tasks.
-//! Each source retains its own identity and Windows enabled/disabled state.
+//! Programs that start at logon or boot: Run keys, Startup folders, packaged
+//! startup tasks and non-system scheduled tasks. Each source retains its own
+//! identity and Windows enabled/disabled state.
 
 mod packaged;
+mod scheduled;
 
 use std::{io::ErrorKind, os::windows::fs::OpenOptionsExt, path::Path};
 
@@ -189,6 +191,7 @@ pub fn list(meta: &MetaStore) -> Vec<StartupItem> {
         }
     }
     out.extend(packaged::list(meta));
+    out.extend(scheduled::list(meta));
     out
 }
 
@@ -382,6 +385,9 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<(), ActionError> {
     if loc_id == "package" {
         return packaged::set_enabled(name, enabled);
     }
+    if scheduled::is_task_location(loc_id) {
+        return scheduled::set_enabled(name, enabled);
+    }
     let loc = LOCATIONS
         .iter()
         .find(|l| l.id == loc_id)
@@ -425,13 +431,16 @@ pub fn set_enabled(id: &str, enabled: bool) -> Result<(), ActionError> {
     Ok(())
 }
 
-/// Deletes an entry: its Run key value, or its file in a Startup folder (to
-/// the Recycle Bin), and with it the switch that enabled or disabled it.
-/// Packaged tasks belong to their app and are not deleted.
+/// Deletes an entry: its Run key value, its file in a Startup folder (to the
+/// Recycle Bin), or its Task Scheduler registration. Packaged tasks belong to
+/// their app and are not deleted.
 pub fn delete(id: &str) -> Result<(), ActionError> {
     let (loc_id, name) = id.split_once('|').ok_or(ActionError::NotFound)?;
     if loc_id == "package" {
         return Err(ActionError::Refused);
+    }
+    if scheduled::is_task_location(loc_id) {
+        return scheduled::delete(name);
     }
     let loc = LOCATIONS
         .iter()
