@@ -294,6 +294,7 @@ mod ops {
 #[cfg(windows)]
 use ops::{dxcore_call, enumerate_list, npu_list};
 
+#[cfg(windows)]
 fn adapter_name(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
     let text = String::from_utf8_lossy(&bytes[..end]);

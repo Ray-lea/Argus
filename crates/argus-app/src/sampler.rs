@@ -3,17 +3,22 @@
 
 use std::io;
 use std::path::PathBuf;
+#[cfg(any(windows, test))]
 use std::sync::Arc;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::mpsc::{self, Sender};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(any(windows, test))]
+use std::time::Instant;
 
 use crate::channel::Channel;
 #[cfg(windows)]
 use argus_core::Collector;
 use argus_core::Snapshot;
-use argus_core::history::{self, HistoryRecorder};
+use argus_core::history;
+#[cfg(any(windows, test))]
+use argus_core::history::HistoryRecorder;
 #[cfg(windows)]
 use argus_core::power::PowerTracker;
 use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
@@ -21,12 +26,14 @@ use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
 use argus_service::{DiskClient, NetworkClient, RuleRunner, SensorClient};
 
 /// Shortest window over which CPU percentages are still meaningful.
+#[cfg(any(windows, test))]
 const MIN_SAMPLE_GAP: Duration = Duration::from_millis(250);
 /// Cadence while the window is minimized or in the tray until the settings
 /// say otherwise: history and the process rules keep going, and the first
 /// frame after showing is fresh, at a fraction of the cost.
 pub const BACKGROUND_INTERVAL: Duration = Duration::from_secs(5);
 /// Cadence while the view is paused, for history and the rules.
+#[cfg(any(windows, test))]
 const PAUSED_INTERVAL: Duration = Duration::from_secs(5);
 pub const DEFAULT_INTERVAL: Duration = Duration::from_millis(1000);
 
@@ -44,6 +51,7 @@ type Probe = Box<dyn Fn() -> WindowState + Send>;
 /// Publish an action's refresh once a native process query that started after
 /// it is accepted. Cached rows and late pre-action replies
 /// must not consume it, even when their enclosing snapshot is newly built.
+#[cfg(any(windows, test))]
 fn publish_refresh(pending: &mut Option<Instant>, observed: Option<Instant>) -> bool {
     let Some(requested) = *pending else {
         return false;
@@ -93,21 +101,25 @@ pub enum Control {
     ),
 }
 
+#[cfg(any(windows, test))]
 fn maintenance_due(previous: Option<(i64, Instant)>, day: i64, now: Instant) -> bool {
     previous.is_none_or(|(old, time)| {
         old != day || now.saturating_duration_since(time) >= Duration::from_secs(3600)
     })
 }
+#[cfg(any(windows, test))]
 enum MaintenanceJob {
     Run(PathBuf, history::HistoryOptions, i64, i64, u64),
     Barrier(Sender<()>),
 }
+#[cfg(any(windows, test))]
 struct Maintenance {
     tx: Sender<MaintenanceJob>,
     dir: Option<PathBuf>,
     last: Option<(i64, Instant)>,
     generation: Arc<std::sync::atomic::AtomicU64>,
 }
+#[cfg(any(windows, test))]
 impl Maintenance {
     fn start() -> Self {
         let (tx, rx) = mpsc::channel();
@@ -207,6 +219,7 @@ pub struct Sampler {
 }
 
 /// When the sampling thread samples: the next timed tick, and the last sample.
+#[cfg(any(windows, test))]
 struct Schedule {
     next_tick: Instant,
     last_sample: Instant,
@@ -216,6 +229,7 @@ struct Schedule {
     first_sample: bool,
 }
 
+#[cfg(any(windows, test))]
 impl Schedule {
     fn new(now: Instant, period: Duration) -> Self {
         Self {
@@ -295,6 +309,7 @@ impl Schedule {
 
 /// How often to sample: the chosen interval while shown, the background ones
 /// while minimized or in the tray, and no faster than every 5 s while paused.
+#[cfg(any(windows, test))]
 fn cadence(
     state: WindowState,
     paused: bool,

@@ -10,12 +10,19 @@ use serde::Serialize;
 enum Stage {
     #[default]
     Validate = 0,
+    #[cfg(windows)]
     Token = 1,
+    #[cfg(windows)]
     Environment = 2,
+    #[cfg(windows)]
     Spawn = 3,
+    #[cfg(windows)]
     Shutdown = 8,
+    #[cfg(windows)]
     Restart = 9,
+    #[cfg(windows)]
     DesktopReady = 11,
+    #[cfg(windows)]
     ForceShutdown = 12,
 }
 

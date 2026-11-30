@@ -32,7 +32,7 @@ use crate::process::list_lineage;
 #[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "message", rename_all = "camelCase")]
 pub enum ActionError {
     /// Needs administrator rights (or the target is protected).
@@ -45,21 +45,26 @@ pub enum ActionError {
     CriticalityUnknown,
     /// Refused: the System process, Idle, or Argus itself.
     Refused,
-    /// Denied to Argus's own rights, which acted because the privileged
-    /// service speaks another protocol and refused it: updating the service
-    /// lets it act again. Only the host reports it; the service never sends it.
-    ServiceOutdated,
-    /// Denied although Argus acted with administrator rights (elevated, or
-    /// through the privileged service): the target guards itself, so advising
-    /// those rights is no help. Only the host reports it, for service
-    /// changes; the service never sends it.
-    AccessDeniedPrivileged,
     /// Resuming could not be confirmed: every thread is still suspended
     /// (another tool suspended the process more than once, so it needs
     /// another resume), or the thread states could not be read.
     StillSuspended,
     /// Operation is not supported on this platform.
     UnsupportedPlatform,
+    /// Closing a TCP connection only supports IPv4.
+    Ipv4Only,
+    /// No AeDebug debugger is registered.
+    DebuggerUnregistered,
+    /// The service did not reach the stopped state within 20 seconds.
+    ServiceStopTimeout,
+    /// The packaged startup task is managed by the application.
+    StartupManaged,
+    /// The packaged startup task state cannot be confirmed.
+    StartupUnavailable,
+    /// The packaged startup task state changed before verification completed.
+    StartupChanged,
+    /// Handle scan / target path validation failure.
+    HandleScan(crate::handles::HandleScanIssue),
     Os(String),
 }
 
@@ -84,10 +89,15 @@ impl ActionError {
             Self::Critical => "critical process requires confirmation".into(),
             Self::CriticalityUnknown => "process criticality could not be checked".into(),
             Self::Refused => "operation refused by policy".into(),
-            Self::ServiceOutdated => "privileged service protocol incompatible".into(),
-            Self::AccessDeniedPrivileged => "access denied with administrator rights".into(),
             Self::StillSuspended => "threads remain suspended or unreadable after resume".into(),
             Self::UnsupportedPlatform => "unsupported platform".into(),
+            Self::Ipv4Only => "IPv4 TCP connections only".into(),
+            Self::DebuggerUnregistered => "no debugger registered".into(),
+            Self::ServiceStopTimeout => "service did not stop within 20s".into(),
+            Self::StartupManaged => "startup task managed by app".into(),
+            Self::StartupUnavailable => "startup task state unavailable".into(),
+            Self::StartupChanged => "startup task state changed".into(),
+            Self::HandleScan(issue) => issue.diagnostic(),
             Self::Os(message) => crate::diagnostics::failure(message),
         }
     }
@@ -689,23 +699,22 @@ pub struct TreeKillReport {
     pub terminated: u32,
     pub failed: u32,
     pub criticality_unknown: u32,
-    /// A descendant was denied while the privileged service needs an update
-    /// (`ActionError::ServiceOutdated`), so the UI offers it. The count alone
-    /// would lose that; a denied root fails the whole call with the error.
+    /// A descendant was denied while the privileged service needs an update,
+    /// so the UI offers it. The count alone would lose that; a denied root
+    /// fails the whole call with the error.
     pub service_outdated: bool,
 }
 
 #[cfg(windows)]
 impl TreeKillReport {
     /// Counts how ending one descendant went.
-    fn note(&mut self, result: Result<(), ActionError>) {
-        match result {
-            Ok(()) => self.terminated += 1,
-            Err(e) => {
-                self.failed += 1;
-                self.criticality_unknown += u32::from(matches!(e, ActionError::CriticalityUnknown));
-                self.service_outdated |= matches!(e, ActionError::ServiceOutdated);
-            }
+    fn note_outcome(&mut self, ok: bool, criticality_unknown: bool, service_outdated: bool) {
+        if ok {
+            self.terminated += 1;
+        } else {
+            self.failed += 1;
+            self.criticality_unknown += u32::from(criticality_unknown);
+            self.service_outdated |= service_outdated;
         }
     }
 }
@@ -714,13 +723,14 @@ impl TreeKillReport {
 /// Enumerates locally while allowing the host to route individual operations
 /// through its privileged service. Every target retains its creation time.
 #[cfg(windows)]
-pub fn terminate_tree_with(
+pub fn terminate_tree_with<E: From<ActionError>>(
     pid: u32,
     create_time: ProcessBirthMs,
-    mut terminate_one: impl FnMut(u32, ProcessBirthMs) -> Result<(), ActionError>,
-) -> Result<TreeKillReport, ActionError> {
+    mut terminate_one: impl FnMut(u32, ProcessBirthMs) -> Result<(), E>,
+    classify_error: impl Fn(&E) -> (bool, bool),
+) -> Result<TreeKillReport, E> {
     if create_time.is_pending() {
-        return Err(ActionError::NotFound);
+        return Err(ActionError::NotFound.into());
     }
     let procs = list_lineage();
     let mut children: HashMap<u32, Vec<(u32, ProcessBirthMs)>> = HashMap::new();
@@ -737,7 +747,7 @@ pub fn terminate_tree_with(
         }
     }
     if created.get(&pid) != Some(&create_time) {
-        return Err(ActionError::NotFound);
+        return Err(ActionError::NotFound.into());
     }
 
     // Post-order: collect descendants, then reverse so leaves go first.
@@ -753,7 +763,13 @@ pub fn terminate_tree_with(
 
     let mut report = TreeKillReport::default();
     for (p, c) in order.into_iter().rev() {
-        report.note(terminate_one(p, c));
+        match terminate_one(p, c) {
+            Ok(()) => report.note_outcome(true, false, false),
+            Err(err) => {
+                let (criticality_unknown, service_outdated) = classify_error(&err);
+                report.note_outcome(false, criticality_unknown, service_outdated);
+            }
+        }
     }
     terminate_one(root.0, root.1)?;
     report.terminated += 1;
@@ -1045,7 +1061,7 @@ mod tests {
         ));
         assert!(permit_termination(Ok(true), true).is_ok());
         let mut report = TreeKillReport::default();
-        report.note(Err(ActionError::CriticalityUnknown));
+        report.note_outcome(false, true, false);
         assert_eq!((report.failed, report.criticality_unknown), (1, 1));
     }
 
@@ -1194,43 +1210,39 @@ mod tests {
         );
         assert_eq!(json(ActionError::Refused), r#"{"kind":"refused"}"#);
         assert_eq!(
-            json(ActionError::ServiceOutdated),
-            r#"{"kind":"serviceOutdated"}"#
-        );
-        assert_eq!(
-            json(ActionError::AccessDeniedPrivileged),
-            r#"{"kind":"accessDeniedPrivileged"}"#
-        );
-        assert_eq!(
             json(ActionError::StillSuspended),
             r#"{"kind":"stillSuspended"}"#
         );
+        assert_eq!(json(ActionError::Ipv4Only), r#"{"kind":"ipv4Only"}"#);
         assert_eq!(
             json(ActionError::Os("x".into())),
             r#"{"kind":"os","message":"x"}"#
         );
         assert!(matches!(
-            serde_json::from_str(r#"{"kind":"serviceOutdated"}"#),
-            Ok(ActionError::ServiceOutdated)
+            serde_json::from_str(r#"{"kind":"stillSuspended"}"#),
+            Ok(ActionError::StillSuspended)
         ));
     }
 
     #[test]
     fn a_tree_report_keeps_whether_updating_the_service_would_help() {
         let mut report = TreeKillReport::default();
-        report.note(Ok(()));
-        report.note(Err(ActionError::NotFound));
-        report.note(Err(ActionError::AccessDenied));
+        report.note_outcome(true, false, false);
+        report.note_outcome(false, false, false);
+        report.note_outcome(false, true, false);
         // Gone or denied for good: an update would not help.
         assert!(!report.service_outdated);
-        report.note(Err(ActionError::ServiceOutdated));
-        report.note(Ok(()));
-        assert_eq!((report.terminated, report.failed), (2, 3));
+        report.note_outcome(false, false, true);
+        report.note_outcome(true, false, false);
+        assert_eq!(
+            (report.terminated, report.failed, report.criticality_unknown),
+            (2, 3, 1)
+        );
         assert!(report.service_outdated);
         // As the UI and the service protocol read it.
         assert_eq!(
             serde_json::to_string(&report).unwrap(),
-            r#"{"terminated":2,"failed":3,"criticalityUnknown":0,"serviceOutdated":true}"#
+            r#"{"terminated":2,"failed":3,"criticalityUnknown":1,"serviceOutdated":true}"#
         );
     }
 }

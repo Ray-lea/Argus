@@ -6,7 +6,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::ActionError;
 use crate::identity::ProcessBirthMs;
-use crate::tr;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RestartManagerError {
+    Failed,
+}
 
 /// Folders are checked file by file; cap the walk so a drive root stays responsive.
 #[cfg(windows)]
@@ -39,7 +44,7 @@ pub struct LockReport {
     /// The folder held more files than were checked.
     pub truncated: bool,
     pub handles: Option<crate::handles::HandleSummary>,
-    pub restart_error: Option<String>,
+    pub restart_error: Option<RestartManagerError>,
 }
 
 impl LockReport {
@@ -55,7 +60,7 @@ impl LockReport {
                 unchecked: 0,
                 truncated: false,
                 handles: None,
-                restart_error: Some(tr!("core.fileLock.restartManagerFailed")),
+                restart_error: Some(RestartManagerError::Failed),
             },
             Err(error) => return Err(error),
         };

@@ -1,11 +1,10 @@
 mod foreground;
 
-use super::{launch, state::Result};
+use super::{errors::TaskmgrError, launch, state::Result};
 use crate::{
     security,
     util::{Handle, wide},
 };
-use argus_core::tr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0};
@@ -110,7 +109,7 @@ pub fn complete() -> Vec<Completion> {
 fn complete_one(request: Request) -> Result<Completion> {
     let expected = checked(
         "interface handshake: launcher directory",
-        crate::install::directory().map_err(crate::util::message),
+        crate::install::directory().map_err(|code| TaskmgrError::service_code(code, None)),
     )?
     .join(super::LAUNCHER);
     complete_with(request, &expected)
@@ -126,7 +125,7 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                 request.pid,
             )
         }
-        .map_err(|e| e.to_string()),
+        .map_err(TaskmgrError::win),
     )?);
     if checked(
         "interface handshake: GetProcessTimes",
@@ -137,7 +136,9 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
             "interface handshake rejected",
             "reason=parent identity mismatch",
         );
-        return Err("expired request".into());
+        return Err(TaskmgrError::Text {
+            message: "expired request".into(),
+        });
     }
     let mut image = [0u16; 32768];
     let mut len = image.len() as u32;
@@ -151,7 +152,7 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                 &mut len,
             )
         }
-        .map_err(|e| e.to_string()),
+        .map_err(TaskmgrError::win),
     )?;
     if !String::from_utf16_lossy(&image[..len as usize])
         .eq_ignore_ascii_case(&expected.to_string_lossy())
@@ -160,7 +161,9 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
             "interface handshake rejected",
             "reason=unexpected launcher image",
         );
-        return Err("unexpected launcher".into());
+        return Err(TaskmgrError::Text {
+            message: "unexpected launcher".into(),
+        });
     }
     let open = |suffix, operation| -> Result<Handle> {
         Ok(Handle(checked(
@@ -172,7 +175,7 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                     PCWSTR(event_name(&request.id, suffix).as_ptr()),
                 )
             }
-            .map_err(|e| e.to_string()),
+            .map_err(TaskmgrError::win),
         )?))
     };
     let ready = open("ready", "interface handshake: OpenEventW ready")?;
@@ -184,7 +187,7 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
         .flatten();
     checked(
         "interface handshake: SetEvent ready",
-        unsafe { SetEvent(ready.0) }.map_err(|e| e.to_string()),
+        unsafe { SetEvent(ready.0) }.map_err(TaskmgrError::win),
     )?;
     if !launch::wait(commit.0, parent.0, Duration::from_secs(2)) {
         super::log_fixed(
@@ -194,7 +197,9 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                 unsafe { WaitForSingleObject(parent.0, 0) } == WAIT_OBJECT_0
             ),
         );
-        return Err("expired request".into());
+        return Err(TaskmgrError::Text {
+            message: "expired request".into(),
+        });
     }
     Ok(Completion {
         show: !request.probe,
@@ -240,24 +245,23 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
     let started = Instant::now();
     let mut phase = "verify account";
     let mut child = None;
-    let result = (|| {
-        if security::current_sid().map_err(crate::util::message)? != owner {
-            return Err(tr!("taskManager.wrongAccount"));
+    let result = (|| -> Result<()> {
+        let install_dir = crate::install::directory().ok();
+        let map_code = |code| TaskmgrError::service_code(code, install_dir.as_deref());
+        if security::current_sid().map_err(map_code)? != owner {
+            return Err(TaskmgrError::WrongAccount);
         }
         let id = super::id()?;
-        let sd = security::pipe_descriptor(owner).map_err(crate::util::message)?;
+        let sd = security::pipe_descriptor(owner).map_err(map_code)?;
         let event = |suffix| -> Result<Handle> {
-            Ok(Handle(
-                unsafe {
-                    CreateEventW(
-                        Some(&sd.attributes()),
-                        true,
-                        false,
-                        PCWSTR(event_name(&id, suffix).as_ptr()),
-                    )
-                }
-                .map_err(|e| e.to_string())?,
-            ))
+            Ok(Handle(unsafe {
+                CreateEventW(
+                    Some(&sd.attributes()),
+                    true,
+                    false,
+                    PCWSTR(event_name(&id, suffix).as_ptr()),
+                )
+            }?))
         };
         phase = "CreateEventW ready";
         let ready = event("ready")?;
@@ -279,23 +283,21 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
             ],
         )?);
         phase = "wait for interface ready";
-        match wait_for_ready(ready.0, child.as_ref().unwrap().0, Duration::from_secs(10))
-            .map_err(|e| e.to_string())?
-        {
+        match wait_for_ready(ready.0, child.as_ref().unwrap().0, Duration::from_secs(10))? {
             ReadyWait::Ready => {}
-            ReadyWait::TimedOut => return Err(tr!("taskManager.uiTimeout")),
+            ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
             ReadyWait::ChildExited(code) => {
-                return Err(tr!("taskManager.uiExited", code = format!("{code:#010x}")));
+                return Err(TaskmgrError::UiExited { code });
             }
         }
         phase = "SetEvent commit";
         if let Some(pipe) = foreground.as_ref() {
             foreground::grant(pipe);
         }
-        unsafe { SetEvent(commit.0) }.map_err(|e| e.to_string())?;
+        unsafe { SetEvent(commit.0) }?;
         phase = "wait for interface completion";
         if unsafe { WaitForSingleObject(done.0, 2000) } != WAIT_OBJECT_0 {
-            return Err(tr!("taskManager.uiNoResponse"));
+            return Err(TaskmgrError::UiNoResponse);
         }
         Ok(())
     })();
@@ -317,7 +319,7 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
             "interface activation failed",
             &format!(
                 "stage={phase}; reason={}; probe={probe}; launcher_elevated={}; child=({child_state}); elapsed_ms={}",
-                argus_core::diagnostics::failure(error),
+                error.diagnostic(),
                 argus_core::privilege::is_elevated(),
                 started.elapsed().as_millis()
             ),

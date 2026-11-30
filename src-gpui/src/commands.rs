@@ -238,7 +238,8 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
     }
 
     fn route(&self, op: &PrivilegedOperation) -> Result<PrivilegedRoute, String> {
-        let routed = argus_service::route(to_service_operation(op))?;
+        let routed = argus_service::route(to_service_operation(op))
+            .map_err(|issue| crate::errors::format_service_issue(&issue))?;
         Ok(match routed {
             Routed::Absent => PrivilegedRoute::Absent,
             Routed::Outdated => PrivilegedRoute::Outdated,
@@ -253,6 +254,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
 
     fn ensure_kernel_sensors_ready(&self) -> Result<(), String> {
         argus_service::driver::ensure_ready()
+            .map_err(|error| crate::errors::format_driver_error(&error))
     }
 
     fn kernel_sensors_diagnostic_status(&self) -> String {

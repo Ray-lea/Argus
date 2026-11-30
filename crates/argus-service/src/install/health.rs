@@ -1,8 +1,8 @@
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use argus_core::tr;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Services::*;
@@ -11,7 +11,7 @@ use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKno
 use super::scm::{Machine, binary, marked_for_deletion, open, orphaned, query, registration, scm};
 use super::tx::{new_protected_file, remove_file};
 use crate::security;
-use crate::util::{Handle, ORPHANED, OTHER_OWNER, Result, io, message, win};
+use crate::util::{Handle, ORPHANED, Result, ServiceIssue, io, issue, win};
 
 pub(super) const OWNER_FILE: &str = "owner.sid";
 
@@ -25,7 +25,7 @@ pub(super) trait OwnerStore {
 
 impl OwnerStore for Machine<'_> {
     fn record(&mut self) -> Record {
-        record(self.dir, &security::protect_present)
+        record(self.dir, &|path| security::protect_present(path, self.dir))
     }
 
     fn authorize(&mut self, sid: &str) -> Result<()> {
@@ -43,17 +43,76 @@ impl OwnerStore for Machine<'_> {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ServiceState {
+    #[default]
+    NotInstalled,
+    Running,
+    Stopped,
+    StartPending,
+    StopPending,
+    Broken,
+    DeletePending,
+    Unavailable,
+}
+
+impl ServiceState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotInstalled => "notInstalled",
+            Self::Running => "running",
+            Self::Stopped => "stopped",
+            Self::StartPending => "startPending",
+            Self::StopPending => "stopPending",
+            Self::Broken => "broken",
+            Self::DeletePending => "deletePending",
+            Self::Unavailable => "unavailable",
+        }
+    }
+}
+
+impl fmt::Display for ServiceState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RepairAction {
+    Update,
+    Repair,
+}
+
+fn deserialize_optional_issue<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<ServiceIssue>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum WireIssue {
+        Text(String),
+        Structured(ServiceIssue),
+    }
+    Ok(
+        Option::<WireIssue>::deserialize(deserializer)?.map(|wire| match wire {
+            WireIssue::Text(message) => ServiceIssue::Text { message },
+            WireIssue::Structured(issue) => issue,
+        }),
+    )
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServiceStatus {
-    /// `notInstalled`, `running`, `stopped`, `startPending`, `stopPending`;
-    /// `broken`: registered, but part of the installation is gone (`damage`);
-    /// `deletePending`: deleted, the registration going with its last handle;
-    /// `unavailable`: nothing can be said or trusted (`error`).
-    pub state: std::borrow::Cow<'static, str>,
+    pub state: ServiceState,
     pub authorized: bool,
     pub version: Option<String>,
-    pub error: Option<String>,
+    #[serde(deserialize_with = "deserialize_optional_issue")]
+    pub error: Option<ServiceIssue>,
     /// The running service speaks another protocol (`error` says so too):
     /// updating it is what reconnects, unlike a failure that may pass.
     pub incompatible: bool,
@@ -64,18 +123,16 @@ pub struct ServiceStatus {
     /// names it, `repair` when the record has to be written anew, which is
     /// confirmed as an installation is. None when the record names another
     /// account: only removing is left.
-    pub repair: Option<std::borrow::Cow<'static, str>>,
+    pub repair: Option<RepairAction>,
     /// The authorization record was read and names another account.
     #[serde(skip)]
     pub(crate) other_owner: bool,
-    #[serde(skip)]
-    pub(crate) error_code: Option<u32>,
 }
 
 impl ServiceStatus {
-    pub(crate) fn new(state: &'static str) -> Self {
+    pub(crate) fn new(state: ServiceState) -> Self {
         Self {
-            state: state.into(),
+            state,
             authorized: false,
             version: None,
             error: None,
@@ -83,14 +140,12 @@ impl ServiceStatus {
             damage: None,
             repair: None,
             other_owner: false,
-            error_code: None,
         }
     }
 
-    fn failed(state: &'static str, code: u32) -> Self {
+    fn failed(state: ServiceState, code: u32, install_dir: Option<&Path>) -> Self {
         Self {
-            error: Some(message(code)),
-            error_code: Some(code),
+            error: Some(issue(code, install_dir)),
             ..Self::new(state)
         }
     }
@@ -125,15 +180,6 @@ impl Damage {
             Self::OwnerAndImage => "registered image and authorization record missing",
         }
     }
-
-    pub(super) fn text(self) -> String {
-        match self {
-            Self::Directory => tr!("service.damaged.directory"),
-            Self::Owner => tr!("service.damaged.owner"),
-            Self::Image => tr!("service.damaged.image"),
-            Self::OwnerAndImage => tr!("service.damaged.ownerAndImage"),
-        }
-    }
 }
 
 pub(crate) fn directory() -> Result<PathBuf> {
@@ -152,7 +198,7 @@ pub(crate) fn directory() -> Result<PathBuf> {
 
 pub(crate) fn owner(dir: &Path) -> Result<String> {
     let path = dir.join(OWNER_FILE);
-    let _guard = security::protect_directory(&path)?;
+    let _guard = security::protect_directory(&path, dir)?;
     read_owner(&path)
 }
 
@@ -267,8 +313,10 @@ pub(super) fn examine(dir: &Path, image: &Path, pin: Pin) -> (Option<(Handle, Ha
     (Some((parent, folder)), health)
 }
 
-pub fn status() -> std::result::Result<ServiceStatus, String> {
-    crate::util::stage("privileged service status", inspect()).map_err(message)
+pub fn status() -> std::result::Result<ServiceStatus, ServiceIssue> {
+    let dir = directory().ok();
+    crate::util::stage("privileged service status", inspect())
+        .map_err(|code| issue(code, dir.as_deref()))
 }
 
 /// Whether a service of this name is registered and stays so, whatever it
@@ -285,7 +333,7 @@ pub(crate) fn is_registered() -> bool {
 pub(super) fn inspect() -> Result<ServiceStatus> {
     let manager = scm(SC_MANAGER_CONNECT)?;
     let Some(service) = open(&manager, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG)? else {
-        return Ok(ServiceStatus::new("notInstalled"));
+        return Ok(ServiceStatus::new(ServiceState::NotInstalled));
     };
     let dir = directory()?;
     let image = match binary(&service, &dir) {
@@ -298,18 +346,24 @@ pub(super) fn inspect() -> Result<ServiceStatus> {
                 "privileged service registration orphaned",
                 "registry key deleted by another program; the SCM keeps the service until Windows restarts",
             );
-            return Ok(ServiceStatus::new("notInstalled"));
+            return Ok(ServiceStatus::new(ServiceState::NotInstalled));
         }
         // Another program's service of this name, or a registration that no
         // longer reads as this one: nothing of it is Argus's to manage.
-        Err(code) => return Ok(ServiceStatus::failed("unavailable", code)),
+        Err(code) => {
+            return Ok(ServiceStatus::failed(
+                ServiceState::Unavailable,
+                code,
+                Some(&dir),
+            ));
+        }
     };
     // A removal deletes the files once the deletion is on disk, while another
     // program's handle may still keep the registration: that is no damage.
     if marked_for_deletion(HKEY_LOCAL_MACHINE, &registration()) {
-        return Ok(ServiceStatus::new("deletePending"));
+        return Ok(ServiceStatus::new(ServiceState::DeletePending));
     }
-    let (_pins, health) = examine(&dir, &image, &security::protect_present);
+    let (_pins, health) = examine(&dir, &image, &|path| security::protect_present(path, &dir));
     if let Health::Damaged(finding) = &health {
         let lacking = match finding.damage {
             Damage::Directory => dir.clone(),
@@ -327,9 +381,13 @@ pub(super) fn inspect() -> Result<ServiceStatus> {
         );
     }
     let s = query(&service)?;
-    Ok(describe(health, &s, &security::current_sid()?, |pid| {
-        crate::pipe::request(crate::PIPE_NAME, pid, crate::Operation::Ping)
-    }))
+    Ok(describe(
+        health,
+        &s,
+        &security::current_sid()?,
+        Some(&dir),
+        |pid| crate::pipe::request(crate::PIPE_NAME, pid, crate::Operation::Ping),
+    ))
 }
 
 /// The status of a registered service of ours for `account`, from what
@@ -339,11 +397,14 @@ pub(super) fn describe(
     health: Health,
     s: &SERVICE_STATUS_PROCESS,
     account: &str,
+    install_dir: Option<&Path>,
     ping: impl FnOnce(u32) -> Result<crate::Reply>,
 ) -> ServiceStatus {
     let owner = match health {
         Health::Whole(owner) => owner,
-        Health::Unsafe(code) => return ServiceStatus::failed("unavailable", code),
+        Health::Unsafe(code) => {
+            return ServiceStatus::failed(ServiceState::Unavailable, code, install_dir);
+        }
         Health::Damaged(finding) => return broken(finding, account),
     };
     let authorized = owner == account;
@@ -351,21 +412,19 @@ pub(super) fn describe(
         authorized,
         other_owner: !authorized,
         ..ServiceStatus::new(match s.dwCurrentState {
-            SERVICE_RUNNING => "running",
-            SERVICE_STOPPED => "stopped",
-            SERVICE_START_PENDING => "startPending",
-            SERVICE_STOP_PENDING => "stopPending",
-            _ => "unavailable",
+            SERVICE_RUNNING => ServiceState::Running,
+            SERVICE_STOPPED => ServiceState::Stopped,
+            SERVICE_START_PENDING => ServiceState::StartPending,
+            SERVICE_STOP_PENDING => ServiceState::StopPending,
+            _ => ServiceState::Unavailable,
         })
     };
     if s.dwCurrentState == SERVICE_RUNNING && authorized {
-        note_ping(&mut status, ping(s.dwProcessId));
+        note_ping(&mut status, install_dir, ping(s.dwProcessId));
     } else if !authorized {
-        status.error_code = Some(OTHER_OWNER);
-        status.error = Some(message(OTHER_OWNER));
+        status.error = Some(ServiceIssue::OtherOwner);
     } else if s.dwCurrentState == SERVICE_STOPPED && !matches!(s.dwWin32ExitCode, 0 | 1077) {
-        status.error_code = Some(s.dwWin32ExitCode);
-        status.error = Some(message(s.dwWin32ExitCode));
+        status.error = Some(issue(s.dwWin32ExitCode, install_dir));
     }
     status
 }
@@ -375,28 +434,30 @@ pub(super) fn describe(
 fn broken(finding: Finding, account: &str) -> ServiceStatus {
     let authorized = finding.owner.as_deref() == Some(account);
     let other_owner = finding.owner.is_some() && !authorized;
-    let text = finding.damage.text();
     ServiceStatus {
         authorized,
         other_owner,
         damage: Some(finding.damage),
         repair: match finding.owner {
-            Some(_) if authorized => Some("update".into()),
+            Some(_) if authorized => Some(RepairAction::Update),
             Some(_) => None,
-            None => Some("repair".into()),
+            None => Some(RepairAction::Repair),
         },
-        error: Some(if other_owner {
-            tr!("app.join", first = text, second = message(OTHER_OWNER))
-        } else {
-            text
+        error: Some(ServiceIssue::Damaged {
+            damage: finding.damage,
+            other_owner,
+            code: Some(finding.code),
         }),
-        error_code: Some(finding.code),
-        ..ServiceStatus::new("broken")
+        ..ServiceStatus::new(ServiceState::Broken)
     }
 }
 
 /// Records what a Ping of the running service of this account answered.
-pub(super) fn note_ping(status: &mut ServiceStatus, ping: Result<crate::Reply>) {
+pub(super) fn note_ping(
+    status: &mut ServiceStatus,
+    install_dir: Option<&Path>,
+    ping: Result<crate::Reply>,
+) {
     let code = match ping {
         Ok(crate::Reply::Pong { version, .. }) => {
             status.version = Some(version);
@@ -407,8 +468,7 @@ pub(super) fn note_ping(status: &mut ServiceStatus, ping: Result<crate::Reply>) 
         Err(e) => e,
     };
     status.incompatible = code == crate::util::INCOMPATIBLE;
-    status.error_code = Some(code);
-    status.error = Some(message(code));
+    status.error = Some(issue(code, install_dir));
 }
 
 pub(crate) fn running_pid() -> Result<Option<u32>> {
@@ -421,15 +481,15 @@ pub(crate) fn running_pid() -> Result<Option<u32>> {
         return Ok(None);
     }
     let dir = directory()?;
-    let _parent = security::protect_directory(dir.parent().ok_or(87u32)?)?;
-    let _guard = security::protect_directory(&dir)?;
+    let _parent = security::protect_directory(dir.parent().ok_or(87u32)?, &dir)?;
+    let _guard = security::protect_directory(&dir, &dir)?;
     match binary(&service, &dir) {
         // Not installed, as `status` says: nothing tells it is this
         // account's, or even Argus's.
         Err(ORPHANED) => return Ok(None),
         result => result?,
     };
-    match record(&dir, &security::protect_present) {
+    match record(&dir, &|path| security::protect_present(path, &dir)) {
         Record::Account(owner) => Ok((owner == security::current_sid()?).then_some(s.dwProcessId)),
         // A service whose record is gone cannot be shown to be this
         // account's: as absent as another account's. `status` reports it.

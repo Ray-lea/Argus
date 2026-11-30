@@ -26,23 +26,160 @@ pub struct HandleLocker {
     pub count: usize,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PathValidationError {
+    TooManyPaths,
+    LocalPathsOnly,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HandleScanIssue {
+    TooManyPaths,
+    LocalPathsOnly,
+    ReparsePoint,
+    NtStatus(u32),
+    LocalDisksOnly,
+    UnresolvedName,
+    UnknownTable,
+    UnknownFileType,
+}
+
+impl HandleScanIssue {
+    pub fn diagnostic(&self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::TooManyPaths => "too many handle paths".into(),
+            Self::LocalPathsOnly => "local disk paths only".into(),
+            Self::ReparsePoint => "reparse point target refused".into(),
+            Self::NtStatus(status) => format!("NTSTATUS 0x{status:08X}").into(),
+            Self::LocalDisksOnly => "local fixed disks only".into(),
+            Self::UnresolvedName => "target object name unresolved".into(),
+            Self::UnknownTable => "unrecognized system handle table".into(),
+            Self::UnknownFileType => "unrecognized file object type".into(),
+        }
+    }
+}
+
+impl From<PathValidationError> for HandleScanIssue {
+    fn from(error: PathValidationError) -> Self {
+        match error {
+            PathValidationError::TooManyPaths => Self::TooManyPaths,
+            PathValidationError::LocalPathsOnly => Self::LocalPathsOnly,
+        }
+    }
+}
+
+impl From<PathValidationError> for ActionError {
+    fn from(error: PathValidationError) -> Self {
+        Self::HandleScan(error.into())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum HandleFailure {
+    AccessDenied,
+    TargetGone,
+    Failed,
+    Busy,
+    NoHelper,
+    StartFailed {
+        code: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    TimeLimit,
+    HelperExited,
+    Unavailable,
+    Action {
+        error: ActionError,
+    },
+    ServiceIncomplete {
+        service: Box<HandleFailure>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        local: Option<Box<HandleFailure>>,
+    },
+    ServiceIncompleteLocal {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        local: Option<Box<HandleFailure>>,
+    },
+    BothIncomplete {
+        error: Box<HandleFailure>,
+    },
+    ServiceOutdated {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        local: Option<Box<HandleFailure>>,
+    },
+    ServiceUnavailable {
+        code: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        local: Option<Box<HandleFailure>>,
+    },
+    Text {
+        message: String,
+    },
+}
+
+fn deserialize_optional_handle_failure<'de, D>(
+    deserializer: D,
+) -> Result<Option<HandleFailure>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum WireFailure {
+        Text(String),
+        Structured(HandleFailure),
+    }
+    Ok(
+        Option::<WireFailure>::deserialize(deserializer)?.map(|wire| match wire {
+            WireFailure::Text(message) => HandleFailure::Text { message },
+            WireFailure::Structured(failure) => failure,
+        }),
+    )
+}
+
+impl HandleFailure {
+    pub fn involves_service(&self) -> bool {
+        matches!(
+            self,
+            Self::ServiceIncomplete { .. }
+                | Self::ServiceIncompleteLocal { .. }
+                | Self::BothIncomplete { .. }
+                | Self::ServiceOutdated { .. }
+                | Self::ServiceUnavailable { .. }
+        )
+    }
+
+    pub fn from_action_error(error: ActionError) -> Self {
+        match error {
+            ActionError::AccessDenied => Self::AccessDenied,
+            ActionError::NotFound => Self::TargetGone,
+            other @ (ActionError::HandleScan(_) | ActionError::Os(_)) => {
+                Self::Action { error: other }
+            }
+            _ => Self::Failed,
+        }
+    }
+}
+
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct HandleSummary {
     pub available: bool,
     pub via_service: bool,
-    /// The scan ran locally after the privileged service was asked and did
-    /// not answer; `error` says why. Set by the host only, never sent over
-    /// the service pipe.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub service_asked: bool,
     pub elevated: bool,
     pub checked: usize,
     pub denied_processes: usize,
     pub skipped: usize,
     pub timeouts: usize,
     pub truncated: bool,
-    pub error: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_optional_handle_failure")]
+    pub error: Option<HandleFailure>,
 }
 
 impl HandleSummary {
@@ -110,21 +247,21 @@ mod native {
     use windows::core::{PCWSTR, PWSTR};
 
     use super::{
-        Cursor, HandleLocker, HandleSummary, MAX_HANDLES, MAX_LOCKERS, MAX_PATH_BYTES, ScanEvent,
+        Cursor, HandleLocker, HandleScanIssue, HandleSummary, MAX_HANDLES, MAX_LOCKERS,
+        MAX_PATH_BYTES, PathValidationError, ScanEvent,
     };
     use crate::actions::ActionError;
     use crate::identity::NtBirthTicks;
     use crate::nt::{self, ProcessIter, UnicodeString};
     use crate::paths::PathResolver;
-    use crate::tr;
     use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, from_wide, wide};
 
-    pub fn validate_paths(paths: &[String]) -> Result<(), ActionError> {
+    pub fn validate_paths(paths: &[String]) -> Result<(), PathValidationError> {
         if paths.is_empty()
             || paths.len() > 32
             || paths.iter().map(String::len).sum::<usize>() > MAX_PATH_BYTES
         {
-            return Err(ActionError::Os(tr!("core.handles.tooMany")));
+            return Err(PathValidationError::TooManyPaths);
         }
         for path in paths {
             let path = path.strip_prefix(r"\\?\").unwrap_or(path);
@@ -137,7 +274,7 @@ mod native {
                 || path[3..].contains([':', '"', '<', '>', '|', '?', '*'])
                 || path[3..].split(['\\', '/']).any(|p| p == "." || p == "..")
             {
-                return Err(ActionError::Os(tr!("core.handles.localPathsOnly")));
+                return Err(PathValidationError::LocalPathsOnly);
             }
         }
         Ok(())
@@ -147,11 +284,8 @@ mod native {
         match status as u32 {
             0xc000_0022 => ActionError::AccessDenied,
             0xc000_000f | 0xc000_0034 | 0xc000_003a => ActionError::NotFound,
-            0xc000_050b => ActionError::Os(tr!("core.handles.reparsePoint")),
-            _ => ActionError::Os(tr!(
-                "core.handles.ntStatus",
-                status = format_args!("0x{:08X}", status as u32)
-            )),
+            0xc000_050b => ActionError::HandleScan(HandleScanIssue::ReparsePoint),
+            code => ActionError::HandleScan(HandleScanIssue::NtStatus(code)),
         }
     }
 
@@ -172,7 +306,7 @@ mod native {
             .strip_prefix(r"\Device\HarddiskVolume")
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
         {
-            return Err(ActionError::Os(tr!("core.handles.localDisksOnly")));
+            return Err(ActionError::HandleScan(HandleScanIssue::LocalDisksOnly));
         }
         let mut name = wide(&format!("{device}{}", &path[2..]));
         let mut unicode = UNICODE_STRING {
@@ -316,7 +450,7 @@ mod native {
             .map(|path| {
                 let handle = open_target(path)?;
                 let name = object_text(handle.0, 1)
-                    .ok_or_else(|| ActionError::Os(tr!("core.handles.unresolvedName")))?;
+                    .ok_or(ActionError::HandleScan(HandleScanIssue::UnresolvedName))?;
                 let mut info = BY_HANDLE_FILE_INFORMATION::default();
                 unsafe { GetFileInformationByHandle(handle.0, &mut info) }?;
                 let identity = file_identity(handle.0);
@@ -377,18 +511,18 @@ mod native {
                     .iter()
                     .find(|e| e.handle == anchor.0 as usize)
                     .map(|e| e.object_type)
-                    .ok_or_else(|| ActionError::Os(tr!("core.handles.unknownFileType")))?;
+                    .ok_or(ActionError::HandleScan(HandleScanIssue::UnknownFileType))?;
                 return Ok(Listing::PerProcess { file_type, buffer });
             }
             Err(status) => return Err(nt_error(status.0)),
         };
         let entries = nt::handle_entries(&table, returned)
-            .ok_or_else(|| ActionError::Os(tr!("core.handles.unknownTable")))?;
+            .ok_or(ActionError::HandleScan(HandleScanIssue::UnknownTable))?;
         let file_type = entries
             .iter()
             .find(|e| e.pid == me as usize && e.handle == anchor.0 as usize)
             .map(|e| e.object_type)
-            .ok_or_else(|| ActionError::Os(tr!("core.handles.unknownFileType")))?;
+            .ok_or(ActionError::HandleScan(HandleScanIssue::UnknownFileType))?;
         let mut processes: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
         for e in entries {
             if e.object_type == file_type

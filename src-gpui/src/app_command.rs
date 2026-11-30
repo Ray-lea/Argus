@@ -44,11 +44,7 @@ pub enum HostActionError {
 
 impl From<ActionError> for HostActionError {
     fn from(error: ActionError) -> Self {
-        match error {
-            ActionError::ServiceOutdated => Self::ServiceOutdated,
-            ActionError::AccessDeniedPrivileged => Self::AccessDeniedPrivileged,
-            other => Self::Action(other),
-        }
+        Self::Action(error)
     }
 }
 
@@ -106,10 +102,15 @@ impl HostActionError {
             Self::Action(ActionError::Critical) => "critical",
             Self::Action(ActionError::CriticalityUnknown) => "criticalityUnknown",
             Self::Action(ActionError::Refused) => "refused",
-            Self::Action(ActionError::ServiceOutdated) => "serviceOutdated",
-            Self::Action(ActionError::AccessDeniedPrivileged) => "accessDeniedPrivileged",
             Self::Action(ActionError::StillSuspended) => "stillSuspended",
             Self::Action(ActionError::UnsupportedPlatform) => "unsupportedPlatform",
+            Self::Action(ActionError::Ipv4Only) => "ipv4Only",
+            Self::Action(ActionError::DebuggerUnregistered) => "debuggerUnregistered",
+            Self::Action(ActionError::ServiceStopTimeout) => "serviceStopTimeout",
+            Self::Action(ActionError::StartupManaged) => "startupManaged",
+            Self::Action(ActionError::StartupUnavailable) => "startupUnavailable",
+            Self::Action(ActionError::StartupChanged) => "startupChanged",
+            Self::Action(ActionError::HandleScan(_)) => "handleScan",
             Self::Action(ActionError::Os(_)) => "os",
             Self::Task(error) => match error.kind {
                 crate::tasks::ErrorKind::Invalid => "invalid",
@@ -132,11 +133,13 @@ impl HostActionError {
         }
     }
 
-    pub fn message_str(&self) -> Option<&str> {
+    pub fn localized_message(&self) -> Option<std::borrow::Cow<'_, str>> {
         match self {
-            Self::Action(ActionError::Os(message)) => Some(message.as_str()),
-            Self::Install(error) => Some(error.message.as_str()),
-            Self::Message(message) => Some(message.as_str()),
+            Self::Action(error) => {
+                crate::errors::format_action_error(error).map(std::borrow::Cow::Owned)
+            }
+            Self::Install(error) => Some(std::borrow::Cow::Borrowed(error.message.as_str())),
+            Self::Message(message) => Some(std::borrow::Cow::Borrowed(message.as_str())),
             _ => None,
         }
     }
@@ -414,7 +417,7 @@ pub enum AppCommand {
     TaskManagerStatus,
     OpenNativeTaskManager,
     ManageTaskManager {
-        action: String,
+        action: argus_service::taskmgr::ManageTaskmgrAction,
     },
     TaskManagerReady,
     AppInfo,
@@ -485,7 +488,7 @@ pub enum AppCommand {
     GetSettings,
     PrivilegedServiceStatus,
     ManagePrivilegedService {
-        action: String,
+        action: argus_service::ManageServiceAction,
     },
     SetLanguage {
         language: Language,
@@ -1419,9 +1422,8 @@ impl AppCommand {
                 domain,
                 sessions,
             } => json!({ "user": user, "domain": domain, "sessions": sessions }),
-            Self::ManageTaskManager { action } | Self::ManagePrivilegedService { action } => {
-                json!({ "action": action })
-            }
+            Self::ManageTaskManager { action } => json!({ "action": action }),
+            Self::ManagePrivilegedService { action } => json!({ "action": action }),
             Self::ProcessDetails { pid, path } => json!({ "pid": pid, "path": path }),
             Self::DiskDetails { index } => json!({ "index": index }),
             Self::RevealInExplorer { path } => json!({ "path": path }),
@@ -1633,7 +1635,7 @@ impl AppCommand {
             "get_settings" => Self::GetSettings,
             "privileged_service_status" => Self::PrivilegedServiceStatus,
             "manage_privileged_service" => Self::ManagePrivilegedService {
-                action: arg_or_default(args, "action"),
+                action: arg(args, "action")?,
             },
             "set_language" => Self::SetLanguage {
                 language: arg(args, "language")?,

@@ -131,8 +131,7 @@ pub fn attach(pid: u32, create_time: ProcessBirthMs) -> Result<(), ActionError> 
     if essential_image(&image_name(target.0)?) {
         return Err(ActionError::Refused);
     }
-    let template =
-        template().ok_or_else(|| ActionError::Os(crate::tr!("core.debugger.unregistered")))?;
+    let template = template().ok_or(ActionError::DebuggerUnregistered)?;
     // Signalled by the debugger once attached; nothing waits for it here, and
     // the debugger keeps its own copy once this one is closed.
     let inherit = SECURITY_ATTRIBUTES {
@@ -142,7 +141,7 @@ pub fn attach(pid: u32, create_time: ProcessBirthMs) -> Result<(), ActionError> 
     };
     let event = OwnedHandle(unsafe { CreateEventW(Some(&inherit), true, false, None) }?);
     let command = command_line(&template, pid, event.0.0 as usize)
-        .ok_or_else(|| ActionError::Os(crate::tr!("core.debugger.unregistered")))?;
+        .ok_or(ActionError::DebuggerUnregistered)?;
     launch(&command, event.0).inspect_err(|error| {
         crate::diagnostics::windows_failure("debug process CreateProcessW", error)
     })?;

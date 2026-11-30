@@ -3,11 +3,11 @@
 //! IFEO entries: permission to redirect an unrelated probe is not permission
 //! to replace Task Manager.
 
+use super::errors::TaskmgrError;
 use super::registry::{self, RegResult};
 use super::state::{Observation, Result};
 use super::{Cause, Failure, LAUNCHER, Step, launch};
 use crate::{security, util};
-use argus_core::tr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -39,13 +39,15 @@ pub trait Probe {
 pub fn run(probe: &mut impl Probe) -> std::result::Result<(), Box<Failure>> {
     cleanup(probe, Step::ProbeLeftover)?;
     let name = PROGRAM.to_owned();
-    let failed_check = |error| tr!("taskManager.selfTestFailed", error = error);
+    let failed_check = |error| TaskmgrError::SelfTestFailed {
+        error: Box::new(error),
+    };
     // An entry of the name that redirects the start would test another
     // program. One without, as Windows Exploit Protection keeps per program,
     // is another tool's: the test runs, and it stays untouched.
     match probe.observe(&name) {
         Ok(entry) if entry.debugger.is_some() || entry.filtered => {
-            return Err(failed(Step::ProbeFiles, tr!("taskManager.probeNameTaken")));
+            return Err(failed(Step::ProbeFiles, TaskmgrError::ProbeNameTaken));
         }
         Err(error) => {
             return Err(refused(probe, Step::ProbeFiles, &name, error, failed_check));
@@ -55,7 +57,9 @@ pub fn run(probe: &mut impl Probe) -> std::result::Result<(), Box<Failure>> {
     probe.prepare(&name).map_err(|error| {
         Failure::new(
             Step::ProbeFiles,
-            tr!("taskManager.probeFilesFailed", error = error),
+            TaskmgrError::ProbeFilesFailed {
+                error: Box::new(error),
+            },
         )
     })?;
     let result = test(probe, &name);
@@ -70,28 +74,26 @@ fn test(probe: &mut impl Probe, name: &str) -> std::result::Result<(), Box<Failu
     match probe.start(name, false) {
         Ok(0) => {}
         Ok(_) => {
-            return Err(failed(
-                Step::ProbeStart,
-                tr!("taskManager.probeUnexpectedExit"),
-            ));
+            return Err(failed(Step::ProbeStart, TaskmgrError::ProbeUnexpectedExit));
         }
         Err(error) => {
             return Err(Failure::new(
                 Step::ProbeStart,
-                tr!("taskManager.probeStartFailed", error = error),
+                TaskmgrError::ProbeStartFailed {
+                    error: Box::new(error),
+                },
             )
             .into());
         }
     }
     match probe.start(name, true) {
         Ok(0) => Ok(()),
-        Ok(_) => Err(failed(
-            Step::ProbeBypass,
-            tr!("taskManager.probeFallbackFailed"),
-        )),
+        Ok(_) => Err(failed(Step::ProbeBypass, TaskmgrError::ProbeFallbackFailed)),
         Err(error) => Err(Failure::new(
             Step::ProbeBypass,
-            tr!("taskManager.probeStartFailed", error = error),
+            TaskmgrError::ProbeStartFailed {
+                error: Box::new(error),
+            },
         )
         .into()),
     }
@@ -99,30 +101,40 @@ fn test(probe: &mut impl Probe, name: &str) -> std::result::Result<(), Box<Failu
 
 /// Removes the test program, then the record.
 pub fn cleanup(probe: &mut impl Probe, step: Step) -> std::result::Result<(), Box<Failure>> {
-    let text = |error: String| {
+    let wrap = |error: TaskmgrError| {
         if step == Step::ProbeLeftover {
-            tr!("taskManager.probeLeftoverFailed", error = error)
+            TaskmgrError::ProbeLeftoverFailed {
+                error: Box::new(error),
+            }
         } else {
-            tr!("taskManager.probeCleanupFailed", error = error)
+            TaskmgrError::ProbeCleanupFailed {
+                error: Box::new(error),
+            }
         }
     };
     let Some(name) = probe
         .recorded()
-        .map_err(|error| Failure::new(step, text(error)))?
+        .map_err(|error| Failure::new(step, wrap(error)))?
     else {
         return Ok(());
     };
     if !valid(&name) {
-        return Err(Failure::new(step, text(tr!("taskManager.probeRecordInvalid"))).into());
+        return Err(Failure::new(step, wrap(TaskmgrError::ProbeRecordInvalid)).into());
     }
     probe
         .forget(&name)
-        .map_err(|error| Failure::new(step, text(error)).into())
+        .map_err(|error| Failure::new(step, wrap(error)).into())
 }
 
 /// A self-test failure that is not an OS error of its own.
-fn failed(step: Step, error: String) -> Box<Failure> {
-    Failure::new(step, tr!("taskManager.selfTestFailed", error = error)).into()
+fn failed(step: Step, error: TaskmgrError) -> Box<Failure> {
+    Failure::new(
+        step,
+        TaskmgrError::SelfTestFailed {
+            error: Box::new(error),
+        },
+    )
+    .into()
 }
 
 /// An IFEO change the self-test could not make, with why when Windows can
@@ -132,12 +144,12 @@ fn refused(
     step: Step,
     name: &str,
     error: registry::Error,
-    text: impl FnOnce(String) -> String,
+    wrap: impl FnOnce(TaskmgrError) -> TaskmgrError,
 ) -> Box<Failure> {
     let cause = probe.refusal(&error, name);
     Box::new(Failure {
         registry: error.os(),
-        ..Failure::refused(step, text(error.into()), cause)
+        ..Failure::refused(step, wrap(error.into()), cause)
     })
 }
 
@@ -178,29 +190,33 @@ impl Probe for System {
         if !record.exists() {
             return Ok(None);
         }
-        self.record = Some(security::protect_directory(&record).map_err(util::message)?);
-        if fs::metadata(&record).map_err(|e| e.to_string())?.len() > 128 {
-            return Err(tr!("taskManager.probeRecordInvalid"));
+        self.record = Some(
+            security::protect_directory(&record, &self.dir)
+                .map_err(|code| TaskmgrError::service_code(code, Some(&self.dir)))?,
+        );
+        if fs::metadata(&record)?.len() > 128 {
+            return Err(TaskmgrError::ProbeRecordInvalid);
         }
-        fs::read_to_string(&record)
-            .map(Some)
-            .map_err(|e| e.to_string())
+        Ok(Some(fs::read_to_string(&record)?))
     }
 
     fn prepare(&mut self, name: &str) -> Result<()> {
         registry::atomic_file(&self.dir, RECORD, name.as_bytes())?;
-        let launcher = fs::read(self.dir.join(LAUNCHER)).map_err(|e| e.to_string())?;
+        let launcher = fs::read(self.dir.join(LAUNCHER))?;
         registry::atomic_file(&self.dir, name, &launcher)
     }
 
     fn forget(&mut self, name: &str) -> Result<()> {
         let path = self.dir.join(name);
         if path.exists() {
-            drop(security::protect_directory(&path).map_err(util::message)?);
-            fs::remove_file(&path).map_err(|e| e.to_string())?;
+            drop(
+                security::protect_directory(&path, &self.dir)
+                    .map_err(|code| TaskmgrError::service_code(code, Some(&self.dir)))?,
+            );
+            fs::remove_file(&path)?;
         }
         self.record = None;
-        fs::remove_file(self.dir.join(RECORD)).map_err(|e| e.to_string())
+        Ok(fs::remove_file(self.dir.join(RECORD))?)
     }
 
     fn observe(&mut self, name: &str) -> RegResult<Observation> {
@@ -262,7 +278,7 @@ mod tests {
         }
         fn forget(&mut self, _: &str) -> Result<()> {
             if self.refuse_files {
-                return Err(util::message(5));
+                return Err(TaskmgrError::service_code(5, None));
             }
             self.program = None;
             self.record = None;
@@ -275,7 +291,7 @@ mod tests {
             assert_eq!(self.program.as_deref(), Some(name));
             self.starts.push(bypass);
             if self.start_error == Some(bypass) {
-                return Err(util::message(5));
+                return Err(TaskmgrError::service_code(5, None));
             }
             Ok(if bypass {
                 self.debug_exit

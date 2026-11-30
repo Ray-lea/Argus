@@ -153,10 +153,13 @@ pub enum Reply {
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
     Error(ActionError),
+    ProtocolMismatch {
+        protocol: u32,
+    },
 }
 
 /// Typed binding between a wire `Operation` and the `Reply` variant expected
-/// from the service, without changing the JSON wire protocol (`PROTOCOL = 12`).
+/// from the service (`PROTOCOL = 13`).
 pub trait RpcOperation {
     type Output;
     fn into_operation(self) -> Operation;
@@ -339,7 +342,8 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
                 argus_core::hardware::disk_details::query_privileged(index),
             ));
         }
-        Operation::RestoreTaskManager => crate::taskmgr::restore().map_err(ActionError::Os),
+        Operation::RestoreTaskManager => crate::taskmgr::restore()
+            .map_err(|error| ActionError::Os(error.diagnostic().into_owned())),
         Operation::FindHandles { paths } => {
             return Reply::Handles(crate::handles::scan_local(paths));
         }

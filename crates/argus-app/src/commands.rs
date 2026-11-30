@@ -58,11 +58,7 @@ pub enum AppActionError {
 
 impl From<ActionError> for AppActionError {
     fn from(error: ActionError) -> Self {
-        match error {
-            ActionError::ServiceOutdated => Self::ServiceOutdated,
-            ActionError::AccessDeniedPrivileged => Self::AccessDeniedPrivileged,
-            other => Self::Action(other),
-        }
+        Self::Action(error)
     }
 }
 
@@ -390,27 +386,17 @@ pub fn kill_process_tree(
 ) -> Result<TreeKillReport, AppActionError> {
     explorer::check_termination(pid).map_err(AppActionError::from)?;
     #[cfg(windows)]
-    let result = {
-        let mut app_err: Option<AppActionError> = None;
-        actions::terminate_tree_with(
-            pid,
-            ProcessBirthMs::from_raw(create_time),
-            |pid, created| match terminate(elevated, router, pid, created, false) {
-                Ok(()) => Ok(()),
-                Err(AppActionError::Action(e)) => Err(e),
-                Err(AppActionError::ServiceOutdated) => Err(ActionError::ServiceOutdated),
-                Err(AppActionError::AccessDeniedPrivileged) => {
-                    Err(ActionError::AccessDeniedPrivileged)
-                }
-                Err(other) => {
-                    let err = ActionError::Os(other.diagnostic().into_owned());
-                    app_err = Some(other);
-                    Err(err)
-                }
-            },
-        )
-        .map_err(|e| app_err.unwrap_or_else(|| AppActionError::from(e)))
-    };
+    let result = actions::terminate_tree_with(
+        pid,
+        ProcessBirthMs::from_raw(create_time),
+        |pid, created| terminate(elevated, router, pid, created, false),
+        |err| {
+            (
+                matches!(err, AppActionError::Action(ActionError::CriticalityUnknown)),
+                matches!(err, AppActionError::ServiceOutdated),
+            )
+        },
+    );
     #[cfg(not(windows))]
     let result = {
         let _ = (elevated, router, pid, create_time);

@@ -100,10 +100,8 @@ impl Desktop {
         let Some(status) = self.data.get("administrator") else {
             return false;
         };
-        let Some(error) = status["error"]
-            .as_str()
+        let Some(error) = crate::errors::format_admin_error_value(&status["error"])
             .filter(|_| !boolean(status, "elevated"))
-            .map(str::to_owned)
         else {
             // Only the status at start counts.
             self.overlay.administrator_announced = true;
@@ -746,6 +744,11 @@ impl Desktop {
                     label("onboarding.privilege.manage")
                 };
                 let control = action.map(|action| {
+                    let typed_action = if action == "install" {
+                        argus_service::ManageServiceAction::Install
+                    } else {
+                        argus_service::ManageServiceAction::Start
+                    };
                     self.btn(
                         format!("onboarding-service-{action}"),
                         label(if action == "install" {
@@ -758,7 +761,7 @@ impl Desktop {
                     )
                     .inert(busy || checking)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.service_action(action.into(), window, cx)
+                        this.service_action(typed_action, window, cx)
                     }))
                     .into_any_element()
                 });
@@ -877,7 +880,7 @@ impl Desktop {
                         text(&status, "state")
                     ))
                 };
-                let detail = status["detail"].as_str().map(str::to_owned);
+                let detail = crate::errors::format_taskmgr_detail_value(&status["detail"]);
                 let hint = if !ready {
                     label("onboarding.taskManager.needsService")
                 } else if enabled || text(&status, "state") == "revoked" {
@@ -896,7 +899,11 @@ impl Desktop {
                     )
                     .inert(busy || checking)
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.task_manager_action("enable".into(), window, cx)
+                        this.task_manager_action(
+                            argus_service::taskmgr::ManageTaskmgrAction::Enable,
+                            window,
+                            cx,
+                        )
                     }))
                     .into_any_element()
                 });

@@ -134,7 +134,6 @@ mod native {
 
     use super::{ServiceAction, ServiceInfo, StartType};
     use crate::actions::ActionError;
-    use crate::tr;
     use crate::util::{AlignedBuf, OwnedHandle, from_wide, wide};
     pub(super) use windows::Win32::System::Registry::KEY_READ;
 
@@ -582,7 +581,7 @@ mod native {
             }
             std::thread::sleep(Duration::from_millis(200));
         }
-        Err(ActionError::Os(tr!("core.services.stopTimeout")))
+        Err(ActionError::ServiceStopTimeout)
     }
 
     fn basic_config(svc: &Handle) -> windows::core::Result<AlignedBuf> {

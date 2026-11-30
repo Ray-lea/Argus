@@ -181,11 +181,13 @@ impl Drop for Library {
     }
 }
 
+#[cfg(any(windows, test))]
 fn bounded(value: f64, min: f64, max: f64) -> Option<f32> {
     (value.is_finite() && (min..=max).contains(&value)).then_some(value as f32)
 }
 
 /// A reset, duplicate timestamp or discontinuity invalidates one interval.
+#[cfg(any(windows, test))]
 fn energy_watts(previous: &mut Option<(u64, u64)>, energy: u64, time: u64) -> Option<f32> {
     let before = previous.replace((energy, time))?;
     let elapsed = time.checked_sub(before.1)?;

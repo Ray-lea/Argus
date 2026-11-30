@@ -82,8 +82,8 @@ unsafe extern "system" fn main(_: u32, _: *mut PWSTR) {
         let stop = Arc::new(crate::pipe::event()?);
         let _ = STOP.set(stop.clone());
         let dir = crate::install::directory()?;
-        let _parent = crate::security::protect_directory(dir.parent().ok_or(87u32)?)?;
-        let _guard = crate::security::protect_directory(&dir)?;
+        let _parent = crate::security::protect_directory(dir.parent().ok_or(87u32)?, &dir)?;
+        let _guard = crate::security::protect_directory(&dir, &dir)?;
         let owner = crate::install::owner(&dir)?;
         // A recovery conflict must not take the unrelated broker offline.
         let _ = crate::taskmgr::reconcile(&dir);

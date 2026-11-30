@@ -3,13 +3,13 @@ mod scm;
 mod tx;
 mod uac;
 
-pub use health::{Damage, ServiceStatus, status};
+pub use health::{Damage, RepairAction, ServiceState, ServiceStatus, status};
 pub(crate) use health::{directory, is_registered, owner, running_pid};
 pub(crate) use scm::flush_key;
 #[cfg(test)]
 pub(crate) use tx::IMAGE;
 pub(crate) use tx::new_protected_file;
-pub use uac::manage;
+pub use uac::{ManageServiceAction, manage};
 pub(crate) use uac::{refresh, run_helper};
 
 #[cfg(test)]
@@ -41,8 +41,8 @@ mod tests {
     use super::*;
     use crate::security;
     use crate::util::{
-        DAMAGED, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, TASK_MANAGER_ACTIVE,
-        TASK_MANAGER_CONFLICT, UNSAFE_PATH, message, wide,
+        DAMAGED, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, ServiceIssue,
+        TASK_MANAGER_ACTIVE, TASK_MANAGER_CONFLICT, UNSAFE_PATH, issue, wide,
     };
 
     #[test]
@@ -124,9 +124,9 @@ mod tests {
     fn pinged(ping: Result<crate::Reply>) -> ServiceStatus {
         let mut status = ServiceStatus {
             authorized: true,
-            ..ServiceStatus::new("running")
+            ..ServiceStatus::new(ServiceState::Running)
         };
-        note_ping(&mut status, ping);
+        note_ping(&mut status, None, ping);
         status
     }
 
@@ -145,7 +145,7 @@ mod tests {
         for ping in [Err(INCOMPATIBLE), Ok(crate::Reply::Done)] {
             let status = pinged(ping);
             assert!(status.incompatible);
-            assert_eq!(status.error, Some(message(INCOMPATIBLE)));
+            assert_eq!(status.error, Some(ServiceIssue::Incompatible));
             assert!(status.version.is_none());
         }
 
@@ -153,7 +153,7 @@ mod tests {
         for code in [109, 1460] {
             let status = pinged(Err(code));
             assert!(!status.incompatible);
-            assert_eq!(status.error, Some(message(code)));
+            assert_eq!(status.error, Some(issue(code, None)));
         }
     }
 
@@ -255,15 +255,16 @@ mod tests {
         fs::write(&image, b"image").unwrap();
         fs::write(dir.join(OWNER_FILE), ACCOUNT).unwrap();
 
+        let dir_check = |path: &Path| security::protect_present(path, &dir);
         // The service's own check refuses a folder an account can write to.
-        assert_eq!(
-            examine(&dir, &image, &security::protect_present).1,
-            Health::Unsafe(UNSAFE_PATH)
-        );
-        assert_eq!(
-            record(&dir, &security::protect_present),
-            Record::Unsafe(UNSAFE_PATH)
-        );
+        assert!(matches!(
+            examine(&dir, &image, &dir_check).1,
+            Health::Unsafe(code) if crate::util::is_unsafe_path(code)
+        ));
+        assert!(matches!(
+            record(&dir, &dir_check),
+            Record::Unsafe(code) if crate::util::is_unsafe_path(code)
+        ));
         // So does one that refuses only the folder, or only the record.
         for refused in [dir.clone(), dir.join(OWNER_FILE)] {
             let pin = |path: &Path| {
@@ -340,16 +341,16 @@ mod tests {
         let dir = directory().unwrap();
         let image = super::scm::binary(&service, &dir).unwrap();
         let account = security::current_sid().unwrap();
-        let check = &security::protect_present;
+        let check = |path: &Path| security::protect_present(path, &dir);
 
         assert!(is_registered());
-        let (pins, health) = examine(&dir, &image, check);
+        let (pins, health) = examine(&dir, &image, &check);
         assert!(pins.is_some());
         assert_eq!(health, Health::Whole(account.clone()));
         let status = super::health::inspect().unwrap();
         assert_eq!(
-            (status.state.as_ref(), status.authorized),
-            ("running", true)
+            (status.state, status.authorized),
+            (ServiceState::Running, true)
         );
         assert!(status.damage.is_none() && status.repair.is_none() && !status.other_owner());
         assert!(running_pid().unwrap().is_some());
@@ -358,12 +359,12 @@ mod tests {
         // folder that do not exist beside the real ones.
         let absent = dir.join("argus-service-0-0.exe");
         assert_eq!(
-            examine(&dir, &absent, check).1,
+            examine(&dir, &absent, &check).1,
             damaged(Damage::Image, 2, Some(&account))
         );
         let absent = dir.with_file_name(format!("Argus {}", crate::taskmgr::id().unwrap()));
         assert_eq!(
-            examine(&absent, &absent.join("argus-service-0-0.exe"), check).1,
+            examine(&absent, &absent.join("argus-service-0-0.exe"), &check).1,
             damaged(Damage::Directory, 2, None)
         );
     }
@@ -386,12 +387,24 @@ mod tests {
         // it back authorizes anew, which the interface confirms as it does
         // an installation.
         for damage in [Damage::Owner, Damage::OwnerAndImage, Damage::Directory] {
-            let status = describe(damaged(damage, 2, None), &stopped(2), ACCOUNT, unreached);
-            assert_eq!(status.state, "broken");
+            let status = describe(
+                damaged(damage, 2, None),
+                &stopped(2),
+                ACCOUNT,
+                None,
+                unreached,
+            );
+            assert_eq!(status.state, ServiceState::Broken);
             assert_eq!(status.damage, Some(damage));
-            assert_eq!(status.repair.as_deref(), Some("repair"));
-            assert_eq!(status.error_code, Some(2));
-            assert_eq!(status.error, Some(damage.text()));
+            assert_eq!(status.repair, Some(RepairAction::Repair));
+            assert_eq!(
+                status.error,
+                Some(ServiceIssue::Damaged {
+                    damage,
+                    other_owner: false,
+                    code: Some(2),
+                })
+            );
             assert!(!status.authorized && !status.other_owner());
         }
 
@@ -400,29 +413,41 @@ mod tests {
             damaged(Damage::Image, 2, Some(ACCOUNT)),
             &stopped(2),
             ACCOUNT,
+            None,
             unreached,
         );
         assert_eq!(
-            (status.state.as_ref(), status.repair.as_deref()),
-            ("broken", Some("update"))
+            (status.state, status.repair),
+            (ServiceState::Broken, Some(RepairAction::Update))
         );
         assert!(status.authorized && !status.other_owner());
-        assert_eq!(status.error, Some(Damage::Image.text()));
+        assert_eq!(
+            status.error,
+            Some(ServiceIssue::Damaged {
+                damage: Damage::Image,
+                other_owner: false,
+                code: Some(2),
+            })
+        );
 
         // Another account's: only removing is left, and the status says whose it is.
         let status = describe(
             damaged(Damage::Image, 3, Some(OTHER)),
             &stopped(2),
             ACCOUNT,
+            None,
             unreached,
         );
-        assert_eq!(
-            (status.state.as_ref(), status.repair.as_deref()),
-            ("broken", None)
-        );
-        assert_eq!(status.error_code, Some(3));
+        assert_eq!((status.state, status.repair), (ServiceState::Broken, None));
         assert!(!status.authorized && status.other_owner());
-        assert_ne!(status.error, Some(Damage::Image.text()));
+        assert_eq!(
+            status.error,
+            Some(ServiceIssue::Damaged {
+                damage: Damage::Image,
+                other_owner: true,
+                code: Some(3),
+            })
+        );
 
         // Whatever the SCM reports of it, a damaged service is not connected to.
         let running = SERVICE_STATUS_PROCESS {
@@ -434,14 +459,16 @@ mod tests {
             damaged(Damage::Owner, 2, None),
             &running,
             ACCOUNT,
+            None,
             unreached,
         );
-        assert_eq!(status.state, "broken");
+        assert_eq!(status.state, ServiceState::Broken);
 
         let value = serde_json::to_value(describe(
             damaged(Damage::OwnerAndImage, 2, None),
             &stopped(2),
             ACCOUNT,
+            None,
             unreached,
         ))
         .unwrap();
@@ -457,11 +484,12 @@ mod tests {
             Health::Whole(ACCOUNT.into()),
             &stopped(1077),
             ACCOUNT,
+            None,
             unreached,
         );
         assert_eq!(
-            (status.state.as_ref(), status.authorized),
-            ("stopped", true)
+            (status.state, status.authorized),
+            (ServiceState::Stopped, true)
         );
         assert!(status.error.is_none() && status.damage.is_none() && status.repair.is_none());
 
@@ -469,13 +497,19 @@ mod tests {
             Health::Whole(ACCOUNT.into()),
             &stopped(2),
             ACCOUNT,
+            None,
             unreached,
         );
-        assert_eq!(status.error_code, Some(2));
-        assert_eq!(status.error, Some(message(2)));
+        assert_eq!(status.error, Some(issue(2, None)));
 
-        let status = describe(Health::Whole(OTHER.into()), &stopped(0), ACCOUNT, unreached);
-        assert_eq!(status.error_code, Some(OTHER_OWNER));
+        let status = describe(
+            Health::Whole(OTHER.into()),
+            &stopped(0),
+            ACCOUNT,
+            None,
+            unreached,
+        );
+        assert_eq!(status.error, Some(ServiceIssue::OtherOwner));
         assert!(!status.authorized && status.other_owner());
 
         let running = SERVICE_STATUS_PROCESS {
@@ -483,22 +517,42 @@ mod tests {
             dwProcessId: 4242,
             ..Default::default()
         };
-        let status = describe(Health::Whole(ACCOUNT.into()), &running, ACCOUNT, |pid| {
-            assert_eq!(pid, 4242);
-            Ok(crate::Reply::Pong {
-                version: "0.5.0".into(),
-                protocol: crate::PROTOCOL,
-                diagnostics: None,
-                sensor_driver_version: None,
-            })
-        });
-        assert_eq!(status.state, "running");
+        let status = describe(
+            Health::Whole(ACCOUNT.into()),
+            &running,
+            ACCOUNT,
+            None,
+            |pid| {
+                assert_eq!(pid, 4242);
+                Ok(crate::Reply::Pong {
+                    version: "0.5.0".into(),
+                    protocol: crate::PROTOCOL,
+                    diagnostics: None,
+                    sensor_driver_version: None,
+                })
+            },
+        );
+        assert_eq!(status.state, ServiceState::Running);
         assert_eq!(status.version.as_deref(), Some("0.5.0"));
 
         // An unsafe folder stays what it was: unavailable, with the cause.
-        let status = describe(Health::Unsafe(UNSAFE_PATH), &running, ACCOUNT, unreached);
-        assert_eq!(status.state, "unavailable");
-        assert_eq!(status.error_code, Some(UNSAFE_PATH));
+        let status = describe(
+            Health::Unsafe(UNSAFE_PATH),
+            &running,
+            ACCOUNT,
+            None,
+            unreached,
+        );
+        assert_eq!(status.state, ServiceState::Unavailable);
+        assert_eq!(
+            status.error,
+            Some(ServiceIssue::UnsafePath {
+                reason: None,
+                item: None,
+                path: None,
+                code: Some(UNSAFE_PATH),
+            })
+        );
         assert!(status.damage.is_none() && status.repair.is_none());
     }
 

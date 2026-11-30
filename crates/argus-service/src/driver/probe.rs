@@ -265,7 +265,8 @@ pub(super) fn driver_path_error(path: &Path, windows: &Path, error: security::Pa
 }
 
 pub(super) fn protect_setup_path(path: &Path) -> Result<Handle> {
-    security::protect_directory(path).map_err(|code| {
+    let install_dir = crate::layout::root()?;
+    security::protect_directory(path, &install_dir).map_err(|code| {
         if util::is_unsafe_path(code) {
             UNSAFE_SETUP_PATH
         } else {
@@ -492,10 +493,7 @@ pub fn diagnostic_status() -> String {
             status.authorized,
             crate::status_issue(&status).unwrap_or_else(|| "none".into())
         ),
-        Err(error) => format!(
-            "privileged_service_query={}",
-            argus_core::diagnostics::failure(&error)
-        ),
+        Err(error) => format!("privileged_service_query={}", error.diagnostic()),
     };
     format!(
         "elevated={}; {service}; {}",

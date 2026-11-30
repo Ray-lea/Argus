@@ -55,6 +55,7 @@ pub struct FileMeta {
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 const KEEP_IDLE: Duration = Duration::from_secs(10 * 60);
 const MAX_PENDING_PATHS: usize = 512;
+#[cfg(windows)]
 const MAX_PENDING_APPS: usize = 64;
 const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
 
@@ -82,6 +83,7 @@ struct Inner {
     pending_bytes: usize,
     /// IDs are never reused. A displayed snapshot pins its PNGs until replaced.
     icons: HashMap<u32, Arc<[u8]>>,
+    #[cfg(windows)]
     next_icon: u32,
     /// Icon ids by PNG content. Most executables show one of a few icons
     /// (the generic program icon above all), so each image is kept once.

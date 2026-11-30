@@ -68,7 +68,6 @@ mod native {
 
     use super::Connection;
     use crate::actions::ActionError;
-    use crate::tr;
     use crate::util::AlignedBuf;
 
     pub fn list() -> Vec<Connection> {
@@ -223,10 +222,7 @@ mod native {
         remote: &str,
         remote_port: u16,
     ) -> Result<(), ActionError> {
-        let parse = |s: &str| {
-            s.parse::<Ipv4Addr>()
-                .map_err(|_| ActionError::Os(tr!("core.connections.ipv4Only")))
-        };
+        let parse = |s: &str| s.parse::<Ipv4Addr>().map_err(|_| ActionError::Ipv4Only);
         let row = MIB_TCPROW_LH {
             Anonymous: MIB_TCPROW_LH_0 {
                 State: MIB_TCP_STATE_DELETE_TCB,

@@ -271,9 +271,9 @@ pub(in crate::frontend) struct OverlayModalState {
     /// Whether the hotkey action in flight is disabling the global shortcut.
     pub hotkey_off: bool,
     /// Last requested privileged service action (`install`, `update`, `uninstall`, etc.).
-    pub privilege_action: Option<String>,
-    /// Last requested Task Manager replacement action (`replace` / `restore`).
-    pub taskmgr_action: Option<String>,
+    pub privilege_action: Option<argus_service::ManageServiceAction>,
+    /// Last requested Task Manager replacement action (`enable` / `restore`).
+    pub taskmgr_action: Option<argus_service::taskmgr::ManageTaskmgrAction>,
     /// Whether a damaged service registration warning toast was already shown this run.
     pub privilege_damage_noticed: bool,
     /// Whether an unexpected service stop warning toast was already shown this run.

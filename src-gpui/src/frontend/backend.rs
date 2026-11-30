@@ -760,14 +760,18 @@ impl Desktop {
             if message != key {
                 return message;
             }
-            let reason = error.message_str().unwrap_or(kind).trim().to_owned();
+            let reason = error
+                .localized_message()
+                .unwrap_or(std::borrow::Cow::Borrowed(kind))
+                .trim()
+                .to_owned();
             return argus_core::i18n::format(
                 &format!("{texts}.error.generic"),
                 &[("name", &name), ("error", &reason)],
             );
         }
-        if let Some(message) = error.message_str() {
-            return message.into();
+        if let Some(message) = error.localized_message() {
+            return message.into_owned();
         }
         let kind = error.kind();
         if let HostActionError::Hotkey(err) = error
@@ -847,8 +851,8 @@ impl Desktop {
         let result = argus_core::i18n::format(&key, &[("name", &name)]);
         if result == key {
             error
-                .message_str()
-                .map(str::to_owned)
+                .localized_message()
+                .map(std::borrow::Cow::into_owned)
                 .unwrap_or_else(|| tr!("app.invalidRequest"))
         } else {
             result

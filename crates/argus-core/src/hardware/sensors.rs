@@ -13,6 +13,7 @@ use windows::Win32::System::Performance::PDH_HCOUNTER;
 #[cfg(windows)]
 use windows::core::w;
 
+#[cfg(any(windows, test))]
 use super::CpuInfo;
 #[cfg(windows)]
 use super::clock;
@@ -40,6 +41,7 @@ pub struct CpuPower {
 }
 
 /// Where `CpuPower` came from, for the diagnostics log.
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PowerSource {
     Rapl,
@@ -50,8 +52,10 @@ enum PowerSource {
 /// Whether `CPU` energy meter rails may stand in for missing RAPL CPU meters.
 /// Not on x64: there the kernel sensors fill a missing Windows RAPL meter from
 /// the RAPL MSRs, and package and core power must come from one measurement.
+#[cfg(any(windows, test))]
 const CPU_RAILS: bool = cfg!(not(target_arch = "x86_64"));
 
+#[cfg(any(windows, test))]
 impl CpuPower {
     /// One sample of `\Energy Meter(*)\Power`, in milliwatts per instance.
     fn from_meters(meters: &[(String, f64)], cpu_rails: bool) -> (Self, PowerSource) {
@@ -95,6 +99,7 @@ impl CpuPower {
 }
 
 /// `Some(true)` for a rail named `CPU`, `Some(false)` for `CPU_*`, ignoring case.
+#[cfg(any(windows, test))]
 fn cpu_rail(name: &str) -> Option<bool> {
     if name.eq_ignore_ascii_case("CPU") {
         return Some(true);
@@ -103,6 +108,7 @@ fn cpu_rail(name: &str) -> Option<bool> {
     (prefix.eq_ignore_ascii_case("CPU_") && name.len() > 4).then_some(false)
 }
 
+#[cfg(any(windows, test))]
 fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
     // PDH already checked counter status. Zero is a valid idle reading,
     // not an absent domain; invalid readings must not turn into zero.
@@ -119,6 +125,7 @@ fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
 /// One line per process with every energy meter Windows reports, the raw
 /// readings included, so a report from an unfamiliar PC shows which rails
 /// there are and which ones were skipped.
+#[cfg(windows)]
 fn log_sources(meters: &[(String, f64)], source: PowerSource) {
     static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -137,6 +144,7 @@ fn log_sources(meters: &[(String, f64)], source: PowerSource) {
 }
 
 /// `name=value, ...` without `_Total`, at most 64 entries of bounded names.
+#[cfg(any(windows, test))]
 fn source_list<T>(items: &[(String, T)], value: impl Fn(&T) -> String) -> String {
     const MAX: usize = 64;
     let items: Vec<_> = items.iter().filter(|(name, _)| name != "_Total").collect();
@@ -170,6 +178,7 @@ pub struct CpuIdle {
     pub c3: Option<f32>,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, Default)]
 pub struct SensorSample {
     /// Overall clock in MHz; direct Windows readings take priority.
@@ -310,6 +319,7 @@ impl Sensors {
     }
 }
 
+#[cfg(any(windows, test))]
 fn performance_reference(cpu: &CpuInfo) -> Option<u32> {
     // A performance percentage has a nominal-performance denominator, not
     // the registry's TSC/reference MHz. Hybrid classes and multiple packages
@@ -345,6 +355,7 @@ fn clock_total(total: Option<u32>, cores: &[u32], logical: u32) -> Option<u32> {
     Some(((sum + cores.len() as u64 / 2) / cores.len() as u64) as u32)
 }
 
+#[cfg(any(windows, test))]
 fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>) {
     let mut cores = vec![0; cpu.threads.len()];
     let mut total = None;
@@ -358,6 +369,7 @@ fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>
     (clock_total(total, &cores, cpu.logical), cores)
 }
 
+#[cfg(any(windows, test))]
 fn finish_clocks<'a>(
     cpu: &CpuInfo,
     (total, mut cores): (Option<u32>, Vec<u32>),

@@ -462,6 +462,7 @@ impl ExtraCounters {
         }
     }
 
+    #[cfg(any(windows, test))]
     pub(super) fn covers(&self, pid: u32) -> bool {
         match self {
             Self::Off => false,

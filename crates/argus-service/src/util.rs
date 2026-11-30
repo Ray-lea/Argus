@@ -1,4 +1,7 @@
-use argus_core::tr;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 
 pub type Result<T> = std::result::Result<T, u32>;
@@ -66,14 +69,14 @@ impl UnsafeTarget {
         Self::ALL.get(index as usize).copied()
     }
 
-    fn path(self) -> Result<std::path::PathBuf> {
+    fn path(self, install_dir: &Path) -> Result<PathBuf> {
         match self {
-            Self::ProgramFiles => crate::install::directory()?
+            Self::ProgramFiles => install_dir.parent().ok_or(87).map(Path::to_path_buf),
+            Self::ProtectedDir | Self::ProtectedItem => Ok(install_dir.to_path_buf()),
+            Self::LegacyRuntimeDir | Self::LegacyRuntimeItem => install_dir
                 .parent()
                 .ok_or(87)
-                .map(std::path::Path::to_path_buf),
-            Self::ProtectedDir | Self::ProtectedItem => crate::install::directory(),
-            Self::LegacyRuntimeDir | Self::LegacyRuntimeItem => crate::layout::legacy_runtime(),
+                .map(|parent| parent.join(crate::layout::LEGACY_RUNTIME)),
         }
     }
 
@@ -82,8 +85,9 @@ impl UnsafeTarget {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UnsafeReason {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UnsafeReason {
     Writable,
     Owner,
     ReparsePoint,
@@ -128,73 +132,127 @@ pub fn is_unsafe_path(code: u32) -> bool {
     code == UNSAFE_PATH || decode_unsafe_path(code).is_some()
 }
 
-pub fn message(code: u32) -> String {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ServiceIssue {
+    Busy,
+    UnsafePath {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<UnsafeReason>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<u32>,
+    },
+    OtherOwner,
+    Incompatible,
+    ForeignService,
+    TaskManagerActive,
+    TaskManagerConflict,
+    TaskManagerFollow,
+    AdminOutdated,
+    DamagedOwner,
+    TaskRejected,
+    Canceled,
+    Timeout,
+    StartDenied {
+        path: String,
+    },
+    Damaged {
+        damage: crate::Damage,
+        other_owner: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<u32>,
+    },
+    Os {
+        code: u32,
+    },
+    Text {
+        message: String,
+    },
+}
+
+impl ServiceIssue {
+    pub fn diagnostic(&self) -> Cow<'static, str> {
+        match self {
+            Self::Busy => "service management already in progress".into(),
+            Self::UnsafePath {
+                code: Some(code), ..
+            } => argus_core::diagnostics::code(*code).into(),
+            Self::UnsafePath { .. } => argus_core::diagnostics::code(UNSAFE_PATH).into(),
+            Self::OtherOwner => argus_core::diagnostics::code(OTHER_OWNER).into(),
+            Self::Incompatible => "incompatible protocol".into(),
+            Self::ForeignService => argus_core::diagnostics::code(FOREIGN_SERVICE).into(),
+            Self::TaskManagerActive => argus_core::diagnostics::code(TASK_MANAGER_ACTIVE).into(),
+            Self::TaskManagerConflict => {
+                argus_core::diagnostics::code(TASK_MANAGER_CONFLICT).into()
+            }
+            Self::TaskManagerFollow => argus_core::diagnostics::code(TASK_MANAGER_FOLLOW).into(),
+            Self::AdminOutdated => argus_core::diagnostics::code(ADMIN_OUTDATED).into(),
+            Self::DamagedOwner => argus_core::diagnostics::code(DAMAGED).into(),
+            Self::TaskRejected => argus_core::diagnostics::code(TASK_REJECTED).into(),
+            Self::Canceled => argus_core::diagnostics::code(1223).into(),
+            Self::Timeout => "timeout".into(),
+            Self::StartDenied { .. } => argus_core::diagnostics::code(START_DENIED).into(),
+            Self::Damaged {
+                code: Some(code), ..
+            } => argus_core::diagnostics::code(*code).into(),
+            Self::Damaged { damage, .. } => damage.log().into(),
+            Self::Os { code } => argus_core::diagnostics::code(*code).into(),
+            Self::Text { message } => argus_core::diagnostics::failure(message),
+        }
+    }
+}
+
+pub(crate) fn error_path(code: u32, install_dir: Option<&Path>) -> Option<String> {
+    let dir = install_dir?;
+    if let Some((target, _)) = decode_unsafe_path(code) {
+        return target.path(dir).ok().map(|path| path.display().to_string());
+    }
+    (code == START_DENIED).then(|| dir.display().to_string())
+}
+
+pub fn issue_for_path(code: u32, path: Option<String>) -> ServiceIssue {
     if let Some((target, reason)) = decode_unsafe_path(code) {
-        return match target.path() {
-            Ok(dir) => unsafe_path_message(target.is_item(), reason, &dir.display().to_string()),
-            Err(_) => tr!("service.unsafePath"),
+        return ServiceIssue::UnsafePath {
+            reason: Some(reason),
+            item: Some(target.is_item()),
+            path,
+            code: Some(code),
         };
     }
     match code {
-        START_DENIED => match crate::install::directory() {
-            Ok(dir) => tr!("service.startDenied", path = dir.display().to_string()),
-            Err(_) => message(5),
+        START_DENIED => match path {
+            Some(path) => ServiceIssue::StartDenied { path },
+            None => ServiceIssue::Os { code: 5 },
         },
-        UNSAFE_PATH => tr!("service.unsafePath"),
-        OTHER_OWNER => tr!("service.otherOwner"),
-        INCOMPATIBLE => tr!("service.incompatible"),
-        FOREIGN_SERVICE => tr!("service.foreignService"),
-        TASK_MANAGER_ACTIVE => tr!("service.taskManagerActive"),
-        TASK_MANAGER_CONFLICT => tr!("service.taskManagerConflict"),
-        TASK_MANAGER_FOLLOW => tr!("service.taskManagerFollow"),
-        ADMIN_OUTDATED => tr!("admin.outdated"),
-        DAMAGED => tr!("service.damaged.owner"),
-        TASK_REJECTED => tr!("admin.taskRejected"),
-        // Status and management treat it as not installed; should it reach
-        // a message anyway, that is what it is.
-        ORPHANED => message(1060),
-        1223 => tr!("service.canceled"),
-        1460 => tr!("service.timeout"),
-        _ => tr!(
-            "service.osError",
-            error = system_text(code),
-            code = shown_code(code)
-        ),
+        UNSAFE_PATH => ServiceIssue::UnsafePath {
+            reason: None,
+            item: None,
+            path,
+            code: Some(UNSAFE_PATH),
+        },
+        OTHER_OWNER => ServiceIssue::OtherOwner,
+        INCOMPATIBLE => ServiceIssue::Incompatible,
+        FOREIGN_SERVICE => ServiceIssue::ForeignService,
+        TASK_MANAGER_ACTIVE => ServiceIssue::TaskManagerActive,
+        TASK_MANAGER_CONFLICT => ServiceIssue::TaskManagerConflict,
+        TASK_MANAGER_FOLLOW => ServiceIssue::TaskManagerFollow,
+        ADMIN_OUTDATED => ServiceIssue::AdminOutdated,
+        DAMAGED => ServiceIssue::DamagedOwner,
+        TASK_REJECTED => ServiceIssue::TaskRejected,
+        ORPHANED => ServiceIssue::Os { code: 1060 },
+        1223 => ServiceIssue::Canceled,
+        1460 => ServiceIssue::Timeout,
+        code => ServiceIssue::Os { code },
     }
 }
 
-fn unsafe_path_message(item: bool, reason: UnsafeReason, path: &str) -> String {
-    match (item, reason) {
-        (false, UnsafeReason::Writable) => tr!("service.unsafePathWritable", path = path),
-        (false, UnsafeReason::Owner) => tr!("service.unsafePathOwner", path = path),
-        (false, UnsafeReason::ReparsePoint) => tr!("service.unsafePathLink", path = path),
-        (false, UnsafeReason::Permissions) => tr!("service.unsafePathPermissions", path = path),
-        (true, UnsafeReason::Writable) => tr!("service.unsafePathItemWritable", path = path),
-        (true, UnsafeReason::Owner) => tr!("service.unsafePathItemOwner", path = path),
-        (true, UnsafeReason::ReparsePoint) => tr!("service.unsafePathItemLink", path = path),
-        (true, UnsafeReason::Permissions) => tr!("service.unsafePathItemPermissions", path = path),
-    }
-}
-
-/// The system's description of `code`, without the "(os error N)" that the
-/// message adds once, readably.
-fn system_text(code: u32) -> String {
-    let text = std::io::Error::from_raw_os_error(code as i32).to_string();
-    match text.strip_suffix(&format!(" (os error {})", code as i32)) {
-        Some(text) => text.trim_end().to_owned(),
-        None => text,
-    }
-}
-
-/// Win32 errors as the decimal number Windows documents them by; HRESULTs
-/// and NTSTATUS values in hex, as `0x80004005` rather than a signed or
-/// ten-digit decimal number.
-fn shown_code(code: u32) -> String {
-    if code > 0xFFFF {
-        format!("0x{code:08X}")
-    } else {
-        code.to_string()
-    }
+pub(crate) fn issue(code: u32, install_dir: Option<&Path>) -> ServiceIssue {
+    let path = error_path(code, install_dir);
+    issue_for_path(code, path)
 }
 
 pub fn win(e: windows::core::Error) -> u32 {
@@ -306,18 +364,23 @@ mod tests {
 
     #[test]
     fn a_refused_start_names_the_folder_to_trust() {
-        let folder = crate::install::directory().unwrap().display().to_string();
-        assert!(message(START_DENIED).contains(&folder));
-        assert_ne!(message(START_DENIED), message(5));
+        let dir = crate::install::directory().unwrap();
+        let folder = dir.display().to_string();
+        assert_eq!(
+            issue(START_DENIED, Some(&dir)),
+            ServiceIssue::StartDenied { path: folder }
+        );
+        assert_ne!(issue(START_DENIED, Some(&dir)), issue(5, Some(&dir)));
     }
 
     #[test]
     fn unsafe_path_codes_round_trip_and_name_their_directory_and_cause() {
+        let dir = crate::install::directory().unwrap();
         assert!(is_unsafe_path(UNSAFE_PATH));
         assert!(!is_unsafe_path(5));
         assert_eq!(decode_unsafe_path(UNSAFE_PATH), None);
         for target in UnsafeTarget::ALL {
-            let expected_path = target.path().unwrap().display().to_string();
+            let expected_path = target.path(&dir).unwrap().display().to_string();
             let mut seen = std::collections::HashSet::new();
             for reason in UnsafeReason::ALL {
                 let code = unsafe_path_code(target, reason);
@@ -327,31 +390,35 @@ mod tests {
                     argus_core::diagnostics::code(code).starts_with("unsafe "),
                     "missing diagnostic label for 0x{code:08x}"
                 );
-                let text = message(code);
-                assert!(text.contains(&expected_path), "{text}");
-                assert!(!text.starts_with("service."), "{text}");
-                assert!(seen.insert(text));
+                let parsed = issue(code, Some(&dir));
+                match &parsed {
+                    ServiceIssue::UnsafePath {
+                        reason: Some(r),
+                        item: Some(item),
+                        path: Some(path),
+                        code: Some(c),
+                    } => {
+                        assert_eq!(*r, reason);
+                        assert_eq!(*item, target.is_item());
+                        assert_eq!(path, &expected_path);
+                        assert_eq!(*c, code);
+                        assert!(seen.insert((*item, *r)));
+                    }
+                    other => panic!("unexpected unsafe path issue: {other:?}"),
+                }
             }
         }
         for reason in UnsafeReason::ALL {
             assert_ne!(
-                message(unsafe_path_code(UnsafeTarget::ProtectedDir, reason)),
-                message(unsafe_path_code(UnsafeTarget::ProtectedItem, reason))
+                issue(
+                    unsafe_path_code(UnsafeTarget::ProtectedDir, reason),
+                    Some(&dir)
+                ),
+                issue(
+                    unsafe_path_code(UnsafeTarget::ProtectedItem, reason),
+                    Some(&dir)
+                )
             );
-        }
-    }
-
-    #[test]
-    fn a_native_failure_shows_its_code_once_and_hresults_in_hex() {
-        assert_eq!(shown_code(5), "5");
-        assert_eq!(shown_code(1813), "1813");
-        assert_eq!(shown_code(0x80004005), "0x80004005");
-        assert_eq!(shown_code(0xC0000022), "0xC0000022");
-        for code in [5, 2, 1813, 0x80004005, 0x80070005] {
-            let text = system_text(code);
-            assert!(!text.is_empty());
-            assert!(!text.contains("os error"), "{text}");
-            assert!(!text.contains(&(code as i32).to_string()), "{text}");
         }
     }
 }

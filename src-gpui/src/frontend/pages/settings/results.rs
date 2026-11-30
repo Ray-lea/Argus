@@ -22,8 +22,8 @@ impl Desktop {
                 self.overlay.errors.remove("privilegeStatus");
                 let value = reply.cache_value().unwrap_or(Value::Null);
                 self.data.insert("privilege".into(), value.clone());
-                let action = self.overlay.privilege_action.take().unwrap_or_default();
-                if action == "uninstall" {
+                let action = self.overlay.privilege_action.take();
+                if action == Some(argus_service::ManageServiceAction::Uninstall) {
                     // A registration another program still holds is on its
                     // way out: the card says what it waits for.
                     if text(&value, "state") == "notInstalled" {
@@ -51,14 +51,16 @@ impl Desktop {
                 if let Some(value) = reply.cache_value() {
                     self.data.insert("taskmgr".into(), value);
                 }
-                let action = self.overlay.taskmgr_action.take().unwrap_or_default();
+                let action = self.overlay.taskmgr_action.take();
                 self.notify_toast(
                     ToastKind::Success,
-                    label(if action == "restore" {
-                        "settings.taskManager.restored"
-                    } else {
-                        "settings.taskManager.enabled"
-                    }),
+                    label(
+                        if action == Some(argus_service::taskmgr::ManageTaskmgrAction::Restore) {
+                            "settings.taskManager.restored"
+                        } else {
+                            "settings.taskManager.enabled"
+                        },
+                    ),
                 );
             }
             "set_kernel_sensors" => {

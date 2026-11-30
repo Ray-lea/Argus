@@ -8,6 +8,7 @@ use argus_core::tr;
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows::core::PCWSTR;
 
+use super::errors::{ManageTaskmgrAction, TaskmgrError};
 use super::follow::{restore_for_maintenance, sweep_images};
 use super::launch;
 use super::probe;
@@ -19,8 +20,8 @@ use super::{
     Assets, INTERFACE, LAUNCHER, MANAGE, RECOVER, RECOVERY_TEXT, lock, machine, parent,
     replacement, valid_image,
 };
+use crate::security;
 use crate::util::wide;
-use crate::{security, util};
 
 /// The launcher and recovery program this build carries, kept by `run_mode`
 /// for a service update to bring an enabled replacement along (`follow_update`).
@@ -33,7 +34,7 @@ pub(crate) fn launcher_asset() -> Option<&'static [u8]> {
 
 pub fn restore() -> Result<()> {
     if !argus_core::privilege::is_elevated() {
-        return Err(tr!("taskManager.restoreNeedsAdmin"));
+        return Err(TaskmgrError::RestoreNeedsAdmin);
     }
     let machine = machine()?;
     if let Err(error) = restore_trusted(&machine) {
@@ -43,7 +44,7 @@ pub fn restore() -> Result<()> {
         restore_registration(&machine.dir)?;
         argus_core::diagnostics::warn(
             "task manager restored without runtime files",
-            argus_core::diagnostics::failure(&error),
+            error.diagnostic(),
         );
     }
     Ok(())
@@ -54,11 +55,13 @@ pub(crate) fn restore_registration(dir: &Path) -> Result<()> {
 }
 
 fn restore_trusted(machine: &registry::Machine) -> Result<()> {
-    let _parent = security::protect_directory(parent(&machine.dir)?).map_err(util::message)?;
-    let _dir = security::protect_directory(&machine.dir).map_err(util::message)?;
+    let map_code = |code| TaskmgrError::service_code(code, Some(&machine.dir));
+    let _parent =
+        security::protect_directory(parent(&machine.dir)?, &machine.dir).map_err(map_code)?;
+    let _dir = security::protect_directory(&machine.dir, &machine.dir).map_err(map_code)?;
     let _lock = lock(&machine.dir)?;
     probe::cleanup(&mut probe::System::new(&machine.dir), Step::ProbeLeftover)
-        .map_err(|failure| failure.message)?;
+        .map_err(|failure| failure.error)?;
     restore_for_maintenance(&machine.dir)?;
     sweep_images(machine);
     Ok(())
@@ -69,7 +72,7 @@ pub(crate) fn reconcile(dir: &Path) -> Result<()> {
     if dir.join(probe::RECORD).exists() {
         let _lock = lock(dir)?;
         probe::cleanup(&mut probe::System::new(dir), Step::ProbeLeftover)
-            .map_err(|failure| failure.message)?;
+            .map_err(|failure| failure.error)?;
     }
     if let Some(journal) = machine.load()?
         && matches!(journal.phase, Phase::Prepared | Phase::Restoring)
@@ -86,35 +89,37 @@ fn enable(
     created: u64,
     assets: Assets,
 ) -> std::result::Result<(), Box<Failure>> {
-    let check = |message| Box::new(Failure::new(Step::Check, message));
+    let check = |error| Box::new(Failure::new(Step::Check, error));
     if cfg!(debug_assertions) {
-        return Err(check(tr!("taskManager.devBuild")));
+        return Err(check(TaskmgrError::DevBuild));
     }
     if !argus_core::privilege::is_elevated() {
-        return Err(check(tr!("taskManager.enableNeedsAdmin")));
+        return Err(check(TaskmgrError::EnableNeedsAdmin));
     }
+    let install_dir = crate::install::directory().ok();
     security::validate_sid(owner)
-        .map_err(util::message)
+        .map_err(|code| TaskmgrError::service_code(code, install_dir.as_deref()))
         .map_err(check)?;
     let mut machine = machine().map_err(check)?;
-    let _parent = security::protect_directory(parent(&machine.dir).map_err(check)?)
-        .map_err(util::message)
+    let map_code = |code| TaskmgrError::service_code(code, Some(&machine.dir));
+    let _parent = security::protect_directory(parent(&machine.dir).map_err(check)?, &machine.dir)
+        .map_err(map_code)
         .map_err(check)?;
-    let _dir = security::protect_directory(&machine.dir)
-        .map_err(util::message)
+    let _dir = security::protect_directory(&machine.dir, &machine.dir)
+        .map_err(map_code)
         .map_err(check)?;
     if crate::install::owner(&machine.dir)
-        .map_err(util::message)
+        .map_err(map_code)
         .map_err(check)?
         != owner
     {
-        return Err(check(tr!("taskManager.ownerMismatch")));
+        return Err(check(TaskmgrError::OwnerMismatch));
     }
     let _lock = lock(&machine.dir).map_err(check)?;
     restore_for_maintenance(&machine.dir).map_err(check)?;
     let live = machine.observe().map_err(check)?;
     if live.debugger.is_some() || live.filtered {
-        return Err(check(tr!("taskManager.conflict")));
+        return Err(check(TaskmgrError::Conflict));
     }
     sweep_images(&machine);
     // Errors name the step: the window shows them, and the log the step. The
@@ -141,16 +146,20 @@ fn enable(
 /// such a failure keeps the launcher already checked.
 fn refresh(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
     let path = dir.join(name);
-    if fs::read(&path).is_ok_and(|old| old == bytes) && security::protect_directory(&path).is_ok() {
+    if fs::read(&path).is_ok_and(|old| old == bytes)
+        && security::protect_directory(&path, dir).is_ok()
+    {
         return Ok(());
     }
     registry::atomic_file(dir, name, bytes)
 }
 
-fn prepare(error: String) -> Box<Failure> {
+fn prepare(error: TaskmgrError) -> Box<Failure> {
     Box::new(Failure::new(
         Step::Prepare,
-        tr!("taskManager.prepareFailed", error = error),
+        TaskmgrError::PrepareFailed {
+            error: Box::new(error),
+        },
     ))
 }
 
@@ -163,18 +172,17 @@ fn finish_enable(
     caller: u32,
     created: u64,
 ) -> std::result::Result<(), Box<Failure>> {
-    (|| {
+    (|| -> Result<()> {
         // Source code and embedded helper bytes are from the explicitly elevated
         // GUI executable, not adjacent user-writable sidecar files.
-        let source = fs::read(std::env::current_exe().map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+        let source = fs::read(std::env::current_exe()?)?;
         // A copy from a replacement restored since may still run: it keeps
         // another name until it exits, which a later sweep deletes.
         registry::swap_file(&machine.dir, image, &source)?.release();
         registry::atomic_file(&machine.dir, RECOVERY_TEXT, recovery_text().as_bytes())
     })()
     .map_err(prepare)?;
-    let interface = |message| Box::new(Failure::new(Step::Interface, message));
+    let interface = |error| Box::new(Failure::new(Step::Interface, error));
     let probe = launch::probe_as_caller(
         &machine.dir.join(LAUNCHER),
         &["--probe-ui".into(), image.into(), owner.into()],
@@ -182,18 +190,22 @@ fn finish_enable(
         created,
         owner,
     )
-    .map_err(|error| interface(tr!("taskManager.uiStartFailed", error = error)))?;
+    .map_err(|error| {
+        interface(TaskmgrError::UiStartFailed {
+            error: Box::new(error),
+        })
+    })?;
     // The launcher's own wait (`ready::activate`) and its start of the newly
     // written interface copy, which may wait for the file (`launch::BUSY_WAIT`).
     let budget = Duration::from_secs(15) + launch::BUSY_WAIT;
     if launch::exit_code(&probe, budget).map_err(interface)? != 0 {
-        return Err(interface(tr!("taskManager.uiNotReady")));
+        return Err(interface(TaskmgrError::UiNotReady));
     }
     let value = replacement(&machine.dir);
-    state::enable(machine, owner.into(), image.into(), value).map_err(|message| Failure {
+    state::enable(machine, owner.into(), image.into(), value).map_err(|error| Failure {
         cause: machine.refused,
         registry: machine.failure,
-        ..Failure::new(Step::Commit, message)
+        ..Failure::new(Step::Commit, error)
     })?;
     Ok(())
 }
@@ -213,40 +225,41 @@ fn launch_native() -> Result<()> {
     launch::native().map(launch::Native::wait)
 }
 
-pub fn manage(action: &str) -> std::result::Result<Status, Box<Failure>> {
-    let check = |message| Box::new(Failure::new(Step::Check, message));
+pub fn manage(action: ManageTaskmgrAction) -> std::result::Result<Status, Box<Failure>> {
+    let check = |error| Box::new(Failure::new(Step::Check, error));
+    let install_dir = crate::install::directory().ok();
     match action {
-        "restore" => {
+        ManageTaskmgrAction::Restore => {
             if let Ok(Some(crate::Reply::Done)) =
                 crate::request(crate::Operation::RestoreTaskManager)
             {
                 return status().map_err(check);
             }
             elevate(
-                &std::env::current_exe().map_err(|e| check(e.to_string()))?,
+                &std::env::current_exe().map_err(|e| check(e.into()))?,
                 &[
                     MANAGE.into(),
                     "restore".into(),
                     security::current_sid()
-                        .map_err(util::message)
+                        .map_err(|code| TaskmgrError::service_code(code, install_dir.as_deref()))
                         .map_err(check)?,
                 ],
             )?;
         }
-        "enable" => {
+        ManageTaskmgrAction::Enable => {
             let current = status().map_err(check)?;
             if !current.can_enable {
-                let mut failure = check(tr!("taskManager.notAllowed"));
+                let mut failure = check(TaskmgrError::NotAllowed);
                 failure.state = Some(current.state);
                 return Err(failure);
             }
             elevate(
-                &std::env::current_exe().map_err(|e| check(e.to_string()))?,
+                &std::env::current_exe().map_err(|e| check(e.into()))?,
                 &[
                     MANAGE.into(),
                     "enable".into(),
                     security::current_sid()
-                        .map_err(util::message)
+                        .map_err(|code| TaskmgrError::service_code(code, install_dir.as_deref()))
                         .map_err(check)?,
                     std::process::id().to_string(),
                     launch::identity(unsafe {
@@ -257,7 +270,6 @@ pub fn manage(action: &str) -> std::result::Result<Status, Box<Failure>> {
                 ],
             )?;
         }
-        _ => return Err(check(tr!("taskManager.notAllowed"))),
     }
     status().map_err(check)
 }
@@ -281,7 +293,8 @@ pub(super) fn read_failure(path: &Path, since: SystemTime) -> Option<Failure> {
 }
 
 fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>> {
-    let helper = |message| Box::new(Failure::new(Step::Helper, message));
+    let helper = |error| Box::new(Failure::new(Step::Helper, error));
+    let install_dir = crate::install::directory().ok();
     let started = SystemTime::now();
     let params = args
         .iter()
@@ -299,14 +312,14 @@ fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>>
         collect_label: None,
     })
     .map_err(|err| match err {
-        crate::uac::Error::ShellMessage(msg) | crate::uac::Error::ExitCodeMessage(msg) => {
-            helper(msg)
+        crate::uac::Error::ShellMessage(message) | crate::uac::Error::ExitCodeMessage(message) => {
+            helper(TaskmgrError::Text { message })
         }
         crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => {
-            helper(util::message(code))
+            helper(TaskmgrError::service_code(code, install_dir.as_deref()))
         }
-        crate::uac::Error::NoProcessHandle => helper(tr!("taskManager.helperNotStarted")),
-        crate::uac::Error::Timeout => helper(tr!("taskManager.helperBusy")),
+        crate::uac::Error::NoProcessHandle => helper(TaskmgrError::HelperNotStarted),
+        crate::uac::Error::Timeout => helper(TaskmgrError::HelperBusy),
     })?;
     if code == 0 {
         Ok(())
@@ -330,7 +343,7 @@ fn code(result: Result<()>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(error) => {
-            alert(&error);
+            alert(&error.diagnostic());
             1
         }
     }
@@ -343,10 +356,12 @@ fn report(result: std::result::Result<(), Box<Failure>>) -> i32 {
     let written = serde_json::to_vec(&failure)
         .map_err(|e| e.to_string())
         .and_then(|bytes| {
-            machine().and_then(|m| registry::atomic_file(&m.dir, ERROR_FILE, &bytes))
+            machine()
+                .and_then(|m| registry::atomic_file(&m.dir, ERROR_FILE, &bytes))
+                .map_err(|e| e.diagnostic().into_owned())
         });
     if written.is_err() {
-        alert(&failure.message);
+        alert(&failure.error.diagnostic());
     }
     1
 }
@@ -354,9 +369,8 @@ fn report(result: std::result::Result<(), Box<Failure>>) -> i32 {
 /// Appends a line to `taskmgr.log` beside Argus's own log. The launcher and
 /// its probe have no window to report to, and a fallback to the system Task
 /// Manager would otherwise leave no trace. Bounded; no paths or names.
-pub(super) fn log_line(event: &'static str, error: &str) {
-    let text = argus_core::diagnostics::failure(error);
-    log_fixed(event, &text);
+pub(super) fn log_line(event: &'static str, error: &TaskmgrError) {
+    log_fixed(event, &error.diagnostic());
 }
 
 /// Only fixed labels and typed numeric fields may reach this sink.
@@ -411,21 +425,21 @@ pub fn run_mode(assets: Option<Assets>) -> Option<i32> {
         [mode, action, owner, pid, created] if mode == MANAGE && action == "enable" => {
             clear_error();
             Some(report((|| {
-                let check = |message| Box::new(Failure::new(Step::Check, message));
+                let check = |error| Box::new(Failure::new(Step::Check, error));
                 let pid = pid
                     .parse()
-                    .map_err(|_| check(tr!("taskManager.invalidCaller")))?;
+                    .map_err(|_| check(TaskmgrError::InvalidCaller))?;
                 let created = created
                     .parse()
-                    .map_err(|_| check(tr!("taskManager.invalidInstance")))?;
-                let assets = assets.ok_or_else(|| check(tr!("taskManager.noLauncher")))?;
+                    .map_err(|_| check(TaskmgrError::InvalidInstance))?;
+                let assets = assets.ok_or_else(|| check(TaskmgrError::NoLauncher))?;
                 enable(owner, pid, created, assets)
             })()))
         }
         [mode, action, _owner] if mode == MANAGE && action == "restore" => {
             clear_error();
-            Some(report(restore().map_err(|message| {
-                Box::new(Failure::new(Step::Restore, message))
+            Some(report(restore().map_err(|error| {
+                Box::new(Failure::new(Step::Restore, error))
             })))
         }
         [mode] if mode == "--argus-taskmgr-uninstall" => Some(code(uninstall_guard())),
@@ -452,9 +466,9 @@ fn uninstall_guard() -> Result<()> {
     if argus_core::privilege::is_elevated() {
         return restore();
     }
-    manage("restore")
+    manage(ManageTaskmgrAction::Restore)
         .map(|_| ())
-        .map_err(|failure| failure.message)
+        .map_err(|failure| failure.error)
 }
 
 pub fn launcher_main() -> i32 {
@@ -464,9 +478,11 @@ pub fn launcher_main() -> i32 {
         Some("--probe-ui") if args.len() == 3 && valid_image(&args[1]) => {
             let result = (|| {
                 let machine = machine()?;
-                let _dir = security::protect_directory(&machine.dir).map_err(util::message)?;
+                let map_code = |code| TaskmgrError::service_code(code, Some(&machine.dir));
+                let _dir =
+                    security::protect_directory(&machine.dir, &machine.dir).map_err(map_code)?;
                 let image = machine.dir.join(&args[1]);
-                let _image = security::protect_directory(&image).map_err(util::message)?;
+                let _image = security::protect_directory(&image, &machine.dir).map_err(map_code)?;
                 ready::activate(&image, &args[2], true)
             })();
             match result {
@@ -491,15 +507,15 @@ pub fn launcher_main() -> i32 {
         Some("--task-manager") => {
             let result = (|| {
                 let machine = machine()?;
-                let _dir = security::protect_directory(&machine.dir).map_err(util::message)?;
-                let journal = machine
-                    .load()?
-                    .ok_or_else(|| tr!("taskManager.recordMissing"))?;
+                let map_code = |code| TaskmgrError::service_code(code, Some(&machine.dir));
+                let _dir =
+                    security::protect_directory(&machine.dir, &machine.dir).map_err(map_code)?;
+                let journal = machine.load()?.ok_or(TaskmgrError::RecordMissing)?;
                 if journal.phase != Phase::Active {
-                    return Err(tr!("taskManager.notActive"));
+                    return Err(TaskmgrError::NotActive);
                 }
                 let image = machine.dir.join(journal.image);
-                let _image = security::protect_directory(&image).map_err(util::message)?;
+                let _image = security::protect_directory(&image, &machine.dir).map_err(map_code)?;
                 ready::activate(&image, &journal.owner, false)
             })();
             match result {
@@ -531,11 +547,8 @@ pub fn recover_main() -> i32 {
             if argus_core::privilege::is_elevated() {
                 restore()
             } else {
-                elevate(
-                    &std::env::current_exe().map_err(|e| e.to_string())?,
-                    &["--restore".into()],
-                )
-                .map_err(|failure| failure.message)
+                elevate(&std::env::current_exe()?, &["--restore".into()])
+                    .map_err(|failure| failure.error)
             }
         })();
         return code(result);
@@ -546,9 +559,9 @@ pub fn recover_main() -> i32 {
     if args.is_empty() || args == ["--restore"] {
         return code(
             std::env::current_exe()
-                .map_err(|e| e.to_string())
+                .map_err(TaskmgrError::io)
                 .and_then(|exe| {
-                    elevate(&exe, &["--restore".into()]).map_err(|failure| failure.message)
+                    elevate(&exe, &["--restore".into()]).map_err(|failure| failure.error)
                 }),
         );
     }

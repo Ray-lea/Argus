@@ -168,22 +168,23 @@ pub(crate) fn report_name(name: &str) -> bool {
     pid.parse::<u32>().is_ok() && created.parse::<u64>().is_ok()
 }
 
-fn pin_root(path: &Path, create: bool) -> Result<(Handle, Handle)> {
+fn pin_root(path: &Path, install_dir: &Path, create: bool) -> Result<(Handle, Handle)> {
     if create {
         // The protected folder, which a helper may make before the service does.
         let (_programs, parent) = crate::layout::ensure_root()?;
         return Ok((parent, crate::layout::create_protected(path)?));
     }
-    let parent = security::protect_directory(path.parent().ok_or(87u32)?)?;
-    Ok((parent, security::protect_directory(path)?))
+    let parent = security::protect_directory(path.parent().ok_or(87u32)?, install_dir)?;
+    Ok((parent, security::protect_directory(path, install_dir)?))
 }
 
 fn save(report: &Report) -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
+    let install_dir = crate::layout::root()?;
     let root = root()?;
-    let _pins = pin_root(&root, true)?;
+    let _pins = pin_root(&root, &install_dir, true)?;
     // Only our bounded report files are pruned; installer files and lock files
     // belong to other operations and are never touched here.
     let mut old: Vec<_> = fs::read_dir(&root)
@@ -201,7 +202,7 @@ fn save(report: &Report) -> Result<()> {
         .collect();
     old.sort_by_key(|(modified, _)| *modified);
     for (_, path) in old.iter().take(old.len().saturating_sub(15)) {
-        if let Ok(pin) = security::protect_directory(path) {
+        if let Ok(pin) = security::protect_directory(path, &install_dir) {
             drop(pin);
             let _ = fs::remove_file(path);
         }
@@ -243,7 +244,8 @@ pub(crate) fn helper(action: &'static str, run: impl FnOnce() -> Result<()>) -> 
 }
 
 fn read_report(path: &Path, pid: u32, created: u64, code: u32) -> Result<Report> {
-    let _pin = security::protect_directory(path)?;
+    let install_dir = crate::layout::root()?;
+    let _pin = security::protect_directory(path, &install_dir)?;
     let mut bytes = Vec::new();
     fs::File::open(path)
         .map_err(io)?
@@ -279,7 +281,8 @@ pub(crate) fn collect(action: &'static str, process: HANDLE, code: u32) {
         if !path.try_exists().map_err(io)? {
             return if code == 0 { Ok(None) } else { Err(2) };
         }
-        let _pins = pin_root(&root, false)?;
+        let install_dir = crate::layout::root()?;
+        let _pins = pin_root(&root, &install_dir, false)?;
         read_report(&path, pid, created, code).map(Some)
     })();
     match read {
@@ -483,7 +486,8 @@ mod tests {
         let (pid, created, code): (u32, u64, u32) =
             serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         let root = root().unwrap();
-        let _pins = pin_root(&root, false).unwrap();
+        let install_dir = crate::layout::root().unwrap();
+        let _pins = pin_root(&root, &install_dir, false).unwrap();
         let report = read_report(&root.join(filename(pid, created)), pid, created, code).unwrap();
         assert!(
             report

@@ -1,6 +1,7 @@
 //! Task Manager replacement is opt-in. Status is read-only. All persistent
 //! writes live behind explicit maintenance actions, with a durable journal.
 mod entrypoints;
+mod errors;
 mod follow;
 pub(crate) mod launch;
 mod probe;
@@ -9,8 +10,7 @@ mod registry;
 mod state;
 mod status;
 
-use crate::util;
-use argus_core::tr;
+use errors::TaskmgrError;
 use state::{Result, Value};
 use std::fs::{self, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
@@ -21,8 +21,11 @@ pub(crate) use entrypoints::launcher_asset;
 pub use entrypoints::{launcher_main, manage, open_native, recover_main, restore, run_mode};
 use entrypoints::{log_fixed, log_line};
 pub(crate) use entrypoints::{reconcile, restore_registration};
+pub use errors::{
+    ConflictDebugger, ConflictFound, ConflictKind, ManageTaskmgrAction, TaskmgrDetail,
+    TaskmgrError as Error, TaskmgrState,
+};
 pub(crate) use follow::{follow_update, maintenance_error, restore_for_maintenance, sweep};
-use status::explain;
 pub use status::{Cause, Failure, Status, Step, status};
 pub(crate) use status::{image_version, older};
 
@@ -39,7 +42,7 @@ pub type Assets = (&'static [u8], &'static [u8]);
 pub fn id() -> Result<String> {
     Ok(format!(
         "{:?}",
-        unsafe { CoCreateGuid() }.map_err(|e| e.to_string())?
+        unsafe { CoCreateGuid() }.map_err(TaskmgrError::win)?
     )
     .trim_matches(['{', '}'])
     .to_ascii_lowercase())
@@ -91,32 +94,33 @@ fn replacement(dir: &Path) -> Value {
 
 fn machine() -> Result<registry::Machine> {
     Ok(registry::Machine::new(
-        crate::install::directory().map_err(util::message)?,
+        crate::install::directory().map_err(|code| TaskmgrError::service_code(code, None))?,
     ))
 }
 
 fn parent(dir: &Path) -> Result<&Path> {
-    dir.parent()
-        .ok_or_else(|| tr!("taskManager.invalidDirectory"))
+    dir.parent().ok_or(TaskmgrError::InvalidDirectory)
 }
 
 fn lock(dir: &Path) -> Result<fs::File> {
-    OpenOptions::new()
+    Ok(OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
         .share_mode(0)
-        .open(dir.join("install.lock"))
-        .map_err(|e| e.to_string())
+        .open(dir.join("install.lock"))?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::entrypoints::{ERROR_FILE, recovery_text};
+    use super::errors::{
+        ConflictDebugger, ConflictFound, TaskmgrDetail, TaskmgrError, TaskmgrState,
+    };
     use super::follow::{Files, follow, remove_images};
     use super::state::{Journal, Observation, Phase, Store};
     use super::status::{
-        found_items, found_log, held_by_other, journal_state, make_failure, make_status,
+        conflict_found, found_log, held_by_other, journal_state, make_failure, make_status,
         older_interface, read_failure_at, whole,
     };
     use super::*;
@@ -147,23 +151,33 @@ mod tests {
             subkeys: vec!["PerfOptions".into()],
             subkey_count: 1,
         };
-        let items = found_items(&found, &ours);
-        assert_eq!(items.len(), 3);
-        assert!(items[0].contains(other));
+        let structured = conflict_found(&found, &ours).unwrap();
+        assert_eq!(
+            structured.debugger,
+            Some(ConflictDebugger::Value {
+                value: other.into(),
+            })
+        );
+        assert!(structured.use_filter);
+        assert_eq!(structured.subkey_count, 1);
         assert_eq!(
             found_log(&found, &ours),
             "Debugger differs from the current Argus configuration; UseFilter value; 1 subkey, PerfOptions among them"
         );
-        for (debugger, class, items) in [
-            (ours.clone(), "Debugger names the Argus launcher", 0),
-            (Value::string(""), "Debugger is empty", 1),
+        for (debugger, class, expected) in [
+            (ours.clone(), "Debugger names the Argus launcher", None),
+            (
+                Value::string(""),
+                "Debugger is empty",
+                Some(ConflictDebugger::Empty),
+            ),
             (
                 Value {
                     kind: 4,
                     bytes: vec![1, 0, 0, 0],
                 },
                 "Debugger is not text",
-                1,
+                Some(ConflictDebugger::NonText),
             ),
         ] {
             let found = registry::Found {
@@ -171,7 +185,10 @@ mod tests {
                 ..Default::default()
             };
             assert_eq!(found_log(&found, &ours), class);
-            assert_eq!(found_items(&found, &ours).len(), items);
+            assert_eq!(
+                conflict_found(&found, &ours).and_then(|c| c.debugger),
+                expected
+            );
         }
         // Only the first names are listed; the count says how many there are.
         let many = registry::Found {
@@ -180,14 +197,24 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(found_log(&many, &ours), "6 subkeys");
-        assert!(found_items(&many, &ours)[0].contains('6'));
+        assert_eq!(
+            conflict_found(&many, &ours),
+            Some(ConflictFound {
+                debugger: None,
+                use_filter: false,
+                subkey_count: 6,
+                subkeys: ["a", "b", "c", "d"].map(String::from).into(),
+            })
+        );
     }
 
     #[test]
     fn the_status_summary_never_holds_the_detail() {
         let status = make_status(
-            "conflict",
-            r"C:\Users\Someone Private".into(),
+            TaskmgrState::Conflict,
+            TaskmgrDetail::Text {
+                message: r"C:\Users\Someone Private".into(),
+            },
             Some("UseFilter value".into()),
             true,
             None,
@@ -197,8 +224,10 @@ mod tests {
             "conflict (UseFilter value); self-test leftovers present"
         );
         let status = make_status(
-            "enabled",
-            r"C:\Users\Someone Private".into(),
+            TaskmgrState::Enabled,
+            TaskmgrDetail::Text {
+                message: r"C:\Users\Someone Private".into(),
+            },
             None,
             false,
             Some("0.1.0".into()),
@@ -214,13 +243,26 @@ mod tests {
         let failed = Failure::exited(0x40000015, None);
         assert!(matches!(failed.step, Step::Helper));
         assert_eq!(failed.exit_code, Some(0x40000015));
-        assert!(failed.message.contains("0x40000015"));
+        assert_eq!(
+            failed.error,
+            TaskmgrError::HelperExited { code: 0x40000015 }
+        );
         assert!(failed.log().contains("helper_exit=0x40000015"));
 
-        let reported = Failure::new(Step::Check, "private-detail".into());
+        let reported = Failure::new(
+            Step::Check,
+            TaskmgrError::Text {
+                message: "private-detail".into(),
+            },
+        );
         let result = Failure::exited(1, Some(reported));
         assert!(matches!(result.step, Step::Check));
-        assert_eq!(result.message, "private-detail");
+        assert_eq!(
+            result.error,
+            TaskmgrError::Text {
+                message: "private-detail".into()
+            }
+        );
         assert_eq!(result.exit_code, Some(1));
         assert!(!result.log().contains("private-detail"));
         let serialized = serde_json::to_value(&result).unwrap();
@@ -389,13 +431,13 @@ mod tests {
     #[test]
     fn external_restore_is_distinct_from_an_explicit_restore() {
         let (mut record, mut disk, mut journal) = enabled();
-        assert_eq!(journal_state(&journal, &record.live), "enabled");
+        assert_eq!(journal_state(&journal, &record.live), TaskmgrState::Enabled);
 
         // A security product or another tool removes the entry after enable.
         record.live = journal.before.clone();
         let saved = serde_json::to_value(&record.saved).unwrap();
         let files = disk.clone();
-        assert_eq!(journal_state(&journal, &record.live), "revoked");
+        assert_eq!(journal_state(&journal, &record.live), TaskmgrState::Revoked);
         assert!(!follow(&mut record, &mut disk, &mut journal, b"ui 2", NEW).unwrap());
         assert_eq!(record.live, journal.before);
         assert_eq!(serde_json::to_value(&record.saved).unwrap(), saved);
@@ -404,7 +446,10 @@ mod tests {
         // Explicit restoration acknowledges the already restored entry.
         state::restore(&mut record, &mut journal).unwrap();
         assert_eq!(journal.phase, Phase::Restored);
-        assert_eq!(journal_state(&journal, &record.live), "disabled");
+        assert_eq!(
+            journal_state(&journal, &record.live),
+            TaskmgrState::Disabled
+        );
     }
 
     #[test]
@@ -412,12 +457,12 @@ mod tests {
         let clean = Observation::default();
         for phase in [Phase::Prepared, Phase::Restoring, Phase::Restored] {
             let journal = journal(phase);
-            assert_eq!(journal_state(&journal, &clean), "disabled");
+            assert_eq!(journal_state(&journal, &clean), TaskmgrState::Disabled);
             let live = Observation {
                 debugger: Some(journal.replacement.clone()),
                 filtered: false,
             };
-            assert_eq!(journal_state(&journal, &live), "recoveryNeeded");
+            assert_eq!(journal_state(&journal, &live), TaskmgrState::RecoveryNeeded);
         }
         let journal = journal(Phase::Active);
         for live in [
@@ -430,7 +475,7 @@ mod tests {
                 filtered: true,
             },
         ] {
-            assert_eq!(journal_state(&journal, &live), "conflict");
+            assert_eq!(journal_state(&journal, &live), TaskmgrState::Conflict);
         }
     }
 
@@ -451,7 +496,9 @@ mod tests {
         }
         fn save(&mut self, journal: &Journal) -> Result<()> {
             if self.fail_save {
-                return Err("disk failure".into());
+                return Err(TaskmgrError::Text {
+                    message: "disk failure".into(),
+                });
             }
             self.saved = Some(journal.clone());
             Ok(())
@@ -500,7 +547,9 @@ mod tests {
         }
         fn put(&mut self, name: &str, bytes: &[u8]) -> Result<()> {
             if !self.may_unlink(name) {
-                return Err("in use".into());
+                return Err(TaskmgrError::Text {
+                    message: "in use".into(),
+                });
             }
             self.insert(name, bytes);
             Ok(())
@@ -514,16 +563,22 @@ mod tests {
             let aside = (1..=9)
                 .map(|nth| crate::layout::aside(stem, nth))
                 .find(|aside| self.may_unlink(aside))
-                .ok_or("every aside name runs")?;
+                .ok_or_else(|| TaskmgrError::Text {
+                    message: "every aside name runs".into(),
+                })?;
             self.names.insert(aside.clone(), file);
             self.insert(name, bytes);
             Ok(Some(aside))
         }
         fn swap_back(&mut self, aside: &str, name: &str) -> Result<()> {
             if !self.may_unlink(name) {
-                return Err("in use".into());
+                return Err(TaskmgrError::Text {
+                    message: "in use".into(),
+                });
             }
-            let file = self.names.remove(aside).ok_or("no such file")?;
+            let file = self.names.remove(aside).ok_or_else(|| TaskmgrError::Text {
+                message: "no such file".into(),
+            })?;
             self.names.insert(name.into(), file);
             Ok(())
         }
@@ -705,7 +760,9 @@ mod tests {
         let path = dir.join(ERROR_FILE);
         let failure = make_failure(
             Step::Commit,
-            util::message(5),
+            TaskmgrError::Service {
+                issue: crate::util::ServiceIssue::Os { code: 5 },
+            },
             Some(Cause::Blocked),
             Some(registry::OsError {
                 call: registry::Call::Create(3),
@@ -718,7 +775,7 @@ mod tests {
             (read.step, read.cause),
             (Step::Commit, Some(Cause::Blocked))
         );
-        assert_eq!(read.message, failure.message);
+        assert_eq!(read.error, failure.error);
         assert_eq!(read.registry, failure.registry);
         // From an earlier run, or not written by this version's helper.
         let later = SystemTime::now() + Duration::from_secs(60);
@@ -732,7 +789,10 @@ mod tests {
 
     #[test]
     fn the_log_line_names_the_step_cause_and_code_but_never_the_text() {
-        let private = format!(r"C:\Users\Someone Private\x: {}", util::message(5));
+        let private = TaskmgrError::Io {
+            code: Some(5),
+            message: r"C:\Users\Someone Private\x: access denied".into(),
+        };
         let failure = make_failure(
             Step::ProbeFiles,
             private.clone(),
@@ -755,7 +815,7 @@ mod tests {
             serde_json::from_slice(&serde_json::to_vec(&failure).unwrap()).unwrap();
         let line = failure.log();
         assert!(line.starts_with(&format!("at {}:", Step::ProbeFiles.name())));
-        assert!(line.contains("(os error 5)"), "{line}");
+        assert!(line.contains(&argus_core::diagnostics::code(5)), "{line}");
         assert!(line.contains(Cause::Blocked.log()), "{line}");
         assert!(line.contains("self-test artifacts kept"), "{line}");
         let (original, cleanup) = line.split_once("; self-test artifacts kept").unwrap();
@@ -770,8 +830,8 @@ mod tests {
         );
         assert!(cleanup.contains(Cause::Permissions.log()), "{line}");
         assert!(!line.contains("Someone") && !line.contains('\\'), "{line}");
-        let mut refused = Failure::new(Step::Check, tr!("taskManager.notAllowed"));
-        refused.state = Some("conflict");
+        let mut refused = Failure::new(Step::Check, TaskmgrError::NotAllowed);
+        refused.state = Some(TaskmgrState::Conflict);
         assert!(refused.log().contains("not allowed while conflict"));
     }
 }

@@ -154,6 +154,7 @@ pub struct GpuStats {
 /// What only the adapter's driver or its vendor library reports, as of the
 /// moment it was asked. The engine's highest clock describes the adapter
 /// instead and is kept apart (`hold`).
+#[cfg(windows)]
 #[derive(Clone, Default)]
 struct DriverReadings {
     temperature: Option<f32>,
@@ -167,6 +168,7 @@ struct DriverReadings {
     memory_clock_mhz: Option<f32>,
 }
 
+#[cfg(windows)]
 impl DriverReadings {
     fn of(stats: &GpuStats) -> Self {
         Self {
@@ -248,6 +250,7 @@ struct Adapter {
 /// driver is not asked, powered down or idle between reads, and while the
 /// query fails. Unknown until the driver first reports it; an adapter that
 /// starts powered down shows it once woken.
+#[cfg(windows)]
 fn hold(kept: &mut Option<f32>, read: Option<f32>) -> Option<f32> {
     if read.is_some() {
         *kept = read;
@@ -904,6 +907,7 @@ fn engine_type_name(kind: DXGK_ENGINE_TYPE) -> &'static str {
 }
 
 /// `VideoDecode` -> `Video Decode`; numbered duplicates like `Copy_1` stay distinct.
+#[cfg(any(windows, test))]
 pub(crate) fn pretty_engine(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len() + 4);
     let mut prev_lower = false;

@@ -37,12 +37,14 @@ pub mod testing {
     pub fn delay_next_counter_reply(milliseconds: u64) {
         DELAY.store(milliseconds.min(30_000), Ordering::Relaxed);
     }
+    #[cfg(windows)]
     pub(crate) fn take_delay() -> u64 {
         DELAY.swap(0, Ordering::Relaxed)
     }
     pub fn counter_reply_delayed() -> bool {
         DELAY_ACTIVE.load(Ordering::Relaxed)
     }
+    #[cfg(windows)]
     pub(crate) fn active(value: bool) {
         DELAY_ACTIVE.store(value, Ordering::Relaxed);
     }

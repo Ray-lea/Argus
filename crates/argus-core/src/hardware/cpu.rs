@@ -138,6 +138,7 @@ pub struct CpuThread {
     pub low_power: bool,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CoreKind {
     Performance,
@@ -151,6 +152,7 @@ enum CoreKind {
 /// level 3 cache, given for Meteor Lake): LP E-cores stand outside the cache
 /// the other cores share. The cache topology Windows reports gives us that L3
 /// membership. Other vendors' compact cores remain efficiency cores.
+#[cfg(any(windows, test))]
 fn core_kinds(intel: bool, classes: &[u8], l3: &[bool]) -> Vec<CoreKind> {
     let top = classes.iter().copied().max().unwrap_or(0);
     // The L3 tells cores apart only where it serves the performance cores.
@@ -192,11 +194,12 @@ fn intel_core_type(thread: &CpuThread) -> Option<u8> {
     (__cpuid(0).eax >= 0x1a).then(|| (__cpuid_count(0x1a, 0).eax >> 24) as u8)
 }
 
-#[cfg(not(all(windows, target_arch = "x86_64")))]
+#[cfg(all(any(windows, test), not(all(windows, target_arch = "x86_64"))))]
 fn intel_core_type(_thread: &CpuThread) -> Option<u8> {
     None
 }
 
+#[cfg(any(windows, test))]
 fn intel_core_classes(
     cores: usize,
     threads: &[CpuThread],
@@ -230,6 +233,7 @@ fn intel_core_classes(
 }
 
 impl CpuInfo {
+    #[cfg(any(windows, test))]
     fn classify_cores(
         &mut self,
         mut classes: Vec<u8>,
@@ -282,6 +286,7 @@ impl CpuInfo {
             .ok()
     }
 
+    #[cfg(any(windows, test))]
     pub(super) fn counter_index(&self, name: &str) -> Option<usize> {
         let (node, index) = name.split_once(',')?;
         self.counter_threads
@@ -291,6 +296,7 @@ impl CpuInfo {
             .copied()
     }
 
+    #[cfg(any(windows, test))]
     fn index_numa_threads(&mut self, masks: BTreeMap<(u32, u16), usize>) {
         for ((node, group), mut mask) in masks {
             while mask != 0 {
@@ -644,7 +650,7 @@ pub(super) fn nominal_frequencies(
 
 /// Parses Windows' ARM64 processor `Identifier` string, e.g.
 /// `"ARMv8 (64-bit) Family 8 Model D4B Revision 0"`.
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+#[cfg_attr(not(all(windows, target_arch = "aarch64")), allow(dead_code))]
 fn parse_arm64_identifier(text: &str) -> Option<(u32, u32, u32)> {
     let mut family = None;
     let mut model = None;
@@ -670,7 +676,7 @@ fn parse_arm64_identifier(text: &str) -> Option<(u32, u32, u32)> {
     Some((family?, model?, revision?))
 }
 
-#[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+#[cfg_attr(not(all(windows, target_arch = "aarch64")), allow(dead_code))]
 fn arm64_instructions(mut has_feature: impl FnMut(u32) -> bool) -> Vec<&'static str> {
     // WinNT.h PROCESSOR_FEATURE_ID constants for ARMv8/ARMv9 user-mode extensions.
     const FEATURES: &[(u32, &[&str])] = &[

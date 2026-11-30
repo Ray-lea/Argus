@@ -1,11 +1,12 @@
 //! Host integration for the per-account administrator startup grant
 //! (`argus_service::admin`).
 use crate::native_runtime::Host;
+use argus_service::AdminError;
 use std::sync::{Mutex, OnceLock};
 
 static START_ARGS: OnceLock<Vec<String>> = OnceLock::new();
 static DEFERRED: Mutex<Option<bool>> = Mutex::new(None);
-static FAILURE: OnceLock<String> = OnceLock::new();
+static FAILURE: OnceLock<AdminError> = OnceLock::new();
 
 /// Before single-instance ownership and before any window: relaunches through
 /// the grant when it is enabled. Returns whether this process should end.
@@ -15,7 +16,7 @@ pub fn route(id: &str, args: &[String]) -> bool {
         return false;
     }
     if args.iter().any(|a| a == argus_service::admin::FALLBACK) {
-        let _ = FAILURE.set(argus_core::tr!("admin.fallback"));
+        let _ = FAILURE.set(AdminError::Fallback);
         return false;
     }
     if args
@@ -30,7 +31,7 @@ pub fn route(id: &str, args: &[String]) -> bool {
     match argus_service::admin::prepare(id, args, true).and_then(|p| p.commit()) {
         Ok(()) => true,
         Err(error) => {
-            let _ = FAILURE.set(error);
+            let _ = FAILURE.set(AdminError::Service { issue: error });
             false
         }
     }
@@ -85,7 +86,9 @@ pub fn set_mode(
 ) -> Result<argus_service::admin::Status, String> {
     let id = &app.config().identifier;
     let old_source = argus_service::admin::source(id);
-    let restart = enabled || argus_service::admin::can_drop_elevation()?;
+    let restart = enabled
+        || argus_service::admin::can_drop_elevation()
+            .map_err(|issue| crate::errors::format_service_issue(&issue))?;
     let pending = if !enabled && restart && !defer {
         Some(argus_service::admin::prepare(id, &restart_args(app), false))
     } else {
@@ -95,11 +98,14 @@ pub fn set_mode(
     let mut status = if enabled && current.ready && !repair.unwrap_or(false) {
         current
     } else {
-        argus_service::admin::manage(id, enabled)?
+        argus_service::admin::manage(id, enabled)
+            .map_err(|error| crate::errors::format_admin_error(&error))?
     };
     if status.enabled != enabled || (enabled && !status.ready) {
         return Err(status
             .error
+            .as_ref()
+            .map(crate::errors::format_admin_error)
             .unwrap_or_else(|| argus_core::tr!("admin.notReady")));
     }
     // Keep the existing Startup Apps toggle; only its target follows the policy.
@@ -113,14 +119,14 @@ pub fn set_mode(
         };
         if let Err(error) = prepared.and_then(|prepared| prepared.commit()) {
             if enabled {
-                return Err(error);
+                return Err(crate::errors::format_service_issue(&error));
             }
             // Revocation remains effective when a damaged runtime prevents
             // preparing a standard-user window. Keep this window available.
-            status.error = Some(argus_core::tr!("admin.revokedRestartFailed"));
+            status.error = Some(AdminError::RevokedRestartFailed);
             argus_core::diagnostics::warn(
                 "administrator grant revoked; standard restart failed",
-                argus_core::diagnostics::failure(&error),
+                error.diagnostic(),
             );
             return Ok(status);
         }
@@ -145,10 +151,14 @@ fn restart_args(app: &Host) -> Vec<String> {
 pub fn apply_mode(app: &Host) -> Result<(), String> {
     let desired = DEFERRED.lock().unwrap().take();
     if let Some(enabled) = desired
-        && (enabled || argus_service::admin::can_drop_elevation()?)
+        && (enabled
+            || argus_service::admin::can_drop_elevation()
+                .map_err(|issue| crate::errors::format_service_issue(&issue))?)
     {
-        argus_service::admin::prepare(&app.config().identifier, &restart_args(app), enabled)?
-            .commit()?;
+        argus_service::admin::prepare(&app.config().identifier, &restart_args(app), enabled)
+            .map_err(|issue| crate::errors::format_service_issue(&issue))?
+            .commit()
+            .map_err(|issue| crate::errors::format_service_issue(&issue))?;
         app.exit(0);
     }
     Ok(())

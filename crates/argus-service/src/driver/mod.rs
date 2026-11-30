@@ -6,6 +6,8 @@ mod package;
 mod plan;
 mod probe;
 
+use std::borrow::Cow;
+use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
@@ -14,7 +16,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use argus_core::tr;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Storage::FileSystem::CreateDirectoryW;
 use windows::Win32::System::Com::CoCreateGuid;
 use windows::Win32::System::Services::*;
@@ -63,24 +65,84 @@ const MIN_DEVICE_VERSION: u32 = (MIN_VERSION.0 << 16) | (MIN_VERSION.1 << 8) | M
 const INSTALL_ARGS: [&str; 2] = ["-install", "-silent"];
 const UNINSTALL_ARGS: [&str; 2] = ["-uninstall", "-silent"];
 
-fn message(code: u32) -> String {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DriverError {
+    Unsupported,
+    ServiceRequired,
+    Download,
+    PackageInvalid,
+    SignatureInvalid,
+    ForeignDriver,
+    NotReady,
+    UnsafeDriverPath,
+    WritableDriverStore,
+    UnsafeSetupPath,
+    LegacyLayout,
+    DeviceDisabled,
+    Cancelled,
+    StartTimeout,
+    DriverInUse { code: u32 },
+    Reboot { code: Option<u32> },
+    Service { issue: util::ServiceIssue },
+    Text { message: String },
+}
+
+impl DriverError {
+    pub fn diagnostic(&self) -> Cow<'static, str> {
+        match self {
+            Self::Unsupported => "kernel sensor driver unsupported on this architecture".into(),
+            Self::ServiceRequired => "privileged service required for kernel sensor driver".into(),
+            Self::Download => argus_core::diagnostics::code(DOWNLOAD_FAILED).into(),
+            Self::PackageInvalid => argus_core::diagnostics::code(PACKAGE_INVALID).into(),
+            Self::SignatureInvalid => argus_core::diagnostics::code(SIGNATURE_INVALID).into(),
+            Self::ForeignDriver => argus_core::diagnostics::code(FOREIGN_DRIVER).into(),
+            Self::NotReady => argus_core::diagnostics::code(NOT_READY).into(),
+            Self::UnsafeDriverPath => argus_core::diagnostics::code(UNSAFE_DRIVER_PATH).into(),
+            Self::WritableDriverStore => {
+                argus_core::diagnostics::code(WRITABLE_DRIVER_STORE).into()
+            }
+            Self::UnsafeSetupPath => argus_core::diagnostics::code(UNSAFE_SETUP_PATH).into(),
+            Self::LegacyLayout => argus_core::diagnostics::code(LEGACY_LAYOUT).into(),
+            Self::DeviceDisabled => argus_core::diagnostics::code(DEVICE_DISABLED).into(),
+            Self::Cancelled => argus_core::diagnostics::code(1223).into(),
+            Self::StartTimeout => argus_core::diagnostics::code(1460).into(),
+            Self::DriverInUse { code } => argus_core::diagnostics::code(*code).into(),
+            Self::Reboot { code } => {
+                argus_core::diagnostics::code(code.unwrap_or(REBOOT_REQUIRED)).into()
+            }
+            Self::Service { issue } => issue.diagnostic(),
+            Self::Text { .. } => "external error".into(),
+        }
+    }
+}
+
+impl fmt::Display for DriverError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.diagnostic())
+    }
+}
+
+fn error_from_code(code: u32, install_dir: Option<&Path>) -> DriverError {
     match code {
-        DOWNLOAD_FAILED => tr!("sensorSetup.download"),
-        PACKAGE_INVALID => tr!("sensorSetup.packageInvalid"),
-        SIGNATURE_INVALID => tr!("sensorSetup.signatureInvalid"),
-        FOREIGN_DRIVER => tr!("sensorSetup.foreignDriver"),
-        NOT_READY => tr!("sensorSetup.notReady"),
-        UNSAFE_DRIVER_PATH => tr!("sensorSetup.unsafeDriverPath"),
-        WRITABLE_DRIVER_STORE => tr!("sensorSetup.writableDriverStore"),
-        UNSAFE_SETUP_PATH => tr!("sensorSetup.unsafeSetupPath"),
-        LEGACY_LAYOUT => tr!("sensorSetup.legacyLayout"),
-        DEVICE_DISABLED => tr!("sensorSetup.deviceDisabled"),
-        1223 => tr!("sensorSetup.cancelled"),
-        1460 => tr!("sensorSetup.startTimeout"),
-        1061 | 1062 => format!("{} {}", tr!("sensorSetup.driverInUse"), util::message(code)),
-        1072 => format!("{} {}", tr!("sensorSetup.reboot"), util::message(code)),
-        REBOOT_REQUIRED | 1641 => tr!("sensorSetup.reboot"),
-        _ => util::message(code),
+        DOWNLOAD_FAILED => DriverError::Download,
+        PACKAGE_INVALID => DriverError::PackageInvalid,
+        SIGNATURE_INVALID => DriverError::SignatureInvalid,
+        FOREIGN_DRIVER => DriverError::ForeignDriver,
+        NOT_READY => DriverError::NotReady,
+        UNSAFE_DRIVER_PATH => DriverError::UnsafeDriverPath,
+        WRITABLE_DRIVER_STORE => DriverError::WritableDriverStore,
+        UNSAFE_SETUP_PATH => DriverError::UnsafeSetupPath,
+        LEGACY_LAYOUT => DriverError::LegacyLayout,
+        DEVICE_DISABLED => DriverError::DeviceDisabled,
+        1223 => DriverError::Cancelled,
+        1460 => DriverError::StartTimeout,
+        1061 | 1062 => DriverError::DriverInUse { code },
+        1072 => DriverError::Reboot { code: Some(code) },
+        REBOOT_REQUIRED | 1641 => DriverError::Reboot { code: None },
+        _ => DriverError::Service {
+            issue: util::issue(code, install_dir),
+        },
     }
 }
 
@@ -386,26 +448,31 @@ fn remove_setup_folder_in(root: &Path) -> Result<()> {
 
 /// Called only when the settings switch is explicitly turned on. Only this
 /// action may migrate a shared driver; saved preferences never trigger UAC.
-pub fn ensure_ready() -> std::result::Result<(), String> {
+pub fn ensure_ready() -> std::result::Result<(), DriverError> {
     if !SUPPORTED {
-        return Err(argus_core::i18n::text(
-            "performance.cpu.sensorState.unsupported",
-        ));
+        return Err(DriverError::Unsupported);
     }
     require_service()?;
-    if current_plan().map_err(message)? == Plan::Ready {
+    let install_dir = crate::install::directory().ok();
+    let map_code = |code| error_from_code(code, install_dir.as_deref());
+    if current_plan().map_err(map_code)? == Plan::Ready {
         return Ok(());
     }
-    elevate_and_prepare()?;
-    if current_plan().map_err(message)? != Plan::Ready {
-        return Err(message(NOT_READY));
+    elevate_and_prepare(install_dir.as_deref())?;
+    if current_plan().map_err(map_code)? != Plan::Ready {
+        return Err(DriverError::NotReady);
     }
     require_service()
 }
 
-fn require_service() -> std::result::Result<(), String> {
-    let service = crate::status()?;
-    if service.state != "running" || !service.authorized || service.error.is_some() {
+fn require_service() -> std::result::Result<(), DriverError> {
+    let install_dir = crate::install::directory().ok();
+    let service = crate::status().map_err(|issue| DriverError::Service { issue })?;
+    let _ = install_dir;
+    if service.state != crate::ServiceState::Running
+        || !service.authorized
+        || service.error.is_some()
+    {
         argus_core::diagnostics::warn(
             "kernel sensor service prerequisite",
             format!(
@@ -415,17 +482,22 @@ fn require_service() -> std::result::Result<(), String> {
                 crate::status_issue(&service).as_deref().unwrap_or("none")
             ),
         );
-        return Err(tr!("sensorSetup.serviceRequired"));
+        return Err(DriverError::ServiceRequired);
     }
     Ok(())
 }
 
-fn elevate_and_prepare() -> std::result::Result<(), String> {
+fn elevate_and_prepare(install_dir: Option<&Path>) -> std::result::Result<(), DriverError> {
+    let map_code = |code| error_from_code(code, install_dir);
     if argus_core::privilege::is_elevated() {
-        run_helper().map_err(message)?;
+        run_helper().map_err(map_code)?;
     } else {
-        let executable = std::env::current_exe().map_err(|e| e.to_string())?;
-        let directory = program_files().map_err(message)?;
+        let executable = std::env::current_exe().map_err(|error| DriverError::Service {
+            issue: util::ServiceIssue::Os {
+                code: error.raw_os_error().map_or(87, |code| code as u32),
+            },
+        })?;
+        let directory = program_files().map_err(map_code)?;
         let code = crate::uac::run(&crate::uac::Request {
             exe: &executable,
             parameters: MANAGE_ARG,
@@ -436,26 +508,27 @@ fn elevate_and_prepare() -> std::result::Result<(), String> {
             collect_label: Some("PawnIO elevated preparation"),
         })
         .map_err(|err| match err {
-            crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => message(code),
-            crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => message(6),
-            crate::uac::Error::ShellMessage(msg) | crate::uac::Error::ExitCodeMessage(msg) => msg,
+            crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
+            crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
+            crate::uac::Error::ShellMessage(message)
+            | crate::uac::Error::ExitCodeMessage(message) => DriverError::Text { message },
         })?;
         if code != 0 {
-            return Err(message(code));
+            return Err(map_code(code));
         }
     }
     Ok(())
 }
 
 /// Read-only verification for the developer probe; never launches the file.
-pub fn verify_installer(path: &Path) -> std::result::Result<&'static str, String> {
-    package::verify(path, package::manifest()).map_err(message)?;
+pub fn verify_installer(path: &Path) -> std::result::Result<&'static str, DriverError> {
+    package::verify(path, package::manifest()).map_err(|code| error_from_code(code, None))?;
     Ok(package::version())
 }
 
 /// Exercises the real HTTPS download and digest check without writing or running it.
-pub fn verify_installer_download() -> std::result::Result<&'static str, String> {
-    package::download(package::manifest()).map_err(message)?;
+pub fn verify_installer_download() -> std::result::Result<&'static str, DriverError> {
+    package::download(package::manifest()).map_err(|code| error_from_code(code, None))?;
     Ok(package::version())
 }
 

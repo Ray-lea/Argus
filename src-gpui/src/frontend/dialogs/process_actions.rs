@@ -566,7 +566,7 @@ impl Desktop {
         name: &str,
         error: &crate::app_command::HostActionError,
     ) -> String {
-        match error.message_str() {
+        match error.localized_message() {
             Some(reason) if error.kind() == "os" => argus_core::i18n::format(
                 &format!("actions.{action}.failed"),
                 &[("name", &name), ("error", &reason)],

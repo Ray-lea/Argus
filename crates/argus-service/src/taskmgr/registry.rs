@@ -18,9 +18,9 @@ use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{BOOL, PCWSTR, PWSTR};
 
 use super::Cause;
+use super::errors::TaskmgrError;
 use super::state::{Journal, Observation, Result, Store, Value};
 use crate::{security, util};
-use argus_core::tr;
 
 pub const IFEO: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
 pub const KEY: &str =
@@ -38,11 +38,12 @@ impl Drop for Key {
 }
 
 /// A failed registry call. The Win32 code stays available to explain a
-/// refusal (`refusal`); the window gets the text.
-#[derive(Debug)]
+/// refusal (`refusal`); the window gets the structured reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
     Os(OsError),
-    Text(String),
+    ValueTooLong,
+    Modified,
 }
 
 /// Fixed API names and access masks only: safe to include in public logs.
@@ -115,20 +116,7 @@ impl Error {
     pub fn os(&self) -> Option<OsError> {
         match self {
             Self::Os(error) => Some(*error),
-            Self::Text(_) => None,
-        }
-    }
-}
-
-impl From<Error> for String {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::Os(error) => tr!(
-                "taskManager.registryCallFailed",
-                api = error.call.name(),
-                error = util::message(error.code)
-            ),
-            Error::Text(text) => text,
+            Self::ValueTooLong | Self::Modified => None,
         }
     }
 }
@@ -188,7 +176,7 @@ pub fn read_value(key: &Key, name: &str) -> RegResult<Option<Value>> {
     }
     err(code, Call::QueryValue)?;
     if size > 16 * 1024 {
-        return Err(Error::Text(tr!("taskManager.valueTooLong")));
+        return Err(Error::ValueTooLong);
     }
     let mut bytes = vec![0; size as usize];
     err(
@@ -332,7 +320,7 @@ fn remove_owned_in(root: HKEY, path: &str, expected: &Value) -> RegResult<()> {
         set_debugger(&key, None)?;
     }
     if read_value(&key, "Debugger")?.as_ref() == Some(expected) {
-        return Err(Error::Text(tr!("taskManager.modified")));
+        return Err(Error::Modified);
     }
     Ok(())
 }
@@ -493,21 +481,23 @@ impl Machine {
         let path = self.dir.join(JOURNAL);
         match fs::symlink_metadata(&path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.to_string()),
-            Ok(meta) if meta.len() > 64 * 1024 => return Err(tr!("taskManager.recordTooLong")),
+            Err(e) => return Err(e.into()),
+            Ok(meta) if meta.len() > 64 * 1024 => return Err(TaskmgrError::RecordTooLong),
             _ => {}
         }
-        let _file = security::protect_directory(&path).map_err(util::message)?;
-        let journal: Journal = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
-            .map_err(|_| tr!("taskManager.recordCorrupt"))?;
+        let _file = security::protect_directory(&path, &self.dir)
+            .map_err(|code| TaskmgrError::service_code(code, Some(&self.dir)))?;
+        let journal: Journal =
+            serde_json::from_slice(&fs::read(path)?).map_err(|_| TaskmgrError::RecordCorrupt)?;
         if journal.version != 1
             || journal.before != Observation::default()
             || journal.replacement != super::replacement(&self.dir)
             || !super::valid_image(&journal.image)
         {
-            return Err(tr!("taskManager.recordMismatch"));
+            return Err(TaskmgrError::RecordMismatch);
         }
-        security::validate_sid(&journal.owner).map_err(util::message)?;
+        security::validate_sid(&journal.owner)
+            .map_err(|code| TaskmgrError::service_code(code, Some(&self.dir)))?;
         Ok(Some(journal))
     }
 }
@@ -523,21 +513,27 @@ impl Store for Machine {
                 self.refused = cause;
                 self.failure = error.os();
             }
-            super::explain(
-                tr!("taskManager.entryChangeFailed", error = String::from(error)),
-                cause,
-            )
+            let inner = TaskmgrError::EntryChangeFailed {
+                error: Box::new(error.into()),
+            };
+            match cause {
+                Some(cause) => TaskmgrError::RefusedWithCause {
+                    error: Box::new(inner),
+                    cause,
+                },
+                None => inner,
+            }
         })
     }
     fn save(&mut self, journal: &Journal) -> Result<()> {
-        let bytes = serde_json::to_vec_pretty(journal).map_err(|e| e.to_string())?;
+        let bytes = serde_json::to_vec_pretty(journal).map_err(|_| TaskmgrError::RecordCorrupt)?;
         atomic_file(&self.dir, JOURNAL, &bytes)
     }
 }
 
 pub fn atomic_file(dir: &Path, filename: &str, bytes: &[u8]) -> Result<()> {
     let destination = dir.join(filename);
-    let temporary = stage(&destination, bytes)?;
+    let temporary = stage(dir, &destination, bytes)?;
     let result = unsafe {
         MoveFileExW(
             PCWSTR(util::wide(&temporary.to_string_lossy()).as_ptr()),
@@ -545,7 +541,7 @@ pub fn atomic_file(dir: &Path, filename: &str, bytes: &[u8]) -> Result<()> {
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
     }
-    .map_err(|e| e.to_string());
+    .map_err(TaskmgrError::win);
     if result.is_err() {
         let _ = fs::remove_file(temporary);
     }
@@ -559,27 +555,33 @@ pub fn swap_file(dir: &Path, filename: &str, bytes: &[u8]) -> Result<crate::layo
     let destination = dir.join(filename);
     let stem = filename
         .strip_suffix(".exe")
-        .ok_or_else(|| util::message(87))?;
-    let temporary = stage(&destination, bytes)?;
+        .ok_or_else(|| TaskmgrError::service_code(87, Some(dir)))?;
+    let temporary = stage(dir, &destination, bytes)?;
     crate::layout::swap_in(&temporary, &destination, stem).map_err(|code| {
         let _ = fs::remove_file(&temporary);
-        util::message(code)
+        TaskmgrError::service_code(code, Some(dir))
     })
 }
 
 /// Writes `bytes` in full to a new file beside `destination`, which must be
 /// safe to replace when it is there.
-fn stage(destination: &Path, bytes: &[u8]) -> Result<std::path::PathBuf> {
-    let dir = destination.parent().ok_or_else(|| util::message(87))?;
+fn stage(install_dir: &Path, destination: &Path, bytes: &[u8]) -> Result<std::path::PathBuf> {
+    let dir = destination
+        .parent()
+        .ok_or_else(|| TaskmgrError::service_code(87, Some(install_dir)))?;
     if destination.exists() {
-        drop(security::protect_directory(destination).map_err(util::message)?);
+        drop(
+            security::protect_directory(destination, install_dir)
+                .map_err(|code| TaskmgrError::service_code(code, Some(install_dir)))?,
+        );
     }
     let temporary = dir.join(format!("taskmgr-stage-{}.tmp", super::id()?));
-    let result = (|| {
-        let mut file = crate::install::new_protected_file(&temporary).map_err(util::message)?;
-        file.write_all(bytes)
-            .and_then(|_| file.sync_all())
-            .map_err(|e| e.to_string())
+    let result = (|| -> Result<()> {
+        let mut file = crate::install::new_protected_file(&temporary)
+            .map_err(|code| TaskmgrError::service_code(code, Some(install_dir)))?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        Ok(())
     })();
     match result {
         Ok(()) => Ok(temporary),
@@ -835,12 +837,16 @@ mod tests {
         let error = Error::Os(os);
         assert!(error.denied());
         assert_eq!(error.os(), Some(os));
-        assert!(String::from(error).contains(os.call.name()));
+        assert!(matches!(
+            super::super::errors::TaskmgrError::from(error),
+            super::super::errors::TaskmgrError::RegistryCallFailed { api, code: 5 }
+                if api == os.call
+        ));
         assert_eq!(
             serde_json::from_str::<OsError>(&serde_json::to_string(&os).unwrap()).unwrap(),
             os
         );
-        assert!(!Error::Text("text".into()).denied());
+        assert!(!Error::Modified.denied());
         // A refusal is explained only for administrators.
         if !argus_core::privilege::is_elevated() {
             assert_eq!(refusal(&Error::Os(os), KEY), None);

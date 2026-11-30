@@ -125,12 +125,14 @@ pub struct DiskQueryStatus {
     pub win32_error: Option<u32>,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Debug)]
 pub(super) struct Failure {
     pub state: DiskQueryState,
     pub code: Option<u32>,
 }
 
+#[cfg(any(windows, test))]
 impl Failure {
     #[cfg(windows)]
     pub fn native(error: windows::core::Error) -> Self {
@@ -158,6 +160,7 @@ impl Failure {
     }
 }
 
+#[cfg(any(windows, test))]
 pub(super) type DiskResult<T> = std::result::Result<T, Failure>;
 
 impl DiskDetails {

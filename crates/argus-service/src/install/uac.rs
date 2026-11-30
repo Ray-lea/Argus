@@ -3,7 +3,7 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use argus_core::tr;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Storage::FileSystem::CreateDirectoryW;
 use windows::Win32::System::Services::*;
 use windows::Win32::System::Threading::INFINITE;
@@ -16,37 +16,75 @@ use super::tx::{
     restore_task_manager, unregister,
 };
 use crate::security;
-use crate::util::{DAMAGED, OTHER_OWNER, Result, TASK_MANAGER_FOLLOW, io, message, wide, win};
+use crate::util::{
+    DAMAGED, OTHER_OWNER, Result, ServiceIssue, TASK_MANAGER_FOLLOW, io, issue, wide, win,
+};
 
 static MANAGING: AtomicBool = AtomicBool::new(false);
 pub(super) const LOCK_FILE: &str = "install.lock";
-/// What `manage` and the elevated helper accept.
-const ACTIONS: [&str; 5] = ["install", "update", "start", "uninstall", "repair"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ManageServiceAction {
+    Install,
+    Update,
+    Start,
+    Uninstall,
+    Repair,
+}
+
+impl ManageServiceAction {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Install => "install",
+            Self::Update => "update",
+            Self::Start => "start",
+            Self::Uninstall => "uninstall",
+            Self::Repair => "repair",
+        }
+    }
+
+    pub fn parse(action: &str) -> Option<Self> {
+        match action {
+            "install" => Some(Self::Install),
+            "update" => Some(Self::Update),
+            "start" => Some(Self::Start),
+            "uninstall" => Some(Self::Uninstall),
+            "repair" => Some(Self::Repair),
+            _ => None,
+        }
+    }
+}
 
 pub(crate) fn run_helper(action: &str, sid: &str) -> Result<()> {
-    if !ACTIONS.contains(&action) {
+    let Some(action_kind) = ManageServiceAction::parse(action) else {
         return Err(87);
-    }
+    };
     // Uninstalling authorizes nobody, and an uninstaller may run as SYSTEM
     // (deployment tools do), whose SID is not a user account's.
-    if action != "uninstall" {
+    if action_kind != ManageServiceAction::Uninstall {
         security::validate_sid(sid)?;
     }
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
-    if action == "uninstall" {
+    if action_kind == ManageServiceAction::Uninstall {
         return uninstall();
     }
     let manager = scm(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
     let existing = open(&manager, SERVICE_ALL_ACCESS)?;
     let dir = directory()?;
-    let _parent = security::protect_directory(dir.parent().ok_or(87u32)?)?;
+    let _parent = security::protect_directory(dir.parent().ok_or(87u32)?, &dir)?;
     // An orphaned registration is none; an installation takes its name back.
-    let existing = unless_orphaned(existing, &manager, &dir, action == "install")?;
-    match (action, &existing) {
-        ("install", Some(_)) => return Err(1073),
-        ("install", None) => {}
+    let existing = unless_orphaned(
+        existing,
+        &manager,
+        &dir,
+        action_kind == ManageServiceAction::Install,
+    )?;
+    match (action_kind, &existing) {
+        (ManageServiceAction::Install, Some(_)) => return Err(1073),
+        (ManageServiceAction::Install, None) => {}
         (_, None) => return Err(1060),
         // Not another program's service of this name, whatever is asked.
         (_, Some(service)) => {
@@ -54,7 +92,10 @@ pub(crate) fn run_helper(action: &str, sid: &str) -> Result<()> {
         }
     }
     // A repair brings back a folder that is gone, as an installation makes it.
-    if matches!(action, "install" | "repair") {
+    if matches!(
+        action_kind,
+        ManageServiceAction::Install | ManageServiceAction::Repair
+    ) {
         let sd = security::directory_descriptor()?;
         if let Err(e) = unsafe {
             CreateDirectoryW(
@@ -68,7 +109,7 @@ pub(crate) fn run_helper(action: &str, sid: &str) -> Result<()> {
             }
         }
     }
-    let guard = security::protect_directory(&dir)?;
+    let guard = security::protect_directory(&dir, &dir)?;
     let lock = management_lock(&dir)?;
     let mut machine = Machine {
         manager: &manager,
@@ -149,8 +190,8 @@ fn uninstall() -> Result<()> {
     // as when another program deleted the service outright.
     let existing = unless_orphaned(existing, &manager, &dir, true)?;
     let protected = (|| {
-        let parent = security::protect_directory(dir.parent().ok_or(87u32)?)?;
-        let directory = security::protect_directory(&dir)?;
+        let parent = security::protect_directory(dir.parent().ok_or(87u32)?, &dir)?;
+        let directory = security::protect_directory(&dir, &dir)?;
         Ok((parent, directory))
     })();
     let pins = match protected {
@@ -220,7 +261,7 @@ pub(crate) fn refresh() -> Result<()> {
             Err(code) if code == crate::util::ORPHANED => return Ok(()),
             image => image?,
         };
-        match examine(&dir, &image, &security::protect_present).1 {
+        match examine(&dir, &image, &|path| security::protect_present(path, &dir)).1 {
             Health::Whole(owner) => owner,
             Health::Unsafe(code) => return Err(code),
             Health::Damaged(finding) => {
@@ -240,12 +281,9 @@ pub(crate) fn refresh() -> Result<()> {
 }
 
 /// UAC belongs to this explicit settings action, never a background retry.
-pub fn manage(action: &str) -> std::result::Result<ServiceStatus, String> {
-    if !ACTIONS.contains(&action) {
-        return Err(message(87));
-    }
+pub fn manage(action: ManageServiceAction) -> std::result::Result<ServiceStatus, ServiceIssue> {
     if MANAGING.swap(true, Ordering::AcqRel) {
-        return Err(tr!("service.busy"));
+        return Err(ServiceIssue::Busy);
     }
     struct Busy;
     impl Drop for Busy {
@@ -255,27 +293,32 @@ pub fn manage(action: &str) -> std::result::Result<ServiceStatus, String> {
         }
     }
     let _busy = Busy;
+    let install_dir = directory().ok();
+    let map_code = |code| issue(code, install_dir.as_deref());
     let sid = crate::util::stage(
         "service management current account",
         security::current_sid(),
     )
-    .map_err(message)?;
+    .map_err(map_code)?;
+    let action_name = action.as_str();
     if argus_core::privilege::is_elevated() {
-        crate::util::stage("service management helper", run_helper(action, &sid))
-            .map_err(message)?;
+        crate::util::stage("service management helper", run_helper(action_name, &sid))
+            .map_err(map_code)?;
     } else {
         let executable = std::env::current_exe().map_err(|error| {
             argus_core::diagnostics::warn(
                 "service helper executable",
                 argus_core::diagnostics::io(&error),
             );
-            error.to_string()
+            ServiceIssue::Os {
+                code: error.raw_os_error().map_or(87, |code| code as u32),
+            }
         })?;
-        let parameters = format!("{} {action} {sid}", crate::INSTALL_ARG);
+        let parameters = format!("{} {action_name} {sid}", crate::INSTALL_ARG);
         let working = directory()
-            .map_err(message)?
+            .map_err(map_code)?
             .parent()
-            .ok_or_else(|| message(87))?
+            .ok_or_else(|| map_code(87))?
             .to_path_buf();
         let exit = crate::uac::run(&crate::uac::Request {
             exe: &executable,
@@ -287,12 +330,13 @@ pub fn manage(action: &str) -> std::result::Result<ServiceStatus, String> {
             collect_label: Some("privileged service elevated operation"),
         })
         .map_err(|err| match err {
-            crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => message(code),
-            crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => message(6),
-            crate::uac::Error::ShellMessage(msg) | crate::uac::Error::ExitCodeMessage(msg) => msg,
+            crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
+            crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
+            crate::uac::Error::ShellMessage(message)
+            | crate::uac::Error::ExitCodeMessage(message) => ServiceIssue::Text { message },
         })?;
         if exit != 0 {
-            return Err(message(exit));
+            return Err(map_code(exit));
         }
     }
     status()

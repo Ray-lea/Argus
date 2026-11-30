@@ -273,7 +273,9 @@ impl Desktop {
                     body,
                     label("updates.service.confirm"),
                     false,
-                    |this, window, cx| this.service_action("update".into(), window, cx),
+                    |this, window, cx| {
+                        this.service_action(argus_service::ManageServiceAction::Update, window, cx)
+                    },
                     window,
                     cx,
                 );

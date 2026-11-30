@@ -34,21 +34,26 @@ pub fn get_settings(app: &Host) -> SettingsView {
 }
 
 pub fn privileged_service_status() -> Result<ServiceStatus, String> {
-    argus_service::status()
+    argus_service::status().map_err(|issue| crate::errors::format_service_issue(&issue))
 }
 
 pub fn manage_privileged_service(
     state: &AppState,
-    action: String,
+    action: argus_service::ManageServiceAction,
 ) -> Result<ServiceStatus, String> {
-    let status = argus_service::manage(&action).inspect_err(|e| {
-        log::warn!(
-            "privileged service {} failed: {}",
-            argus_core::diagnostics::action(&action),
-            argus_core::diagnostics::failure(e)
-        );
-    })?;
-    if matches!(action.as_str(), "start" | "restart" | "install") {
+    let status = argus_service::manage(action)
+        .inspect_err(|issue| {
+            log::warn!(
+                "privileged service {} failed: {}",
+                argus_core::diagnostics::action(action.as_str()),
+                issue.diagnostic()
+            );
+        })
+        .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+    if matches!(
+        action,
+        argus_service::ManageServiceAction::Start | argus_service::ManageServiceAction::Install
+    ) {
         state.sampler.send(crate::sampler::Control::Refresh);
     }
     Ok(status)

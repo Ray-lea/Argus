@@ -12,6 +12,7 @@ use crate::{
     util::{self, Handle, Result, io, wide, win},
 };
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::{
     fs,
     io::Write,
@@ -54,15 +55,68 @@ pub fn supported() -> bool {
     SUPPORTED.get().copied().unwrap_or(false)
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum AdminError {
+    Development,
+    Busy,
+    Outdated,
+    StandardAccount,
+    Fallback,
+    RevokedRestartFailed,
+    Service { issue: util::ServiceIssue },
+    Text { message: String },
+}
+
+impl AdminError {
+    pub fn diagnostic(&self) -> Cow<'static, str> {
+        match self {
+            Self::Development => {
+                "administrator authorization unavailable in development build".into()
+            }
+            Self::Busy => "administrator authorization already in progress".into(),
+            Self::Outdated => argus_core::diagnostics::code(util::ADMIN_OUTDATED).into(),
+            Self::StandardAccount => "administrator account required".into(),
+            Self::Fallback => "administrator launch fell back to standard token".into(),
+            Self::RevokedRestartFailed => {
+                "administrator authorization revoked; standard restart failed".into()
+            }
+            Self::Service { issue } => issue.diagnostic(),
+            Self::Text { .. } => "external error".into(),
+        }
+    }
+}
+
+fn deserialize_optional_admin_error<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<AdminError>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum WireError {
+        Text(String),
+        Structured(AdminError),
+    }
+    Ok(
+        Option::<WireError>::deserialize(deserializer)?.map(|wire| match wire {
+            WireError::Text(message) => AdminError::Text { message },
+            WireError::Structured(err) => err,
+        }),
+    )
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Status {
     pub supported: bool,
     pub enabled: bool,
     pub ready: bool,
     pub elevated: bool,
     pub eligible: bool,
-    pub error: Option<String>,
+    #[serde(deserialize_with = "deserialize_optional_admin_error")]
+    pub error: Option<AdminError>,
 }
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -128,8 +182,9 @@ fn grant(id: &str, sid: &str) -> Result<Option<(PathBuf, Grant)>> {
     if !dir.exists() {
         return Ok(None);
     }
-    let _root = security::protect_directory(dir.parent().ok_or(87u32)?)?;
-    let _dir = security::protect_directory(&dir)?;
+    let install_root = crate::layout::root()?;
+    let _root = security::protect_directory(dir.parent().ok_or(87u32)?, &install_root)?;
+    let _dir = security::protect_directory(&dir, &install_root)?;
     let path = dir.join("grant.json");
     let data = match fs::read(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -250,10 +305,11 @@ fn elevation_type() -> Result<TOKEN_ELEVATION_TYPE> {
 /// Unsplit administrators (for example, with UAC off) already have their
 /// account's default rights; revocation must not wait for an impossible
 /// non-elevated bootstrap. Query failures still stop the switch before mutation.
-pub fn can_drop_elevation() -> std::result::Result<bool, String> {
+pub fn can_drop_elevation() -> std::result::Result<bool, util::ServiceIssue> {
+    let root = crate::layout::root().ok();
     elevation_type()
         .map(|kind| kind == TokenElevationTypeFull)
-        .map_err(util::message)
+        .map_err(|code| util::issue(code, root.as_deref()))
 }
 pub fn status(id: &str) -> Status {
     let mut value = Status {
@@ -264,6 +320,7 @@ pub fn status(id: &str) -> Status {
         eligible: eligible(),
         error: None,
     };
+    let install_root = crate::layout::root().ok();
     let result = (|| {
         let sid = security::current_sid()?;
         let dir = located(id, &sid)?;
@@ -295,13 +352,16 @@ pub fn status(id: &str) -> Status {
         if outdated(&dir, &record) {
             return Err(util::ADMIN_OUTDATED);
         }
-        let _pin = security::protect_directory(&image)?;
+        let root = install_root.as_deref().unwrap_or(dir.as_path());
+        let _pin = security::protect_directory(&image, root)?;
         let _ = task::checked(id, &sid, &image)?;
         value.ready = true;
         Ok(())
     })();
     if let Err(code) = result {
-        value.error = Some(util::message(code));
+        value.error = Some(AdminError::Service {
+            issue: util::issue(code, install_root.as_deref()),
+        });
     }
     value
 }
@@ -476,7 +536,8 @@ fn retire(legacy: &Path, forward: bool) -> Result<()> {
             return Ok(());
         };
         // A program is only written to a folder that is still protected.
-        let _pin = security::protect_directory(legacy)?;
+        let install_root = crate::layout::root()?;
+        let _pin = security::protect_directory(legacy, &install_root)?;
         put_launcher(legacy, bytes)?;
     }
     let Some(directory) = crate::cleanup::Directory::open(legacy)? else {
@@ -588,7 +649,8 @@ fn write_launch(dir: &Path, record: &Grant) -> Result<()> {
     replace(&path, &dir.join("launch.json"))
 }
 fn read_launch(dir: &Path) -> Result<Grant> {
-    let _pin = security::protect_directory(dir)?;
+    let install_root = crate::layout::root()?;
+    let _pin = security::protect_directory(dir, &install_root)?;
     let data = fs::read(dir.join("launch.json")).map_err(io)?;
     if data.len() > 64 * 1024 {
         return Err(13);
@@ -631,7 +693,8 @@ pub fn launcher_mode() -> Option<i32> {
                 let dir = located(id, &sid)?;
                 let record = read_launch(&dir)?;
                 let image = dir.join(&record.image);
-                let _image = security::protect_directory(&image)?;
+                let install_root = crate::layout::root()?;
+                let _image = security::protect_directory(&image, &install_root)?;
                 let mut launch_args = args[2..].to_vec();
                 if enabled(id) {
                     match prepare(id, &launch_args, true).and_then(Prepared::commit) {
@@ -688,8 +751,8 @@ fn guid() -> Result<String> {
         .trim_matches(['{', '}'])
         .to_ascii_lowercase())
 }
-fn launch_failure(stage: &'static str, error: String) -> u32 {
-    argus_core::diagnostics::warn(stage, argus_core::diagnostics::failure(&error));
+fn launch_failure(stage: &'static str, error: crate::taskmgr::Error) -> u32 {
+    argus_core::diagnostics::warn(stage, error.diagnostic());
     31
 }
 fn session(pid: u32) -> Result<u32> {
@@ -713,14 +776,14 @@ fn identity(handle: HANDLE) -> Result<u64> {
 }
 
 /// Explicit UI action only. Startup never invokes UAC, even when repair is needed.
-pub fn manage(id: &str, enable: bool) -> std::result::Result<Status, String> {
+pub fn manage(id: &str, enable: bool) -> std::result::Result<Status, AdminError> {
     if enable && !supported() {
-        return Err(argus_core::tr!("admin.development"));
+        return Err(AdminError::Development);
     }
     use std::sync::atomic::{AtomicBool, Ordering};
     static MANAGING: AtomicBool = AtomicBool::new(false);
     if MANAGING.swap(true, Ordering::AcqRel) {
-        return Err(argus_core::tr!("service.busy"));
+        return Err(AdminError::Busy);
     }
     struct Guard;
     impl Drop for Guard {
@@ -738,11 +801,12 @@ pub fn manage(id: &str, enable: bool) -> std::result::Result<Status, String> {
     {
         // Never silently elevate a newer portable executable from its
         // user-writable source. Its own UI must request the new authorization.
-        return Err(argus_core::tr!("admin.outdated"));
+        return Err(AdminError::Outdated);
     }
     if !eligible() {
-        return Err(argus_core::tr!("admin.standardAccount"));
+        return Err(AdminError::StandardAccount);
     }
+    let install_root = crate::layout::root().ok();
     let result = (|| {
         let sid = security::current_sid()?;
         if argus_core::privilege::is_elevated() {
@@ -778,7 +842,11 @@ pub fn manage(id: &str, enable: bool) -> std::result::Result<Status, String> {
         }
         Ok(())
     })();
-    util::stage("administrator startup management", result).map_err(util::message)?;
+    util::stage("administrator startup management", result).map_err(|code| {
+        AdminError::Service {
+            issue: util::issue(code, install_root.as_deref()),
+        }
+    })?;
     Ok(status(id))
 }
 
@@ -831,8 +899,9 @@ fn refresh(id: &str, remove: bool) -> Result<()> {
     let mut guards = Vec::new();
     let legacy = legacy_root(id)?;
     let root = root(id)?;
+    let install_root = crate::layout::root()?;
     if root.exists() {
-        guards.push(security::protect_directory(&root)?);
+        guards.push(security::protect_directory(&root, &install_root)?);
         for entry in fs::read_dir(&root).map_err(io)? {
             let entry = entry.map_err(io)?;
             let sid = entry.file_name().to_string_lossy().into_owned();
@@ -843,7 +912,7 @@ fn refresh(id: &str, remove: bool) -> Result<()> {
     // The earlier folder is not held, so that maintenance can delete it once
     // empty, and what is wrong with it holds up no account's maintenance.
     if legacy.exists() {
-        let listed = security::protect_directory(&legacy).and_then(|_guard| {
+        let listed = security::protect_directory(&legacy, &install_root).and_then(|_guard| {
             Ok(fs::read_dir(&legacy)
                 .map_err(io)?
                 .flatten()
@@ -864,7 +933,7 @@ fn refresh(id: &str, remove: bool) -> Result<()> {
         if !dir.exists() {
             continue;
         }
-        let pin = security::protect_directory(&dir)?;
+        let pin = security::protect_directory(&dir, &install_root)?;
         let authorized = grant(id, &sid)?.is_some();
         // Existing protected records are the only authority for maintenance;
         // an installer cannot create a new grant for a different account.
@@ -1072,7 +1141,7 @@ mod tests {
         assert_eq!(removed.get(), 2);
         assert!(!dir.join("grant.json").exists());
         // A user-owned directory is not trusted to name the launcher's image.
-        assert!(security::protect_directory(&dir).is_err());
+        assert!(security::protect_directory(&dir, &dir).is_err());
         assert!(dir.join(&image).exists() && dir.join(&stale).exists());
 
         // A link in place of the lock is never opened, and does not keep the

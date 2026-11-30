@@ -296,16 +296,13 @@ pub fn log_privileged_state() {
                     .map(|issue| format!(", error: {issue}"))
                     .unwrap_or_default(),
             ),
-            Err(e) => log::warn!(
-                "privileged service status unavailable: {}",
-                argus_core::diagnostics::failure(&e)
-            ),
+            Err(e) => log::warn!("privileged service status unavailable: {}", e.diagnostic()),
         }
         match argus_service::taskmgr::status() {
             Ok(s) => log::info!("task manager replacement: {}", s.summary()),
             Err(e) => log::warn!(
                 "task manager replacement status unavailable: {}",
-                argus_core::diagnostics::failure(&e)
+                e.diagnostic()
             ),
         }
     });

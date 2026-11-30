@@ -19,6 +19,7 @@ pub fn launch_with(_owner: usize, _options: TaskOptions) -> Result<(), TaskError
 }
 use serde::{Deserialize, Serialize};
 
+#[cfg(any(windows, test))]
 const MAX_COMMAND: usize = 8192;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,12 +73,14 @@ impl TaskError {
     }
 }
 
+#[cfg(any(windows, test))]
 fn valid(command: &str) -> bool {
     !command.trim().is_empty()
         && !command.contains(['\0', '\r', '\n'])
         && command.encode_utf16().count() <= MAX_COMMAND
 }
 
+#[cfg(any(windows, test))]
 #[derive(PartialEq)]
 enum Existing {
     File,
@@ -85,6 +88,7 @@ enum Existing {
 }
 
 /// Keep the argument tail verbatim. Re-quoting parsed arguments changes what many apps receive.
+#[cfg(any(windows, test))]
 fn split_command(
     command: &str,
     existing: impl Fn(&str) -> Option<Existing>,

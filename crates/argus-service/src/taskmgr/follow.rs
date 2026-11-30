@@ -1,9 +1,8 @@
 use std::fs;
 use std::path::Path;
 
-use argus_core::tr;
-
 use super::entrypoints::{ASSETS, recovery_text};
+use super::errors::TaskmgrError;
 use super::registry;
 use super::state::{self, Journal, Phase, Result, Store};
 use super::status::{held_by_other, whole};
@@ -16,7 +15,7 @@ pub(crate) fn restore_for_maintenance(dir: &Path) -> Result<()> {
     match machine.load()? {
         Some(mut journal) => state::settle(&mut machine, &mut journal),
         None if machine.observe()?.debugger.as_ref() == Some(&replacement(dir)) => {
-            Err(tr!("taskManager.launcherKept"))
+            Err(TaskmgrError::LauncherKept)
         }
         None => Ok(()),
     }
@@ -69,7 +68,8 @@ impl Files for Folder<'_> {
             .map(|aside| aside.to_string_lossy().into_owned()))
     }
     fn swap_back(&mut self, aside: &str, name: &str) -> Result<()> {
-        crate::layout::rename(&self.0.join(aside), &self.0.join(name)).map_err(util::message)
+        crate::layout::rename(&self.0.join(aside), &self.0.join(name))
+            .map_err(|code| TaskmgrError::service_code(code, Some(self.0)))
     }
     fn remove(&mut self, name: &str) {
         let _ = fs::remove_file(self.0.join(name));
@@ -95,8 +95,7 @@ pub(crate) fn follow_update(dir: &Path) -> Result<bool> {
     };
     // Source code and embedded helper bytes are from the installed, elevated
     // executable, as for an enable.
-    let interface =
-        fs::read(std::env::current_exe().map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let interface = fs::read(std::env::current_exe()?)?;
     if !follow(
         &mut machine,
         &mut Folder(dir),

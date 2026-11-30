@@ -33,7 +33,7 @@ trait Executor: Send + 'static {
 struct ServiceExecutor {
     elevated: bool,
     pipe: &'static str,
-    route: Result<Option<(u32, Arc<Handle>)>, String>,
+    route: Result<Option<(u32, Arc<Handle>)>, u32>,
     /// A service process that speaks another protocol. It refuses rules
     /// without running them, so they run here while it keeps running.
     outdated: Option<u32>,
@@ -44,9 +44,7 @@ impl Executor for ServiceExecutor {
         self.route = if self.elevated {
             Ok(None)
         } else {
-            crate::verified::global()
-                .pinned()
-                .map_err(crate::util::message)
+            crate::verified::global().pinned()
         };
         if matches!(&self.route, Ok(Some((pid, _))) if self.outdated == Some(*pid)) {
             self.route = Ok(None);
@@ -67,7 +65,7 @@ impl Executor for ServiceExecutor {
         let server = self
             .route
             .as_ref()
-            .map_err(|e| ActionError::Os(e.clone()))?;
+            .map_err(|&e| ActionError::Os(argus_core::diagnostics::code(e)))?;
         let Some((server, handle)) = server.as_ref() else {
             return rules::apply_rule(rule, pid, created);
         };
@@ -96,9 +94,8 @@ impl Executor for ServiceExecutor {
                 if crate::verified::should_invalidate(e) {
                     crate::verified::global().invalidate_pid(server);
                 }
-                let message = crate::util::message(e);
-                self.route = Err(message.clone());
-                Err(ActionError::Os(message))
+                self.route = Err(e);
+                Err(ActionError::Os(argus_core::diagnostics::code(e)))
             }
         }
     }

@@ -1,10 +1,10 @@
 //! The registry adapter is deliberately separate: crash/conflict tests never
 //! touch IFEO. A journal is durable before the first registry write.
 
-use argus_core::tr;
+use super::errors::TaskmgrError;
 use serde::{Deserialize, Serialize};
 
-pub type Result<T> = std::result::Result<T, String>;
+pub type Result<T> = std::result::Result<T, TaskmgrError>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,7 +67,7 @@ pub fn enable(
 ) -> Result<Journal> {
     let before = store.observe()?;
     if before.debugger.is_some() || before.filtered {
-        return Err(tr!("taskManager.alreadyReplaced"));
+        return Err(TaskmgrError::AlreadyReplaced);
     }
     let mut journal = Journal {
         version: 1,
@@ -79,33 +79,29 @@ pub fn enable(
     };
     store.save(&journal)?;
     if store.observe()? != journal.before {
-        return Err(tr!("taskManager.changedBeforeEnable"));
+        return Err(TaskmgrError::ChangedBeforeEnable);
     }
     if let Err(error) = store.write_debugger(Some(&journal.replacement)) {
         return match restore(store, &mut journal) {
             Ok(()) => Err(error),
-            Err(recovery) => Err(tr!(
-                "taskManager.restoreIncomplete",
-                error = error,
-                recovery = recovery
-            )),
+            Err(recovery) => Err(TaskmgrError::RestoreIncomplete {
+                error: Box::new(error),
+                recovery: Box::new(recovery),
+            }),
         };
     }
     let actual = store.observe()?;
     if actual.filtered || actual.debugger.as_ref() != Some(&journal.replacement) {
-        return Err(tr!("taskManager.changedAfterWrite"));
+        return Err(TaskmgrError::ChangedAfterWrite);
     }
     journal.phase = Phase::Active;
     // A failed commit leaves Prepared on disk; reconciliation restores it.
     if let Err(error) = store.save(&journal) {
-        let recovery = restore(store, &mut journal)
-            .err()
-            .unwrap_or_else(|| tr!("taskManager.restoredOriginal"));
-        return Err(tr!(
-            "taskManager.commitFailed",
-            error = error,
-            recovery = recovery
-        ));
+        let recovery = restore(store, &mut journal).err().map(Box::new);
+        return Err(TaskmgrError::CommitFailed {
+            error: Box::new(error),
+            recovery,
+        });
     }
     Ok(journal)
 }
@@ -117,16 +113,16 @@ pub fn restore(store: &mut impl Store, journal: &mut Journal) -> Result<()> {
         return store.save(journal);
     }
     if actual.filtered || actual.debugger.as_ref() != Some(&journal.replacement) {
-        return Err(tr!("taskManager.modified"));
+        return Err(TaskmgrError::Modified);
     }
     journal.phase = Phase::Restoring;
     store.save(journal)?;
     if store.observe()? != actual {
-        return Err(tr!("taskManager.changedBeforeRestore"));
+        return Err(TaskmgrError::ChangedBeforeRestore);
     }
     store.write_debugger(journal.before.debugger.as_ref())?;
     if store.observe()? != journal.before {
-        return Err(tr!("taskManager.verifyFailed"));
+        return Err(TaskmgrError::VerifyFailed);
     }
     journal.phase = Phase::Restored;
     store.save(journal)
@@ -167,7 +163,9 @@ mod tests {
         }
         fn save(&mut self, j: &Journal) -> Result<()> {
             if self.fail_save == Some(j.phase) {
-                return Err("disk failure".into());
+                return Err(TaskmgrError::Text {
+                    message: "disk failure".into(),
+                });
             }
             self.disk = Some(j.clone());
             Ok(())
@@ -175,7 +173,9 @@ mod tests {
         fn write_debugger(&mut self, value: Option<&Value>) -> Result<()> {
             assert!(self.disk.is_some());
             if self.fail_write {
-                return Err("registry failure".into());
+                return Err(TaskmgrError::Text {
+                    message: "registry failure".into(),
+                });
             }
             self.live.debugger = value.cloned();
             self.writes += 1;

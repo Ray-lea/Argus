@@ -166,11 +166,19 @@ impl Desktop {
                 return;
             }
             "privilege" => {
-                self.manage_service(text(&args, "action").to_owned(), window, cx);
+                if let Some(action) =
+                    argus_service::ManageServiceAction::parse(text(&args, "action"))
+                {
+                    self.manage_service(action, window, cx);
+                }
                 return;
             }
             "taskmgr" => {
-                self.manage_task_manager(text(&args, "action").to_owned(), window, cx);
+                if let Some(action) =
+                    argus_service::taskmgr::ManageTaskmgrAction::parse(text(&args, "action"))
+                {
+                    self.manage_task_manager(action, window, cx);
+                }
                 return;
             }
             "clearHistory" => {

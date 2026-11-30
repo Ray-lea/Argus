@@ -55,21 +55,24 @@ pub fn sign_out_user(
 }
 
 pub fn task_manager_status() -> Result<argus_service::taskmgr::Status, String> {
-    argus_service::taskmgr::status()
+    argus_service::taskmgr::status().map_err(|error| crate::errors::format_taskmgr_error(&error))
 }
 
 pub fn open_native_task_manager() -> Result<(), String> {
     argus_service::taskmgr::open_native()
+        .map_err(|error| crate::errors::format_taskmgr_error(&error))
 }
 
-pub fn manage_task_manager(action: String) -> Result<argus_service::taskmgr::Status, String> {
-    argus_service::taskmgr::manage(&action).map_err(|failure| {
+pub fn manage_task_manager(
+    action: argus_service::taskmgr::ManageTaskmgrAction,
+) -> Result<argus_service::taskmgr::Status, String> {
+    argus_service::taskmgr::manage(action).map_err(|failure| {
         log::warn!(
             "task manager {} failed {}",
-            argus_core::diagnostics::action(&action),
+            argus_core::diagnostics::action(action.as_str()),
             failure.log()
         );
-        failure.message
+        crate::errors::format_taskmgr_error(&failure.error)
     })
 }
 

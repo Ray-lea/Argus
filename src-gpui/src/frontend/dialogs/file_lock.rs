@@ -398,19 +398,27 @@ impl Desktop {
                     }
                 )));
             }
+            let failure = serde_json::from_value::<Option<argus_core::handles::HandleFailure>>(
+                handles["error"].clone(),
+            )
+            .ok()
+            .flatten();
+            let service_asked = boolean(handles, "serviceAsked")
+                || failure
+                    .as_ref()
+                    .is_some_and(argus_core::handles::HandleFailure::involves_service);
             // When the service was asked and failed, the error below names it.
-            if !boolean(handles, "viaService")
-                && !boolean(handles, "serviceAsked")
-                && !boolean(handles, "elevated")
-            {
+            if !boolean(handles, "viaService") && !service_asked && !boolean(handles, "elevated") {
                 column = column.child(note(label("fileLock.serviceHint")));
             }
-            if let Some(error) = handles["error"].as_str() {
-                column = column.child(note(error.to_owned()));
+            if let Some(error) = crate::errors::format_handle_failure_value(&handles["error"]) {
+                column = column.child(note(error));
             }
         }
-        if let Some(error) = report["restartError"].as_str() {
-            column = column.child(note(error.to_owned()));
+        if let Some(error) =
+            crate::errors::format_restart_manager_error_value(&report["restartError"])
+        {
+            column = column.child(note(error));
         }
         if number(report, "unchecked") > 0. {
             column = column.child(note(theme::counted(

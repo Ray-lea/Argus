@@ -19,20 +19,26 @@ use windows::core::PCWSTR;
 
 #[cfg(windows)]
 use super::io::record;
-use super::{AtaAttribute, DiskResult, Failure};
+use super::{AtaAttribute, ScsiCounter};
+#[cfg(any(windows, test))]
+use super::{DiskResult, Failure};
 
+#[cfg(any(windows, test))]
 type Result<T> = DiskResult<T>;
+#[cfg(all(test, not(windows)))]
+use super::DiskQueryState;
 #[cfg(windows)]
-use super::{DiskDetails, DiskQuery, DiskQueryState, ScsiCounter, ata, scsi};
-#[cfg(not(windows))]
-use super::{DiskQueryState, ScsiCounter};
+use super::{DiskDetails, DiskQuery, DiskQueryState, ata, scsi};
 #[cfg(windows)]
 use crate::util::{OwnedHandle, wide};
 
 #[cfg(windows)]
 const PREDICT_FAILURE: u32 = 0x002d1100;
+#[cfg(windows)]
 const ATA_PASS_THROUGH: u32 = 0x0004d02c;
+#[cfg(windows)]
 const SCSI_PASS_THROUGH: u32 = 0x0004d004;
+#[cfg(windows)]
 const SENSE_SIZE: usize = 64;
 #[cfg(windows)]
 const BUDGET: Duration = Duration::from_secs(20);
@@ -59,6 +65,7 @@ pub struct SmartHealth {
     pub scsi_ascq: Option<u8>,
 }
 
+#[cfg(windows)]
 impl SmartHealth {
     fn new(source: SmartSource) -> Self {
         Self {
@@ -255,14 +262,14 @@ pub(super) fn supplement(details: &mut DiskDetails) {
     }
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 fn unsupported() -> Failure {
     Failure {
         state: DiskQueryState::Unsupported,
         code: None,
     }
 }
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg(windows)]
 fn unavailable() -> Failure {
     Failure {
         state: DiskQueryState::Unavailable,
@@ -463,6 +470,7 @@ fn scsi_read(handle: HANDLE, cdb: &[u8], length: usize) -> Result<Answer> {
     })
 }
 
+#[cfg(windows)]
 fn scsi_status(status: u8, sense: &[u8], sat: bool) -> DiskResult<Option<[u8; 8]>> {
     if status == 0 {
         return Ok(None);
@@ -497,6 +505,7 @@ fn scsi_status(status: u8, sense: &[u8], sat: bool) -> DiskResult<Option<[u8; 8]
 
 /// Registers in task-file order (error, count, LBA low, mid, high, device,
 /// status) from the ATA Status Return sense data descriptor (09h).
+#[cfg(any(windows, test))]
 fn descriptor_registers(sense: &[u8]) -> Result<[u8; 8]> {
     let end = 8 + *sense.get(7).ok_or_else(Failure::invalid)? as usize;
     let mut descriptors = sense.get(8..end).ok_or_else(Failure::invalid)?;
@@ -528,6 +537,7 @@ fn descriptor_registers(sense: &[u8]) -> Result<[u8; 8]> {
 /// INFORMATION AVAILABLE (00h/1Dh) the INFORMATION field holds ERROR, STATUS,
 /// DEVICE and COUNT(7:0), the COMMAND-SPECIFIC INFORMATION field the LBA bytes.
 /// A zero status means the SATL did not fill them (as smartmontools reads it).
+#[cfg(any(windows, test))]
 fn fixed_registers(sense: &[u8]) -> Result<[u8; 8]> {
     let end = 8 + *sense.get(7).ok_or_else(Failure::invalid)? as usize;
     match sense[..end.min(sense.len())].get(..14) {

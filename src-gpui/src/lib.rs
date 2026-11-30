@@ -8,6 +8,7 @@ mod commands;
 
 mod diagnostics;
 mod disk_reads;
+mod errors;
 mod explorer;
 mod frontend;
 mod hotkey;

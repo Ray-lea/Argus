@@ -115,6 +115,7 @@ fn property(node: u32, pid: u32) -> Option<u32> {
         .then(|| u32::from_le_bytes(value))
 }
 
+#[cfg(any(windows, test))]
 fn rate(generation: Option<u32>, lanes: Option<u32>) -> Option<PcieLinkRate> {
     let generation = generation?;
     let lanes = lanes?;

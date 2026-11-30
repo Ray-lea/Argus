@@ -283,20 +283,20 @@ pub fn allow_process_query(owner: &str) -> Result<()> {
 
 /// Pin the directory against renaming, reject reparse points, and refuse any
 /// owner/allow ACE that could let an unprivileged account replace service code.
-pub fn protect_directory(path: &Path) -> Result<Handle> {
-    protect(path, true)
+pub fn protect_directory(path: &Path, install_dir: &Path) -> Result<Handle> {
+    protect(path, install_dir, true)
 }
 
 /// `protect_directory` for a path whose absence (2, 3) is the caller's to
 /// report: only the refusal of something that is there is logged as rejected.
-pub fn protect_present(path: &Path) -> Result<Handle> {
-    protect(path, false)
+pub fn protect_present(path: &Path, install_dir: &Path) -> Result<Handle> {
+    protect(path, install_dir, false)
 }
 
-fn protect(path: &Path, report_absent: bool) -> Result<Handle> {
+fn protect(path: &Path, install_dir: &Path, report_absent: bool) -> Result<Handle> {
     let mut trace = PathInspection::default();
     inspect_path_with(path, &mut trace).map_err(|error| {
-        let code = error.code_for(path);
+        let code = error.code_for(path, install_dir);
         if report_absent || !matches!(error, PathError::Os(2 | 3)) {
             argus_core::diagnostics::warn(
                 "protected path rejected",
@@ -359,7 +359,7 @@ impl PathError {
         }
     }
 
-    pub(crate) fn code_for(self, path: &Path) -> u32 {
+    pub(crate) fn code_for(self, path: &Path, install_dir: &Path) -> u32 {
         let reason = match self {
             Self::Os(code) => return code,
             Self::Writable => UnsafeReason::Writable,
@@ -367,17 +367,18 @@ impl PathError {
             Self::ReparsePoint => UnsafeReason::ReparsePoint,
             Self::Permissions => UnsafeReason::Permissions,
         };
-        match classify_protected_path(path) {
+        match classify_protected_path(path, install_dir) {
             Some(target) => crate::util::unsafe_path_code(target, reason),
             None => UNSAFE_PATH,
         }
     }
 }
 
-fn classify_protected_path(path: &Path) -> Option<UnsafeTarget> {
-    let root = crate::install::directory().ok()?;
-    let legacy = crate::layout::legacy_runtime().ok();
-    classify_protected_path_in(path, &root, legacy.as_deref())
+fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
+    let legacy = install_dir
+        .parent()
+        .map(|parent| parent.join(crate::layout::LEGACY_RUNTIME));
+    classify_protected_path_in(path, install_dir, legacy.as_deref())
 }
 
 fn classify_protected_path_in(
@@ -809,8 +810,12 @@ mod tests {
 
     #[test]
     fn path_failures_preserve_the_existing_service_error_codes() {
+        let install_dir = Path::new(r"C:\Program Files\Argus Privileged");
         assert_eq!(PathError::Os(5).code(), 5);
-        assert_eq!(PathError::Os(5).code_for(Path::new(r"C:\Program Files")), 5);
+        assert_eq!(
+            PathError::Os(5).code_for(Path::new(r"C:\Program Files"), install_dir),
+            5
+        );
         for error in [
             PathError::Owner,
             PathError::Permissions,
@@ -818,7 +823,10 @@ mod tests {
             PathError::ReparsePoint,
         ] {
             assert_eq!(error.code(), UNSAFE_PATH);
-            assert_eq!(error.code_for(&std::env::temp_dir()), UNSAFE_PATH);
+            assert_eq!(
+                error.code_for(&std::env::temp_dir(), install_dir),
+                UNSAFE_PATH
+            );
         }
     }
 
@@ -867,16 +875,16 @@ mod tests {
         let real_root = crate::install::directory().unwrap();
         let programs = real_root.parent().unwrap();
         assert_eq!(
-            crate::util::decode_unsafe_path(PathError::Writable.code_for(programs)),
+            crate::util::decode_unsafe_path(PathError::Writable.code_for(programs, &real_root)),
             Some((UnsafeTarget::ProgramFiles, UnsafeReason::Writable))
         );
         assert_eq!(
-            crate::util::decode_unsafe_path(PathError::Owner.code_for(&real_root)),
+            crate::util::decode_unsafe_path(PathError::Owner.code_for(&real_root, &real_root)),
             Some((UnsafeTarget::ProtectedDir, UnsafeReason::Owner))
         );
         assert_eq!(
             crate::util::decode_unsafe_path(
-                PathError::ReparsePoint.code_for(&real_root.join("owner.sid"))
+                PathError::ReparsePoint.code_for(&real_root.join("owner.sid"), &real_root)
             ),
             Some((UnsafeTarget::ProtectedItem, UnsafeReason::ReparsePoint))
         );
@@ -955,13 +963,14 @@ mod tests {
     }
     #[test]
     fn refuses_user_writable_service_directory() {
-        assert!(protect_directory(&std::env::temp_dir()).is_err());
+        let dir = crate::install::directory().unwrap();
+        assert!(protect_directory(&std::env::temp_dir(), &dir).is_err());
     }
 
     #[test]
     fn system_program_files_is_a_trusted_parent() {
         let dir = crate::install::directory().unwrap();
-        protect_directory(dir.parent().unwrap()).unwrap();
+        protect_directory(dir.parent().unwrap(), &dir).unwrap();
     }
 
     #[test]

@@ -52,6 +52,7 @@ pub(super) const READS: u8 = 3;
 const QUEUE: usize = 256;
 
 impl Facts {
+    #[cfg(any(windows, test))]
     pub(super) fn complete(&self) -> bool {
         self.command_line.is_some() && self.architecture.is_some() && self.elevated.is_some()
     }
@@ -67,6 +68,7 @@ impl Facts {
     }
 
     /// Takes what is still missing from `other`.
+    #[cfg(any(windows, test))]
     pub(super) fn merge(&mut self, other: Facts) {
         self.fill_with(
             || other.command_line,
@@ -75,6 +77,7 @@ impl Facts {
         );
     }
 
+    #[cfg(any(windows, test))]
     fn fill_with(
         &mut self,
         command_line: impl FnOnce() -> Option<Arc<str>>,

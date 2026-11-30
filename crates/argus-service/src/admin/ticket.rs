@@ -137,16 +137,21 @@ pub struct Prepared {
     _done: Handle,
 }
 impl Prepared {
-    pub fn commit(self) -> std::result::Result<(), String> {
-        unsafe { SetEvent(self.commit.0) }.map_err(|e| util::message(win(e)))
+    pub fn commit(self) -> std::result::Result<(), util::ServiceIssue> {
+        unsafe { SetEvent(self.commit.0) }.map_err(|e| util::issue(win(e), None))
     }
 }
-pub fn prepare(id: &str, args: &[String], elevated: bool) -> std::result::Result<Prepared, String> {
+pub fn prepare(
+    id: &str,
+    args: &[String],
+    elevated: bool,
+) -> std::result::Result<Prepared, util::ServiceIssue> {
+    let root = crate::layout::root().ok();
     util::stage(
         "administrator startup prepare",
         prepare_inner(id, args, elevated),
     )
-    .map_err(util::message)
+    .map_err(|code| util::issue(code, root.as_deref()))
 }
 fn prepare_inner(id: &str, args: &[String], elevated: bool) -> Result<Prepared> {
     let sid = security::current_sid()?;
@@ -248,7 +253,8 @@ fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
         if current != dir.join(record.image) {
             return Err(5);
         }
-        let _pin = security::protect_directory(&current)?;
+        let install_root = crate::layout::root()?;
+        let _pin = security::protect_directory(&current, &install_root)?;
     }
     let caller = caller(&request)?;
     let ready = event(&request.nonce, "ready", false)?;
@@ -357,7 +363,8 @@ pub fn trusted_handoff(id: &str, args: &[String]) -> bool {
         if !is_copy(&path, id) {
             return Err(5);
         }
-        let _pin = security::protect_directory(&path)?;
+        let install_root = crate::layout::root()?;
+        let _pin = security::protect_directory(&path, &install_root)?;
         let mut token = HANDLE::default();
         unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
         let token = Handle(token);
