@@ -2271,7 +2271,7 @@ impl Desktop {
                 efficiency = count(CoreKind::Efficient)
             ),
         };
-        let specs = vec![
+        let mut specs = vec![
             (label("performance.cpu.baseSpeed"), base_value),
             (
                 label("performance.cpu.sockets"),
@@ -2303,6 +2303,20 @@ impl Desktop {
                 plain(fmt_cache(number(cpu, "l3"))),
             ),
         ];
+        if let Some(metric) = values(&self.sensor_layout.current()["metrics"])
+            .iter()
+            .find(|m| text(m, "kind") == "thermalLimitCelsius")
+        {
+            let limit = metric["value"]
+                .as_f64()
+                .filter(|v| *v > 0.)
+                .map(|v| format!("{} °C", v.round()))
+                .unwrap_or_else(missing);
+            specs.push((
+                label("performance.cpu.metrics.thermalLimitCelsius"),
+                plain(limit),
+            ));
+        }
         out.push(self.perf_stats(stats, specs, true, window));
         if self.kernel_sensors_supported()
             && hw["cpuSensors"].is_null()

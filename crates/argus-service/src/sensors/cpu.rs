@@ -93,9 +93,41 @@ impl Module {
     }
 
     fn call(&self, function: &[u8], input: &[u64], output: &mut [u64]) -> bool {
+        match self.call_once(function, input, output) {
+            Ok(()) => true,
+            Err((error, returned)) => {
+                Self::warn_read_failure(function, output.len(), error, returned);
+                false
+            }
+        }
+    }
+
+    /// Retries once after a brief pause when the SMU mailbox rejects a command
+    /// with `SMU_CmdRejectedPrereq` (`ERROR_INTERNAL_ERROR`, 1359), which AMD
+    /// APUs return transiently on `ioctl_update_pm_table`.
+    fn call_retry_prereq(&self, function: &[u8], input: &[u64], output: &mut [u64]) -> bool {
+        match self.call_once(function, input, output) {
+            Ok(()) => true,
+            Err((Some(code), _)) if retryable_smu_error(code) => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                self.call(function, input, output)
+            }
+            Err((error, returned)) => {
+                Self::warn_read_failure(function, output.len(), error, returned);
+                false
+            }
+        }
+    }
+
+    fn call_once(
+        &self,
+        function: &[u8],
+        input: &[u64],
+        output: &mut [u64],
+    ) -> Result<(), (Option<u32>, u32)> {
         // Fixed-size ABI: 32-byte NUL-padded function name, then 64-bit cells.
         if function.len() >= 32 || input.len() > 2 || output.len() > 512 {
-            return false;
+            return Err((None, 0));
         }
         let mut request = [0u64; 6];
         let name = unsafe { std::slice::from_raw_parts_mut(request.as_mut_ptr().cast::<u8>(), 32) };
@@ -114,25 +146,31 @@ impl Module {
                 None,
             )
         };
-        let valid = result.is_ok() && returned as usize == std::mem::size_of_val(output);
+        if result.is_ok() && returned as usize == std::mem::size_of_val(output) {
+            Ok(())
+        } else {
+            Err((result.err().map(crate::util::win), returned))
+        }
+    }
+
+    fn warn_read_failure(
+        function: &[u8],
+        expected_cells: usize,
+        error: Option<u32>,
+        returned: u32,
+    ) {
         // The diagnostic limiter backs off repeats while retaining distinct
         // later failures (an optional MSR must not silence a later SMU error).
-        if !valid {
-            let error = result
-                .err()
-                .map(crate::util::win)
-                .map(argus_core::diagnostics::code);
-            argus_core::diagnostics::warn(
-                "PawnIO module read",
-                format!(
-                    "result={}; function={}; returned_bytes={returned}; expected_bytes={}",
-                    error.as_deref().unwrap_or("unexpected output size"),
-                    String::from_utf8_lossy(function),
-                    std::mem::size_of_val(output)
-                ),
-            );
-        }
-        valid
+        let error = error.map(argus_core::diagnostics::code);
+        argus_core::diagnostics::warn(
+            "PawnIO module read",
+            format!(
+                "result={}; function={}; returned_bytes={returned}; expected_bytes={}",
+                error.as_deref().unwrap_or("unexpected output size"),
+                String::from_utf8_lossy(function),
+                expected_cells * size_of::<u64>()
+            ),
+        );
     }
 
     fn msr(&self, register: u32) -> Option<u64> {
@@ -547,6 +585,11 @@ fn finish(mut frame: CpuSensors) -> CpuSensors {
 fn valid(value: f64, low: f64, high: f64) -> Option<f32> {
     (value.is_finite() && (low..=high).contains(&value)).then_some(value as f32)
 }
+fn retryable_smu_error(code: u32) -> bool {
+    // PawnIO's RyzenSMU maps SMU_CmdRejectedPrereq (0xFD) to STATUS_INTERNAL_ERROR,
+    // which Win32 surfaces as ERROR_INTERNAL_ERROR (1359) or HRESULT_FROM_WIN32(1359).
+    matches!(code, 1359 | 0x8007_054f)
+}
 fn intel_temperature(value: u64, target: u32) -> Option<f32> {
     if value & (1 << 31) == 0 || !(50..=125).contains(&target) {
         return None;
@@ -688,6 +731,9 @@ mod tests {
         assert_eq!(svi_profile(0x19, 0x61), None);
         assert_eq!(svi_profile(0x1a, 0x44), None);
         assert_eq!(svi_profile(0x19, 0x21), Some(0x5a010));
+        assert!(retryable_smu_error(1359));
+        assert!(retryable_smu_error(0x8007_054f));
+        assert!(!retryable_smu_error(5));
     }
     #[test]
     fn energy_counter_wrap_and_sleep_are_bounded() {

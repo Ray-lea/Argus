@@ -109,7 +109,7 @@ impl Smu {
         // still have their scalar rail/clock fields within this first page.
         let cells = layout.bytes.min(4096).div_ceil(8);
         let mut raw = [0u64; 512];
-        if !module.call(b"ioctl_update_pm_table", &[], &mut [])
+        if !module.call_retry_prereq(b"ioctl_update_pm_table", &[], &mut [])
             || !module.call(b"ioctl_read_pm_table", &[], &mut raw[..cells])
         {
             frame.smu_state = Some(SmuState::Unavailable);
@@ -230,7 +230,7 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
             );
         }
     }
-    // Named fields corroborated by the pinned LibreHardwareMonitor decoder.
+    // Named fields corroborated by the pinned LibreHardwareMonitor and RyzenAdj decoders.
     let fields: &[(Kind, usize, f64, f64)] = match layout.version {
         0x621202 => &[
             (Kind::PptLimitWatts, 0, 1.0, 2000.0),
@@ -249,6 +249,7 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
         ],
         0x540004 => &[
             (Kind::PptWatts, 3, 0.0, 2000.0),
+            (Kind::ThermalLimitCelsius, 10, 40.0, 125.0),
             (Kind::CoresWatts, 20, 0.0, 2000.0),
             (Kind::SocWatts, 21, 0.0, 500.0),
             (Kind::MiscWatts, 22, 0.0, 500.0),
@@ -258,6 +259,9 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
             (Kind::L3Ccd1Celsius, 539, 1.0, 125.0),
             (Kind::L3Ccd2Celsius, 540, 1.0, 125.0),
         ],
+        0x370000..=0x370005 | 0x400001..=0x400005 | 0x450004 | 0x450005 | 0x4c0008 | 0x4c0009 => {
+            &[(Kind::ThermalLimitCelsius, 16, 40.0, 125.0)]
+        }
         0x380805 => &[
             (Kind::TdcAmps, 3, 0.0, 1000.0),
             (Kind::SocCelsius, 127, 1.0, 125.0),
@@ -270,9 +274,13 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
         0x1e0004 => &[
             (Kind::TdcAmps, 7, 0.0, 1000.0),
             (Kind::EdcAmps, 11, 0.0, 1000.0),
+            (Kind::ThermalLimitCelsius, 22, 40.0, 125.0),
             (Kind::SocCurrent, 66, 0.0, 1000.0),
             (Kind::SocWatts, 67, 0.0, 500.0),
         ],
+        0x1e0001..=0x1e0003 | 0x1e0005 | 0x1e000a | 0x1e0101 => {
+            &[(Kind::ThermalLimitCelsius, 22, 40.0, 125.0)]
+        }
         _ => &[],
     };
     for &(kind, index, low, high) in fields {
@@ -439,5 +447,27 @@ mod tests {
         assert_eq!(frame.value(Kind::EdcAmps), Some(110.0));
         assert_eq!(frame.value(Kind::MemoryMhz), None);
         assert!(frame.metrics.iter().all(|m| m.value.is_finite()));
+    }
+
+    #[test]
+    fn apu_and_raphael_tables_decode_corroborated_thermal_limits() {
+        for (version, index, expected) in [
+            (0x400005, 16, 105.0),
+            (0x370005, 16, 105.0),
+            (0x540004, 10, 95.0),
+            (0x1e0004, 22, 95.0),
+        ] {
+            let layout = layouts().iter().find(|l| l.version == version).unwrap();
+            let mut table = vec![f32::NAN; layout.bytes.div_ceil(4)];
+            table[index] = expected;
+            let mut frame = CpuSensors::default();
+            decode(layout, &table, &mut frame, &[]);
+            assert_eq!(frame.value(Kind::ThermalLimitCelsius), Some(expected));
+
+            table[index] = 10.0;
+            let mut out_of_range = CpuSensors::default();
+            decode(layout, &table, &mut out_of_range, &[]);
+            assert_eq!(out_of_range.value(Kind::ThermalLimitCelsius), None);
+        }
     }
 }
