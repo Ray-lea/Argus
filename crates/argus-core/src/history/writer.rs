@@ -403,10 +403,13 @@ mod tests {
             fs::write(&path, &old).unwrap();
             fs::write(path.with_extension("idx"), [1, 2, 3]).unwrap();
             assert!(frame(&dir, base).is_none());
-            assert!(moment(&dir, base).is_none());
             assert!(range(&dir).is_none());
             assert!(channels(&dir, base, base + DAY_MS).is_empty());
-            assert!(legacy_series(&dir, base, base + DAY_MS, 10).is_empty());
+            assert!(
+                series(&dir, base, base + DAY_MS, 60_000, base, &["cpu".into()])
+                    .ts
+                    .is_empty()
+            );
             let mut rec = HistoryRecorder::new(dir.clone());
             rec.record(&snapshot(base, 3., vec![proc(7, "a.exe", 1., 1024)]));
             rec.record(&snapshot(base + FRAME_MS, 1., Vec::new()));
@@ -453,9 +456,9 @@ mod tests {
         }
         drop(rec);
         assert!(fs::metadata(&path).unwrap().len() > len);
-        let points = legacy_series(&dir, base, base + 60_000, 60);
+        let points = series(&dir, base, base + 60_000, 5_000, base, &["cpu".into()]);
         assert_eq!(
-            points.iter().map(|p| p.ts).collect::<Vec<_>>(),
+            points.ts,
             vec![
                 base,
                 base + 5_000,
@@ -488,10 +491,7 @@ mod tests {
         rec.record(&snapshot(base + 30_000, 7., vec![proc(8, "new", 2., 999)]));
         drop(rec);
         assert_eq!(
-            legacy_series(&dir, base, base + 30_000, 20)
-                .iter()
-                .map(|p| p.ts)
-                .collect::<Vec<_>>(),
+            series(&dir, base, base + 30_000, 5_000, base, &["cpu".into()]).ts,
             [base, base + 5000, base + 30_000]
         );
         assert_eq!(frame(&dir, base + 30_000).unwrap().processes[0].mem, 999);

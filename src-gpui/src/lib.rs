@@ -187,10 +187,7 @@ pub fn run() -> anyhow::Result<()> {
     }
     let _owner = match instance::acquire(&options.identifier, &launch_args) {
         Ok(Some(owner)) => owner,
-        Ok(None) => {
-            commands::autostart::repair_once(argus_app::config::product_name());
-            return Ok(());
-        }
+        Ok(None) => return Ok(()),
         Err(error) => {
             error.report();
             return Err(anyhow::anyhow!(
@@ -297,7 +294,6 @@ pub fn run() -> anyhow::Result<()> {
         !options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1");
     // Before the interface restores a disk's details page and reads for it.
     disk_reads::install(&local_data);
-    leftovers::remove_webview_data(local_data);
     host.manage(HistoryDir {
         path: RwLock::new(history.clone()),
         default,

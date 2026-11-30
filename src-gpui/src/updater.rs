@@ -81,9 +81,6 @@ pub struct UpdateStatus {
     /// Signed changelog entries of `version` and the releases before it,
     /// newest first.
     pub releases: Option<Vec<ReleaseEntry>>,
-    /// Plain-text notes of a manifest without signed ones (releases before
-    /// 0.2). Not signed; not set when signed notes failed the check.
-    pub notes: Option<String>,
     /// Release date, Unix ms.
     pub date: Option<i64>,
     pub received: u64,
@@ -124,7 +121,6 @@ struct Pending {
     file: String,
     signature: String,
     date: Option<i64>,
-    notes: Option<String>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
 }
@@ -649,24 +645,20 @@ fn open_notes(
     Ok(releases)
 }
 
-/// What the dialog may show about `version`: the signed entries, or plain
-/// notes from a manifest that has none. Notes that fail the signature are
-/// dropped along with the plain ones beside them.
+/// What the dialog may show about `version`: the signed entries, once they
+/// pass the signature.
 fn notes_for(
     signed: Option<&SignedNotes>,
-    plain: Option<String>,
     pubkey: &str,
     version: &str,
-) -> (Option<Vec<ReleaseEntry>>, Option<String>) {
-    match signed {
-        None => (None, plain),
-        Some(signed) => match open_notes(signed, pubkey, version) {
-            Ok(releases) => (Some(releases), plain),
-            Err(e) => {
-                log::warn!("release notes rejected: {e}");
-                (None, None)
-            }
-        },
+) -> Option<Vec<ReleaseEntry>> {
+    let signed = signed?;
+    match open_notes(signed, pubkey, version) {
+        Ok(releases) => Some(releases),
+        Err(e) => {
+            log::warn!("release notes rejected: {e}");
+            None
+        }
     }
 }
 
@@ -794,7 +786,7 @@ async fn check_once(app: &Host, generation: u64) {
     log::info!("update available");
     let key = pubkey(app);
     let signed = signed_notes(&update.raw_json);
-    let (releases, notes) = notes_for(signed.as_ref(), update.body.clone(), &key, &update.version);
+    let releases = notes_for(signed.as_ref(), &key, &update.version);
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
     let mut already = false;
     let mut portable = false;
@@ -821,7 +813,6 @@ async fn check_once(app: &Host, generation: u64) {
             },
             version: Some(update.version.clone()),
             releases: releases.clone(),
-            notes: notes.clone(),
             date,
             received: size.unwrap_or_default(),
             total: size,
@@ -883,7 +874,6 @@ async fn check_once(app: &Host, generation: u64) {
                     file: String::new(),
                     signature: update.signature.clone(),
                     date,
-                    notes: notes.clone(),
                     signed_notes: signed.clone().filter(|_| releases.is_some()),
                     source: Some(host.clone()),
                 };
@@ -1081,12 +1071,7 @@ fn restore(app: &Host) {
             return;
         }
     };
-    let (releases, notes) = notes_for(
-        pending.signed_notes.as_ref(),
-        pending.notes.clone(),
-        &key,
-        &pending.version,
-    );
+    let releases = notes_for(pending.signed_notes.as_ref(), &key, &pending.version);
     update_status(app, |inner| {
         // A check that already got further wins, and a reset (another
         // channel) meanwhile removed the installer.
@@ -1102,7 +1087,6 @@ fn restore(app: &Host) {
             state: "ready",
             version: Some(pending.version),
             releases,
-            notes,
             date: pending.date,
             received: size,
             total: Some(size),
@@ -1487,15 +1471,9 @@ mod tests {
             signature: NOTES_SIG.into(),
         };
         assert!(open_notes(&altered, TEST_KEY, "1.2.3").is_err());
-        // Altered notes take the unsigned text beside them down too.
-        assert_eq!(
-            notes_for(Some(&altered), Some("plain".into()), TEST_KEY, "1.2.3"),
-            (None, None)
-        );
-        assert_eq!(
-            notes_for(None, Some("plain".into()), TEST_KEY, "1.2.3"),
-            (None, Some("plain".into()))
-        );
+        assert!(notes_for(Some(&signed), TEST_KEY, "1.2.3").is_some());
+        assert!(notes_for(Some(&altered), TEST_KEY, "1.2.3").is_none());
+        assert!(notes_for(None, TEST_KEY, "1.2.3").is_none());
 
         let manifest = serde_json::json!({
             "version": "1.2.3",

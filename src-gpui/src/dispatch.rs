@@ -319,13 +319,6 @@ pub fn invoke(host: &Host, name: &str, args: Value) -> Result<Value, Value> {
             serde_json::to_value(crate::commands::history_range(host.state()))
                 .expect("serializable command response"),
         ),
-        "history_series" => Ok(serde_json::to_value(crate::commands::history_series(
-            host.state(),
-            argument::<i64>(&args, "from")?,
-            argument::<i64>(&args, "to")?,
-            argument::<usize>(&args, "buckets")?,
-        ))
-        .expect("serializable command response")),
         "history_points" => Ok(serde_json::to_value(crate::commands::history_points(
             host.state(),
             argument::<i64>(&args, "from")?,
@@ -362,11 +355,6 @@ pub fn invoke(host: &Host, name: &str, args: Value) -> Result<Value, Value> {
         )
         .map(|value| serde_json::to_value(value).expect("serializable command response"))
         .map_err(|error| serde_json::to_value(error).unwrap_or(serde_json::Value::Null)),
-        "history_moment" => Ok(serde_json::to_value(crate::commands::history_moment(
-            host.state(),
-            argument::<i64>(&args, "ts")?,
-        ))
-        .expect("serializable command response")),
         "history_usage" => Ok(serde_json::to_value(crate::commands::history_usage(
             host.state(),
             host.state(),

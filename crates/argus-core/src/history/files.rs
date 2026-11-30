@@ -200,7 +200,7 @@ mod tests {
         }
         drop(rec);
         // A new file with its own name table.
-        let m = moment(&dir, base + 20_000).unwrap();
+        let m = frame(&dir, base + 20_000).unwrap();
         assert_eq!(m.processes[0].name, "b.exe");
         assert_eq!(usage(&dir).first, Some(base + 20_000));
         clear(&dir).unwrap();

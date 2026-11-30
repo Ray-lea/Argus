@@ -265,10 +265,6 @@ pub enum Step {
     ProbeLeftover,
     /// The self-test's record and test program.
     ProbeFiles,
-    /// Legacy IFEO probe steps, retained for older helper reports.
-    ProbeCreate,
-    ProbeWrite,
-    ProbeRedirect,
     /// Loading and running the standalone test program.
     ProbeStart,
     /// The debug start that bypasses IFEO.
@@ -291,9 +287,6 @@ impl Step {
             Self::Prepare => "file preparation",
             Self::ProbeLeftover => "earlier self-test cleanup",
             Self::ProbeFiles => "self-test files",
-            Self::ProbeCreate => "self-test entry creation",
-            Self::ProbeWrite => "self-test entry write",
-            Self::ProbeRedirect => "self-test redirect",
             Self::ProbeStart => "self-test normal start",
             Self::ProbeBypass => "self-test debug start",
             Self::ProbeCleanup => "self-test cleanup",
@@ -358,13 +351,10 @@ pub struct Failure {
     /// `diagnostics::failure` of the step's own error.
     reason: String,
     cause: Option<Cause>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     registry: Option<registry::OsError>,
-    /// Files or an old probe entry stayed: the classified cleanup error.
+    /// Files stayed: the classified cleanup error.
     kept: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     kept_registry: Option<registry::OsError>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     kept_cause: Option<Cause>,
     /// The replacement's state, when the action is not allowed in it.
     #[serde(skip)]
@@ -1109,8 +1099,6 @@ pub fn manage(action: &str) -> std::result::Result<Status, Box<Failure>> {
 /// folder beside the launcher, for the window that started it to show and log
 /// (`elevate` reads it back). Only administrators can write the folder.
 const ERROR_FILE: &str = "taskmgr-error.json";
-/// Where Argus 0.1.0 left the error, as plain text.
-const OLD_ERROR_FILE: &str = "taskmgr-error.txt";
 
 /// The helper's error from this run, if it left one.
 fn helper_error(since: SystemTime) -> Option<Failure> {
@@ -1294,7 +1282,6 @@ fn clear_error() {
             return;
         };
         let _ = directory.remove_file(ERROR_FILE);
-        let _ = directory.remove_file(OLD_ERROR_FILE);
     }
 }
 
@@ -1315,7 +1302,6 @@ pub fn launcher_main() -> i32 {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--probe-child") if args.len() == 1 => 0,
-        Some("--probe-redirect") => 86,
         Some("--probe-ui") if args.len() == 3 && valid_image(&args[1]) => {
             let result = (|| {
                 let machine = machine()?;
@@ -2013,26 +1999,16 @@ mod tests {
                 call: registry::Call::Create(3),
                 code: 5,
             }),
-            ..Failure::refused(Step::ProbeCreate, util::message(5), Some(Cause::Blocked))
+            ..Failure::refused(Step::Commit, util::message(5), Some(Cause::Blocked))
         };
         fs::write(&path, serde_json::to_vec(&failure).unwrap()).unwrap();
         let read = read_failure(&path, SystemTime::now()).unwrap();
         assert_eq!(
             (read.step, read.cause),
-            (Step::ProbeCreate, Some(Cause::Blocked))
+            (Step::Commit, Some(Cause::Blocked))
         );
         assert_eq!(read.message, failure.message);
         assert_eq!(read.registry, failure.registry);
-        // Older helpers did not include the optional API details.
-        let mut old = serde_json::to_value(&failure).unwrap();
-        old.as_object_mut().unwrap().remove("registry");
-        fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
-        assert!(
-            read_failure(&path, SystemTime::now())
-                .unwrap()
-                .registry
-                .is_none()
-        );
         // From an earlier run, or not written by this version's helper.
         let later = SystemTime::now() + Duration::from_secs(60);
         assert!(read_failure(&path, later).is_none());
@@ -2051,7 +2027,7 @@ mod tests {
                 call: registry::Call::Open(3),
                 code: 5,
             }),
-            ..Failure::refused(Step::ProbeWrite, private.clone(), Some(Cause::Blocked))
+            ..Failure::refused(Step::ProbeFiles, private.clone(), Some(Cause::Blocked))
         }
         .kept(Failure {
             registry: Some(registry::OsError {
@@ -2063,7 +2039,7 @@ mod tests {
         let failure: Failure =
             serde_json::from_slice(&serde_json::to_vec(&failure).unwrap()).unwrap();
         let line = failure.log();
-        assert!(line.starts_with(&format!("at {}:", Step::ProbeWrite.name())));
+        assert!(line.starts_with(&format!("at {}:", Step::ProbeFiles.name())));
         assert!(line.contains("(os error 5)"), "{line}");
         assert!(line.contains(Cause::Blocked.log()), "{line}");
         assert!(line.contains("self-test artifacts kept"), "{line}");

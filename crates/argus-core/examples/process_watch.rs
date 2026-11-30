@@ -192,13 +192,13 @@ fn main() {
         if mib == 2 {
             let snapshot = collector.sample();
             history.record(&snapshot);
-            let moment = history::moment(&dir, last.unwrap() - 5000).unwrap();
+            let frame = history::frame(&dir, last.unwrap() - 5000).unwrap();
             assert!(
-                !moment.processes.iter().any(|p| p.pid == pid),
+                !frame.processes.iter().any(|p| p.pid == pid),
                 "watched helper unexpectedly entered the overall top"
             );
             assert!(
-                moment.processes.iter().any(|p| p.pid == competitor_pid),
+                frame.processes.iter().any(|p| p.pid == competitor_pid),
                 "controlled CPU competitor missing from top"
             );
         }

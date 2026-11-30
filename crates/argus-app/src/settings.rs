@@ -1013,10 +1013,8 @@ impl Settings {
         if self.history_dir.as_ref().is_some_and(|p| !p.is_absolute()) {
             self.history_dir = None;
         }
-        // The hotkey used to be turned off by clearing it.
-        if self.hotkey.is_empty() {
+        if self.hotkey.trim().is_empty() {
             self.hotkey = DEFAULT_HOTKEY.into();
-            self.hotkey_enabled = false;
         }
         // A hand edit to an interval on offer nowhere.
         for ms in [&mut self.minimized_interval, &mut self.tray_interval] {
@@ -1251,6 +1249,12 @@ mod tests {
     #[test]
     fn a_cleared_hotkey_reads_as_turned_off() {
         let mut settings: Settings = serde_json::from_str(r#"{"hotkey": ""}"#).unwrap();
+        settings.migrate();
+        assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
+        assert!(settings.hotkey_enabled);
+
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"hotkey": "   ", "hotkeyEnabled": false}"#).unwrap();
         settings.migrate();
         assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
         assert!(!settings.hotkey_enabled);

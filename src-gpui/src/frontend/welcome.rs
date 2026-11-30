@@ -1548,17 +1548,11 @@ impl Desktop {
         let entries = between(all, from, to);
         let reader = div().flex().flex_col().gap(px(12.));
         if entries.is_empty() {
-            let notes = text(status, "notes");
-            let content = if notes.is_empty() {
-                div()
-                    .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .child(label("updates.dialog.empty"))
-                    .into_any_element()
-            } else {
-                gpui_kit::component::text::TextView::markdown("update-notes", notes.to_owned())
-                    .into_any_element()
-            };
+            let content = div()
+                .text_size(theme::font(12.))
+                .text_color(p.muted)
+                .child(label("updates.dialog.empty"))
+                .into_any_element();
             return reader
                 .child(self.rise("update-rise-notes", dialog, first, content, cx))
                 .into_any_element();

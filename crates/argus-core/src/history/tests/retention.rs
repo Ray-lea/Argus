@@ -140,11 +140,7 @@ fn closed_minute_day_serves_all_query_contracts() {
     assert_eq!(nearest.processes[0].threads, Some(23));
     assert_eq!(nearest.processes[0].cpu, 5.5);
     assert_eq!(nearest.processes[0].disk_read, Some(100.));
-    assert_eq!(moment(&dir, BASE).unwrap().system.cpu, 5.5);
-    assert_eq!(
-        legacy_series(&dir, BASE, BASE + 120_000, 2)[1].cpu_peak,
-        11.
-    );
+    assert_eq!(frame(&dir, BASE).unwrap().system["cpu"], Some(5.5));
     assert!(
         channels(&dir, BASE + 1, BASE + 4000)
             .iter()

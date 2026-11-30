@@ -763,21 +763,6 @@ function cmdNotes([version]) {
 }
 
 /**
- * Release notes as versions before 0.2 show them: plain text, no links or
- * Markdown, and no commit scopes (core, ui, ...), which mean nothing to users.
- */
-function plainNotes(markdown) {
-  return markdown
-    .replace(/ \(\[[0-9a-f]{7}\]\([^)]*\)\)/g, "")
-    .replace(/ \([0-9a-f]{7}\)$/gm, "")
-    .replace(/^### /gm, "")
-    .replace(/^- \*\*[a-z0-9][a-z0-9,-]*:\*\* /gm, "· ")
-    .replace(/^- /gm, "· ")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
-}
-
-/**
  * The notes the update dialog shows, as one JSON text: the entries of
  * `version` and the releases before it, so someone skipping versions sees
  * every change, each with its translations by locale (`translations`, which
@@ -860,7 +845,7 @@ function cmdManifest(rawArgs) {
         "Usage: manifest <version> <x64 installer> <x64 signature> [--arm64 <arm64 installer> <arm64 signature>] [<notes> <notes signature>]",
       ),
     );
-  const notes = readNotes(version) ?? fail(noEntry(version));
+  if (!readNotes(version)) fail(noEntry(version));
   const repo = publicRepo() ?? fail(t("找不到 GitHub 仓库地址", "GitHub repository address not found"));
   const assetFor = (file, sig, expectedSuffix) => {
     const name = basename(file);
@@ -880,7 +865,6 @@ function cmdManifest(rawArgs) {
   }
   const manifest = {
     version,
-    notes: plainNotes(notes),
     pub_date: new Date().toISOString(),
     // The updater looks for `{os}-{arch}-{installer}` first, then `{os}-{arch}`.
     platforms,

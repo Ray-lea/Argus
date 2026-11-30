@@ -395,15 +395,6 @@ fn set_debugger(key: &Key, value: Option<&Value>) -> RegResult<()> {
     err(unsafe { RegFlushKey(key.0) }, Call::Flush)
 }
 
-/// Deletes a key without subkeys; one that is gone already is fine.
-pub fn delete(path: &str) -> RegResult<()> {
-    let code = unsafe { RegDeleteKeyW(HKEY_LOCAL_MACHINE, PCWSTR(util::wide(path).as_ptr())) };
-    if code == ERROR_FILE_NOT_FOUND {
-        return Ok(());
-    }
-    err(code, Call::DeleteKey)
-}
-
 /// Whether the DACL permits the access needed by the failed call. A positive
 /// result does not identify why the API failed (handle rights, token restrictions,
 /// mandatory integrity, policy and registry filters can still differ).

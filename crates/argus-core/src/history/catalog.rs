@@ -459,21 +459,22 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 5.0, Vec::new()));
         }
         drop(rec);
-        let m = moment(&dir, base + 1_000).unwrap();
-        assert_eq!(m.system.battery, Some(40.0));
-        assert_eq!(m.system.battery_rate, Some(-10_000.0));
-        let m = moment(&dir, base + 6_000).unwrap();
-        assert_eq!(m.system.battery, Some(50.0));
-        assert_eq!(m.system.battery_rate, Some(5_000.0));
+        let m = frame(&dir, base + 1_000).unwrap();
+        assert_eq!(m.system["battery"], Some(40.0));
+        assert_eq!(m.system["batteryRate"], Some(-10_000.0));
+        let m = frame(&dir, base + 6_000).unwrap();
+        assert_eq!(m.system["battery"], Some(50.0));
+        assert_eq!(m.system["batteryRate"], Some(5_000.0));
         // The battery-less frames keep both absent.
-        let m = moment(&dir, base + 12_000).unwrap();
-        assert_eq!(m.system.battery, None);
-        assert_eq!(m.system.battery_rate, None);
+        let m = frame(&dir, base + 12_000).unwrap();
+        assert_eq!(m.system.get("battery").copied().flatten(), None);
+        assert_eq!(m.system.get("batteryRate").copied().flatten(), None);
         // Buckets carry the average of the frames that had a battery.
-        let points = legacy_series(&dir, base, base + 15_000, 3);
-        assert_eq!(points[0].battery, Some(40.0));
-        assert_eq!(points[1].battery, Some(50.0));
-        assert_eq!(points[2].battery, None);
+        let points = series(&dir, base, base + 10_000, 5_000, base, &["battery".into()]);
+        assert_eq!(
+            points.series["battery"].mean,
+            vec![Some(40.0), Some(50.0), None]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -491,9 +492,9 @@ mod tests {
             rec.record(&s);
         }
         drop(rec);
-        let m = moment(&dir, base).unwrap();
-        assert_eq!(m.system.battery, Some(50.0));
-        assert_eq!(m.system.battery_rate, Some(-8_000.0));
+        let m = frame(&dir, base).unwrap();
+        assert_eq!(m.system["battery"], Some(50.0));
+        assert_eq!(m.system["batteryRate"], Some(-8_000.0));
         let _ = fs::remove_dir_all(&dir);
     }
 

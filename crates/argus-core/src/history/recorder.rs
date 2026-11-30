@@ -600,8 +600,8 @@ mod tests {
         rec.record(&snapshot(base + 1000, 20., vec![second]));
         rec.record(&snapshot(base + FRAME_MS, 1., Vec::new()));
         drop(rec);
-        let frame = moment(&dir, base).unwrap();
-        let mut created = frame
+        let f = frame(&dir, base).unwrap();
+        let mut created = f
             .processes
             .iter()
             .map(|p| p.create_time)
@@ -625,7 +625,7 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 10., vec![ready, new]));
         }
         drop(rec);
-        let data = moment(&dir, base + 1000).unwrap();
+        let data = frame(&dir, base + 1000).unwrap();
         assert_eq!(data.processes.iter().find(|p| p.pid == 1).unwrap().cpu, 20.);
         assert_eq!(data.processes.iter().find(|p| p.pid == 2).unwrap().cpu, 40.);
         assert_eq!(
@@ -650,8 +650,8 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 10. + i as f32, vec![process]));
         }
         drop(rec);
-        let m = moment(&dir, base + 1000).unwrap();
-        assert_eq!(m.system.cpu, 12.);
+        let m = frame(&dir, base + 1000).unwrap();
+        assert_eq!(m.system["cpu"], Some(12.));
         assert_eq!(m.processes.len(), 1);
         assert_eq!(m.processes[0].cpu, 30.);
         let _ = fs::remove_dir_all(dir);
@@ -668,8 +668,8 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 10. + i as f32, vec![process]));
         }
         drop(rec);
-        let m = moment(&dir, base + 1000).unwrap();
-        assert_eq!(m.system.cpu, 12.);
+        let m = frame(&dir, base + 1000).unwrap();
+        assert_eq!(m.system["cpu"], Some(12.));
         assert_eq!(m.processes.len(), 1);
         assert_eq!(m.processes[0].cpu, 30.);
         let _ = fs::remove_dir_all(dir);

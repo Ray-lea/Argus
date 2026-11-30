@@ -1,8 +1,7 @@
 //! Native interface preferences, stored atomically alongside application settings.
 //!
-//! `preferences.json` keeps the layout releases up to 0.3.4 wrote, so an
-//! update carries the preferences over: `{"values": {key: value}, "window":
-//! placement}`. Other top-level fields are kept.
+//! `preferences.json` stores `{"values": {key: value}, "window": placement}`
+//! and preserves other top-level fields.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{

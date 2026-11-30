@@ -1,10 +1,10 @@
 //! Checks that a private copy of the launcher loads, exits normally, and can
 //! be started under a debugger and detached. The self-test does not create
 //! IFEO entries: permission to redirect an unrelated probe is not permission
-//! to replace Task Manager. Old probe entries are still cleaned up safely.
+//! to replace Task Manager.
 
 use super::registry::{self, RegResult};
-use super::state::{Observation, Result, Value};
+use super::state::{Observation, Result};
 use super::{Cause, Failure, LAUNCHER, Step, launch};
 use crate::{security, util};
 use argus_core::tr;
@@ -19,7 +19,7 @@ pub const RECORD: &str = "taskmgr-probe.txt";
 /// by an interrupted self-test may still name.
 pub const PROGRAM: &str = "argus-taskmgr-probe.exe";
 
-/// What the self-test touches. Registry mutations only clean up old probes.
+/// What the self-test touches.
 pub trait Probe {
     /// The test program a self-test recorded and did not clean up.
     fn recorded(&mut self) -> Result<Option<String>>;
@@ -27,16 +27,11 @@ pub trait Probe {
     fn prepare(&mut self, name: &str) -> Result<()>;
     /// Deletes the test program, then its record.
     fn forget(&mut self, name: &str) -> Result<()>;
-    fn exists(&mut self, name: &str) -> RegResult<bool>;
     fn observe(&mut self, name: &str) -> RegResult<Observation>;
-    fn clear_debugger(&mut self, name: &str) -> RegResult<()>;
-    fn delete(&mut self, name: &str) -> RegResult<()>;
     /// Starts the test program, bypassing IFEO or not, and returns its exit code.
     fn start(&mut self, name: &str, bypass: bool) -> Result<u32>;
     /// See `registry::refusal`.
     fn refusal(&mut self, error: &registry::Error, name: &str) -> Option<Cause>;
-    /// The Debugger value used by older versions' temporary IFEO entries.
-    fn legacy_debugger(&self) -> Value;
 }
 
 /// Runs the self-test, then cleans up. When the cleanup fails too, the
@@ -48,19 +43,14 @@ pub fn run(probe: &mut impl Probe) -> std::result::Result<(), Box<Failure>> {
     // An entry of the name that redirects the start would test another
     // program. One without, as Windows Exploit Protection keeps per program,
     // is another tool's: the test runs, and it stays untouched.
-    let entry = match probe.exists(&name) {
-        Ok(false) => None,
-        Ok(true) => Some(probe.observe(&name)),
-        Err(error) => return Err(refused(probe, Step::ProbeFiles, &name, error, failed_check)),
-    };
-    match entry {
-        Some(Ok(entry)) if entry.debugger.is_some() || entry.filtered => {
+    match probe.observe(&name) {
+        Ok(entry) if entry.debugger.is_some() || entry.filtered => {
             return Err(failed(Step::ProbeFiles, tr!("taskManager.probeNameTaken")));
         }
-        Some(Err(error)) => {
+        Err(error) => {
             return Err(refused(probe, Step::ProbeFiles, &name, error, failed_check));
         }
-        _ => {}
+        Ok(_) => {}
     }
     probe.prepare(&name).map_err(|error| {
         Failure::new(
@@ -107,8 +97,7 @@ fn test(probe: &mut impl Probe, name: &str) -> std::result::Result<(), Box<Failu
     }
 }
 
-/// Removes an old IFEO entry if present, the test program, then the record.
-/// An entry someone else changed stays for inspection.
+/// Removes the test program, then the record.
 pub fn cleanup(probe: &mut impl Probe, step: Step) -> std::result::Result<(), Box<Failure>> {
     let text = |error: String| {
         if step == Step::ProbeLeftover {
@@ -125,29 +114,6 @@ pub fn cleanup(probe: &mut impl Probe, step: Step) -> std::result::Result<(), Bo
     };
     if !valid(&name) {
         return Err(Failure::new(step, text(tr!("taskManager.probeRecordInvalid"))).into());
-    }
-    // Only the self-tests of Argus 0.5 and earlier created an entry of the
-    // program's name; one of the fixed name is another tool's.
-    if legacy(&name)
-        && probe
-            .exists(&name)
-            .map_err(|error| refused(probe, step, &name, error, text))?
-    {
-        let actual = probe
-            .observe(&name)
-            .map_err(|error| refused(probe, step, &name, error, text))?;
-        let debugger = probe.legacy_debugger();
-        if actual.filtered || actual.debugger.as_ref().is_some_and(|d| *d != debugger) {
-            return Err(Failure::new(step, text(tr!("taskManager.probeModified"))).into());
-        }
-        if actual.debugger.is_some() {
-            probe
-                .clear_debugger(&name)
-                .map_err(|error| refused(probe, step, &name, error, text))?;
-        }
-        probe
-            .delete(&name)
-            .map_err(|error| refused(probe, step, &name, error, text))?;
     }
     probe
         .forget(&name)
@@ -179,15 +145,14 @@ fn valid(name: &str) -> bool {
     name == PROGRAM || legacy(name)
 }
 
-/// The names Argus 0.5 and earlier gave the test program. Their self-tests
-/// also created an IFEO entry of that name, which `cleanup` still removes.
+/// The names Argus 0.5 and earlier gave the test program in `taskmgr-probe.txt`.
 fn legacy(name: &str) -> bool {
     name.strip_prefix("ArgusTaskmgrProbe-")
         .and_then(|s| s.strip_suffix(".exe"))
         .is_some_and(|s| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
 }
 
-/// The machine: files beside the launcher and cleanup of old IFEO entries.
+/// The machine: files beside the launcher.
 pub struct System {
     dir: PathBuf,
     /// Pins the record while a cleanup works with it.
@@ -238,20 +203,8 @@ impl Probe for System {
         fs::remove_file(self.dir.join(RECORD)).map_err(|e| e.to_string())
     }
 
-    fn exists(&mut self, name: &str) -> RegResult<bool> {
-        Ok(registry::open(&Self::key(name), false)?.is_some())
-    }
-
     fn observe(&mut self, name: &str) -> RegResult<Observation> {
         registry::observe(&Self::key(name))
-    }
-
-    fn clear_debugger(&mut self, name: &str) -> RegResult<()> {
-        registry::write(&Self::key(name), None)
-    }
-
-    fn delete(&mut self, name: &str) -> RegResult<()> {
-        registry::delete(&Self::key(name))
     }
 
     fn start(&mut self, name: &str, bypass: bool) -> Result<u32> {
@@ -262,24 +215,13 @@ impl Probe for System {
     fn refusal(&mut self, error: &registry::Error, name: &str) -> Option<Cause> {
         registry::refusal(error, &Self::key(name))
     }
-
-    fn legacy_debugger(&self) -> Value {
-        Value::string(&format!(
-            "{} --probe-redirect",
-            launch::quote(&self.dir.join(LAUNCHER).to_string_lossy())
-        ))
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::registry::{Call, OsError};
+    use super::super::state::Value;
     use super::*;
     use std::collections::HashMap;
-
-    fn denied(call: Call) -> registry::Error {
-        registry::Error::Os(OsError { call, code: 5 })
-    }
 
     /// A machine whose files, entries and test program are a few fields.
     #[derive(Default)]
@@ -287,15 +229,11 @@ mod tests {
         record: Option<String>,
         program: Option<String>,
         entries: HashMap<String, Observation>,
-        refuse_removal: bool,
-        refuse_flush: bool,
         refuse_files: bool,
         start_error: Option<bool>,
         normal_exit: u32,
         debug_exit: u32,
         starts: Vec<bool>,
-        registry_calls: Vec<Call>,
-        cause: Option<Cause>,
     }
 
     impl Memory {
@@ -305,19 +243,11 @@ mod tests {
 
         fn legacy() -> Self {
             let name = format!("ArgusTaskmgrProbe-{}.exe", super::super::id().unwrap());
-            let mut m = Self {
+            Self {
                 record: Some(name.clone()),
-                program: Some(name.clone()),
+                program: Some(name),
                 ..Default::default()
-            };
-            m.entries.insert(
-                name,
-                Observation {
-                    debugger: Some(m.legacy_debugger()),
-                    filtered: false,
-                },
-            );
-            m
+            }
         }
     }
 
@@ -338,32 +268,8 @@ mod tests {
             self.record = None;
             Ok(())
         }
-        fn exists(&mut self, name: &str) -> RegResult<bool> {
-            Ok(self.entries.contains_key(name))
-        }
         fn observe(&mut self, name: &str) -> RegResult<Observation> {
             Ok(self.entries.get(name).cloned().unwrap_or_default())
-        }
-        fn clear_debugger(&mut self, name: &str) -> RegResult<()> {
-            self.registry_calls.push(Call::DeleteValue);
-            if self.refuse_removal {
-                return Err(denied(Call::DeleteValue));
-            }
-            if let Some(entry) = self.entries.get_mut(name) {
-                entry.debugger = None;
-            }
-            if self.refuse_flush {
-                return Err(denied(Call::Flush));
-            }
-            Ok(())
-        }
-        fn delete(&mut self, name: &str) -> RegResult<()> {
-            self.registry_calls.push(Call::DeleteKey);
-            if self.refuse_removal {
-                return Err(denied(Call::DeleteKey));
-            }
-            self.entries.remove(name);
-            Ok(())
         }
         fn start(&mut self, name: &str, bypass: bool) -> Result<u32> {
             assert_eq!(self.program.as_deref(), Some(name));
@@ -377,24 +283,9 @@ mod tests {
                 self.normal_exit
             })
         }
-        fn refusal(&mut self, error: &registry::Error, _: &str) -> Option<Cause> {
-            if error.denied() { self.cause } else { None }
+        fn refusal(&mut self, _: &registry::Error, _: &str) -> Option<Cause> {
+            None
         }
-        fn legacy_debugger(&self) -> Value {
-            Value::string("launcher --probe-redirect")
-        }
-    }
-
-    #[test]
-    fn standalone_checks_do_not_require_writable_ifeo_probe_entries() {
-        let mut m = Memory {
-            refuse_removal: true,
-            ..Default::default()
-        };
-        run(&mut m).unwrap();
-        assert_eq!(m.starts, [false, true]);
-        assert!(m.registry_calls.is_empty());
-        assert!(!m.left_anything());
     }
 
     #[test]
@@ -418,7 +309,7 @@ mod tests {
         m.entries.insert(PROGRAM.into(), Observation::default());
         run(&mut m).unwrap();
         assert_eq!(m.starts, [false, true]);
-        assert!(m.entries.contains_key(PROGRAM) && m.registry_calls.is_empty());
+        assert!(m.entries.contains_key(PROGRAM));
         assert!(m.record.is_none() && m.program.is_none());
         // One that redirects the start would test another program.
         for entry in [
@@ -434,16 +325,24 @@ mod tests {
             let mut m = Memory::default();
             m.entries.insert(PROGRAM.into(), entry.clone());
             assert_eq!(run(&mut m).unwrap_err().step, Step::ProbeFiles);
-            assert!(m.starts.is_empty() && m.registry_calls.is_empty());
+            assert!(m.starts.is_empty());
             assert_eq!(m.entries.get(PROGRAM), Some(&entry));
         }
 
-        // Argus 0.5 and earlier: a name of its own, and an IFEO entry.
+        // Argus 0.5 and earlier: a probe executable name of its own in taskmgr-probe.txt.
         let mut m = Memory::legacy();
         assert!(valid(m.record.as_deref().unwrap()));
         run(&mut m).unwrap();
         assert!(!m.left_anything());
         assert!(!valid("argus-taskmgr-probe.old.exe") && !valid("ArgusTaskmgrProbe-x.exe"));
+
+        // A corrupt or path-traversal record fails at ProbeLeftover.
+        let mut m = Memory {
+            record: Some(r"..\argus.exe".into()),
+            ..Default::default()
+        };
+        assert_eq!(run(&mut m).unwrap_err().step, Step::ProbeLeftover);
+        assert!(m.starts.is_empty());
     }
 
     #[test]
@@ -474,7 +373,6 @@ mod tests {
                     }
                 );
                 assert!(failure.kept.is_none());
-                assert!(m.registry_calls.is_empty());
                 assert!(!m.left_anything());
             }
         }
@@ -497,87 +395,6 @@ mod tests {
         m.normal_exit = 0;
         run(&mut m).unwrap();
         assert!(!m.left_anything());
-        assert!(m.registry_calls.is_empty());
-    }
-
-    #[test]
-    fn legacy_probe_entries_are_cleaned_before_the_new_checks() {
-        for empty in [false, true] {
-            let mut m = Memory::legacy();
-            if empty {
-                m.entries.values_mut().next().unwrap().debugger = None;
-            }
-            run(&mut m).unwrap();
-            assert_eq!(
-                m.registry_calls,
-                if empty {
-                    vec![Call::DeleteKey]
-                } else {
-                    vec![Call::DeleteValue, Call::DeleteKey]
-                }
-            );
-            assert_eq!(m.starts, [false, true]);
-            assert!(!m.left_anything());
-        }
-    }
-
-    #[test]
-    fn a_refused_legacy_cleanup_keeps_its_call_and_prevents_a_new_probe() {
-        for flush in [false, true] {
-            let mut m = Memory {
-                refuse_removal: !flush,
-                refuse_flush: flush,
-                cause: Some(Cause::Blocked),
-                ..Memory::legacy()
-            };
-            let failure = run(&mut m).unwrap_err();
-            assert_eq!(failure.step, Step::ProbeLeftover);
-            assert_eq!(failure.cause, Some(Cause::Blocked));
-            assert_eq!(
-                failure.registry,
-                Some(OsError {
-                    call: if flush {
-                        Call::Flush
-                    } else {
-                        Call::DeleteValue
-                    },
-                    code: 5,
-                })
-            );
-            assert!(m.starts.is_empty());
-            assert!(m.record.is_some() && m.program.is_some() && m.entries.len() == 1);
-            m.refuse_removal = false;
-            m.refuse_flush = false;
-            run(&mut m).unwrap();
-            assert!(!m.left_anything());
-        }
-    }
-
-    #[test]
-    fn a_changed_or_unknown_leftover_stays_for_inspection() {
-        for foreign in [
-            Observation {
-                debugger: Some(Value::string("other.exe")),
-                filtered: false,
-            },
-            Observation {
-                debugger: None,
-                filtered: true,
-            },
-        ] {
-            let mut m = Memory::legacy();
-            let name = m.record.clone().unwrap();
-            m.entries.insert(name.clone(), foreign.clone());
-            assert_eq!(run(&mut m).unwrap_err().step, Step::ProbeLeftover);
-            assert_eq!(m.entries.get(&name), Some(&foreign));
-            assert!(m.registry_calls.is_empty() && m.starts.is_empty());
-        }
-        let mut m = Memory {
-            record: Some(r"..\argus.exe".into()),
-            ..Default::default()
-        };
-        assert_eq!(run(&mut m).unwrap_err().step, Step::ProbeLeftover);
-        assert!(m.registry_calls.is_empty() && m.starts.is_empty());
     }
 
     #[test]

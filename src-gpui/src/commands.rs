@@ -10,7 +10,7 @@ use argus_core::actions::{
 use argus_core::connections::{self, Connection};
 use argus_core::details::{self, ProcessDetails};
 use argus_core::filelock::{self, LockReport};
-use argus_core::history::{self, HistoryMoment, HistoryPoint, HistoryUsage};
+use argus_core::history::{self, HistoryUsage};
 use argus_core::rules::{ProcessRule, RuleStats};
 use argus_core::services::{ServiceAction, ServiceInfo, StartType};
 use argus_core::startup::{self, StartupItem};
@@ -537,7 +537,6 @@ fn settings_view_with(app: &crate::native_runtime::Host, refresh_gpus: bool) -> 
 }
 
 pub fn get_settings(app: crate::native_runtime::Host) -> SettingsView {
-    autostart::repair_once(&app.package_info().name);
     crate::admin::follow_layout_once(&app.config().identifier);
     settings_view_with(&app, true)
 }
@@ -948,15 +947,6 @@ pub fn history_range(dir: State<'_, HistoryDir>) -> Option<(i64, i64)> {
     history::range(&dir.read())
 }
 
-pub fn history_series(
-    dir: State<'_, HistoryDir>,
-    from: i64,
-    to: i64,
-    buckets: usize,
-) -> Vec<HistoryPoint> {
-    history::legacy_series(&dir.read(), from, to, buckets.min(4096))
-}
-
 pub fn history_points(
     dir: State<'_, HistoryDir>,
     from: i64,
@@ -995,9 +985,6 @@ pub fn history_table(
         return Err(tr!("app.invalidRequest"));
     }
     Ok(history::table(&dir.read(), from, to, &trend, points))
-}
-pub fn history_moment(dir: State<'_, HistoryDir>, ts: i64) -> Option<HistoryMoment> {
-    history::moment(&dir.read(), ts)
 }
 
 /// What the history keeps, and where: the settings show the folder and
@@ -1666,7 +1653,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn history_dispatch_serves_both_page_contracts() {
+    fn history_dispatch_serves_page_contracts() {
         use crate::{dispatch::invoke, native_runtime::Host};
         use serde_json::json;
         let base = 1_800_000_000_000i64;
@@ -1742,19 +1729,14 @@ mod tests {
         );
         assert_eq!(
             query(
-                "history_series",
-                json!({"from":base,"to":base+10000,"buckets":2})
-            )[0]["frameTs"],
-            base
+                "history_points",
+                json!({"from":base,"to":base+10000,"bucket":5000,"origin":base,"keys":["cpu","cpuPeak"]})
+            )["series"]["cpuPeak"]["mean"],
+            json!([25.0, 25.0])
         );
-        assert_eq!(
-            query("history_moment", json!({"ts":base}))["system"]["cpuPeak"],
-            25.
-        );
-        assert_eq!(
-            query("history_frame", json!({"ts":base}))["system"]["cpuKernel"],
-            0.
-        );
+        let frame = query("history_frame", json!({"ts":base}));
+        assert_eq!(frame["system"]["cpuKernel"], 0.);
+        assert_eq!(frame["system"]["cpuPeak"], 25.);
         assert!(
             query("history_channels", interval)
                 .as_array()

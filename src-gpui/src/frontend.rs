@@ -165,10 +165,9 @@ enum DetailsMode {
     Closed,
 }
 impl DetailsMode {
-    /// The saved choice; earlier versions saved whether the pane was open.
+    /// The saved choice.
     fn parse(value: &Value) -> Self {
         match value {
-            Value::Bool(false) => Self::Closed,
             Value::String(mode) if mode == "auto" => Self::Auto,
             Value::String(mode) if mode == "closed" => Self::Closed,
             _ => Self::Open,
@@ -626,7 +625,9 @@ impl Desktop {
             nav_top: prefs.get::<String>("navPosition", "top".into()) == "top",
             nav_expanded: prefs.get("navExpanded", false),
             nav_width: Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH)),
-            details_mode: DetailsMode::parse(&prefs.get("detailsPanel", Value::Bool(true))),
+            details_mode: DetailsMode::parse(
+                &prefs.get("detailsPanel", Value::String("open".into())),
+            ),
             details_width: prefs
                 .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
                 .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH),
@@ -884,7 +885,6 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                         .expect("application config")
                         .join("preferences.json"),
                 );
-                prefs.initialize_window_motion();
                 prefs.migrate();
                 // Before the theme and the first layout: text sizes and the
                 // viewport depend on them.
@@ -1032,10 +1032,8 @@ mod tests {
 
     #[test]
     fn the_details_mode_keeps_an_earlier_choice_and_cycles_through_three() {
-        // Earlier versions saved whether the pane was open.
-        assert_eq!(DetailsMode::parse(&json!(true)), DetailsMode::Open);
-        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Closed);
         assert_eq!(DetailsMode::parse(&Value::Null), DetailsMode::Open);
+        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Open);
         for mode in [DetailsMode::Open, DetailsMode::Auto, DetailsMode::Closed] {
             assert_eq!(DetailsMode::parse(&json!(mode.key())), mode);
         }

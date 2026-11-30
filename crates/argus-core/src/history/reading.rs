@@ -418,16 +418,16 @@ mod tests {
         drop(rec);
         assert_eq!(days(&dir), vec![20_737, 20_738]);
         // The closest frame is in the other day's file.
-        assert_eq!(moment(&dir, midnight - 2_000).unwrap().system.ts, midnight);
+        assert_eq!(frame(&dir, midnight - 2_000).unwrap().ts, midnight);
         assert_eq!(
-            moment(&dir, midnight + 30_000).unwrap().system.ts,
+            frame(&dir, midnight + 30_000).unwrap().ts,
             midnight + 10_000
         );
         assert_eq!(
-            moment(&dir, midnight - 60_000).unwrap().system.ts,
+            frame(&dir, midnight - 60_000).unwrap().ts,
             midnight - 10_000
         );
-        assert!(moment(&dir, midnight + 70_001).is_none());
+        assert!(frame(&dir, midnight + 70_001).is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 }
