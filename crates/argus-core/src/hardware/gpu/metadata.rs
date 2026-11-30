@@ -11,9 +11,9 @@ use windows::Win32::{
         },
         Display::DEVPKEY_Device_AdapterLuid,
         Properties::{
-            DEVPKEY_Device_DriverDate, DEVPKEY_Device_DriverVersion, DEVPROP_TYPE_BINARY,
-            DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_INT64, DEVPROP_TYPE_STRING, DEVPROP_TYPE_UINT64,
-            DEVPROPTYPE,
+            DEVPKEY_Device_DriverDate, DEVPKEY_Device_DriverVersion, DEVPKEY_Device_LocationInfo,
+            DEVPROP_TYPE_BINARY, DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_INT64, DEVPROP_TYPE_STRING,
+            DEVPROP_TYPE_UINT64, DEVPROPTYPE,
         },
     },
     Foundation::{DEVPROPKEY, FILETIME, HMODULE, LUID, SYSTEMTIME},
@@ -52,6 +52,9 @@ pub struct DirectXInfo {
 pub(super) struct Driver {
     pub version: Option<String>,
     pub date: Option<String>,
+    /// Whether PnP exposes `DEVPKEY_Device_LocationInfo` on this display node.
+    /// Task Manager prepends located hardware adapters and appends unlocated ones.
+    pub has_location: bool,
     /// The adapter's device, for its power state.
     pub device: Option<super::power::Device>,
 }
@@ -191,9 +194,14 @@ fn drivers() -> HashMap<u64, Driver> {
         let date = property(device.DevInst, &DEVPKEY_Device_DriverDate)
             .filter(|(kind, _)| *kind == DEVPROP_TYPE_FILETIME)
             .and_then(|(_, data)| date(&data));
+        let has_location = property(device.DevInst, &DEVPKEY_Device_LocationInfo)
+            .filter(|(kind, _)| *kind == DEVPROP_TYPE_STRING)
+            .and_then(|(_, data)| string(&data))
+            .is_some();
         drivers.entry(luid).or_insert_with(|| Driver {
             version,
             date,
+            has_location,
             device: super::power::Device::of(device.DevInst),
         });
     }

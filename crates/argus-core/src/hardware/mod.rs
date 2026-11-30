@@ -205,6 +205,10 @@ impl HardwareTracker {
     }
 
     pub fn sample(&mut self) -> Hardware {
+        self.sample_with_busy_gpus(&HashSet::new())
+    }
+
+    pub(crate) fn sample_with_busy_gpus(&mut self, busy_gpus: &HashSet<u64>) -> Hardware {
         use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
         if unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } != self.cpu.logical {
             self.cpu = Arc::new(cpu::cpu_info());
@@ -227,7 +231,9 @@ impl HardwareTracker {
                 startup_phase("hardware.network-sample", || self.nics.sample())
             }),
             gpus: crate::diagnostics::sample_phase("gpu", || {
-                startup_phase("hardware.gpu-sample", || self.gpus.sample())
+                startup_phase("hardware.gpu-sample", || {
+                    self.gpus.sample_with_busy(busy_gpus)
+                })
             }),
             npus: crate::diagnostics::sample_phase("npu", || {
                 startup_phase("hardware.npu-sample", || self.npus.sample())

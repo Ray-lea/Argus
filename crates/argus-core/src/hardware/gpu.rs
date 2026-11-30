@@ -317,6 +317,10 @@ impl GpuTracker {
     }
 
     pub fn sample(&mut self) -> Vec<GpuStats> {
+        self.sample_with_busy(&HashSet::new())
+    }
+
+    pub(crate) fn sample_with_busy(&mut self, busy_luids: &HashSet<u64>) -> Vec<GpuStats> {
         let now = Instant::now();
         let interval = self
             .last
@@ -382,9 +386,10 @@ impl GpuTracker {
                     }
                 }
 
+                let busy = a.driver_busy || busy_luids.contains(&luid_key(a.luid));
                 let access = a
                     .gate
-                    .sample(a.device.as_ref(), stats.util > 0.0, a.driver_busy, now);
+                    .sample(a.device.as_ref(), stats.util > 0.0, busy, now);
                 (stats, access)
             })
             .collect();
@@ -413,9 +418,8 @@ impl GpuTracker {
                         let mut perf = D3DKMT_ADAPTER_PERFDATA::default();
                         query_info(a.handle, KMTQAITYPE_ADAPTERPERFDATA, &mut perf).then_some(perf)
                     }) {
-                        stats.temperature =
-                            (perf.Temperature > 0).then(|| perf.Temperature as f32 / 10.0);
-                        stats.fan_rpm = (perf.FanRPM > 0).then_some(perf.FanRPM);
+                        stats.temperature = adapter_temperature(perf.Temperature);
+                        stats.fan_rpm = fan_rpm(perf.FanRPM);
                         stats.power = (perf.Power > 0).then(|| perf.Power as f32 / 10.0);
                         stats.memory_clock_mhz = mhz(perf.MemoryFrequency);
                     }
@@ -614,7 +618,7 @@ fn enumerate(excluded: &HashSet<u64>) -> Option<(Vec<Adapter>, HashSet<u64>)> {
     let mut out = Vec::new();
     let mut ignored = excluded.clone();
     if list.is_empty() {
-        return Some((out, ignored));
+        return Some((Vec::new(), ignored));
     }
     let mut metadata = startup_phase("gpu.metadata", metadata::Metadata::new);
     for a in list {
@@ -630,10 +634,33 @@ fn enumerate(excluded: &HashSet<u64>) -> Option<(Vec<Adapter>, HashSet<u64>)> {
             }
         }
     }
-    Some((out, ignored))
+    let adapters = task_manager_order(out, |(_, has_location)| *has_location)
+        .into_iter()
+        .map(|(adapter, _)| adapter)
+        .collect();
+    Some((adapters, ignored))
 }
 
-fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option<Adapter> {
+/// Orders enumerated adapters like Windows Task Manager: `D3DKMTEnumAdapters2`
+/// returns adapters in reverse arrival (LIFO) order, and Task Manager prepends
+/// hardware adapters that carry `DEVPKEY_Device_LocationInfo` while appending
+/// unlocated adapters.
+fn task_manager_order<T>(items: Vec<T>, has_location: impl Fn(&T) -> bool) -> Vec<T> {
+    let mut located = Vec::with_capacity(items.len());
+    let mut unlocated = Vec::new();
+    for item in items {
+        if has_location(&item) {
+            located.push(item);
+        } else {
+            unlocated.push(item);
+        }
+    }
+    located.reverse();
+    located.extend(unlocated);
+    located
+}
+
+fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option<(Adapter, bool)> {
     // Skip software renderers and display-only adapters (no engines to watch).
     let mut kind = D3DKMT_ADAPTERTYPE::default();
     let mut adapter_type = 0;
@@ -712,6 +739,7 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
     let vendor = query_info(a.hAdapter, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, &mut ids)
         .then_some(ids.DeviceIds.VendorID);
     let driver = metadata.driver(luid);
+    let has_location = driver.has_location;
     let powers_down = power::powers_down(adapter_type);
     // Answers "why are there no sensor readings" for a GPU that was asleep.
     log::info!(target: "argus::gpu", "gpu adapter: vendor=0x{:04X}; type=0x{adapter_type:08X}; powers down when idle: {}; power state: {}", vendor.unwrap_or(0), if powers_down { "yes" } else { "not reported" }, match driver.device.as_ref().map(power::Device::working) {
@@ -720,43 +748,45 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
         Some(None) => "unknown",
         None => "no device",
     });
-    Some(Adapter {
-        handle: a.hAdapter,
-        luid,
-        info: Arc::new(GpuInfo {
-            history_id: driver
-                .device
-                .as_ref()
-                .map(|device| device.instance_id())
-                .or_else(|| pci.map(|(bus, dev, func)| format!("pci-{bus}-{dev}-{func}"))),
-            id: (((luid.HighPart as u32 as u64) << 32) | luid.LowPart as u64).to_string(),
-            name: if name.is_empty() { "GPU".into() } else { name },
-            dedicated_total: sizes.DedicatedVideoMemorySize,
-            shared_total: sizes.SharedSystemMemorySize,
-            engines,
-            temperature_max: (has_caps && caps.TemperatureMax > 0)
-                .then(|| caps.TemperatureMax as f32 / 10.0),
-            intel_integrated: processor_graphics(vendor, pci),
-            driver_version: driver.version,
-            driver_date: driver.date,
-            direct_x: metadata.direct_x(luid),
-        }),
-        memory,
-        node_engine,
-        node_3d,
-        prev_running: (0..nodes).map(|_| NodeCounter::default()).collect(),
-        segments,
-        perf_query: Retry::default(),
-        node_perf_query: Retry::default(),
-        pci,
-        // Without an ID, as before: any adapter with a PCI address may be one.
-        nvidia: pci.is_some() && vendor.is_none_or(|id| id == 0x10de),
-        device: driver.device,
-        gate: power::Gate::new(powers_down),
-        kept: DriverReadings::default(),
-        clock_max_mhz: None,
-        driver_busy: false,
-    })
+    Some((
+        Adapter {
+            handle: a.hAdapter,
+            luid,
+            info: Arc::new(GpuInfo {
+                history_id: driver
+                    .device
+                    .as_ref()
+                    .map(|device| device.instance_id())
+                    .or_else(|| pci.map(|(bus, dev, func)| format!("pci-{bus}-{dev}-{func}"))),
+                id: (((luid.HighPart as u32 as u64) << 32) | luid.LowPart as u64).to_string(),
+                name: if name.is_empty() { "GPU".into() } else { name },
+                dedicated_total: sizes.DedicatedVideoMemorySize,
+                shared_total: sizes.SharedSystemMemorySize,
+                engines,
+                temperature_max: max_temperature(has_caps, caps.TemperatureMax),
+                intel_integrated: processor_graphics(vendor, pci),
+                driver_version: driver.version,
+                driver_date: driver.date,
+                direct_x: metadata.direct_x(luid),
+            }),
+            memory,
+            node_engine,
+            node_3d,
+            prev_running: (0..nodes).map(|_| NodeCounter::default()).collect(),
+            segments,
+            perf_query: Retry::default(),
+            node_perf_query: Retry::default(),
+            pci,
+            // Without an ID, as before: any adapter with a PCI address may be one.
+            nvidia: pci.is_some() && vendor.is_none_or(|id| id == 0x10de),
+            device: driver.device,
+            gate: power::Gate::new(powers_down),
+            kept: DriverReadings::default(),
+            clock_max_mhz: None,
+            driver_busy: false,
+        },
+        has_location,
+    ))
 }
 
 fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
@@ -772,6 +802,34 @@ fn memory_layout(groups: Option<&D3DKMT_SEGMENTGROUPSIZEINFO>) -> GpuMemoryLayou
             GpuMemoryLayout::Unified
         }
         _ => GpuMemoryLayout::Discrete,
+    }
+}
+
+/// Live adapter temperature in °C from WDDM deci-Celsius (`0.1 °C`), rejecting
+/// zero ("not supported") and unpopulated all-ones sentinels (`0xFFFF`).
+fn adapter_temperature(deci_celsius: u32) -> Option<f32> {
+    (1..=2_000)
+        .contains(&deci_celsius)
+        .then_some(deci_celsius as f32 / 10.0)
+}
+
+/// Tachometer speed in RPM. Mobile GPUs whose fans belong to the laptop EC can
+/// expose `0xFFFF` (`65_535`) or `u32::MAX` in `D3DKMT_ADAPTER_PERFDATA.FanRPM`.
+fn fan_rpm(rpm: u32) -> Option<u32> {
+    (1..=20_000).contains(&rpm).then_some(rpm)
+}
+
+/// Thermal limit in °C from `D3DKMT_ADAPTER_PERFDATACAPS.TemperatureMax`. WDK
+/// defines deci-Celsius (`400..=1_500`, e.g. `1050` for `105 °C`), while some
+/// AMD drivers report whole °C directly (`40..=150`, e.g. `100` for `100 °C`).
+fn max_temperature(has_caps: bool, raw: u32) -> Option<f32> {
+    if !has_caps {
+        return None;
+    }
+    match raw {
+        40..=150 => Some(raw as f32),
+        400..=1_500 => Some(raw as f32 / 10.0),
+        _ => None,
     }
 }
 
@@ -821,6 +879,42 @@ mod tests {
         assert_eq!(mhz(1_194_400_000), Some(1194.4));
         assert_eq!(mhz(0), None);
         assert_eq!(mhz(u64::MAX), None);
+    }
+
+    #[test]
+    fn task_manager_order_reverses_located_lifo_adapters_and_appends_unlocated_ones() {
+        let enumerated = vec![
+            ("dGPU", true),
+            ("virtual-a", false),
+            ("iGPU", true),
+            ("virtual-b", false),
+        ];
+        let ordered: Vec<&str> = task_manager_order(enumerated, |(_, located)| *located)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(ordered, ["iGPU", "dGPU", "virtual-a", "virtual-b"]);
+    }
+
+    #[test]
+    fn perfdata_bounds_handle_amd_whole_celsius_caps_and_reject_sentinel_rpm() {
+        assert_eq!(max_temperature(false, 1000), None);
+        assert_eq!(max_temperature(true, 0), None);
+        assert_eq!(max_temperature(true, 100), Some(100.0));
+        assert_eq!(max_temperature(true, 110), Some(110.0));
+        assert_eq!(max_temperature(true, 1050), Some(105.0));
+        assert_eq!(max_temperature(true, 10), None);
+        assert_eq!(max_temperature(true, 399), None);
+        assert_eq!(max_temperature(true, u16::MAX as u32), None);
+
+        assert_eq!(fan_rpm(0), None);
+        assert_eq!(fan_rpm(2_566), Some(2_566));
+        assert_eq!(fan_rpm(u16::MAX as u32), None);
+        assert_eq!(fan_rpm(u32::MAX), None);
+
+        assert_eq!(adapter_temperature(0), None);
+        assert_eq!(adapter_temperature(550), Some(55.0));
+        assert_eq!(adapter_temperature(u16::MAX as u32), None);
     }
 
     #[test]

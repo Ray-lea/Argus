@@ -1,6 +1,6 @@
 //! Combines system and process sampling into one snapshot.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::app_windows;
 use crate::diagnostics::{sample_phase, startup_phase};
-use crate::gpu_process::{GpuEngineUsage, GpuProcessTracker};
+use crate::gpu_process::{GpuEngineUsage, GpuProcessTracker, ProcessGpu};
 use crate::hardware::{Hardware, HardwareTracker};
 use crate::leaks::{Leak, LeakTracker};
 use crate::meta::MetaStore;
@@ -118,10 +118,19 @@ impl Collector {
         if let Some(usage) = self.processes.cycle_usage() {
             system.apply_cycle_usage(usage);
         }
-        let mut hardware = self.hardware.sample();
-        sample_phase("gpu-processes", || {
-            self.attach_gpu_usage(&mut processes, &mut hardware)
+        let gpu_usage = sample_phase("gpu-processes", || {
+            self.gpu_processes
+                .as_mut()
+                .map(|tracker| (tracker.sample(), tracker.memory_available()))
         });
+        let busy_gpus = gpu_usage
+            .as_ref()
+            .map(|(usage, _)| busy_gpu_luids(usage))
+            .unwrap_or_default();
+        let mut hardware = self.hardware.sample_with_busy_gpus(&busy_gpus);
+        if let Some((usage, available)) = gpu_usage {
+            self.attach_gpu_usage(usage, available, &mut processes, &mut hardware);
+        }
         self.follow_gpu_changes();
         if self
             .network
@@ -212,12 +221,13 @@ impl Collector {
         }
     }
 
-    fn attach_gpu_usage(&mut self, processes: &mut [ProcessRow], hardware: &mut Hardware) {
-        let Some(tracker) = &mut self.gpu_processes else {
-            return;
-        };
-        let mut usage = tracker.sample();
-        let available = tracker.memory_available();
+    fn attach_gpu_usage(
+        &mut self,
+        mut usage: HashMap<u32, ProcessGpu>,
+        available: [bool; 2],
+        processes: &mut [ProcessRow],
+        hardware: &mut Hardware,
+    ) {
         if usage.is_empty() && !available.iter().any(|available| *available) {
             return;
         }
@@ -292,9 +302,48 @@ impl Collector {
     }
 }
 
+fn busy_gpu_luids(usage: &HashMap<u32, ProcessGpu>) -> HashSet<u64> {
+    usage
+        .values()
+        .flat_map(|g| &g.engines)
+        .filter(|e| e.util > 0.0)
+        .map(|e| e.luid)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn busy_gpu_luids_tracks_only_adapters_with_positive_process_engine_load() {
+        use crate::gpu_process::ProcessGpuEngine;
+        let mut usage = HashMap::new();
+        usage.insert(
+            100,
+            ProcessGpu {
+                util: 47.0,
+                engines: vec![
+                    ProcessGpuEngine {
+                        luid: 11,
+                        physical: 0,
+                        node: 0,
+                        name: "3D".into(),
+                        util: 47.0,
+                    },
+                    ProcessGpuEngine {
+                        luid: 22,
+                        physical: 0,
+                        node: 1,
+                        name: "Copy".into(),
+                        util: 0.0,
+                    },
+                ],
+                ..Default::default()
+            },
+        );
+        assert_eq!(busy_gpu_luids(&usage), HashSet::from([11]));
+    }
     #[test]
     #[ignore = "samples live GPU counters for three seconds"]
     fn live_gpu_snapshot_keeps_process_and_device_engine_totals_consistent() {

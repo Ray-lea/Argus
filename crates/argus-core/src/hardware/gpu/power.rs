@@ -118,6 +118,10 @@ pub(super) struct Gate {
     /// Windows powers the adapter down when idle: its type says so, or it
     /// has been seen powered down.
     powers_down: bool,
+    /// Whether the adapter was powered down on the previous sample, so a wake
+    /// into D0 refreshes the cleared driver readings once and unknown PnP
+    /// states do not drop the sleeping state.
+    asleep: bool,
     read_at: Option<Instant>,
     /// The power state as last looked at, and when.
     looked: Option<(Instant, Option<bool>)>,
@@ -129,6 +133,7 @@ impl Gate {
     pub fn new(powers_down: bool) -> Self {
         Self {
             powers_down,
+            asleep: false,
             read_at: None,
             looked: None,
             #[cfg(test)]
@@ -178,12 +183,17 @@ impl Gate {
     fn decide(&mut self, working: Option<bool>, active: bool, now: Instant) -> Access {
         if working == Some(false) {
             self.powers_down = true;
+            self.asleep = true;
             return Access::Asleep;
         }
+        if self.asleep && working.is_none() && !active {
+            return Access::Asleep;
+        }
+        let woke = std::mem::replace(&mut self.asleep, false);
         let due = self
             .read_at
             .is_none_or(|at| now.saturating_duration_since(at) >= IDLE_READ_EVERY);
-        if !self.powers_down || active || due {
+        if !self.powers_down || active || woke || due {
             self.read_at = Some(now);
             Access::Read
         } else {
@@ -261,14 +271,16 @@ mod tests {
             gate.decide(Some(false), false, at(start, 15)),
             Access::Asleep
         );
-        // Awake without work: asked no sooner than any idle adapter.
-        for second in 16..29 {
+        // Waking into D0 refreshes wiped readings once, then waits a full idle
+        // window so the adapter can power down again.
+        assert_eq!(gate.decide(Some(true), false, at(start, 16)), Access::Read);
+        for second in 17..36 {
             assert_eq!(
                 gate.decide(Some(true), false, at(start, second)),
                 Access::Keep
             );
         }
-        assert_eq!(gate.decide(Some(true), false, at(start, 29)), Access::Read);
+        assert_eq!(gate.decide(Some(true), false, at(start, 36)), Access::Read);
     }
 
     #[test]
@@ -281,10 +293,13 @@ mod tests {
             gate.decide(Some(false), false, at(start, 2)),
             Access::Asleep
         );
-        assert_eq!(gate.decide(Some(true), false, at(start, 3)), Access::Keep);
-        // An unknown state does not wake it either.
-        assert_eq!(gate.decide(None, false, at(start, 4)), Access::Keep);
-        assert_eq!(gate.decide(None, true, at(start, 5)), Access::Read);
+        // An unknown state while asleep neither wakes it nor drops low-power.
+        assert_eq!(gate.decide(None, false, at(start, 3)), Access::Asleep);
+        // Once confirmed back in D0, it reads once and then holds off while idle.
+        assert_eq!(gate.decide(Some(true), false, at(start, 4)), Access::Read);
+        assert_eq!(gate.decide(Some(true), false, at(start, 5)), Access::Keep);
+        assert_eq!(gate.decide(None, false, at(start, 6)), Access::Keep);
+        assert_eq!(gate.decide(None, true, at(start, 7)), Access::Read);
     }
 
     #[test]
