@@ -108,6 +108,11 @@ pub(crate) fn is_dark(theme: crate::settings::Theme) -> bool {
 pub(crate) fn system_motion() -> bool {
     crate::shell::animations_enabled()
 }
+/// Placement state of `pid`'s front-most taskbar window, or `None` when none
+/// is available.
+pub(crate) fn process_window_state(pid: u32) -> Option<argus_core::app_windows::WindowState> {
+    argus_core::app_windows::state(pid)
+}
 /// The longest time between the two clicks of a double-click.
 pub(crate) fn double_click_time() -> std::time::Duration {
     let ms = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() };

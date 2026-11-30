@@ -479,6 +479,35 @@ pub fn debug_process(
     )
 }
 
+/// Controls the front-most taskbar window of a foreground process instance,
+/// with Argus's own desktop rights (`argus_core::app_windows::control`).
+pub fn control_process_window(
+    state: State<'_, AppState>,
+    pid: u32,
+    create_time: i64,
+    action: argus_core::app_windows::WindowAction,
+) -> Result<(), ActionError> {
+    if gpui_kit::gpui::windows_system_pointer_ignored() {
+        return Err(ActionError::Refused);
+    }
+    let result = action_result(
+        "control process window",
+        if state.elevated {
+            "local elevated"
+        } else {
+            "local"
+        },
+        guarded(
+            state.elevated,
+            argus_core::app_windows::control(pid, create_time, action),
+        ),
+    );
+    if result.is_ok() && action == argus_core::app_windows::WindowAction::Close {
+        state.sampler.send(Control::Refresh);
+    }
+    result
+}
+
 /// Opens Explorer with the file selected.
 pub fn reveal_in_explorer(path: String) -> Result<(), String> {
     if !std::path::Path::new(&path).exists() {

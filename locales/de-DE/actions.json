@@ -246,5 +246,13 @@
         }
       }
     }
+  },
+  "window": {
+    "error": {
+      "accessDenied": "Der Zugriff auf das Fenster von {name} wurde verweigert. Führen Sie Argus als Administrator aus und versuchen Sie es erneut.",
+      "accessDeniedPrivileged": "Das Fenster von {name} konnte nicht gesteuert werden: Das Fenster hat den Vorgang abgelehnt.",
+      "notFound": "Das Fenster von {name} wurde geschlossen oder der Prozess wurde bereits beendet.",
+      "refused": "Das Fenster von {name} kann nicht gesteuert werden."
+    }
   }
 }

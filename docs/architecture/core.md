@@ -19,7 +19,7 @@
 | `meta.rs` | 在后台解析文件描述、公司名、图标与应用包名称 | [文件描述与图标](core/process.md#文件描述与图标) |
 | `package.rs` | 读取 MSIX 包的 AUMID、包全名和本地化显示名 | [应用包](core/process.md#应用包) |
 | `webview.rs` | 识别其他应用启动的 WebView2 进程 | [WebView2 进程](core/process.md#webview2-进程) |
-| `app_windows.rs` | 找出拥有任务栏窗口的进程 | [应用窗口](core/process.md#应用窗口) |
+| `app_windows.rs` | 找出拥有任务栏窗口的进程，查询与控制前台窗口状态 | [应用窗口](core/process.md#应用窗口) |
 | `details.rs` | 按需查询单个进程：命令行、用户、完整性级别、架构、优先级、版本 | 无 |
 | `gpu_process.rs` | 每进程的 GPU 引擎占用与显存 | [GPU 占用](core/process.md#gpu-占用)、[显存](core/process.md#显存) |
 | `disk_process.rs` | 每进程的磁盘读写字节与请求数 | [磁盘读写](core/process.md#磁盘读写) |

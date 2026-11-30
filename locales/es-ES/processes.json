@@ -555,5 +555,12 @@
     },
     "items": "Elementos seleccionados ({count})",
     "only": "Seleccionar solo este elemento"
+  },
+  "window": {
+    "label": "Ventana",
+    "bringToFront": "Traer al frente",
+    "restore": "Restaurar",
+    "minimize": "Minimizar",
+    "maximize": "Maximizar"
   }
 }

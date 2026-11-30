@@ -270,5 +270,13 @@
         }
       }
     }
+  },
+  "window": {
+    "error": {
+      "accessDenied": "Se denegó el acceso a la ventana de {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "accessDeniedPrivileged": "No se pudo controlar la ventana de {name}: la ventana rechazó la operación.",
+      "notFound": "La ventana de {name} se ha cerrado o el proceso ya ha finalizado.",
+      "refused": "No se puede controlar la ventana de {name}."
+    }
   }
 }

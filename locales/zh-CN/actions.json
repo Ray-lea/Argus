@@ -174,5 +174,13 @@
         "done": "已为 {count} 个进程关闭效率模式。"
       }
     }
+  },
+  "window": {
+    "error": {
+      "accessDenied": "没有权限操作 {name} 的窗口。可改为以管理员身份运行 Argus 后重试。",
+      "accessDeniedPrivileged": "无法操作 {name} 的窗口：目标窗口拒绝了此操作。",
+      "notFound": "{name} 的窗口已关闭或进程已退出。",
+      "refused": "不能操作 {name} 的窗口。"
+    }
   }
 }

@@ -523,5 +523,12 @@
     "count": "已选择 {count} 项",
     "items": "所选项目（{count}）",
     "only": "仅选中此项"
+  },
+  "window": {
+    "label": "窗口",
+    "bringToFront": "置于前台",
+    "restore": "还原",
+    "minimize": "最小化",
+    "maximize": "最大化"
   }
 }

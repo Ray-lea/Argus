@@ -151,6 +151,14 @@ pub fn invoke(host: &Host, name: &str, args: Value) -> Result<Value, Value> {
         )
         .map(|value| serde_json::to_value(value).expect("serializable command response"))
         .map_err(|error| serde_json::to_value(error).unwrap_or(serde_json::Value::Null)),
+        "control_process_window" => crate::commands::control_process_window(
+            host.state(),
+            argument::<u32>(&args, "pid")?,
+            argument::<i64>(&args, "createTime")?,
+            argument::<argus_core::app_windows::WindowAction>(&args, "action")?,
+        )
+        .map(|value| serde_json::to_value(value).expect("serializable command response"))
+        .map_err(|error| serde_json::to_value(error).unwrap_or(serde_json::Value::Null)),
         "reveal_in_explorer" => {
             crate::commands::reveal_in_explorer(argument::<String>(&args, "path")?)
                 .map(|value| serde_json::to_value(value).expect("serializable command response"))

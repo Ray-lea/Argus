@@ -174,5 +174,13 @@
         "done": "已為 {count} 個處理程序關閉效率模式。"
       }
     }
+  },
+  "window": {
+    "error": {
+      "accessDenied": "沒有權限操作 {name} 的視窗。可改為以系統管理員身分執行 Argus 後重試。",
+      "accessDeniedPrivileged": "無法操作 {name} 的視窗：目標視窗拒絕了此操作。",
+      "notFound": "{name} 的視窗已關閉或處理程序已經結束。",
+      "refused": "無法操作 {name} 的視窗。"
+    }
   }
 }

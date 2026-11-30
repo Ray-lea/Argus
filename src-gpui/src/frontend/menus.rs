@@ -1267,6 +1267,9 @@ impl Desktop {
                 },
             );
         }
+        if let Some(window_menu) = self.process_window_menu(row) {
+            items.push(window_menu);
+        }
         let path = row.raw["path"].as_str().filter(|p| !p.is_empty());
         items.push(
             MenuItem::new(
@@ -1343,6 +1346,33 @@ impl Desktop {
             .hint("Enter"),
         );
         items
+    }
+    /// System Informer's "Window" submenu for a foreground process; hidden when
+    /// no controllable taskbar window is available (background processes,
+    /// multi-window groups, or unresolved process identities).
+    fn process_window_menu(&self, row: &Row) -> Option<MenuItem> {
+        use argus_core::app_windows::WindowState;
+
+        let target = window_target(&row.members)?;
+        let pid = u32::try_from(target["pid"].as_u64()?).ok()?;
+        let state = if self.options.fixture.is_some() {
+            if !boolean(target, "appWindow") {
+                return None;
+            }
+            match target["windowState"].as_str() {
+                Some("minimized") => WindowState::Minimized,
+                Some("maximized") => WindowState::Maximized,
+                _ => WindowState::Normal,
+            }
+        } else {
+            crate::platform::process_window_state(pid)?
+        };
+        Some(window_submenu(
+            pid,
+            target["createTime"].clone(),
+            &row.title,
+            state,
+        ))
     }
     /// What acts on every one of `members` alike: the priority, I/O and
     /// memory priority submenus (checked where all of them agree), efficiency
@@ -1692,11 +1722,83 @@ fn shared_text<'a>(members: &'a [Value], key: &str) -> Option<&'a str> {
         .then_some(first)
 }
 
+/// The single member of `row.members` whose window a "Window" submenu may
+/// control: the sole member of a single-process row, or the one member of an
+/// app group that owns a taskbar window (e.g. a Chromium/Electron host process
+/// grouped with its windowless helpers).
+fn window_target(members: &[Value]) -> Option<&Value> {
+    let target = if members.len() == 1 {
+        members.first()?
+    } else {
+        let mut owners = members.iter().filter(|m| boolean(m, "appWindow"));
+        let only = owners.next()?;
+        if owners.next().is_some() {
+            return None;
+        }
+        only
+    };
+    if number(target, "createTime") < 0. {
+        return None;
+    }
+    let pid = target["pid"].as_u64()?;
+    (pid != 0 && pid != 4 && u32::try_from(pid).is_ok()).then_some(target)
+}
+
+fn window_submenu(
+    pid: u32,
+    create_time: Value,
+    name: &str,
+    state: argus_core::app_windows::WindowState,
+) -> MenuItem {
+    use argus_core::app_windows::{WindowAction, WindowState};
+
+    let invoke = |action: WindowAction| {
+        Action::Invoke(
+            "control_process_window".into(),
+            json!({
+                "pid": pid,
+                "createTime": create_time,
+                "action": action,
+                "name": name,
+            }),
+        )
+    };
+    MenuItem::new(label("processes.window.label"), Action::CloseOverlay)
+        .icon("AppIcon")
+        .submenu(vec![
+            MenuItem::new(
+                label("processes.window.bringToFront"),
+                invoke(WindowAction::BringToFront),
+            ),
+            MenuItem::new(
+                label("processes.window.restore"),
+                invoke(WindowAction::Restore),
+            )
+            .disabled(state == WindowState::Normal),
+            MenuItem::new(
+                label("processes.window.minimize"),
+                invoke(WindowAction::Minimize),
+            )
+            .disabled(state == WindowState::Minimized),
+            MenuItem::new(
+                label("processes.window.maximize"),
+                invoke(WindowAction::Maximize),
+            )
+            .disabled(state == WindowState::Maximized),
+            MenuItem::separator(),
+            MenuItem::new(label("common.close"), invoke(WindowAction::Close)),
+        ])
+}
+
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{Action, MenuItem, menu_origin, submenu_origin, tidy};
+    use super::{
+        Action, MenuItem, menu_origin, submenu_origin, tidy, window_submenu, window_target,
+    };
+    use argus_core::app_windows::WindowState;
     use gpui_kit::{point, px, size};
+    use serde_json::json;
 
     fn item(label: &str) -> MenuItem {
         MenuItem::new(label, Action::CloseOverlay)
@@ -1764,6 +1866,85 @@ mod tests {
         assert_eq!(
             submenu_origin(point(px(100.), px(400.)), menu_size, 74., sub, viewport).y,
             px(402.)
+        );
+    }
+
+    #[test]
+    fn window_target_accepts_single_process_or_sole_window_owner_in_group() {
+        assert_eq!(
+            window_target(&[json!({"pid": 120, "createTime": 10})]).map(|v| &v["pid"]),
+            Some(&json!(120))
+        );
+        // Unresolved identity or kernel pseudo-PIDs cannot be targeted.
+        assert!(window_target(&[json!({"pid": 120, "createTime": -1})]).is_none());
+        assert!(window_target(&[json!({"pid": 4, "createTime": 0})]).is_none());
+        // Multi-process app with one host window and background helpers.
+        assert_eq!(
+            window_target(&[
+                json!({"pid": 200, "createTime": 10, "appWindow": true}),
+                json!({"pid": 201, "createTime": 11, "appWindow": false}),
+            ])
+            .map(|v| &v["pid"]),
+            Some(&json!(200))
+        );
+        // Background group or group with two separate window processes stays hidden.
+        assert!(
+            window_target(&[
+                json!({"pid": 200, "createTime": 10, "appWindow": false}),
+                json!({"pid": 201, "createTime": 11, "appWindow": false}),
+            ])
+            .is_none()
+        );
+        assert!(
+            window_target(&[
+                json!({"pid": 200, "createTime": 10, "appWindow": true}),
+                json!({"pid": 201, "createTime": 11, "appWindow": true}),
+            ])
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn window_submenu_disables_the_item_matching_current_placement() {
+        let disabled = |state| {
+            window_submenu(300, json!(50), "Editor", state)
+                .children
+                .into_iter()
+                .map(|item| (item.separator, item.disabled))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            disabled(WindowState::Normal),
+            vec![
+                (false, false),
+                (false, true),
+                (false, false),
+                (false, false),
+                (true, false),
+                (false, false),
+            ]
+        );
+        assert_eq!(
+            disabled(WindowState::Minimized),
+            vec![
+                (false, false),
+                (false, false),
+                (false, true),
+                (false, false),
+                (true, false),
+                (false, false),
+            ]
+        );
+        assert_eq!(
+            disabled(WindowState::Maximized),
+            vec![
+                (false, false),
+                (false, false),
+                (false, false),
+                (false, true),
+                (true, false),
+                (false, false),
+            ]
         );
     }
 }

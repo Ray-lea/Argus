@@ -759,6 +759,7 @@ impl Desktop {
             "set_memory_priority" => Some("memoryPriority"),
             "create_dump" => Some("dump"),
             "debug_process" => Some("debug"),
+            "control_process_window" => Some("window"),
             _ => None,
         };
         if let Some(action) = own {

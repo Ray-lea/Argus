@@ -547,5 +547,12 @@
     },
     "items": "Selected items ({count})",
     "only": "Select only this item"
+  },
+  "window": {
+    "label": "Window",
+    "bringToFront": "Bring to front",
+    "restore": "Restore",
+    "minimize": "Minimize",
+    "maximize": "Maximize"
   }
 }

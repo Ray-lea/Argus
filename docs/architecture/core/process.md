@@ -175,6 +175,8 @@
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
 - 打包应用的外框窗口归到其中核心窗口所属的进程。
 
+进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。`app_windows::state` 用 `GetWindowPlacement` 读取普通、最小化与最大化状态。`app_windows::control` 先校验 PID 与创建时间，再经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行操作。
+
 ## 每进程资源
 
 进程的 GPU、显存、磁盘、网络与电源读数由以下各节的模块计算，泄漏检测复用同一份进程快照。

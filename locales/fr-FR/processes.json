@@ -555,5 +555,12 @@
     },
     "items": "Éléments sélectionnés ({count})",
     "only": "Sélectionner uniquement cet élément"
+  },
+  "window": {
+    "label": "Fenêtre",
+    "bringToFront": "Mettre au premier plan",
+    "restore": "Restaurer",
+    "minimize": "Réduire",
+    "maximize": "Agrandir"
   }
 }

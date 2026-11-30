@@ -547,5 +547,12 @@
     },
     "items": "Ausgewählte Elemente ({count})",
     "only": "Nur dieses Element auswählen"
+  },
+  "window": {
+    "label": "Fenster",
+    "bringToFront": "In den Vordergrund",
+    "restore": "Wiederherstellen",
+    "minimize": "Minimieren",
+    "maximize": "Maximieren"
   }
 }
