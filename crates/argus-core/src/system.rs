@@ -53,22 +53,46 @@ pub struct SystemStats {
 }
 
 impl SystemStats {
-    /// Takes the usage worked out from idle cycles (`cpu::cycle_usage`) in
-    /// place of the time counters', with the kernel parts kept within it.
-    pub(crate) fn apply_cycle_usage(&mut self, usage: &crate::cpu::CycleUsage) {
-        if usage.cores.len() != self.cores.len() {
-            return;
-        }
-        self.cpu = usage.total;
-        self.cpu_kernel = self.cpu_kernel.min(self.cpu);
-        for ((core, kernel), value) in self
-            .cores
-            .iter_mut()
-            .zip(self.core_kernel.iter_mut())
-            .zip(&usage.cores)
+    /// Applies idle-cycle CPU usage, updates memory compression store sizing,
+    /// and rolls up process-derived totals after process sampling finishes.
+    pub(crate) fn finish_with_processes(
+        &mut self,
+        cycle_usage: Option<&crate::cpu::CycleUsage>,
+        compression: Option<CompressionStore>,
+        processes: &[crate::process::ProcessRow],
+    ) {
+        if let Some(usage) = cycle_usage
+            && usage.cores.len() == self.cores.len()
         {
-            *core = Some(*value);
-            *kernel = kernel.map(|kernel| kernel.min(*value));
+            self.cpu = usage.total;
+            self.cpu_kernel = self.cpu_kernel.min(self.cpu);
+            for ((core, kernel), value) in self
+                .cores
+                .iter_mut()
+                .zip(self.core_kernel.iter_mut())
+                .zip(&usage.cores)
+            {
+                *core = Some(*value);
+                *kernel = kernel.map(|kernel| kernel.min(*value));
+            }
+        }
+        self.memory_compression = compression.map(|store| {
+            let process = (store.pid != 0)
+                .then(|| processes.iter().find(|p| p.pid == store.pid))
+                .flatten();
+            store.memory(process.map(|p| p.working_set))
+        });
+        self.process_count = processes.len() as u32;
+        if self.thread_count == 0 {
+            self.thread_count = processes.iter().map(|p| p.threads).sum();
+        }
+        if self.handle_count == 0 {
+            self.handle_count = processes.iter().map(|p| p.handles).sum();
+        }
+        for p in processes {
+            self.io_read += p.io_read;
+            self.io_write += p.io_write;
+            self.io_other += p.io_other;
         }
     }
 }
@@ -508,19 +532,27 @@ mod tests {
             core_kernel: vec![Some(40.), None],
             ..Default::default()
         };
-        stats.apply_cycle_usage(&crate::cpu::CycleUsage {
-            total: 20.,
-            cores: vec![35., 5.],
-        });
+        stats.finish_with_processes(
+            Some(&crate::cpu::CycleUsage {
+                total: 20.,
+                cores: vec![35., 5.],
+            }),
+            None,
+            &[],
+        );
         assert_eq!(stats.cpu, 20.);
         assert_eq!(stats.cpu_kernel, 20.);
         assert_eq!(stats.cores, [Some(35.), Some(5.)]);
         assert_eq!(stats.core_kernel, [Some(35.), None]);
         // Another set of processors is left alone.
-        stats.apply_cycle_usage(&crate::cpu::CycleUsage {
-            total: 90.,
-            cores: vec![90.],
-        });
+        stats.finish_with_processes(
+            Some(&crate::cpu::CycleUsage {
+                total: 90.,
+                cores: vec![90.],
+            }),
+            None,
+            &[],
+        );
         assert_eq!(stats.cpu, 20.);
     }
 

@@ -276,7 +276,7 @@ mod tests {
     fn query(from: i64, to: i64, bucket: i64) -> SeriesQuery {
         SeriesQuery {
             pid: 1,
-            create_time: 1,
+            create_time: crate::identity::ProcessBirthMs::from_raw(1),
             from,
             to,
             bucket,

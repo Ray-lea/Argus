@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+#[cfg(test)]
 use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
 use windows::Win32::Foundation::{FILETIME, HANDLE};
 use windows::Win32::System::SystemInformation::{GetSystemTimePreciseAsFileTime, GetTickCount64};
@@ -20,14 +21,16 @@ use windows::Win32::System::Threading::{
 use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 
 use crate::cpu::{CycleBudget, CycleClock, CycleUsage, SystemCycles, cycle_usage};
+use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 use crate::meta::{FileMeta, MetaStore};
+#[cfg(test)]
+use crate::nt::query_system_information;
 use crate::nt::{
-    ProcessEntry, ProcessIter, THREAD_STATE_WAITING, WAIT_REASON_SUSPENDED,
-    query_system_information,
+    ProcessEntry, ProcessIter, THREAD_STATE_WAITING, WAIT_REASON_SUSPENDED, with_system_processes,
 };
 use crate::package::{AppMeta, Identity};
 use crate::paths::PathResolver;
-use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, ticks_to_unix_ms};
+use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
 use crate::webview::{self, Instance, WebViewInfo};
 
 mod facts;
@@ -59,7 +62,7 @@ pub struct ProcessRow {
     pub pid: u32,
     pub ppid: u32,
     /// Unix ms. Together with `pid` this identifies a process instance.
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub name: Arc<str>,
     pub path: Option<Arc<str>>,
     /// A packaged app's display name for its own executable, otherwise the
@@ -457,8 +460,8 @@ pub(crate) struct ProcessTracker {
     counted: Option<(Instant, Instant)>,
     query: Option<ProcessQuery>,
     last_rows: Vec<ProcessRow>,
-    tracked: HashMap<(u32, i64), Tracked>,
-    by_pid: HashMap<u32, i64>,
+    tracked: HashMap<(u32, NtBirthTicks), Tracked>,
+    by_pid: HashMap<u32, NtBirthTicks>,
     webviews: Vec<(usize, Instance)>,
     generation: bool,
     paths: PathResolver,
@@ -527,7 +530,8 @@ impl ProcessTracker {
         let counters = self.sample_counters(logical_cpus, precise_idle_fraction);
         self.roster.refresh();
         let mut rows = self.roster.merge(counters, self.counted, |identity| {
-            let created = identity_time(identity.pid, identity.sequence).unwrap_or(-1);
+            let created =
+                identity_time(identity.pid, identity.sequence).unwrap_or(ProcessBirthMs::PENDING);
             ProcessRow {
                 pid: identity.pid,
                 ppid: identity.parent,
@@ -632,7 +636,7 @@ impl ProcessTracker {
             if pid == 0 {
                 continue; // System Idle Process: it is the absence of load, not a process.
             }
-            let key = (pid, p.create_time);
+            let key = (pid, NtBirthTicks(p.create_time));
             let disk = self
                 .native_disk
                 .then(|| crate::disk_process::standard_counters(buf, returned, p))
@@ -650,14 +654,14 @@ impl ProcessTracker {
                     let path = self.paths.image_path(pid).map(Arc::from);
                     let runtime =
                         webview::is_webview(&name).then(|| Box::new(webview::State::default()));
-                    self.by_pid.insert(pid, p.create_time);
+                    self.by_pid.insert(pid, key.1);
                     // Started since the last sample: everything it consumed is new.
                     let started = elapsed.is_some() && p.create_time > prev_systime;
                     let prev = started.then(|| totals.started());
                     // Exited objects can remain in native snapshots while
                     // another owner holds a handle. Do not prolong that lifetime.
                     let handle = (p.number_of_threads != 0)
-                        .then(|| query_handle(pid, p.create_time))
+                        .then(|| query_handle(pid, key.1))
                         .flatten();
                     let package = handle
                         .as_ref()
@@ -771,7 +775,7 @@ impl ProcessTracker {
                 sample_reused: false,
                 pid,
                 ppid: p.inherited_from_unique_process_id.0 as usize as u32,
-                create_time: ticks_to_unix_ms(p.create_time),
+                create_time: key.1.to_birth_ms(),
                 name: entry.name.clone(),
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
@@ -937,15 +941,15 @@ impl ProcessTracker {
 fn count_lineage(rows: &mut [ProcessRow], now: i64, uptime: u64) {
     // Only rows carrying the counters keep a count: for the details pane's
     // few, the lookup stays that small.
-    let started: HashMap<u32, i64> = rows
+    let started: HashMap<u32, ProcessBirthMs> = rows
         .iter()
-        .filter(|row| row.extra.is_some() && row.create_time >= 0)
+        .filter(|row| row.extra.is_some() && row.create_time.is_known())
         .map(|row| (row.pid, row.create_time))
         .collect();
     let mut children: HashMap<u32, u32> = HashMap::new();
     for row in rows
         .iter()
-        .filter(|row| row.create_time >= 0 && row.ppid != row.pid)
+        .filter(|row| row.create_time.is_known() && row.ppid != row.pid)
     {
         if started
             .get(&row.ppid)
@@ -960,10 +964,10 @@ fn count_lineage(rows: &mut [ProcessRow], now: i64, uptime: u64) {
             continue;
         };
         extra.children = children.get(&row.pid).copied().unwrap_or(0);
-        extra.runtime = match created {
-            0 => Some(uptime),
-            created if created > 0 => Some(now.saturating_sub(created).max(0) as u64),
-            _ => None,
+        extra.runtime = match created.birth() {
+            BirthTime::KernelBoot => Some(uptime),
+            BirthTime::Verified(birth) => Some(now.saturating_sub(birth.get()).max(0) as u64),
+            BirthTime::Pending => None,
         };
     }
 }
@@ -975,7 +979,7 @@ fn process_cycles(process: HANDLE) -> Option<u64> {
         .then_some(cycles)
 }
 
-fn identity_time(pid: u32, sequence: u64) -> Option<i64> {
+fn identity_time(pid: u32, sequence: u64) -> Option<ProcessBirthMs> {
     let handle =
         OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
     if roster::sequence(handle.0) != Some(sequence) {
@@ -988,7 +992,7 @@ fn identity_time(pid: u32, sequence: u64) -> Option<i64> {
         FILETIME::default(),
     );
     unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
-    Some(ticks_to_unix_ms(filetime_ticks(created)))
+    Some(NtBirthTicks(filetime_ticks(created)).to_birth_ms())
 }
 
 /// Fault injection is limited to development/test binaries. The host only
@@ -1012,7 +1016,7 @@ pub mod testing {
     }
 }
 
-fn query_handle(pid: u32, create_time: i64) -> Option<OwnedHandle> {
+fn query_handle(pid: u32, create_time: NtBirthTicks) -> Option<OwnedHandle> {
     let handle =
         OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
     let (mut created, mut exited, mut kernel, mut user) = (
@@ -1022,7 +1026,7 @@ fn query_handle(pid: u32, create_time: i64) -> Option<OwnedHandle> {
         FILETIME::default(),
     );
     unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
-    (filetime_ticks(created) == create_time).then_some(handle)
+    (NtBirthTicks(filetime_ticks(created)) == create_time).then_some(handle)
 }
 
 /// Whether efficiency mode is explicitly on (about 1 µs per process with a
@@ -1093,7 +1097,7 @@ pub struct Found {
     pub pid: u32,
     pub parent_pid: u32,
     /// Unix ms, as `actions::terminate` checks it.
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     /// Whether the parent still runs. A process under that PID started after
     /// this one only reuses the number.
     pub parent_running: bool,
@@ -1106,32 +1110,32 @@ pub fn find(image: &str) -> Vec<Found> {
 
 /// Running processes whose image name `matches`.
 pub fn find_by(matches: impl Fn(&str) -> bool) -> Vec<Found> {
-    let mut buf = AlignedBuf::with_capacity(512 * 1024);
-    if query_system_information(SPI_CLASS, &mut buf).is_err() {
-        return Vec::new();
-    }
-    let started: HashMap<u32, i64> = ProcessIter::new(&buf)
-        .map(|e| {
-            (
-                e.info.unique_process_id.0 as usize as u32,
-                e.info.create_time,
-            )
-        })
-        .collect();
-    ProcessIter::new(&buf)
-        .filter(|e| matches(&unsafe { e.info.image_name.to_string_lossy() }))
-        .map(|e| {
-            let parent_pid = e.info.inherited_from_unique_process_id.0 as usize as u32;
-            Found {
-                pid: e.info.unique_process_id.0 as usize as u32,
-                parent_pid,
-                create_time: ticks_to_unix_ms(e.info.create_time),
-                parent_running: started
-                    .get(&parent_pid)
-                    .is_some_and(|&created| created <= e.info.create_time),
-            }
-        })
-        .collect()
+    with_system_processes(|iter| {
+        let started: HashMap<u32, NtBirthTicks> = iter
+            .clone()
+            .map(|e| {
+                (
+                    e.info.unique_process_id.0 as usize as u32,
+                    NtBirthTicks(e.info.create_time),
+                )
+            })
+            .collect();
+        iter.filter(|e| matches(&unsafe { e.info.image_name.to_string_lossy() }))
+            .map(|e| {
+                let parent_pid = e.info.inherited_from_unique_process_id.0 as usize as u32;
+                let created = NtBirthTicks(e.info.create_time);
+                Found {
+                    pid: e.info.unique_process_id.0 as usize as u32,
+                    parent_pid,
+                    create_time: created.to_birth_ms(),
+                    parent_running: started
+                        .get(&parent_pid)
+                        .is_some_and(|&parent| parent <= created),
+                }
+            })
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 fn thread_suspended(t: &crate::nt::SystemThreadInformation) -> bool {
@@ -1151,20 +1155,19 @@ pub(crate) enum Suspension {
     All,
 }
 
-/// The suspension of the process instance `pid` + `create_time` (Unix ms; 0
-/// matches any instance), read from a fresh snapshot rather than the sampled
-/// list. `Ok(None)` means the instance is not in the list (it exited); a
-/// failed snapshot is an error, so it is never mistaken for an exit.
+/// The suspension of the process instance `pid` + `birth`, read from a fresh
+/// snapshot rather than the sampled list. `Ok(None)` means the instance is not
+/// in the list (it exited); a failed snapshot is an error, so it is never
+/// mistaken for an exit.
 pub(crate) fn suspension(
     pid: u32,
-    create_time: i64,
+    birth: UnixBirthMs,
 ) -> Result<Option<Suspension>, windows::Win32::Foundation::NTSTATUS> {
-    let mut buf = AlignedBuf::with_capacity(512 * 1024);
-    query_system_information(SPI_CLASS, &mut buf)?;
-    Ok(ProcessIter::new(&buf)
-        .find(|e| {
+    let expected = ProcessBirthMs::from(birth);
+    with_system_processes(|mut iter| {
+        iter.find(|e| {
             e.info.unique_process_id.0 as usize as u32 == pid
-                && (create_time == 0 || ticks_to_unix_ms(e.info.create_time) == create_time)
+                && NtBirthTicks(e.info.create_time).to_birth_ms() == expected
         })
         .map(|e| {
             if all_suspended(e.threads) {
@@ -1174,25 +1177,25 @@ pub(crate) fn suspension(
             } else {
                 Suspension::None
             }
-        }))
+        })
+    })
+    .map_err(windows::Win32::Foundation::NTSTATUS)
 }
 
 /// Minimal (pid, ppid, create time) listing, used to walk process trees.
-pub(crate) fn list_lineage() -> Vec<(u32, u32, i64)> {
-    let mut buf = AlignedBuf::with_capacity(512 * 1024);
-    if query_system_information(SPI_CLASS, &mut buf).is_err() {
-        return Vec::new();
-    }
-    ProcessIter::new(&buf)
-        .map(|e| {
+pub(crate) fn list_lineage() -> Vec<(u32, u32, ProcessBirthMs)> {
+    with_system_processes(|iter| {
+        iter.map(|e| {
             (
                 e.info.unique_process_id.0 as usize as u32,
                 e.info.inherited_from_unique_process_id.0 as usize as u32,
-                ticks_to_unix_ms(e.info.create_time),
+                NtBirthTicks(e.info.create_time).to_birth_ms(),
             )
         })
         .filter(|(pid, ..)| *pid != 0)
         .collect()
+    })
+    .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -1328,7 +1331,7 @@ mod tests {
         let row = |pid, ppid, create_time| ProcessRow {
             pid,
             ppid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             extra: Some(Box::default()),
             ..ProcessRow::default()
         };
@@ -1413,9 +1416,9 @@ mod tests {
             )
         }
         .unwrap();
-        let identity = filetime_ticks(created);
+        let identity = NtBirthTicks(filetime_ticks(created));
         let matched = query_handle(child.id(), identity);
-        let wrong_instance = query_handle(child.id(), identity + 1);
+        let wrong_instance = query_handle(child.id(), NtBirthTicks(identity.0 + 1));
         let before = matched.as_ref().and_then(|h| process_cycles(h.0));
         let _ = child.kill();
         child.wait().unwrap();

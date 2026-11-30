@@ -4,6 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::Snapshot;
+use crate::identity::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
 mod identity;
 mod program;
@@ -26,7 +27,7 @@ const VERSION: u32 = 1;
 #[serde(rename_all = "camelCase")]
 pub struct SeriesQuery {
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub from: i64,
     pub to: i64,
     pub bucket: i64,
@@ -47,13 +48,13 @@ pub enum WatchAction {
     Start {
         pid: u32,
         #[serde(rename = "createTime")]
-        create_time: i64,
+        create_time: ProcessBirthMs,
         name: String,
     },
     SelectRun {
         pid: u32,
         #[serde(rename = "createTime")]
-        create_time: i64,
+        create_time: ProcessBirthMs,
     },
     Page {
         before: Option<u64>,
@@ -179,7 +180,7 @@ impl WatchPoint {
 #[serde(rename_all = "camelCase")]
 pub struct WatchRun {
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub first_ts: i64,
     pub last_ts: i64,
     pub points: usize,
@@ -191,7 +192,7 @@ pub struct WatchRun {
 pub struct WatchView {
     pub version: u32,
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<ProgramIdentity>,
@@ -299,15 +300,13 @@ impl WatchRecorder {
                 if self.watch.is_some() {
                     return Err(WatchError::Existing);
                 }
-                if pid == 0 || create_time <= 0 || name.is_empty() || name.len() > 1024 {
+                let BirthTime::Verified(birth) = create_time.birth() else {
+                    return Err(WatchError::Identity);
+                };
+                if pid == 0 || name.is_empty() || name.len() > 1024 {
                     return Err(WatchError::Identity);
                 }
-                self.watch = Some(program::ProgramWatch::start(
-                    &self.dir,
-                    pid,
-                    create_time,
-                    name,
-                )?);
+                self.watch = Some(program::ProgramWatch::start(&self.dir, pid, birth, name)?);
             }
             WatchAction::SelectRun { pid, create_time } => {
                 self.watch
@@ -368,7 +367,7 @@ fn now_ms() -> i64 {
 mod tests {
     use super::*;
     use crate::ProcessRow;
-    use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
+    use crate::util::{OwnedHandle, filetime_ticks};
     use windows::Win32::System::Threading::{
         GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
@@ -383,7 +382,7 @@ mod tests {
             .unwrap();
         WatchAction::Start {
             pid: std::process::id(),
-            create_time: ticks_to_unix_ms(filetime_ticks(created)),
+            create_time: crate::identity::NtBirthTicks(filetime_ticks(created)).to_birth_ms(),
             name: "owned-helper.exe".into(),
         }
     }
@@ -436,7 +435,8 @@ mod tests {
         rec.record(&snapshot).unwrap();
         assert_eq!(rec.view().unwrap().points[0].memory, Some(1024));
         rec.watch.as_mut().unwrap().clear_sample_timer_for_test();
-        snapshot.processes[0].create_time += 1;
+        snapshot.processes[0].create_time =
+            ProcessBirthMs::from_raw(snapshot.processes[0].create_time.raw() + 1);
         snapshot.timestamp += SAMPLE_MS;
         rec.record(&snapshot).unwrap();
         assert_eq!(rec.view().unwrap().points[1].state, WatchState::Gap);
@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(rec.view().unwrap().total_points, 1);
         assert_eq!(rec.view().unwrap().runs[0].last_ts, snapshot.timestamp);
         let other_run = SeriesQuery {
-            create_time: q.create_time + 1,
+            create_time: ProcessBirthMs::from_raw(q.create_time.raw() + 1),
             ..q.clone()
         };
         assert!(rec.series(&other_run).unwrap().ts.is_empty());

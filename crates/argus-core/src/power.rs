@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::time::Instant;
 
+use crate::identity::ProcessBirthMs;
 use crate::process::ProcessRow;
 
 /// The levels from lowest to highest; `processes.power.<level>` names them.
@@ -114,7 +115,7 @@ impl Trend {
 pub struct PowerTracker {
     epoch: Option<Instant>,
     last: Option<Instant>,
-    trends: HashMap<(u32, i64), Trend>,
+    trends: HashMap<(u32, ProcessBirthMs), Trend>,
     pass: u64,
 }
 
@@ -164,13 +165,14 @@ impl PowerTracker {
 #[cfg(test)]
 mod tests {
     use super::{LEVELS, PowerTracker, estimate, level};
+    use crate::identity::ProcessBirthMs;
     use crate::process::ProcessRow;
     use std::time::{Duration, Instant};
 
     fn row(pid: u32, cpu: f32) -> ProcessRow {
         ProcessRow {
             pid,
-            create_time: 1,
+            create_time: ProcessBirthMs::from_raw(1),
             cpu,
             ..Default::default()
         }
@@ -241,7 +243,7 @@ mod tests {
         assert!(rows[0].power_trend.is_some());
         // The same PID started again is another instance.
         let mut reused_pid = [ProcessRow {
-            create_time: 2,
+            create_time: ProcessBirthMs::from_raw(2),
             ..row(7, 10.0)
         }];
         tracker.apply(&mut reused_pid, 4, start + Duration::from_secs(21));

@@ -7,6 +7,7 @@ pub(crate) use process::ParentAttribute;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use argus_core::{NtBirthTicks, ProcessBirthMs};
 use serde::Serialize;
 use windows::Win32::Foundation::{
     HANDLE, HWND, LPARAM, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
@@ -104,7 +105,7 @@ impl RestartError {
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
 }
 
 struct Shell {
@@ -182,7 +183,7 @@ fn inspect(for_restart: bool) -> Result<Shell, RestartError> {
     let ticks = ((started.dwHighDateTime as u64) << 32) | started.dwLowDateTime as u64;
     let identity = Identity {
         pid,
-        create_time: (ticks / 10000) as i64 - 11644473600000,
+        create_time: NtBirthTicks(ticks as i64).to_birth_ms(),
     };
     if shell_pid() != pid {
         return Err(RestartError::new(ErrorKind::Stale, 1168));
@@ -442,7 +443,7 @@ fn restart_shell(shell: Shell) -> Result<(), RestartError> {
     Ok(())
 }
 
-pub fn restart(pid: u32, create_time: i64) -> Result<(), RestartError> {
+pub fn restart(pid: u32, create_time: ProcessBirthMs) -> Result<(), RestartError> {
     if RESTARTING.swap(true, Ordering::Acquire) {
         return Err(RestartError::new(ErrorKind::Busy, 170));
     }
@@ -476,8 +477,8 @@ pub fn run_mode() -> Option<i32> {
     let result = if args.len() != 4 {
         Err(RestartError::new(ErrorKind::Permission, 5))
     } else {
-        match (args[2].parse(), args[3].parse()) {
-            (Ok(pid), Ok(created)) => restart(pid, created),
+        match (args[2].parse(), args[3].parse::<i64>()) {
+            (Ok(pid), Ok(created)) => restart(pid, ProcessBirthMs::from_raw(created)),
             _ => Err(RestartError::new(ErrorKind::Stale, 87)),
         }
     };

@@ -67,8 +67,10 @@ impl Facts {
     }
 }
 
+use crate::identity::NtBirthTicks;
+
 /// An instance by PID and creation time in FILETIME ticks.
-pub(super) type Key = (u32, i64);
+pub(super) type Key = (u32, NtBirthTicks);
 
 struct Request {
     key: Key,
@@ -174,11 +176,11 @@ mod tests {
             )
         }
         .unwrap();
-        let key = (std::process::id(), filetime_ticks(created));
+        let key = (std::process::id(), NtBirthTicks(filetime_ticks(created)));
         let reader = Reader::new().unwrap();
         assert!(reader.request(key, Facts::default()));
         // A creation time that doesn't match is another instance: nothing is read.
-        assert!(reader.request((key.0, key.1 + 1), Facts::default()));
+        assert!(reader.request((key.0, NtBirthTicks(key.1.0 + 1)), Facts::default()));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut answers = Vec::new();
         while answers.len() < 2 && std::time::Instant::now() < deadline {

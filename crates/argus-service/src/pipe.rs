@@ -25,11 +25,16 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::PCWSTR;
 
-use crate::protocol::{Context, MAX_FRAME, MAX_REPLY, Operation, Reply, Request, execute};
+#[cfg(test)]
+use argus_core::{NtBirthTicks, ProcessBirthMs};
+
+use crate::protocol::{
+    Context, MAX_FRAME, MAX_REPLY, Operation, Reply, Request, RpcOperation, execute,
+};
 use crate::security;
 use crate::util::{Handle, INCOMPATIBLE, Result, wide, win};
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// For the Ping that asks a service which dropped a request for its protocol.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -179,6 +184,19 @@ pub(crate) fn request_with_timeout(
     // process.
     let process =
         Handle(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, expected_pid) }.map_err(win)?);
+    request_with_timeout_pinned(name, &process, expected_pid, operation, timeout)
+}
+
+/// Sends `operation` using a caller-held `PROCESS_SYNCHRONIZE` handle so
+/// verified service connections avoid reopening and re-verifying the process
+/// object on every request.
+pub(crate) fn request_with_timeout_pinned(
+    name: &str,
+    process: &Handle,
+    expected_pid: u32,
+    operation: Operation,
+    timeout: Duration,
+) -> Result<Reply> {
     // Periodic reads fail quietly; probing each would double their traffic
     // for as long as an old service runs.
     let probe = !matches!(
@@ -188,20 +206,37 @@ pub(crate) fn request_with_timeout(
             | Operation::SensorSnapshot {}
             | Operation::DiskSnapshot {}
     );
-    match exchange(name, &process, expected_pid, operation, timeout) {
+    match exchange(name, process, expected_pid, operation, timeout) {
         // A service of another protocol closes the pipe without a reply, and
         // so may one that failed after running the request. Since the first
         // protocol a service rejects every request but Ping of a protocol not
         // its own before running it (handle_client), so a Ping in the
         // version-one envelope tells the two apart.
         Err(e @ (109 | 232 | 233)) if probe => {
-            match exchange(name, &process, expected_pid, Operation::Ping, PROBE_TIMEOUT) {
+            match exchange(name, process, expected_pid, Operation::Ping, PROBE_TIMEOUT) {
                 Err(INCOMPATIBLE) => Err(INCOMPATIBLE),
                 _ => Err(e),
             }
         }
         result => result,
     }
+}
+
+pub(crate) fn call_pinned<O: RpcOperation>(
+    name: &str,
+    process: &Handle,
+    expected_pid: u32,
+    operation: O,
+    timeout: Duration,
+) -> Result<O::Output> {
+    let reply = request_with_timeout_pinned(
+        name,
+        process,
+        expected_pid,
+        operation.into_operation(),
+        timeout,
+    )?;
+    O::parse_reply(reply)
 }
 
 fn exchange(
@@ -776,7 +811,7 @@ pub(crate) mod tests {
     fn an_old_service_that_drops_a_request_is_told_from_a_failure() {
         let terminate = || Operation::Terminate {
             pid: 5,
-            create_time: 1,
+            create_time: ProcessBirthMs::from_raw(1),
         };
         // An old service: the Ping after the dropped request reports its
         // protocol, so the request is known not to have run.
@@ -785,7 +820,7 @@ pub(crate) mod tests {
             (
                 Operation::IoPriority {
                     pid: 5,
-                    create_time: 1,
+                    create_time: ProcessBirthMs::from_raw(1),
                     priority: argus_core::actions::IoPriority::Low,
                 },
                 "IoPriority",
@@ -793,7 +828,7 @@ pub(crate) mod tests {
             (
                 Operation::MemoryPriority {
                     pid: 5,
-                    create_time: 1,
+                    create_time: ProcessBirthMs::from_raw(1),
                     priority: argus_core::actions::MemoryPriority::Low,
                 },
                 "MemoryPriority",
@@ -954,7 +989,7 @@ pub(crate) mod tests {
         }
 
         /// The creation time as requests carry it (Unix ms).
-        fn created(&self) -> i64 {
+        fn created(&self) -> ProcessBirthMs {
             use windows::Win32::System::Threading::GetProcessTimes;
             let (mut created, mut exited, mut kernel, mut user) = Default::default();
             unsafe {
@@ -967,10 +1002,9 @@ pub(crate) mod tests {
                 )
                 .unwrap();
             }
-            let created: windows::Win32::Foundation::FILETIME = created;
-            (((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)) as i64
-                - 116_444_736_000_000_000)
-                / 10_000
+            let ticks = ((u64::from(created.dwHighDateTime) << 32)
+                | u64::from(created.dwLowDateTime)) as i64;
+            NtBirthTicks(ticks).to_birth_ms()
         }
     }
 
@@ -1057,7 +1091,7 @@ pub(crate) mod tests {
             server
                 .call(Operation::Terminate {
                     pid,
-                    create_time: time + 1
+                    create_time: ProcessBirthMs::from_raw(time.raw() + 1)
                 })
                 .unwrap(),
             Reply::Error(argus_core::actions::ActionError::NotFound)
@@ -1078,7 +1112,7 @@ pub(crate) mod tests {
             server
                 .call(Operation::ApplyRule {
                     pid,
-                    create_time: time + 1,
+                    create_time: ProcessBirthMs::from_raw(time.raw() + 1),
                     priority: Some(argus_core::actions::Priority::AboveNormal),
                     efficiency: Some(true)
                 })
@@ -1153,7 +1187,7 @@ pub(crate) mod tests {
                 std::process::id(),
                 Operation::Terminate {
                     pid: 5,
-                    create_time: 0
+                    create_time: ProcessBirthMs::KERNEL_BOOT
                 }
             )
             .unwrap(),
@@ -1417,7 +1451,14 @@ pub(crate) mod tests {
                 Ok(DiskSnapshot {
                     sampled_at_ms: serial * 900,
                     counters: (0..512)
-                        .map(|pid| (pid + 42, 1, serial * 100, serial * 200))
+                        .map(|pid| {
+                            (
+                                pid + 42,
+                                argus_core::ProcessBirthMs::from_raw(1),
+                                serial * 100,
+                                serial * 200,
+                            )
+                        })
                         .collect(),
                     operations: vec![(serial, serial); 512],
                 })

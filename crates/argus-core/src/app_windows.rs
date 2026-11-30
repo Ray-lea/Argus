@@ -31,7 +31,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, s, w};
 
 use crate::actions::{self, ActionError};
-use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
+use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs};
+use crate::util::{OwnedHandle, filetime_ticks};
 
 /// Current placement state of a process's main window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,7 +61,7 @@ pub enum WindowAction {
 #[serde(rename_all = "camelCase")]
 pub struct PickedWindow {
     pub pid: u32,
-    pub create_time: Option<i64>,
+    pub create_time: Option<ProcessBirthMs>,
     pub bounds: [i32; 4],
 }
 
@@ -93,19 +94,23 @@ pub fn state(pid: u32) -> Option<WindowState> {
 }
 
 /// Performs `action` on the front-most taskbar window of the process instance
-/// identified by `pid` + `create_time` (Unix ms; `0` skips the creation-time
-/// check). Verifying the instance first prevents acting on a reused PID.
-pub fn control(pid: u32, create_time: i64, action: WindowAction) -> Result<(), ActionError> {
+/// identified by `pid` + `create_time`. Verifying the instance first prevents
+/// acting on a reused PID.
+pub fn control(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    action: WindowAction,
+) -> Result<(), ActionError> {
     if pid == 0 || pid == 4 {
         return Err(ActionError::Refused);
     }
-    if create_time < 0 {
+    let BirthTime::Verified(birth) = create_time.birth() else {
         return Err(ActionError::NotFound);
-    }
+    };
     // Keep the verified handle open across window lookup so the PID cannot be
     // recycled in between; if OpenProcess itself is denied on a protected GUI
     // process, still try the window operation and let UIPI decide.
-    let verified = match actions::open_instance(pid, create_time, PROCESS_ACCESS_RIGHTS(0)) {
+    let verified = match actions::open_verified(pid, birth, PROCESS_ACCESS_RIGHTS(0)) {
         Ok(handle) => Some(handle),
         Err(ActionError::AccessDenied) => None,
         Err(error) => return Err(error),
@@ -429,7 +434,7 @@ fn resolve_picked_owner(hwnd: HWND) -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
-fn process_create_time(pid: u32) -> Option<i64> {
+fn process_create_time(pid: u32) -> Option<ProcessBirthMs> {
     let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
     let handle = OwnedHandle(raw);
     let (mut created, mut exited, mut kernel, mut user) = (
@@ -439,14 +444,15 @@ fn process_create_time(pid: u32) -> Option<i64> {
         FILETIME::default(),
     );
     unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
-    Some(ticks_to_unix_ms(filetime_ticks(created)))
+    Some(NtBirthTicks(filetime_ticks(created)).to_birth_ms())
 }
 
 #[cfg(test)]
 mod tests {
     use super::{PickedWindow, WindowAction, WindowState, control, owners, pick_at, state};
     use crate::actions::ActionError;
-    use crate::util::{filetime_ticks, ticks_to_unix_ms};
+    use crate::identity::{NtBirthTicks, ProcessBirthMs};
+    use crate::util::filetime_ticks;
     use std::sync::{Mutex, OnceLock, mpsc};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, WPARAM};
@@ -526,7 +532,7 @@ mod tests {
         result.unwrap();
     }
 
-    fn own_create_time() -> i64 {
+    fn own_create_time() -> ProcessBirthMs {
         let (mut created, mut exited, mut kernel, mut user) = (
             FILETIME::default(),
             FILETIME::default(),
@@ -543,7 +549,7 @@ mod tests {
             )
             .expect("own process times");
         }
-        ticks_to_unix_ms(filetime_ticks(created))
+        NtBirthTicks(filetime_ticks(created)).to_birth_ms()
     }
 
     unsafe extern "system" fn test_wndproc(
@@ -634,7 +640,7 @@ mod tests {
             assert_eq!(state(0), None);
             assert_eq!(state(4), None);
             assert!(matches!(
-                control(0, 0, WindowAction::Minimize),
+                control(0, ProcessBirthMs::KERNEL_BOOT, WindowAction::Minimize),
                 Err(ActionError::Refused)
             ));
             assert_eq!(state(me), None);
@@ -675,7 +681,11 @@ mod tests {
 
             // Mismatched creation time (reused PID) is rejected without touching the window.
             assert!(matches!(
-                control(me, created + 1_000, WindowAction::Minimize),
+                control(
+                    me,
+                    ProcessBirthMs::from_raw(created.raw() + 1_000),
+                    WindowAction::Minimize
+                ),
                 Err(ActionError::NotFound)
             ));
             assert_eq!(state(me), Some(WindowState::Normal));

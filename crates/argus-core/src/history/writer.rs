@@ -102,7 +102,7 @@ impl DayWriter {
             let ident = Identity {
                 name: p.name.clone(),
                 pid: p.pid,
-                created: p.create_time,
+                created: p.create_time.raw(),
             };
             let next = self.next_id;
             let id = match self.ids.entry(ident) {

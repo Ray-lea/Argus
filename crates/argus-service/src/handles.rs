@@ -244,7 +244,7 @@ fn run(
     let deadline = Instant::now() + budget;
     let mut report = HandleReport::default();
     report.summary.elevated = argus_core::privilege::is_elevated();
-    let mut found: BTreeMap<(u32, i64), HandleLocker> = BTreeMap::new();
+    let mut found: BTreeMap<(u32, argus_core::ProcessBirthMs), HandleLocker> = BTreeMap::new();
     let mut after = None;
     'restart: for attempt in 0..=MAX_RESTARTS {
         let mut worker = match Worker::spawn(command(&WorkerRequest {
@@ -409,7 +409,7 @@ mod tests {
             });
             emit(ScanEvent::Found(HandleLocker {
                 pid: 10,
-                create_time: 20,
+                create_time: argus_core::ProcessBirthMs::from_raw(20),
                 name: "fixture".into(),
                 path: r"C:\fixture".into(),
                 count: 1,
@@ -425,7 +425,7 @@ mod tests {
             assert_eq!(request.after, Some(Cursor { pid: 10, handle: 2 }));
             emit(ScanEvent::Found(HandleLocker {
                 pid: 10,
-                create_time: 20,
+                create_time: argus_core::ProcessBirthMs::from_raw(20),
                 name: "fixture".into(),
                 path: r"C:\other".into(),
                 count: 1,

@@ -1,6 +1,6 @@
 //! Combines system and process sampling into one snapshot.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::app_windows;
 use crate::diagnostics::{sample_phase, startup_phase};
 use crate::gpu_process::{GpuEngineUsage, GpuProcessTracker, ProcessGpu};
-use crate::hardware::{Hardware, HardwareTracker};
+use crate::hardware::{BusyGpuSet, Hardware, HardwareTracker};
 use crate::leaks::{Leak, LeakTracker};
 use crate::meta::MetaStore;
 use crate::net_process::NetworkTracker;
@@ -34,6 +34,21 @@ pub struct Snapshot {
     pub sessions: Vec<LogonSession>,
     /// Per-process network traffic is measured, locally or by the service.
     pub process_network: bool,
+}
+
+/// Snapshot in progress whose integrated-GPU supplement is deferred until
+/// external service enrichment (such as kernel sensors) has run.
+pub struct SnapshotBuilder(Snapshot);
+
+impl SnapshotBuilder {
+    pub fn snapshot_mut(&mut self) -> &mut Snapshot {
+        &mut self.0
+    }
+
+    pub fn seal(mut self) -> Snapshot {
+        self.0.hardware.supplement_integrated_gpu();
+        self.0
+    }
 }
 
 pub struct Collector {
@@ -105,6 +120,10 @@ impl Collector {
     }
 
     pub fn sample(&mut self) -> Snapshot {
+        self.sample_unsealed().seal()
+    }
+
+    pub fn sample_unsealed(&mut self) -> SnapshotBuilder {
         let mut system = sample_phase("system", || self.system.sample());
         let mut processes = sample_phase("processes", || {
             self.processes.sample(
@@ -112,12 +131,6 @@ impl Collector {
                 self.system.precise_idle_fraction(),
             )
         });
-        // Where the processor clock checks out, total and per-processor usage
-        // come from idle cycles over the processes' own interval: the time
-        // counters' figures stay only where it does not.
-        if let Some(usage) = self.processes.cycle_usage() {
-            system.apply_cycle_usage(usage);
-        }
         let gpu_usage = sample_phase("gpu-processes", || {
             self.gpu_processes
                 .as_mut()
@@ -127,7 +140,7 @@ impl Collector {
             .as_ref()
             .map(|(usage, _)| busy_gpu_luids(usage))
             .unwrap_or_default();
-        let mut hardware = self.hardware.sample_with_busy_gpus(&busy_gpus);
+        let mut hardware = self.hardware.sample(BusyGpuSet(&busy_gpus));
         if let Some((usage, available)) = gpu_usage {
             self.attach_gpu_usage(usage, available, &mut processes, &mut hardware);
         }
@@ -150,24 +163,14 @@ impl Collector {
             p.app_window = apps.contains(&p.pid);
         }
 
-        system.memory_compression = crate::system::compression_store().map(|store| {
-            let process = (store.pid != 0)
-                .then(|| processes.iter().find(|p| p.pid == store.pid))
-                .flatten();
-            store.memory(process.map(|p| p.working_set))
-        });
-        system.process_count = processes.len() as u32;
-        if system.thread_count == 0 {
-            system.thread_count = processes.iter().map(|p| p.threads).sum();
-        }
-        if system.handle_count == 0 {
-            system.handle_count = processes.iter().map(|p| p.handles).sum();
-        }
-        for p in &processes {
-            system.io_read += p.io_read;
-            system.io_write += p.io_write;
-            system.io_other += p.io_other;
-        }
+        // Where the processor clock checks out, total and per-processor usage
+        // come from idle cycles over the processes' own interval: the time
+        // counters' figures stay only where it does not.
+        system.finish_with_processes(
+            self.processes.cycle_usage(),
+            crate::system::compression_store(),
+            &processes,
+        );
 
         self.seq += 1;
         let timestamp = SystemTime::now()
@@ -175,7 +178,7 @@ impl Collector {
             .map(|d| d.as_millis() as i64)
             .unwrap_or_default();
         self.leaks.observe(timestamp, &processes);
-        Snapshot {
+        SnapshotBuilder(Snapshot {
             seq: self.seq,
             timestamp,
             system,
@@ -184,7 +187,7 @@ impl Collector {
             leaks: self.leaks.findings().to_vec(),
             sessions,
             process_network: self.network.is_some(),
-        }
+        })
     }
 
     /// The counters named an adapter that no enumeration returned: a driver
@@ -302,13 +305,16 @@ impl Collector {
     }
 }
 
-fn busy_gpu_luids(usage: &HashMap<u32, ProcessGpu>) -> HashSet<u64> {
-    usage
+fn busy_gpu_luids(usage: &HashMap<u32, ProcessGpu>) -> Vec<u64> {
+    let mut luids: Vec<u64> = usage
         .values()
         .flat_map(|g| &g.engines)
         .filter(|e| e.util > 0.0)
         .map(|e| e.luid)
-        .collect()
+        .collect();
+    luids.sort_unstable();
+    luids.dedup();
+    luids
 }
 
 #[cfg(test)]
@@ -342,7 +348,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        assert_eq!(busy_gpu_luids(&usage), HashSet::from([11]));
+        assert_eq!(busy_gpu_luids(&usage), vec![11]);
     }
     #[test]
     #[ignore = "samples live GPU counters for three seconds"]

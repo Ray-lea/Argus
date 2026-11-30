@@ -30,6 +30,7 @@ use windows::Win32::System::Diagnostics::Etw::{
 };
 use windows::core::{GUID, PCWSTR, PWSTR};
 
+use crate::identity::ProcessBirthMs;
 use crate::util::{AlignedBuf, wide};
 
 const KERNEL_NETWORK: GUID = GUID::from_u128(0x7dd42a49_5329_4832_8dfd_43d979153a88);
@@ -67,15 +68,15 @@ pub fn rate_window_ready(elapsed: Duration) -> bool {
 #[derive(Default)]
 struct RateWindow {
     last: Option<Instant>,
-    identities: HashMap<u32, i64>,
-    values: HashMap<u32, (i64, u64, u64)>,
+    identities: HashMap<u32, ProcessBirthMs>,
+    values: HashMap<u32, (ProcessBirthMs, u64, u64)>,
 }
 
 impl RateWindow {
     fn sample(
         &mut self,
         now: Instant,
-        identities: impl Iterator<Item = (u32, i64)>,
+        identities: impl Iterator<Item = (u32, ProcessBirthMs)>,
         take: impl FnOnce() -> HashMap<u32, (u64, u64)>,
     ) {
         let Some(last) = self.last else {
@@ -105,7 +106,7 @@ impl RateWindow {
         self.last = Some(now);
     }
 
-    fn value(&self, pid: u32, created: i64) -> (u64, u64) {
+    fn value(&self, pid: u32, created: ProcessBirthMs) -> (u64, u64) {
         self.values
             .get(&pid)
             .filter(|value| value.0 == created)
@@ -564,7 +565,8 @@ mod tests {
     fn fast_reads_keep_bytes_until_the_network_window_and_idle_returns_zero() {
         let mut rates = RateWindow::default();
         let at = Instant::now();
-        let ids = [(42, 10)];
+        let b10 = ProcessBirthMs::from_raw(10);
+        let ids = [(42, b10)];
         rates.sample(at, ids.into_iter(), HashMap::new);
         rates.sample(at + Duration::from_millis(250), ids.into_iter(), || {
             panic!("early read drained the ETW buffer")
@@ -572,57 +574,60 @@ mod tests {
         rates.sample(at + Duration::from_millis(500), ids.into_iter(), || {
             HashMap::from([(42, (1000, 2000))])
         });
-        assert_eq!(rates.value(42, 10), (2000, 4000));
+        assert_eq!(rates.value(42, b10), (2000, 4000));
         rates.sample(at + Duration::from_millis(750), ids.into_iter(), || {
             panic!("early read drained the ETW buffer")
         });
-        assert_eq!(rates.value(42, 10), (2000, 4000));
+        assert_eq!(rates.value(42, b10), (2000, 4000));
         rates.sample(at + Duration::from_secs(1), ids.into_iter(), || {
             HashMap::from([(42, (2000, 4000))])
         });
-        assert_eq!(rates.value(42, 10), (4000, 8000));
+        assert_eq!(rates.value(42, b10), (4000, 8000));
         rates.sample(
             at + Duration::from_millis(1500),
             ids.into_iter(),
             HashMap::new,
         );
-        assert_eq!(rates.value(42, 10), (0, 0));
+        assert_eq!(rates.value(42, b10), (0, 0));
     }
 
     #[test]
     fn jitter_and_longer_sampling_use_the_actual_elapsed_time() {
         let mut rates = RateWindow::default();
         let at = Instant::now();
-        let ids = [(42, 10)];
+        let b10 = ProcessBirthMs::from_raw(10);
+        let ids = [(42, b10)];
         rates.sample(at, ids.into_iter(), HashMap::new);
         rates.sample(at + Duration::from_millis(999), ids.into_iter(), || {
             HashMap::from([(42, (999_000, 1_998_000))])
         });
-        assert_eq!(rates.value(42, 10), (1_000_000, 2_000_000));
+        assert_eq!(rates.value(42, b10), (1_000_000, 2_000_000));
         rates.sample(at + Duration::from_millis(5999), ids.into_iter(), || {
             HashMap::from([(42, (5000, 10000))])
         });
-        assert_eq!(rates.value(42, 10), (1000, 2000));
+        assert_eq!(rates.value(42, b10), (1000, 2000));
     }
 
     #[test]
     fn retained_rates_do_not_cross_process_instances() {
         let mut rates = RateWindow::default();
         let at = Instant::now();
-        rates.sample(at, [(42, 10)].into_iter(), HashMap::new);
-        rates.sample(at + Duration::from_secs(1), [(42, 10)].into_iter(), || {
+        let b10 = ProcessBirthMs::from_raw(10);
+        let b20 = ProcessBirthMs::from_raw(20);
+        rates.sample(at, [(42, b10)].into_iter(), HashMap::new);
+        rates.sample(at + Duration::from_secs(1), [(42, b10)].into_iter(), || {
             HashMap::from([(42, (1000, 2000))])
         });
-        assert_eq!(rates.value(42, 10), (1000, 2000));
-        assert_eq!(rates.value(42, 20), (0, 0));
-        rates.sample(at + Duration::from_secs(2), [(42, 20)].into_iter(), || {
+        assert_eq!(rates.value(42, b10), (1000, 2000));
+        assert_eq!(rates.value(42, b20), (0, 0));
+        rates.sample(at + Duration::from_secs(2), [(42, b20)].into_iter(), || {
             HashMap::from([(42, (90000, 180000))])
         });
-        assert_eq!(rates.value(42, 20), (0, 0));
-        rates.sample(at + Duration::from_secs(3), [(42, 20)].into_iter(), || {
+        assert_eq!(rates.value(42, b20), (0, 0));
+        rates.sample(at + Duration::from_secs(3), [(42, b20)].into_iter(), || {
             HashMap::from([(42, (1000, 2000))])
         });
-        assert_eq!(rates.value(42, 20), (1000, 2000));
-        assert_eq!(rates.value(42, 10), (0, 0));
+        assert_eq!(rates.value(42, b20), (1000, 2000));
+        assert_eq!(rates.value(42, b10), (0, 0));
     }
 }

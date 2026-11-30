@@ -153,6 +153,16 @@ impl Hardware {
     }
 }
 
+/// LUIDs of GPUs currently showing positive per-process engine activity.
+#[derive(Copy, Clone, Debug, Default)]
+pub(crate) struct BusyGpuSet<'a>(pub(crate) &'a [u64]);
+
+impl BusyGpuSet<'_> {
+    pub(crate) fn contains(self, luid: u64) -> bool {
+        self.0.contains(&luid)
+    }
+}
+
 pub(crate) struct HardwareTracker {
     cpu: Arc<CpuInfo>,
     sensors: sensors::Sensors,
@@ -198,22 +208,18 @@ impl HardwareTracker {
             npus,
             batteries: startup_phase("hardware.batteries", battery::BatteryTracker::new),
         };
-        startup_phase("hardware.prime", || t.sample()); // establish baselines for rates
+        startup_phase("hardware.prime", || t.sample(BusyGpuSet(&[]))); // establish baselines for rates
         t
     }
 
-    pub fn sample(&mut self) -> Hardware {
-        self.sample_with_busy_gpus(&HashSet::new())
-    }
-
-    pub(crate) fn sample_with_busy_gpus(&mut self, busy_gpus: &HashSet<u64>) -> Hardware {
+    pub(crate) fn sample(&mut self, busy_gpus: BusyGpuSet<'_>) -> Hardware {
         use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
         if unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } != self.cpu.logical {
             self.cpu = Arc::new(cpu::cpu_info());
             self.sensors = sensors::Sensors::new(self.cpu.clone());
         }
         let sensed = crate::diagnostics::sample_phase("cpu-counters", || self.sensors.sample());
-        let mut hardware = Hardware {
+        Hardware {
             cpu: self.cpu.clone(),
             cpu_mhz: sensed.cpu_mhz,
             core_mhz: sensed.core_mhz,
@@ -228,9 +234,7 @@ impl HardwareTracker {
                 startup_phase("hardware.network-sample", || self.nics.sample())
             }),
             gpus: crate::diagnostics::sample_phase("gpu", || {
-                startup_phase("hardware.gpu-sample", || {
-                    self.gpus.sample_with_busy(busy_gpus)
-                })
+                startup_phase("hardware.gpu-sample", || self.gpus.sample(busy_gpus))
             }),
             npus: crate::diagnostics::sample_phase("npu", || {
                 startup_phase("hardware.npu-sample", || self.npus.sample())
@@ -238,8 +242,6 @@ impl HardwareTracker {
             batteries: crate::diagnostics::sample_phase("battery", || {
                 startup_phase("hardware.battery-sample", || self.batteries.sample())
             }),
-        };
-        hardware.supplement_integrated_gpu();
-        hardware
+        }
     }
 }

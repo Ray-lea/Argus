@@ -1,6 +1,7 @@
 //! A watched program is identified from the validated process handle, never a UI label.
 use super::WatchError;
-use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
+use crate::identity::{NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+use crate::util::{OwnedHandle, filetime_ticks};
 use serde::{Deserialize, Serialize};
 use windows::{
     Win32::{
@@ -47,8 +48,8 @@ fn error(error: windows::core::Error) -> WatchError {
 }
 
 impl Instance {
-    pub(super) fn open(pid: u32, created: i64) -> Result<Self, WatchError> {
-        if pid == 0 || created <= 0 {
+    pub(super) fn open(pid: u32, created: UnixBirthMs) -> Result<Self, WatchError> {
+        if pid == 0 {
             return Err(WatchError::Identity);
         }
         let handle = OwnedHandle(
@@ -65,7 +66,7 @@ impl Instance {
         unsafe { GetProcessTimes(handle.0, &mut birth, &mut exited, &mut kernel, &mut user) }
             .map_err(error)?;
         let birth: FILETIME = birth;
-        if ticks_to_unix_ms(filetime_ticks(birth)) != created
+        if NtBirthTicks(filetime_ticks(birth)).to_birth_ms() != ProcessBirthMs::from(created)
             || unsafe { WaitForSingleObject(handle.0, 0) } != WAIT_TIMEOUT
         {
             return Err(WatchError::Identity);
@@ -115,7 +116,7 @@ mod tests {
             !identity("\\Device\\disk\\Folder\\same.exe")
                 .same_program(&identity("\\Device\\disk\\folder\\same.exe"))
         );
-        assert!(Instance::open(std::process::id(), 0).is_err());
+        assert!(UnixBirthMs::try_from(0_i64).is_err());
     }
 
     #[test]
@@ -126,7 +127,7 @@ mod tests {
             process::{Child, Command, Stdio},
         };
         use windows::Win32::Foundation::HANDLE;
-        fn birth(child: &Child) -> i64 {
+        fn birth(child: &Child) -> UnixBirthMs {
             let (mut created, mut exited, mut kernel, mut user) = Default::default();
             unsafe {
                 GetProcessTimes(
@@ -138,7 +139,7 @@ mod tests {
                 )
             }
             .unwrap();
-            ticks_to_unix_ms(filetime_ticks(created))
+            UnixBirthMs::try_from(NtBirthTicks(filetime_ticks(created)).to_birth_ms()).unwrap()
         }
         fn start(path: &std::path::Path) -> Child {
             Command::new(path)
@@ -185,7 +186,13 @@ mod tests {
         assert_ne!(again.id(), first_pid);
         let restarted = Instance::open(again.id(), birth(&again)).unwrap();
         assert!(a_program.same_program(&restarted.program().unwrap()));
-        assert!(Instance::open(again.id(), birth(&again) + 1000).is_err());
+        assert!(
+            Instance::open(
+                again.id(),
+                UnixBirthMs::new(birth(&again).get() + 1000).unwrap()
+            )
+            .is_err()
+        );
         exit(again);
         exit(b);
         drop((first, second, restarted));

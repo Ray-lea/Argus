@@ -316,11 +316,7 @@ impl GpuTracker {
         }
     }
 
-    pub fn sample(&mut self) -> Vec<GpuStats> {
-        self.sample_with_busy(&HashSet::new())
-    }
-
-    pub(crate) fn sample_with_busy(&mut self, busy_luids: &HashSet<u64>) -> Vec<GpuStats> {
+    pub(crate) fn sample(&mut self, busy_luids: super::BusyGpuSet<'_>) -> Vec<GpuStats> {
         let now = Instant::now();
         let interval = self
             .last
@@ -386,7 +382,7 @@ impl GpuTracker {
                     }
                 }
 
-                let busy = a.driver_busy || busy_luids.contains(&luid_key(a.luid));
+                let busy = a.driver_busy || busy_luids.contains(luid_key(a.luid));
                 let access = a
                     .gate
                     .sample(a.device.as_ref(), stats.util > 0.0, busy, now);
@@ -1185,7 +1181,7 @@ mod tests {
                 std::thread::sleep(Duration::from_secs(1));
             }
             let started = Instant::now();
-            let stats = tracker.sample();
+            let stats = tracker.sample(crate::hardware::BusyGpuSet(&[]));
             let micros = started.elapsed().as_micros();
             for (adapter, stats) in tracker.adapters.iter().zip(&stats) {
                 println!(

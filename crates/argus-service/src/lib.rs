@@ -13,6 +13,7 @@ mod install;
 mod layout;
 mod network;
 mod pipe;
+mod poller;
 mod protocol;
 mod security;
 mod sensors;
@@ -20,6 +21,7 @@ mod server;
 mod snapshot;
 pub mod taskmgr;
 mod util;
+mod verified;
 
 use argus_core::tr;
 
@@ -28,7 +30,7 @@ pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
 pub use install::{Damage, ServiceStatus, manage, status};
 pub use network::NetworkFrame;
-pub use protocol::{Operation, Reply};
+pub use protocol::{Operation, Reply, RpcOperation};
 pub use sensors::{MAX_SENSOR_POLL, SensorClient};
 
 pub const SERVICE_NAME: &str = if cfg!(debug_assertions) {
@@ -125,22 +127,15 @@ fn remove_for_uninstall() -> i32 {
 /// Handle queries are read-only, so a failed service query can safely fall
 /// back to the current account. Keep its failure visible with partial results.
 pub fn find_handle_lockers(paths: Vec<String>) -> argus_core::handles::HandleReport {
-    let service = install::running_pid()
-        .map_err(util::message)
-        .and_then(|pid| {
-            pid.map(|pid| {
-                pipe::request_with_timeout(
-                    PIPE_NAME,
-                    pid,
-                    Operation::FindHandles {
-                        paths: paths.clone(),
-                    },
-                    std::time::Duration::from_secs(20),
-                )
-                .map_err(util::message)
-            })
-            .transpose()
-        });
+    let service = verified::global()
+        .request(
+            PIPE_NAME,
+            Operation::FindHandles {
+                paths: paths.clone(),
+            },
+            std::time::Duration::from_secs(20),
+        )
+        .map_err(util::message);
     let fallback = match service {
         Ok(Some(Reply::Handles(mut report))) if report.summary.available => {
             report.summary.via_service = true;
@@ -229,17 +224,11 @@ pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetai
 /// None means no service is installed. Once connected, never retry a mutation
 /// locally: a lost reply does not tell us whether the operation already ran.
 pub fn request(operation: Operation) -> Result<Option<Reply>, String> {
-    let Some(pid) = util::stage(
-        "privileged operation service lookup",
-        install::running_pid(),
+    util::stage(
+        "privileged operation service request",
+        verified::global().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT),
     )
-    .map_err(util::message)?
-    else {
-        return Ok(None);
-    };
-    pipe::request(PIPE_NAME, pid, operation)
-        .map(Some)
-        .map_err(util::message)
+    .map_err(util::message)
 }
 
 /// How the privileged service took an operation of the host.
@@ -256,11 +245,9 @@ pub enum Routed {
 /// Like `request`, telling an outdated service from a failed one. The only
 /// error after which the host may still act itself is `Outdated`.
 pub fn route(operation: Operation) -> Result<Routed, String> {
-    let Some(pid) = install::running_pid().map_err(util::message)? else {
-        return Ok(Routed::Absent);
-    };
-    match pipe::request(PIPE_NAME, pid, operation) {
-        Ok(reply) => Ok(Routed::Replied(Box::new(reply))),
+    match verified::global().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT) {
+        Ok(None) => Ok(Routed::Absent),
+        Ok(Some(reply)) => Ok(Routed::Replied(Box::new(reply))),
         Err(util::INCOMPATIBLE) => Ok(Routed::Outdated),
         Err(e) => Err(util::message(e)),
     }

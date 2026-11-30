@@ -30,12 +30,12 @@ use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::security;
-#[cfg(test)]
-use crate::util::UNSAFE_PATH;
 use crate::util::{
     DAMAGED, FOREIGN_SERVICE, Handle, ORPHANED, OTHER_OWNER, Result, START_DENIED,
-    TASK_MANAGER_FOLLOW, io, message, wide, win,
+    TASK_MANAGER_CONFLICT, TASK_MANAGER_FOLLOW, io, message, wide, win,
 };
+#[cfg(test)]
+use crate::util::{TASK_MANAGER_ACTIVE, UNSAFE_PATH};
 
 static MANAGING: AtomicBool = AtomicBool::new(false);
 const OWNER_FILE: &str = "owner.sid";
@@ -1441,11 +1441,12 @@ pub(crate) fn run_helper(action: &str, sid: &str) -> Result<()> {
             // apart from the service's and its launcher does not need it.
             // Anything else is restored first: never retire service/recovery
             // files while IFEO still owns them.
-            let followed = action != "install"
-                && crate::taskmgr::follow_update(&dir).map_err(|_| TASK_MANAGER_FOLLOW)?;
-            if !followed {
-                restore_task_manager(&dir)?;
-            }
+            prepare_task_manager_update(
+                action,
+                &dir,
+                |d| crate::taskmgr::follow_update(d).map_err(|_| TASK_MANAGER_FOLLOW),
+                restore_task_manager,
+            )?;
         }
         install_or_update(&mut machine, sid)
     };
@@ -1540,6 +1541,28 @@ fn clean(directory: &crate::cleanup::Directory) -> Result<()> {
     result
 }
 
+fn prepare_task_manager_update(
+    action: &str,
+    dir: &Path,
+    follow: impl FnOnce(&Path) -> Result<bool>,
+    restore: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    let followed = action != "install" && follow(dir)?;
+    if !followed {
+        match restore(dir) {
+            Ok(()) => {}
+            Err(TASK_MANAGER_CONFLICT) if matches!(action, "update" | "repair") => {
+                argus_core::diagnostics::warn(
+                    "service.update.taskmgr_conflict_preserved",
+                    format!("action={action}; third-party task manager replacement preserved"),
+                );
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 /// Restores the system task manager before the service changes, then deletes
 /// the interface copies nothing names any more (older versions left them).
 /// The caller holds install.lock.
@@ -1617,6 +1640,7 @@ pub fn manage(action: &str) -> std::result::Result<ServiceStatus, String> {
     struct Busy;
     impl Drop for Busy {
         fn drop(&mut self) {
+            crate::verified::global().invalidate();
             MANAGING.store(false, Ordering::Release);
         }
     }
@@ -2939,5 +2963,67 @@ mod tests {
         expected.sort();
         assert_eq!(names(&dir), expected);
         drop(directory);
+    }
+
+    #[test]
+    fn update_preserves_taskmgr_recovery_files_and_proceeds_when_ifeo_is_held_by_other() {
+        let dir = std::env::temp_dir().join(format!(
+            "argus-install-ifeo-conflict-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let kept = [
+            "taskmgr-recovery.json",
+            "argus-taskmgr-launcher.exe",
+            "argus-taskmgr-recover.exe",
+            "argus-taskmgr-ui.exe",
+        ];
+        for name in kept {
+            fs::write(dir.join(name), b"preserved").unwrap();
+        }
+        let mut world = World::installed(IMAGE, true);
+        world.running = true;
+
+        let swept = AtomicBool::new(false);
+        let conflict_restore = |_: &Path| -> Result<()> {
+            if !swept.load(Ordering::Relaxed) {
+                return Err(TASK_MANAGER_CONFLICT);
+            }
+            Ok(())
+        };
+
+        for action in ["update", "repair"] {
+            assert_eq!(
+                prepare_task_manager_update(action, &dir, |_| Ok(false), conflict_restore),
+                Ok(())
+            );
+        }
+        assert!(!swept.load(Ordering::Relaxed));
+        for name in kept {
+            assert!(dir.join(name).exists(), "missing preserved file {name}");
+        }
+
+        // Proceeding with service update still succeeds and survives crashes.
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
+        assert_eq!(world.build(), Some("new"));
+        assert!(world.running);
+        world.survives_a_crash();
+
+        // Install and active-replacement errors remain blocking.
+        assert_eq!(
+            prepare_task_manager_update("install", &dir, |_| Ok(false), conflict_restore),
+            Err(TASK_MANAGER_CONFLICT)
+        );
+        assert_eq!(
+            prepare_task_manager_update(
+                "update",
+                &dir,
+                |_| Ok(false),
+                |_| Err(TASK_MANAGER_ACTIVE)
+            ),
+            Err(TASK_MANAGER_ACTIVE)
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

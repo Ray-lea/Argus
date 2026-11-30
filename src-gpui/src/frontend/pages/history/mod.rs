@@ -97,7 +97,7 @@ fn watch_fixture_points(points: &[Value]) -> Points {
     let last = points.last().map_or(first, |p| p.ts);
     let query = SeriesQuery {
         pid: 0,
-        create_time: 0,
+        create_time: argus_core::ProcessBirthMs::KERNEL_BOOT,
         from: first,
         to: last,
         bucket: SECOND,

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use argus_core::{actions, details, process};
+use argus_core::{ProcessBirthMs, actions, details, process};
 
 /// Longest wait for the leftovers to finish exiting before starting anyway.
 const WAIT: Duration = Duration::from_secs(3);
@@ -17,7 +17,7 @@ pub fn is_close_arg(arg: &str) -> bool {
 /// during installation or removal.
 pub fn close_copies(identifier: &str) {
     // A copy an update replaced while it ran is listed under its new name.
-    let copies: Vec<(u32, i64)> = process::find_by(|name| {
+    let copies: Vec<(u32, ProcessBirthMs)> = process::find_by(|name| {
         let name = name.to_ascii_lowercase();
         name.starts_with("argus-taskmgr-ui") || name.starts_with("argus-admin")
     })

@@ -13,8 +13,9 @@ use windows::Win32::System::RestartManager::{
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::actions::ActionError;
+use crate::identity::{NtBirthTicks, ProcessBirthMs};
 use crate::tr;
-use crate::util::{filetime_ticks, from_wide, ticks_to_unix_ms, wide};
+use crate::util::{filetime_ticks, from_wide, wide};
 
 /// Folders are checked file by file; cap the walk so a drive root stays responsive.
 const MAX_FILES: usize = 20_000;
@@ -25,7 +26,7 @@ const REGISTER_BATCH: usize = 500;
 pub struct Locker {
     pub pid: u32,
     /// Unix ms, to tell a reused PID apart.
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub app_name: String,
     pub service: Option<String>,
     /// `window` | `service` | `explorer` | `console` | `critical` | `other`
@@ -133,7 +134,7 @@ pub fn find_lockers(paths: &[String]) -> Result<LockReport, ActionError> {
         .iter()
         .map(|i| Locker {
             pid: i.Process.dwProcessId,
-            create_time: ticks_to_unix_ms(filetime_ticks(i.Process.ProcessStartTime)),
+            create_time: NtBirthTicks(filetime_ticks(i.Process.ProcessStartTime)).to_birth_ms(),
             app_name: from_wide(&i.strAppName),
             service: Some(from_wide(&i.strServiceShortName)).filter(|s| !s.is_empty()),
             kind: match i.ApplicationType.0 {
@@ -258,7 +259,7 @@ mod tests {
         HandleReport {
             lockers: vec![HandleLocker {
                 pid: 10,
-                create_time: 20,
+                create_time: ProcessBirthMs::from_raw(20),
                 name: "test.exe".into(),
                 path: r"C:\test".into(),
                 count: 2,
@@ -275,7 +276,7 @@ mod tests {
         let base = LockReport {
             lockers: vec![Locker {
                 pid: 10,
-                create_time: 20,
+                create_time: ProcessBirthMs::from_raw(20),
                 app_name: "Friendly name".into(),
                 service: Some("service".into()),
                 kind: "service",
@@ -293,7 +294,7 @@ mod tests {
         assert_eq!(result.lockers[0].handle_count, 2);
         assert_eq!(result.lockers[0].app_name, "Friendly name");
         let mut reused = handle_report();
-        reused.lockers[0].create_time = 30;
+        reused.lockers[0].create_time = ProcessBirthMs::from_raw(30);
         result.merge_handles(reused);
         assert_eq!(result.lockers.len(), 2);
     }

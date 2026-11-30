@@ -238,7 +238,7 @@ mod tests {
         let shell = Shell {
             identity: super::super::Identity {
                 pid: unsafe { GetCurrentProcessId() },
-                create_time: 0,
+                create_time: argus_core::ProcessBirthMs::KERNEL_BOOT,
             },
             process: Handle(
                 unsafe {

@@ -46,7 +46,7 @@ pub(crate) fn from_wide(buf: &[u16]) -> String {
 const EPOCH_DIFF_100NS: i64 = 116_444_736_000_000_000;
 
 /// Converts a Windows timestamp in 100 ns ticks to Unix milliseconds (0 stays 0).
-pub(crate) fn ticks_to_unix_ms(ticks: i64) -> i64 {
+pub(crate) const fn ticks_to_unix_ms(ticks: i64) -> i64 {
     if ticks <= EPOCH_DIFF_100NS {
         0
     } else {

@@ -636,16 +636,21 @@ fn standard(owner: usize, command: &str) -> Result<(), TaskError> {
 }
 
 fn run_worker(
+    exclusive: bool,
     work: impl FnOnce() -> Result<(), TaskError> + Send + 'static,
 ) -> Result<(), TaskError> {
-    if RUNNING.swap(true, Ordering::Acquire) {
-        return Err(TaskError {
-            kind: ErrorKind::Busy,
-            code: 170,
-            stage: "already running",
-        });
-    }
-    let _running = Running;
+    let _running = if exclusive {
+        if RUNNING.swap(true, Ordering::Acquire) {
+            return Err(TaskError {
+                kind: ErrorKind::Busy,
+                code: 170,
+                stage: "already running",
+            });
+        }
+        Some(Running)
+    } else {
+        None
+    };
     std::thread::Builder::new()
         .name("argus-launch".into())
         .spawn(work)
@@ -663,7 +668,7 @@ pub fn launch_installed(command: String) -> Result<(), TaskError> {
     if !valid(&command) {
         return Err(TaskError::code("validate", 87));
     }
-    run_worker(move || {
+    run_worker(false, move || {
         if !argus_core::privilege::is_elevated() {
             return activate(0, &command, false);
         }
@@ -693,7 +698,7 @@ pub fn launch(owner: usize, command: String, elevated: bool) -> Result<(), TaskE
     if !valid(&command) {
         return Err(TaskError::code("validate", 87));
     }
-    let result = run_worker(move || {
+    let result = run_worker(elevated, move || {
         if !elevated && argus_core::privilege::is_elevated() {
             standard(owner, &command)
         } else {
@@ -1110,5 +1115,27 @@ mod tests {
                 .unwrap();
             assert_eq!(code, expected, "{target}");
         }
+    }
+
+    #[test]
+    fn non_elevated_worker_runs_even_while_exclusive_lock_is_held() {
+        let (entered, started) = std::sync::mpsc::channel();
+        let (release, gate) = std::sync::mpsc::channel();
+        let exclusive = std::thread::spawn(move || {
+            run_worker(true, move || {
+                entered.send(()).unwrap();
+                gate.recv_timeout(std::time::Duration::from_secs(2))
+                    .unwrap();
+                Ok(())
+            })
+        });
+        started
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap();
+        let busy = run_worker(true, || Ok(())).unwrap_err();
+        assert!(matches!(busy.kind, ErrorKind::Busy));
+        assert!(run_worker(false, || Ok(())).is_ok());
+        release.send(()).unwrap();
+        exclusive.join().unwrap().unwrap();
     }
 }

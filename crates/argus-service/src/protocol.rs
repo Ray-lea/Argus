@@ -2,6 +2,7 @@ use argus_core::actions::{self, ActionError, IoPriority, MemoryPriority, Priorit
 use argus_core::connections;
 use argus_core::rules::{self, ProcessRule};
 use argus_core::services::{ServiceAction, ServiceCatalog, StartType};
+use argus_core::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_FRAME: usize = 16 * 1024;
@@ -65,37 +66,37 @@ pub enum Operation {
     },
     ApplyRule {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: Option<Priority>,
         efficiency: Option<bool>,
     },
     Terminate {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
     },
     Priority {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: Priority,
     },
     Efficiency {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         on: bool,
     },
     IoPriority {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: IoPriority,
     },
     MemoryPriority {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: MemoryPriority,
     },
     Suspend {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         suspend: bool,
     },
     ControlService {
@@ -154,6 +155,95 @@ pub enum Reply {
     Error(ActionError),
 }
 
+/// Typed binding between a wire `Operation` and the `Reply` variant expected
+/// from the service, without changing the JSON wire protocol (`PROTOCOL = 12`).
+pub trait RpcOperation {
+    type Output;
+    fn into_operation(self) -> Operation;
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output>;
+}
+
+pub(crate) struct PingOp;
+impl RpcOperation for PingOp {
+    type Output = Option<u32>;
+    fn into_operation(self) -> Operation {
+        Operation::Ping
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Pong {
+                sensor_driver_version,
+                ..
+            } => Ok(sensor_driver_version),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct NetworkSnapshotOp;
+impl RpcOperation for NetworkSnapshotOp {
+    type Output = Option<crate::NetworkFrame>;
+    fn into_operation(self) -> Operation {
+        Operation::NetworkSnapshot
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Network(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct SensorSnapshotOp;
+impl RpcOperation for SensorSnapshotOp {
+    type Output = Box<argus_core::hardware::CpuSensors>;
+    fn into_operation(self) -> Operation {
+        Operation::SensorSnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Sensors(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct DiskSnapshotOp;
+impl RpcOperation for DiskSnapshotOp {
+    type Output = Reply;
+    fn into_operation(self) -> Operation {
+        Operation::DiskSnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        Ok(reply)
+    }
+}
+
+pub(crate) struct ApplyRuleOp {
+    pub pid: u32,
+    pub create_time: ProcessBirthMs,
+    pub priority: Option<Priority>,
+    pub efficiency: Option<bool>,
+}
+impl RpcOperation for ApplyRuleOp {
+    type Output = Result<(), ActionError>;
+    fn into_operation(self) -> Operation {
+        Operation::ApplyRule {
+            pid: self.pid,
+            create_time: self.create_time,
+            priority: self.priority,
+            efficiency: self.efficiency,
+        }
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Done => Ok(Ok(())),
+            Reply::Error(e) => Ok(Err(e)),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
 impl Operation {
     pub fn validate(&self) -> Result<(), ActionError> {
         match self {
@@ -179,7 +269,10 @@ impl Operation {
             | Self::Suspend {
                 pid, create_time, ..
             } => {
-                if *pid <= 4 || *pid == std::process::id() || *create_time <= 0 {
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                {
                     return Err(ActionError::Refused);
                 }
             }
@@ -191,7 +284,7 @@ impl Operation {
             } => {
                 if *pid <= 4
                     || *pid == std::process::id()
-                    || *create_time <= 0
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
                     || !priority.settable()
                 {
                     return Err(ActionError::Refused);
@@ -385,7 +478,7 @@ mod tests {
     fn suspend_refuses_system_service_unresolved_and_client_targets() {
         let suspend = |pid, create_time| Operation::Suspend {
             pid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             suspend: true,
         };
         for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
@@ -408,12 +501,12 @@ mod tests {
     fn io_and_memory_priority_refuse_reserved_levels_and_protected_targets() {
         let io = |pid, create_time, priority| Operation::IoPriority {
             pid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             priority,
         };
         let memory = |pid, create_time| Operation::MemoryPriority {
             pid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             priority: MemoryPriority::VeryLow,
         };
         for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
@@ -480,7 +573,12 @@ mod tests {
         let reply = Reply::Disk(Some(argus_core::disk_process::DiskSnapshot {
             sampled_at_ms: u64::MAX,
             counters: vec![
-                (u32::MAX, i64::MAX, u64::MAX, u64::MAX);
+                (
+                    u32::MAX,
+                    ProcessBirthMs::from_raw(i64::MAX),
+                    u64::MAX,
+                    u64::MAX
+                );
                 argus_core::disk_process::MAX_PROCESSES
             ],
             operations: vec![(u64::MAX, u64::MAX); argus_core::disk_process::MAX_PROCESSES],
@@ -608,7 +706,7 @@ mod tests {
             lockers: (0..argus_core::handles::MAX_LOCKERS)
                 .map(|pid| argus_core::handles::HandleLocker {
                     pid: pid as u32,
-                    create_time: i64::MAX,
+                    create_time: ProcessBirthMs::from_raw(i64::MAX),
                     name: "\u{0001}".repeat(256),
                     path: "\u{0001}".repeat(1024),
                     count: usize::MAX,
@@ -636,7 +734,7 @@ mod tests {
         assert!(
             Operation::Terminate {
                 pid: 100,
-                create_time: 0
+                create_time: ProcessBirthMs::KERNEL_BOOT
             }
             .validate()
             .is_err()
@@ -644,7 +742,7 @@ mod tests {
         assert!(
             Operation::Terminate {
                 pid: 4,
-                create_time: 1
+                create_time: ProcessBirthMs::from_raw(1)
             }
             .validate()
             .is_err()

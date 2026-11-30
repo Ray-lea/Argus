@@ -201,7 +201,7 @@ impl Reader {
 struct Live {
     identity: Identity,
     first_seen: Instant,
-    created: Option<i64>,
+    created: Option<crate::identity::ProcessBirthMs>,
     key: Option<Arc<str>>,
     pending: Option<ProcessRow>,
     counters: Option<(ProcessRow, Instant)>,
@@ -348,7 +348,7 @@ mod tests {
             pid: id.pid,
             ppid: id.parent,
             name: id.name.clone(),
-            create_time: -1,
+            create_time: crate::identity::ProcessBirthMs::PENDING,
             counters_pending: true,
             sample_reused: true,
             ..Default::default()
@@ -358,7 +358,7 @@ mod tests {
         ProcessRow {
             pid,
             name: "probe.exe".into(),
-            create_time: created,
+            create_time: crate::identity::ProcessBirthMs::from_raw(created),
             sequence_number: sequence,
             cpu: 42.,
             private_ws: 4096,
@@ -409,7 +409,10 @@ mod tests {
         let replacement = roster.merge(vec![counted(10, Some(1), 100)], span, pending);
         assert!(replacement[0].counters_pending);
         assert_ne!(replacement[0].instance_key, old[0].instance_key);
-        assert_eq!(replacement[0].create_time, -1);
+        assert_eq!(
+            replacement[0].create_time,
+            crate::identity::ProcessBirthMs::PENDING
+        );
         assert_eq!(replacement[0].cpu, 0.);
     }
 

@@ -15,7 +15,7 @@ pub(super) struct ProcAcc {
     missing: u32,
     pub(super) name: Arc<str>,
     pub(super) pid: u32,
-    pub(super) create_time: i64,
+    pub(super) create_time: crate::identity::ProcessBirthMs,
     pub(super) cpu: f64,
     pub(super) mem: u64,
     pub(super) io: f64,
@@ -279,7 +279,10 @@ impl HistoryRecorder {
                 pid: p.pid,
                 ..Default::default()
             });
-            if p.create_time > 0 {
+            if matches!(
+                p.create_time.birth(),
+                crate::identity::BirthTime::Verified(_)
+            ) {
                 acc.create_time = p.create_time;
             }
             if p.stale || p.sample_reused || p.counters_pending {
@@ -438,7 +441,7 @@ impl HistoryRecorder {
                     }
                 }
             },
-            |p| (p.pid, p.create_time),
+            |p| (p.pid, p.create_time.raw()),
         );
         let size = file.writer.frame(
             &mut file.out,
@@ -593,9 +596,9 @@ mod tests {
         let base = 20_737 * DAY_MS;
         let mut rec = HistoryRecorder::new(dir.clone());
         let mut first = proc(42, "worker.exe", 20., 1024);
-        first.create_time = base - 1000;
+        first.create_time = crate::identity::ProcessBirthMs::from_raw(base - 1000);
         let mut second = first.clone();
-        second.create_time = base + 1000;
+        second.create_time = crate::identity::ProcessBirthMs::from_raw(base + 1000);
         rec.record(&snapshot(base, 20., vec![first]));
         rec.record(&snapshot(base + 1000, 20., vec![second]));
         rec.record(&snapshot(base + FRAME_MS, 1., Vec::new()));
@@ -620,7 +623,11 @@ mod tests {
             let ready = proc(1, "ready.exe", 20., 1024);
             let mut new = proc(2, "new.exe", 40., 1024);
             new.instance_key = Some("2:seq:50".into());
-            new.create_time = if i < 4 { -1 } else { 123 };
+            new.create_time = if i < 4 {
+                crate::identity::ProcessBirthMs::PENDING
+            } else {
+                crate::identity::ProcessBirthMs::from_raw(123)
+            };
             new.counters_pending = i < 4;
             rec.record(&snapshot(base + i * 1000, 10., vec![ready, new]));
         }

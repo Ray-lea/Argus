@@ -222,10 +222,26 @@ impl Drop for WideSecret {
     }
 }
 
-struct RevertGuard;
-impl Drop for RevertGuard {
+struct ImpersonationScope {
+    active: bool,
+}
+
+impl ImpersonationScope {
+    fn entered() -> Self {
+        Self { active: true }
+    }
+
+    fn revert_now(&mut self) {
+        if self.active {
+            self.active = false;
+            let _ = unsafe { RevertToSelf() };
+        }
+    }
+}
+
+impl Drop for ImpersonationScope {
     fn drop(&mut self) {
-        let _ = unsafe { RevertToSelf() };
+        self.revert_now();
     }
 }
 
@@ -679,7 +695,7 @@ fn open_system_process_token(preferred_session: u32) -> Result<Handle, TaskError
 /// (`SetTokenInformation(TokenSessionId)`, opening `TrustedInstaller.exe`,
 /// querying `TokenLinkedToken`, `CreateProcessAsUserW`) hold `SeTcbPrivilege`
 /// and `SeAssignPrimaryTokenPrivilege`.
-fn impersonate_system(session_id: u32) -> Result<(Handle, RevertGuard), TaskError> {
+fn impersonate_system(session_id: u32) -> Result<(Handle, ImpersonationScope), TaskError> {
     let sys_tok = open_system_process_token(session_id)?;
     let mut imp = HANDLE::default();
     unsafe {
@@ -706,7 +722,7 @@ fn impersonate_system(session_id: u32) -> Result<(Handle, RevertGuard), TaskErro
     );
     unsafe { ImpersonateLoggedOnUser(imp.0) }
         .map_err(|e| TaskError::win("ImpersonateLoggedOnUser", e))?;
-    Ok((sys_tok, RevertGuard))
+    Ok((sys_tok, ImpersonationScope::entered()))
 }
 
 fn ensure_trusted_installer_pid() -> Result<u32, TaskError> {
@@ -779,6 +795,7 @@ fn spawn_with_primary_token(
     session_id: u32,
     raw_command: &str,
     prefer_secondary_logon: bool,
+    impersonation: Option<&mut ImpersonationScope>,
 ) -> Result<(), TaskError> {
     let sys_dir = system_directory()?;
     let sys_dir_w = wide(&sys_dir.to_string_lossy());
@@ -853,7 +870,9 @@ fn spawn_with_primary_token(
 
     // `CreateProcessWithTokenW` talks to Secondary Logon (`seclogon`) as the
     // caller's process identity, so revert thread impersonation first.
-    let _ = unsafe { RevertToSelf() };
+    if let Some(scope) = impersonation {
+        scope.revert_now();
+    }
     let mut line_w = wide(&line);
     unsafe {
         CreateProcessWithTokenW(
@@ -900,14 +919,19 @@ fn launch_administrator_all_privileges(session_id: u32, command: &str) -> Result
     let primary = Handle(primary);
     enable_all_token_privileges(primary.0)?;
     // Use `CreateProcessWithTokenW` unless `SeAssignPrimaryTokenPrivilege` is held.
-    let sys_impersonation = impersonate_system(session_id).ok();
-    let res = spawn_with_primary_token(primary.0, session_id, command, sys_impersonation.is_none());
-    drop(sys_impersonation);
-    res
+    let mut sys_impersonation = impersonate_system(session_id).ok().map(|(_, scope)| scope);
+    let prefer_secondary_logon = sys_impersonation.is_none();
+    spawn_with_primary_token(
+        primary.0,
+        session_id,
+        command,
+        prefer_secondary_logon,
+        sys_impersonation.as_mut(),
+    )
 }
 
 fn launch_as_system(session_id: u32, command: &str, all_privileges: bool) -> Result<(), TaskError> {
-    let (sys_tok, _revert) = impersonate_system(session_id)?;
+    let (sys_tok, mut revert) = impersonate_system(session_id)?;
     let mut primary = HANDLE::default();
     unsafe {
         DuplicateTokenEx(
@@ -924,7 +948,7 @@ fn launch_as_system(session_id: u32, command: &str, all_privileges: bool) -> Res
     if all_privileges {
         enable_all_token_privileges(primary.0)?;
     }
-    spawn_with_primary_token(primary.0, session_id, command, false)
+    spawn_with_primary_token(primary.0, session_id, command, false, Some(&mut revert))
 }
 
 fn launch_as_trusted_installer(
@@ -932,7 +956,7 @@ fn launch_as_trusted_installer(
     command: &str,
     all_privileges: bool,
 ) -> Result<(), TaskError> {
-    let (_sys_tok, _revert) = impersonate_system(session_id)?;
+    let (_sys_tok, mut revert) = impersonate_system(session_id)?;
     let ti_pid = ensure_trusted_installer_pid()?;
     let process = unsafe { OpenProcess(PROCESS_QUERY_INFORMATION, false, ti_pid) }
         .or_else(|_| unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, ti_pid) })
@@ -965,7 +989,7 @@ fn launch_as_trusted_installer(
     if all_privileges {
         enable_all_token_privileges(primary.0)?;
     }
-    spawn_with_primary_token(primary.0, session_id, command, false)
+    spawn_with_primary_token(primary.0, session_id, command, false, Some(&mut revert))
 }
 
 fn launch_other_user_standard(options: &TaskOptions) -> Result<(), TaskError> {
@@ -1019,7 +1043,7 @@ fn launch_other_user_elevated(session_id: u32, options: &TaskOptions) -> Result<
     let (domain, account) = parse_user_account(&options.user)?;
     // Impersonate `SYSTEM` so `TokenLinkedToken` yields a full impersonation/primary
     // token rather than an identification-level token.
-    let sys_guard = impersonate_system(session_id).ok();
+    let mut sys_guard = impersonate_system(session_id).ok().map(|(_, s)| s);
 
     let account_w = wide(account);
     let domain_w = domain.map(wide);
@@ -1108,10 +1132,12 @@ fn launch_other_user_elevated(session_id: u32, options: &TaskOptions) -> Result<
         enable_all_token_privileges(primary.0)?;
     }
 
-    drop(sys_guard);
+    if let Some(scope) = &mut sys_guard {
+        scope.revert_now();
+    }
     // Secondary Logon sets up interactive WindowStation/Desktop ACEs for the
     // other account's logon SID automatically.
-    spawn_with_primary_token(primary.0, session_id, &options.command, true)
+    spawn_with_primary_token(primary.0, session_id, &options.command, true, None)
 }
 
 /// Runs an elevated task inside an already-elevated process (either Argus itself
@@ -1500,7 +1526,7 @@ pub fn launch_with(owner: usize, options: TaskOptions) -> Result<(), TaskError> 
     let all_privileges = options.all_privileges;
     let other_elevated = options.other_elevated;
 
-    let result = run_worker(move || {
+    let result = run_worker(true, move || {
         let elevated_host = argus_core::privilege::is_elevated();
         match identity {
             TaskIdentity::Standard => {
@@ -1821,5 +1847,20 @@ mod tests {
         let _ = child.wait();
         assert!(matches!(err.kind, ErrorKind::LogonFailed));
         assert_eq!(err.code, 1326);
+    }
+
+    #[test]
+    fn impersonation_scope_reverts_once_on_explicit_revert_or_drop() {
+        let mut scope = ImpersonationScope::entered();
+        assert!(scope.active);
+        scope.revert_now();
+        assert!(!scope.active);
+        scope.revert_now();
+        assert!(!scope.active);
+        drop(scope);
+
+        let guard = ImpersonationScope::entered();
+        assert!(guard.active);
+        drop(guard);
     }
 }

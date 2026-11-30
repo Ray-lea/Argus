@@ -521,15 +521,17 @@ impl Sampler {
                     }
 
                     let stale_after = schedule.taken(now, forced, period);
-                    let mut snapshot = collector.sample();
-                    sensors.enrich(&mut snapshot, kernel_sensors, period, stale_after);
-                    network.enrich(&mut snapshot, stale_after);
-                    disk.enrich(&mut snapshot, stale_after);
+                    let mut builder = collector.sample_unsealed();
+                    let snapshot = builder.snapshot_mut();
+                    sensors.enrich(snapshot, kernel_sensors, period, stale_after);
+                    network.enrich(snapshot, stale_after);
+                    disk.enrich(snapshot, stale_after);
                     if let Some(failure) = disk.new_failure() {
                         log::warn!("per-process disk I/O unavailable: {failure}");
                     }
                     let logical_cpus = snapshot.system.logical_cpus;
                     power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
+                    let snapshot = builder.seal();
                     rules.observe(&snapshot.processes);
                     if let Some(recorder) = &mut history {
                         recorder.record(&snapshot);

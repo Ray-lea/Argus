@@ -28,10 +28,11 @@ use windows::Win32::System::Threading::{
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::actions::ActionError;
+use crate::identity::{NtBirthTicks, ProcessBirthMs};
 use crate::nt::{self, ProcessIter, UnicodeString};
 use crate::paths::PathResolver;
 use crate::tr;
-use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, from_wide, ticks_to_unix_ms, wide};
+use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, from_wide, wide};
 
 pub const MAX_LOCKERS: usize = 128;
 pub const MAX_PATH_BYTES: usize = 8192;
@@ -47,7 +48,7 @@ pub struct Cursor {
 #[serde(rename_all = "camelCase")]
 pub struct HandleLocker {
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub name: String,
     pub path: String,
     pub count: usize,
@@ -323,8 +324,7 @@ fn targets(paths: &[String]) -> Result<Vec<Target>, ActionError> {
 }
 
 struct Instance {
-    /// FILETIME ticks.
-    created: i64,
+    created: NtBirthTicks,
     name: String,
     handles: usize,
 }
@@ -400,11 +400,15 @@ fn listing(me: u32, anchor: HANDLE, after: Option<Cursor>) -> Result<Listing, Ac
 }
 
 /// Opens `pid` if it is still the instance created at `created` (FILETIME ticks).
-fn open_instance(pid: u32, created: i64, access: PROCESS_ACCESS_RIGHTS) -> Option<OwnedHandle> {
+fn open_instance(
+    pid: u32,
+    created: NtBirthTicks,
+    access: PROCESS_ACCESS_RIGHTS,
+) -> Option<OwnedHandle> {
     let process = OwnedHandle(unsafe { OpenProcess(access, false, pid) }.ok()?);
     let (mut c, mut e, mut k, mut u) = Default::default();
     (unsafe { GetProcessTimes(process.0, &mut c, &mut e, &mut k, &mut u) }.is_ok()
-        && filetime_ticks(c) == created)
+        && NtBirthTicks(filetime_ticks(c)) == created)
         .then_some(process)
 }
 
@@ -436,7 +440,7 @@ pub fn scan(
             (
                 p.info.unique_process_id.0 as usize as u32,
                 Instance {
-                    created: p.info.create_time,
+                    created: NtBirthTicks(p.info.create_time),
                     name: unsafe { p.info.image_name.to_string_lossy() },
                     handles: p.info.handle_count as usize,
                 },
@@ -616,7 +620,7 @@ pub fn scan(
                 let path = resolver.to_dos(&path).unwrap_or(path);
                 if !emit(ScanEvent::Found(HandleLocker {
                     pid,
-                    create_time: ticks_to_unix_ms(instance.created),
+                    create_time: instance.created.to_birth_ms(),
                     name: instance.name.chars().take(256).collect(),
                     path: path.chars().take(1024).collect(),
                     count: 1,

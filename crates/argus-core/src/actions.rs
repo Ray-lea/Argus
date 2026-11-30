@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessIoPriority};
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, STATUS_ACCESS_DENIED,
+    ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, STATUS_ACCESS_DENIED,
 };
 use windows::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcessId,
@@ -20,8 +20,9 @@ use windows::Win32::System::Threading::{
     TerminateProcess, WaitForSingleObject,
 };
 
+use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 use crate::process::list_lineage;
-use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
+use crate::util::{OwnedHandle, filetime_ticks};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "message", rename_all = "camelCase")]
@@ -80,17 +81,48 @@ impl ActionError {
     }
 }
 
-/// Opens the process instance identified by `pid` + `create_time` (Unix ms;
-/// 0 skips the identity check), so a reused PID is never acted on.
-pub(crate) fn open_instance(
+/// Identity verification policy when opening a process handle.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum InstancePolicy {
+    Verified(UnixBirthMs),
+    KernelBoot,
+}
+
+impl InstancePolicy {
+    pub(crate) fn from_birth(birth: ProcessBirthMs) -> Result<Self, ActionError> {
+        match birth.birth() {
+            BirthTime::Pending => Err(ActionError::NotFound),
+            BirthTime::KernelBoot => Ok(Self::KernelBoot),
+            BirthTime::Verified(ms) => Ok(Self::Verified(ms)),
+        }
+    }
+
+    fn matches(self, actual: ProcessBirthMs) -> bool {
+        match self {
+            Self::Verified(expected) => actual == ProcessBirthMs::from(expected),
+            Self::KernelBoot => actual == ProcessBirthMs::KERNEL_BOOT,
+        }
+    }
+}
+
+/// Opens the process instance identified by `pid` + strictly positive `birth`
+/// (Unix ms), always verifying `GetProcessTimes`.
+pub(crate) fn open_verified(
     pid: u32,
-    create_time: i64,
+    birth: UnixBirthMs,
     access: PROCESS_ACCESS_RIGHTS,
 ) -> Result<OwnedHandle, ActionError> {
-    // Negative creation times represent identities still being resolved.
-    if create_time < 0 {
-        return Err(ActionError::NotFound);
-    }
+    open_with_policy(pid, InstancePolicy::Verified(birth), access)
+}
+
+/// Opens the process instance identified by `pid` + `policy`, always opening
+/// `PROCESS_QUERY_LIMITED_INFORMATION` and calling `GetProcessTimes` so a
+/// reused PID (including `KernelBoot`) is never acted on.
+pub(crate) fn open_with_policy(
+    pid: u32,
+    policy: InstancePolicy,
+    access: PROCESS_ACCESS_RIGHTS,
+) -> Result<OwnedHandle, ActionError> {
     let handle = unsafe { OpenProcess(access | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
         .inspect_err(|error| {
             crate::diagnostics::warn(
@@ -103,27 +135,30 @@ pub(crate) fn open_instance(
             )
         })?;
     let handle = OwnedHandle(handle);
-    if create_time != 0 {
-        let (mut created, mut exited, mut kernel, mut user) = Default::default();
-        unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }
-            .inspect_err(|error| {
-                crate::diagnostics::windows_failure("process action GetProcessTimes", error)
-            })?;
-        let created: FILETIME = created;
-        if ticks_to_unix_ms(filetime_ticks(created)) != create_time {
-            return Err(ActionError::NotFound);
-        }
+    let (mut created, mut exited, mut kernel, mut user) = Default::default();
+    unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }
+        .inspect_err(|error| {
+            crate::diagnostics::windows_failure("process action GetProcessTimes", error)
+        })?;
+    let created: FILETIME = created;
+    let actual = NtBirthTicks(filetime_ticks(created)).to_birth_ms();
+    if !policy.matches(actual) {
+        return Err(ActionError::NotFound);
     }
     Ok(handle)
 }
 
-/// Terminates the process instance identified by `pid` + `create_time`
-/// (Unix ms; 0 skips the identity check).
-pub fn terminate(pid: u32, create_time: i64, allow_critical: bool) -> Result<(), ActionError> {
+/// Terminates the process instance identified by `pid` + `create_time`.
+pub fn terminate(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    allow_critical: bool,
+) -> Result<(), ActionError> {
     if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
         return Err(ActionError::Refused);
     }
-    let handle = open_instance(pid, create_time, PROCESS_TERMINATE)?;
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, PROCESS_TERMINATE)?;
     permit_termination(criticality(&handle), allow_critical)?;
     unsafe { TerminateProcess(handle.0, 1) }?;
     Ok(())
@@ -134,14 +169,15 @@ pub fn terminate(pid: u32, create_time: i64, allow_critical: bool) -> Result<(),
 /// priority first: a process ended while starved of CPU (an idle-priority
 /// WebView2 renderer on a busy machine, say) took half a minute to finish
 /// exiting, keeping its files open all along; raised, about 0.1 s.
-pub fn end_and_wait(targets: &[(u32, i64)], wait: Duration) -> usize {
+pub fn end_and_wait(targets: &[(u32, ProcessBirthMs)], wait: Duration) -> usize {
     let me = unsafe { GetCurrentProcessId() };
     let access = PROCESS_TERMINATE | PROCESS_SET_INFORMATION | PROCESS_SYNCHRONIZE;
     let ended: Vec<OwnedHandle> = targets
         .iter()
         .filter(|&&(pid, _)| pid != 0 && pid != 4 && pid != me)
         .filter_map(|&(pid, create_time)| {
-            let handle = open_instance(pid, create_time, access).ok()?;
+            let policy = InstancePolicy::from_birth(create_time).ok()?;
+            let handle = open_with_policy(pid, policy, access).ok()?;
             permit_termination(criticality(&handle), false).ok()?;
             let _ = unsafe { SetPriorityClass(handle.0, HIGH_PRIORITY_CLASS) };
             unsafe { TerminateProcess(handle.0, 1) }.ok()?;
@@ -219,10 +255,11 @@ impl Priority {
 /// Windows quietly turns "realtime" into "high".
 pub fn set_priority(
     pid: u32,
-    create_time: i64,
+    create_time: ProcessBirthMs,
     priority: Priority,
 ) -> Result<Priority, ActionError> {
-    let handle = open_instance(pid, create_time, PROCESS_SET_INFORMATION)?;
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, PROCESS_SET_INFORMATION)?;
     unsafe { SetPriorityClass(handle.0, priority.class()) }?;
     Ok(Priority::from_class(unsafe { GetPriorityClass(handle.0) }).unwrap_or(priority))
 }
@@ -336,13 +373,14 @@ pub(crate) fn memory_priority(
 /// up with.
 pub fn set_io_priority(
     pid: u32,
-    create_time: i64,
+    create_time: ProcessBirthMs,
     priority: IoPriority,
 ) -> Result<IoPriority, ActionError> {
     if !priority.settable() {
         return Err(ActionError::Refused);
     }
-    let handle = open_instance(pid, create_time, PROCESS_SET_INFORMATION)?;
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, PROCESS_SET_INFORMATION)?;
     let hint = priority.hint();
     let status = unsafe {
         crate::nt::NtSetInformationProcess(
@@ -363,10 +401,11 @@ pub fn set_io_priority(
 /// ended up with.
 pub fn set_memory_priority(
     pid: u32,
-    create_time: i64,
+    create_time: ProcessBirthMs,
     priority: MemoryPriority,
 ) -> Result<MemoryPriority, ActionError> {
-    let handle = open_instance(pid, create_time, PROCESS_SET_INFORMATION)?;
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, PROCESS_SET_INFORMATION)?;
     let info = MEMORY_PRIORITY_INFORMATION {
         MemoryPriority: MEMORY_PRIORITY(priority.level()),
     };
@@ -385,8 +424,13 @@ pub fn set_memory_priority(
 /// scheduler prefers efficient cores and low clocks) plus the idle priority
 /// class; turning it off hands QoS back to Windows and restores normal
 /// priority if it is still idle.
-pub fn set_efficiency_mode(pid: u32, create_time: i64, on: bool) -> Result<(), ActionError> {
-    let handle = open_instance(pid, create_time, PROCESS_SET_INFORMATION)?;
+pub fn set_efficiency_mode(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    on: bool,
+) -> Result<(), ActionError> {
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, PROCESS_SET_INFORMATION)?;
     let mask = if on {
         PROCESS_POWER_THROTTLING_EXECUTION_SPEED
     } else {
@@ -463,22 +507,62 @@ fn require_suspendable(handle: windows::Win32::Foundation::HANDLE) -> Result<(),
     Ok(())
 }
 
-/// Waits up to `SETTLE` for the instance's suspension to satisfy `done`;
-/// `None` is an instance that left the process list.
-fn settles(
-    pid: u32,
-    create_time: i64,
-    done: impl Fn(Option<crate::process::Suspension>) -> bool,
-) -> bool {
+fn process_exited(handle: HANDLE) -> bool {
+    #[repr(C)]
+    #[derive(Default)]
+    struct BasicInformation {
+        exit_status: i32,
+        peb: usize,
+        affinity_mask: usize,
+        base_priority: i32,
+        id: usize,
+        parent: usize,
+    }
+    const STATUS_PENDING: i32 = 259;
+    let mut info = BasicInformation::default();
+    let status = unsafe {
+        NtQueryInformationProcess(
+            handle,
+            windows::Wdk::System::Threading::ProcessBasicInformation,
+            (&raw mut info).cast(),
+            size_of::<BasicInformation>() as u32,
+            std::ptr::null_mut(),
+        )
+    };
+    status.is_ok() && info.exit_status != STATUS_PENDING
+}
+
+/// Waits up to `SETTLE` for the instance's suspension to satisfy the target
+/// `suspend` state; an exited process (checked in O(1) via `ProcessBasicInformation`
+/// or absent from the process list) settles immediately.
+fn settles(handle: HANDLE, pid: u32, birth: UnixBirthMs, suspend: bool) -> bool {
+    use crate::process::Suspension;
+    const BACKOFF_MS: [u64; 5] = [2, 4, 8, 12, 15];
+    let done = |state: Option<Suspension>| {
+        if suspend {
+            matches!(state, None | Some(Suspension::All))
+        } else {
+            state != Some(Suspension::All)
+        }
+    };
     let start = Instant::now();
+    let mut step = 0usize;
     loop {
-        if crate::process::suspension(pid, create_time).is_ok_and(&done) {
+        let delay_ms = BACKOFF_MS[step.min(BACKOFF_MS.len() - 1)];
+        let remaining = SETTLE.saturating_sub(start.elapsed());
+        if !remaining.is_zero() {
+            std::thread::sleep(Duration::from_millis(delay_ms).min(remaining));
+        }
+        step = step.saturating_add(1);
+        if process_exited(handle) {
+            return true;
+        }
+        if crate::process::suspension(pid, birth).is_ok_and(done) {
             return true;
         }
         if start.elapsed() >= SETTLE {
             return false;
         }
-        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -494,15 +578,19 @@ fn settles(
 /// again, so suspending twice never needs two resumes. When another tool
 /// suspended the process more than once, it stays suspended after a resume
 /// (`StillSuspended`) and each further resume takes one more off.
-pub fn set_suspended(pid: u32, create_time: i64, suspend: bool) -> Result<(), ActionError> {
+pub fn set_suspended(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    suspend: bool,
+) -> Result<(), ActionError> {
     use crate::process::{Suspension, suspension};
     if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
         return Err(ActionError::Refused);
     }
-    if create_time <= 0 {
+    let BirthTime::Verified(birth) = create_time.birth() else {
         return Err(ActionError::NotFound);
-    }
-    let handle = open_instance(pid, create_time, PROCESS_SUSPEND_RESUME)?;
+    };
+    let handle = open_verified(pid, birth, PROCESS_SUSPEND_RESUME)?;
     if crate::process::frozen(handle.0) {
         return Err(ActionError::Refused);
     }
@@ -516,21 +604,19 @@ pub fn set_suspended(pid: u32, create_time: i64, suspend: bool) -> Result<(), Ac
         require_suspendable(handle.0)?;
         // An unreadable state suspends anyway: skipping would leave the
         // process running unasked.
-        if suspension(pid, create_time) == Ok(Some(Suspension::All)) {
+        if suspension(pid, birth) == Ok(Some(Suspension::All)) {
             return Ok(());
         }
         check(unsafe { crate::nt::NtSuspendProcess(handle.0) })?;
         // Best effort: the suspension holds either way, only the next
         // refresh might still list the process as running.
-        settles(pid, create_time, |state| {
-            matches!(state, None | Some(Suspension::All))
-        });
+        settles(handle.0, pid, birth, true);
         return Ok(());
     }
     check(unsafe { crate::nt::NtResumeProcess(handle.0) })?;
     // Running, partly suspended by its own choice, or gone: resumed. Still
     // fully suspended, or unreadable throughout: not confirmed.
-    if settles(pid, create_time, |state| state != Some(Suspension::All)) {
+    if settles(handle.0, pid, birth, false) {
         Ok(())
     } else {
         Err(ActionError::StillSuspended)
@@ -568,22 +654,27 @@ impl TreeKillReport {
 /// through its privileged service. Every target retains its creation time.
 pub fn terminate_tree_with(
     pid: u32,
-    create_time: i64,
-    mut terminate_one: impl FnMut(u32, i64) -> Result<(), ActionError>,
+    create_time: ProcessBirthMs,
+    mut terminate_one: impl FnMut(u32, ProcessBirthMs) -> Result<(), ActionError>,
 ) -> Result<TreeKillReport, ActionError> {
+    if create_time.is_pending() {
+        return Err(ActionError::NotFound);
+    }
     let procs = list_lineage();
-    let mut children: HashMap<u32, Vec<(u32, i64)>> = HashMap::new();
-    let created: HashMap<u32, i64> = procs.iter().map(|&(p, _, c)| (p, c)).collect();
+    let mut children: HashMap<u32, Vec<(u32, ProcessBirthMs)>> = HashMap::new();
+    let created: HashMap<u32, ProcessBirthMs> = procs.iter().map(|&(p, _, c)| (p, c)).collect();
     for &(p, parent, c) in &procs {
         // A child must start after its parent; otherwise the parent PID was reused.
         if let Some(&pc) = created.get(&parent)
+            && pc.is_known()
+            && c.is_known()
             && pc <= c
             && p != parent
         {
             children.entry(parent).or_default().push((p, c));
         }
     }
-    if create_time != 0 && created.get(&pid) != Some(&create_time) {
+    if created.get(&pid) != Some(&create_time) {
         return Err(ActionError::NotFound);
     }
 
@@ -610,7 +701,7 @@ pub fn terminate_tree_with(
 #[cfg(test)]
 mod tests {
     /// Waits up to two seconds for the suspend APCs to reach every thread.
-    fn settles(pid: u32, created: i64, want: bool) -> bool {
+    fn settles(pid: u32, created: crate::identity::UnixBirthMs, want: bool) -> bool {
         use crate::process::{Suspension, suspension};
         let want = if want {
             Suspension::All
@@ -655,8 +746,9 @@ mod tests {
             .find(|&(p, ..)| p == pid)
             .unwrap()
             .2;
+        let policy = super::InstancePolicy::from_birth(created).unwrap();
         let handle =
-            super::open_instance(pid, created, super::PROCESS_QUERY_LIMITED_INFORMATION).unwrap();
+            super::open_with_policy(pid, policy, super::PROCESS_QUERY_LIMITED_INFORMATION).unwrap();
         // The child inherits its levels from whatever runs the tests (a CI
         // runner starts it at low I/O priority), so only readability is given.
         assert!(super::io_priority(handle.0).is_some());
@@ -688,12 +780,13 @@ mod tests {
             assert_eq!(super::memory_priority(handle.0), Some(priority));
         }
         // Another instance under the same PID is never touched.
+        let wrong = ProcessBirthMs::from_raw(created.raw() + 1);
         assert!(matches!(
-            super::set_io_priority(pid, created + 1, IoPriority::Low),
+            super::set_io_priority(pid, wrong, IoPriority::Low),
             Err(super::ActionError::NotFound)
         ));
         assert!(matches!(
-            super::set_memory_priority(pid, created + 1, MemoryPriority::Low),
+            super::set_memory_priority(pid, wrong, MemoryPriority::Low),
             Err(super::ActionError::NotFound)
         ));
     }
@@ -715,19 +808,24 @@ mod tests {
             .find(|&(p, ..)| p == pid)
             .unwrap()
             .2;
-        for stale in [0, -1, created + 1] {
+        let birth = UnixBirthMs::try_from(created).unwrap();
+        for stale in [
+            ProcessBirthMs::KERNEL_BOOT,
+            ProcessBirthMs::PENDING,
+            ProcessBirthMs::from_raw(created.raw() + 1),
+        ] {
             assert!(matches!(
                 super::set_suspended(pid, stale, true),
                 Err(super::ActionError::NotFound)
             ));
         }
         // A running process is not frozen, and a suspended one only suspended.
-        let handle = super::open_instance(pid, created, super::PROCESS_SUSPEND_RESUME).unwrap();
+        let handle = super::open_verified(pid, birth, super::PROCESS_SUSPEND_RESUME).unwrap();
         assert!(!crate::process::frozen(handle.0));
         super::set_suspended(pid, created, true).unwrap();
         // The call returns once the threads show it.
         assert_eq!(
-            crate::process::suspension(pid, created).unwrap(),
+            crate::process::suspension(pid, birth).unwrap(),
             Some(crate::process::Suspension::All)
         );
         assert!(!crate::process::frozen(handle.0));
@@ -735,7 +833,7 @@ mod tests {
         // one resume undoes both calls.
         super::set_suspended(pid, created, true).unwrap();
         super::set_suspended(pid, created, false).unwrap();
-        assert!(settles(pid, created, false));
+        assert!(settles(pid, birth, false));
 
         // Another tool's extra suspend survives one resume, and the next one clears it.
         super::set_suspended(pid, created, true).unwrap();
@@ -745,7 +843,7 @@ mod tests {
             Err(super::ActionError::StillSuspended)
         ));
         super::set_suspended(pid, created, false).unwrap();
-        assert!(settles(pid, created, false));
+        assert!(settles(pid, birth, false));
 
         // A thread the program suspended itself stays suspended after a
         // suspend and resume, while the rest run again.
@@ -775,7 +873,7 @@ mod tests {
         super::set_suspended(pid, created, true).unwrap();
         super::set_suspended(pid, created, false).unwrap();
         assert_eq!(
-            crate::process::suspension(pid, created).unwrap(),
+            crate::process::suspension(pid, birth).unwrap(),
             Some(crate::process::Suspension::Partial)
         );
     }
@@ -814,13 +912,58 @@ mod tests {
     #[test]
     fn unresolved_identity_never_uses_the_legacy_pid_only_action_path() {
         assert!(matches!(
-            super::open_instance(
+            super::InstancePolicy::from_birth(ProcessBirthMs::PENDING),
+            Err(super::ActionError::NotFound)
+        ));
+        assert!(matches!(
+            super::open_with_policy(
                 std::process::id(),
-                -1,
+                super::InstancePolicy::KernelBoot,
                 super::PROCESS_QUERY_LIMITED_INFORMATION
             ),
             Err(super::ActionError::NotFound)
         ));
+        let other_pid = std::process::id().max(5).wrapping_add(1);
+        for birth in [ProcessBirthMs::PENDING, ProcessBirthMs::KERNEL_BOOT] {
+            assert!(matches!(
+                super::set_suspended(other_pid, birth, true),
+                Err(super::ActionError::NotFound)
+            ));
+            assert!(matches!(
+                crate::app_windows::control(
+                    std::process::id(),
+                    birth,
+                    crate::app_windows::WindowAction::Minimize
+                ),
+                Err(super::ActionError::NotFound)
+            ));
+            assert!(matches!(
+                crate::debugger::attach(std::process::id(), birth),
+                Err(super::ActionError::NotFound)
+            ));
+        }
+    }
+
+    #[test]
+    fn settles_short_circuits_immediately_when_target_exits() {
+        use std::os::windows::{io::AsRawHandle, process::CommandExt};
+        let mut child = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "exit 0"])
+            .stdout(std::process::Stdio::null())
+            .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let handle = HANDLE(child.as_raw_handle());
+        let (mut created, mut exited, mut kernel, mut user) = Default::default();
+        unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+            .unwrap();
+        let birth =
+            UnixBirthMs::try_from(NtBirthTicks(filetime_ticks(created)).to_birth_ms()).unwrap();
+        let _ = child.wait();
+        let started = Instant::now();
+        assert!(super::settles(handle, pid, birth, false));
+        assert!(started.elapsed() < Duration::from_millis(100));
     }
     use super::*;
 
@@ -890,6 +1033,20 @@ mod tests {
             LocalFree(sd);
             assert_ne!(result, 0);
         }
+        let (mut child_created, mut exited, mut kernel, mut user) = Default::default();
+        unsafe {
+            GetProcessTimes(
+                HANDLE(child.as_raw_handle()),
+                &mut child_created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+        }
+        .unwrap();
+        let child_birth =
+            UnixBirthMs::try_from(NtBirthTicks(filetime_ticks(child_created)).to_birth_ms())
+                .unwrap();
         // CI may enable SeDebugPrivilege on the process token. Limit only this
         // thread's access checks so parallel tests keep their original rights.
         use windows::Win32::Security::{
@@ -941,7 +1098,7 @@ mod tests {
             drop(OwnedHandle(handle));
             panic!("fixture must deny full query");
         }
-        let handle = open_instance(child.id(), 0, PROCESS_TERMINATE).unwrap();
+        let handle = open_verified(child.id(), child_birth, PROCESS_TERMINATE).unwrap();
         assert!(matches!(criticality(&handle), Ok(false)));
         assert!(permit_termination(criticality(&handle), false).is_ok());
         drop(handle);

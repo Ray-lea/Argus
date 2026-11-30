@@ -610,13 +610,13 @@ fn inspect_current_with_trace(service: &Service, trace: &mut Inspection) -> Resu
 /// GUI cannot open the admin-only device. Older services omit this optional
 /// Ping field, so they retain the existing protected-image preflight.
 fn service_device_version() -> Result<Option<u32>> {
-    let pid = crate::install::running_pid()?.ok_or(NOT_READY)?;
-    match crate::pipe::request(crate::PIPE_NAME, pid, crate::Operation::Ping)? {
-        crate::Reply::Pong {
-            sensor_driver_version,
-            ..
-        } => Ok(sensor_driver_version),
-        _ => Err(NOT_READY),
+    match crate::verified::global().call(
+        crate::PIPE_NAME,
+        crate::protocol::PingOp,
+        crate::pipe::REQUEST_TIMEOUT,
+    )? {
+        Some(sensor_driver_version) => Ok(sensor_driver_version),
+        None => Err(NOT_READY),
     }
 }
 

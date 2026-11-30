@@ -7,10 +7,11 @@ use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
 use windows::Win32::UI::Shell::CommandLineToArgvW;
 use windows::core::PCWSTR;
 
+use crate::identity::{NtBirthTicks, ProcessBirthMs};
 use crate::meta::{FileMeta, MetaStore};
-use crate::util::{ticks_to_unix_ms, wide};
+use crate::util::wide;
 
-pub(crate) type Instance = (u32, i64);
+pub(crate) type Instance = (u32, NtBirthTicks);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,7 +33,7 @@ pub enum WebViewRole {
 pub struct WebViewInfo {
     /// A runtime group, not every process with the same executable or host name.
     pub browser_pid: u32,
-    pub browser_create_time: i64,
+    pub browser_create_time: ProcessBirthMs,
     pub host_name: Option<Arc<str>>,
     pub host_description: Option<Arc<str>>,
     pub host_icon: Option<u32>,
@@ -270,7 +271,7 @@ impl State {
         }
         let next = WebViewInfo {
             browser_pid: context.browser.0,
-            browser_create_time: ticks_to_unix_ms(context.browser.1),
+            browser_create_time: context.browser.1.to_birth_ms(),
             host_name: context.host_name.clone(),
             host_description: app
                 .or_else(|| self.meta.as_ref().and_then(|m| m.description.clone())),
@@ -319,7 +320,7 @@ mod tests {
     fn fixture() -> Vec<Entry> {
         vec![
             Entry {
-                id: (10, 100),
+                id: (10, NtBirthTicks(100)),
                 parent: 1,
                 session: 1,
                 name: "Example Host.exe",
@@ -327,7 +328,7 @@ mod tests {
                 runtime: None,
             },
             Entry {
-                id: (11, 110),
+                id: (11, NtBirthTicks(110)),
                 parent: 10,
                 session: 1,
                 name: "msedgewebview2.exe",
@@ -337,7 +338,7 @@ mod tests {
                 )),
             },
             Entry {
-                id: (12, 120),
+                id: (12, NtBirthTicks(120)),
                 parent: 11,
                 session: 1,
                 name: "msedgewebview2.exe",
@@ -416,7 +417,7 @@ mod tests {
     fn crash_handler_inherits_the_verified_browser_host() {
         let entries = fixture();
         let context = context(&entries, 2);
-        assert_eq!(context.browser, (11, 110));
+        assert_eq!(context.browser, (11, NtBirthTicks(110)));
         assert_eq!(context.host_name.as_deref(), Some("Example Host.exe"));
         assert_eq!(context.host_path, entries[0].path);
     }
@@ -424,9 +425,9 @@ mod tests {
     #[test]
     fn reused_parent_pid_and_other_sessions_cannot_supply_host_metadata() {
         let mut entries = fixture();
-        entries[0].id.1 = 111;
+        entries[0].id.1 = NtBirthTicks(111);
         assert!(context(&entries, 2).host_path.is_none());
-        entries[0].id.1 = 100;
+        entries[0].id.1 = NtBirthTicks(100);
         entries[0].session = 2;
         assert!(context(&entries, 2).host_path.is_none());
         entries[0].session = 1;
@@ -440,10 +441,10 @@ mod tests {
         entries[2].runtime = Some(hint(
             "msedgewebview2.exe --embedded-browser-webview=1 --webview-exe-name=other.exe",
         ));
-        assert_eq!(context(&entries, 2).browser, (12, 120));
+        assert_eq!(context(&entries, 2).browser, (12, NtBirthTicks(120)));
         entries[2].runtime = Some(hint("msedgewebview2.exe --type=renderer"));
         entries[2].path = Some(r"D:\OtherRuntime\msedgewebview2.exe".into());
-        assert_eq!(context(&entries, 2).browser, (12, 120));
+        assert_eq!(context(&entries, 2).browser, (12, NtBirthTicks(120)));
     }
 
     #[test]
@@ -451,7 +452,7 @@ mod tests {
         let mut entries = fixture();
         let original = context(&entries, 2);
         entries[2].runtime.as_mut().unwrap().context = Some(original.clone());
-        entries[1].id.1 = 130;
+        entries[1].id.1 = NtBirthTicks(130);
         assert_eq!(context(&entries, 2).browser, original.browser);
         entries.remove(1);
         assert_eq!(context(&entries, 1).browser, original.browser);
@@ -462,7 +463,7 @@ mod tests {
         let mut entries = fixture();
         entries[1].runtime = Some(State::default());
         entries[1].parent = 12;
-        entries[2].id.1 = 110;
+        entries[2].id.1 = NtBirthTicks(110);
         assert_eq!(context(&entries, 2).browser, entries[2].id);
     }
 
@@ -501,7 +502,7 @@ mod tests {
     fn unchanged_identity_reuses_the_serialized_view() {
         let mut state = hint("msedgewebview2.exe --type=renderer");
         let context = Context {
-            browser: (11, 116_444_736_001_100_000),
+            browser: (11, NtBirthTicks(116_444_736_001_100_000)),
             host_name: Some("app.exe".into()),
             host_path: None,
         };

@@ -4,7 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) fn run(rx: mpsc::Receiver<Option<Duration>>, mut read: impl FnMut()) {
+pub(crate) fn run(rx: mpsc::Receiver<Option<Duration>>, mut read: impl FnMut()) {
     let mut period: Option<Duration> = None;
     let mut next = Instant::now();
     loop {

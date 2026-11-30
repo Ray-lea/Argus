@@ -22,6 +22,7 @@ pub mod handles;
 pub mod hardware;
 pub mod history;
 pub mod i18n;
+pub mod identity;
 pub mod leaks;
 pub mod meta;
 pub mod net_process;
@@ -42,7 +43,8 @@ mod util;
 pub mod watch;
 mod webview;
 
-pub use collector::{Collector, Snapshot};
+pub use collector::{Collector, Snapshot, SnapshotBuilder};
+pub use identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
 pub use system::SystemStats;

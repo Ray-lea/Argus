@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::ProcessRow;
+use crate::identity::ProcessBirthMs;
 use series::Series;
 
 mod series;
@@ -43,7 +44,7 @@ pub enum LeakEvidence {
 #[serde(rename_all = "camelCase")]
 pub struct LeakMember {
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,7 +55,7 @@ pub struct Leak {
     /// The process, accumulating parent, or oldest leftover instance.
     pub pid: u32,
     /// Unix ms, as in ProcessRow.
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
     pub name: Arc<str>,
     pub path: Option<Arc<str>>,
     /// Current handles, live children, or idle leftovers.
@@ -106,13 +107,13 @@ impl Leak {
 
 #[derive(PartialEq, Eq, Hash)]
 enum FindingKey {
-    Process(LeakKind, u32, i64),
+    Process(LeakKind, u32, ProcessBirthMs),
     Path(String),
 }
 
 #[derive(Default)]
 struct Instance {
-    created: i64,
+    created: ProcessBirthMs,
     first_cpu: Option<(i64, u64)>,
     handles: Series,
     children: Series,
@@ -180,7 +181,7 @@ impl LeakTracker {
                 children.entry(row.ppid).or_default().push(row);
             }
             // A roster entry may precede the first known creation time and counters.
-            if row.counters_pending && row.create_time < 0 {
+            if row.counters_pending && row.create_time.is_pending() {
                 continue;
             }
             let state = self.instances.entry(row.pid).or_insert_with(|| Instance {
@@ -246,11 +247,11 @@ impl LeakTracker {
         if self.findings.is_empty() {
             return;
         }
-        let live: HashMap<(u32, i64), &ProcessRow> = processes
+        let live: HashMap<(u32, ProcessBirthMs), &ProcessRow> = processes
             .iter()
             .map(|p| ((p.pid, p.create_time), p))
             .collect();
-        let alive = |pid: u32, created: i64| live.contains_key(&(pid, created));
+        let alive = |pid: u32, created: ProcessBirthMs| live.contains_key(&(pid, created));
         self.findings.retain_mut(|f| match f.kind {
             LeakKind::Handles => match live.get(&(f.pid, f.create_time)) {
                 Some(row) => {
@@ -341,7 +342,7 @@ fn observe_children(
         family
             .iter()
             .copied()
-            .filter(|p| window.contains(&p.create_time)),
+            .filter(|p| window.contains(&p.create_time.raw())),
     );
     Some(finding)
 }
@@ -382,7 +383,7 @@ mod tests {
         ProcessRow {
             pid,
             ppid: 99,
-            create_time: created,
+            create_time: ProcessBirthMs::from_raw(created),
             name: "Example.exe".into(),
             path: Some(r"C:\Example.exe".into()),
             threads: 1,
@@ -566,7 +567,7 @@ mod tests {
             pids,
             (103..=167).filter(|&pid| pid != 106).collect::<Vec<_>>()
         );
-        assert_eq!(f.members[0].create_time, time(1));
+        assert_eq!(f.members[0].create_time, ProcessBirthMs::from_raw(time(1)));
     }
 
     #[test]
@@ -574,7 +575,7 @@ mod tests {
         let mut tracker = LeakTracker::new();
         let mut stable = family(30);
         for child in &mut stable[1..] {
-            child.create_time = START - 1;
+            child.create_time = ProcessBirthMs::from_raw(START - 1);
         }
         for i in 0..=20 {
             tracker.observe(time(i), &stable);
@@ -591,7 +592,7 @@ mod tests {
         }
         assert_eq!(tracker.findings()[0].kind, LeakKind::Children);
         let mut replaced = family(26);
-        replaced[0].create_time = time(22);
+        replaced[0].create_time = ProcessBirthMs::from_raw(time(22));
         tracker.observe(time(22), &replaced);
         assert!(
             tracker
@@ -607,7 +608,7 @@ mod tests {
         let mut tracker = LeakTracker::new();
         let mut rows = family(4);
         rows[0].ppid = 20;
-        rows[1].create_time = START - 200;
+        rows[1].create_time = ProcessBirthMs::from_raw(START - 200);
         rows[2].stale = true;
         rows.push(row(0, 0));
         for i in 0..3 {
@@ -835,7 +836,7 @@ mod tests {
         assert_eq!(
             to_value(LeakMember {
                 pid: 5,
-                create_time: START
+                create_time: ProcessBirthMs::from_raw(START)
             })
             .unwrap(),
             json!({"pid":5, "createTime":START})

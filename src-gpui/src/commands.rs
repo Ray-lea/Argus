@@ -14,7 +14,7 @@ use argus_core::history::{self, HistoryUsage};
 use argus_core::rules::{ProcessRule, RuleStats};
 use argus_core::services::{ServiceAction, ServiceInfo, StartType};
 use argus_core::startup::{self, StartupItem};
-use argus_core::tr;
+use argus_core::{ProcessBirthMs, tr};
 use argus_service::{Operation, Reply, Routed, ServiceStatus};
 use serde::Serialize;
 
@@ -35,7 +35,7 @@ pub fn desktop_shell() -> Option<crate::explorer::Identity> {
 }
 
 pub fn restart_explorer(pid: u32, create_time: i64) -> Result<(), crate::explorer::RestartError> {
-    crate::explorer::restart(pid, create_time)
+    crate::explorer::restart(pid, ProcessBirthMs::from_raw(create_time))
 }
 
 pub fn run_task(
@@ -291,7 +291,12 @@ fn done(reply: Reply) -> Option<()> {
     matches!(reply, Reply::Done).then_some(())
 }
 
-fn terminate(state: &AppState, pid: u32, create_time: i64, force: bool) -> Result<(), ActionError> {
+fn terminate(
+    state: &AppState,
+    pid: u32,
+    create_time: ProcessBirthMs,
+    force: bool,
+) -> Result<(), ActionError> {
     if pid == std::process::id() {
         return Err(ActionError::Refused);
     }
@@ -310,7 +315,7 @@ pub fn kill_process(
     create_time: i64,
     force: bool,
 ) -> Result<(), ActionError> {
-    let result = terminate(&state, pid, create_time, force);
+    let result = terminate(&state, pid, ProcessBirthMs::from_raw(create_time), force);
     state.sampler.send(Control::Refresh);
     result
 }
@@ -321,9 +326,11 @@ pub fn kill_process_tree(
     create_time: i64,
 ) -> Result<TreeKillReport, ActionError> {
     crate::explorer::check_termination(pid)?;
-    let result = actions::terminate_tree_with(pid, create_time, |pid, created| {
-        terminate(&state, pid, created, false)
-    });
+    let result = actions::terminate_tree_with(
+        pid,
+        ProcessBirthMs::from_raw(create_time),
+        |pid, created| terminate(&state, pid, created, false),
+    );
     state.sampler.send(Control::Refresh);
     result
 }
@@ -334,6 +341,7 @@ pub fn set_priority(
     create_time: i64,
     priority: Priority,
 ) -> Result<Priority, ActionError> {
+    let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         &state,
         Operation::Priority {
@@ -357,6 +365,7 @@ pub fn set_efficiency_mode(
     create_time: i64,
     on: bool,
 ) -> Result<(), ActionError> {
+    let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         &state,
         Operation::Efficiency {
@@ -377,6 +386,7 @@ pub fn set_io_priority(
     create_time: i64,
     priority: IoPriority,
 ) -> Result<(), ActionError> {
+    let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         &state,
         Operation::IoPriority {
@@ -397,6 +407,7 @@ pub fn set_memory_priority(
     create_time: i64,
     priority: MemoryPriority,
 ) -> Result<(), ActionError> {
+    let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         &state,
         Operation::MemoryPriority {
@@ -417,6 +428,7 @@ pub fn set_suspended(
     create_time: i64,
     suspend: bool,
 ) -> Result<(), ActionError> {
+    let create_time = ProcessBirthMs::from_raw(create_time);
     let result = privileged(
         &state,
         Operation::Suspend {
@@ -446,7 +458,10 @@ pub fn create_dump(
         } else {
             "local"
         },
-        guarded(state.elevated, argus_core::dump::create(pid, create_time)),
+        guarded(
+            state.elevated,
+            argus_core::dump::create(pid, ProcessBirthMs::from_raw(create_time)),
+        ),
     )
     .map(|path| path.to_string_lossy().into_owned())
 }
@@ -473,7 +488,7 @@ pub fn debug_process(
         },
         guarded(
             state.elevated,
-            argus_core::debugger::attach(pid, create_time),
+            argus_core::debugger::attach(pid, ProcessBirthMs::from_raw(create_time)),
         ),
     )
 }
@@ -498,7 +513,7 @@ pub fn control_process_window(
         },
         guarded(
             state.elevated,
-            argus_core::app_windows::control(pid, create_time, action),
+            argus_core::app_windows::control(pid, ProcessBirthMs::from_raw(create_time), action),
         ),
     );
     if result.is_ok() && action == argus_core::app_windows::WindowAction::Close {
@@ -1055,7 +1070,7 @@ pub fn watch_points(
 ) -> Result<history::HistorySeries, String> {
     let query = argus_core::watch::SeriesQuery {
         pid,
-        create_time,
+        create_time: ProcessBirthMs::from_raw(create_time),
         from,
         to,
         bucket,
