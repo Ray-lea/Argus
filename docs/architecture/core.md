@@ -1,6 +1,6 @@
 # 采集层 argus-core
 
-`crates/argus-core` 封装 Windows 系统查询与进程操作，采样结果以可序列化的快照提供给应用服务、界面和诊断示例。本页列出各模块的职责，并说明诊断、文案与示例程序；各模块的机制、边界与设计依据见表中链接的章节。
+`crates/argus-core` 分为无条件编译的领域核心与 `#[cfg(windows)]` 系统采集及控制两层。采样结果以可序列化的快照提供给应用服务、界面与诊断示例，本页说明模块职责、诊断文案与示例程序。
 
 ## 模块
 
@@ -8,46 +8,53 @@
 
 | 模块 | 职责 | 详见 |
 | --- | --- | --- |
-| `collector.rs` | 把系统与进程采样合成一份快照 | [进程快照](core/process.md#进程快照) |
-| `process.rs` | 读取全部进程与线程，计算 CPU 与 I/O 速率 | [进程快照](core/process.md#进程快照) |
+| `collector.rs` | `CollectorWith<S, P, G, H>` 泛化采集源特征、`Collector` 与 `SnapshotBuilder::seal` | [进程快照](core/process.md#进程快照) |
+| `identity.rs` | `NtBirthTicks`、`ProcessBirthMs`、`BirthTime` 与 `UnixBirthMs` 进程身份值对象 | [进程快照](core/process.md#进程快照) |
+| `monitors.rs` | 桌面监控与任务栏监控的领域模型及设置类型 | 无 |
+| `units.rs` | `ByteUnit` 字节与速率单位换算及多进制格式定义 | 无 |
+| `process.rs` | 进程模块入口，协调查询、计数与按需查找 | [进程快照](core/process.md#进程快照) |
+| `process/model.rs` | `ProcessRow`、`ProcessCounters` 与 `ExtraCounters` 进程数据模型 | [进程快照](core/process.md#进程快照) |
+| `process/rates.rs` | `ProcessTracker` 读取进程与线程，计算 CPU 与 I/O 速率 | [进程快照](core/process.md#进程快照) |
+| `process/handles.rs` | 进程轻量查询句柄及效率模式、冻结状态判断 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
+| `process/on_demand.rs` | 按映像名或条件枚举进程及系谱与挂起状态检查 | [进程快照](core/process.md#进程快照) |
 | `process/query.rs` | 在独立线程执行有时限的完整进程查询，两个缓冲区交替使用 | [查询线程与等待](core/process.md#查询线程与等待) |
 | `process/roster.rs` | 轻量名单：只含 PID、父 PID、实例序号与名称的身份快照 | [轻量名单](core/process.md#轻量名单) |
 | `process/facts.rs` | 在采样线程之外读取可选列所需的命令行、架构与提升状态 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
-| `cpu.rs` | 读取空闲计数与周期计数，校验处理器时钟 | [CPU 占用](core/process.md#cpu-占用) |
+| `cpu.rs` | `#[cfg(windows)]` 读取空闲计数与周期计数，校验处理器时钟 | [CPU 占用](core/process.md#cpu-占用) |
 | `system.rs` | 整机与各逻辑处理器的 CPU（均含内核时间）、内存、提交与缓存 | [CPU 占用](core/process.md#cpu-占用)、[内存](core/process.md#内存) |
-| `paths.rs` | 取得进程的映像路径并映射为 DOS 路径 | [映像路径](core/process.md#映像路径) |
-| `meta.rs` | 在后台解析文件描述、公司名、图标与应用包名称 | [文件描述与图标](core/process.md#文件描述与图标) |
-| `package.rs` | 读取 MSIX 包的 AUMID、包全名和本地化显示名 | [应用包](core/process.md#应用包) |
+| `paths.rs` | `#[cfg(windows)]` 取得进程的映像路径并映射为 DOS 路径 | [映像路径](core/process.md#映像路径) |
+| `meta.rs` | 解析文件描述、公司名、图标与应用包名称，缓存元数据 | [文件描述与图标](core/process.md#文件描述与图标) |
+| `package.rs` | `#[cfg(windows)]` 读取 MSIX 包的 AUMID、包全名和本地化显示名 | [应用包](core/process.md#应用包) |
 | `webview.rs` | 识别其他应用启动的 WebView2 进程 | [WebView2 进程](core/process.md#webview2-进程) |
 | `app_windows.rs` | 找出拥有任务栏窗口的进程，查询与控制前台窗口状态 | [应用窗口](core/process.md#应用窗口) |
 | `details.rs` | 按需查询单个进程：命令行、用户、完整性级别、架构、优先级、版本 | 无 |
 | `gpu_process.rs` | 每进程的 GPU 引擎占用与显存 | [GPU 占用](core/process.md#gpu-占用)、[显存](core/process.md#显存) |
-| `disk_process.rs` | 每进程的磁盘读写字节与请求数 | [磁盘读写](core/process.md#磁盘读写) |
-| `net_process.rs` | 经 ETW 统计每进程的网络收发字节 | [网络收发](core/process.md#网络收发) |
-| `net_process/flush.rs` | 快速采样时，由独立线程每 250 ms 刷新 ETW 会话 | [网络收发](core/process.md#网络收发) |
+| `disk_process.rs` | `#[cfg(windows)]` 每进程的磁盘读写字节与请求数 | [磁盘读写](core/process.md#磁盘读写) |
+| `net_process.rs` | `#[cfg(windows)]` 经 ETW 统计每进程的网络收发字节 | [网络收发](core/process.md#网络收发) |
+| `net_process/flush.rs` | `#[cfg(windows)]` 快速采样时由独立线程每 250 ms 刷新 ETW 会话 | [网络收发](core/process.md#网络收发) |
 | `power.rs` | 估算每个进程的电源使用情况 | [电源使用情况](core/process.md#电源使用情况) |
 | `leaks.rs` | 识别句柄泄漏、子进程累积与长期空闲的实例 | [泄漏检测](core/process.md#泄漏检测) |
 | `leaks/series.rs` | 泄漏检测的计数序列：保留最近一小时，按分段最低值判断增长 | [泄漏检测](core/process.md#泄漏检测) |
-| `actions.rs` | 结束、暂停与恢复进程，设置优先级与效率模式 | [进程操作](core/operations.md#进程操作) |
-| `dump.rs` | 写出与系统任务管理器相同的完整内存转储 | [内存转储](core/operations.md#内存转储) |
-| `debugger.rs` | 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
+| `actions.rs` | 结构化 `ActionError`，以及 `InstancePolicy` 核对实例后的进程控制 | [进程操作](core/operations.md#进程操作) |
+| `dump.rs` | `#[cfg(windows)]` 写出与系统任务管理器相同的完整内存转储 | [内存转储](core/operations.md#内存转储) |
+| `debugger.rs` | `#[cfg(windows)]` 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
 | `rules.rs` | 规则引擎：按程序名匹配，新进程出现时套用一次 | [自动规则](core/operations.md#自动规则) |
 | `services.rs` | 经服务控制管理器读取与控制服务 | [服务](core/operations.md#服务) |
 | `startup.rs`、`startup/packaged.rs`、`startup/scheduled.rs` | 读取启动项与计划任务及其状态，启停或删除条目 | [启动项](core/operations.md#启动项) |
 | `sessions.rs` | 列出有用户登录的会话，注销用户 | [登录会话](core/operations.md#登录会话) |
-| `connections.rs` | TCP / UDP（IPv4 / IPv6）端点与所属进程（`netstat -ano` 显示的内容）；断开 IPv4 TCP 连接 | 无 |
+| `connections.rs` | TCP / UDP（IPv4 / IPv6）端点与所属进程；断开 IPv4 TCP 连接 | 无 |
 | `filelock.rs` | 经 Restart Manager 查找打开文件或加载 DLL 的进程 | [文件占用](core/operations.md#文件占用) |
-| `handles.rs` | 按需枚举系统的 File 句柄，查找占用文件或目录的进程 | [文件占用](core/operations.md#文件占用) |
+| `handles.rs` | 按需枚举 File 句柄，返回结构化 `HandleScanIssue` 与 `HandleFailure` | [文件占用](core/operations.md#文件占用) |
 | `history/` | 历史记录的录制、保存、维护与查询 | [历史记录](core/history.md#历史记录) |
-| `watch.rs`、`watch/` | 进程观察：记录所选程序各次运行的读数，保存到独立的观察文件 | [进程观察](core/history.md#进程观察) |
+| `watch.rs`、`watch/` | 进程观察：记录各次运行，`WatchRecorder` 经 `ArcSwap` 解耦只读查询 | [进程观察](core/history.md#进程观察) |
 | `diagnostics.rs` | 诊断日志：原始错误码、错误类别与失败的路径 | [诊断与文案](#诊断与文案) |
 | `diagnostics/startup.rs` | 启动跟踪：记录各初始化阶段与设备查询的首次调用 | [诊断与文案](#诊断与文案) |
-| `i18n.rs` | 原生层的文案 | [诊断与文案](#诊断与文案) |
-| `pdh.rs` | PDH 查询的薄封装，`sensors.rs` 与 `gpu_process.rs` 共用 | 无 |
-| `privilege.rs` | Argus 自身的提权状态、启用 SeDebugPrivilege、提高自身优先级 | 无 |
-| `theme.rs` | 系统个性化颜色（强调色） | 无 |
-| `nt.rs` | `windows` crate 没有（完整）提供的原生结构，布局按 phnt 头文件的 x64 版本 | 无 |
-| `util.rs` | 本 crate 共用的工具：关闭句柄、UTF-16 与时间换算、8 字节对齐的缓冲区、激活 WinRT 类 | 无 |
+| `i18n.rs` | 内嵌原生文案表，向宿主与界面层提供 `tr!` 查找宏 | [诊断与文案](#诊断与文案) |
+| `pdh.rs` | `#[cfg(windows)]` PDH 查询薄封装，供传感器与 GPU 进程采集共用 | 无 |
+| `privilege.rs` | `#[cfg(windows)]` 提权状态检查、启用 SeDebugPrivilege 与提高自身优先级 | 无 |
+| `theme.rs` | 系统个性化颜色（强调色）与 Windows 版本识别 | 无 |
+| `nt.rs` | `#[cfg(windows)]` 原生系统结构定义，布局按 phnt 头文件 x64 版本 | 无 |
+| `util.rs` | `#[cfg(windows)]` 共用句柄关闭、UTF-16 与时间换算、对齐缓冲区与 WinRT 激活 | 无 |
 | `hardware/` | 性能页的设备数据 | [硬件采集](core/hardware.md) |
 
 ## 诊断与文案
@@ -56,7 +63,9 @@
 
 `diagnostics/startup.rs` 提供启动跟踪：宿主以 `--startup-trace` 启动（见[启动参数](../development/gpui/verification.md#启动参数)）或运行[启动诊断](../development/README.md#启动诊断)工具时，日志目标 `argus_startup` 才启用。每个阶段或设备查询只记录首次调用的开始、结束与耗时，原生调用另记返回码。阶段名与查询编号固定，不记录调用方的数据。
 
-`i18n.rs` 提供原生层的文案：编译时嵌入 `locales/*/native.json`，`tr!` 按当前语言查找。进程级语言默认取父进程通过 `ARGUS_LOCALE` 传入的值，否则为 Windows 显示语言，宿主再按设置覆盖。
+`i18n.rs` 在编译时嵌入 `locales/*/native.json`，向外提供 `tr!` 宏按当前语言查找文案。进程级语言默认取父进程通过 `ARGUS_LOCALE` 传入的值，否则为 Windows 显示语言，宿主再按设置覆盖。
+
+`argus-core` 自身的操作与扫描模块不直接调用 `tr!`，而是返回结构化的 `ActionError`、`HandleScanIssue` 与 `HandleFailure` 枚举。这些枚举仅提供诊断描述方法，在宿主与界面的边界统一译为本地化提示。
 
 ## hardware/
 

@@ -137,14 +137,17 @@ taskmgr.exe 的清单为 `asInvoker` 并声明 `autoElevate`。以管理员账�
 
 ### 更新服务时的处理
 
-更新服务时，按恢复记录与 IFEO 配置的状态处理：
+更新或修复服务时，`install/tx.rs` 中的 `prepare_task_manager_update` 按恢复记录与 IFEO 配置的状态处理：
 
 | 状态 | 处理 |
 | --- | --- |
 | 记录为 Active，Debugger 与 Argus 写入值一致，未设置过滤 | 先更新界面副本，再更新服务，保留已启用的替换和 IFEO 配置 |
 | 其他未完成的状态 | 先执行恢复 |
-| 第三方冲突、记录损坏或写入失败 | 中止更新 |
+| 第三方冲突（`TASK_MANAGER_CONFLICT`） | 保留第三方 IFEO 配置与替换恢复文件，继续更新或修复服务 |
+| Argus 替换未还原、记录损坏或写入失败 | 中止更新 |
 | 记录已为 Restored | 本次替换已还原，此后出现的第三方 Debugger、UseFilter 和子项由对应工具管理 |
+
+首次安装服务时若存在第三方冲突仍会拒绝；仅在更新或修复已有服务时保留第三方 IFEO 配置与恢复文件，不触碰第三方条目。
 
 ### 替换跟上新版本
 
@@ -177,9 +180,17 @@ IFEO 的值只指向启动器，保持不变，因此不改动系统入口，也
 
 ## 代码与验证
 
-[`crates/argus-service/src/taskmgr/`](../../crates/argus-service/src/taskmgr) 包含状态机、注册表适配、自检、启动与令牌处理及界面握手。发布构建先编译两个 `argus-taskmgr-*` 辅助程序，再嵌入 Argus。替换入口仅在发布构建开放。
+[`crates/argus-service/src/taskmgr/`](../../crates/argus-service/src/taskmgr) 按职责拆分为以下子模块：
 
-服务协议第 4 版只新增无参数的 `RestoreTaskManager`，没有通用写注册表、任意命令或路径接口。开启仍走明确授权的管理员维护助手。恢复失败时允许独立助手重新核验后重试，该恢复动作按记录幂等。
+- `status.rs`：只读状态探测与 `Status::summary`。
+- `follow.rs`：服务更新时的替换跟进与 `maintenance_error`。
+- `entrypoints.rs`：`manage`、`restore`、`open_native`、`reconcile`、`launcher_main` 与 `recover_main`。
+- `errors.rs`：`TaskmgrState`、`ManageTaskmgrAction`、`TaskmgrDetail` 与 `TaskmgrError`，由宿主 `src-gpui/src/errors.rs` 译为界面文案。
+- `state.rs`、`registry.rs`、`probe.rs`、`launch.rs`、`ready.rs`：恢复记录状态机、注册表适配、自检、启动与界面握手。
+
+发布构建先编译两个 `argus-taskmgr-*` 辅助程序，再嵌入 Argus。替换入口仅在发布构建开放。
+
+服务协议（当前 `PROTOCOL = 13`，第 4 版引入）只提供无参数的 `RestoreTaskManager`，没有通用写注册表、任意命令或路径接口。开启仍走明确授权的管理员维护助手。恢复失败时允许独立助手重新核验后重试，该恢复动作按记录幂等。
 
 普通测试使用内存注册表和自己创建的子进程，覆盖以下情形：
 
