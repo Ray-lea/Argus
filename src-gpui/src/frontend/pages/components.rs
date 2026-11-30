@@ -161,10 +161,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.ui.located.is_some() {
+        if self.nav.located.is_some() {
             window.request_animation_frame();
         }
-        let p = self.palette;
+        let p = self.nav.palette;
         let settings = self.data["settings"].clone();
         let tray = self.tray_cards(&settings, window, cx);
         let desktop = self.desktop_cards(&settings, window, cx);
@@ -225,7 +225,7 @@ impl Desktop {
             .into();
         self.section_page(
             "components",
-            |this| &mut this.components_rail,
+            |this| &mut this.nav.components_rail,
             entries,
             sections,
             window,
@@ -242,10 +242,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if let Some(index) = SECTIONS.iter().position(|key| *key == section) {
-            self.components_rail.open_at(index);
+            self.nav.components_rail.open_at(index);
         }
-        if self.page != "components" {
-            self.act(Action::Page("components".into()), window, cx);
+        if self.nav.page != "components" {
+            self.act(FrontendAction::Page("components".into()), window, cx);
         }
         cx.notify();
     }
@@ -297,7 +297,7 @@ impl Desktop {
                     Some((
                         label(&format!("components.tray.menu.{value}")),
                         None,
-                        Action::Invoke(crate::app_command::UiCommand::SetTray {
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTray {
                             icon: None,
                             card: None,
                             menu: Some(parsed),
@@ -598,7 +598,7 @@ impl Desktop {
                     [row] => row.detail.clone(),
                     _ => String::new(),
                 },
-                tone: metric_color(kind.metrics[0], self.palette),
+                tone: metric_color(kind.metrics[0], self.nav.palette),
                 devices,
                 sortable,
             });
@@ -662,8 +662,8 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let reorder = &self.ui.readings_order;
+        let p = self.nav.palette;
+        let reorder = &self.perf.readings_order;
         let now = Instant::now();
         let lift = reorder.lifted(id);
         // Let go where nothing takes the drop: it ends all the same.
@@ -700,7 +700,7 @@ impl Desktop {
         let test = self.options.test;
         // What tests take hold of.
         let anchor = |name: String| {
-            let anchors = self.ui.anchors.clone();
+            let anchors = self.nav.anchors.clone();
             let name = SharedString::from(name);
             canvas(
                 move |bounds, _, _| {
@@ -823,7 +823,7 @@ impl Desktop {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, event: &MouseDownEvent, _, cx| {
-                        this.ui.readings_order.press(event.position);
+                        this.perf.readings_order.press(event.position);
                         cx.stop_propagation();
                     }),
                 )
@@ -838,7 +838,7 @@ impl Desktop {
                             line_gap: OPTION_LINE_GAP,
                         };
                         let _ = desktop.update(cx, |this, cx| {
-                            this.ui.readings_order.take(
+                            this.perf.readings_order.take(
                                 &list,
                                 &part,
                                 key,
@@ -986,13 +986,13 @@ impl Desktop {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(|this, event: &MouseDownEvent, _, _| {
-                            this.ui.readings_order.press(event.position);
+                            this.perf.readings_order.press(event.position);
                         }),
                     )
                     .on_drag(Lifted, move |_, _, window, cx| {
                         let pointer = window.mouse_position();
                         let _ = desktop.update(cx, |this, cx| {
-                            this.ui.readings_order.take(
+                            this.perf.readings_order.take(
                                 id,
                                 "",
                                 key,
@@ -1042,7 +1042,7 @@ impl Desktop {
             // A drag of this card's blocks or options follows the pointer.
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<Lifted>, _, cx| {
-                    let reorder = &this.ui.readings_order;
+                    let reorder = &this.perf.readings_order;
                     if reorder.lifted(id).is_some() {
                         reorder.follow(event.event.position, animate, Instant::now());
                         cx.notify();
@@ -1072,7 +1072,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let reorder = &self.ui.readings_order;
+        let reorder = &self.perf.readings_order;
         if reorder.lifted(card).is_none() {
             return;
         }
@@ -1181,7 +1181,7 @@ impl Desktop {
                     (
                         label(&format!("components.desktop.layout.{name}")),
                         None,
-                        Action::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
                             DesktopMonitorPatch {
                                 layout: Some(layout),
                                 ..Default::default()
@@ -1210,7 +1210,7 @@ impl Desktop {
                     (
                         label(&format!("components.desktop.grouping.{name}")),
                         None,
-                        Action::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
                             DesktopMonitorPatch {
                                 grouping: Some(grouping),
                                 ..Default::default()
@@ -1302,8 +1302,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let (test, anchors) = (self.options.test, self.ui.anchors.clone());
+        let p = self.nav.palette;
+        let (test, anchors) = (self.options.test, self.nav.anchors.clone());
         let cards = [DeskStyle::List, DeskStyle::Curves, DeskStyle::Gauges]
             .into_iter()
             .map(|style| {
@@ -1432,7 +1432,7 @@ impl Desktop {
                     (
                         label(&format!("components.taskbar.place.{name}")),
                         None,
-                        Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
                             TaskbarMonitorPatch {
                                 place: Some(place_val),
                                 ..Default::default()
@@ -1455,7 +1455,7 @@ impl Desktop {
                     (
                         label(&format!("components.taskbar.rows.{name}")),
                         None,
-                        Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
                             TaskbarMonitorPatch {
                                 rows: Some(value),
                                 ..Default::default()
@@ -1475,7 +1475,7 @@ impl Desktop {
                     (
                         label(&format!("components.taskbar.color.{name}")),
                         None,
-                        Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
                             TaskbarMonitorPatch {
                                 colored: Some(value),
                                 ..Default::default()
@@ -1499,7 +1499,7 @@ impl Desktop {
                 (
                     label(&format!("components.taskbar.size.{name}")),
                     None,
-                    Action::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
                         TaskbarMonitorPatch {
                             size: Some(size_val),
                             ..Default::default()
@@ -1634,9 +1634,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let (previews, ground) = self.page_previews(window);
-        let (test, anchors) = (self.options.test, self.ui.anchors.clone());
+        let (test, anchors) = (self.options.test, self.nav.anchors.clone());
         let mut cards = TASKBAR_STYLES
             .iter()
             .enumerate()
@@ -1754,7 +1754,7 @@ impl Desktop {
                 Tone::Plain,
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.act(Action::Page("components".into()), window, cx)
+                this.act(FrontendAction::Page("components".into()), window, cx)
             }))
             .into_any_element();
         self.setting_text(

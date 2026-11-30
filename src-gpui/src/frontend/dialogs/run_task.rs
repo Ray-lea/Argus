@@ -81,7 +81,7 @@ impl Desktop {
         if args.is_object() {
             args["password"] = Value::Null;
         }
-        self.forms.insert(
+        self.overlay.forms.insert(
             "taskPassword".into(),
             cx.new(|cx| {
                 let mut state = InputState::new(window, cx);
@@ -94,8 +94,8 @@ impl Desktop {
         );
 
         for key in ["value", "taskUser", "taskPassword"] {
-            if let Some(input) = self.forms.get(key).cloned() {
-                self.ui.input_subscriptions.push(cx.subscribe_in(
+            if let Some(input) = self.overlay.forms.get(key).cloned() {
+                self.overlay.input_subscriptions.push(cx.subscribe_in(
                     &input,
                     window,
                     |this, _, event, window, cx| match event {
@@ -115,20 +115,30 @@ impl Desktop {
     }
 
     pub(super) fn task_modal_mut(&mut self) -> Option<&mut Modal> {
-        if self.modal.as_ref().is_some_and(|m| m.kind == "task") {
-            return self.modal.as_mut();
+        if self
+            .overlay
+            .modal
+            .as_ref()
+            .is_some_and(|m| m.kind == ModalKind::Task)
+        {
+            return self.overlay.modal.as_mut();
         }
-        self.ui.below.iter_mut().rev().find(|m| m.kind == "task")
+        self.overlay
+            .below
+            .iter_mut()
+            .rev()
+            .find(|m| m.kind == ModalKind::Task)
     }
 
     /// Validates the "Run new task" form; opens the stacked red danger modal
     /// first when `SYSTEM`, `TrustedInstaller`, or `Enable all privileges` is
     /// selected, otherwise launches immediately.
     pub(super) fn run_task(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ui.busy.contains("task") || self.ui.busy.contains("pick") {
+        if self.overlay.busy.contains("task") || self.overlay.busy.contains("pick") {
             return;
         }
         let command = self
+            .overlay
             .forms
             .get("value")
             .map(|v| v.read(cx).value().to_string())
@@ -137,7 +147,7 @@ impl Desktop {
             if let Some(modal) = self.task_modal_mut() {
                 modal.args["failure"] = json!({"kind": "invalid"});
             }
-            if let Some(input) = self.forms.get("value") {
+            if let Some(input) = self.overlay.forms.get("value") {
                 input.update(cx, |state, cx| state.focus(window, cx));
             }
             window.refresh();
@@ -161,6 +171,7 @@ impl Desktop {
 
         if identity == "otherUser" {
             let user = self
+                .overlay
                 .forms
                 .get("taskUser")
                 .map(|v| v.read(cx).value().to_string())
@@ -169,7 +180,7 @@ impl Desktop {
                 if let Some(modal) = self.task_modal_mut() {
                     modal.args["failure"] = json!({"kind": "emptyUser"});
                 }
-                if let Some(input) = self.forms.get("taskUser") {
+                if let Some(input) = self.overlay.forms.get("taskUser") {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }
                 window.refresh();
@@ -180,6 +191,7 @@ impl Desktop {
         if is_high_risk(&identity, all_privileges) {
             let base_label = if identity == "otherUser" {
                 let user = self
+                    .overlay
                     .forms
                     .get("taskUser")
                     .map(|v| v.read(cx).value().trim().to_owned())
@@ -215,38 +227,46 @@ impl Desktop {
     /// Confirms the high-risk warning modal: pops `"taskDanger"` synchronously
     /// so `"task"` becomes the top modal before dispatching `run_task`.
     pub(super) fn confirm_task_danger(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.modal.as_ref().is_some_and(|m| m.kind == "taskDanger") {
-            let id = self.modal.as_ref().map(|m| m.id).unwrap_or(0);
+        if self
+            .overlay
+            .modal
+            .as_ref()
+            .is_some_and(|m| m.kind == ModalKind::TaskDanger)
+        {
+            let id = self.overlay.modal.as_ref().map(|m| m.id).unwrap_or(0);
             if self
-                .ui
+                .overlay
                 .dialog_leaving
                 .is_some_and(|(leaving, ..)| leaving == id)
             {
-                self.ui.dialog_leaving = None;
+                self.overlay.dialog_leaving = None;
             }
             self.forget_dialog(id);
-            let _ = self.modal.take();
+            let _ = self.overlay.modal.take();
             window.close_dialog(cx);
-            self.modal = self.ui.below.pop();
+            self.overlay.modal = self.overlay.below.pop();
         }
         self.dispatch_task_now(window, cx);
     }
 
     fn dispatch_task_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ui.busy.contains("task") || self.ui.busy.contains("pick") {
+        if self.overlay.busy.contains("task") || self.overlay.busy.contains("pick") {
             return;
         }
         let command = self
+            .overlay
             .forms
             .get("value")
             .map(|v| v.read(cx).value().to_string())
             .unwrap_or_default();
         let user = self
+            .overlay
             .forms
             .get("taskUser")
             .map(|v| v.read(cx).value().to_string())
             .unwrap_or_default();
         let password = self
+            .overlay
             .forms
             .get("taskPassword")
             .map(|v| v.read(cx).value().to_string())
@@ -288,7 +308,7 @@ impl Desktop {
             elevated: None,
         };
 
-        self.ui.busy.insert("task".into());
+        self.overlay.busy.insert("task".into());
         self.request(
             crate::app_command::AppCommand::RunTask(options),
             None,
@@ -307,11 +327,15 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = modal.id;
-        let busy = self.ui.busy.contains("task");
-        let pending = busy || self.ui.busy.contains("pick");
-        let danger_open = self.modal.as_ref().is_some_and(|m| m.kind == "taskDanger");
+        let busy = self.overlay.busy.contains("task");
+        let pending = busy || self.overlay.busy.contains("pick");
+        let danger_open = self
+            .overlay
+            .modal
+            .as_ref()
+            .is_some_and(|m| m.kind == ModalKind::TaskDanger);
 
         let raw_identity = text(&modal.args, "identity");
         let identity = if raw_identity.is_empty() {
@@ -329,11 +353,13 @@ impl Desktop {
         let high_risk = is_high_risk(identity, all_privileges);
 
         let command = self
+            .overlay
             .forms
             .get("value")
             .map(|v| v.read(cx).value().to_string())
             .unwrap_or_default();
         let user_val = self
+            .overlay
             .forms
             .get("taskUser")
             .map(|v| v.read(cx).value().to_string())
@@ -405,7 +431,7 @@ impl Desktop {
                     }
                 }
                 if chosen == "otherUser"
-                    && let Some(user_input) = this.forms.get("taskUser")
+                    && let Some(user_input) = this.overlay.forms.get("taskUser")
                     && user_input.read(cx).value().is_empty()
                 {
                     user_input.update(cx, |state, cx| state.focus(window, cx));
@@ -514,7 +540,7 @@ impl Desktop {
                                                 .items_center()
                                                 .gap(px(8.))
                                                 .child(div().flex_1().min_w_0().when_some(
-                                                    self.forms.get("value"),
+                                                    self.overlay.forms.get("value"),
                                                     |d, input| {
                                                         d.child(
                                                             self.text_field(
@@ -544,7 +570,7 @@ impl Desktop {
                                                         if this.options.fixture.is_some() {
                                                             return;
                                                         }
-                                                        this.ui.busy.insert("pick".into());
+                                                        this.overlay.busy.insert("pick".into());
                                                         this.request(
                                                             crate::app_command::AppCommand::PickPath {
                                                                 folder: false,
@@ -679,7 +705,7 @@ impl Desktop {
                                     .inert(pending)
                                     .child(layout::anchor_probe(
                                         "task-cancel",
-                                        self.ui.anchors.clone(),
+                                        self.nav.anchors.clone(),
                                     ))
                                     .on_click(cx.listener(
                                         |this, _, window, cx| this.close_overlay(window, cx),
@@ -697,7 +723,7 @@ impl Desktop {
                                     .inert(!can_run)
                                     .child(layout::anchor_probe(
                                         "task-run",
-                                        self.ui.anchors.clone(),
+                                        self.nav.anchors.clone(),
                                     ))
                                     .on_click(
                                         cx.listener(|this, _, window, cx| {
@@ -731,7 +757,7 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         let accounts_list = accounts.to_vec();
         let has_accounts = !accounts_list.is_empty();
 
@@ -762,7 +788,7 @@ impl Desktop {
                             .items_center()
                             .gap(px(8.))
                             .child(div().flex_1().min_w_0().when_some(
-                                self.forms.get("taskUser"),
+                                self.overlay.forms.get("taskUser"),
                                 |d, input| {
                                     d.child(self.text_field(
                                         input,
@@ -786,7 +812,7 @@ impl Desktop {
                                         .inert(pending)
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             if this
-                                                .ui
+                                                .overlay
                                                 .select
                                                 .as_ref()
                                                 .is_some_and(|s| s.id == "task-user-pick")
@@ -794,6 +820,7 @@ impl Desktop {
                                                 this.close_select();
                                             } else {
                                                 let current = this
+                                                    .overlay
                                                     .forms
                                                     .get("taskUser")
                                                     .map(|f| f.read(cx).value().to_string())
@@ -811,14 +838,16 @@ impl Desktop {
                                                     Rc::new(move |this, index, window, cx| {
                                                         if let Some(chosen) = opts.get(index)
                                                             && let Some(input) =
-                                                                this.forms.get("taskUser")
+                                                                this.overlay.forms.get("taskUser")
                                                         {
                                                             let val = chosen.clone();
                                                             input.update(cx, |state, cx| {
                                                                 state.set_value(val, window, cx);
                                                             });
-                                                            if let Some(pwd) =
-                                                                this.forms.get("taskPassword")
+                                                            if let Some(pwd) = this
+                                                                .overlay
+                                                                .forms
+                                                                .get("taskPassword")
                                                             {
                                                                 pwd.update(cx, |state, cx| {
                                                                     state.focus(window, cx);
@@ -858,7 +887,7 @@ impl Desktop {
                             .items_center()
                             .gap(px(8.))
                             .child(div().flex_1().min_w_0().when_some(
-                                self.forms.get("taskPassword"),
+                                self.overlay.forms.get("taskPassword"),
                                 |d, input| {
                                     d.child(self.text_field(
                                         input,
@@ -900,7 +929,9 @@ impl Desktop {
                                         if let Some(modal) = this.task_modal_mut() {
                                             modal.args["passwordRevealed"] = json!(next);
                                         }
-                                        if let Some(pwd) = this.forms.get("taskPassword").cloned() {
+                                        if let Some(pwd) =
+                                            this.overlay.forms.get("taskPassword").cloned()
+                                        {
                                             pwd.update(cx, |state, cx| {
                                                 state.set_masked(!next, window, cx);
                                             });
@@ -923,7 +954,7 @@ impl Desktop {
                     .cursor_pointer()
                     .child(layout::anchor_probe(
                         "task-other-elevated",
-                        self.ui.anchors.clone(),
+                        self.nav.anchors.clone(),
                     ))
                     .when(!pending, |d| {
                         d.on_click(cx.listener(move |this, _, window, cx| {
@@ -955,7 +986,7 @@ impl Desktop {
         pending: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .id(("task-all-privileges", id))
             .relative()
@@ -965,7 +996,7 @@ impl Desktop {
             .cursor_pointer()
             .child(layout::anchor_probe(
                 "task-all-privileges",
-                self.ui.anchors.clone(),
+                self.nav.anchors.clone(),
             ))
             .when(!pending, |d| {
                 d.on_click(cx.listener(move |this, _, window, cx| {
@@ -1021,7 +1052,7 @@ impl Desktop {
         modal: &Modal,
         cx: &mut Context<Self>,
     ) -> Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = modal.id;
         let identity_summary = text(&modal.args, "identitySummary").to_owned();
         let command_summary = text(&modal.args, "command").to_owned();
@@ -1201,7 +1232,7 @@ impl Desktop {
                             .min_w(px(96.))
                             .child(layout::anchor_probe(
                                 "task-danger-cancel",
-                                self.ui.anchors.clone(),
+                                self.nav.anchors.clone(),
                             ))
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.close_overlay(window, cx)),
@@ -1218,7 +1249,7 @@ impl Desktop {
                             .track_focus(&self.primary_focus(id, cx))
                             .child(layout::anchor_probe(
                                 "task-danger-confirm",
-                                self.ui.anchors.clone(),
+                                self.nav.anchors.clone(),
                             ))
                             .on_click(cx.listener(
                                 |this, _, window, cx| this.confirm_task_danger(window, cx),

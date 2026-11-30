@@ -242,9 +242,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let cpu = &hw.cpu;
-        let sensors = self.sensor_layout.current();
+        let sensors = self.charts.sensor_layout.current();
         let mut cards = Vec::new();
 
         // Processor information.
@@ -321,6 +321,7 @@ impl Desktop {
 
         // Temperature and power charts.
         let temperature = self
+            .charts
             .timeline
             .samples
             .contains_key(&model::SeriesKey::CpuTemperature)
@@ -329,7 +330,8 @@ impl Desktop {
         if temperature.is_some() || package.is_some() {
             let span = charts::span_label(self.interval);
             let series = |key: model::SeriesKey| {
-                self.timeline
+                self.charts
+                    .timeline
                     .samples
                     .get(&key)
                     .map(|list| {
@@ -428,7 +430,7 @@ impl Desktop {
             ));
             let cores = &sensors.cores;
             if !cores.is_empty()
-                && !columns_of(&CORE_COLUMNS, cores, &self.sensor_layout).is_empty()
+                && !columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout).is_empty()
             {
                 let summary = join(vec![
                     Some(tr!("performance.cpu.coreCount", count = cores.len())),
@@ -597,7 +599,7 @@ impl Desktop {
                 div()
                     .flex_grow(1.)
                     .text_size(theme::font(11.))
-                    .text_color(self.palette.muted)
+                    .text_color(self.nav.palette.muted)
                     .line_clamp(2)
                     .text_ellipsis()
                     .child(name),
@@ -613,7 +615,7 @@ impl Desktop {
                     .child(
                         div()
                             .text_size(theme::font(12.))
-                            .text_color(self.palette.muted)
+                            .text_color(self.nav.palette.muted)
                             .child(unit.to_owned()),
                     ),
             )
@@ -635,7 +637,7 @@ impl Desktop {
         width: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let metadata = metric_metadata();
         let metrics = &sensors.metrics;
         // The card's padding and border.
@@ -643,7 +645,7 @@ impl Desktop {
         let group_columns = ((card_width + 28.) / (280. + 28.)).floor().max(1.);
         let group_width = (card_width - 28. * (group_columns - 1.)) / group_columns;
         let core_voltage = (sensors.core_voltage.is_some()
-            || self.sensor_layout.has_field("coreVoltage"))
+            || self.charts.sensor_layout.has_field("coreVoltage"))
             && !metrics
                 .iter()
                 .any(|m| m.kind == argus_core::hardware::CpuMetricKind::CoreVoltage);
@@ -661,7 +663,7 @@ impl Desktop {
                         .into_any_element(),
                     );
                 }
-                if sensors.core_vid.is_some() || self.sensor_layout.has_field("coreVid") {
+                if sensors.core_vid.is_some() || self.charts.sensor_layout.has_field("coreVid") {
                     readings.push(
                         self.sensor_reading(
                             label("performance.cpu.coreVid"),
@@ -674,7 +676,7 @@ impl Desktop {
             }
             if group == "temperature" {
                 if sensors.control_celsius.is_some()
-                    || self.sensor_layout.has_field("controlCelsius")
+                    || self.charts.sensor_layout.has_field("controlCelsius")
                 {
                     readings.push(
                         self.sensor_reading(
@@ -791,7 +793,7 @@ impl Desktop {
         header: Vec<AnyElement>,
         rows: Vec<Vec<AnyElement>>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let columns = header.len() as u16;
         let cell = |content: AnyElement, first: bool, head: bool| {
             div()
@@ -851,15 +853,18 @@ impl Desktop {
         cores: &[argus_core::hardware::CpuCoreSensors],
         _cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let columns = columns_of(&CORE_COLUMNS, cores, &self.sensor_layout);
+        let p = self.nav.palette;
+        let columns = columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout);
         let hybrid = cores.iter().any(|core| core.efficient);
-        let limit_flags = cores
-            .iter()
-            .any(|core| !core.limits.is_empty() || self.sensor_layout.has_core_field("limits"));
+        let limit_flags = cores.iter().any(|core| {
+            !core.limits.is_empty() || self.charts.sensor_layout.has_core_field("limits")
+        });
         let throttling = cores.iter().any(|core| {
             core.thermal_throttling.is_some()
-                || self.sensor_layout.has_core_field("thermalThrottling")
+                || self
+                    .charts
+                    .sensor_layout
+                    .has_core_field("thermalThrottling")
         });
         let mut header = vec![self.head_cell(label("performance.cpu.columnCore"), None)];
         if hybrid {
@@ -945,7 +950,7 @@ impl Desktop {
         limits: &[model::PresentedLimit],
         _cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let hint = label("performance.cpu.limitHistoryHint");
         let history_head = {
             let hint = hint.clone();
@@ -1027,7 +1032,7 @@ impl Desktop {
         idle: &[argus_core::hardware::CpuIdle],
     ) -> Option<String> {
         let cores = sensors.map(|s| s.cores.as_slice()).unwrap_or(&[]);
-        let smu = columns_of(&IDLE_COLUMNS[..3], cores, &self.sensor_layout);
+        let smu = columns_of(&IDLE_COLUMNS[..3], cores, &self.charts.sensor_layout);
         if !smu.is_empty() {
             let parts = smu
                 .iter()
@@ -1099,7 +1104,7 @@ impl Desktop {
             );
         }
         let cores = sensors.map(|s| s.cores.as_slice()).unwrap_or(&[]);
-        let columns = columns_of(&IDLE_COLUMNS, cores, &self.sensor_layout);
+        let columns = columns_of(&IDLE_COLUMNS, cores, &self.charts.sensor_layout);
         if !columns.is_empty() {
             let mut header = vec![self.head_cell(label("performance.cpu.columnCore"), None)];
             for column in &columns {

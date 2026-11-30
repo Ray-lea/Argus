@@ -10,10 +10,8 @@
 //! fills are the same to the device pixel. It takes no listeners, no id and
 //! no opacity (the window's opacity is GPUI's own to set): a box that needs
 //! any of them is a `div`.
-use gpui_kit::gpui::Refineable as _;
+use gpui_kit::gpui::{Refineable as _, snap_box_insets};
 use gpui_kit::*;
-use std::cell::RefCell;
-use std::rc::Rc;
 
 /// What a box reports with its bounds as it prepaints (`Prepainted`).
 type Report = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App)>;
@@ -51,8 +49,208 @@ impl Prepainted for Plain {
     }
 }
 
-impl Styled for Plain {
-    fn style(&mut self) -> &mut StyleRefinement {
+/// Narrow style builder for non-interactive [`Plain`] and [`PlainText`] elements,
+/// avoiding GPUI's full `Styled` macro expansion and inspector reflection.
+pub(super) trait PlainStyled: Sized {
+    fn plain_style(&mut self) -> &mut StyleRefinement;
+
+    fn text_style(&mut self) -> &mut TextStyleRefinement {
+        self.plain_style().text_style()
+    }
+
+    fn flex(mut self) -> Self {
+        self.plain_style().display = Some(Display::Flex);
+        self
+    }
+
+    fn flex_1(mut self) -> Self {
+        self.plain_style().flex_grow = Some(1.);
+        self.plain_style().flex_shrink = Some(1.);
+        self.plain_style().flex_basis = Some(relative(0.).into());
+        self
+    }
+
+    fn flex_shrink(mut self, shrink: f32) -> Self {
+        self.plain_style().flex_shrink = Some(shrink);
+        self
+    }
+
+    fn flex_shrink_0(self) -> Self {
+        self.flex_shrink(0.)
+    }
+
+    fn items_center(mut self) -> Self {
+        self.plain_style().align_items = Some(AlignItems::Center);
+        self
+    }
+
+    fn justify_center(mut self) -> Self {
+        self.plain_style().justify_content = Some(JustifyContent::Center);
+        self
+    }
+
+    fn justify_end(mut self) -> Self {
+        self.plain_style().justify_content = Some(JustifyContent::FlexEnd);
+        self
+    }
+
+    fn relative(mut self) -> Self {
+        self.plain_style().position = Some(Position::Relative);
+        self
+    }
+
+    fn size(mut self, size: impl Into<Length> + Clone) -> Self {
+        let s = size.into();
+        let style = self.plain_style();
+        style.size.width = Some(s);
+        style.size.height = Some(s);
+        self
+    }
+
+    fn size_4(self) -> Self {
+        self.size(rems(1.))
+    }
+
+    fn size_full(self) -> Self {
+        self.size(relative(1.))
+    }
+
+    fn w(mut self, width: impl Into<Length>) -> Self {
+        self.plain_style().size.width = Some(width.into());
+        self
+    }
+
+    fn h(mut self, height: impl Into<Length>) -> Self {
+        self.plain_style().size.height = Some(height.into());
+        self
+    }
+
+    fn min_w(mut self, width: impl Into<Length>) -> Self {
+        self.plain_style().min_size.width = Some(width.into());
+        self
+    }
+
+    fn min_w_0(self) -> Self {
+        self.min_w(px(0.))
+    }
+
+    fn px(mut self, padding: impl Into<DefiniteLength>) -> Self {
+        let padding = padding.into();
+        self.plain_style().padding.left = Some(padding);
+        self.plain_style().padding.right = Some(padding);
+        self
+    }
+
+    fn pl(mut self, padding: impl Into<DefiniteLength>) -> Self {
+        self.plain_style().padding.left = Some(padding.into());
+        self
+    }
+
+    fn pr(mut self, padding: impl Into<DefiniteLength>) -> Self {
+        self.plain_style().padding.right = Some(padding.into());
+        self
+    }
+
+    fn ml(mut self, margin: impl Into<Length>) -> Self {
+        self.plain_style().margin.left = Some(margin.into());
+        self
+    }
+
+    fn ml_1(self) -> Self {
+        self.ml(rems(0.25))
+    }
+
+    fn gap(mut self, gap: impl Into<DefiniteLength>) -> Self {
+        let gap = gap.into();
+        let style = self.plain_style();
+        style.gap.width = Some(gap);
+        style.gap.height = Some(gap);
+        self
+    }
+
+    fn gap_1(self) -> Self {
+        self.gap(rems(0.25))
+    }
+
+    fn gap_2(self) -> Self {
+        self.gap(rems(0.5))
+    }
+
+    fn rounded(mut self, radius: impl Into<AbsoluteLength>) -> Self {
+        let r = radius.into();
+        let style = self.plain_style();
+        style.corner_radii.top_left = Some(r);
+        style.corner_radii.top_right = Some(r);
+        style.corner_radii.bottom_left = Some(r);
+        style.corner_radii.bottom_right = Some(r);
+        self
+    }
+
+    fn rounded_full(self) -> Self {
+        self.rounded(px(9999.))
+    }
+
+    fn border_1(mut self) -> Self {
+        let w = AbsoluteLength::from(px(1.));
+        let style = self.plain_style();
+        style.border_widths.top = Some(w);
+        style.border_widths.right = Some(w);
+        style.border_widths.bottom = Some(w);
+        style.border_widths.left = Some(w);
+        self
+    }
+
+    fn border_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.plain_style().border_color = Some(color.into());
+        self
+    }
+
+    fn bg(mut self, fill: impl Into<Fill>) -> Self {
+        self.plain_style().background = Some(fill.into());
+        self
+    }
+
+    fn text_color(mut self, color: impl Into<Hsla>) -> Self {
+        self.text_style().color = Some(color.into());
+        self
+    }
+
+    fn text_size(mut self, size: impl Into<AbsoluteLength>) -> Self {
+        self.text_style().font_size = Some(size.into());
+        self
+    }
+
+    fn line_height(mut self, height: impl Into<DefiniteLength>) -> Self {
+        self.text_style().line_height = Some(height.into());
+        self
+    }
+
+    fn font_weight(mut self, weight: FontWeight) -> Self {
+        self.text_style().font_weight = Some(weight);
+        self
+    }
+
+    fn overflow_hidden(mut self) -> Self {
+        let style = self.plain_style();
+        style.overflow.x = Some(Overflow::Hidden);
+        style.overflow.y = Some(Overflow::Hidden);
+        self
+    }
+
+    fn whitespace_nowrap(mut self) -> Self {
+        self.text_style().white_space = Some(WhiteSpace::Nowrap);
+        self
+    }
+
+    fn truncate(mut self) -> Self {
+        self.text_style().text_overflow =
+            Some(TextOverflow::Truncate(SharedString::new_static("…")));
+        self.overflow_hidden().whitespace_nowrap()
+    }
+}
+
+impl PlainStyled for Plain {
+    fn plain_style(&mut self) -> &mut StyleRefinement {
         &mut self.style
     }
 }
@@ -116,7 +314,12 @@ impl Element for Plain {
         window.with_text_style(style.text_style().cloned(), |window| {
             window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
                 if let Some(prepainted) = self.prepainted.take() {
-                    prepainted(padding_box(bounds, style, window), window, cx);
+                    let padding_box = snap_box_insets(
+                        bounds,
+                        style.border_widths.to_pixels(window.rem_size()),
+                        window.scale_factor(),
+                    );
+                    prepainted(padding_box, window, cx);
                 }
                 if style.display == Display::None {
                     return;
@@ -160,34 +363,12 @@ impl Element for Plain {
     }
 }
 
-/// Where a child pinned to the box's edges (`absolute().inset_0()`) is laid
-/// out, as a box reports its place: inside its borders, each as wide as the
-/// layout makes it (a border rounds to the device pixels, and is at least one
-/// wide), from the box's edges, which lie on whole device pixels.
-fn padding_box(bounds: Bounds<Pixels>, style: &Style, window: &Window) -> Bounds<Pixels> {
-    let scale = window.scale_factor();
-    let widths = style.border_widths.to_pixels(window.rem_size());
-    // `round_stroke_to_device_pixel`: half toward zero, at least one.
-    let stroke = |width: Pixels| {
-        if width == px(0.) {
-            px(0.)
-        } else {
-            let device = f32::from(width).max(0.) * scale;
-            px((device - 0.5).ceil().max(1.) / scale)
-        }
-    };
-    Bounds::from_corners(
-        bounds.origin + point(stroke(widths.left), stroke(widths.top)),
-        bounds.bottom_right() - point(stroke(widths.right), stroke(widths.bottom)),
-    )
-}
-
 /// A plain box holding one line of text and nothing else, as one node: what
 /// a `div` (or a [`Plain`]) without padding or border lays out, clips and
 /// paints around a string child. The text is laid out in the box's content,
 /// which a box without padding or border shares with it, and the box takes
 /// the text's size where its style gives it none. The text measures, wraps
-/// and truncates as GPUI's text element does (`TextLayout`).
+/// and truncates as GPUI's `TextLayout` does.
 pub(super) struct PlainText {
     style: StyleRefinement,
     text: SharedString,
@@ -212,8 +393,8 @@ impl Prepainted for PlainText {
     }
 }
 
-impl Styled for PlainText {
-    fn style(&mut self) -> &mut StyleRefinement {
+impl PlainStyled for PlainText {
+    fn plain_style(&mut self) -> &mut StyleRefinement {
         &mut self.style
     }
 }
@@ -226,43 +407,9 @@ impl IntoElement for PlainText {
     }
 }
 
-/// The text as laid out: its lines, as GPUI's `TextLayout` keeps them.
-struct Measured {
-    lines: Vec<WrappedLine>,
-    line_height: Pixels,
-    wrap_width: Option<Pixels>,
-    truncate_width: Option<Pixels>,
-    size: Size<Pixels>,
-    baseline: Option<Pixels>,
-}
-
-impl Measured {
-    /// `TextLayoutInner::cached_size`: the size measured before, if it holds
-    /// for these constraints.
-    fn cached_size(
-        &self,
-        wrap_width: Option<Pixels>,
-        truncate_width: Option<Pixels>,
-        line_clamp: Option<usize>,
-    ) -> Option<Size<Pixels>> {
-        let size = self.size;
-        let same_constraints =
-            wrap_width == self.wrap_width && truncate_width == self.truncate_width;
-        let fits_unwrapped = line_clamp.is_none()
-            && self.truncate_width.is_none()
-            && self
-                .lines
-                .iter()
-                .all(|line| line.wrap_boundaries.is_empty())
-            && wrap_width.is_none_or(|width| width >= size.width)
-            && truncate_width.is_none_or(|width| width >= size.width);
-        (same_constraints || fits_unwrapped).then_some(size)
-    }
-}
-
 pub(super) struct PlainTextLayout {
     style: Style,
-    measured: Rc<RefCell<Option<Measured>>>,
+    text_layout: TextLayout,
 }
 
 impl Element for PlainText {
@@ -282,7 +429,7 @@ impl Element for PlainText {
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
         window: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
         style.refine(&self.style);
@@ -291,11 +438,11 @@ impl Element for PlainText {
             style.padding == Edges::default() && style.border_widths == Edges::default(),
             "plain text shares its box with the text: no padding or border"
         );
-        let measured = Rc::new(RefCell::new(None));
+        let text_layout = TextLayout::default();
         let layout_id = window.with_text_style(style.text_style().cloned(), |window| {
-            measure_text(self.text.clone(), style.clone(), measured.clone(), window)
+            text_layout.layout_with_style(style.clone(), self.text.clone(), None, window, cx)
         });
-        (layout_id, PlainTextLayout { style, measured })
+        (layout_id, PlainTextLayout { style, text_layout })
     }
 
     fn prepaint(
@@ -308,6 +455,9 @@ impl Element for PlainText {
         cx: &mut App,
     ) {
         let style = &layout.style;
+        if style.display != Display::None {
+            layout.text_layout.prepaint_measured(bounds);
+        }
         // A text element reports its text to assistive technology as it
         // prepaints (`Window::report_a11y_text`), unless it is not painted.
         if style.visibility != Visibility::Hidden && style.display != Display::None {
@@ -336,181 +486,14 @@ impl Element for PlainText {
         if style.visibility == Visibility::Hidden {
             return;
         }
-        let measured = layout.measured.borrow();
         style.paint(bounds, window, cx, |window, cx| {
             window.with_text_style(style.text_style().cloned(), |window| {
                 window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
-                    let Some(measured) =
-                        measured.as_ref().filter(|_| style.display != Display::None)
-                    else {
-                        return;
-                    };
-                    // `TextLayout::paint_lines`; the runs have no backgrounds.
-                    let align = window.text_style().text_align;
-                    let mut origin = bounds.origin;
-                    for line in &measured.lines {
-                        line.paint(
-                            origin,
-                            measured.line_height,
-                            align,
-                            Some(bounds),
-                            window,
-                            cx,
-                        )
-                        .ok();
-                        origin.y += line.size(measured.line_height).height;
+                    if style.display != Display::None {
+                        let _ = layout.text_layout.paint_foreground(window, cx);
                     }
                 })
             })
         });
     }
-}
-
-/// Requests the node of `text` in `style`, measured as `TextLayout::layout`
-/// measures a text element, in the text style of the box (pushed).
-fn measure_text(
-    text: SharedString,
-    style: Style,
-    measured: Rc<RefCell<Option<Measured>>>,
-    window: &mut Window,
-) -> LayoutId {
-    let text_style = window.text_style();
-    let font_size = text_style.font_size.to_pixels(window.rem_size());
-    let line_height = window.pixel_snap(
-        text_style
-            .line_height
-            .to_pixels(font_size.into(), window.rem_size()),
-    );
-    let runs = vec![text_style.to_run(text.len())];
-    window.request_measured_layout_with_baseline(
-        style,
-        move |known_dimensions, available_space, window, cx| {
-            let wrap_width = if text_style.white_space == WhiteSpace::Normal {
-                known_dimensions.width.or(match available_space.width {
-                    AvailableSpace::Definite(x) => Some(x),
-                    _ => None,
-                })
-            } else {
-                None
-            };
-            let (truncate_width, truncation_affix, truncate_from) =
-                if let Some(text_overflow) = text_style.text_overflow.clone() {
-                    let width = known_dimensions.width.or(match available_space.width {
-                        AvailableSpace::Definite(x) => match text_style.line_clamp {
-                            Some(max_lines) => Some(x * max_lines),
-                            None => Some(x),
-                        },
-                        _ => None,
-                    });
-                    match text_overflow {
-                        TextOverflow::Truncate(s) => (width, s, TruncateFrom::End),
-                        TextOverflow::TruncateStart(s) => (width, s, TruncateFrom::Start),
-                        TextOverflow::TruncateMiddle(s) => (width, s, TruncateFrom::Middle),
-                    }
-                } else {
-                    (None, SharedString::default(), TruncateFrom::End)
-                };
-            if let Some(cached) = measured.borrow().as_ref()
-                && let Some(size) =
-                    cached.cached_size(wrap_width, truncate_width, text_style.line_clamp)
-            {
-                return (size, cached.baseline);
-            }
-            let (text, runs) = if let Some(truncate_width) = truncate_width {
-                if let Some(max_lines) = text_style.line_clamp
-                    && let Some(wrap_width) = wrap_width
-                {
-                    cx.text_system()
-                        .line_wrapper(text_style.font(), font_size)
-                        .truncate_wrapped_line(
-                            text.clone(),
-                            wrap_width,
-                            max_lines,
-                            &truncation_affix,
-                            &runs,
-                            truncate_from,
-                        )
-                } else if let Ok(unclipped) =
-                    window
-                        .text_system()
-                        .shape_text(text.clone(), font_size, &runs, None, None)
-                    && unclipped
-                        .iter()
-                        .all(|line| line.size(line_height).width <= truncate_width)
-                {
-                    // As GPUI's text: what fits as shaped is not cut short.
-                    (text.clone(), std::borrow::Cow::Borrowed(&*runs))
-                } else {
-                    cx.text_system()
-                        .line_wrapper(text_style.font(), font_size)
-                        .truncate_line(
-                            text.clone(),
-                            truncate_width,
-                            &truncation_affix,
-                            &runs,
-                            truncate_from,
-                        )
-                }
-            } else {
-                (text.clone(), std::borrow::Cow::Borrowed(&*runs))
-            };
-            let Ok(lines) = window.text_system().shape_text(
-                text,
-                font_size,
-                &runs,
-                wrap_width,
-                text_style.line_clamp,
-            ) else {
-                measured.replace(Some(Measured {
-                    lines: Vec::new(),
-                    line_height,
-                    wrap_width,
-                    truncate_width,
-                    size: Size::default(),
-                    baseline: None,
-                }));
-                return (Size::default(), None);
-            };
-            let mut size: Size<Pixels> = Size::default();
-            for line in &lines {
-                let line_size = line.size(line_height);
-                size.height += line_size.height;
-                size.width = size.width.max(line_size.width).ceil();
-            }
-            let baseline =
-                first_baseline(&lines, line_height, &text_style.font(), font_size, window);
-            measured.replace(Some(Measured {
-                lines: lines.into_iter().collect(),
-                line_height,
-                wrap_width,
-                truncate_width,
-                size,
-                baseline,
-            }));
-            (size, baseline)
-        },
-    )
-}
-
-/// GPUI's `first_baseline`: the glyphs' ascent and descent centred in the
-/// line height, or the font's for an empty line.
-fn first_baseline(
-    lines: &[WrappedLine],
-    line_height: Pixels,
-    font: &Font,
-    font_size: Pixels,
-    window: &Window,
-) -> Option<Pixels> {
-    let layout = &lines.first()?.unwrapped_layout;
-    let (ascent, descent) = if layout.ascent > Pixels::ZERO || layout.descent > Pixels::ZERO {
-        (layout.ascent, layout.descent)
-    } else {
-        let text_system = window.text_system();
-        let font_id = text_system.resolve_font(font);
-        (
-            text_system.ascent(font_id, font_size),
-            text_system.descent(font_id, font_size).abs(),
-        )
-    };
-    Some((line_height - ascent - descent) / 2. + ascent)
 }

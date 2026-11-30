@@ -214,12 +214,13 @@ fn elapsed(shown: Instant, cx: &App) -> f32 {
 /// The frame for `desktop`'s CPU samples.
 fn frame(desktop: &Desktop, shown: Instant, cx: &App) -> Frame {
     let loads = desktop
+        .charts
         .timeline
         .samples
         .get(&super::model::SeriesKey::SystemCpu)
         .map(|samples| columns(samples.iter().map(|(_, load)| *load)))
         .unwrap_or_default();
-    Frame::new(elapsed(shown, cx), loads, &desktop.palette)
+    Frame::new(elapsed(shown, cx), loads, &desktop.nav.palette)
 }
 
 /// The dots drawn in place, `size` across, for the onboarding's first step:
@@ -315,7 +316,8 @@ impl Render for HundredLayer {
             let place = self.place.borrow();
             match place.shown {
                 Some(shown)
-                    if desktop.page == "about" && place.epoch == Some(desktop.page_epoch) =>
+                    if desktop.nav.page == "about"
+                        && place.epoch == Some(desktop.nav.page_epoch) =>
                 {
                     shown
                 }

@@ -74,7 +74,7 @@ impl Desktop {
     ) {
         // Its page waits from now, unless it is waiting for a read already.
         if !self.reading_disk_details(index)
-            && let Some(open) = &mut self.disk_details_open
+            && let Some(open) = &mut self.perf.disk_details_open
             && open.disk == index
         {
             let asked = Instant::now();
@@ -85,6 +85,7 @@ impl Desktop {
                 cx.background_executor().timer(QUIET_WAIT).await;
                 let _ = this.update(cx, |this, cx| {
                     let waiting = this
+                        .perf
                         .disk_details_open
                         .is_some_and(|open| open.disk == index && open.asked == asked);
                     if waiting && this.reading_disk_details(index) {
@@ -135,21 +136,26 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let index = device
-            .filter(|device| device.kind == "disk" && self.disk_page == "details")
+            .filter(|device| device.kind == "disk" && self.perf.disk_page == "details")
             .and_then(|device| {
                 self.snapshot
                     .as_deref()
                     .and_then(|snap| snap.hardware.disks.get(device.index))
                     .map(|disk| u64::from(disk.info.index))
             });
-        let open = index.map(|index| (index, self.page_epoch));
-        if open == self.disk_details_open.map(|open| (open.disk, open.epoch)) {
+        let open = index.map(|index| (index, self.nav.page_epoch));
+        if open
+            == self
+                .perf
+                .disk_details_open
+                .map(|open| (open.disk, open.epoch))
+        {
             return;
         }
         // Asked once for each opening: a page that says why it did not read
         // keeps saying so until it is left, also once reads run again.
         let held = index.is_some() && self.disk_reads_held();
-        self.disk_details_open = open.map(|(disk, epoch)| DiskDetailsOpen {
+        self.perf.disk_details_open = open.map(|(disk, epoch)| DiskDetailsOpen {
             disk,
             epoch,
             asked: Instant::now(),
@@ -164,7 +170,8 @@ impl Desktop {
     /// The open details page, as tests see it (`inspectLayout`).
     pub(super) fn disk_details_test_state(&self) -> Value {
         json!(
-            self.disk_details_open
+            self.perf
+                .disk_details_open
                 .map(|open| json!({"disk": open.disk, "held": open.held}))
         )
     }
@@ -179,8 +186,8 @@ impl Desktop {
                     (
                         label(&format!("performance.disk.{key}")),
                         None,
-                        Action::Preference(DISK_RAW_HEX.into(), json!(hex)),
-                        self.disk_raw_hex == hex,
+                        FrontendAction::Preference(DISK_RAW_HEX.into(), json!(hex)),
+                        self.perf.disk_raw_hex == hex,
                     )
                 })
                 .collect(),
@@ -198,11 +205,7 @@ impl Desktop {
         .accessibility_label(label("performance.disk.refresh"))
         .tooltip(|window, cx| widgets::tooltip(label("performance.disk.refresh"), window, cx))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.act(
-                Action::Preference("refreshDiskDetails".into(), json!(index)),
-                window,
-                cx,
-            )
+            this.act(FrontendAction::RefreshDiskDetails(index), window, cx)
         }))
         .into_any_element()
     }
@@ -302,7 +305,10 @@ impl Desktop {
     /// opening was withheld, why, and the read on request.
     fn disk_details_waiting(&self, index: u64, cx: &mut Context<Self>) -> AnyElement {
         let reading = self.reading_disk_details(index);
-        let open = self.disk_details_open.filter(|open| open.disk == index);
+        let open = self
+            .perf
+            .disk_details_open
+            .filter(|open| open.disk == index);
         let quiet = open.is_some_and(|open| open.asked.elapsed() < QUIET_WAIT);
         if open.is_some_and(|open| open.held) {
             return self.disk_details_held(index, reading, quiet, cx);
@@ -315,7 +321,7 @@ impl Desktop {
     /// A line in place of the details: that they are being read, or that
     /// there are none.
     fn disk_details_note(&self, reading: bool) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex()
             .items_center()
@@ -341,13 +347,13 @@ impl Desktop {
         quiet: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let action = if reading && !quiet {
             self.disk_details_note(true)
         } else {
             // Where tests reach the button.
             let anchor = self.options.test.then(|| {
-                let anchors = self.ui.anchors.clone();
+                let anchors = self.nav.anchors.clone();
                 canvas(
                     move |bounds, _, _| {
                         anchors.borrow_mut().insert(HELD_READ.into(), bounds);
@@ -368,11 +374,7 @@ impl Desktop {
                     )
                     .inert(reading)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(
-                            Action::Preference("refreshDiskDetails".into(), json!(index)),
-                            window,
-                            cx,
-                        )
+                        this.act(FrontendAction::RefreshDiskDetails(index), window, cx)
                     })),
                 )
                 .children(anchor)
@@ -425,7 +427,7 @@ impl Desktop {
     }
     /// Why a part of the details is missing, with the Windows error code if any.
     fn disk_note(&self, message: String, status: &Value) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex()
             .flex_col()
@@ -457,7 +459,7 @@ impl Desktop {
             .mt(px(10.))
             .h(px(6.))
             .rounded(px(3.))
-            .bg(self.palette.stroke_strong)
+            .bg(self.nav.palette.stroke_strong)
             .child(
                 div()
                     .absolute()
@@ -478,7 +480,7 @@ impl Desktop {
                         .ml(px(-1.))
                         .w(px(2.))
                         .rounded(px(1.))
-                        .bg(self.palette.ink.opacity(0.65)),
+                        .bg(self.nav.palette.ink.opacity(0.65)),
                 )
             })
     }
@@ -490,7 +492,7 @@ impl Desktop {
         caption: Option<String>,
         alert: Option<(String, Hsla)>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let line = |text: String, color: Hsla| {
             div()
                 .mt(px(6.))
@@ -518,7 +520,7 @@ impl Desktop {
         width: f32,
         cx: &App,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let health = &details["nvmeHealth"];
         let identity = &details["nvmeIdentity"];
         let (condition, reasons) = assess(health);
@@ -685,7 +687,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let identity = &details["identity"];
         let nvme = &details["nvmeIdentity"];
         let ata = &details["ataIdentity"];
@@ -865,7 +867,7 @@ impl Desktop {
         let Some(serial) = serial else {
             return div().child(missing()).into_any_element();
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         let state = window.use_keyed_state(
             SharedString::from(format!("disk-serial-{index}")),
             cx,
@@ -911,7 +913,7 @@ impl Desktop {
         cells: Vec<AnyElement>,
         body: bool,
     ) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         let figures = cells.into_iter().zip(&sheet.cells).map(|(cell, width)| {
             div()
                 .w(px(*width))
@@ -983,10 +985,10 @@ impl Desktop {
     /// that leaves the columns about even, otherwise one under another with
     /// each group's rows across the width.
     fn disk_attributes(&self, health: &Value, width: f32, window: &Window, cx: &App) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let size = theme::font(12.);
         let title_size = theme::font(13.);
-        let groups = attributes(health, self.disk_raw_hex)
+        let groups = attributes(health, self.perf.disk_raw_hex)
             .into_iter()
             .map(|(group, list)| (label(&format!("performance.disk.group.{group}")), list))
             .collect::<Vec<_>>();

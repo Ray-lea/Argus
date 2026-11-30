@@ -831,7 +831,7 @@ impl Worker {
         // faster pace.
         if rect.is_some()
             && !before
-            && let Some(app) = super::HOST.get()
+            && let Some(app) = super::RUNTIME.host.get()
         {
             app.app().sampler.send(crate::sampler::Control::Refresh);
         }

@@ -12,6 +12,7 @@ mod handles;
 mod install;
 mod layout;
 mod network;
+mod pe_version;
 mod pipe;
 mod poller;
 mod protocol;
@@ -20,6 +21,7 @@ mod sensors;
 mod server;
 mod snapshot;
 pub mod taskmgr;
+mod uac;
 mod util;
 mod verified;
 

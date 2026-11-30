@@ -66,7 +66,7 @@ impl Desktop {
     /// list keeps its rows as the pointer moves, rather than emptying for a
     /// moment at every point.
     fn history_tip_ranking(&self, key: &str) -> Vec<(String, f64)> {
-        let Some((_, answer)) = &self.history.tip else {
+        let Some((_, answer)) = &self.perf.history.tip else {
             return Vec::new();
         };
         // A range answer holds totals over the time recorded.
@@ -94,10 +94,10 @@ impl Desktop {
     /// Asks for the processes of the point under the pointer: its frame, or for
     /// a bucket the range table over it.
     pub(super) fn history_ask_tip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(hover) = self.history.hover else {
+        let Some(hover) = self.perf.history.hover else {
             return;
         };
-        let Some(points) = self.history.points.as_ref() else {
+        let Some(points) = self.perf.history.points.as_ref() else {
             return;
         };
         let Some(index) = points.index_at(hover.at) else {
@@ -105,16 +105,17 @@ impl Desktop {
         };
         let point = (points.ts[index], points.span[index]);
         let list = self
+            .perf
             .history
             .lanes
             .iter()
             .find(|l| l.id == hover.lane)
             .map_or(TipList::Nothing, |lane| self.history_tip_list(lane));
-        if self.history.tip_for == Some(point) && self.history.tip_kind == list {
+        if self.perf.history.tip_for == Some(point) && self.perf.history.tip_kind == list {
             return;
         }
-        self.history.tip_for = Some(point);
-        self.history.tip_kind = list;
+        self.perf.history.tip_for = Some(point);
+        self.perf.history.tip_kind = list;
         if list == TipList::Nothing {
             return;
         }
@@ -130,7 +131,7 @@ impl Desktop {
             } else {
                 self.data.get("historyTable")
             };
-            self.history.tip = answer.map(|answer| (point, answer.clone()));
+            self.perf.history.tip = answer.map(|answer| (point, answer.clone()));
             return;
         }
         if frame_of {
@@ -147,6 +148,7 @@ impl Desktop {
             );
         } else {
             let lane = self
+                .perf
                 .history
                 .lanes
                 .iter()
@@ -178,13 +180,18 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let p = self.palette;
-        let hover = self.history.hover?;
-        if self.history.drag.is_some() {
+        let p = self.nav.palette;
+        let hover = self.perf.history.hover?;
+        if self.perf.history.drag.is_some() {
             return None;
         }
-        let points = self.history.points.as_ref()?;
-        let lane = self.history.lanes.iter().find(|l| l.id == hover.lane)?;
+        let points = self.perf.history.points.as_ref()?;
+        let lane = self
+            .perf
+            .history
+            .lanes
+            .iter()
+            .find(|l| l.id == hover.lane)?;
         let mut rows: Vec<AnyElement> = Vec::new();
         let head = |time: String, kind: Option<String>| {
             div()
@@ -225,12 +232,12 @@ impl Desktop {
                 let start = points.ts[index];
                 let length = points.span[index];
                 let (time, kind) = if points.single(index) {
-                    let cadence = self.history.run.is_none_or(|run| start != run.first);
+                    let cadence = self.perf.history.run.is_none_or(|run| start != run.first);
                     (
                         moment_label(start, true),
                         cadence.then(|| sample_kind(length)),
                     )
-                } else if length <= FRAME && self.history.source == Source::System {
+                } else if length <= FRAME && self.perf.history.source == Source::System {
                     (
                         moment_label(start, true),
                         Some(label(if length < FRAME {
@@ -386,6 +393,7 @@ impl Desktop {
                         // processes' ranking is, so the rows do not empty and
                         // fill again with every step of the pointer.
                         let answer = self
+                            .perf
                             .history
                             .tip
                             .as_ref()

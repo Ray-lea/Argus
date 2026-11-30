@@ -2,41 +2,62 @@
 //! (`HostShellPort`, `ServicePrivilegeRouter`, `HostGraphicsPort`) and keeps
 //! host-only operations (hotkeys, autostart, updater, admin/taskmgr bridges).
 
-use std::collections::HashMap;
+mod history;
+mod process;
+mod services;
+mod settings;
+mod updates;
+
 use std::os::windows::process::CommandExt;
 
-use crate::app_command::HostActionError;
-use crate::autostart;
 use crate::native_runtime::Host;
-use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, HostGraphicsPort, Language,
-    Settings, SettingsView, TaskbarMonitor, TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu,
-    UpdateChannel, UpdateRoute, graphics_adapter_log,
-};
-use crate::updater::{self, UpdateStatus};
-use crate::{AppState, HistoryDir, shell};
+use crate::settings::{Settings, TaskbarMonitor, Theme};
 
 use argus_app::commands as app_commands;
 pub use argus_app::commands::{AppInfo, HistoryUsageView, ServiceDeletion};
 use argus_app::ports::{
     PrivilegeRouter, PrivilegedOperation, PrivilegedReply, PrivilegedRoute, ShellPort,
 };
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
-use argus_core::app_windows::WindowAction;
-use argus_core::connections::Connection;
-use argus_core::details::ProcessDetails;
-use argus_core::filelock::LockReport;
+use argus_core::actions::ActionError;
 use argus_core::handles::HandleReport;
-use argus_core::history;
-use argus_core::rules::{ProcessRule, RuleStats};
-use argus_core::services::{ServiceAction, ServiceInfo, StartType};
-use argus_core::startup::StartupItem;
 use argus_core::tr;
-use argus_service::{Operation, Reply, Routed, ServiceStatus};
+use argus_service::{Operation, Reply, Routed};
 
-use crate::hotkey::HotkeyError;
+pub use history::{
+    clear_history, history_channels, history_events, history_frame, history_move, history_open_dir,
+    history_points, history_range, history_reset_dir, history_table, history_usage,
+    set_history_enabled, set_history_options, watch_points, watch_process,
+};
+pub(crate) use process::set_extra_counters;
+pub use process::{
+    app_info, control_process_window, create_dump, debug_process, desktop_shell, disk_details,
+    kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
+    open_user_accounts, process_details, registered_debugger, restart_explorer, reveal_in_explorer,
+    run_task, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority, set_paused,
+    set_priority, set_suspended, sign_out_user, task_manager_ready, task_manager_status,
+};
+pub use services::{
+    close_connection, control_service, delete_service, delete_startup_item, find_lockers,
+    list_connections, list_services, list_startup, open_services_console, set_service_start_type,
+    set_service_start_type_registry, set_startup_enabled,
+};
+pub use settings::{
+    administrator_status, apply_administrator_mode, complete_onboarding, get_settings,
+    manage_privileged_service, note_version_seen, privileged_service_status, resume_hotkey,
+    rule_stats, set_administrator_mode, set_autostart, set_background_intervals, set_close_to_tray,
+    set_desktop_monitor, set_graphics_adapter, set_hardware_acceleration, set_hotkey,
+    set_hotkey_enabled, set_kernel_sensors, set_language, set_rules, set_taskbar_monitor,
+    set_theme, set_tray, set_update_notify, set_whats_new, suspend_hotkey,
+};
+pub use updates::{
+    check_update, install_update, open_channel, open_community, open_download_page, open_homepage,
+    open_latest_release, open_project_page, open_release_page, open_repository,
+    open_sensor_driver_page, set_update_settings, update_status,
+};
 
-struct HostShellPort<'a>(Option<&'a Host>);
+use crate::shell;
+
+pub(super) struct HostShellPort<'a>(pub(super) Option<&'a Host>);
 
 impl ShellPort for HostShellPort<'_> {
     fn open_url(&self, url: &str) -> Result<(), String> {
@@ -123,7 +144,7 @@ impl ShellPort for HostShellPort<'_> {
     }
 }
 
-struct ServicePrivilegeRouter;
+pub(super) struct ServicePrivilegeRouter;
 
 fn to_service_operation(op: &PrivilegedOperation) -> Operation {
     match op {
@@ -243,14 +264,6 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
     }
 }
 
-fn history_location(dir: &HistoryDir) -> app_commands::HistoryLocation<'_> {
-    app_commands::HistoryLocation {
-        path: &dir.path,
-        default: &dir.default,
-        recording_allowed: dir.recording_allowed,
-    }
-}
-
 fn open_folder(dir: &std::path::Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let explorer = argus_app::explorer::system_explorer().map_err(|_| tr!("host.fileMissing"))?;
@@ -264,876 +277,14 @@ fn open_folder(dir: &std::path::Path) -> Result<(), String> {
         .map_err(|e| std::io::Error::from_raw_os_error(e.code as i32).to_string())
 }
 
-pub fn desktop_shell() -> Option<crate::explorer::Identity> {
-    app_commands::desktop_shell()
-}
-
-pub fn restart_explorer(pid: u32, create_time: i64) -> Result<(), crate::explorer::RestartError> {
-    app_commands::restart_explorer(pid, create_time)
-}
-
-pub fn run_task(
-    app: &Host,
-    options: crate::tasks::TaskOptions,
-) -> Result<(), crate::tasks::TaskError> {
-    let owner = app
-        .get_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map_or(0, |h| h.0 as usize);
-    crate::tasks::launch_with(owner, options)
-}
-
-/// Opens Control Panel's User Accounts, as Task Manager's "Manage user
-/// accounts" does. Started with the desktop's rights also when Argus is
-/// elevated: Control Panel asks for elevation where a change needs it.
-pub fn open_user_accounts(app: &Host) -> Result<(), crate::tasks::TaskError> {
-    let owner = app
-        .get_window("main")
-        .and_then(|w| w.hwnd().ok())
-        .map_or(0, |h| h.0 as usize);
-    crate::tasks::launch(
-        owner,
-        "control.exe /name Microsoft.UserAccounts".into(),
-        false,
-    )
-}
-
-/// Signs a user out of the sessions the process list showed for them. Acts
-/// with Argus's own rights: another user's session needs an elevated Argus.
-pub fn sign_out_user(
-    state: &AppState,
-    user: String,
-    domain: String,
-    sessions: Vec<u32>,
-) -> Result<(), HostActionError> {
-    app_commands::sign_out_user(&state.sampler, user, domain, sessions).map_err(Into::into)
-}
-
-pub fn task_manager_status() -> Result<argus_service::taskmgr::Status, String> {
-    argus_service::taskmgr::status()
-}
-
-pub fn open_native_task_manager() -> Result<(), String> {
-    argus_service::taskmgr::open_native()
-}
-
-pub fn manage_task_manager(action: String) -> Result<argus_service::taskmgr::Status, String> {
-    argus_service::taskmgr::manage(&action).map_err(|failure| {
-        log::warn!(
-            "task manager {} failed {}",
-            argus_core::diagnostics::action(&action),
-            failure.log()
-        );
-        failure.message
-    })
-}
-
-pub fn task_manager_ready(app: &Host) {
-    for completion in argus_service::taskmgr::ready::complete() {
-        if completion.should_show() {
-            shell::show_main(app);
-            crate::TASKMGR_COMPLETED.store(true, std::sync::atomic::Ordering::Release);
-        }
-        completion.acknowledge();
-    }
-}
-
-pub fn app_info(app: &Host) -> AppInfo {
-    let state = app.app();
-    AppInfo {
-        version: env!("CARGO_PKG_VERSION"),
-        build: env!("ARGUS_VERSION"),
-        build_kind: argus_app::config::build_kind(env!("ARGUS_VERSION"), cfg!(debug_assertions)),
-        windows: crate::diagnostics::windows_version(),
-        elevated: state.elevated,
-        updated: std::env::args().any(|a| a == updater::UPDATED_ARG),
-        task_manager: state.task_manager_start,
-        portable: !cfg!(debug_assertions) && updater::status(app).portable,
-        kernel_sensors_supported: crate::platform::KERNEL_SENSORS_SUPPORTED,
-    }
-}
-
-pub fn set_interval(state: &AppState, ms: u64) {
-    app_commands::set_interval(&state.sampler, ms);
-}
-
-pub fn set_paused(state: &AppState, paused: bool) {
-    app_commands::set_paused(&state.sampler, paused);
-}
-
-/// Which process rows carry the counters only some optional columns and the
-/// details pane show (`argus_core::ProcessExtra`); with `fill`, rows that
-/// join are sampled at once. Only the interface calls it.
-pub(crate) fn set_extra_counters(state: &AppState, rows: argus_core::ExtraCounters, fill: bool) {
-    app_commands::set_extra_counters(&state.sampler, rows, fill);
-}
-
-pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
-    app_commands::process_details(pid, path)
-}
-
-/// Reads a disk's details, on the caller's worker thread. The read reaches the
-/// disk's storage driver: it is made with the marker on disk (`disk_reads`),
-/// so that a read which brings the system down is not made again by itself at
-/// the next start.
-pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetails {
-    crate::disk_reads::read(index, || argus_service::disk_details(index))
-}
-
-pub fn kill_process(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    force: bool,
-) -> Result<(), HostActionError> {
-    app_commands::kill_process(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-        force,
-    )
-    .map_err(Into::into)
-}
-
-pub fn kill_process_tree(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-) -> Result<TreeKillReport, HostActionError> {
-    app_commands::kill_process_tree(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-    )
-    .map_err(Into::into)
-}
-
-pub fn set_priority(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    priority: Priority,
-) -> Result<Priority, HostActionError> {
-    app_commands::set_priority(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-        priority,
-    )
-    .map_err(Into::into)
-}
-
-pub fn set_efficiency_mode(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    on: bool,
-) -> Result<(), HostActionError> {
-    app_commands::set_efficiency_mode(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-        on,
-    )
-    .map_err(Into::into)
-}
-
-pub fn set_io_priority(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    priority: IoPriority,
-) -> Result<(), HostActionError> {
-    app_commands::set_io_priority(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-        priority,
-    )
-    .map_err(Into::into)
-}
-
-pub fn set_memory_priority(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    priority: MemoryPriority,
-) -> Result<(), HostActionError> {
-    app_commands::set_memory_priority(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-        priority,
-    )
-    .map_err(Into::into)
-}
-
-pub fn set_suspended(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    suspend: bool,
-) -> Result<(), HostActionError> {
-    app_commands::set_suspended(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        pid,
-        create_time,
-        suspend,
-    )
-    .map_err(Into::into)
-}
-
-/// Acts with Argus's own rights: the privileged service writes no dumps.
-pub fn create_dump(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-) -> Result<String, HostActionError> {
-    app_commands::create_dump(state.elevated, pid, create_time).map_err(Into::into)
-}
-
-pub fn registered_debugger() -> Option<String> {
-    app_commands::registered_debugger()
-}
-
-pub fn debug_process(state: &AppState, pid: u32, create_time: i64) -> Result<(), HostActionError> {
-    app_commands::debug_process(state.elevated, pid, create_time).map_err(Into::into)
-}
-
-pub fn control_process_window(
-    state: &AppState,
-    pid: u32,
-    create_time: i64,
-    action: WindowAction,
-) -> Result<(), HostActionError> {
-    app_commands::control_process_window(
-        state.elevated,
-        &state.sampler,
-        &HostShellPort(None),
-        pid,
-        create_time,
-        action,
-    )
-    .map_err(Into::into)
-}
-
-/// Opens Explorer with the file selected.
-pub fn reveal_in_explorer(path: String) -> Result<(), String> {
-    app_commands::reveal_in_explorer(&HostShellPort(None), path)
-}
-
-fn settings_view(app: &Host) -> SettingsView {
-    settings_view_with(app, false)
-}
-
-fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
-    let store = app.settings();
-    SettingsView {
-        settings: store.get(),
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
-        hotkey_error: crate::hotkey::error(app),
-        default_hotkey: crate::settings::DEFAULT_HOTKEY,
-        graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
-    }
-}
-
-pub fn get_settings(app: &Host) -> SettingsView {
-    settings_view_with(app, true)
-}
-
-pub fn privileged_service_status() -> Result<ServiceStatus, String> {
-    argus_service::status()
-}
-
-pub fn manage_privileged_service(
-    state: &AppState,
-    action: String,
-) -> Result<ServiceStatus, String> {
-    let status = argus_service::manage(&action).inspect_err(|e| {
-        log::warn!(
-            "privileged service {} failed: {}",
-            argus_core::diagnostics::action(&action),
-            argus_core::diagnostics::failure(e)
-        );
-    })?;
-    if matches!(action.as_str(), "start" | "restart" | "install") {
-        state.sampler.send(crate::sampler::Control::Refresh);
-    }
-    Ok(status)
-}
-
-pub fn set_language(app: &Host, language: Language) -> Result<SettingsView, String> {
-    app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
-        crate::catalog::set_locale(loc);
-    })?;
-    Ok(settings_view(app))
-}
-
-pub fn set_theme(app: &Host, theme: Theme) -> Result<SettingsView, String> {
-    app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme)?;
-    Ok(settings_view(app))
-}
-
-/// The administrator start's state, for settings and onboarding.
-pub fn administrator_status(app: &Host) -> argus_service::admin::Status {
-    crate::admin::status(app)
-}
-
-/// Turns the administrator start on or off (`admin::set_mode`).
-pub fn set_administrator_mode(
-    app: &Host,
-    enabled: bool,
-    defer: bool,
-    repair: Option<bool>,
-) -> Result<argus_service::admin::Status, String> {
-    crate::admin::set_mode(app, enabled, defer, repair)
-}
-
-/// Applies a deferred administrator start change.
-pub fn apply_administrator_mode(app: &Host) -> Result<(), String> {
-    crate::admin::apply_mode(app)
-}
-
-/// Records that the onboarding of `version` was completed or skipped.
-pub fn complete_onboarding(app: &Host, version: u32) -> Result<SettingsView, String> {
-    app_commands::complete_onboarding(app.settings(), version)?;
-    Ok(settings_view(app))
-}
-
-/// Whether the first start of a new version shows what it changed.
-pub fn set_whats_new(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    app_commands::set_whats_new(app.settings(), enabled)?;
-    Ok(settings_view(app))
-}
-
-/// Whether a Windows notification says that an update waits.
-pub fn set_update_notify(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    app_commands::set_update_notify(app.settings(), enabled)?;
-    Ok(settings_view(app))
-}
-
-/// Draws the interface with the graphics card or, turned off, with the
-/// system's software rasterizer. The open windows change renderer in place.
-pub fn set_hardware_acceleration(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    app_commands::set_hardware_acceleration(app.settings(), &HostGraphicsPort, enabled)?;
-    Ok(settings_view_with(app, true))
-}
-
-/// Selects which hardware graphics adapter draws the interface while hardware
-/// acceleration on. The open windows move to the selected adapter in place.
-pub fn set_graphics_adapter(app: &Host, adapter: GraphicsAdapter) -> Result<SettingsView, String> {
-    let log_id = graphics_adapter_log(&adapter);
-    app_commands::set_graphics_adapter(app.settings(), &HostGraphicsPort, adapter, &log_id)?;
-    Ok(settings_view_with(app, true))
-}
-
-/// Records that the first start of this version has been dealt with, so what
-/// it changed does not show again.
-pub fn note_version_seen(app: &Host) -> Result<SettingsView, String> {
-    app_commands::note_version_seen(app.settings(), env!("CARGO_PKG_VERSION"))?;
-    Ok(settings_view(app))
-}
-
-pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String> {
-    app_commands::set_close_to_tray(app.settings(), value)?;
-    Ok(settings_view(app))
-}
-
-/// The tray icon's look, its hover card and what a right click opens; each
-/// one given changes, and the icon follows at once.
-pub fn set_tray(
-    app: &Host,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
-) -> Result<SettingsView, String> {
-    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), icon, card, menu)?;
-    Ok(settings_view(app))
-}
-
-/// The desktop monitor's settings; each one given changes. The interface
-/// shows, hides or rearranges the monitor's window from the settings
-/// returned.
-pub fn set_desktop_monitor(app: &Host, patch: DesktopMonitorPatch) -> Result<SettingsView, String> {
-    app_commands::set_desktop_monitor(app.settings(), patch)?;
-    Ok(settings_view(app))
-}
-
-/// The taskbar monitor's settings; each one given changes, and the monitor
-/// follows at once.
-pub fn set_taskbar_monitor(app: &Host, patch: TaskbarMonitorPatch) -> Result<SettingsView, String> {
-    app_commands::set_taskbar_monitor(app.settings(), &HostShellPort(Some(app)), patch)?;
-    Ok(settings_view(app))
-}
-
-/// How often to sample while minimized and while in the tray, ms; takes
-/// effect at once.
-pub fn set_background_intervals(
-    app: &Host,
-    minimized: u64,
-    tray: u64,
-) -> Result<SettingsView, String> {
-    app_commands::set_background_intervals(app.settings(), &app.app().sampler, minimized, tray)?;
-    Ok(settings_view(app))
-}
-
-/// Replaces the show/hide hotkey and turns it on. On failure the old one
-/// stays.
-pub fn set_hotkey(app: &Host, hotkey: String) -> Result<SettingsView, HotkeyError> {
-    crate::hotkey::set(app, &hotkey)?;
-    Ok(settings_view(app))
-}
-
-/// Turns the hotkey on or off, keeping the combination.
-pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<SettingsView, HotkeyError> {
-    crate::hotkey::set_enabled(app, enabled)?;
-    Ok(settings_view(app))
-}
-
-/// Frees the hotkey while the settings page records a new one.
-pub fn suspend_hotkey(app: &Host) {
-    crate::hotkey::suspend(app);
-}
-
-/// Registers the saved hotkey again: after recording, or to retry one that
-/// another program held.
-pub fn resume_hotkey(app: &Host) -> SettingsView {
-    crate::hotkey::resume(app);
-    settings_view(app)
-}
-
-pub fn set_autostart(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    let launcher = app.autolaunch();
-    if !enabled {
-        launcher.disable().map_err(|e| e.to_string())?;
-    } else if let Some(path) = argus_service::admin::launcher(&app.config().identifier) {
-        autostart::enable_admin(app, &path)?;
-    } else if autostart::running_as_copy() {
-        // Enabling as usual would name this copy of the task manager replacement.
-        autostart::enable_installed(&app.package_info().name)?;
-    } else {
-        launcher.enable().map_err(|e| e.to_string())?;
-    }
-    Ok(settings_view(app))
-}
-
-/// Replaces the process rules and applies them to running processes at once.
-pub fn set_rules(app: &Host, rules: Vec<ProcessRule>) -> Result<SettingsView, String> {
-    app_commands::set_rules(app.settings(), &app.app().sampler, rules, |rules| {
-        app.app().rules.set_rules(rules);
-    })?;
-    Ok(settings_view(app))
-}
-
-pub fn rule_stats(state: &AppState) -> HashMap<String, RuleStats> {
-    state.rules.stats()
-}
-
-// ---- History --------------------------------------------------------------------
-
-/// Unix ms of the first and last recorded frame.
-pub fn history_range(dir: &HistoryDir) -> Option<(i64, i64)> {
-    app_commands::history_range(&dir.read())
-}
-
-pub fn history_points(
-    dir: &HistoryDir,
-    from: i64,
-    to: i64,
-    bucket: i64,
-    origin: i64,
-    keys: Vec<String>,
-) -> history::HistorySeries {
-    app_commands::history_points(&dir.read(), from, to, bucket, origin, keys)
-}
-
-pub fn history_events(
-    dir: &HistoryDir,
-    from: i64,
-    to: i64,
-) -> Result<history::HistoryEvents, String> {
-    app_commands::history_events(&dir.read(), from, to)
-}
-
-pub fn history_channels(dir: &HistoryDir, from: i64, to: i64) -> Vec<history::HistoryChannel> {
-    app_commands::history_channels(&dir.read(), from, to)
-}
-
-pub fn history_frame(dir: &HistoryDir, ts: i64) -> Option<history::HistoryFrame> {
-    app_commands::history_frame(&dir.read(), ts)
-}
-
-pub fn history_table(
-    dir: &HistoryDir,
-    from: i64,
-    to: i64,
-    trend: String,
-    points: usize,
-) -> Result<history::HistoryTable, String> {
-    app_commands::history_table(&dir.read(), from, to, trend, points)
-}
-
-pub fn history_usage(app: &Host) -> HistoryUsageView {
-    let dir = app.history_dir();
-    app_commands::history_usage(app.settings(), &history_location(dir))
-}
-
-fn watch_error_message(error: app_commands::WatchCommandError) -> String {
-    use argus_core::watch::WatchError;
-    match error {
-        app_commands::WatchCommandError::Unavailable => tr!("history.watch.error.unavailable"),
-        app_commands::WatchCommandError::Watch(err) => match err {
-            WatchError::Identity => tr!("history.watch.error.identity"),
-            WatchError::Access => tr!("history.watch.error.access"),
-            WatchError::Existing => tr!("history.watch.error.existing"),
-            WatchError::Missing => tr!("history.watch.error.missing"),
-            WatchError::Storage => tr!("history.watch.error.storage"),
-            WatchError::Invalid => tr!("history.watch.error.invalid"),
-            WatchError::UnsupportedPlatform => tr!("history.watch.error.unavailable"),
-        },
-    }
-}
-
-fn history_error_message(error: app_commands::HistoryCommandError) -> String {
-    match error {
-        app_commands::HistoryCommandError::InvalidRequest => tr!("app.invalidRequest"),
-        app_commands::HistoryCommandError::SamplerStalled => tr!("host.samplerStalled"),
-        app_commands::HistoryCommandError::Save => tr!("history.error.save"),
-        app_commands::HistoryCommandError::Directory => tr!("history.error.directory"),
-        app_commands::HistoryCommandError::Move => tr!("history.error.move"),
-        app_commands::HistoryCommandError::Open => tr!("history.error.open"),
-        app_commands::HistoryCommandError::Clear => tr!("history.error.clear"),
-    }
-}
-
-/// Explicit observation runs on the sampler, where its file and instance handle live.
-pub fn watch_process(
-    app: &Host,
-    action: argus_core::watch::WatchAction,
-) -> Result<Option<argus_core::watch::WatchView>, String> {
-    let dir = app.history_dir().read().clone();
-    app_commands::watch_process(&app.app().sampler, dir, action).map_err(watch_error_message)
-}
-
-/// One observed run's readings over a window, reading directly from the active
-/// `WatchRecorder` snapshot or read-only storage without waiting on the sampler.
-#[allow(clippy::too_many_arguments)]
-pub fn watch_points(
-    dir: &HistoryDir,
-    pid: u32,
-    create_time: i64,
-    from: i64,
-    to: i64,
-    bucket: i64,
-    origin: i64,
-    keys: Vec<String>,
-) -> Result<history::HistorySeries, String> {
-    app_commands::watch_points(
-        &dir.read(),
-        pid,
-        create_time,
-        from,
-        to,
-        bucket,
-        origin,
-        keys,
-    )
-    .map_err(watch_error_message)
-}
-
-/// Starts or stops recording; what is already recorded stays until it expires.
-pub fn set_history_enabled(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    let dir = app.history_dir();
-    app_commands::set_history_enabled(
-        app.settings(),
-        &app.app().sampler,
-        &history_location(dir),
-        enabled,
-    )?;
-    Ok(settings_view(app))
-}
-
-pub fn set_history_options(
-    app: &Host,
-    options: HistoryOptionsPatch,
-) -> Result<SettingsView, String> {
-    let dir = app.history_dir();
-    app_commands::set_history_options(
-        app.settings(),
-        &app.app().sampler,
-        &history_location(dir),
-        options,
-    )
-    .map_err(history_error_message)?;
-    Ok(settings_view(app))
-}
-
-pub fn history_move(app: &Host, dir: String, move_records: bool) -> Result<SettingsView, String> {
-    let location = app.history_dir();
-    app_commands::history_move(
-        app.settings(),
-        &app.app().sampler,
-        &history_location(location),
-        dir,
-        move_records,
-    )
-    .map_err(history_error_message)?;
-    Ok(settings_view(app))
-}
-
-pub fn history_reset_dir(app: &Host, move_records: bool) -> Result<SettingsView, String> {
-    history_move(app, String::new(), move_records)
-}
-
-pub fn history_open_dir(dir: &HistoryDir) -> Result<(), String> {
-    app_commands::history_open_dir(&HostShellPort(None), &dir.read()).map_err(history_error_message)
-}
-
-/// The explicit switch action may request UAC; startup never does. Persist
-/// only after the driver is ready, so cancellation/failure leaves it off.
-pub fn set_kernel_sensors(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    app_commands::set_kernel_sensors(
-        app.settings(),
-        &app.app().sampler,
-        &ServicePrivilegeRouter,
-        enabled,
-    )?;
-    Ok(settings_view(app))
-}
-
-/// Deletes all recorded history.
-pub fn clear_history(app: &Host) -> Result<(), String> {
-    let dir = app.history_dir();
-    app_commands::clear_history(app.settings(), &app.app().sampler, &history_location(dir))
-        .map_err(history_error_message)
-}
-
 pub fn quit(app: &Host) {
     app_commands::quit(&HostShellPort(Some(app)));
-}
-
-// ---- Updates --------------------------------------------------------------------
-
-pub fn update_status(app: &Host) -> UpdateStatus {
-    updater::status(app)
-}
-
-/// Starts a check; progress arrives as `update-status` events.
-pub fn check_update(app: &Host) -> UpdateStatus {
-    let handle = app.clone();
-    crate::async_runtime::spawn(async move { updater::check(&handle).await });
-    updater::status(app)
-}
-
-/// Runs the downloaded installer; Argus exits and the installer relaunches it.
-pub fn install_update(app: &Host) -> Result<(), updater::InstallError> {
-    updater::install(app)
-}
-
-pub fn set_update_settings(
-    app: &Host,
-    check: bool,
-    channel: UpdateChannel,
-    route: UpdateRoute,
-    proxy: String,
-) -> Result<SettingsView, String> {
-    let proxy = updater::normalize_proxy(&proxy)?;
-    let store = app.settings();
-    let previous = store.get().update_channel;
-    store
-        .update(|s| {
-            s.update_check = check;
-            s.update_channel = channel;
-            s.update_route = route;
-            s.update_proxy = proxy;
-        })
-        .map_err(|e| e.to_string())?;
-    // A downloaded update belongs to the old channel; look at the new one now.
-    if previous != channel {
-        updater::reset(app);
-        let handle = app.clone();
-        crate::async_runtime::spawn(async move { updater::check(&handle).await });
-    }
-    Ok(settings_view(app))
-}
-
-pub fn open_release_page(version: String) -> Result<(), String> {
-    updater::open_release_page(&version)
-}
-
-pub fn open_sensor_driver_page() -> Result<(), String> {
-    app_commands::open_sensor_driver_page(&HostShellPort(None))
-}
-
-/// Opens the same project homepage shown in Settings and the installer.
-pub fn open_homepage() -> Result<(), String> {
-    app_commands::open_homepage(&HostShellPort(None))
-}
-
-/// Opens the source repository, where releases and issues are too.
-pub fn open_repository() -> Result<(), String> {
-    app_commands::open_repository(&HostShellPort(None), updater::REPO)
-}
-
-/// Opens the website's download page in the interface language: where a
-/// portable copy is sent for the installer.
-pub fn open_download_page() -> Result<(), String> {
-    app_commands::open_download_page(&HostShellPort(None))
-}
-
-/// Opens one of the project's pages named by `argus_app::commands::project_page`.
-pub fn open_project_page(page: String) -> Result<(), String> {
-    app_commands::open_project_page(&HostShellPort(None), updater::REPO, page)
-}
-
-/// Opens the newest release on GitHub, with the installer among its files.
-pub fn open_latest_release() -> Result<(), String> {
-    app_commands::open_latest_release(&HostShellPort(None), updater::REPO)
-}
-
-/// Opens the group invitation in the default browser, which hands it to QQ.
-pub fn open_community() -> Result<(), String> {
-    app_commands::open_community(&HostShellPort(None))
-}
-
-/// Opens the Telegram channel in the default browser, which offers to hand it
-/// to Telegram.
-pub fn open_channel() -> Result<(), String> {
-    app_commands::open_channel(&HostShellPort(None))
 }
 
 /// Opens the folder with `argus.log`, for attaching to bug reports.
 pub fn open_log_dir(app: &Host) -> Result<(), String> {
     let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
     app_commands::open_log_dir(&HostShellPort(None), &dir)
-}
-
-// ---- Services -----------------------------------------------------------------
-
-pub fn list_services(state: &AppState) -> Result<Vec<ServiceInfo>, HostActionError> {
-    app_commands::list_services(&state.services).map_err(Into::into)
-}
-
-pub fn control_service(
-    state: &AppState,
-    name: String,
-    action: ServiceAction,
-) -> Result<(), HostActionError> {
-    app_commands::control_service(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        &state.services,
-        name,
-        action,
-    )
-    .map_err(Into::into)
-}
-
-pub fn set_service_start_type(
-    state: &AppState,
-    name: String,
-    start_type: StartType,
-) -> Result<(), HostActionError> {
-    app_commands::set_service_start_type(
-        state.elevated,
-        &ServicePrivilegeRouter,
-        &state.services,
-        name,
-        start_type,
-    )
-    .map_err(Into::into)
-}
-
-pub fn delete_service(state: &AppState, name: String) -> Result<ServiceDeletion, HostActionError> {
-    app_commands::delete_service(
-        state.elevated,
-        &state.sampler,
-        &ServicePrivilegeRouter,
-        &state.services,
-        name,
-    )
-    .map_err(Into::into)
-}
-
-/// Writes the start type of a packaged service to the registry, after the SCM
-/// refused it and the user agreed.
-pub fn set_service_start_type_registry(
-    state: &AppState,
-    name: String,
-    start_type: StartType,
-) -> Result<(), HostActionError> {
-    app_commands::set_service_start_type_registry(
-        state.elevated,
-        &ServicePrivilegeRouter,
-        &state.services,
-        name,
-        start_type,
-    )
-    .map_err(Into::into)
-}
-
-/// Opens the Windows Services console, for what Argus does not cover.
-pub fn open_services_console() -> Result<(), String> {
-    app_commands::open_services_console(&HostShellPort(None))
-}
-
-// ---- Startup ------------------------------------------------------------------
-
-pub fn list_startup(state: &AppState) -> Vec<StartupItem> {
-    app_commands::list_startup(&state.meta)
-}
-
-pub fn set_startup_enabled(id: String, enabled: bool) -> Result<(), HostActionError> {
-    app_commands::set_startup_enabled(id, enabled).map_err(Into::into)
-}
-
-pub fn delete_startup_item(id: String) -> Result<(), HostActionError> {
-    app_commands::delete_startup_item(id).map_err(Into::into)
-}
-
-// ---- Connections ----------------------------------------------------------------
-
-pub fn list_connections() -> Vec<Connection> {
-    app_commands::list_connections()
-}
-
-pub fn close_connection(
-    state: &AppState,
-    local_address: String,
-    local_port: u16,
-    remote_address: String,
-    remote_port: u16,
-) -> Result<(), HostActionError> {
-    app_commands::close_connection(
-        state.elevated,
-        &ServicePrivilegeRouter,
-        local_address,
-        local_port,
-        remote_address,
-        remote_port,
-    )
-    .map_err(Into::into)
-}
-
-// ---- File locks -----------------------------------------------------------------
-
-pub fn find_lockers(paths: Vec<String>) -> Result<LockReport, HostActionError> {
-    app_commands::find_lockers(&ServicePrivilegeRouter, paths).map_err(Into::into)
 }
 
 /// Native file or folder picker.
@@ -1144,11 +295,14 @@ pub fn pick_path(_app: &Host, folder: bool, task: Option<bool>) -> Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_command::{AppCommand, AppReply, execute};
+    use crate::app_command::{AppCommand, AppReply, HostActionError, execute};
     use crate::native_runtime::Host;
+    use crate::settings::SettingsView;
+    use crate::{AppState, updater};
+    use argus_core::history as core_history;
     use std::time::Duration;
 
-    fn unwrap_series(reply: AppReply) -> history::HistorySeries {
+    fn unwrap_series(reply: AppReply) -> core_history::HistorySeries {
         match reply {
             AppReply::Series(series) => series,
             _ => panic!("expected Series reply"),
@@ -1168,9 +322,9 @@ mod tests {
         let base = 1_800_000_000_000i64;
         let dir =
             std::env::temp_dir().join(format!("argus-history-dispatch-{}", std::process::id()));
-        history::prepare_directory(&dir, None).unwrap();
+        core_history::prepare_directory(&dir, None).unwrap();
         let host = Host::for_test("dev.argus.taskmanager.test.history-dispatch", &dir);
-        let mut rec = history::HistoryRecorder::new(dir.clone());
+        let mut rec = core_history::HistoryRecorder::new(dir.clone());
         for n in 0..10 {
             rec.record(&argus_core::Snapshot {
                 seq: n as u64,
@@ -1326,7 +480,7 @@ mod tests {
         ));
         let default = root.join("default");
         let other = root.join("other");
-        history::prepare_directory(&default, None).unwrap();
+        core_history::prepare_directory(&default, None).unwrap();
         let meta = argus_core::MetaStore::new();
         let rules = Arc::new(argus_service::RuleRunner::spawn(false));
         let sampler = crate::sampler::Sampler::spawn(
@@ -1393,7 +547,7 @@ mod tests {
                 name: "test".into(),
             },
         });
-        history::prepare_directory(&default, Some(&other)).unwrap();
+        core_history::prepare_directory(&default, Some(&other)).unwrap();
         let existing = std::fs::read_dir(&default)
             .unwrap()
             .flatten()

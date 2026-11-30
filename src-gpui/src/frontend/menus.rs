@@ -289,7 +289,7 @@ impl Desktop {
                 .into_iter()
                 .map(|item| {
                     let checked = item.checked
-                        || matches!(item.action, Action::Interval(ms) if ms == interval);
+                        || matches!(item.action, FrontendAction::Interval(ms) if ms == interval);
                     item.checked(checked)
                 })
                 .collect(),
@@ -301,6 +301,7 @@ impl Desktop {
         let handle = focus_handle.clone();
         cx.defer_in(window, move |this, window, cx| {
             if this
+                .overlay
                 .popup
                 .as_ref()
                 .is_some_and(|popup| popup.focus_handle == handle)
@@ -309,7 +310,7 @@ impl Desktop {
             }
         });
         let first = enabled(&items).next();
-        self.popup = Some(Popup {
+        self.overlay.popup = Some(Popup {
             focus: first.map_or(MenuFocus::None, MenuFocus::Top),
             items,
             position: at,
@@ -329,7 +330,7 @@ impl Desktop {
 
     /// Marks the open menu as dropping from the control `anchor`.
     pub(in crate::frontend) fn anchor_menu(&mut self, anchor: &str) {
-        if let Some(popup) = &mut self.popup {
+        if let Some(popup) = &mut self.overlay.popup {
             popup.anchor = Some(anchor.to_owned());
         }
     }
@@ -337,14 +338,15 @@ impl Desktop {
     /// Whether a press on the control `anchor` has just closed its menu: the
     /// click it makes leaves the menu closed instead of opening it again.
     pub(in crate::frontend) fn menu_just_shut(&mut self, anchor: &str) -> bool {
-        self.menu_shut
+        self.overlay
+            .menu_shut
             .take()
             .is_some_and(|(shut, at)| shut == anchor && at.elapsed() < SHUT_CLICK)
     }
 
     /// Drops the menu as its page goes.
     pub(in crate::frontend) fn drop_menu(&mut self, cx: &mut Context<Self>) {
-        if self.popup.take().is_some() {
+        if self.overlay.popup.take().is_some() {
             cx.set_global(Presence::default());
         }
     }
@@ -354,7 +356,7 @@ impl Desktop {
     /// and an open submenu stay where they are.
     pub(in crate::frontend) fn update_popup(&mut self, items: Vec<MenuItem>) {
         let items = tidy(items);
-        if let Some(popup) = &mut self.popup
+        if let Some(popup) = &mut self.overlay.popup
             && popup.items.len() == items.len()
         {
             popup.items = items;
@@ -364,7 +366,7 @@ impl Desktop {
     /// The open menu as tests see it: whether it has the keyboard, the item
     /// the keyboard is on, and the open submenu (test control `inspectMenu`).
     pub(in crate::frontend) fn menu_state(&self, window: &Window) -> Value {
-        let Some(popup) = &self.popup else {
+        let Some(popup) = &self.overlay.popup else {
             return json!({"open": false});
         };
         let item = |items: &[MenuItem], index: usize| {
@@ -395,11 +397,11 @@ impl Desktop {
     /// Closes the menu, which goes at once. The keyboard goes back to the
     /// window unless an item gave it to something else.
     pub(in crate::frontend) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(popup) = self.popup.take() else {
+        let Some(popup) = self.overlay.popup.take() else {
             return;
         };
         if popup.focus_handle.contains_focused(window, cx) {
-            self.focus.focus(window, cx);
+            self.nav.focus.focus(window, cx);
         }
         cx.set_global(Presence::default());
         // The rows re-sort once the input that closed the menu is through: a
@@ -432,6 +434,7 @@ impl Desktop {
         self.subscriptions
             .push(cx.observe_window_bounds(window, |this, window, cx| {
                 if this
+                    .overlay
                     .popup
                     .as_ref()
                     .is_some_and(|popup| popup.viewport != window.viewport_size())
@@ -443,7 +446,7 @@ impl Desktop {
 
     /// Opens the submenu of the menu's item `owner`, moving the keyboard into it if `focus`.
     fn open_submenu(&mut self, owner: usize, focus: bool) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         if popup.sub.as_ref().is_none_or(|sub| sub.owner != owner) {
@@ -461,7 +464,7 @@ impl Desktop {
 
     /// Closes the submenu; `refocus` gives the keyboard back to its owner.
     fn close_submenu(&mut self, refocus: bool) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let owner = popup.sub.take().map(|sub| sub.owner);
@@ -480,7 +483,12 @@ impl Desktop {
             cx.background_executor().timer(SUBMENU_DELAY).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // This task is the one running: let it finish rather than cancel it.
-                if let Some(task) = this.popup.as_mut().and_then(|popup| popup.timer.take()) {
+                if let Some(task) = this
+                    .overlay
+                    .popup
+                    .as_mut()
+                    .and_then(|popup| popup.timer.take())
+                {
                     task.detach();
                 }
                 match open {
@@ -491,7 +499,7 @@ impl Desktop {
                 cx.notify();
             });
         });
-        if let Some(popup) = &mut self.popup {
+        if let Some(popup) = &mut self.overlay.popup {
             popup.timer = Some(task);
         }
     }
@@ -504,7 +512,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         if hovered {
@@ -529,7 +537,7 @@ impl Desktop {
 
     /// A click on an entry, or Enter or Space on the focused one.
     fn menu_activate(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let Some((owner, action, stay)) = popup
@@ -567,7 +575,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let in_sub = popup.in_sub();
@@ -645,7 +653,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let popup = self.popup.as_ref()?;
+        let popup = self.overlay.popup.as_ref()?;
         let viewport = window.viewport_size();
         let mut animating = false;
         let surfaces = self.menu_surfaces(popup, &mut animating, window, cx);
@@ -660,10 +668,14 @@ impl Desktop {
             // A press anywhere else closes the menu and still reaches what is there.
             .on_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, cx| {
                 // On the menu's own control, the press only closes it.
-                let anchor = this.popup.as_ref().and_then(|popup| popup.anchor.clone());
-                this.menu_shut = anchor
+                let anchor = this
+                    .overlay
+                    .popup
+                    .as_ref()
+                    .and_then(|popup| popup.anchor.clone());
+                this.overlay.menu_shut = anchor
                     .filter(|anchor| {
-                        this.ui
+                        this.nav
                             .anchors
                             .borrow()
                             .get(anchor.as_str())
@@ -757,7 +769,7 @@ impl Desktop {
         opacity: f32,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let p = self.palette;
+        let p = self.nav.palette;
         let sub = part != Part::Menu;
         let entry = |index| {
             if sub {
@@ -858,7 +870,7 @@ impl Desktop {
                 }))
                 .when(!item.disabled, |d| {
                     d.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        if let Some(popup) = &mut this.popup {
+                        if let Some(popup) = &mut this.overlay.popup {
                             popup.focus_visible = false;
                         }
                         this.menu_activate(this_entry, window, cx);
@@ -894,7 +906,7 @@ impl Desktop {
             .when(sub, |d| {
                 // Reaching the submenu keeps it open.
                 d.on_hover(cx.listener(|this, hovered: &bool, _, _| {
-                    if *hovered && let Some(popup) = &mut this.popup {
+                    if *hovered && let Some(popup) = &mut this.overlay.popup {
                         popup.timer = None;
                     }
                 }))
@@ -913,7 +925,7 @@ const PRIORITIES: [&str; 6] = [
 ];
 impl MenuItem {
     pub(super) fn separator() -> Self {
-        let mut item = Self::new(String::new(), Action::CloseOverlay);
+        let mut item = Self::new(String::new(), FrontendAction::CloseOverlay);
         item.separator = true;
         item
     }
@@ -955,32 +967,35 @@ impl Desktop {
     ) {
         // Taken whether or not a menu opens, so that it is never stale.
         let column = self.take_context_column(cx);
-        let Some(row) = self.rows.get(index).cloned() else {
+        let Some(row) = self.process.rows.get(index).cloned() else {
             return;
         };
         // The table outlines the row it was pressed on until told otherwise:
         // the selection shows it instead, and a heading shows nothing.
-        if let Some(table) = &self.table {
+        if let Some(table) = &self.table_chrome.table {
             table.update(cx, |state, cx| state.set_right_clicked_row(None, cx));
         }
         // A right press on one of the rows picked together keeps them and
         // opens what acts on all of them; on another row it picks that one.
-        if self.page == "processes" && row.section.is_none() && self.is_picked(&row.key) {
-            self.deselect_due = None;
+        if self.nav.page == "processes" && row.section.is_none() && self.is_picked(&row.key) {
+            self.process.deselect_due = None;
             let items = self.selection_menu(column, cx);
             self.open_popup(items, window, cx);
             cx.notify();
             return;
         }
         if row.section.is_none() {
-            self.deselect_due = None;
-            if self.page == "processes" {
+            self.process.deselect_due = None;
+            if self.nav.page == "processes" {
                 self.end_picks(Some(&row.key));
             }
-            let before = self.selected.insert(self.page.clone(), row.key.clone());
+            let before = self
+                .process
+                .selected
+                .insert(self.nav.page.clone(), row.key.clone());
             // The details pane shows the row now: read what it lists, as a
             // left press does.
-            if self.page == "processes" && before.as_ref() != Some(&row.key) {
+            if self.nav.page == "processes" && before.as_ref() != Some(&row.key) {
                 self.details_track(&row.key, window, cx);
                 self.sync_extra_counters(true);
             }
@@ -992,7 +1007,7 @@ impl Desktop {
         let details = self.cells_text(&row, cx);
         // Their name column is what Ctrl+C copies; it gets its own item, as
         // the process list's copy submenu has "Name".
-        let first = tables::first_column(&self.page);
+        let first = tables::first_column(&self.nav.page);
         let name_cell = details
             .is_some()
             .then(|| self.cell_copy(&row, first, cx))
@@ -1000,7 +1015,7 @@ impl Desktop {
         let cell = column
             .filter(|key| {
                 row.section.is_none()
-                    && list_copy::LISTS.contains(&self.page.as_str())
+                    && list_copy::LISTS.contains(&self.nav.page.as_str())
                     && !(name_cell.is_some() && *key == first)
             })
             .and_then(|key| self.cell_copy(&row, key, cx));
@@ -1009,7 +1024,7 @@ impl Desktop {
             let nothing = value.is_empty() || value == label("format.missing");
             MenuItem::new(
                 tr!("processes.menu.copyColumn", column = &name),
-                Action::CopyAs(value, tr!("processes.menu.columnWhat", column = &name)),
+                FrontendAction::CopyAs(value, tr!("processes.menu.columnWhat", column = &name)),
             )
             .disabled(nothing)
         };
@@ -1021,8 +1036,11 @@ impl Desktop {
             let mut more = Vec::new();
             if let Some((name, value)) = name_cell {
                 more.push(
-                    MenuItem::new(name, Action::CopyAs(value, label("actions.copyWhat.name")))
-                        .hint("Ctrl+C"),
+                    MenuItem::new(
+                        name,
+                        FrontendAction::CopyAs(value, label("actions.copyWhat.name")),
+                    )
+                    .hint("Ctrl+C"),
                 );
             }
             more.extend(cell.map(column_item));
@@ -1030,7 +1048,7 @@ impl Desktop {
             more.push(
                 MenuItem::new(
                     label("processes.menu.details"),
-                    Action::CopyAs(details, label("actions.copyWhat.details")),
+                    FrontendAction::CopyAs(details, label("actions.copyWhat.details")),
                 )
                 .hint("Ctrl+Shift+C"),
             );
@@ -1051,15 +1069,15 @@ impl Desktop {
                     } else {
                         "common.expand"
                     }),
-                    Action::Fold(row.key.clone()),
+                    FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(!self.query.trim().is_empty()),
+                .disabled(!self.process.query.trim().is_empty()),
             ];
             items.extend(self.user_menu(row));
             return items;
         }
-        let mut items = match self.page.as_str() {
+        let mut items = match self.nav.page.as_str() {
             "processes" => self.process_menu(row),
             "services" => self.service_menu(row),
             "startup" => {
@@ -1071,7 +1089,7 @@ impl Desktop {
                 // lets it be disabled.
                 let delete = MenuItem::new(
                     label("common.delete"),
-                    Action::Dialog(
+                    FrontendAction::Dialog(
                         "deleteStartup".into(),
                         json!({
                             "id": item.id,
@@ -1097,7 +1115,7 @@ impl Desktop {
                         } else {
                             "common.enable"
                         }),
-                        Action::Invoke(crate::app_command::UiCommand::SetStartupEnabled {
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetStartupEnabled {
                             id: item.id.clone(),
                             name: Some(item.name.clone()),
                             enabled: !item.enabled,
@@ -1107,7 +1125,7 @@ impl Desktop {
                     MenuItem::separator(),
                     MenuItem::new(
                         label("common.openFileLocation"),
-                        Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                        FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
                             path: path.unwrap_or_default().to_owned(),
                         }),
                     )
@@ -1115,7 +1133,7 @@ impl Desktop {
                     .disabled(!item.exists || path.is_none()),
                     MenuItem::new(
                         label("common.command"),
-                        Action::Copy(item.command.clone(), "startup.copied.command"),
+                        FrontendAction::Copy(item.command.clone(), "startup.copied.command"),
                     )
                     .icon("CopyIcon")
                     .disabled(item.command.is_empty()),
@@ -1128,7 +1146,7 @@ impl Desktop {
             _ => vec![],
         };
         // A program's heading has no mark of its own: its connections do.
-        if self.page != "processes" && !(self.page == "network" && row.expandable) {
+        if self.nav.page != "processes" && !(self.nav.page == "network" && row.expandable) {
             items.extend(self.mark_menu(row));
         }
         items
@@ -1142,15 +1160,18 @@ impl Desktop {
         let identity_ready = members.iter().all(|member| member.create_time.0 >= 0);
         let args = json!({"members": &members, "name": row.title});
         let mut items = Vec::new();
-        if self.view == "tree" && row.expandable {
+        if self.process.view == "tree" && row.expandable {
             for (expand, name, glyph) in [
                 (true, "common.expand", "ChevronDown"),
                 (false, "common.collapse", "ChevronRight"),
             ] {
                 items.push(
-                    MenuItem::new(label(name), Action::TreeExpand(row.key.clone(), expand))
-                        .icon(glyph)
-                        .disabled(!self.query.trim().is_empty() || row.expanded == expand),
+                    MenuItem::new(
+                        label(name),
+                        FrontendAction::TreeExpand(row.key.clone(), expand),
+                    )
+                    .icon(glyph)
+                    .disabled(!self.process.query.trim().is_empty() || row.expanded == expand),
                 );
             }
             items.push(MenuItem::separator());
@@ -1162,7 +1183,7 @@ impl Desktop {
                 } else {
                     label("common.endProcess")
                 },
-                Action::Dialog("end".into(), args.clone()),
+                FrontendAction::Dialog("end".into(), args.clone()),
             )
             .icon("EndIcon")
             .hint("Del")
@@ -1173,7 +1194,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("common.endProcessTree"),
-                    Action::Dialog("endTree".into(), args.clone()),
+                    FrontendAction::Dialog("endTree".into(), args.clone()),
                 )
                 .icon("BranchEndIcon")
                 .disabled(!identity_ready),
@@ -1188,7 +1209,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("tasks.explorer.restart"),
-                    Action::Dialog("restartExplorer".into(), json!(primary)),
+                    FrontendAction::Dialog("restartExplorer".into(), json!(primary)),
                 )
                 .icon("RestartIcon"),
             );
@@ -1197,7 +1218,7 @@ impl Desktop {
         items.extend(self.batch_items(&members, &args, identity_ready));
         items.push(MenuItem::new(
             label("processes.menu.addRule"),
-            Action::Dialog("ruleScope".into(), json!({"name": primary.name})),
+            FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
         ));
         let watch_target = members
             .iter()
@@ -1206,30 +1227,27 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("history.watch.start"),
-                Action::Preference(
-                    "watchProcess".into(),
-                    watch_target.map_or(Value::Null, |target| {
-                        json!({
-                            "op": "start",
-                            "pid": target.pid,
-                            "createTime": target.create_time.0,
-                            "name": target.name,
-                        })
-                    }),
-                ),
+                FrontendAction::WatchProcess(watch_target.map_or(Value::Null, |target| {
+                    json!({
+                        "op": "start",
+                        "pid": target.pid,
+                        "createTime": target.create_time.0,
+                        "name": target.name,
+                    })
+                })),
             )
             .icon("EyeIcon")
             .disabled(watch_target.is_none()),
         );
         items.push(MenuItem::separator());
-        if row.expandable && self.view != "tree" {
+        if row.expandable && self.process.view != "tree" {
             items.push(MenuItem::new(
                 label(if row.expanded {
                     "common.collapse"
                 } else {
                     "common.expand"
                 }),
-                Action::Fold(row.key.clone()),
+                FrontendAction::Fold(row.key.clone()),
             ));
         }
         // Task Manager's "Debug" and "Create memory dump file", for one
@@ -1249,7 +1267,7 @@ impl Desktop {
                 items.push(
                     MenuItem::new(
                         label("processes.menu.debug"),
-                        Action::Dialog("debug".into(), args),
+                        FrontendAction::Dialog("debug".into(), args),
                     )
                     .icon("BugIcon")
                     .disabled(!identity_ready || kernel),
@@ -1257,7 +1275,7 @@ impl Desktop {
             }
             let dump = MenuItem::new(
                 label("processes.menu.createDump"),
-                Action::Dialog("dump".into(), target),
+                FrontendAction::Dialog("dump".into(), target),
             )
             .icon("DumpIcon")
             .disabled(!identity_ready || kernel);
@@ -1275,7 +1293,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("common.openFileLocation"),
-                Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
                     path: path.unwrap_or_default().to_owned(),
                 }),
             )
@@ -1287,24 +1305,24 @@ impl Desktop {
         let mut copies = vec![
             MenuItem::new(
                 label("processes.column.name.label"),
-                Action::Copy(row.title.clone(), "actions.copyWhat.name"),
+                FrontendAction::Copy(row.title.clone(), "actions.copyWhat.name"),
             )
             .hint("Ctrl+C"),
             MenuItem::new(
                 label("processes.column.imageName.label"),
-                Action::Copy(primary.name.to_string(), "actions.copyWhat.imageName"),
+                FrontendAction::Copy(primary.name.to_string(), "actions.copyWhat.imageName"),
             ),
         ];
         if !group {
             copies.push(MenuItem::new(
                 label("processes.column.pid.label"),
-                Action::Copy(primary.pid.to_string(), "processes.menu.copyPidWhat"),
+                FrontendAction::Copy(primary.pid.to_string(), "processes.menu.copyPidWhat"),
             ));
         }
         copies.push(
             MenuItem::new(
                 label("processes.column.path.label"),
-                Action::Copy(path.unwrap_or_default().into(), "actions.copyWhat.path"),
+                FrontendAction::Copy(path.unwrap_or_default().into(), "actions.copyWhat.path"),
             )
             .disabled(path.is_none()),
         );
@@ -1318,7 +1336,7 @@ impl Desktop {
             copies.push(
                 MenuItem::new(
                     label("processes.column.commandLine.label"),
-                    Action::Copy(
+                    FrontendAction::Copy(
                         command.unwrap_or_default().into(),
                         "actions.copyWhat.commandLine",
                     ),
@@ -1330,12 +1348,12 @@ impl Desktop {
         copies.push(
             MenuItem::new(
                 label("processes.menu.details"),
-                Action::CopyDetails(row.key.clone()),
+                FrontendAction::CopyDetails(row.key.clone()),
             )
             .hint("Ctrl+Shift+C"),
         );
         items.push(
-            MenuItem::new(label("common.edit.copy"), Action::CloseOverlay)
+            MenuItem::new(label("common.edit.copy"), FrontendAction::CloseOverlay)
                 .icon("CopyIcon")
                 .submenu(copies),
         );
@@ -1343,7 +1361,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.menu.details"),
-                Action::Preference("openDetails".into(), json!(row.key)),
+                FrontendAction::OpenDetails(Some(row.key.clone())),
             )
             .icon("InfoIcon")
             .hint("Enter"),
@@ -1399,24 +1417,27 @@ impl Desktop {
             .flatten();
         let efficient = members.iter().all(|member| member.efficiency);
         items.push(
-            MenuItem::new(label("processes.menu.setPriority"), Action::CloseOverlay)
-                .disabled(!identity_ready)
-                .icon("GaugeIcon")
-                .submenu(
-                    PRIORITIES
-                        .into_iter()
-                        .map(|priority| {
-                            MenuItem::new(
-                                label(&format!("processes.priority.{priority}")),
-                                Action::Dialog(
-                                    "priority".into(),
-                                    with("priority", json!(priority)),
-                                ),
-                            )
-                            .checked(current == Some(priority))
-                        })
-                        .collect(),
-                ),
+            MenuItem::new(
+                label("processes.menu.setPriority"),
+                FrontendAction::CloseOverlay,
+            )
+            .disabled(!identity_ready)
+            .icon("GaugeIcon")
+            .submenu(
+                PRIORITIES
+                    .into_iter()
+                    .map(|priority| {
+                        MenuItem::new(
+                            label(&format!("processes.priority.{priority}")),
+                            FrontendAction::Dialog(
+                                "priority".into(),
+                                with("priority", json!(priority)),
+                            ),
+                        )
+                        .checked(current == Some(priority))
+                    })
+                    .collect(),
+            ),
         );
         // I/O and memory priority submenus, checked where every member agrees.
         for (kind, levels, glyph, value_of) in [
@@ -1439,7 +1460,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label(&format!("processes.menu.{kind}")),
-                    Action::CloseOverlay,
+                    FrontendAction::CloseOverlay,
                 )
                 .disabled(!identity_ready)
                 .icon(glyph)
@@ -1449,7 +1470,7 @@ impl Desktop {
                         .map(|&level| {
                             MenuItem::new(
                                 label(&format!("processes.{kind}.{level}")),
-                                Action::Dialog(kind.into(), with("priority", json!(level))),
+                                FrontendAction::Dialog(kind.into(), with("priority", json!(level))),
                             )
                             .checked(current == Some(level))
                         })
@@ -1460,7 +1481,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("common.efficiencyMode"),
-                Action::Dialog("efficiency".into(), with("on", json!(!efficient))),
+                FrontendAction::Dialog("efficiency".into(), with("on", json!(!efficient))),
             )
             .icon("LeafIcon")
             .disabled(!identity_ready)
@@ -1488,7 +1509,7 @@ impl Desktop {
             let mut args = with("on", json!(on));
             args["members"] = json!(members);
             items.push(
-                MenuItem::new(label(name), Action::Dialog("suspend".into(), args))
+                MenuItem::new(label(name), FrontendAction::Dialog("suspend".into(), args))
                     .icon(glyph)
                     .disabled(!identity_ready),
             );
@@ -1505,7 +1526,7 @@ impl Desktop {
         let state = service.state;
         let pending = state.ends_with("Pending");
         let control = |action: ServiceAction| {
-            Action::Invoke(crate::app_command::UiCommand::ControlService {
+            FrontendAction::Invoke(crate::app_command::UiCommand::ControlService {
                 name: name.to_owned(),
                 action,
                 display: (!display.is_empty()).then(|| display.to_owned()),
@@ -1553,7 +1574,7 @@ impl Desktop {
                                 as &dyn std::fmt::Display,
                         )],
                     ),
-                    Action::Invoke(crate::app_command::UiCommand::SetServiceStartType {
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetServiceStartType {
                         name: name.to_owned(),
                         start_type,
                         display: (!display.is_empty()).then(|| display.to_owned()),
@@ -1568,13 +1589,13 @@ impl Desktop {
             MenuItem::separator(),
             MenuItem::new(
                 label("common.goToProcess"),
-                Action::Preference("revealProcess".into(), json!({"pid": pid})),
+                FrontendAction::RevealProcess(json!({"pid": pid})),
             )
             .icon("GoToIcon")
             .disabled(pid == 0),
             MenuItem::new(
                 label("common.openFileLocation"),
-                Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
                     path: binary.unwrap_or_default().to_owned(),
                 }),
             )
@@ -1582,14 +1603,14 @@ impl Desktop {
             .disabled(binary.is_none()),
             MenuItem::new(
                 label("common.name"),
-                Action::Copy(name.into(), "services.copied.name"),
+                FrontendAction::Copy(name.into(), "services.copied.name"),
             )
             .icon("CopyIcon"),
             MenuItem::separator(),
             // Asks first. Argus's own service goes with its uninstall.
             MenuItem::new(
                 label("common.delete"),
-                Action::Dialog(
+                FrontendAction::Dialog(
                     "deleteService".into(),
                     json!({
                         "name": name,
@@ -1614,13 +1635,13 @@ impl Desktop {
             .unwrap_or_else(|| format!("PID {pid}"));
         let reveal = MenuItem::new(
             label("common.goToProcess"),
-            Action::Preference("revealProcess".into(), json!({"pid": pid})),
+            FrontendAction::RevealProcess(json!({"pid": pid})),
         )
         .icon("GoToIcon")
         .disabled(process.is_none());
         let end = MenuItem::new(
             tr!("connections.menu.end", name = name),
-            Action::Dialog(
+            FrontendAction::Dialog(
                 "end".into(),
                 json!({"members": process.into_iter().collect::<Vec<_>>(), "name": name}),
             ),
@@ -1637,10 +1658,10 @@ impl Desktop {
                     } else {
                         "common.expand"
                     }),
-                    Action::Fold(row.key.clone()),
+                    FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(!self.query.trim().is_empty()),
+                .disabled(!self.process.query.trim().is_empty()),
                 MenuItem::separator(),
                 reveal,
                 end,
@@ -1662,7 +1683,7 @@ impl Desktop {
             end,
             MenuItem::new(
                 label("connections.menu.close"),
-                Action::Invoke(crate::app_command::UiCommand::CloseConnection {
+                FrontendAction::Invoke(crate::app_command::UiCommand::CloseConnection {
                     local_address: conn.local_address.clone(),
                     local_port: conn.local_port,
                     remote_address: remote.unwrap_or_default().to_owned(),
@@ -1674,7 +1695,7 @@ impl Desktop {
             MenuItem::separator(),
             MenuItem::new(
                 label("connections.column.localAddress"),
-                Action::Copy(
+                FrontendAction::Copy(
                     endpoint(&conn.local_address, Some(conn.local_port)),
                     "connections.copied.local",
                 ),
@@ -1682,7 +1703,7 @@ impl Desktop {
             .icon("CopyIcon"),
             MenuItem::new(
                 label("connections.column.remoteAddress"),
-                Action::Copy(
+                FrontendAction::Copy(
                     remote
                         .map(|r| endpoint(r, conn.remote_port))
                         .unwrap_or_default(),
@@ -1704,7 +1725,7 @@ impl Desktop {
                 } else {
                     "common.marks.pin"
                 }),
-                Action::Preference("pin".into(), json!(key)),
+                FrontendAction::Pin(key.clone()),
             )
             .icon(if pinned { "UnpinIcon" } else { "PinIcon" })
             .disabled(key.is_none()),
@@ -1714,7 +1735,7 @@ impl Desktop {
                 } else {
                     "common.marks.addNote"
                 }),
-                Action::Dialog(
+                FrontendAction::Dialog(
                     "note".into(),
                     json!({"key":key,"name":row.title,"note":row.note}),
                 ),
@@ -1726,7 +1747,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("common.marks.deleteNote"),
-                    Action::Preference("deleteNote".into(), json!(key)),
+                    FrontendAction::DeleteNote(key.clone()),
                 )
                 .icon("TrashIcon"),
             );
@@ -1793,51 +1814,54 @@ fn window_submenu(
     use argus_core::app_windows::{WindowAction, WindowState};
 
     let invoke = |action: WindowAction| {
-        Action::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
+        FrontendAction::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
             pid,
             create_time,
             action,
             name: (!name.is_empty()).then(|| name.to_owned()),
         })
     };
-    MenuItem::new(label("processes.window.label"), Action::CloseOverlay)
-        .icon("AppIcon")
-        .submenu(vec![
-            MenuItem::new(
-                label("processes.window.bringToFront"),
-                invoke(WindowAction::BringToFront),
-            ),
-            MenuItem::new(
-                label("processes.window.restore"),
-                invoke(WindowAction::Restore),
-            )
-            .disabled(state == WindowState::Normal),
-            MenuItem::new(
-                label("processes.window.minimize"),
-                invoke(WindowAction::Minimize),
-            )
-            .disabled(state == WindowState::Minimized),
-            MenuItem::new(
-                label("processes.window.maximize"),
-                invoke(WindowAction::Maximize),
-            )
-            .disabled(state == WindowState::Maximized),
-            MenuItem::separator(),
-            MenuItem::new(label("common.close"), invoke(WindowAction::Close)),
-        ])
+    MenuItem::new(
+        label("processes.window.label"),
+        FrontendAction::CloseOverlay,
+    )
+    .icon("AppIcon")
+    .submenu(vec![
+        MenuItem::new(
+            label("processes.window.bringToFront"),
+            invoke(WindowAction::BringToFront),
+        ),
+        MenuItem::new(
+            label("processes.window.restore"),
+            invoke(WindowAction::Restore),
+        )
+        .disabled(state == WindowState::Normal),
+        MenuItem::new(
+            label("processes.window.minimize"),
+            invoke(WindowAction::Minimize),
+        )
+        .disabled(state == WindowState::Minimized),
+        MenuItem::new(
+            label("processes.window.maximize"),
+            invoke(WindowAction::Maximize),
+        )
+        .disabled(state == WindowState::Maximized),
+        MenuItem::separator(),
+        MenuItem::new(label("common.close"), invoke(WindowAction::Close)),
+    ])
 }
 
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        Action, MenuItem, menu_origin, submenu_origin, tidy, window_submenu, window_target,
+        FrontendAction, MenuItem, menu_origin, submenu_origin, tidy, window_submenu, window_target,
     };
     use argus_core::app_windows::WindowState;
     use gpui_kit::{point, px, size};
 
     fn item(label: &str) -> MenuItem {
-        MenuItem::new(label, Action::CloseOverlay)
+        MenuItem::new(label, FrontendAction::CloseOverlay)
     }
 
     #[test]

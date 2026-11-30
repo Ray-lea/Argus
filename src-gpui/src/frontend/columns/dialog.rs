@@ -22,7 +22,7 @@ fn remember(
     owner: &Desktop,
     key: impl Into<SharedString>,
 ) -> impl Fn(Bounds<Pixels>, &mut Window, &mut App) + 'static {
-    let anchors = owner.ui.anchors.clone();
+    let anchors = owner.nav.anchors.clone();
     let key = key.into();
     move |bounds, _, _| {
         anchors.borrow_mut().insert(key.clone(), bounds);
@@ -83,8 +83,8 @@ impl Desktop {
     ) {
         let preferences = Preferences::load(&self.prefs);
         let mut items = Vec::new();
-        if self.view == "tree" {
-            let searching = !self.query.trim().is_empty();
+        if self.process.view == "tree" {
+            let searching = !self.process.query.trim().is_empty();
             for (expand, title, glyph) in [
                 (true, "processes.tree.expandAll", "ExpandAllIcon"),
                 (false, "processes.tree.collapseAll", "CollapseAllIcon"),
@@ -92,14 +92,15 @@ impl Desktop {
                 let disabled = searching
                     || if expand {
                         !self
+                            .process
                             .rows
                             .iter()
                             .any(|row| row.section.is_none() && row.expandable && !row.expanded)
                     } else {
-                        self.tree_expanded.is_empty()
+                        self.process.tree_expanded.is_empty()
                     };
                 items.push(
-                    MenuItem::new(label(title), Action::TreeExpandAll(expand))
+                    MenuItem::new(label(title), FrontendAction::TreeExpandAll(expand))
                         .icon(glyph)
                         .disabled(disabled),
                 );
@@ -127,10 +128,10 @@ impl Desktop {
                 items.push(
                     MenuItem::new(
                         label(text),
-                        Action::Preference(
-                            "processSort".into(),
-                            json!({"key": key, "desc": descending}),
-                        ),
+                        FrontendAction::ProcessSort {
+                            key: key.to_owned(),
+                            desc: descending,
+                        },
                     )
                     .icon(glyph)
                     .disabled(!sortable),
@@ -139,7 +140,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     tr!("processes.columns.hide", name = column_label(key)),
-                    Action::Preference("toggleProcessColumn".into(), json!(key)),
+                    FrontendAction::ToggleProcessColumn(key.to_owned()),
                 )
                 .icon("EyeOffIcon")
                 .disabled(key == "name"),
@@ -149,7 +150,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("processes.columns.fitWidth"),
-                    Action::Preference("fitProcessColumn".into(), json!(key)),
+                    FrontendAction::FitProcessColumn(key.to_owned()),
                 )
                 .icon("FitWidthIcon")
                 .disabled(preferences.auto_width && !preferences.overrides.contains_key(key)),
@@ -161,14 +162,14 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.columns.chooseMore"),
-                Action::Dialog("columns".into(), Value::Null),
+                FrontendAction::Dialog("columns".into(), Value::Null),
             )
             .icon("ColumnsIcon"),
         );
         items.push(
             MenuItem::new(
                 label("processes.columns.autoWidth"),
-                Action::Preference(
+                FrontendAction::Preference(
                     "processColumnsAutoWidth".into(),
                     json!(!preferences.auto_width),
                 ),
@@ -178,7 +179,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.columns.fullWidth"),
-                Action::Preference(
+                FrontendAction::Preference(
                     "processColumnsFullWidth".into(),
                     json!(!preferences.full_width),
                 ),
@@ -190,7 +191,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.columns.reset"),
-                Action::Preference("processColumnsReset".into(), Value::Null),
+                FrontendAction::ProcessColumnsReset,
             )
             .icon("ResetIcon"),
         );
@@ -210,10 +211,12 @@ impl Desktop {
         if !tables::sortable("processes", key) {
             return;
         }
-        self.sort = key.into();
-        self.descending = descending;
-        self.sorts
-            .insert("processes".into(), (self.sort.clone(), self.descending));
+        self.process.sort = key.into();
+        self.process.descending = descending;
+        self.process.sorts.insert(
+            "processes".into(),
+            (self.process.sort.clone(), self.process.descending),
+        );
         if let Some((key, value)) = tables::sort_preference("processes", key, descending) {
             self.prefs.set(&key, value);
         }
@@ -236,11 +239,16 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(modal) = self.modal.as_mut().filter(|modal| modal.kind == "columns") {
+        if let Some(modal) = self
+            .overlay
+            .modal
+            .as_mut()
+            .filter(|modal| modal.kind == dialogs::ModalKind::Columns)
+        {
             modal.args["category"] = json!(category);
             modal.args["query"] = json!("");
         }
-        if let Some(input) = self.forms.get("columnsSearch").cloned() {
+        if let Some(input) = self.overlay.forms.get("columnsSearch").cloned() {
             input.update(cx, |state, cx| state.set_value("", window, cx));
         }
         window.refresh();
@@ -252,9 +260,14 @@ impl Desktop {
         preferences: Preferences,
         cx: &mut Context<Self>,
     ) {
-        if self.page == "processes" && !preferences.selected.iter().any(|key| key == &self.sort) {
-            self.sort = "name".into();
-            self.descending = false;
+        if self.nav.page == "processes"
+            && !preferences
+                .selected
+                .iter()
+                .any(|key| key == &self.process.sort)
+        {
+            self.process.sort = "name".into();
+            self.process.descending = false;
             self.prefs.set("sort", json!({"key":"name","desc":false}));
             self.rebuild_rows(false, cx);
         }
@@ -295,12 +308,16 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let auto = Preferences::load(&self.prefs).auto_width;
-        let width = self.tables.get("processes").and_then(|(table, _)| {
-            table.update(cx, |state, cx| {
-                cx.notify();
-                state.delegate_mut().restore_column(key, auto, cx)
-            })
-        });
+        let width = self
+            .table_chrome
+            .tables
+            .get("processes")
+            .and_then(|(table, _)| {
+                table.update(cx, |state, cx| {
+                    cx.notify();
+                    state.delegate_mut().restore_column(key, auto, cx)
+                })
+            });
         self.fit_process_column(key, width, cx);
     }
 
@@ -309,7 +326,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(modal) = self.modal.as_ref().filter(|modal| modal.kind == "columns") else {
+        let Some(modal) = self
+            .overlay
+            .modal
+            .as_ref()
+            .filter(|modal| modal.kind == dialogs::ModalKind::Columns)
+        else {
             return;
         };
         let preferences = Preferences::parse(&modal.args["draft"]);
@@ -325,7 +347,7 @@ impl Desktop {
         cx: &mut Context<Self>,
         edit: impl FnOnce(&mut Preferences),
     ) {
-        if let Some(modal) = self.modal.as_mut().filter(|modal| modal.id == id) {
+        if let Some(modal) = self.overlay.modal.as_mut().filter(|modal| modal.id == id) {
             let mut draft = Preferences::parse(&modal.args["draft"]);
             edit(&mut draft);
             modal.args["draft"] = json!(draft);
@@ -363,13 +385,13 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(mut drag) = self.ui.order_drag.borrow().clone() else {
+        let Some(mut drag) = self.overlay.order_drag.borrow().clone() else {
             return;
         };
         drag.pointer = f32::from(event.event.position.y);
-        *self.ui.order_drag.borrow_mut() = Some(drag.clone());
+        *self.overlay.order_drag.borrow_mut() = Some(drag.clone());
         let index_of = |this: &Self| {
-            let modal = this.modal.as_ref().filter(|modal| modal.id == id)?;
+            let modal = this.overlay.modal.as_ref().filter(|modal| modal.id == id)?;
             let draft = Preferences::parse(&modal.args["draft"]);
             let order = draft.ordered_selected();
             let index = order.iter().position(|key| *key == drag.key)?;
@@ -391,16 +413,16 @@ impl Desktop {
     /// Ends a drag in the order list: the place glides from under the
     /// pointer into its slot.
     fn settle_order_drag(&self, order: &[&str], animate: bool) {
-        let Some(drag) = self.ui.order_drag.borrow_mut().take() else {
+        let Some(drag) = self.overlay.order_drag.borrow_mut().take() else {
             return;
         };
         let Some(index) = order.iter().position(|key| *key == drag.key) else {
             return;
         };
         let place = index as f32 * PITCH;
-        self.ui.order_flips.quiet(&drag.key, place);
+        self.overlay.order_flips.quiet(&drag.key, place);
         if animate {
-            self.ui
+            self.overlay
                 .order_flips
                 .moved(&drag.key, place - drag.at(), Instant::now());
         }
@@ -409,7 +431,7 @@ impl Desktop {
     /// A check box as the system draws one: an accent square with a tick
     /// when checked, a stroked one when not; quieter for a fixed choice.
     pub(in crate::frontend) fn check_box(&self, checked: bool, fixed: bool) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         let base = div()
             .size(px(18.))
             .flex_shrink_0()
@@ -439,7 +461,7 @@ impl Desktop {
         selected: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let key = column.key;
         let fixed = key == "name";
         let name = column_label(key);
@@ -517,7 +539,7 @@ impl Desktop {
         sources: super::Sources,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let selected = |key: &str| preferences.selected.iter().any(|saved| saved == key);
         let keys = columns
             .iter()
@@ -629,7 +651,7 @@ impl Desktop {
         column: &'static Definition,
         group: Option<SharedString>,
     ) -> Vec<AnyElement> {
-        let p = self.palette;
+        let p = self.nav.palette;
         let fixed = column.key == "name";
         vec![
             icon(if fixed { "LockIcon" } else { "GripIcon" }, p.faint)
@@ -672,12 +694,12 @@ impl Desktop {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let key = column.key;
         let fixed = key == "name";
         let place = index as f32 * PITCH;
         let lifted = drag.is_some_and(|drag| drag.key == key);
-        let flips = &self.ui.order_flips;
+        let flips = &self.overlay.order_flips;
         if lifted || cx.reduce_motion() {
             flips.quiet(key, place);
         } else {
@@ -764,7 +786,7 @@ impl Desktop {
                 .on_drag(ColumnDrag, move |_, _, window, cx| {
                     let pointer = f32::from(window.mouse_position().y);
                     let _ = desktop.update(cx, |this, cx| {
-                        *this.ui.order_drag.borrow_mut() = Some(flip::Drag {
+                        *this.overlay.order_drag.borrow_mut() = Some(flip::Drag {
                             key: key.to_owned(),
                             grab: pointer,
                             pointer,
@@ -798,14 +820,14 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let order = preferences.ordered_selected();
         let now = Instant::now();
         // A drag let go away from the list (no drop there) settles too.
         if !cx.has_active_drag() {
             self.settle_order_drag(&order, !cx.reduce_motion());
         }
-        let drag = self.ui.order_drag.borrow().clone();
+        let drag = self.overlay.order_drag.borrow().clone();
         let columns = order
             .iter()
             .filter_map(|key| definition(key))
@@ -816,7 +838,7 @@ impl Desktop {
             .enumerate()
             .map(|(index, column)| self.order_row(id, index, count, column, drag.as_ref(), now, cx))
             .collect::<Vec<_>>();
-        if drag.is_some() || self.ui.order_flips.active(now) {
+        if drag.is_some() || self.overlay.order_flips.active(now) {
             window.request_animation_frame();
         }
         let raised = drag.as_ref().and_then(|drag| {
@@ -902,6 +924,7 @@ impl Desktop {
                             ))
                             .on_drop(cx.listener(move |this, _: &ColumnDrag, _, cx| {
                                 let order = this
+                                    .overlay
                                     .modal
                                     .as_ref()
                                     .map(|modal| Preferences::parse(&modal.args["draft"]))
@@ -930,7 +953,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Dialog {
         let id = modal.id;
-        let p = self.palette;
+        let p = self.nav.palette;
         let preferences = Preferences::parse(&modal.args["draft"]);
         let query = modal.args["query"].as_str().unwrap_or("");
         let searching = !query.trim().is_empty();
@@ -954,7 +977,7 @@ impl Desktop {
                     (
                         label(&format!("processes.columns.category.{key}")),
                         None,
-                        Action::Preference("columnsCategory".into(), json!(key)),
+                        FrontendAction::ColumnsCategory((*key).to_owned()),
                         category == key,
                     )
                 })
@@ -1021,7 +1044,7 @@ impl Desktop {
                 .child(div().relative().flex_1().min_h_0().child(list).child(
                     scrollbar::scrollbar("column-choice-scrollbar", &choices_scroll, p.dark),
                 ));
-        let search = self.forms.get("columnsSearch").map(|input| {
+        let search = self.overlay.forms.get("columnsSearch").map(|input| {
             self.text_field(
                 input,
                 widgets::input(input).cleanable(true),

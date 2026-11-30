@@ -13,7 +13,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement) {
-        let p = self.palette;
+        let p = self.nav.palette;
         // Borrowed: the pane draws again with every sample. What acts on the
         // rows or copies them takes them when it is chosen.
         let members = picks::picked_members(rows);
@@ -37,7 +37,7 @@ impl Desktop {
                 "copy-picked-details",
                 "CopyIcon",
                 label("details.copy.action"),
-                Action::CopyPicked(true),
+                FrontendAction::CopyPicked(true),
                 px(14.),
                 cx,
             ))
@@ -45,7 +45,7 @@ impl Desktop {
                 "deselect-picked",
                 "DismissIcon",
                 label("details.deselect"),
-                Action::Select(String::new()),
+                FrontendAction::Select(String::new()),
                 px(14.),
                 cx,
             ));
@@ -131,14 +131,15 @@ impl Desktop {
             .child(self.details_section_title(label("details.section.totals")))
             .child(self.details_fact_rows(sheet.totals, names, cx))
             .into_any_element();
-        let actions = self.details_actions(&picked, Action::SelectedDialog("end"), None, cx);
+        let actions =
+            self.details_actions(&picked, FrontendAction::SelectedDialog("end"), None, cx);
         (body, actions)
     }
 
     /// The picked rows, busiest first: each one's icon, name and what it
     /// uses; a click selects that row alone.
     fn details_picked_rows(&self, rows: &[&Row], cx: &Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let sum = |row: &Row, col: columns::ProcessColumn| row.metric(col);
         let mut sorted = rows.to_vec();
         sorted.sort_by(|a, b| {
@@ -217,7 +218,7 @@ impl Desktop {
                             ),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(Action::Select(key.clone()), window, cx)
+                        this.act(FrontendAction::Select(key.clone()), window, cx)
                     }))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
             );

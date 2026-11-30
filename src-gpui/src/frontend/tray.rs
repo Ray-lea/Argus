@@ -353,7 +353,7 @@ impl Flyout {
             return;
         }
         self.heights[self.kind.index()] = Some(measured);
-        if (measured - self.placed).abs() > 0.5 {
+        if state::measurement_changed(px(self.placed), px(measured), window.scale_factor()) {
             // Laid out again at the new size before it shows.
             self.place(measured, window, cx);
             return;
@@ -546,11 +546,10 @@ impl Flyout {
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, cx| {
                 let _ = desktop.update(cx, |desktop, cx| match ask {
-                    Ask::Pause => desktop.act(Action::Pause, window, cx),
+                    Ask::Pause => desktop.act(FrontendAction::Pause, window, cx),
                     Ask::Settings => desktop.open_components("tray", window, cx),
-                    Ask::Device(device) => desktop.act(Action::Device(device), window, cx),
-                    Ask::Reveal(pid, create_time) => desktop.preference(
-                        "revealProcess",
+                    Ask::Device(device) => desktop.act(FrontendAction::Device(device), window, cx),
+                    Ask::Reveal(pid, create_time) => desktop.reveal_process_payload(
                         json!({"pid": pid, "createTime": create_time}),
                         window,
                         cx,
@@ -1083,8 +1082,17 @@ impl Render for Flyout {
                     canvas(
                         move |bounds, window, cx| {
                             let height = f32::from(bounds.size.height);
+                            let before = measured.get();
+                            let changed = state::measurement_changed(
+                                px(before),
+                                px(height),
+                                window.scale_factor(),
+                            );
+                            if changed {
+                                measured.set(height);
+                            }
                             // Placing, every layout settles; shown, a change of height.
-                            if (measured.replace(height) - height).abs() > 0.5 || placing {
+                            if changed || placing {
                                 let owner = owner.clone();
                                 window.defer(cx, move |window, cx| {
                                     let _ = owner.update(cx, |this, cx| this.settle(window, cx));
@@ -1135,7 +1143,8 @@ impl Desktop {
         let hw = &snapshot.hardware;
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         let history = |key: &model::SeriesKey| -> Vec<f64> {
-            self.timeline
+            self.charts
+                .timeline
                 .points(key)
                 .map(|samples| {
                     let skip = samples.len().saturating_sub(HISTORY);

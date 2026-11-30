@@ -123,7 +123,7 @@ impl Reader {
             .name("argus-process-facts".into())
             .spawn(move || {
                 while let Ok(Request { key, mut known }) = queue.recv() {
-                    if let Some(handle) = super::query_handle(key.0, key.1) {
+                    if let Some(handle) = super::handles::query_handle(key.0, key.1) {
                         known.fill(handle.0);
                     }
                     if reply.send((key, known)).is_err() {

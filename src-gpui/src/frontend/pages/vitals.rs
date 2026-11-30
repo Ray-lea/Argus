@@ -61,7 +61,7 @@ impl Desktop {
     /// and while the processes load: the process page's first render then
     /// already knows whether the band fits.
     pub(in crate::frontend) fn page_height_observer(&self, cx: &Context<Self>) -> AnyElement {
-        let height = self.process_page_height.clone();
+        let height = self.process.page_height.clone();
         let minimum = Self::vitals_page_minimum();
         let owner = cx.entity().downgrade();
         canvas(
@@ -74,7 +74,7 @@ impl Desktop {
                     // band. Only crossing the fixed budget needs a new page render.
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |this, cx| {
-                            if this.page == "processes" {
+                            if this.nav.page == "processes" {
                                 cx.notify();
                             }
                         });
@@ -90,7 +90,7 @@ impl Desktop {
 
     fn show_vitals_band(&self) -> bool {
         BandMode::parse(&self.prefs.get::<String>("vitalsMode", "auto".into()))
-            .visible(self.process_page_height.get(), Self::vitals_page_minimum())
+            .visible(self.process.page_height.get(), Self::vitals_page_minimum())
     }
 
     pub(in crate::frontend) fn vitals_band(
@@ -107,7 +107,7 @@ impl Desktop {
             px(0.)
         };
         let height = gpui_kit::base::motion::transition(
-            band_transition(self.process_page_height.get().is_some()),
+            band_transition(self.process.page_height.get().is_some()),
             target,
             theme::transition_slow(cx),
             window,
@@ -124,7 +124,7 @@ impl Desktop {
                 cx,
             )
         });
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .relative()
             .w_full()
@@ -150,9 +150,9 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn vitals_band_state(&self) -> Value {
-        let shown = self.page == "processes" && self.show_vitals_band();
-        let height = if self.page == "processes" {
-            self.ui
+        let shown = self.nav.page == "processes" && self.show_vitals_band();
+        let height = if self.nav.page == "processes" {
+            self.nav
                 .anchors
                 .borrow()
                 .get("vitals-band")
@@ -165,10 +165,10 @@ impl Desktop {
         } else {
             0.
         };
-        json!({"targetVisible":shown,"items":self.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,
-            "pageHeight":self.process_page_height.get().map(f32::from),"requiredHeight":f32::from(Self::vitals_page_minimum()),
+        json!({"targetVisible":shown,"items":self.process.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,
+            "pageHeight":self.process.page_height.get().map(f32::from),"requiredHeight":f32::from(Self::vitals_page_minimum()),
             "settled":(height-target).abs()<0.1,
-            "activeCharts":self.active_charts.borrow().iter().filter(|key|key.starts_with("vital-")).count()})
+            "activeCharts":self.charts.active.borrow().iter().filter(|key|key.starts_with("vital-")).count()})
     }
 }
 
@@ -435,7 +435,7 @@ impl Desktop {
         let Some(snapshot) = self.snapshot.as_ref() else {
             return div().into_any_element();
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         let sys = &snapshot.system;
         let hw = &snapshot.hardware;
         let cpu_metrics = [
@@ -483,7 +483,8 @@ impl Desktop {
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         // Overview charts share throughput steps with device and history charts.
         let peak = |key: &model::SeriesKey| {
-            self.timeline
+            self.charts
+                .timeline
                 .points(key)
                 .map(|s| s.into_iter().filter_map(|(_, v)| v).fold(0., f64::max))
                 .unwrap_or(0.)
@@ -648,7 +649,7 @@ impl Desktop {
         // narrow: `clamp(16px, 33cqw, 34rem / 13)` of the card's content width,
         // the unit `clamp(9px, 15cqw, 15rem / 13)`. The band spans the page
         // inside its margins and border; the CPU card is 1.3 parts.
-        let navigation = if self.nav_top {
+        let navigation = if self.nav.nav_top {
             px(0.)
         } else {
             px(self.side_nav_width())
@@ -787,7 +788,7 @@ impl Desktop {
                     .child(face.scale())
                     .child(face.body(Some(self)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(Action::Device(device.clone()), window, cx)
+                        this.act(FrontendAction::Device(device.clone()), window, cx)
                     })),
             );
         }
@@ -810,7 +811,7 @@ impl Desktop {
         (value, hint): (String, String),
         font: Pixels,
     ) -> Stateful<Div> {
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         let key: SharedString = id.to_owned().into();
         let hint = format!("{hint}\n{value}");
         div()

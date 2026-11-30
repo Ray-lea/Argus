@@ -6,7 +6,7 @@ impl Desktop {
         &self,
         preferences: &columns::Preferences,
     ) -> HashMap<String, String> {
-        if self.page != "processes" {
+        if self.nav.page != "processes" {
             return HashMap::new();
         }
         preferences

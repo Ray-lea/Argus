@@ -275,49 +275,26 @@ impl CellText {
         let device = |value: Pixels| f32::from(value) * scale;
         let width = device(bounds.size.width).round();
         let height = device(bounds.size.height).round();
-        let padding = round_half_toward_zero(device(self.padding));
+        let padding = gpui_kit::gpui::round_half_toward_zero(device(self.padding));
+        let room = (width - 2. * padding).max(0.);
+        let max_width = self.truncate.then(|| px(room / scale));
 
-        let line = window
-            .text_system()
-            .shape_text(self.text.clone(), font_size, &runs, None, None)
-            .ok()?
-            .into_iter()
-            .next()?;
-        let shaped_width = line.width();
-        // The text measures its line rounded up to a whole pixel; the layout
-        // then rounds that up to a whole device pixel.
-        let text_width = (f32::from(shaped_width).ceil() * scale).ceil();
-        let text_height = device(line_height).ceil();
-        let (box_width, line) = if self.truncate {
-            // The wrapper shrinks to the room the padding leaves, and the
-            // text, given the wrapper's width, is cut short when its line does
-            // not fit in it.
-            let room = (width - 2. * padding).max(0.);
-            let box_width = text_width.min(room);
-            let truncate_width = px(box_width / scale);
-            if shaped_width > truncate_width {
-                let (text, runs) = cx
-                    .text_system()
-                    .line_wrapper(text_style.font(), font_size)
-                    .truncate_line(
-                        self.text.clone(),
-                        truncate_width,
-                        "…",
-                        &runs,
-                        TruncateFrom::End,
-                    );
-                let line = window
-                    .text_system()
-                    .shape_text(text, font_size, &runs, None, None)
-                    .ok()?
-                    .into_iter()
-                    .next()?;
-                (box_width, line)
-            } else {
-                (box_width, line)
-            }
+        let (line, shaped_width) = gpui_kit::gpui::shape_single_line_truncated(
+            self.text.clone(),
+            &text_style.font(),
+            font_size,
+            &runs,
+            max_width,
+            "…",
+            TruncateFrom::End,
+            window,
+            cx,
+        )?;
+        let snapped = gpui_kit::gpui::snap_leaf_text_size(size(shaped_width, line_height), scale);
+        let box_width = if self.truncate {
+            snapped.width.min(room)
         } else {
-            (text_width, line)
+            snapped.width
         };
         let x = if self.end {
             width - padding - box_width
@@ -325,20 +302,15 @@ impl CellText {
             padding
         };
         // Centred across the row, then snapped where it lands.
-        let y = round_half_toward_zero(top + (height - text_height) / 2.) - top;
+        let y = gpui_kit::gpui::round_half_toward_zero(top + (height - snapped.height) / 2.) - top;
         Some(Placed {
             line,
             line_height,
             bounds: Bounds::new(
                 bounds.origin + point(px(x / scale), px(y / scale)),
-                size(px(box_width / scale), px(text_height / scale)),
+                size(px(box_width / scale), px(snapped.height / scale)),
             ),
             align: text_style.text_align,
         })
     }
-}
-
-/// `gpui`'s rounding of layout edges to device pixels.
-pub(super) fn round_half_toward_zero(value: f32) -> f32 {
-    (value.abs() - 0.5).ceil().copysign(value)
 }

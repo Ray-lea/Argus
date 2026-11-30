@@ -3,38 +3,34 @@
 mod device;
 mod legacy;
 mod package;
+mod plan;
+mod probe;
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 use argus_core::tr;
-use windows::Win32::Foundation::{
-    ERROR_SERVICE_DOES_NOT_EXIST, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, NTSTATUS,
-    RtlNtStatusToDosError, SetLastError, WAIT_OBJECT_0, WIN32_ERROR,
-};
-use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, GetFileVersionInfoSizeW, GetFileVersionInfoW, OPEN_EXISTING,
-    VS_FIXEDFILEINFO, VerQueryValueW,
-};
-use windows::Win32::System::Com::{CoCreateGuid, CoTaskMemFree};
-use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::Storage::FileSystem::CreateDirectoryW;
+use windows::Win32::System::Com::CoCreateGuid;
 use windows::Win32::System::Services::*;
-use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
-use windows::Win32::UI::Shell::{
-    FOLDERID_Windows, KF_FLAG_DEFAULT, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
-    SHELLEXECUTEINFOW, SHGetKnownFolderPath, ShellExecuteExW,
-};
-use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
-use windows::core::{PCWSTR, w};
+use windows::Win32::System::Threading::INFINITE;
+use windows::core::PCWSTR;
 
 use crate::util::{Handle, Result, io, wide, win};
 use crate::{security, util};
+use plan::{
+    Plan, current_plan, finish_preparation, installer_exit, migrate_then_install,
+    normalize_installer_exit, reinstall,
+};
+use probe::{inspect, open, program_files, protect_setup_path, state};
+
+pub use probe::diagnostic_status;
+pub(crate) use probe::{device_version, running_device_version};
 
 /// Embedded PawnIO sensor modules target x86_64 MSR/SMU/LPC interfaces only.
 /// The PawnIO driver itself ships ARM64 builds, but each embedded module's
@@ -67,163 +63,6 @@ const MIN_DEVICE_VERSION: u32 = (MIN_VERSION.0 << 16) | (MIN_VERSION.1 << 8) | M
 const INSTALL_ARGS: [&str; 2] = ["-install", "-silent"];
 const UNINSTALL_ARGS: [&str; 2] = ["-uninstall", "-silent"];
 
-struct Service(SC_HANDLE);
-impl Drop for Service {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = CloseServiceHandle(self.0);
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Plan {
-    Ready,
-    Start,
-    Install,
-    /// A compatible driver whose `Root\PawnIO` node is gone: official
-    /// uninstall, then install, recreates it.
-    Reinstall,
-    MigrateLegacy,
-}
-
-#[derive(Default)]
-struct Inspection {
-    stage: &'static str,
-    service_type: Option<u32>,
-    service_state: Option<u32>,
-    start_type: Option<u32>,
-    image_location: &'static str,
-    path_component: &'static str,
-    version: Option<(u32, u32, u32, u32)>,
-    translations: Vec<u32>,
-    original_name_matches: Option<bool>,
-    version_info_bytes: Option<u32>,
-    native_error: Option<u32>,
-    legacy_driver: bool,
-    legacy_image_bytes: Option<u64>,
-    legacy_image_sha256: Option<String>,
-    device: Option<device::State>,
-    device_version: Option<u32>,
-    image_path: Option<PathBuf>,
-    failed_path: Option<PathBuf>,
-    path_check: Option<security::PathInspection>,
-}
-
-impl Inspection {
-    fn summary(&self, result: &Result<Plan>) -> String {
-        let outcome = match result {
-            Ok(Plan::Ready) => "ready".into(),
-            Ok(Plan::Start) => "start required".into(),
-            Ok(Plan::Install) => "install/update required".into(),
-            Ok(Plan::Reinstall) => "reinstall required (no PnP device node)".into(),
-            Ok(Plan::MigrateLegacy) => "legacy migration required".into(),
-            Err(code) => format!("error {code:#010x}"),
-        };
-        let version = self
-            .version
-            .map(|(a, b, c, d)| format!("{a}.{b}.{c}.{d}"))
-            .unwrap_or_else(|| "unavailable".into());
-        let translations = self
-            .translations
-            .iter()
-            .map(|pair| format!("{pair:08x}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let mut summary = format!(
-            "stage={}; result={outcome}; native_error={:?}; service_type={:?}; service_state={:?}; start_type={:?}; image_location={}; path_component={}; file_version={version}; version_info_bytes={:?}; version_translations=[{translations}]; original_name_matches={:?}; official_legacy_driver={}; legacy_image_bytes={:?}; legacy_image_sha256={:?}; pnp={:?}; device_version={:?}",
-            self.stage,
-            self.native_error,
-            self.service_type,
-            self.service_state,
-            self.start_type,
-            self.image_location,
-            self.path_component,
-            self.version_info_bytes,
-            self.original_name_matches,
-            self.legacy_driver,
-            self.legacy_image_bytes,
-            self.legacy_image_sha256,
-            self.device,
-            self.device_version
-        );
-        if let Some(path) = &self.image_path {
-            summary += &format!("; image_path={}", argus_core::diagnostics::path(path));
-        }
-        if let Some(path) = &self.failed_path {
-            summary += &format!("; failed_path={}", argus_core::diagnostics::path(path));
-        }
-        if let Some(check) = &self.path_check {
-            summary += &format!("; path_check={check:?}");
-        }
-        summary
-    }
-}
-
-fn plan(installed: bool, compatible: bool, running: bool) -> Plan {
-    if !installed || !compatible {
-        Plan::Install
-    } else if running {
-        Plan::Ready
-    } else {
-        Plan::Start
-    }
-}
-
-/// The driver creates its device only for the `Root\PawnIO` node, which a
-/// rerun of the pinned setup does not restore: it exits 183 while its version
-/// is registered. Its uninstall clears that registration (keeping the service
-/// and driver package), after which install recreates the node. A driver newer
-/// than the pinned setup belongs to other software and is never downgraded.
-fn missing_node_plan(
-    installed: (u32, u32, u32, u32),
-    pinned: Option<(u32, u32, u32, u32)>,
-) -> Result<Plan> {
-    if pinned.is_some_and(|pinned| installed <= pinned) {
-        Ok(Plan::Reinstall)
-    } else {
-        Err(NOT_READY)
-    }
-}
-
-fn package_version() -> Option<(u32, u32, u32, u32)> {
-    parse_version(package::version())
-}
-
-fn parse_version(text: &str) -> Option<(u32, u32, u32, u32)> {
-    let parts = text
-        .split('.')
-        .map(|part| part.parse().ok())
-        .collect::<Option<Vec<u32>>>()?;
-    match parts[..] {
-        [a, b, c] => Some((a, b, c, 0)),
-        [a, b, c, d] => Some((a, b, c, d)),
-        _ => None,
-    }
-}
-
-fn finish_preparation(
-    plan: Plan,
-    install: impl FnOnce() -> Result<()>,
-    start: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    if plan == Plan::Ready {
-        return Ok(());
-    }
-    if matches!(plan, Plan::Install | Plan::Reinstall | Plan::MigrateLegacy) {
-        install()?;
-    }
-    start()
-}
-
-fn installer_exit(code: Option<i32>) -> Result<()> {
-    match code.map(|code| code as u32) {
-        Some(0) => Ok(()),
-        Some(code) => Err(code),
-        None => Err(31),
-    }
-}
-
 fn message(code: u32) -> String {
     match code {
         DOWNLOAD_FAILED => tr!("sensorSetup.download"),
@@ -243,571 +82,6 @@ fn message(code: u32) -> String {
         REBOOT_REQUIRED | 1641 => tr!("sensorSetup.reboot"),
         _ => util::message(code),
     }
-}
-
-fn program_files() -> Result<PathBuf> {
-    Ok(crate::install::directory()?
-        .parent()
-        .ok_or(87u32)?
-        .to_owned())
-}
-fn windows_dir() -> Result<PathBuf> {
-    let raw =
-        unsafe { SHGetKnownFolderPath(&FOLDERID_Windows, KF_FLAG_DEFAULT, None) }.map_err(win)?;
-    let value = unsafe { raw.to_string() }.map_err(|_| 87u32);
-    unsafe {
-        CoTaskMemFree(Some(raw.0.cast()));
-    }
-    value.map(PathBuf::from)
-}
-
-fn image_path(
-    raw: &str,
-    windows: &Path,
-    programs: &Path,
-    trace: &mut Inspection,
-) -> Result<PathBuf> {
-    trace.stage = "driver image path syntax";
-    let raw = raw.trim();
-    let raw = raw
-        .strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or(raw);
-    if raw.contains(['"', '\0', '\n', '\r']) {
-        return Err(FOREIGN_DRIVER);
-    }
-    let lower = raw.to_ascii_lowercase();
-    let path = if lower.starts_with(r"\systemroot\") {
-        windows.join(&raw[12..])
-    } else if lower.starts_with(r"%systemroot%\") {
-        windows.join(&raw[13..])
-    } else if lower.starts_with(r"system32\") {
-        windows.join(raw)
-    } else {
-        PathBuf::from(
-            raw.strip_prefix(r"\??\")
-                .or_else(|| raw.strip_prefix(r"\\?\"))
-                .unwrap_or(raw),
-        )
-    };
-    if !path.is_absolute() {
-        trace.image_location = "relative or unsupported prefix";
-        return Err(FOREIGN_DRIVER);
-    }
-    if path
-        .components()
-        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
-    {
-        trace.image_location = "path traversal";
-        return Err(FOREIGN_DRIVER);
-    }
-    if path
-        .file_name()
-        .is_none_or(|n| !n.eq_ignore_ascii_case("PawnIO.sys"))
-    {
-        trace.image_location = "unexpected driver filename";
-        return Err(FOREIGN_DRIVER);
-    }
-    let path_text = path.to_string_lossy().to_ascii_lowercase();
-    trace.image_path = Some(path.clone());
-    let allowed = [
-        windows.join(r"System32\drivers"),
-        windows.join(r"System32\DriverStore\FileRepository"),
-        programs.join("PawnIO"),
-    ];
-    let location = allowed.iter().position(|dir| {
-        path_text.starts_with(&format!("{}\\", dir.to_string_lossy().to_ascii_lowercase()))
-    });
-    trace.stage = "driver image location policy";
-    trace.image_location = match location {
-        Some(0) => "System32 drivers",
-        Some(1) => "DriverStore FileRepository",
-        Some(2) => "Program Files PawnIO",
-        _ if path_text.starts_with(&format!(
-            "{}\\",
-            programs.to_string_lossy().to_ascii_lowercase()
-        )) =>
-        {
-            "other Program Files location"
-        }
-        _ => "outside supported roots",
-    };
-    if location.is_none() {
-        return Err(FOREIGN_DRIVER);
-    }
-    Ok(path)
-}
-
-/// Keep every directory below the known protected root pinned while reading
-/// the version and, for a stopped driver, until StartService finishes.
-fn pin_image(
-    path: &Path,
-    windows: &Path,
-    programs: &Path,
-    trace: &mut Inspection,
-) -> Result<Vec<Handle>> {
-    let root = if path
-        .to_string_lossy()
-        .to_ascii_lowercase()
-        .starts_with(&windows.to_string_lossy().to_ascii_lowercase())
-    {
-        windows
-    } else {
-        programs
-    };
-    let root_depth = root.components().count();
-    let mut chain: Vec<_> = path
-        .ancestors()
-        .filter(|p| p.components().count() >= root_depth)
-        .collect();
-    chain.reverse();
-    chain
-        .into_iter()
-        .map(|part| {
-            trace.stage = "driver path owner/ACL/reparse validation";
-            trace.path_component = if part == path {
-                "driver file"
-            } else if part == root {
-                "protected root"
-            } else if part.as_os_str().eq_ignore_ascii_case(
-                windows
-                    .join(r"System32\DriverStore\FileRepository")
-                    .as_os_str(),
-            ) {
-                "FileRepository directory"
-            } else {
-                "ancestor directory"
-            };
-            let mut check = security::PathInspection::default();
-            security::inspect_path_with(part, &mut check).map_err(|error| {
-                trace.failed_path = Some(part.to_owned());
-                trace.path_check = Some(check);
-                driver_path_error(part, windows, error)
-            })
-        })
-        .collect()
-}
-
-fn driver_path_error(path: &Path, windows: &Path, error: security::PathError) -> u32 {
-    if let security::PathError::Os(code) = error {
-        return code;
-    }
-    if error == security::PathError::Writable
-        && path.as_os_str().eq_ignore_ascii_case(
-            windows
-                .join(r"System32\DriverStore\FileRepository")
-                .as_os_str(),
-        )
-    {
-        WRITABLE_DRIVER_STORE
-    } else {
-        UNSAFE_DRIVER_PATH
-    }
-}
-
-fn protect_setup_path(path: &Path) -> Result<Handle> {
-    security::protect_directory(path).map_err(|code| {
-        if util::is_unsafe_path(code) {
-            UNSAFE_SETUP_PATH
-        } else {
-            code
-        }
-    })
-}
-
-fn image_version(path: &Path, trace: &mut Inspection) -> Result<Option<(u32, u32, u32, u32)>> {
-    match file_version(path, trace) {
-        Ok(version) => Ok(Some(version)),
-        Err(FOREIGN_DRIVER) if trace.version_info_bytes == Some(0) => {
-            trace.stage = "legacy driver SHA-256 identity check";
-            legacy::verify_image(path, trace)?;
-            trace.legacy_driver = true;
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn file_version(path: &Path, trace: &mut Inspection) -> Result<(u32, u32, u32, u32)> {
-    trace.stage = "GetFileVersionInfoSizeW";
-    let path = wide(&path.to_string_lossy());
-    let size = unsafe {
-        SetLastError(WIN32_ERROR(0));
-        GetFileVersionInfoSizeW(PCWSTR(path.as_ptr()), None)
-    };
-    trace.version_info_bytes = Some(size);
-    if size == 0 {
-        trace.native_error = Some(unsafe { GetLastError() }.0);
-    }
-    if !(52..=1024 * 1024).contains(&size) {
-        return Err(FOREIGN_DRIVER);
-    }
-    let mut data = vec![0u64; (size as usize).div_ceil(8)];
-    trace.stage = "GetFileVersionInfoW";
-    unsafe { GetFileVersionInfoW(PCWSTR(path.as_ptr()), None, size, data.as_mut_ptr().cast()) }
-        .map_err(win)?;
-    let mut pointer = std::ptr::null_mut();
-    let mut len = 0;
-    trace.stage = "VerQueryValueW fixed version block";
-    if !unsafe { VerQueryValueW(data.as_ptr().cast(), w!(r"\"), &mut pointer, &mut len) }.as_bool()
-        || len < size_of::<VS_FIXEDFILEINFO>() as u32
-        || pointer.is_null()
-    {
-        return Err(FOREIGN_DRIVER);
-    }
-    let start = data.as_ptr() as usize;
-    if (pointer as usize) < start
-        || (pointer as usize)
-            .checked_add(size_of::<VS_FIXEDFILEINFO>())
-            .is_none_or(|end| end > start + size as usize)
-    {
-        return Err(FOREIGN_DRIVER);
-    }
-    let info = unsafe { std::ptr::read_unaligned(pointer.cast::<VS_FIXEDFILEINFO>()) };
-    if info.dwSignature != 0xfeef04bd {
-        return Err(FOREIGN_DRIVER);
-    }
-    trace.version = Some((
-        info.dwFileVersionMS >> 16,
-        info.dwFileVersionMS & 0xffff,
-        info.dwFileVersionLS >> 16,
-        info.dwFileVersionLS & 0xffff,
-    ));
-    let mut translation = std::ptr::null_mut();
-    let mut translation_bytes = 0;
-    if unsafe {
-        VerQueryValueW(
-            data.as_ptr().cast(),
-            w!(r"\VarFileInfo\Translation"),
-            &mut translation,
-            &mut translation_bytes,
-        )
-    }
-    .as_bool()
-        && !translation.is_null()
-        && translation_bytes <= 64
-        && translation_bytes % 4 == 0
-        && (translation as usize) >= start
-        && (translation as usize)
-            .checked_add(translation_bytes as usize)
-            .is_some_and(|end| end <= start + size as usize)
-    {
-        for index in 0..translation_bytes as usize / 4 {
-            let pair = unsafe { std::ptr::read_unaligned(translation.cast::<u32>().add(index)) };
-            trace.translations.push(pair.rotate_left(16));
-        }
-    }
-    let mut original = std::ptr::null_mut();
-    let mut characters = 0;
-    trace.stage = "VerQueryValueW OriginalFilename (040904b0)";
-    if !unsafe {
-        VerQueryValueW(
-            data.as_ptr().cast(),
-            w!(r"\StringFileInfo\040904b0\OriginalFilename"),
-            &mut original,
-            &mut characters,
-        )
-    }
-    .as_bool()
-        || !(1..=256).contains(&characters)
-        || original.is_null()
-        || (original as usize) < start
-        || (original as usize)
-            .checked_add(characters as usize * 2)
-            .is_none_or(|end| end > start + size as usize)
-    {
-        return Err(FOREIGN_DRIVER);
-    }
-    let original =
-        unsafe { std::slice::from_raw_parts(original.cast::<u16>(), characters as usize) };
-    let name = String::from_utf16_lossy(original)
-        .trim_end_matches('\0')
-        .to_owned();
-    trace.original_name_matches = Some(name.eq_ignore_ascii_case("PawnIO.sys"));
-    trace.stage = "OriginalFilename identity check";
-    if trace.original_name_matches == Some(false) {
-        return Err(FOREIGN_DRIVER);
-    }
-    Ok((
-        info.dwFileVersionMS >> 16,
-        info.dwFileVersionMS & 0xffff,
-        info.dwFileVersionLS >> 16,
-        info.dwFileVersionLS & 0xffff,
-    ))
-}
-
-fn open(access: u32) -> Result<Option<Service>> {
-    let manager = Service(unsafe { OpenSCManagerW(None, None, SC_MANAGER_CONNECT) }.map_err(win)?);
-    match unsafe { OpenServiceW(manager.0, w!("PawnIO"), access) } {
-        Ok(value) => Ok(Some(Service(value))),
-        Err(error) if error.code() == ERROR_SERVICE_DOES_NOT_EXIST.to_hresult() => Ok(None),
-        Err(error) => Err(win(error)),
-    }
-}
-
-fn state(service: &Service) -> Result<SERVICE_STATUS_PROCESS> {
-    let mut value = SERVICE_STATUS_PROCESS::default();
-    let mut needed = 0;
-    unsafe {
-        QueryServiceStatusEx(
-            service.0,
-            SC_STATUS_PROCESS_INFO,
-            Some(std::slice::from_raw_parts_mut(
-                (&mut value as *mut SERVICE_STATUS_PROCESS).cast(),
-                size_of::<SERVICE_STATUS_PROCESS>(),
-            )),
-            &mut needed,
-        )
-    }
-    .map_err(win)?;
-    if value.dwServiceType != SERVICE_KERNEL_DRIVER {
-        return Err(FOREIGN_DRIVER);
-    }
-    Ok(value)
-}
-
-fn inspect(service: &Service) -> Result<(Plan, Vec<Handle>)> {
-    inspect_with_trace(service, &mut Inspection::default())
-}
-
-/// Reusing a loaded device never loads the SCM image from disk. Keep this
-/// separate from `inspect`, which must pin and validate the image before start.
-fn inspect_current_with_trace(service: &Service, trace: &mut Inspection) -> Result<Plan> {
-    trace.stage = "QueryServiceStatusEx for running driver";
-    let status = state(service)?;
-    trace.service_type = Some(status.dwServiceType.0);
-    trace.service_state = Some(status.dwCurrentState.0);
-    if status.dwCurrentState == SERVICE_RUNNING {
-        trace.stage = "running driver version IOCTL";
-        trace.device_version = if argus_core::privilege::is_elevated() {
-            device_version()
-        } else {
-            service_device_version().ok().flatten()
-        };
-    }
-    reuse_or_inspect(
-        status.dwCurrentState == SERVICE_RUNNING,
-        trace.device_version,
-        trace,
-        |trace| {
-            trace.stage = "running driver PnP device state";
-            trace.device = Some(device::inspect()?);
-            trace.device.as_ref().unwrap().check(true)?;
-            trace.stage = "running driver service recheck";
-            let status = state(service)?;
-            trace.service_state = Some(status.dwCurrentState.0);
-            if status.dwCurrentState != SERVICE_RUNNING {
-                return Err(NOT_READY);
-            }
-            trace.stage = "running driver ready";
-            Ok(())
-        },
-        |trace| inspect_with_trace(service, trace).map(|(plan, _)| plan),
-    )
-}
-
-/// Use the authenticated service for the same fixed version query when the
-/// GUI cannot open the admin-only device. Older services omit this optional
-/// Ping field, so they retain the existing protected-image preflight.
-fn service_device_version() -> Result<Option<u32>> {
-    match crate::verified::global().call(
-        crate::PIPE_NAME,
-        crate::protocol::PingOp,
-        crate::pipe::REQUEST_TIMEOUT,
-    )? {
-        Some(sensor_driver_version) => Ok(sensor_driver_version),
-        None => Err(NOT_READY),
-    }
-}
-
-/// Ping metadata only: never start a service or load a sensor module.
-pub(crate) fn running_device_version() -> Option<u32> {
-    // Only the service/elevated helper may open the admin-only device.
-    if !argus_core::privilege::is_elevated() {
-        return None;
-    }
-    let service = open(SERVICE_QUERY_STATUS).ok()??;
-    (state(&service).ok()?.dwCurrentState == SERVICE_RUNNING)
-        .then(device_version)
-        .flatten()
-}
-
-fn reuse_or_inspect(
-    running: bool,
-    version: Option<u32>,
-    trace: &mut Inspection,
-    check_running: impl FnOnce(&mut Inspection) -> Result<()>,
-    inspect_image: impl FnOnce(&mut Inspection) -> Result<Plan>,
-) -> Result<Plan> {
-    if running && version.is_some_and(|version| version >= MIN_DEVICE_VERSION) {
-        check_running(trace)?;
-        Ok(Plan::Ready)
-    } else {
-        let plan = inspect_image(trace)?;
-        // An updated image on disk cannot replace the still-loaded old code.
-        if plan == Plan::Ready && version.is_some_and(|version| version < MIN_DEVICE_VERSION) {
-            return Err(REBOOT_REQUIRED);
-        }
-        Ok(plan)
-    }
-}
-
-fn inspect_with_trace(service: &Service, trace: &mut Inspection) -> Result<(Plan, Vec<Handle>)> {
-    trace.service_state = state(service).ok().map(|status| status.dwCurrentState.0);
-    trace.stage = "QueryServiceConfigW buffer size";
-    let mut size = 0;
-    unsafe {
-        let _ = QueryServiceConfigW(service.0, None, 0, &mut size);
-    }
-    if size == 0 || size > 64 * 1024 {
-        return Err(FOREIGN_DRIVER);
-    }
-    let mut data = vec![0u64; (size as usize).div_ceil(8)];
-    let config = data.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
-    trace.stage = "QueryServiceConfigW";
-    unsafe { QueryServiceConfigW(service.0, Some(config), size, &mut size) }.map_err(win)?;
-    let config = unsafe { &*config };
-    trace.service_type = Some(config.dwServiceType.0);
-    trace.start_type = Some(config.dwStartType.0);
-    trace.stage = "service type validation";
-    if config.dwServiceType != SERVICE_KERNEL_DRIVER {
-        return Err(FOREIGN_DRIVER);
-    }
-    trace.stage = "service image path decoding";
-    let raw = unsafe { config.lpBinaryPathName.to_string() }.map_err(|_| FOREIGN_DRIVER)?;
-    let windows = windows_dir()?;
-    let programs = program_files()?;
-    let path = image_path(&raw, &windows, &programs, trace)?;
-    let pins = pin_image(&path, &windows, &programs, trace)?;
-    let Some(version) = image_version(&path, trace)? else {
-        trace.stage = "legacy installation layout validation";
-        if !path
-            .as_os_str()
-            .eq_ignore_ascii_case(programs.join(r"PawnIO\PawnIO.sys").as_os_str())
-        {
-            return Err(LEGACY_LAYOUT);
-        }
-        legacy::validate_installation(&programs)?;
-        trace.stage = "inspection complete";
-        return Ok((Plan::MigrateLegacy, pins));
-    };
-    let compatible = version >= MIN_VERSION;
-    trace.stage = "QueryServiceStatusEx";
-    let running = state(service)?.dwCurrentState == SERVICE_RUNNING;
-    if compatible {
-        trace.stage = "PnP device state";
-        let device = trace.device.insert(device::inspect()?);
-        if device.missing() {
-            trace.stage = "inspection complete";
-            return missing_node_plan(version, package_version()).map(|plan| (plan, pins));
-        }
-        device.check(running)?;
-    }
-    trace.stage = "inspection complete";
-    Ok((plan(true, compatible, running), pins))
-}
-
-/// A fresh, read-only failure snapshot. Text is a fixed category or hexadecimal
-/// image identity; paths, accounts and version-resource strings stay private.
-pub fn diagnostic_status() -> String {
-    let mut trace = Inspection {
-        stage: "OpenSCManagerW/OpenServiceW",
-        ..Default::default()
-    };
-    let result =
-        open(SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS).and_then(|service| match service {
-            Some(service) => inspect_current_with_trace(&service, &mut trace),
-            None => {
-                trace.stage = "service not installed";
-                Ok(Plan::Install)
-            }
-        });
-    let service = match crate::status() {
-        Ok(status) => format!(
-            "privileged_service={}; authorized={}; service_issue={}",
-            status.state,
-            status.authorized,
-            crate::status_issue(&status).unwrap_or_else(|| "none".into())
-        ),
-        Err(error) => format!(
-            "privileged_service_query={}",
-            argus_core::diagnostics::failure(&error)
-        ),
-    };
-    format!(
-        "elevated={}; {service}; {}",
-        argus_core::privilege::is_elevated(),
-        trace.summary(&result)
-    )
-}
-
-fn current_plan() -> Result<Plan> {
-    let Some(service) = util::stage(
-        "PawnIO OpenServiceW",
-        open(SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS),
-    )?
-    else {
-        return Ok(Plan::Install);
-    };
-    let mut trace = Inspection::default();
-    let result = inspect_current_with_trace(&service, &mut trace);
-    if let Err(code) = &result {
-        argus_core::diagnostics::warn(
-            "PawnIO precheck failed",
-            format!(
-                "{}; {}",
-                argus_core::diagnostics::code(*code),
-                trace.summary(&Err(*code))
-            ),
-        );
-    }
-    result
-}
-
-/// A fixed version IOCTL only: this neither loads a module nor starts a driver.
-pub(crate) fn device_version() -> Option<u32> {
-    let handle = Handle(
-        unsafe {
-            CreateFileW(
-                w!(r"\\?\GLOBALROOT\Device\PawnIO"),
-                GENERIC_READ.0 | GENERIC_WRITE.0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                None,
-                OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL,
-                None,
-            )
-        }
-        .inspect_err(|error| {
-            argus_core::diagnostics::windows_failure("PawnIO version device open", error)
-        })
-        .ok()?,
-    );
-    let mut version = 0u32;
-    let mut returned = 0;
-    unsafe {
-        DeviceIoControl(
-            handle.0,
-            (41394 << 16) | (0x861 << 2),
-            None,
-            0,
-            Some((&mut version as *mut u32).cast()),
-            4,
-            Some(&mut returned),
-            None,
-        )
-    }
-    .inspect_err(|error| {
-        argus_core::diagnostics::windows_failure("PawnIO version DeviceIoControl", error)
-    })
-    .ok()?;
-    if returned != 4 {
-        argus_core::diagnostics::warn(
-            "PawnIO version response",
-            format!("expected_bytes=4; returned_bytes={returned}"),
-        );
-    }
-    (returned == 4).then_some(version)
 }
 
 fn start() -> Result<()> {
@@ -933,40 +207,6 @@ fn run_installer(path: &Path, args: &[&str], legacy: bool) -> Result<()> {
         );
     }
     result
-}
-
-fn normalize_installer_exit(code: Option<i32>, legacy: bool) -> Option<i32> {
-    // 2.0.1 returns NTSTATUS, whereas 2.2.0 returns DOS errors.
-    code.map(|value| {
-        if legacy && value < 0 {
-            unsafe { RtlNtStatusToDosError(NTSTATUS(value)) as i32 }
-        } else {
-            value
-        }
-    })
-}
-
-fn migrate_then_install(
-    uninstall: impl FnOnce() -> Result<()>,
-    removed: impl FnOnce() -> Result<bool>,
-    install: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    uninstall()?;
-    if !removed()? {
-        return Err(REBOOT_REQUIRED);
-    }
-    install()
-}
-
-/// Repairs a missing `Root\PawnIO` node (see `missing_node_plan`). The
-/// uninstall exits 0 again when nothing is registered, so an interrupted
-/// repair can be retried.
-fn reinstall(
-    uninstall: impl FnOnce() -> Result<()>,
-    install: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    uninstall()?;
-    install()
 }
 
 fn install_package(root: &Path, migrate: bool) -> Result<()> {
@@ -1184,42 +424,22 @@ fn elevate_and_prepare() -> std::result::Result<(), String> {
     if argus_core::privilege::is_elevated() {
         run_helper().map_err(message)?;
     } else {
-        let executable = wide(
-            &std::env::current_exe()
-                .map_err(|e| e.to_string())?
-                .to_string_lossy(),
-        );
-        let directory = wide(&program_files().map_err(message)?.to_string_lossy());
-        let parameters = wide(MANAGE_ARG);
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-            lpVerb: w!("runas"),
-            lpFile: PCWSTR(executable.as_ptr()),
-            lpParameters: PCWSTR(parameters.as_ptr()),
-            lpDirectory: PCWSTR(directory.as_ptr()),
-            nShow: SW_HIDE.0,
-            ..Default::default()
-        };
-        util::stage(
-            "PawnIO ShellExecuteExW (UAC)",
-            unsafe { ShellExecuteExW(&mut info) }.map_err(win),
-        )
-        .map_err(message)?;
-        if info.hProcess == HANDLE::default() {
-            return Err(message(6));
-        }
-        let process = Handle(info.hProcess);
-        if unsafe { WaitForSingleObject(process.0, INFINITE) } != WAIT_OBJECT_0 {
-            return Err(message(6));
-        }
-        let mut code = 0;
-        util::stage(
-            "PawnIO GetExitCodeProcess",
-            unsafe { GetExitCodeProcess(process.0, &mut code) }.map_err(win),
-        )
-        .map_err(message)?;
-        crate::diagnostics::collect("PawnIO elevated preparation", process.0, code);
+        let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+        let directory = program_files().map_err(message)?;
+        let code = crate::uac::run(&crate::uac::Request {
+            exe: &executable,
+            parameters: MANAGE_ARG,
+            directory: Some(&directory),
+            timeout_ms: INFINITE,
+            shell_stage: "PawnIO ShellExecuteExW (UAC)",
+            exit_stage: Some("PawnIO GetExitCodeProcess"),
+            collect_label: Some("PawnIO elevated preparation"),
+        })
+        .map_err(|err| match err {
+            crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => message(code),
+            crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => message(6),
+            crate::uac::Error::ShellMessage(msg) | crate::uac::Error::ExitCodeMessage(msg) => msg,
+        })?;
         if code != 0 {
             return Err(message(code));
         }
@@ -1241,7 +461,13 @@ pub fn verify_installer_download() -> std::result::Result<&'static str, String> 
 
 #[cfg(test)]
 mod tests {
+    use super::plan::{missing_node_plan, package_version, parse_version, plan, reuse_or_inspect};
+    use super::probe::{
+        Inspection, driver_path_error, image_path, image_version, protect_setup_path,
+        service_device_version,
+    };
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     #[ignore = "Read-only check of the locally installed PawnIO driver"]
@@ -1607,6 +833,7 @@ mod tests {
         .unwrap();
         assert_eq!(*order.borrow(), ["install", "start"]);
     }
+
     #[test]
     fn reuses_running_driver_and_never_downgrades_newer_versions() {
         assert_eq!(plan(false, false, false), Plan::Install);
@@ -1616,6 +843,7 @@ mod tests {
         assert!((3, 0, 0, 0) > MIN_VERSION);
         assert_eq!(INSTALL_ARGS, ["-install", "-silent"]);
     }
+
     #[test]
     fn only_fixed_driver_locations_are_eligible_for_start() {
         let windows = Path::new(r"C:\Windows");
@@ -1645,6 +873,7 @@ mod tests {
         fs::create_dir(&root).unwrap();
         root
     }
+
     fn names(dir: &Path) -> Vec<String> {
         let mut names: Vec<_> = fs::read_dir(dir)
             .unwrap()

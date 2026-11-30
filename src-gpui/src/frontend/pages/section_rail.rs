@@ -159,15 +159,15 @@ impl Desktop {
     /// The section marked in the settings' and the components' lists, and
     /// the left and the width of each page's cards as last drawn (test only).
     pub(in crate::frontend) fn section_rail_state(&self) -> Value {
-        let anchors = self.ui.anchors.borrow();
+        let anchors = self.nav.anchors.borrow();
         let cards = |page: &str| {
             anchors
                 .get(format!("{page}-cards").as_str())
                 .map(|bounds| [f32::from(bounds.left()), f32::from(bounds.size.width)])
         };
         json!({
-            "settings": super::settings::SECTIONS.get(self.settings_rail.current),
-            "components": super::components::SECTIONS.get(self.components_rail.current),
+            "settings": super::settings::SECTIONS.get(self.nav.settings_rail.current),
+            "components": super::components::SECTIONS.get(self.nav.components_rail.current),
             "cards": { "settings": cards("settings"), "components": cards("components") },
         })
     }
@@ -193,7 +193,7 @@ impl Desktop {
             }
             state.follow(count, window, cx);
         }
-        let p = self.palette;
+        let p = self.nav.palette;
         let state = rail(self);
         let (scroll, selected, measured) =
             (state.scroll.clone(), state.current, state.width.clone());
@@ -245,7 +245,7 @@ impl Desktop {
                 )
                 .child(margin())
         };
-        let (test, anchors) = (self.options.test, self.ui.anchors.clone());
+        let (test, anchors) = (self.options.test, self.nav.anchors.clone());
         let sections = sections.into_iter().enumerate().map(|(index, section)| {
             // Where tests read the cards' column: the first section's.
             let section = if test && index == 0 {

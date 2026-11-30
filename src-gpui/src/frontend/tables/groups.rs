@@ -334,10 +334,9 @@ impl NativeTable {
         // The name beside the scrollbar, from the first moved frame until a
         // second after the last.
         let now = Instant::now();
-        if view
-            .last_scroll
-            .is_some_and(|last| (last - scroll).abs() > 0.5)
-        {
+        if view.last_scroll.is_some_and(|last| {
+            crate::frontend::state::measurement_changed(px(last), px(scroll), window.scale_factor())
+        }) {
             view.scrolled = Some(now);
         }
         view.last_scroll = Some(scroll);
@@ -509,7 +508,9 @@ impl NativeTable {
                 let owner = owner.clone();
                 let key = key.clone();
                 window.defer(cx, move |window, cx| {
-                    let _ = owner.update(cx, |this, cx| this.act(Action::Fold(key), window, cx));
+                    let _ = owner.update(cx, |this, cx| {
+                        this.act(FrontendAction::Fold(key), window, cx)
+                    });
                 });
             })
             .into_any_element()

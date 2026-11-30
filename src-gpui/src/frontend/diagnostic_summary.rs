@@ -25,8 +25,8 @@ impl Desktop {
             }),
             viewport: (size.width.into(), size.height.into()),
             scale: window.scale_factor(),
-            ui_scale: self.ui_scale,
-            font_size: self.font_size,
+            ui_scale: self.nav.ui_scale,
+            font_size: self.nav.font_size,
             interval: self.interval,
             paused: self.paused,
         };

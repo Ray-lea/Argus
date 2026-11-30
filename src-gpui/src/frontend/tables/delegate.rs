@@ -232,9 +232,10 @@ impl TableDelegate for NativeTable {
         let owner = self.owner.clone();
         window.defer(cx, move |_, cx| {
             let _ = owner.update(cx, |this, cx| {
-                this.sort = key;
-                this.descending = sort == ColumnSort::Descending;
-                if let Some((key, value)) = sort_preference(&this.page, &this.sort, this.descending)
+                this.process.sort = key;
+                this.process.descending = sort == ColumnSort::Descending;
+                if let Some((key, value)) =
+                    sort_preference(&this.nav.page, &this.process.sort, this.process.descending)
                 {
                     this.prefs.set(&key, value);
                 }
@@ -265,7 +266,7 @@ impl TableDelegate for NativeTable {
             .flatten()
             .map(|owner| {
                 let app = owner.read(cx);
-                (!app.query.trim().is_empty(), app.details_shown())
+                (!app.process.query.trim().is_empty(), app.details_shown())
             });
         let p = Palette::current(cx);
         let now = Instant::now();
@@ -323,6 +324,7 @@ impl TableDelegate for NativeTable {
                         let _ = owner.update(cx, |this, cx| {
                             // The column under the pointer, for its own items.
                             let column = this
+                                .table_chrome
                                 .header_bounds
                                 .borrow()
                                 .iter()
@@ -400,11 +402,12 @@ impl TableDelegate for NativeTable {
                             let owner = owner.clone();
                             window.defer(cx, move |window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
-                                    if matches!(this.page.as_str(), "processes" | "network") {
-                                        this.prefs.set(visibility::preference(&this.page), false);
+                                    if matches!(this.nav.page.as_str(), "processes" | "network") {
+                                        this.prefs
+                                            .set(visibility::preference(&this.nav.page), false);
                                     }
-                                    this.preference("clearSearch", Value::Null, window, cx);
-                                    let page = this.page.clone();
+                                    this.clear_search(window, cx);
+                                    let page = this.nav.page.clone();
                                     this.clear_filters(&page, cx);
                                 });
                             });
@@ -487,7 +490,7 @@ impl TableDelegate for NativeTable {
                     .hover(move |s| s.bg(tint.opacity(0.18)))
                     .child(icon("WarningIcon", tint).size(px(11.)))
                     .child(theme::count(alerts as f64))
-                    .child(layout::anchor_probe(leaks::MARK, app.ui.anchors.clone()))
+                    .child(layout::anchor_probe(leaks::MARK, app.nav.anchors.clone()))
                     // Its press never reaches the header, which would sort.
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |_, window, cx| {
@@ -511,19 +514,22 @@ impl TableDelegate for NativeTable {
                     .whitespace_nowrap()
                     .max_w_full()
                     .overflow_hidden()
-                    .when(field.key == "name" && !app.query.trim().is_empty(), |d| {
-                        let tip = label("processes.filtered");
-                        d.child(
-                            div()
-                                .id("filter-mark")
-                                .flex()
-                                .flex_shrink_0()
-                                .child(icon("FilterIcon", p.accent).size(px(13.)))
-                                .tooltip(move |window, cx| {
-                                    widgets::tooltip(tip.clone(), window, cx)
-                                }),
-                        )
-                    })
+                    .when(
+                        field.key == "name" && !app.process.query.trim().is_empty(),
+                        |d| {
+                            let tip = label("processes.filtered");
+                            d.child(
+                                div()
+                                    .id("filter-mark")
+                                    .flex()
+                                    .flex_shrink_0()
+                                    .child(icon("FilterIcon", p.accent).size(px(13.)))
+                                    .tooltip(move |window, cx| {
+                                        widgets::tooltip(tip.clone(), window, cx)
+                                    }),
+                            )
+                        },
+                    )
                     .child(raised_brackets(total, theme::font(15.)))
                     .children(leak_mark),
             );
@@ -534,7 +540,11 @@ impl TableDelegate for NativeTable {
             .upgrade()
             .map(|owner| {
                 let app = owner.read(cx);
-                (app.sort == key, app.descending, app.held_order)
+                (
+                    app.process.sort == key,
+                    app.process.descending,
+                    app.table_chrome.held_order,
+                )
             })
             .unwrap_or_default();
         let label = div()
@@ -576,7 +586,7 @@ impl TableDelegate for NativeTable {
         let press = p.press;
         let header_bounds = owner
             .upgrade()
-            .map(|owner| owner.read(cx).header_bounds.clone());
+            .map(|owner| owner.read(cx).table_chrome.header_bounds.clone());
         let measured_key = key.clone();
         // A column the table cannot sort by has a disabled header: no
         // hover or press fill, and a click does nothing (`.th:disabled`).
@@ -619,7 +629,9 @@ impl TableDelegate for NativeTable {
                 let owner = owner.clone();
                 let key = key.clone();
                 window.defer(cx, move |window, cx| {
-                    let _ = owner.update(cx, |this, cx| this.act(Action::Sort(key), window, cx));
+                    let _ = owner.update(cx, |this, cx| {
+                        this.act(FrontendAction::Sort(key), window, cx)
+                    });
                 });
             });
         let header = self.header_cell(index, button, window, cx);
@@ -684,11 +696,12 @@ impl TableDelegate for NativeTable {
             .map(|owner| {
                 let app = owner.read(cx);
                 (
-                    app.selected
+                    app.process
+                        .selected
                         .get(&self.page)
                         .is_some_and(|key| *key == row.key),
                     self.page == "processes" && app.is_fresh(row),
-                    !app.query.trim().is_empty(),
+                    !app.process.query.trim().is_empty(),
                 )
             })
             .unwrap_or_default();
@@ -726,8 +739,9 @@ impl TableDelegate for NativeTable {
                     let owner = owner.clone();
                     let key = key.clone();
                     window.defer(cx, move |window, cx| {
-                        let _ =
-                            owner.update(cx, |this, cx| this.act(Action::Fold(key), window, cx));
+                        let _ = owner.update(cx, |this, cx| {
+                            this.act(FrontendAction::Fold(key), window, cx)
+                        });
                     });
                 }
             }

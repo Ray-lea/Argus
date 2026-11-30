@@ -799,7 +799,8 @@ impl Desktop {
         members: &[&argus_core::ProcessRow],
     ) -> Vec<&argus_core::services::ServiceInfo> {
         let pids: HashSet<u32> = members.iter().map(|m| m.pid).collect();
-        self.services
+        self.net_lists
+            .services
             .as_deref()
             .into_iter()
             .flatten()

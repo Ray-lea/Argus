@@ -296,7 +296,7 @@ impl Roster {
             } else if let Some((row, at)) = &live.counters {
                 let mut row = row.clone();
                 row.sample_reused = true;
-                row.stale = super::cache_expired(Some(*at), Instant::now());
+                row.stale = super::rates::cache_expired(Some(*at), Instant::now());
                 row
             } else {
                 live.pending

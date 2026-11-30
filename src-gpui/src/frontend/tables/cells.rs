@@ -1,7 +1,7 @@
 //! What a table cell shows: values, marks and the name column's icon and
 //! detail, and the hints the row under the pointer reports.
 use super::*;
-use crate::frontend::plain::{Plain, Prepainted, plain, plain_text};
+use crate::frontend::plain::{Plain, PlainStyled as _, Prepainted, plain, plain_text};
 
 /// A name's data-dependent marks, shared by every frame of the same row list.
 /// Page-specific visibility remains in `name_cell`; these facts have no theme
@@ -443,7 +443,7 @@ impl NativeTable {
                             window.defer(cx, move |window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
                                     this.act(
-                                        Action::Invoke(
+                                        FrontendAction::Invoke(
                                             crate::app_command::UiCommand::SetStartupEnabled {
                                                 id,
                                                 name: Some(item_name),
@@ -684,7 +684,7 @@ impl NativeTable {
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
                 if row.members().any(|m| {
-                    app.leaks.process_kind(m) == Some(argus_core::leaks::LeakKind::Handles)
+                    app.process.leaks.process_kind(m) == Some(argus_core::leaks::LeakKind::Handles)
                 }) {
                     app.row_leak(row)
                         .filter(|leak| leak.kind == argus_core::leaks::LeakKind::Handles)
@@ -775,7 +775,7 @@ impl NativeTable {
             None
         };
         let app = owners.as_ref().map(|o| o.read(cx));
-        let owner_map = app.as_ref().map(|a| &*a.owners);
+        let owner_map = app.as_ref().map(|a| &*a.net_lists.owners);
         self.cell_values
             .prepare_name(row_index, &self.rows[row_index], owner_map);
         &self.cell_values.names[&row_index]
@@ -818,8 +818,9 @@ impl NativeTable {
                     let owner = owner.clone();
                     let key = key.clone();
                     window.defer(cx, move |window, cx| {
-                        let _ =
-                            owner.update(cx, |this, cx| this.act(Action::Fold(key), window, cx));
+                        let _ = owner.update(cx, |this, cx| {
+                            this.act(FrontendAction::Fold(key), window, cx)
+                        });
                     });
                 })
         };
@@ -833,7 +834,7 @@ impl NativeTable {
             let locked = self
                 .owner
                 .upgrade()
-                .is_some_and(|owner| !owner.read(cx).query.trim().is_empty());
+                .is_some_and(|owner| !owner.read(cx).process.query.trim().is_empty());
             return element
                 .pl(px(6.))
                 .gap_2()
@@ -885,7 +886,7 @@ impl NativeTable {
             let locked = self
                 .owner
                 .upgrade()
-                .is_some_and(|owner| !owner.read(cx).query.trim().is_empty());
+                .is_some_and(|owner| !owner.read(cx).process.query.trim().is_empty());
             let _ = section;
             return element
                 .pl(px(6. + inset))
@@ -940,7 +941,7 @@ impl NativeTable {
             && self
                 .owner
                 .upgrade()
-                .is_some_and(|owner| owner.read(cx).connection_view == "apps");
+                .is_some_and(|owner| owner.read(cx).net_lists.connection_view == "apps");
         let mut element = element.gap_2();
         if processes || grouped {
             element = element.pl(px(6. + inset + row.depth as f32 * 20.));

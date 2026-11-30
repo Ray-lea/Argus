@@ -29,12 +29,12 @@ impl Desktop {
     /// Folds or unfolds a user's group and keeps the choice.
     pub(in crate::frontend) fn fold_user(&mut self, group: &str, folded: bool) {
         let changed = if folded {
-            self.user_folds.insert(group.to_owned())
+            self.process.user_folds.insert(group.to_owned())
         } else {
-            self.user_folds.remove(group)
+            self.process.user_folds.remove(group)
         };
         if changed {
-            let mut folds = self.user_folds.iter().collect::<Vec<_>>();
+            let mut folds = self.process.user_folds.iter().collect::<Vec<_>>();
             folds.sort();
             self.prefs.set(model::USER_FOLDS, folds);
         }
@@ -67,7 +67,7 @@ impl Desktop {
         let allowed = heading.current || boolean(&self.data["info"], "elevated");
         let mut sign_out = MenuItem::new(
             label("processes.user.signOut.action"),
-            Action::Dialog(
+            FrontendAction::Dialog(
                 "signOut".into(),
                 json!({
                     "name": row.title,
@@ -91,7 +91,7 @@ impl Desktop {
             MenuItem::separator(),
             MenuItem::new(
                 label("processes.user.manage"),
-                Action::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
+                FrontendAction::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
             )
             .icon("AccountsIcon"),
             sign_out,
@@ -106,13 +106,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.busy.contains("signOut") {
+        if self.overlay.busy.contains("signOut") {
             return;
         }
-        self.ui.busy.insert("signOut".into());
-        self.ui
-            .errors
-            .insert("signOutName".into(), text(&args, "name").to_owned());
+        self.overlay.busy.insert("signOut".into());
+        self.overlay.sign_out_name = Some(text(&args, "name").to_owned());
         if self.options.fixture.is_some() {
             return;
         }
@@ -145,8 +143,8 @@ impl Desktop {
         &mut self,
         failure: Option<(&crate::app_command::HostActionError, &str)>,
     ) {
-        self.ui.busy.remove("signOut");
-        let name = self.ui.errors.remove("signOutName").unwrap_or_default();
+        self.overlay.busy.remove("signOut");
+        let name = self.overlay.sign_out_name.take().unwrap_or_default();
         match failure {
             None => self.notify_toast_for(
                 ToastKind::Success,

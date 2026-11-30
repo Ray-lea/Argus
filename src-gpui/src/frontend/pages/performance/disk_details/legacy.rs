@@ -12,7 +12,7 @@ impl Desktop {
         let health = &details["smartHealth"];
         let summary = &details["ataHealth"];
         let (status, reasons) = assess_legacy(health, summary);
-        let p = self.palette;
+        let p = self.nav.palette;
         let color = match status {
             "bad" => Condition::Bad.color(p),
             "caution" => Condition::Caution.color(p),
@@ -191,7 +191,7 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let health = &details["smartHealth"];
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut cards = Vec::new();
         let attributes = values(&health["attributes"]);
         if !attributes.is_empty() {
@@ -209,7 +209,7 @@ impl Desktop {
                             grouped(&attribute["current"]),
                             grouped(&attribute["worst"]),
                             grouped(&attribute["threshold"]),
-                            raw_bytes(&attribute["raw"], self.disk_raw_hex),
+                            raw_bytes(&attribute["raw"], self.perf.disk_raw_hex),
                         ],
                         boolean(attribute, "failing"),
                     )

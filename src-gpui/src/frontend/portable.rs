@@ -40,23 +40,23 @@ impl Desktop {
             .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
         let onboarded = number(&self.data["settings"], "onboarding")
             >= number(welcome::configuration(), "onboardingVersion");
-        let switching = self.ui.busy.contains("onboarding")
+        let switching = self.overlay.busy.contains("onboarding")
             || self
                 .pending
                 .values()
                 .any(|pending| pending.command.command_name() == "apply_administrator_mode");
         let ready = visible
-            && self.welcome_checked
+            && self.overlay.welcome_checked
             && onboarded
             && !switching
-            && self.modal.is_none()
+            && self.overlay.modal.is_none()
             && self.snapshot.is_some();
         if !ready {
-            self.ui.portable_ready = None;
+            self.overlay.portable_ready = None;
             return false;
         }
         if self
-            .ui
+            .overlay
             .portable_ready
             .get_or_insert_with(Instant::now)
             .elapsed()
@@ -64,7 +64,7 @@ impl Desktop {
         {
             return false;
         }
-        self.ui.portable_ready = None;
+        self.overlay.portable_ready = None;
         self.prefs.set(SHOWN, true);
         // One request is enough for a run.
         self.skip_star_this_run();

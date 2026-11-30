@@ -19,10 +19,11 @@
 //! The geometry is the component's, to the device pixel: where its layout
 //! puts the name cell, the scrolled columns' viewport and each cell in it,
 //! with the same sums in the same order (`gpui::taffy`, `VirtualList`).
-use super::cell_text::{CellText, Placed, round_half_toward_zero};
+use super::cell_text::{CellText, Placed};
 use super::cells::Content;
 use super::*;
 use gpui_kit::base::StyledExt as _;
+use gpui_kit::gpui::round_half_toward_zero;
 use std::ops::Range;
 
 /// The rows the component's table draws itself, whatever else would have

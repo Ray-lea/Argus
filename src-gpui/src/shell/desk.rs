@@ -9,7 +9,7 @@
 //! by the pointer's travel on the screen, which stays right however fast the
 //! pointer goes, and the menu runs its own message loop outside GPUI's event
 //! handling, as the tray's menu does.
-use super::{HOST, show_main, wide};
+use super::{RUNTIME, show_main, wide};
 use crate::settings::{DeskLayout, DesktopMonitor};
 use argus_core::tr;
 use std::sync::Mutex;
@@ -64,7 +64,7 @@ fn client_origin(hwnd: HWND) -> POINT {
 }
 
 fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
-    if let Some(app) = HOST.get() {
+    if let Some(app) = RUNTIME.host.get() {
         app.emit(crate::native_runtime::HostEvent::DesktopMonitor(event));
     }
 }
@@ -145,7 +145,7 @@ unsafe extern "system" fn procedure(
                     if clicked.is_some_and(|at| at.elapsed().as_millis() <= double) {
                         *clicked = None;
                         drop(clicked);
-                        if let Some(app) = HOST.get() {
+                        if let Some(app) = RUNTIME.host.get() {
                             show_main(app);
                         }
                     } else {
@@ -198,7 +198,7 @@ fn move_client(hwnd: HWND, x: i32, y: i32) {
 /// The monitor's menu at the pointer. Showing Argus happens here; the
 /// interface changes the settings for the other items.
 fn menu(hwnd: HWND) {
-    let Some(app) = HOST.get() else {
+    let Some(app) = RUNTIME.host.get() else {
         return;
     };
     let monitor = app.settings().get().desktop_monitor;

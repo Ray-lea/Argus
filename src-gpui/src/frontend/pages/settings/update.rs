@@ -36,7 +36,7 @@ impl Desktop {
     }
 
     fn save_proxy_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(input) = self.ui.inputs.get("proxyDraft").cloned() else {
+        let Some(input) = self.overlay.inputs.get("proxyDraft").cloned() else {
             return;
         };
         let proxy = input.read(cx).value().trim().to_owned();
@@ -53,12 +53,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let p = self.palette;
+        let p = self.nav.palette;
         let status = self.data.get("updates").cloned().unwrap_or(Value::Null);
         let state = text(&status, "state").to_owned();
         let version = text(&status, "version").to_owned();
         let busy = matches!(state.as_str(), "checking" | "downloading" | "installing");
-        let installing = self.ui.busy.contains("install");
+        let installing = self.overlay.busy.contains("install");
         let total = number(&status, "total");
         let received = number(&status, "received");
         let title = if status.is_null() {
@@ -211,7 +211,7 @@ impl Desktop {
                 } else {
                     None
                 }
-                .or_else(|| self.ui.errors.get("install").cloned()),
+                .or_else(|| self.overlay.errors.get("install").cloned()),
                 controls,
             ),
         );
@@ -321,7 +321,7 @@ impl Desktop {
         if route != "direct" {
             let proxy = text(settings, "updateProxy").to_owned();
             let presets = crate::updater::PROXY_PRESETS;
-            let custom = self.ui.proxy_draft.is_some() || !presets.contains(&proxy.as_str());
+            let custom = self.overlay.proxy_draft.is_some() || !presets.contains(&proxy.as_str());
             let mut options = presets
                 .iter()
                 .map(|preset| {
@@ -351,11 +351,11 @@ impl Desktop {
                         } else {
                             current
                         };
-                        this.ui.inputs.remove("proxyDraft");
-                        this.ui.proxy_draft = Some(draft);
+                        this.overlay.inputs.remove("proxyDraft");
+                        this.overlay.proxy_draft = Some(draft);
                     } else {
-                        this.ui.proxy_draft = None;
-                        this.ui.inputs.remove("proxyDraft");
+                        this.overlay.proxy_draft = None;
+                        this.overlay.inputs.remove("proxyDraft");
                         this.save_update("updateProxy", json!(presets[index]), window, cx);
                     }
                     cx.notify();
@@ -374,7 +374,11 @@ impl Desktop {
                 vec![proxy_select],
             ));
             if custom {
-                let initial = self.ui.proxy_draft.clone().unwrap_or_else(|| proxy.clone());
+                let initial = self
+                    .overlay
+                    .proxy_draft
+                    .clone()
+                    .unwrap_or_else(|| proxy.clone());
                 let input = self.inline_input(
                     "proxyDraft",
                     &initial,
@@ -443,11 +447,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.busy.contains("install") || self.options.fixture.is_some() {
+        if self.overlay.busy.contains("install") || self.options.fixture.is_some() {
             return;
         }
-        self.ui.busy.insert("install".into());
-        self.ui.errors.remove("install");
+        self.overlay.busy.insert("install".into());
+        self.overlay.errors.remove("install");
         self.request(
             crate::app_command::AppCommand::InstallUpdate,
             None,

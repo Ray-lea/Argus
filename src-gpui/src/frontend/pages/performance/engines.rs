@@ -446,7 +446,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let p = self.palette;
+        let p = self.nav.palette;
         let Some(gpu) = self
             .snapshot
             .as_deref()
@@ -465,7 +465,8 @@ impl Desktop {
                 .iter()
                 .position(|e| e == name)
                 .and_then(|index| {
-                    self.timeline
+                    self.charts
+                        .timeline
                         .samples
                         .get(&model::SeriesKey::GpuEngine(gpu.info.id.clone(), index))
                 })
@@ -494,7 +495,7 @@ impl Desktop {
                 map = json!({});
             }
             map[&model_name] = next.to_json();
-            Action::Preference("gpuEngines".into(), map)
+            FrontendAction::Preference("gpuEngines".into(), map)
         };
         let mut out = vec![self.perf_head(
             format!("{} {}", label("common.resource.gpu"), device.index),
@@ -549,7 +550,7 @@ impl Desktop {
                         (
                             label(&format!("performance.gpu.layouts.{choice}")),
                             None,
-                            Action::Preference("gpuLayout".into(), json!(choice)),
+                            FrontendAction::Preference("gpuLayout".into(), json!(choice)),
                             layout == choice,
                         )
                     })
@@ -583,7 +584,8 @@ impl Desktop {
             window.use_keyed_state("gpu-engine-grid-size", cx, |_, _| None::<Size<Pixels>>);
         let here = *measured_state.read(cx);
         let measured = here.unwrap_or_else(|| {
-            self.grid_bounds
+            self.perf
+                .grid_bounds
                 .borrow()
                 .get(ENGINE_GRID)
                 .map_or_else(Size::default, |bounds| bounds.size)
@@ -624,11 +626,21 @@ impl Desktop {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        let changed = measured_state
-                            .update(cx, |size, _| size.replace(bounds.size))
-                            != Some(bounds.size);
+                        let scale = window.scale_factor();
+                        let previous = measured_state.read(cx).as_ref().copied();
+                        let changed = previous.is_none_or(|prev| {
+                            crate::frontend::state::size_changed(prev, bounds.size, scale)
+                        });
                         if changed {
-                            if first_layout && bounds.size != measured && !bounds.is_empty() {
+                            measured_state.update(cx, |size, _| *size = Some(bounds.size));
+                            if first_layout
+                                && crate::frontend::state::size_changed(
+                                    bounds.size,
+                                    measured,
+                                    scale,
+                                )
+                                && !bounds.is_empty()
+                            {
                                 window.defer_presentation_until_layout();
                             }
                             let owner = owner.clone();
@@ -643,7 +655,8 @@ impl Desktop {
                 .size_full(),
             );
         if let Some(size) = here {
-            self.grid_bounds
+            self.perf
+                .grid_bounds
                 .borrow_mut()
                 .insert(ENGINE_GRID.into(), Bounds::new(Point::default(), size));
         }

@@ -518,34 +518,34 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn set_services(&mut self, list: Vec<Arc<ServiceInfo>>) -> bool {
-        if self.services.as_ref().is_some_and(|existing| {
+        if self.net_lists.services.as_ref().is_some_and(|existing| {
             existing.len() == list.len() && existing.iter().zip(&list).all(|(a, b)| a == b)
         }) {
             return false;
         }
-        self.services = Some(Arc::new(list));
+        self.net_lists.services = Some(Arc::new(list));
         true
     }
 
     pub(in crate::frontend) fn set_startup(&mut self, list: Vec<Arc<StartupItem>>) -> bool {
-        if self.startup.as_ref().is_some_and(|existing| {
+        if self.net_lists.startup.as_ref().is_some_and(|existing| {
             existing.len() == list.len() && existing.iter().zip(&list).all(|(a, b)| a == b)
         }) {
             return false;
         }
-        self.startup = Some(Arc::new(list));
+        self.net_lists.startup = Some(Arc::new(list));
         true
     }
 
     /// Keeps a new read of the connection list; returns whether it changed.
     pub(in crate::frontend) fn set_connections(&mut self, list: Vec<Arc<Connection>>) -> bool {
-        if self.connections.as_ref().is_some_and(|existing| {
+        if self.net_lists.connections.as_ref().is_some_and(|existing| {
             existing.len() == list.len() && existing.iter().zip(&list).all(|(a, b)| a == b)
         }) {
             return false;
         }
-        self.connections = Some(Arc::new(list));
-        self.connections_read = self.connections_read.wrapping_add(1);
+        self.net_lists.connections = Some(Arc::new(list));
+        self.net_lists.connections_read = self.net_lists.connections_read.wrapping_add(1);
         true
     }
 
@@ -554,30 +554,32 @@ impl Desktop {
         ListSpec {
             page: page.to_owned(),
             first,
-            query: if page == self.page {
-                self.query.clone()
+            query: if page == self.nav.page {
+                self.process.query.clone()
             } else {
-                self.queries.get(page).cloned().unwrap_or_default()
+                self.process.queries.get(page).cloned().unwrap_or_default()
             },
             filters: super::tables::column_filters(page)
                 .iter()
                 .filter_map(|filter| {
-                    let choice = self.filters.get(filter.preference)?;
+                    let choice = self.table_chrome.filters.get(filter.preference)?;
                     (choice != "all").then(|| (filter.column, choice.clone()))
                 })
                 .collect(),
-            sort: if page == self.page {
-                self.sort.clone()
+            sort: if page == self.nav.page {
+                self.process.sort.clone()
             } else {
-                self.sorts
+                self.process
+                    .sorts
                     .get(page)
                     .map(|sort| sort.0.clone())
                     .unwrap_or_else(|| super::tables::saved_sort(page, &self.prefs).0)
             },
-            descending: if page == self.page {
-                self.descending
+            descending: if page == self.nav.page {
+                self.process.descending
             } else {
-                self.sorts
+                self.process
+                    .sorts
                     .get(page)
                     .map(|sort| sort.1)
                     .unwrap_or_else(|| super::tables::saved_sort(page, &self.prefs).1)
@@ -585,9 +587,9 @@ impl Desktop {
             marks: self.marks_of(page),
             locale: argus_core::i18n::locale(),
             visibility: self.visibility_rules(page),
-            grouped: page == "network" && self.connection_view == "apps",
-            opened: if page == "network" && self.connection_view == "apps" {
-                self.connection_folds.clone()
+            grouped: page == "network" && self.net_lists.connection_view == "apps",
+            opened: if page == "network" && self.net_lists.connection_view == "apps" {
+                self.net_lists.connection_folds.clone()
             } else {
                 HashSet::new()
             },
@@ -597,32 +599,33 @@ impl Desktop {
     /// a new sample or list, and replaced only when a connection's title,
     /// icon, mark or order could change: other processes come and go all the time.
     fn sync_owners(&mut self) {
-        let at = (self.sequence, self.connections_read);
-        if self.owners_sequence == Some(at) {
+        let at = (self.sequence, self.net_lists.connections_read);
+        if self.net_lists.owners_sequence == Some(at) {
             return;
         }
-        self.owners_sequence = Some(at);
+        self.net_lists.owners_sequence = Some(at);
         let processes = self
             .snapshot
             .as_deref()
             .map(|s| s.processes.as_slice())
             .unwrap_or_default();
         let connections = self
+            .net_lists
             .connections
             .as_deref()
             .map(Vec::as_slice)
             .unwrap_or_default();
         let owners = owners(processes, connections);
-        if *self.owners != owners {
-            self.owners = Arc::new(owners);
-            self.owners_read = self.owners_read.wrapping_add(1);
+        if *self.net_lists.owners != owners {
+            self.net_lists.owners = Arc::new(owners);
+            self.net_lists.owners_read = self.net_lists.owners_read.wrapping_add(1);
         }
     }
     fn connection_inputs(&mut self) -> ConnectionInputs {
         self.sync_owners();
         ConnectionInputs {
-            read: self.connections_read,
-            owners: self.owners_read,
+            read: self.net_lists.connections_read,
+            owners: self.net_lists.owners_read,
             spec: self.list_spec("network", super::tables::first_column("network")),
         }
     }
@@ -631,16 +634,19 @@ impl Desktop {
         &mut self,
     ) -> (Option<ConnectionList>, Arc<Owners>) {
         self.sync_owners();
-        (self.connections.clone(), self.owners.clone())
+        (
+            self.net_lists.connections.clone(),
+            self.net_lists.owners.clone(),
+        )
     }
     /// Records rows the UI thread built for the network page, so that the
     /// page can show them again without building them.
     pub(in crate::frontend) fn keep_connection_rows(&mut self, rows: Arc<Vec<Row>>) {
         let inputs = self.connection_inputs();
         // A build still running started earlier: these rows are newer.
-        self.connection_build = self.connection_build.wrapping_add(1);
-        self.connection_building = None;
-        self.connection_rows = Some(ConnectionRows { inputs, rows });
+        self.net_lists.connection_build = self.net_lists.connection_build.wrapping_add(1);
+        self.net_lists.connection_building = None;
+        self.net_lists.connection_rows = Some(ConnectionRows { inputs, rows });
     }
     /// Shows the network page's last rows if they were built for what the page
     /// shows now (perhaps from an earlier read or sample, which a build off the
@@ -648,6 +654,7 @@ impl Desktop {
     pub(in crate::frontend) fn show_kept_connections(&mut self, cx: &mut Context<Self>) -> bool {
         let spec = self.list_spec("network", super::tables::first_column("network"));
         let Some(rows) = self
+            .net_lists
             .connection_rows
             .as_ref()
             .filter(|kept| kept.inputs.spec == spec)
@@ -663,24 +670,25 @@ impl Desktop {
     /// or how the page shows it changed since the rows last built, and installs
     /// them if the network page is shown; after its entrance if it is entering.
     pub(in crate::frontend) fn refresh_connections(&mut self, cx: &mut Context<Self>) {
-        let Some(source) = self.connections.clone() else {
+        let Some(source) = self.net_lists.connections.clone() else {
             return;
         };
         let inputs = self.connection_inputs();
         let current = self
+            .net_lists
             .connection_rows
             .as_ref()
             .is_some_and(|kept| kept.inputs == inputs);
-        if current || self.connection_building.as_ref() == Some(&inputs) {
-            if current && self.page == "network" {
+        if current || self.net_lists.connection_building.as_ref() == Some(&inputs) {
+            if current && self.nav.page == "network" {
                 self.install_kept_connections(cx);
             }
             return;
         }
-        self.connection_build = self.connection_build.wrapping_add(1);
-        let build = self.connection_build;
-        self.connection_building = Some(inputs.clone());
-        let owners = self.owners.clone();
+        self.net_lists.connection_build = self.net_lists.connection_build.wrapping_add(1);
+        let build = self.net_lists.connection_build;
+        self.net_lists.connection_building = Some(inputs.clone());
+        let owners = self.net_lists.owners.clone();
         let spec = inputs.spec.clone();
         let task = cx.background_executor().spawn(async move {
             let started = Instant::now();
@@ -690,16 +698,16 @@ impl Desktop {
         cx.spawn(async move |this, cx| {
             let (rows, us) = task.await;
             let _ = this.update(cx, |this, cx| {
-                if this.connection_build != build {
+                if this.net_lists.connection_build != build {
                     return;
                 }
-                this.connection_building = None;
+                this.net_lists.connection_building = None;
                 this.work.background_list_us += us;
-                this.connection_rows = Some(ConnectionRows {
+                this.net_lists.connection_rows = Some(ConnectionRows {
                     inputs,
                     rows: Arc::new(rows),
                 });
-                if this.page == "network" {
+                if this.nav.page == "network" {
                     this.install_kept_connections(cx);
                 }
             });
@@ -711,10 +719,15 @@ impl Desktop {
     /// frame moved and faded: new rows would draw the whole table again in the
     /// middle of it, so they wait for its end.
     fn install_kept_connections(&mut self, cx: &mut Context<Self>) {
-        let Some(rows) = self.connection_rows.as_ref().map(|kept| kept.rows.clone()) else {
+        let Some(rows) = self
+            .net_lists
+            .connection_rows
+            .as_ref()
+            .map(|kept| kept.rows.clone())
+        else {
             return;
         };
-        if Arc::ptr_eq(&rows, &self.rows) {
+        if Arc::ptr_eq(&rows, &self.process.rows) {
             return;
         }
         if self.list_page_entering(cx) {
@@ -725,7 +738,7 @@ impl Desktop {
         self.install_rows(rows, cx);
         super::trace_work(
             "rows",
-            Some(&format!("network {} installed", self.rows.len())),
+            Some(&format!("network {} installed", self.process.rows.len())),
             started,
         );
         // The page's summary counts the list the rows came from.
@@ -736,35 +749,36 @@ impl Desktop {
     /// which changes nothing there but the status bar) would stall the entrance
     /// for as long as the whole table takes to draw.
     pub(in crate::frontend) fn list_page_entering(&self, cx: &App) -> bool {
-        matches!(self.page.as_str(), "services" | "startup" | "network")
-            && (self.page_enter_pending || self.page_entering(cx))
+        matches!(self.nav.page.as_str(), "services" | "startup" | "network")
+            && (self.nav.page_enter_pending || self.page_entering(cx))
     }
     /// Draws the desktop again (and installs the connection rows built
     /// meanwhile) once the page's entrance is over.
     pub(in crate::frontend) fn after_entrance(&mut self, cx: &mut Context<Self>) {
-        if self.entrance_queued {
+        if self.nav.entrance_queued {
             return;
         }
-        self.entrance_queued = true;
+        self.nav.entrance_queued = true;
         // Before its first frame the entrance has not started.
-        let remaining = if self.page_enter_pending {
+        let remaining = if self.nav.page_enter_pending {
             widgets::PAGE_ENTER
         } else {
-            widgets::PAGE_ENTER.saturating_sub(self.page_switched.elapsed())
+            widgets::PAGE_ENTER.saturating_sub(self.nav.page_switched.elapsed())
         };
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(remaining).await;
             let _ = this.update(cx, |this, cx| {
-                this.entrance_queued = false;
+                this.nav.entrance_queued = false;
                 // The entrance restarts with its first frames (`hold_entrance`):
                 // the history page, which waits for it too, may still be sliding.
-                if this.list_page_entering(cx) || (this.page == "history" && this.page_entering(cx))
+                if this.list_page_entering(cx)
+                    || (this.nav.page == "history" && this.page_entering(cx))
                 {
                     // Another page change: wait for its entrance instead.
                     this.after_entrance(cx);
                     return;
                 }
-                if this.page == "network" {
+                if this.nav.page == "network" {
                     this.install_kept_connections(cx);
                 }
                 cx.notify();

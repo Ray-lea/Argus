@@ -136,7 +136,7 @@ impl Desktop {
         usage: Option<&Value>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let record = &settings["historyRecord"];
         let ready = self.history_service_ready();
         let option = |key: &'static str, on: bool, fixed: bool, badge: Option<AnyElement>| {
@@ -272,7 +272,7 @@ impl Desktop {
 
     /// A quiet framed note beside an option: always recorded, or the service.
     fn history_badge(&self, glyph: Option<(&str, Hsla)>, text: String) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex()
             .items_center()
@@ -300,7 +300,7 @@ impl Desktop {
         usage: Option<&Value>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let days = limit(settings, "historyKeepDays", 30).filter(|d| *d > 0);
         let bytes = limit(settings, "historyKeepBytes", 2048 * MIB).filter(|b| *b > 0);
         let merge = DETAILS
@@ -488,10 +488,10 @@ impl Desktop {
     /// opened in File Explorer or changed; a folder chosen asks, under the
     /// card, whether the records go along.
     fn history_place_card(&self, usage: Option<&Value>, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let dir = usage.map(|u| text(u, "dir").to_owned()).unwrap_or_default();
         let custom = usage.is_some_and(|u| boolean(u, "custom"));
-        let busy = self.ui.busy.contains("historyMove");
+        let busy = self.overlay.busy.contains("historyMove");
         let desc = div()
             .flex()
             .flex_wrap()
@@ -533,7 +533,7 @@ impl Desktop {
             )
             .inert(busy)
             .on_click(cx.listener(|this, _, window, cx| {
-                this.ui.busy.insert("pickHistory".into());
+                this.overlay.busy.insert("pickHistory".into());
                 this.request(
                     crate::app_command::AppCommand::PickPath {
                         folder: true,
@@ -597,7 +597,7 @@ impl Desktop {
         busy: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let along = self
             .data
             .get("historyMoveRecords")
@@ -648,7 +648,7 @@ impl Desktop {
                         move_records: along,
                     }
                 };
-                this.ui.busy.insert("historyMove".into());
+                this.overlay.busy.insert("historyMove".into());
                 this.request(
                     command,
                     Some("settings"),
@@ -713,7 +713,7 @@ impl Desktop {
     /// What is kept now: its size and first day, split into the system's
     /// readings, the processes and the observations; and a way to clear it.
     fn history_saved_card(&self, usage: Option<&Value>, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let bytes = usage.map(|u| number(u, "bytes")).unwrap_or(0.);
         let summary = match usage {
             None => label("settings.data.history.counting"),
@@ -781,7 +781,7 @@ impl Desktop {
                 )
             })
             .into_any_element();
-        let clearing = self.ui.busy.contains("clearHistory");
+        let clearing = self.overlay.busy.contains("clearHistory");
         let clear = self
             .btn(
                 "clear-history",

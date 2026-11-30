@@ -126,7 +126,7 @@ impl Desktop {
         } else {
             "shell.window.onTop"
         });
-        let p = self.palette;
+        let p = self.nav.palette;
         let keep = button(KEEP_ON_TOP_BUTTON, plain)
             .role(Role::Button)
             .aria_label(label("shell.window.onTop"))
@@ -147,7 +147,7 @@ impl Desktop {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.act(
-                    Action::Preference(KEEP_ON_TOP.into(), json!(!on_top)),
+                    FrontendAction::Preference(KEEP_ON_TOP.into(), json!(!on_top)),
                     window,
                     cx,
                 )

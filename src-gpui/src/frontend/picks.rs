@@ -60,7 +60,8 @@ fn named(rows: &[&Row]) -> String {
 impl Desktop {
     /// The process page's selected row.
     fn process_focus(&self) -> Option<&str> {
-        self.selected
+        self.process
+            .selected
             .get("processes")
             .map(String::as_str)
             .filter(|key| !key.is_empty())
@@ -68,23 +69,29 @@ impl Desktop {
 
     /// Whether two or more process rows are picked together.
     pub(super) fn picking(&self) -> bool {
-        self.picks.holds(self.process_focus())
+        self.process.picks.holds(self.process_focus())
     }
 
     /// Whether the row `key` is one of several picked together.
     pub(super) fn is_picked(&self, key: &str) -> bool {
-        self.picking() && self.picks.contains(key)
+        self.picking() && self.process.picks.contains(key)
     }
 
     /// The rows picked together, with their places in the list, in its
     /// order; none unless two or more are.
     fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
-        let picked: HashSet<&str> = if self.page == "processes" && self.picking() {
-            self.picks.keys().iter().map(String::as_str).collect()
+        let picked: HashSet<&str> = if self.nav.page == "processes" && self.picking() {
+            self.process
+                .picks
+                .keys()
+                .iter()
+                .map(String::as_str)
+                .collect()
         } else {
             HashSet::new()
         };
-        self.rows
+        self.process
+            .rows
             .iter()
             .enumerate()
             .filter(move |(_, row)| row.section.is_none() && picked.contains(row.key.as_str()))
@@ -105,31 +112,36 @@ impl Desktop {
     /// A plain selection of the process row `key`, or of none: what is
     /// picked with it drops, and the next range starts there.
     pub(super) fn end_picks(&mut self, key: Option<&str>) {
-        self.picks.select(key);
+        self.process.picks.select(key);
     }
 
     /// Picks process rows as `pick` says, and selects the row it leaves
     /// selected.
     pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page != "processes" {
+        if self.nav.page != "processes" {
             return;
         }
         let focus = self.process_focus().map(str::to_owned);
-        let order = pickable(&self.rows);
+        let order = pickable(&self.process.rows);
         let next = match &pick {
-            Pick::Toggle(key) => self.picks.toggle(focus.as_deref(), key),
-            Pick::Range(key, add) => self.picks.range(focus.as_deref(), &order, key, *add),
-            Pick::All => self.picks.all(focus.as_deref(), &order),
+            Pick::Toggle(key) => self.process.picks.toggle(focus.as_deref(), key),
+            Pick::Range(key, add) => self
+                .process
+                .picks
+                .range(focus.as_deref(), &order, key, *add),
+            Pick::All => self.process.picks.all(focus.as_deref(), &order),
         };
         // A click that picks is never the first of a click that deselects.
-        self.deselect_due = None;
-        self.last_select = None;
+        self.process.deselect_due = None;
+        self.process.last_select = None;
         match &next {
             Some(key) => {
-                self.selected.insert("processes".into(), key.clone());
+                self.process
+                    .selected
+                    .insert("processes".into(), key.clone());
             }
             None => {
-                self.selected.remove("processes");
+                self.process.selected.remove("processes");
             }
         }
         if let Some(key) = next.filter(|key| Some(key) != focus.as_ref()) {
@@ -141,17 +153,18 @@ impl Desktop {
     /// or a process that exited takes rows out of the picks, so that what
     /// acts on them acts on what shows picked.
     pub(super) fn follow_picks(&mut self) {
-        if self.page != "processes" || !self.picking() {
+        if self.nav.page != "processes" || !self.picking() {
             return;
         }
-        let shown: HashSet<&str> = pickable(&self.rows).into_iter().collect();
+        let shown: HashSet<&str> = pickable(&self.process.rows).into_iter().collect();
         let focus = self.process_focus().map(str::to_owned);
         if let Some(key) = self
+            .process
             .picks
             .retain(focus.as_deref(), |key| shown.contains(key))
             .filter(|key| Some(key) != focus.as_ref())
         {
-            self.selected.insert("processes".into(), key);
+            self.process.selected.insert("processes".into(), key);
         }
     }
 
@@ -194,12 +207,12 @@ impl Desktop {
     ) {
         let rows = self.picked_rows();
         let action = if details {
-            Action::CopyAs(
+            FrontendAction::CopyAs(
                 self.picked_details(&rows),
                 label("actions.copyWhat.details"),
             )
         } else {
-            Action::Copy(
+            FrontendAction::Copy(
                 Self::picked_lines(&rows, |row| Some(row.title.clone())),
                 "actions.copyWhat.name",
             )
@@ -217,7 +230,7 @@ impl Desktop {
         let mut items = vec![
             MenuItem::new(
                 tr!("processes.selection.end", count = members.len()),
-                Action::Dialog("end".into(), args.clone()),
+                FrontendAction::Dialog("end".into(), args.clone()),
             )
             .icon("EndIcon")
             .hint("Del")
@@ -230,7 +243,7 @@ impl Desktop {
         let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
         let copy = |name: &str, value: String, what: &'static str| {
             let empty = value.is_empty();
-            MenuItem::new(label(name), Action::Copy(value, what)).disabled(empty)
+            MenuItem::new(label(name), FrontendAction::Copy(value, what)).disabled(empty)
         };
         let pids = members
             .iter()
@@ -281,7 +294,7 @@ impl Desktop {
                 copies.push(
                     MenuItem::new(
                         tr!("processes.menu.copyColumn", column = name),
-                        Action::CopyAs(
+                        FrontendAction::CopyAs(
                             value.clone(),
                             tr!("processes.menu.columnWhat", column = name),
                         ),
@@ -293,11 +306,14 @@ impl Desktop {
         copies.push(MenuItem::separator());
         // Each row's details are put together only if this is chosen.
         copies.push(
-            MenuItem::new(label("processes.menu.details"), Action::CopyPicked(true))
-                .hint("Ctrl+Shift+C"),
+            MenuItem::new(
+                label("processes.menu.details"),
+                FrontendAction::CopyPicked(true),
+            )
+            .hint("Ctrl+Shift+C"),
         );
         items.push(
-            MenuItem::new(label("common.edit.copy"), Action::CloseOverlay)
+            MenuItem::new(label("common.edit.copy"), FrontendAction::CloseOverlay)
                 .icon("CopyIcon")
                 .submenu(copies),
         );

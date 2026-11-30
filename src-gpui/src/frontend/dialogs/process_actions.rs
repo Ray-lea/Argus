@@ -394,8 +394,8 @@ impl Desktop {
             .iter()
             .find(|r| model::same_executable_name(text(r, "name"), name))
         {
-            self.ui.focus_rule = Some((text(rule, "id").to_owned(), Instant::now()));
-            self.preference("settingsSection", json!("rules"), window, cx);
+            self.nav.focus_rule = Some((text(rule, "id").to_owned(), Instant::now()));
+            self.set_settings_section("rules", window, cx);
             return;
         }
         let Some(snapshot) = self.snapshot.as_ref() else {
@@ -449,8 +449,8 @@ impl Desktop {
                 window,
                 cx,
             );
-            this.ui.focus_rule = Some((id, Instant::now()));
-            this.preference("settingsSection", json!("rules"), window, cx);
+            this.nav.focus_rule = Some((id, Instant::now()));
+            this.set_settings_section("rules", window, cx);
         };
         if broad {
             self.ask(
@@ -483,7 +483,7 @@ impl Desktop {
             return;
         }
         let key = dump_key(pid, create_time);
-        if self.ui.dumps.contains_key(&key) {
+        if self.overlay.dumps.contains_key(&key) {
             return;
         }
         let name = text(args, "name").to_owned();
@@ -493,7 +493,7 @@ impl Desktop {
             600_000,
             vec![],
         );
-        self.ui.dumps.insert(key, writing);
+        self.overlay.dumps.insert(key, writing);
         // A fixture writes nothing: a test control (`resolve`) answers instead.
         self.request(
             crate::app_command::AppCommand::CreateDump { pid, create_time },
@@ -517,7 +517,7 @@ impl Desktop {
         name: &str,
         outcome: Result<&str, &crate::app_command::HostActionError>,
     ) {
-        if let Some(writing) = self.ui.dumps.remove(&dump_key(pid, create_time)) {
+        if let Some(writing) = self.overlay.dumps.remove(&dump_key(pid, create_time)) {
             self.dismiss_toast(writing);
         }
         match outcome {
@@ -590,14 +590,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.busy.contains("explorer") {
+        if self.overlay.busy.contains("explorer") {
             return;
         }
-        self.ui.busy.insert("explorer".into());
+        self.overlay.busy.insert("explorer".into());
         if boolean(&shell, "locker") {
-            self.ui
-                .errors
-                .insert("explorerLocker".into(), String::new());
+            self.overlay.explorer_locker = true;
         }
         let pending = self.toast_with(
             ToastKind::Info,
@@ -605,9 +603,7 @@ impl Desktop {
             60000,
             vec![],
         );
-        self.ui
-            .errors
-            .insert("explorerToast".into(), pending.to_string());
+        self.overlay.explorer_toast = Some(pending);
         // A fixture shows the restart under way but never asks for it; a
         // test control (`resolve`) answers in its place.
         if self.options.fixture.is_some() {
@@ -628,14 +624,9 @@ impl Desktop {
         &mut self,
         error: Option<&crate::app_command::HostActionError>,
     ) {
-        self.ui.busy.remove("explorer");
-        self.ui.errors.remove("explorerLocker");
-        if let Some(id) = self
-            .ui
-            .errors
-            .remove("explorerToast")
-            .and_then(|id| id.parse::<u64>().ok())
-        {
+        self.overlay.busy.remove("explorer");
+        self.overlay.explorer_locker = false;
+        if let Some(id) = self.overlay.explorer_toast.take() {
             self.dismiss_toast(id);
         }
         let Some(error) = error else {

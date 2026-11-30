@@ -7,14 +7,14 @@ use super::*;
 impl Desktop {
     /// A card glyph at the cards' 20 px.
     pub(in crate::frontend) fn glyph(&self, name: &str) -> AnyElement {
-        icon(name, self.palette.ink)
+        icon(name, self.nav.palette.ink)
             .size(px(20.))
             .into_any_element()
     }
 
     /// The outline a card pointed out from elsewhere wears for a moment.
     pub(super) fn located_tint(&self, id: &str) -> f32 {
-        self.ui
+        self.nav
             .located
             .as_ref()
             .filter(|(target, _)| target == id)
@@ -25,7 +25,7 @@ impl Desktop {
     /// A located card's border and fill: eased
     /// from the accent and from 12 % accent back to the card's own.
     pub(super) fn located_colors(&self, tint: f32) -> (Hsla, Hsla) {
-        let p = self.palette;
+        let p = self.nav.palette;
         if tint <= 0. {
             return (p.stroke, p.layer);
         }
@@ -48,7 +48,7 @@ impl Desktop {
                 .bottom(px(-2.))
                 .rounded(px(7.))
                 .border_1()
-                .border_color(self.palette.accent.opacity(tint))
+                .border_color(self.nav.palette.accent.opacity(tint))
                 .into_any_element()
         })
     }
@@ -100,7 +100,7 @@ impl Desktop {
         controls: Vec<AnyElement>,
         body: Option<AnyElement>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let tint = self.located_tint(id);
         let (border, fill) = self.located_colors(tint);
         let header = div()
@@ -214,7 +214,7 @@ impl Desktop {
         controls: Vec<AnyElement>,
         footer: Option<String>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let tint = self.located_tint(id);
         let (border, fill) = self.located_colors(tint);
         div()
@@ -348,9 +348,9 @@ impl Desktop {
                         name.clone(),
                         None,
                         if let Some(make) = make {
-                            Action::Invoke(make(value))
+                            FrontendAction::Invoke(make(value))
                         } else {
-                            Action::Preference(key.into(), json!(value))
+                            FrontendAction::Preference(key.into(), json!(value))
                         },
                         selected == *value,
                     )
@@ -370,7 +370,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
-        if let Some(input) = self.ui.inputs.get(key).cloned() {
+        if let Some(input) = self.overlay.inputs.get(key).cloned() {
             return input;
         }
         let initial = initial.to_owned();
@@ -385,14 +385,14 @@ impl Desktop {
             window,
             move |this, _, event, window, cx| match event {
                 InputEvent::Change => {
-                    this.ui.errors.remove(&error_key);
+                    this.overlay.errors.remove(&error_key);
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => submit(this, window, cx),
                 _ => {}
             },
         ));
-        self.ui.inputs.insert(key.into(), input.clone());
+        self.overlay.inputs.insert(key.into(), input.clone());
         input
     }
 }

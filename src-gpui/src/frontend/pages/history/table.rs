@@ -175,12 +175,13 @@ struct Group<'a> {
 impl Desktop {
     /// The title over the table: whose processes these are.
     fn history_table_title(&self) -> String {
-        match self.history.mode {
+        match self.perf.history.mode {
             // Following the latest readings, the table lists the processes as
             // they are now, every second: no moment to name.
             TableMode::Moment if self.history_table_live() => label("history.table.live"),
             TableMode::Moment => {
                 let at = self
+                    .perf
                     .history
                     .frame
                     .as_ref()
@@ -191,7 +192,7 @@ impl Desktop {
                     })
                     .unwrap_or_else(|| self.history_moment());
                 let time = with_offset(moment_label(at, true), at, self.history_offsets_differ());
-                if self.history.pin.is_none() && self.history.follow {
+                if self.perf.history.pin.is_none() && self.perf.history.follow {
                     tr!("history.table.latest", time = time)
                 } else {
                     tr!("history.table.moment", time = time)
@@ -212,8 +213,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let mode = self.history.mode;
+        let p = self.nav.palette;
+        let mode = self.perf.history.mode;
         let bits = self.history_bits();
         let mode_key = if mode == TableMode::Range {
             "range"
@@ -230,8 +231,8 @@ impl Desktop {
         let live = mode == TableMode::Moment && self.history_table_live();
         let answer = match mode {
             TableMode::Moment if live => None,
-            TableMode::Moment => self.history.frame.clone(),
-            TableMode::Range => self.history.table.clone(),
+            TableMode::Moment => self.perf.history.frame.clone(),
+            TableMode::Range => self.perf.history.table.clone(),
         };
         let processes = if live {
             self.history_live_processes()
@@ -274,11 +275,12 @@ impl Desktop {
         let trend_source = match mode {
             TableMode::Range => processes.clone(),
             TableMode::Moment => self
+                .perf
                 .history
                 .trends
                 .as_ref()
                 .or(if self.options.fixture.is_some() {
-                    self.history.table.as_ref()
+                    self.perf.history.table.as_ref()
                 } else {
                     None
                 })
@@ -331,7 +333,7 @@ impl Desktop {
         let net_shown = shown.iter().any(|c| c.key == "net");
         // Groups by name, their values summed or their highest.
         let search = self
-            .ui
+            .overlay
             .inputs
             .get("historySearch")
             .map(|input| input.read(cx).value().trim().to_lowercase())
@@ -427,7 +429,7 @@ impl Desktop {
                         .all(|process| boolean(process, "windowsProcess")),
                 )
             } else {
-                self.history.kinds.section(&group.name)
+                self.perf.history.kinds.section(&group.name)
             }
         };
         let searching = !search.is_empty();
@@ -440,7 +442,7 @@ impl Desktop {
                 if members.is_empty() {
                     continue;
                 }
-                let open = searching || !self.history.folded.contains(section.key());
+                let open = searching || !self.perf.history.folded.contains(section.key());
                 entries.push(Entry::Heading(section, members.clone(), open));
                 if open {
                     entries.extend(members.into_iter().map(Entry::Row));
@@ -595,7 +597,7 @@ impl Desktop {
                     })),
             );
         }
-        let curve = self.history.curve.clone();
+        let curve = self.perf.history.curve.clone();
         // The menu of a row: its curve on the lanes, the live process, a copy.
         let row_menu = |name: &str, pids: &[String], target: Option<Value>| -> Vec<MenuItem> {
             let drawn = curve
@@ -617,20 +619,17 @@ impl Desktop {
                     } else {
                         "history.menu.curve"
                     }),
-                    Action::History(Command::Curve((!drawn).then(|| name.to_owned()))),
+                    FrontendAction::History(Command::Curve((!drawn).then(|| name.to_owned()))),
                 )
                 .checked(drawn),
                 MenuItem::new(
                     label("common.goToProcess"),
-                    Action::Preference(
-                        "revealProcess".into(),
-                        target.clone().unwrap_or(Value::Null),
-                    ),
+                    FrontendAction::RevealProcess(target.clone().unwrap_or(Value::Null)),
                 )
                 .disabled(target.is_none()),
                 MenuItem::new(
                     label("history.menu.copy"),
-                    Action::Copy(copied, "history.copied.namePid"),
+                    FrontendAction::Copy(copied, "history.copied.namePid"),
                 ),
             ]
         };
@@ -724,10 +723,11 @@ impl Desktop {
                         if searching {
                             return;
                         }
-                        if !this.history.folded.remove(key) {
-                            this.history.folded.insert(key.to_owned());
+                        if !this.perf.history.folded.remove(key) {
+                            this.perf.history.folded.insert(key.to_owned());
                         }
-                        let mut folded = this.history.folded.iter().cloned().collect::<Vec<_>>();
+                        let mut folded =
+                            this.perf.history.folded.iter().cloned().collect::<Vec<_>>();
                         folded.sort();
                         this.prefs.set("history.foldedSections", folded);
                         this.history_redraw(window, cx);
@@ -736,14 +736,14 @@ impl Desktop {
                 }
             };
             let expandable = group.instances.len() > 1;
-            let expanded = expandable && self.history.expanded.contains(&group.name);
+            let expanded = expandable && self.perf.history.expanded.contains(&group.name);
             let icon_process = by_name.get(&group.name.to_lowercase()).copied();
             let publisher = icon_process
                 .and_then(|process| process.company.as_deref())
                 .filter(|company| !company.is_empty())
                 .map(str::to_owned);
             let key = group.name.clone();
-            let selected = self.history.selected.as_deref() == Some(key.as_str());
+            let selected = self.perf.history.selected.as_deref() == Some(key.as_str());
             let single = (group.instances.len() == 1).then(|| group.instances[0]);
             let toggle_key = key.clone();
             let mut line = div()
@@ -790,8 +790,11 @@ impl Desktop {
                                             cx.stop_propagation()
                                         })
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            if !this.history.expanded.remove(&toggle_key) {
-                                                this.history.expanded.insert(toggle_key.clone());
+                                            if !this.perf.history.expanded.remove(&toggle_key) {
+                                                this.perf
+                                                    .history
+                                                    .expanded
+                                                    .insert(toggle_key.clone());
                                             }
                                             this.history_redraw(window, cx);
                                         }))
@@ -844,10 +847,7 @@ impl Desktop {
             }
             let target = single.and_then(|process| recorded_target(process, frame, live));
             let running = target.is_some();
-            let reveal = Action::Preference(
-                "revealProcess".into(),
-                target.clone().unwrap_or(Value::Null),
-            );
+            let reveal = FrontendAction::RevealProcess(target.clone().unwrap_or(Value::Null));
             let pids = group
                 .instances
                 .iter()
@@ -863,11 +863,11 @@ impl Desktop {
             let select_key = key.clone();
             body = body.child(
                 line.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    this.history.selected = Some(select_key.clone());
+                    this.perf.history.selected = Some(select_key.clone());
                     if event.click_count() >= 2 {
                         if expandable {
-                            if !this.history.expanded.remove(&toggle_key) {
-                                this.history.expanded.insert(toggle_key.clone());
+                            if !this.perf.history.expanded.remove(&toggle_key) {
+                                this.perf.history.expanded.insert(toggle_key.clone());
                             }
                         } else if running {
                             this.act(reveal.clone(), window, cx);
@@ -880,7 +880,7 @@ impl Desktop {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |this, _, window, cx| {
-                        this.act(Action::Popup(menu.clone()), window, cx);
+                        this.act(FrontendAction::Popup(menu.clone()), window, cx);
                     }),
                 ),
             );
@@ -931,7 +931,7 @@ impl Desktop {
                     body = body.child(line.on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, _, window, cx| {
-                            this.act(Action::Popup(menu.clone()), window, cx);
+                            this.act(FrontendAction::Popup(menu.clone()), window, cx);
                         }),
                     ));
                 }
@@ -969,20 +969,20 @@ impl Desktop {
             }
         }
         // The card's head: whose processes, the mode, a search, the columns.
-        let clearing = self.history.pin.is_some() || self.history.selection.is_some();
+        let clearing = self.perf.history.pin.is_some() || self.perf.history.selection.is_some();
         let mode_choice = self.segments(
             "history-table-mode",
             vec![
                 (
                     label("history.table.modeMoment"),
                     None,
-                    Action::History(Command::Mode(false)),
+                    FrontendAction::History(Command::Mode(false)),
                     mode == TableMode::Moment,
                 ),
                 (
                     label("history.table.modeRange"),
                     None,
-                    Action::History(Command::Mode(true)),
+                    FrontendAction::History(Command::Mode(true)),
                     mode == TableMode::Range,
                 ),
             ],
@@ -991,14 +991,14 @@ impl Desktop {
         let mut chooser_items = vec![
             MenuItem::new(
                 label(&format!("history.table.chooser.{mode_key}")),
-                Action::CloseOverlay,
+                FrontendAction::CloseOverlay,
             )
             .disabled(true),
         ];
         chooser_items.extend(columns(mode).iter().map(|column| {
             let mut item = MenuItem::new(
                 column_name(column.key),
-                Action::History(Command::Column(column.key)),
+                FrontendAction::History(Command::Column(column.key)),
             )
             .checked(shown_keys.contains(&column.key))
             .stay();
@@ -1011,14 +1011,14 @@ impl Desktop {
         chooser_items.push(
             MenuItem::new(
                 label("history.table.trend"),
-                Action::History(Command::Trend),
+                FrontendAction::History(Command::Trend),
             )
             .checked(has_trend)
             .stay(),
         );
         chooser_items.push(MenuItem::new(
             label("history.table.resetColumns"),
-            Action::History(Command::ResetColumns),
+            FrontendAction::History(Command::ResetColumns),
         ));
         let search_input = self.history_search_input(window, cx);
         let heading = div()
@@ -1091,7 +1091,7 @@ impl Desktop {
                     )
                     .child(layout::anchor_probe(
                         "history-columns",
-                        self.ui.anchors.clone(),
+                        self.nav.anchors.clone(),
                     )),
             );
         // Without the privileged service the network column has no records.
@@ -1119,11 +1119,11 @@ impl Desktop {
                         .child(label("history.unrecorded.install"))
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.act(
-                                Action::Preference("settingsSection".into(), json!("permissions")),
+                                FrontendAction::SettingsSection("permissions".into()),
                                 window,
                                 cx,
                             );
-                            this.act(Action::Page("settings".into()), window, cx);
+                            this.act(FrontendAction::Page("settings".into()), window, cx);
                         })),
                 )
         });
@@ -1144,7 +1144,7 @@ impl Desktop {
             .border_color(p.stroke)
             .text_size(theme::font(12.))
             .text_color(p.muted)
-            .when_some(self.history.first, |d, ts| {
+            .when_some(self.perf.history.first, |d, ts| {
                 d.child(
                     div().flex().gap_1().child(label("history.earliest")).child(
                         div()
@@ -1182,14 +1182,14 @@ impl Desktop {
         // beyond. Measured, as the card clips and would let the foot cover
         // the rows.
         let (head_height, foot_height) = {
-            let geometry = self.history.geometry.borrow();
+            let geometry = self.perf.history.geometry.borrow();
             (
                 f32::from(geometry.table_head).max(36.),
                 f32::from(geometry.table_foot).max(34.),
             )
         };
         let probe = |foot: bool| {
-            let geometry = self.history.geometry.clone();
+            let geometry = self.perf.history.geometry.clone();
             canvas(
                 move |bounds, _, _| {
                     let mut geometry = geometry.borrow_mut();
@@ -1246,7 +1246,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
-        if let Some(input) = self.ui.inputs.get("historySearch").cloned() {
+        if let Some(input) = self.overlay.inputs.get("historySearch").cloned() {
             return input;
         }
         let input = cx.new(|cx| InputState::new(window, cx));
@@ -1257,13 +1257,15 @@ impl Desktop {
                 }
             }),
         );
-        self.ui.inputs.insert("historySearch".into(), input.clone());
+        self.overlay
+            .inputs
+            .insert("historySearch".into(), input.clone());
         input
     }
 
     /// Whether the table's search box has the keyboard (the page's keys leave it alone).
     pub(super) fn history_searching(&self, window: &Window, cx: &App) -> bool {
-        self.ui
+        self.overlay
             .inputs
             .get("historySearch")
             .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
@@ -1280,7 +1282,7 @@ impl Desktop {
         service: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let active = key == sort_key;
         let arrow = if !active {
             ""

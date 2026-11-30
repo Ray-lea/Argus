@@ -29,13 +29,13 @@ pub(super) struct ReadingMenu<'a> {
 
 impl Desktop {
     pub(super) fn history_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let bits = self.history_bits();
-        let points = self.history.points.as_ref();
+        let points = self.perf.history.points.as_ref();
         let index = self.history_read_index();
-        let lanes = self.history.live_lanes().collect::<Vec<_>>();
+        let lanes = self.perf.history.live_lanes().collect::<Vec<_>>();
         let multi = lanes.len() > 1;
-        let active = self.history.active_lane().reading.clone();
+        let active = self.perf.history.active_lane().reading.clone();
         let value_size = theme::font(13.);
         // One line however narrow the window: the tabs that do not fit scroll
         // sideways (the wheel scrolls them there), "More readings" stays at
@@ -168,7 +168,7 @@ impl Desktop {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.history.drag = Some(Drag::Reading {
+                            this.perf.history.drag = Some(Drag::Reading {
                                 id: reading_id.clone(),
                                 start: event.position,
                                 at: event.position,
@@ -230,10 +230,10 @@ impl Desktop {
                 .child(icon("ChevronDown", p.muted).size(px(13.)))
                 .child(layout::anchor_probe(
                     "history-tab-more",
-                    self.ui.anchors.clone(),
+                    self.nav.anchors.clone(),
                 ))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    let current = this.history.active_lane().reading.clone();
+                    let current = this.perf.history.active_lane().reading.clone();
                     let menu = ReadingMenu {
                         title: Some("history.menu.showTitle"),
                         current: Some(&current),

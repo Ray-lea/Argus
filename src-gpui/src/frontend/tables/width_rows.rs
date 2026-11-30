@@ -84,8 +84,8 @@ impl Desktop {
         let mut keys = columns.selected.clone();
         keys.sort();
         WidthShape {
-            view: self.view.clone(),
-            sections: self.sort == "name",
+            view: self.process.view.clone(),
+            sections: self.process.sort == "name",
             users: self.user_grouping(),
             columns: keys,
             locale: argus_core::i18n::locale(),
@@ -98,7 +98,7 @@ impl Desktop {
     /// while the process page sizes its columns automatically, and no build
     /// is under way.
     pub(in crate::frontend) fn width_source(&self, older: Option<Duration>) -> Option<WidthSource> {
-        if self.page != "processes" || self.width_pending {
+        if self.nav.page != "processes" || self.process.width_pending {
             return None;
         }
         let columns = columns::Preferences::load(&self.prefs);
@@ -106,14 +106,14 @@ impl Desktop {
             return None;
         }
         let shape = self.width_shape(&columns);
-        let due = self.width_rows.as_ref().is_none_or(|built| {
+        let due = self.process.width_rows.as_ref().is_none_or(|built| {
             built.rows.is_empty()
                 || built.shape != shape
                 || older.is_some_and(|older| built.built.elapsed() >= older)
         });
         due.then(|| WidthSource {
             shape,
-            sort: columns::ProcessColumn::from_key(&self.sort)
+            sort: columns::ProcessColumn::from_key(&self.process.sort)
                 .unwrap_or(columns::ProcessColumn::Cpu),
             hosted: self.hosted_services(),
             visibility: self.visibility_rules("processes"),
@@ -132,7 +132,7 @@ impl Desktop {
                 }
             }
         }
-        self.width_rows = Some(built);
+        self.process.width_rows = Some(built);
     }
     /// Builds the list the column widths measure again if it is due
     /// (`width_source`): off the UI thread from the latest sample, the
@@ -159,16 +159,16 @@ impl Desktop {
             self.keep_width_rows(built);
             return;
         };
-        self.width_pending = true;
+        self.process.width_pending = true;
         let task = cx
             .background_executor()
             .spawn(async move { source.build(&snapshot) });
         cx.spawn(async move |this, cx| {
             let built = task.await;
             let _ = this.update(cx, |this, cx| {
-                this.width_pending = false;
+                this.process.width_pending = false;
                 this.keep_width_rows(built);
-                if this.page == "processes" {
+                if this.nav.page == "processes" {
                     this.configure_table(cx);
                 }
             });

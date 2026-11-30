@@ -112,14 +112,18 @@ impl Desktop {
             return;
         };
         let choice = if filter.offers(choice) { choice } else { "all" };
-        self.filters.insert(filter.preference, choice.into());
+        self.table_chrome
+            .filters
+            .insert(filter.preference, choice.into());
         self.prefs.set(filter.preference, choice);
         self.rebuild_rows(false, cx);
     }
     /// Sets every column filter of `page`'s list back to "all".
     pub(in crate::frontend) fn clear_filters(&mut self, page: &str, cx: &mut Context<Self>) {
         for filter in column_filters(page) {
-            self.filters.insert(filter.preference, "all".into());
+            self.table_chrome
+                .filters
+                .insert(filter.preference, "all".into());
             self.prefs.set(filter.preference, "all");
         }
         self.rebuild_rows(false, cx);

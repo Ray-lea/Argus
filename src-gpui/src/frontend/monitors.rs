@@ -274,8 +274,8 @@ impl DeskMonitor {
         }
         let scale = window.scale_factor();
         if self.placed.is_none_or(|(placed_width, placed_height, at)| {
-            (placed_width - width).abs() > 0.5
-                || (placed_height - height).abs() > 0.5
+            state::measurement_changed(px(placed_width), px(width), scale)
+                || state::measurement_changed(px(placed_height), px(height), scale)
                 || (at - scale).abs() > 0.001
         }) {
             self.place(width, height, window, cx);
@@ -350,20 +350,28 @@ impl Render for DeskMonitor {
                     .child(
                         canvas(
                             move |bounds, window, cx| {
+                                let scale = window.scale_factor();
                                 let size = extent.get().unwrap_or((
                                     f32::from(bounds.size.width),
                                     f32::from(bounds.size.height),
                                 ));
                                 let moved = placed.is_none_or(|(width, height, at)| {
-                                    (width - size.0).abs() > 0.5
-                                        || (height - size.1).abs() > 0.5
+                                    state::measurement_changed(px(width), px(size.0), scale)
+                                        || state::measurement_changed(px(height), px(size.1), scale)
                                         || (at - scale).abs() > 0.001
                                 });
-                                let before = measured.replace(size);
-                                if (before.0 - size.0).abs() > 0.5
-                                    || (before.1 - size.1).abs() > 0.5
-                                    || moved
-                                {
+                                let before = measured.get();
+                                let resized =
+                                    state::measurement_changed(px(before.0), px(size.0), scale)
+                                        || state::measurement_changed(
+                                            px(before.1),
+                                            px(size.1),
+                                            scale,
+                                        );
+                                if resized {
+                                    measured.set(size);
+                                }
+                                if resized || moved {
                                     let owner = owner.clone();
                                     window.defer(cx, move |window, cx| {
                                         let _ =
@@ -432,7 +440,7 @@ impl Desktop {
         if settings.layout == DeskLayout::Panel && settings.style == DeskStyle::Curves {
             gauges
                 .iter()
-                .map(|gauge| desk_curve(&self.timeline, gauge))
+                .map(|gauge| desk_curve(&self.charts.timeline, gauge))
                 .collect()
         } else {
             Vec::new()
@@ -496,7 +504,7 @@ impl Desktop {
         let taskbar: TaskbarMonitor = self.monitor_settings("taskbarMonitor");
         if taskbar.enabled {
             // Only curves need the readings' recent values.
-            let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.timeline);
+            let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
             crate::shell::set_taskbar_readings(taskbar_groups(
                 &gauges(self.snapshot.as_deref(), &taskbar.metrics, self.bits()),
                 timeline,
@@ -759,7 +767,7 @@ impl Desktop {
             None => {
                 let groups = taskbar_groups(
                     &gauges(self.snapshot.as_deref(), &shown, self.bits()),
-                    Some(&self.timeline),
+                    Some(&self.charts.timeline),
                 );
                 let base = crate::shell::TaskbarLook::from(&monitor);
                 let previews = TASKBAR_STYLES
@@ -931,12 +939,12 @@ impl Desktop {
         let curves = if style == DeskStyle::Curves {
             shown
                 .iter()
-                .map(|gauge| desk_curve(&self.timeline, gauge))
+                .map(|gauge| desk_curve(&self.charts.timeline, gauge))
                 .collect()
         } else {
             Vec::new()
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         let shown = Drawn {
             gauges: shown,
             curves: &curves,

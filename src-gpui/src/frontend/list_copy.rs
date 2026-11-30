@@ -43,15 +43,20 @@ pub(super) fn copy_position(items: &[MenuItem]) -> usize {
     items
         .iter()
         .rposition(|item| {
-            matches!(item.action, Action::Copy(..) | Action::CopyAs(..))
-                || (!item.children.is_empty() && item.icon == Some("CopyIcon"))
+            matches!(
+                item.action,
+                FrontendAction::Copy(..) | FrontendAction::CopyAs(..)
+            ) || (!item.children.is_empty() && item.icon == Some("CopyIcon"))
         })
         .map_or(items.len(), |at| at + 1)
 }
 
 /// Whether a menu item copies text.
 fn is_copy(item: &MenuItem) -> bool {
-    matches!(item.action, Action::Copy(..) | Action::CopyAs(..))
+    matches!(
+        item.action,
+        FrontendAction::Copy(..) | FrontendAction::CopyAs(..)
+    )
 }
 
 /// `items` with their copy items and `more` in one "Copy" submenu (`title`),
@@ -72,7 +77,7 @@ pub(super) fn gather_copies(
     let at = at.unwrap_or(rest.len());
     rest.insert(
         at,
-        MenuItem::new(title, Action::CloseOverlay)
+        MenuItem::new(title, FrontendAction::CloseOverlay)
             .icon("CopyIcon")
             .submenu(copies),
     );
@@ -83,7 +88,7 @@ impl Desktop {
     /// The details of `row` on a list that copies its cells: every column
     /// the table shows. None when there is nothing to copy.
     pub(in crate::frontend) fn cells_text(&self, row: &Row, cx: &App) -> Option<String> {
-        if !copies_cells(&self.page) || row.section.is_some() {
+        if !copies_cells(&self.nav.page) || row.section.is_some() {
             return None;
         }
         let lines = cell_lines(self.row_cells(row, cx), &label("format.missing"));
@@ -99,27 +104,38 @@ impl Desktop {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        Action, MenuItem, cell_lines, copies_cells, copy_position, gather_copies, lines_text,
+        FrontendAction, MenuItem, cell_lines, copies_cells, copy_position, gather_copies,
+        lines_text,
     };
 
     #[test]
     fn copies_gather_in_one_submenu_where_the_first_was() {
         let item = |label: &str, action| MenuItem::new(label, action);
         let copy = |label: &str| {
-            item(label, Action::Copy("x".into(), "actions.copyWhat.name")).icon("CopyIcon")
+            item(
+                label,
+                FrontendAction::Copy("x".into(), "actions.copyWhat.name"),
+            )
+            .icon("CopyIcon")
         };
         let menu = vec![
-            item("start", Action::CloseOverlay),
-            item("open", Action::CloseOverlay),
+            item("start", FrontendAction::CloseOverlay),
+            item("open", FrontendAction::CloseOverlay),
             copy("service name"),
             MenuItem::separator(),
-            item("delete", Action::CloseOverlay),
+            item("delete", FrontendAction::CloseOverlay),
             copy("late copy"),
         ];
         let more = vec![
-            item("display name", Action::CopyAs("y".into(), "name".into())),
+            item(
+                "display name",
+                FrontendAction::CopyAs("y".into(), "name".into()),
+            ),
             MenuItem::separator(),
-            item("details", Action::CopyAs("z".into(), "details".into())),
+            item(
+                "details",
+                FrontendAction::CopyAs("z".into(), "details".into()),
+            ),
         ];
         let menu = gather_copies(menu, more, "Copy".into());
         let labels: Vec<_> = menu.iter().map(|item| item.label.as_str()).collect();
@@ -140,7 +156,7 @@ mod tests {
         assert_eq!(copy_position(&menu), 3);
         // A menu without copies takes the submenu at its end.
         let plain = gather_copies(
-            vec![item("a", Action::CloseOverlay)],
+            vec![item("a", FrontendAction::CloseOverlay)],
             Vec::new(),
             "Copy".into(),
         );
@@ -182,25 +198,25 @@ mod tests {
     #[test]
     fn copy_items_join_the_menu_after_its_last_copy() {
         let item = |action| MenuItem::new("item", action);
-        let copy = || item(Action::Copy("x".into(), "actions.copyWhat.name"));
+        let copy = || item(FrontendAction::Copy("x".into(), "actions.copyWhat.name"));
         let menu = [
-            item(Action::CloseOverlay),
+            item(FrontendAction::CloseOverlay),
             copy(),
-            item(Action::CloseOverlay),
+            item(FrontendAction::CloseOverlay),
             copy(),
             MenuItem::separator(),
-            item(Action::CloseOverlay),
+            item(FrontendAction::CloseOverlay),
         ];
         assert_eq!(copy_position(&menu), 4);
         let submenu = [
-            item(Action::CloseOverlay),
-            item(Action::CloseOverlay)
+            item(FrontendAction::CloseOverlay),
+            item(FrontendAction::CloseOverlay)
                 .icon("CopyIcon")
                 .submenu(vec![copy()]),
             MenuItem::separator(),
         ];
         assert_eq!(copy_position(&submenu), 2);
-        let none = [item(Action::CloseOverlay), MenuItem::separator()];
+        let none = [item(FrontendAction::CloseOverlay), MenuItem::separator()];
         assert_eq!(copy_position(&none), 2);
     }
 }

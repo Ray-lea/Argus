@@ -17,12 +17,12 @@ impl Desktop {
         use crate::app_command::{AppCommand, AppReply, RequestMeta};
         match command {
             "manage_privileged_service" => {
-                self.ui.busy.remove("privilege");
+                self.overlay.busy.remove("privilege");
                 self.note_service_action_end();
-                self.ui.errors.remove("privilegeStatus");
+                self.overlay.errors.remove("privilegeStatus");
                 let value = reply.cache_value().unwrap_or(Value::Null);
                 self.data.insert("privilege".into(), value.clone());
-                let action = self.ui.errors.remove("privilegeAction").unwrap_or_default();
+                let action = self.overlay.privilege_action.take().unwrap_or_default();
                 if action == "uninstall" {
                     // A registration another program still holds is on its
                     // way out: the card says what it waits for.
@@ -44,14 +44,14 @@ impl Desktop {
                 );
             }
             "open_native_task_manager" => {
-                self.ui.busy.remove("nativeTaskmgr");
+                self.overlay.busy.remove("nativeTaskmgr");
             }
             "manage_task_manager" => {
-                self.ui.busy.remove("taskmgr");
+                self.overlay.busy.remove("taskmgr");
                 if let Some(value) = reply.cache_value() {
                     self.data.insert("taskmgr".into(), value);
                 }
-                let action = self.ui.errors.remove("taskmgrAction").unwrap_or_default();
+                let action = self.overlay.taskmgr_action.take().unwrap_or_default();
                 self.notify_toast(
                     ToastKind::Success,
                     label(if action == "restore" {
@@ -62,20 +62,20 @@ impl Desktop {
                 );
             }
             "set_kernel_sensors" => {
-                self.ui.busy.remove("sensors");
+                self.overlay.busy.remove("sensors");
             }
             "administrator_status" => {
-                self.ui.busy.remove("administratorStatus");
-                self.ui.errors.remove("administratorStatus");
+                self.overlay.busy.remove("administratorStatus");
+                self.overlay.errors.remove("administratorStatus");
             }
             "set_administrator_mode" => {
-                self.ui.busy.remove("administrator");
+                self.overlay.busy.remove("administrator");
                 if let Some(value) = reply.cache_value() {
                     self.data.insert("administrator".into(), value);
                 }
             }
             "clear_history" => {
-                self.ui.busy.remove("clearHistory");
+                self.overlay.busy.remove("clearHistory");
                 // What the programs seen were goes with the records.
                 self.history_forget_kinds();
                 let generation = self
@@ -113,7 +113,7 @@ impl Desktop {
                 );
             }
             "history_move" | "history_reset_dir" => {
-                self.ui.busy.remove("historyMove");
+                self.overlay.busy.remove("historyMove");
                 self.data.remove("historyMoveTo");
                 self.notify_toast(
                     ToastKind::Success,
@@ -128,7 +128,7 @@ impl Desktop {
                 );
             }
             "set_hotkey" => {
-                if self.ui.hotkey.mode == HotkeyMode::Saving
+                if self.overlay.hotkey.mode == HotkeyMode::Saving
                     && let AppReply::Settings(view) = reply
                 {
                     let saved = view.settings.hotkey.clone();
@@ -136,20 +136,20 @@ impl Desktop {
                 }
             }
             "set_hotkey_enabled" => {
-                self.ui.hotkey.switching = false;
-                if self.ui.errors.remove("hotkeyOff").is_some() {
+                self.overlay.hotkey.switching = false;
+                if std::mem::take(&mut self.overlay.hotkey_off) {
                     self.succeed_hotkey(true, String::new(), window, cx);
                 }
             }
             "install_update" => {
-                self.ui.busy.remove("install");
+                self.overlay.busy.remove("install");
             }
             "set_update_settings" => {
                 if let AppReply::Settings(view) = reply {
                     let proxy = view.settings.update_proxy.as_str();
                     if crate::updater::PROXY_PRESETS.contains(&proxy) {
-                        self.ui.proxy_draft = None;
-                        self.ui.inputs.remove("proxyDraft");
+                        self.overlay.proxy_draft = None;
+                        self.overlay.inputs.remove("proxyDraft");
                     }
                 }
             }
@@ -170,10 +170,10 @@ impl Desktop {
         let wrapped = |key: &str| argus_core::i18n::format(key, &[("error", &message)]);
         match command {
             "manage_privileged_service" => {
-                self.ui.busy.remove("privilege");
+                self.overlay.busy.remove("privilege");
                 self.note_service_action_end();
-                self.ui.errors.remove("privilegeAction");
-                self.ui
+                self.overlay.privilege_action = None;
+                self.overlay
                     .errors
                     .insert("privilege".into(), message.to_owned());
                 self.data.remove("privilege");
@@ -190,21 +190,23 @@ impl Desktop {
             // not in a notice each time.
             "privileged_service_status" => {
                 self.data.insert("privilege".into(), Value::Null);
-                self.ui
+                self.overlay
                     .errors
                     .insert("privilegeStatus".into(), message.to_owned());
             }
             "open_native_task_manager" => {
-                self.ui.busy.remove("nativeTaskmgr");
-                self.ui.errors.insert(
+                self.overlay.busy.remove("nativeTaskmgr");
+                self.overlay.errors.insert(
                     "taskmgr".into(),
                     tr!("settings.taskManager.openNativeFailed", error = message),
                 );
             }
             "manage_task_manager" => {
-                self.ui.busy.remove("taskmgr");
-                self.ui.errors.remove("taskmgrAction");
-                self.ui.errors.insert("taskmgr".into(), message.to_owned());
+                self.overlay.busy.remove("taskmgr");
+                self.overlay.taskmgr_action = None;
+                self.overlay
+                    .errors
+                    .insert("taskmgr".into(), message.to_owned());
                 self.data.remove("taskmgr");
                 self.request(
                     AppCommand::TaskManagerStatus,
@@ -215,22 +217,24 @@ impl Desktop {
                 );
             }
             "set_kernel_sensors" => {
-                self.ui.busy.remove("sensors");
-                self.ui.errors.insert("sensors".into(), message.to_owned());
+                self.overlay.busy.remove("sensors");
+                self.overlay
+                    .errors
+                    .insert("sensors".into(), message.to_owned());
             }
             "administrator_status" => {
-                self.ui.busy.remove("administratorStatus");
-                self.ui
+                self.overlay.busy.remove("administratorStatus");
+                self.overlay
                     .errors
                     .insert("administratorStatus".into(), message.to_owned());
             }
             "set_administrator_mode" => {
                 // The card reads the state again, showing it as busy meanwhile.
-                self.ui.busy.remove("administrator");
-                self.ui
+                self.overlay.busy.remove("administrator");
+                self.overlay
                     .errors
                     .insert("administrator".into(), message.to_owned());
-                self.ui.busy.insert("administratorStatus".into());
+                self.overlay.busy.insert("administratorStatus".into());
                 self.request(
                     AppCommand::AdministratorStatus,
                     Some("administrator"),
@@ -240,11 +244,11 @@ impl Desktop {
                 );
             }
             "complete_onboarding" | "apply_administrator_mode" => {
-                self.ui.busy.remove("onboarding");
+                self.overlay.busy.remove("onboarding");
                 self.notify_toast(ToastKind::Error, wrapped("onboarding.saveFailed"));
             }
             "clear_history" => {
-                self.ui.busy.remove("clearHistory");
+                self.overlay.busy.remove("clearHistory");
                 self.notify_toast(
                     ToastKind::Error,
                     wrapped("settings.data.history.clearError"),
@@ -258,16 +262,16 @@ impl Desktop {
                 );
             }
             "set_hotkey" | "set_hotkey_enabled" => {
-                self.ui.hotkey.switching = false;
-                let off = self.ui.errors.remove("hotkeyOff").is_some();
+                self.overlay.hotkey.switching = false;
+                let off = std::mem::take(&mut self.overlay.hotkey_off);
                 let kind = error.kind().to_owned();
-                self.ui.hotkey.message = Some(HotkeyMessage::Error(error.to_value()));
+                self.overlay.hotkey.message = Some(HotkeyMessage::Error(error.to_value()));
                 if command == "set_hotkey"
-                    && self.ui.hotkey.mode == HotkeyMode::Saving
+                    && self.overlay.hotkey.mode == HotkeyMode::Saving
                     && matches!(kind.as_str(), "taken" | "failed" | "invalid")
                 {
                     // Try another combination, with the modifiers still down kept.
-                    let held = &self.ui.hotkey.recording;
+                    let held = &self.overlay.hotkey.recording;
                     let from = recorder::Recording {
                         mods: held.mods,
                         chord: held
@@ -279,16 +283,18 @@ impl Desktop {
                         ..Default::default()
                     };
                     self.listen_hotkey(Some(from), window, cx);
-                } else if self.ui.hotkey.mode != HotkeyMode::Idle || off {
+                } else if self.overlay.hotkey.mode != HotkeyMode::Idle || off {
                     self.finish_hotkey(true, true, window, cx);
                 }
             }
             "install_update" => {
-                self.ui.busy.remove("install");
+                self.overlay.busy.remove("install");
                 if matches!(error, HostActionError::Install(err) if err.cancelled) {
                     self.notify_toast_for(ToastKind::Info, message.to_owned(), 4000);
                 } else {
-                    self.ui.errors.insert("install".into(), message.to_owned());
+                    self.overlay
+                        .errors
+                        .insert("install".into(), message.to_owned());
                 }
             }
             "set_language" => {
@@ -311,7 +317,7 @@ impl Desktop {
             }
             // The host's message says what to check.
             "history_move" | "history_reset_dir" => {
-                self.ui.busy.remove("historyMove");
+                self.overlay.busy.remove("historyMove");
                 self.notify_toast(ToastKind::Error, message.to_owned());
                 self.request(
                     AppCommand::HistoryUsage,

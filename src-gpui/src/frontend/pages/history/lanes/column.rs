@@ -11,14 +11,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let geometry = self.history.geometry.clone();
+        let p = self.nav.palette;
+        let geometry = self.perf.history.geometry.clone();
         let span = (to - from).max(1.);
         let width = self.history_plot_width(window);
-        let bucket = series::bucket_for(self.history.span(), width);
+        let bucket = series::bucket_for(self.perf.history.span(), width);
         let window_ms = (from.floor() as i64, to.ceil() as i64);
-        let multi = self.history.live_lanes().count() > 1;
-        let lanes = self.history.lanes.clone();
+        let multi = self.perf.history.live_lanes().count() > 1;
+        let lanes = self.perf.history.lanes.clone();
         let measured: HashMap<u64, f32> = geometry
             .borrow()
             .lanes
@@ -36,27 +36,28 @@ impl Desktop {
         // A range switch cross-fades the curves drawn for the window before
         // it into those drawn for the window it goes to: no clock lines in
         // their textures then (those are drawn for one window).
-        let fading = self.history.fading;
-        let leaving_points = fading.and(self.history.previous.clone());
-        let arriving_points = fading.and(self.history.points.clone());
-        let view = self.history.view;
-        let clock_lines =
-            self.history
-                .flow_windows
-                .filter(|_| fading.is_none())
-                .map(|(lanes, _)| {
-                    let origin = lanes.start.at(lanes.sample_end);
-                    let overscan = (lanes.sample_end - origin) / 8.;
-                    let lines = ticks(
-                        (origin - overscan).floor() as i64,
-                        (lanes.sample_end + overscan).ceil() as i64,
-                        tick,
-                    );
-                    (
-                        Arc::new(lines.into_iter().map(|t| t as f64).collect::<Vec<_>>()),
-                        p.stroke.opacity(0.6),
-                    )
-                });
+        let fading = self.perf.history.fading;
+        let leaving_points = fading.and(self.perf.history.previous.clone());
+        let arriving_points = fading.and(self.perf.history.points.clone());
+        let view = self.perf.history.view;
+        let clock_lines = self
+            .perf
+            .history
+            .flow_windows
+            .filter(|_| fading.is_none())
+            .map(|(lanes, _)| {
+                let origin = lanes.start.at(lanes.sample_end);
+                let overscan = (lanes.sample_end - origin) / 8.;
+                let lines = ticks(
+                    (origin - overscan).floor() as i64,
+                    (lanes.sample_end + overscan).ceil() as i64,
+                    tick,
+                );
+                (
+                    Arc::new(lines.into_iter().map(|t| t as f64).collect::<Vec<_>>()),
+                    p.stroke.opacity(0.6),
+                )
+            });
         let read_index = self.history_read_index();
         let motion = self.history_motion(cx);
         let mut column = div()
@@ -78,11 +79,11 @@ impl Desktop {
         // narrowest (`MIN_LANE`); more than fit scroll there, under the time
         // axis and the navigator that stay put. The wheel scrolls them over
         // their titles and axes; over the plots it zooms.
-        let lanes_scroll = self.history.lanes_scroll.clone();
+        let lanes_scroll = self.perf.history.lanes_scroll.clone();
         // A lane dragged by its grip follows the pointer over the others,
         // drawn last; its place is a slot, and the others glide aside.
         let now = Instant::now();
-        let lift = self.history.lanes_order.lifted(state::LANES);
+        let lift = self.perf.history.lanes_order.lifted(state::LANES);
         let mut lanes = lanes;
         if let Some(lift) = &lift {
             lanes.sort_by_key(|lane| {
@@ -95,7 +96,7 @@ impl Desktop {
         let mut least = 0.;
         let mut stack = div().relative().flex().flex_col().child(
             canvas(
-                self.history.lanes_order.recorder(state::LANES, "", ""),
+                self.perf.history.lanes_order.recorder(state::LANES, "", ""),
                 |_, _, _, _| {},
             )
             .absolute()
@@ -104,7 +105,8 @@ impl Desktop {
         let mut lifted = None;
         let mut previous: Option<f32> = None;
         let mut axes_moving = false;
-        self.history
+        self.perf
+            .history
             .axes
             .retain(|id, _| lanes.iter().any(|lane| lane.id == *id));
         for (index, lane) in lanes.iter().enumerate() {
@@ -139,6 +141,7 @@ impl Desktop {
             // An overlay that comes in or goes fades (`OverlayFade`); the right
             // axis one goes with is kept for its fading curve.
             let seen = self
+                .perf
                 .history
                 .overlays_seen
                 .insert(lane.id, lane.overlay.clone());
@@ -156,6 +159,7 @@ impl Desktop {
                     (Some(id), None) => Some(OverlayFade {
                         id: id.clone(),
                         right: self
+                            .perf
                             .history
                             .axes
                             .get(&lane.id)
@@ -167,24 +171,26 @@ impl Desktop {
                 };
                 match fade {
                     Some(fade) => {
-                        self.history.overlay_fades.insert(lane.id, fade);
+                        self.perf.history.overlay_fades.insert(lane.id, fade);
                     }
                     None => {
-                        self.history.overlay_fades.remove(&lane.id);
+                        self.perf.history.overlay_fades.remove(&lane.id);
                     }
                 }
             }
             let overlay_fade = self
+                .perf
                 .history
                 .overlay_fades
                 .get(&lane.id)
                 .and_then(|fade| fade.alpha(now).map(|alpha| (fade.clone(), alpha)));
             if overlay_fade.is_none() {
-                self.history.overlay_fades.remove(&lane.id);
+                self.perf.history.overlay_fades.remove(&lane.id);
             }
             axes_moving |= overlay_fade.is_some();
             let readings = (lane.reading.clone(), lane.overlay.clone());
             let mut eased = self
+                .perf
                 .history
                 .axes
                 .entry(lane.id)
@@ -241,7 +247,10 @@ impl Desktop {
                             .bg(p.accent.opacity(0.06))
                             .child(
                                 canvas(
-                                    self.history.lanes_order.recorder(state::LANES, "", &key),
+                                    self.perf
+                                        .history
+                                        .lanes_order
+                                        .recorder(state::LANES, "", &key),
                                     |_, _, _, _| {},
                                 )
                                 .absolute()
@@ -251,14 +260,18 @@ impl Desktop {
                     lifted = Some((element, lift.clone()));
                 }
                 _ => {
-                    let offset = self.history.lanes_order.offset(state::LANES, "", &key, now);
+                    let offset = self
+                        .perf
+                        .history
+                        .lanes_order
+                        .offset(state::LANES, "", &key, now);
                     stack = stack.child(crate::frontend::shift::shifted(element, offset, 1.));
                 }
             }
         }
-        self.history.axes_moving = axes_moving;
+        self.perf.history.axes_moving = axes_moving;
         if let Some((element, lift)) = lifted
-            && let Some(part) = self.history.lanes_order.bounds(state::LANES, "", "")
+            && let Some(part) = self.perf.history.lanes_order.bounds(state::LANES, "", "")
         {
             // Up and down only, within the lanes.
             let room = (part.size.height - lift.start.size.height).max(px(0.));
@@ -371,7 +384,7 @@ impl Desktop {
         if let Some(drop) = self.history_drop_mark() {
             column = column.child(drop);
         }
-        if let Some((text, _)) = &self.history.toast {
+        if let Some((text, _)) = &self.perf.history.toast {
             column = column.child(
                 div()
                     .absolute()
@@ -404,9 +417,9 @@ impl Desktop {
 
     /// The divider between lane `index` and the next: dragged, it shares their heights.
     fn history_divider(&self, index: usize, presence: f32, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let active =
-            matches!(self.history.drag, Some(Drag::Divider { index: i, .. }) if i == index);
+            matches!(self.perf.history.drag, Some(Drag::Divider { index: i, .. }) if i == index);
         div()
             .id(("history-divider", index))
             .flex_none()
@@ -425,6 +438,7 @@ impl Desktop {
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                     let ids = this
+                        .perf
                         .history
                         .live_lanes()
                         .map(|l| (l.id, l.weight))
@@ -433,6 +447,7 @@ impl Desktop {
                         return;
                     };
                     let height = this
+                        .perf
                         .history
                         .geometry
                         .borrow()
@@ -440,7 +455,7 @@ impl Desktop {
                         .iter()
                         .map(|(_, lane, _)| f32::from(lane.size.height))
                         .sum::<f32>();
-                    this.history.drag = Some(Drag::Divider {
+                    this.perf.history.drag = Some(Drag::Divider {
                         index,
                         y: f32::from(event.position.y),
                         weights: (a.1, b.1),
@@ -455,8 +470,8 @@ impl Desktop {
 
     /// The line where a dragged lane or reading would go.
     fn history_drop_mark(&self) -> Option<AnyElement> {
-        let p = self.palette;
-        let target = match &self.history.drag {
+        let p = self.nav.palette;
+        let target = match &self.perf.history.drag {
             Some(Drag::Reading {
                 target: Some(Drop::Insert(index)),
                 moved: true,
@@ -465,7 +480,7 @@ impl Desktop {
             // A lane dragged shows its own place (`history_lanes`).
             _ => return None,
         };
-        let geometry = self.history.geometry.borrow();
+        let geometry = self.perf.history.geometry.borrow();
         let area = geometry.area;
         let lanes = &geometry.lanes;
         let y = if target.0 == 0 {
@@ -512,8 +527,8 @@ impl Desktop {
 
     /// What follows the pointer while a reading or a lane is dragged.
     fn history_ghost(&self) -> Option<AnyElement> {
-        let p = self.palette;
-        let (name, color, at) = match &self.history.drag {
+        let p = self.nav.palette;
+        let (name, color, at) = match &self.perf.history.drag {
             Some(Drag::Reading {
                 id,
                 at,

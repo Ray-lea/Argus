@@ -97,8 +97,8 @@ impl Desktop {
         &'a self,
         cx: &'a App,
     ) -> Option<&'a NativeTable> {
-        let table = self.table.as_ref()?.read(cx).delegate();
-        (table.page == self.page && !table.fields.is_empty()).then_some(table)
+        let table = self.table_chrome.table.as_ref()?.read(cx).delegate();
+        (table.page == self.nav.page && !table.fields.is_empty()).then_some(table)
     }
 
     pub(in crate::frontend) fn export_table_csv(

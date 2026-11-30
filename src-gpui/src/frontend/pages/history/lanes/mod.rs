@@ -100,26 +100,26 @@ impl Desktop {
     /// The moment the readings describe: the pointer's, the pinned one, else
     /// the newest reading shown.
     pub(super) fn history_read_at(&self) -> i64 {
-        if let Some(hover) = self.history.hover {
+        if let Some(hover) = self.perf.history.hover {
             return hover.at;
         }
-        if let Some(pin) = self.history.pin {
+        if let Some(pin) = self.perf.history.pin {
             return pin;
         }
-        if self.history.follow {
+        if self.perf.history.follow {
             self.history_clock()
         } else {
-            self.history.view.1
+            self.perf.history.view.1
         }
     }
 
     /// The point the readings show, if one covers the moment.
     pub(super) fn history_read_index(&self) -> Option<usize> {
-        let points = self.history.points.as_ref()?;
+        let points = self.perf.history.points.as_ref()?;
         let at = self.history_read_at();
         points.index_at(at).or_else(|| {
             // Following, the newest point covers the present.
-            (self.history.hover.is_none() && self.history.pin.is_none())
+            (self.perf.history.hover.is_none() && self.perf.history.pin.is_none())
                 .then(|| points.ts.len().checked_sub(1))
                 .flatten()
         })
@@ -127,14 +127,14 @@ impl Desktop {
 
     /// The chart card's height: its share of the page, enough for every lane.
     pub(super) fn history_chart_height(&self, window: &Window) -> f32 {
-        let content = self.history.geometry.borrow().content.size.height;
+        let content = self.perf.history.geometry.borrow().content.size.height;
         let content = if content > px(0.) {
             f32::from(content)
         } else {
             f32::from(window.viewport_size().height) - 140.
         };
         // Its share of the page; lanes that do not fit there scroll inside.
-        (content * self.history.split).max(260.)
+        (content * self.perf.history.split).max(260.)
     }
 
     /// The chart card: the lanes over the time axis, and the navigator,
@@ -145,24 +145,25 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         // The points drawn: spliced with those they replaced while the window
         // eases from them, for the lanes and the navigator alike.
-        let mut drawn = self.history.drawn_points();
+        let mut drawn = self.perf.history.drawn_points();
         // Following a range in buckets, the curves end at the newest complete
         // bucket, and one that completes is drawn on (`reveal_to`).
-        self.history.reveal_moving = false;
-        if self.history.follow
-            && self.history.fading.is_none()
+        self.perf.history.reveal_moving = false;
+        if self.perf.history.follow
+            && self.perf.history.fading.is_none()
             && !self.history_flowing(cx)
             && let Some(points) = drawn.as_mut().filter(|points| points.bucket > SECOND)
         {
             let motion = self.history_motion(cx);
             let (cutoff, moving) =
-                self.history
+                self.perf
+                    .history
                     .reveal_to(points.settled, points.bucket, Instant::now(), motion);
             *points = points.until(cutoff);
-            self.history.reveal_moving = moving;
+            self.perf.history.reveal_moving = moving;
         }
         let lanes = self.history_lanes(shown, drawn.as_ref(), window, cx);
         let navigator = self.history_navigator(drawn.as_ref(), window, cx);
@@ -189,7 +190,7 @@ impl Desktop {
 
     /// The button at the end of the reading tabs adding a lane.
     pub(super) fn history_add_lane(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .id("history-add-lane")
             .relative()
@@ -209,11 +210,12 @@ impl Desktop {
             .child(label("history.lane.add"))
             .child(layout::anchor_probe(
                 "history-add-lane",
-                self.ui.anchors.clone(),
+                self.nav.anchors.clone(),
             ))
             .tooltip(|window, cx| widgets::tooltip(label("history.lane.addTitle"), window, cx))
             .on_click(cx.listener(|this, _, window, cx| {
                 let exclude = this
+                    .perf
                     .history
                     .live_lanes()
                     .map(|lane| lane.reading.clone())

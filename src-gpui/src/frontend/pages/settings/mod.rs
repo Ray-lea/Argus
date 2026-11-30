@@ -69,13 +69,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.errors.get("settingsEpoch").map(String::as_str)
-            != Some(&self.page_epoch.to_string())
-        {
+        if self.nav.settings_epoch != Some(self.nav.page_epoch) {
             use crate::app_command::{AppCommand, RequestMeta};
-            self.ui
-                .errors
-                .insert("settingsEpoch".into(), self.page_epoch.to_string());
+            self.nav.settings_epoch = Some(self.nav.page_epoch);
             self.request(
                 AppCommand::HistoryUsage,
                 Some("historyUsage"),
@@ -130,36 +126,41 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         // Leading to another page leads away from the file lock dialog too.
-        if self.modal.as_ref().is_some_and(|m| m.kind == "filelock") {
+        if self
+            .overlay
+            .modal
+            .as_ref()
+            .is_some_and(|m| m.kind == dialogs::ModalKind::FileLock)
+        {
             self.close_overlay(window, cx);
         }
         // The tray's settings are on the Components page, in its first section.
         if section == "components" {
             self.open_components("tray", window, cx);
         } else {
-            self.preference("settingsSection", json!(section), window, cx);
+            self.set_settings_section(section, window, cx);
         }
-        self.ui.located = Some((item.to_owned(), Instant::now()));
+        self.nav.located = Some((item.to_owned(), Instant::now()));
     }
 
     pub(in crate::frontend) fn tick_settings(&mut self) -> bool {
         let mut changed = false;
         if self
-            .ui
+            .nav
             .located
             .as_ref()
             .is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(2000))
         {
-            self.ui.located = None;
+            self.nav.located = None;
             changed = true;
         }
         if self
-            .ui
+            .nav
             .focus_rule
             .as_ref()
             .is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(1600))
         {
-            self.ui.focus_rule = None;
+            self.nav.focus_rule = None;
             changed = true;
         }
         changed
@@ -171,7 +172,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let settings = self.data["settings"].clone();
-        if self.ui.located.is_some() || self.ui.focus_rule.is_some() {
+        if self.nav.located.is_some() || self.nav.focus_rule.is_some() {
             window.request_animation_frame();
         }
         let sections = SECTIONS
@@ -194,7 +195,7 @@ impl Desktop {
             .into();
         self.section_page(
             "settings",
-            |this| &mut this.settings_rail,
+            |this| &mut this.nav.settings_rail,
             entries,
             sections,
             window,
@@ -210,7 +211,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut cards: Vec<AnyElement> = vec![];
         match section {
             "language" => {
@@ -243,7 +244,7 @@ impl Desktop {
                 let positions = [("side", "NavSideIcon"), ("top", "NavTopIcon")];
                 cards.push(self.setting_text(
                     "navigation",
-                    if self.nav_top {
+                    if self.nav.nav_top {
                         "NavTopIcon"
                     } else {
                         "NavSideIcon"
@@ -258,8 +259,8 @@ impl Desktop {
                                 (
                                     label(&format!("settings.navigation.{value}")),
                                     Some(glyph),
-                                    Action::Preference("navPosition".into(), json!(value)),
-                                    (value == "top") == self.nav_top,
+                                    FrontendAction::Preference("navPosition".into(), json!(value)),
+                                    (value == "top") == self.nav.nav_top,
                                 )
                             })
                             .collect(),

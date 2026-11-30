@@ -21,8 +21,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let card = &self.ui.hotkey;
+        let p = self.nav.palette;
+        let card = &self.overlay.hotkey;
         let mode = card.mode;
         let hotkey = text(settings, "hotkey").to_owned();
         let enabled = boolean(settings, "hotkeyEnabled");
@@ -237,7 +237,7 @@ impl Desktop {
                     .track_focus(&self.focus_for("hotkey-again", cx))
                     .inert(mode == HotkeyMode::Saving)
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.ui.hotkey.message = None;
+                        this.overlay.hotkey.message = None;
                         this.listen_hotkey(None, window, cx);
                     })),
                 )
@@ -250,7 +250,7 @@ impl Desktop {
                     )
                     .inert(mode == HotkeyMode::Saving)
                     .on_click(cx.listener(|this, _, window, cx| {
-                        let candidate = this.ui.hotkey.candidate.clone();
+                        let candidate = this.overlay.hotkey.candidate.clone();
                         this.save_hotkey(candidate, window, cx);
                     })),
                 );
@@ -287,8 +287,8 @@ impl Desktop {
                     Tone::Plain,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.ui.hotkey.done = None;
-                    this.ui.hotkey.message = None;
+                    this.overlay.hotkey.done = None;
+                    this.overlay.hotkey.message = None;
                     this.request(
                         crate::app_command::AppCommand::ResumeHotkey,
                         Some("settings"),
@@ -355,7 +355,7 @@ impl Desktop {
                     },
                 ))
                 .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                    if this.ui.hotkey.mode != HotkeyMode::Idle {
+                    if this.overlay.hotkey.mode != HotkeyMode::Idle {
                         this.finish_hotkey(true, false, window, cx);
                     }
                 }))
@@ -378,12 +378,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.hotkey.mode != HotkeyMode::Idle {
+        if self.overlay.hotkey.mode != HotkeyMode::Idle {
             return;
         }
-        self.ui.hotkey.session += 1;
-        self.ui.hotkey.done = None;
-        self.ui.hotkey.message = None;
+        self.overlay.hotkey.session += 1;
+        self.overlay.hotkey.done = None;
+        self.overlay.hotkey.message = None;
         self.listen_hotkey(None, window, cx);
     }
 
@@ -402,7 +402,7 @@ impl Desktop {
             window,
             cx,
         );
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         card.recording = from.unwrap_or_default();
         card.candidate.clear();
         card.mode = HotkeyMode::Recording;
@@ -420,7 +420,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         card.session += 1;
         card.mode = HotkeyMode::Idle;
         card.recording = recorder::Recording::default();
@@ -450,7 +450,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         card.session += 1;
         card.mode = HotkeyMode::Idle;
         card.recording = recorder::Recording::default();
@@ -466,7 +466,7 @@ impl Desktop {
     }
 
     fn save_hotkey(&mut self, hotkey: String, window: &mut Window, cx: &mut Context<Self>) {
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         card.candidate = hotkey.clone();
         card.mode = HotkeyMode::Saving;
         self.request(
@@ -480,9 +480,9 @@ impl Desktop {
     }
 
     fn set_hotkey_enabled(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.ui.hotkey.done = None;
-        self.ui.hotkey.message = None;
-        self.ui.hotkey.switching = true;
+        self.overlay.hotkey.done = None;
+        self.overlay.hotkey.message = None;
+        self.overlay.hotkey.switching = true;
         self.request(
             crate::app_command::AppCommand::SetHotkeyEnabled { enabled: on },
             Some("settings"),
@@ -495,10 +495,10 @@ impl Desktop {
     fn attempt_hotkey(&mut self, hotkey: String, window: &mut Window, cx: &mut Context<Self>) {
         match recorder::judge(&hotkey) {
             Verdict::Block(issue) => {
-                self.ui.hotkey.message = Some(HotkeyMessage::Issue(issue, hotkey));
+                self.overlay.hotkey.message = Some(HotkeyMessage::Issue(issue, hotkey));
             }
             Verdict::Warn(warnings) => {
-                let card = &mut self.ui.hotkey;
+                let card = &mut self.overlay.hotkey;
                 card.candidate = hotkey.clone();
                 card.message = Some(HotkeyMessage::Warning(warnings, hotkey));
                 card.mode = HotkeyMode::Confirm;
@@ -524,7 +524,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mode = self.ui.hotkey.mode;
+        let mode = self.overlay.hotkey.mode;
         if mode == HotkeyMode::Confirm {
             if down && event.keystroke.key == "escape" {
                 cx.stop_propagation();
@@ -552,7 +552,7 @@ impl Desktop {
                 win,
             };
         }
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         let before_held = card.recording.mods != Mods::default() || !card.recording.keys.is_empty();
         let before_hint = card.recording.hint.clone();
         let effect = if down {
@@ -577,9 +577,9 @@ impl Desktop {
         match effect {
             Effect::Cancel => self.finish_hotkey(true, false, window, cx),
             Effect::Disable => {
-                self.ui.hotkey.mode = HotkeyMode::Saving;
-                self.ui.hotkey.candidate.clear();
-                self.ui.errors.insert("hotkeyOff".into(), "1".into());
+                self.overlay.hotkey.mode = HotkeyMode::Saving;
+                self.overlay.hotkey.candidate.clear();
+                self.overlay.hotkey_off = true;
                 self.request(
                     crate::app_command::AppCommand::SetHotkeyEnabled { enabled: false },
                     Some("settings"),
@@ -600,7 +600,7 @@ impl Desktop {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.hotkey.mode != HotkeyMode::Recording {
+        if self.overlay.hotkey.mode != HotkeyMode::Recording {
             return;
         }
         cx.stop_propagation();
@@ -611,7 +611,7 @@ impl Desktop {
             shift: m.shift,
             win: m.platform,
         };
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         let capslock = event.capslock.on
             != card.recording.chord.contains(&recorder::ChordKey::Lock)
             && mods == card.recording.mods;
@@ -640,7 +640,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         let mut changed = false;
         if matches!(card.mode, HotkeyMode::Recording | HotkeyMode::Confirm)
             && card
@@ -650,7 +650,7 @@ impl Desktop {
             self.finish_hotkey(true, false, window, cx);
             return true;
         }
-        let card = &mut self.ui.hotkey;
+        let card = &mut self.overlay.hotkey;
         if card.mode == HotkeyMode::Recording
             && card.message.is_none()
             && card
@@ -684,7 +684,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.hotkey.mode != HotkeyMode::Idle {
+        if self.overlay.hotkey.mode != HotkeyMode::Idle {
             self.finish_hotkey(false, false, window, cx);
         }
         self.request(
@@ -698,7 +698,7 @@ impl Desktop {
 
     /// The window lost focus: a recording ends, as the interface's blur did.
     pub(in crate::frontend) fn hotkey_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.ui.hotkey.mode != HotkeyMode::Idle {
+        if self.overlay.hotkey.mode != HotkeyMode::Idle {
             self.finish_hotkey(true, false, window, cx);
         }
     }

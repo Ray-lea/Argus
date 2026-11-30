@@ -12,7 +12,7 @@ pub(in crate::frontend) struct Target {
 impl Desktop {
     pub(super) fn table_touch(&self, cx: &Context<Self>) -> AnyElement {
         let owner = cx.entity().downgrade();
-        let target = self.ui.table_touch.clone();
+        let target = self.table_chrome.touch.clone();
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |_, hitbox, window, _| {
@@ -31,16 +31,23 @@ impl Desktop {
                         let Some(app) = owner.upgrade() else { return };
                         let app = app.read(cx);
                         let row = app
+                            .table_chrome
                             .table
                             .as_ref()
                             .and_then(|table| table.read(cx).delegate().list.as_ref())
                             .and_then(|list| {
-                                app.tips.row_under(list, ROW_HEIGHT, app.rows.len(), window)
+                                app.table_chrome.tips.row_under(
+                                    list,
+                                    ROW_HEIGHT,
+                                    app.process.rows.len(),
+                                    window,
+                                )
                             })
-                            .map(|index| app.rows[index].key.clone());
-                        let column = (app.page == "processes")
+                            .map(|index| app.process.rows[index].key.clone());
+                        let column = (app.nav.page == "processes")
                             .then(|| {
-                                app.header_bounds
+                                app.table_chrome
+                                    .header_bounds
                                     .borrow()
                                     .iter()
                                     .find(|(_, bounds)| bounds.contains(&event.start_position))
@@ -48,7 +55,7 @@ impl Desktop {
                             })
                             .flatten();
                         *target.borrow_mut() = Some(Target {
-                            page: app.page.clone(),
+                            page: app.nav.page.clone(),
                             row,
                             column,
                         });
@@ -66,7 +73,7 @@ impl Desktop {
                     let Some(target) = target
                         .borrow()
                         .clone()
-                        .filter(|target| target.page == app.page)
+                        .filter(|target| target.page == app.nav.page)
                     else {
                         return;
                     };
@@ -78,11 +85,13 @@ impl Desktop {
                     let owner = owner.clone();
                     window.defer(cx, move |window, cx| {
                         let _ = owner.update(cx, |this, cx| {
-                            if this.page != target.page {
+                            if this.nav.page != target.page {
                                 return;
                             }
                             if let Some(key) = target.row {
-                                if let Some(row) = this.rows.iter().position(|row| row.key == key) {
+                                if let Some(row) =
+                                    this.process.rows.iter().position(|row| row.key == key)
+                                {
                                     this.open_row_menu(row, window, cx);
                                 }
                             } else {

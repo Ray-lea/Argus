@@ -181,12 +181,12 @@ impl Desktop {
 
     /// The findings shown with the sample on screen.
     pub(super) fn leak_alerts(&self) -> &[Leak] {
-        &self.leaks.alerts
+        &self.process.leaks.alerts
     }
 
     /// The finding that marked `process`.
     pub(super) fn leak_of(&self, process: &ProcessRow) -> Option<&Leak> {
-        let kind = self.leaks.process_kind(process)?;
+        let kind = self.process.leaks.process_kind(process)?;
         let key = (process.pid, process.create_time);
         self.leak_alerts().iter().find(|leak| {
             leak.kind == kind
@@ -202,18 +202,18 @@ impl Desktop {
 
     /// The first finding among a row's processes, as `row_kind` picks it.
     pub(super) fn row_leak(&self, row: &Row) -> Option<&Leak> {
-        let kind = self.leaks.row_kind(row)?;
+        let kind = self.process.leaks.row_kind(row)?;
         row.members()
-            .filter(|member| self.leaks.process_kind(member) == Some(kind))
+            .filter(|member| self.process.leaks.process_kind(member) == Some(kind))
             .find_map(|member| self.leak_of(member))
     }
 
     pub(super) fn members_leak(&self, members: &[&ProcessRow]) -> Option<&Leak> {
-        let kind = self.leaks.members_kind(members.iter().copied())?;
+        let kind = self.process.leaks.members_kind(members.iter().copied())?;
         members
             .iter()
             .copied()
-            .filter(|member| self.leaks.process_kind(member) == Some(kind))
+            .filter(|member| self.process.leaks.process_kind(member) == Some(kind))
             .find_map(|member| self.leak_of(member))
     }
 
@@ -234,11 +234,11 @@ impl Desktop {
     /// Applies the filter to the sample on screen at once.
     fn refresh_leaks(&mut self, cx: &mut Context<Self>) {
         let filter = self.leak_filter();
-        self.leaks = Arc::new(match self.snapshot.as_deref() {
+        self.process.leaks = Arc::new(match self.snapshot.as_deref() {
             Some(snapshot) => LeakAnnotations::compute(snapshot, &filter),
             None => LeakAnnotations::default(),
         });
-        if self.page == "processes" {
+        if self.nav.page == "processes" {
             self.rebuild_rows(false, cx);
         }
         cx.notify();
@@ -290,8 +290,7 @@ impl Desktop {
             .map(|leak| {
                 MenuItem::new(
                     self.leak_title(leak),
-                    Action::Preference(
-                        "revealProcess".into(),
+                    FrontendAction::RevealProcess(
                         json!({"pid": leak.pid, "createTime": leak.create_time}),
                     ),
                 )
@@ -306,7 +305,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.leak.settings"),
-                Action::Preference("settingsSection".into(), json!("language")),
+                FrontendAction::SettingsSection("language".into()),
             )
             .icon("SettingsIcon"),
         );
@@ -322,7 +321,7 @@ impl Desktop {
     ) -> Option<AnyElement> {
         let leak = self.members_leak(members)?.clone();
         let kind = kind_str(leak.kind);
-        let p = self.palette;
+        let p = self.nav.palette;
         let trend: Vec<Option<f64>> = leak.trend.iter().map(|&value| Some(value as f64)).collect();
         let chart = (trend.iter().flatten().count() >= 2).then(|| {
             let top = trend.iter().flatten().copied().fold(0., f64::max).max(1.);

@@ -71,12 +71,26 @@ pub struct ReleaseEntry {
     pub translations: BTreeMap<String, String>,
 }
 
+/// Lifecycle phase of the background updater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdatePhase {
+    Disabled,
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Ready,
+    Installing,
+    Error,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateStatus {
-    /// `disabled`, `idle`, `checking`, `upToDate`, `available` (only for the
-    /// standalone exe), `downloading`, `ready`, `installing` or `error`.
-    pub state: Cow<'static, str>,
+    pub state: UpdatePhase,
     pub version: Option<String>,
     /// Signed changelog entries of `version` and the releases before it,
     /// newest first.
@@ -159,7 +173,10 @@ impl Inner {
     /// is starting. A check under way looks again once it ends, so meanwhile
     /// the state says checking. Returns whether it forgot.
     fn reset(&mut self) -> bool {
-        if matches!(self.status.state.as_ref(), "disabled" | "installing") {
+        if matches!(
+            self.status.state,
+            UpdatePhase::Disabled | UpdatePhase::Installing
+        ) {
             return false;
         }
         self.generation += 1;
@@ -167,9 +184,9 @@ impl Inner {
         self.next_check = 0;
         self.status = UpdateStatus {
             state: if self.checking {
-                "checking".into()
+                UpdatePhase::Checking
             } else {
-                "idle".into()
+                UpdatePhase::Idle
             },
             portable: self.status.portable,
             ..Default::default()
@@ -202,7 +219,7 @@ impl Inner {
     /// reset, and never while an installer is starting, whose state only the
     /// install itself ends.
     fn current(&self, generation: u64) -> bool {
-        self.generation == generation && self.status.state != "installing"
+        self.generation == generation && self.status.state != UpdatePhase::Installing
     }
 
     /// Hands out the ready installer to run, now installing.
@@ -210,8 +227,8 @@ impl Inner {
         let ready = self
             .ready
             .clone()
-            .filter(|_| self.status.state == "ready")?;
-        self.status.state = "installing".into();
+            .filter(|_| self.status.state == UpdatePhase::Ready)?;
+        self.status.state = UpdatePhase::Installing;
         self.status.error = None;
         Some(ready)
     }
@@ -219,15 +236,15 @@ impl Inner {
     /// The installer did not start: offered again, with `error` unless the
     /// administrator prompt was declined; or, `changed` on disk, dropped.
     fn install_failed(&mut self, changed: bool, error: Option<String>) {
-        if self.status.state != "installing" {
+        if self.status.state != UpdatePhase::Installing {
             return;
         }
         if changed {
             self.ready = None;
             self.next_check = 0;
-            self.status.state = "error".into();
+            self.status.state = UpdatePhase::Error;
         } else {
-            self.status.state = "ready".into();
+            self.status.state = UpdatePhase::Ready;
         }
         self.status.error = error;
     }
@@ -338,9 +355,9 @@ pub fn init_updates(identifier: &str) -> (Updates, bool) {
     };
     let status = UpdateStatus {
         state: if disabled.is_some() {
-            "disabled".into()
+            UpdatePhase::Disabled
         } else {
-            "idle".into()
+            UpdatePhase::Idle
         },
         error: disabled.clone(),
         portable,
@@ -379,7 +396,7 @@ fn publish(app: &Host, status: &UpdateStatus) {
     let offered = status
         .version
         .as_deref()
-        .filter(|_| matches!(status.state.as_ref(), "ready" | "available"));
+        .filter(|_| matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available));
     crate::shell::set_tray_update(app, offered);
 }
 
@@ -713,11 +730,14 @@ async fn check_once(app: &Host, generation: u64) {
     update_status(app, |inner| {
         // `checking` (a reset during the last pass) and `downloading` are this
         // check's own: `begin_check` lets only one run.
-        busy = matches!(inner.status.state.as_ref(), "disabled" | "installing");
+        busy = matches!(
+            inner.status.state,
+            UpdatePhase::Disabled | UpdatePhase::Installing
+        );
         quiet = inner.ready.is_some();
         if !busy && !quiet {
             inner.status = UpdateStatus {
-                state: "checking".into(),
+                state: UpdatePhase::Checking,
                 portable: inner.status.portable,
                 checked_at: inner.status.checked_at,
                 ..Default::default()
@@ -758,7 +778,7 @@ async fn check_once(app: &Host, generation: u64) {
             inner.next_check = now + RETRY_AFTER_MS;
             // A downloaded update can still be installed.
             if inner.ready.is_none() {
-                inner.status.state = "error".into();
+                inner.status.state = UpdatePhase::Error;
                 inner.status.error = Some(join(&failures));
                 inner.status.checked_at = Some(now);
             }
@@ -774,7 +794,7 @@ async fn check_once(app: &Host, generation: u64) {
             had = inner.ready.take().is_some();
             inner.next_check = now + CHECK_EVERY_MS;
             inner.status = UpdateStatus {
-                state: "upToDate".into(),
+                state: UpdatePhase::UpToDate,
                 checked_at: Some(now),
                 source: Some(source),
                 portable: inner.status.portable,
@@ -803,17 +823,17 @@ async fn check_once(app: &Host, generation: u64) {
             .ready
             .as_ref()
             .is_some_and(|r| r.version == update.version && r.signature == update.signature);
-        if inner.ready.is_some() && !already && inner.status.state == "ready" {
+        if inner.ready.is_some() && !already && inner.status.state == UpdatePhase::Ready {
             previous = Some(inner.status.clone());
         }
         let size = if already { inner.status.total } else { None };
         inner.status = UpdateStatus {
             state: if already {
-                "ready".into()
+                UpdatePhase::Ready
             } else if inner.status.portable {
-                "available".into()
+                UpdatePhase::Available
             } else {
-                "downloading".into()
+                UpdatePhase::Downloading
             },
             version: Some(update.version.clone()),
             releases: releases.clone(),
@@ -885,7 +905,7 @@ async fn check_once(app: &Host, generation: u64) {
                     Ok(ready) => {
                         let kept = update_found(app, generation, |inner| {
                             inner.ready = Some(ready);
-                            inner.status.state = "ready".into();
+                            inner.status.state = UpdatePhase::Ready;
                             inner.status.received = bytes.len() as u64;
                             inner.status.total = Some(bytes.len() as u64);
                             inner.status.source = Some(host);
@@ -931,7 +951,7 @@ async fn check_once(app: &Host, generation: u64) {
         match previous.take().filter(|_| inner.ready.is_some()) {
             Some(offer) => inner.status = offer,
             None => {
-                inner.status.state = "error".into();
+                inner.status.state = UpdatePhase::Error;
                 inner.status.error = Some(tr!("updater.downloadFailed", error = join(&failures)));
             }
         }
@@ -1078,7 +1098,7 @@ fn restore(app: &Host) {
     update_status(app, |inner| {
         // A check that already got further wins, and a reset (another
         // channel) meanwhile removed the installer.
-        if inner.status.state != "idle" || inner.generation != generation {
+        if inner.status.state != UpdatePhase::Idle || inner.generation != generation {
             return;
         }
         inner.ready = Some(Ready {
@@ -1087,7 +1107,7 @@ fn restore(app: &Host) {
             signature: pending.signature.clone(),
         });
         inner.status = UpdateStatus {
-            state: "ready".into(),
+            state: UpdatePhase::Ready,
             version: Some(pending.version),
             releases,
             date: pending.date,
@@ -1545,7 +1565,7 @@ mod tests {
 
     fn ready(version: &str) -> Inner {
         let mut inner = Inner::new(UpdateStatus {
-            state: "ready".into(),
+            state: UpdatePhase::Ready,
             version: Some(version.into()),
             ..Default::default()
         });
@@ -1566,7 +1586,7 @@ mod tests {
         // check's result for the old channel no longer applies.
         assert!(inner.reset());
         assert!(inner.ready.is_none());
-        assert_eq!(inner.status.state, "checking");
+        assert_eq!(inner.status.state, UpdatePhase::Checking);
         assert!(!inner.current(first));
         // It runs again for the new channel, then ends.
         let second = inner.end_check(first).unwrap();
@@ -1576,7 +1596,7 @@ mod tests {
         assert_eq!(inner.end_check(second), None);
         // With no check running, a reset just goes idle.
         assert!(inner.reset());
-        assert_eq!(inner.status.state, "idle");
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
     }
 
     #[test]
@@ -1585,7 +1605,7 @@ mod tests {
         let generation = inner.begin_check().unwrap();
         let installing = inner.start_install().unwrap();
         assert_eq!(installing.version, "0.2.0");
-        assert_eq!(inner.status.state, "installing");
+        assert_eq!(inner.status.state, UpdatePhase::Installing);
         assert!(inner.start_install().is_none(), "installing already");
         // A newer release found by the quiet check meanwhile is not applied,
         // nor taken as the offer to fall back to.
@@ -1594,15 +1614,15 @@ mod tests {
         assert_eq!(inner.end_check(generation), None);
         // The administrator prompt declined: the same update offered again.
         inner.install_failed(false, None);
-        assert_eq!(inner.status.state, "ready");
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
         assert_eq!(inner.status.version.as_deref(), Some("0.2.0"));
         assert_eq!(inner.ready.as_ref().unwrap().version, "0.2.0");
         // Only an installing state is ended by the install.
         inner.install_failed(true, Some("changed".into()));
-        assert_eq!(inner.status.state, "ready");
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
         inner.start_install().unwrap();
         inner.install_failed(true, Some("changed".into()));
-        assert_eq!(inner.status.state, "error");
+        assert_eq!(inner.status.state, UpdatePhase::Error);
         assert!(inner.ready.is_none());
     }
 

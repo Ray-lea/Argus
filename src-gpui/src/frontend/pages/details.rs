@@ -14,10 +14,11 @@ mod sheet;
 impl Desktop {
     /// Whether the process page shows its details pane now.
     pub(in crate::frontend) fn details_shown(&self) -> bool {
-        match self.details_mode {
+        match self.process.details_mode {
             DetailsMode::Open => true,
             DetailsMode::Closed => false,
             DetailsMode::Auto => self
+                .process
                 .selected
                 .get("processes")
                 .is_some_and(|key| !key.is_empty()),
@@ -25,7 +26,7 @@ impl Desktop {
     }
     /// Sets when the details pane shows, and keeps the choice.
     pub(in crate::frontend) fn set_details_mode(&mut self, mode: DetailsMode) {
-        self.details_mode = mode;
+        self.process.details_mode = mode;
         self.prefs.set("detailsPanel", mode.key());
     }
     /// The details button's menu: each mode, the current one checked.
@@ -39,9 +40,9 @@ impl Desktop {
             .map(|mode| {
                 MenuItem::new(
                     label(&format!("shell.details.mode.{}", mode.key())),
-                    Action::Details(Some(mode)),
+                    FrontendAction::Details(Some(mode)),
                 )
-                .checked(self.details_mode == mode)
+                .checked(self.process.details_mode == mode)
             })
             .collect();
         self.open_popup(items, window, cx);
@@ -49,7 +50,7 @@ impl Desktop {
     /// A row asked for its details: a hidden pane opens and stays open. The
     /// automatic pane shows them already, the row being selected.
     pub(in crate::frontend) fn reveal_details(&mut self) {
-        if self.details_mode == DetailsMode::Closed {
+        if self.process.details_mode == DetailsMode::Closed {
             self.set_details_mode(DetailsMode::Open);
         }
     }
@@ -117,7 +118,8 @@ impl Desktop {
 
     /// The width the pane occupies: never more than its share of a narrow window.
     pub(in crate::frontend) fn details_display_width(&self, window: &Window) -> f32 {
-        self.details_width
+        self.process
+            .details_width
             .min(f32::from(window.viewport_size().width) * WINDOW_SHARE)
             .max(1.)
     }
@@ -149,7 +151,7 @@ impl Desktop {
         let progress = ease_out()(entering);
         let offset = point(pane - width + px((1. - progress) * 24.), px(0.));
         {
-            let mut motion = self.pane_motion.borrow_mut();
+            let mut motion = self.charts.pane_motion.borrow_mut();
             motion.offset = offset;
             motion.opacity = progress;
         }
@@ -159,7 +161,7 @@ impl Desktop {
             cx,
         );
         let wider = (width - pane).max(px(0.));
-        let motion = self.pane_motion.clone();
+        let motion = self.charts.pane_motion.clone();
         super::super::shift::clipped(
             super::super::shift::shifted(
                 div()
@@ -197,6 +199,7 @@ impl Desktop {
         // The visible rows already hold their members; anything filtered out
         // or folded away is found in the snapshot instead.
         if let Some(row) = self
+            .process
             .rows
             .iter()
             .find(|row| row.section.is_none() && row.key == key)
@@ -257,7 +260,7 @@ impl Desktop {
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
         let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
             ExtraCounters::All
-        } else if self.page == "processes" && self.details_shown() {
+        } else if self.nav.page == "processes" && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
                 members.map(|member| member.pid).collect()
             };
@@ -266,7 +269,12 @@ impl Desktop {
             if !picked.is_empty() {
                 ExtraCounters::processes(pids(&mut picked.iter().flat_map(|row| row.members())))
             } else {
-                let key = self.selected.get("processes").cloned().unwrap_or_default();
+                let key = self
+                    .process
+                    .selected
+                    .get("processes")
+                    .cloned()
+                    .unwrap_or_default();
                 ExtraCounters::processes(
                     self.details_pick(&key)
                         .map(|picked| pids(&mut picked.members.into_iter()))
@@ -314,8 +322,13 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let key = self.selected.get("processes").cloned().unwrap_or_default();
+        let p = self.nav.palette;
+        let key = self
+            .process
+            .selected
+            .get("processes")
+            .cloned()
+            .unwrap_or_default();
         let picked = self.details_pick(&key);
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| ScrollHandle::new())
@@ -340,9 +353,14 @@ impl Desktop {
                     "name": picked.process.map(model::title),
                 });
                 // A group's processes end together; no tree is ended for them.
-                let tree = (!picked.group).then(|| Action::Dialog("endTree".into(), args.clone()));
-                let actions =
-                    self.details_actions(&picked, Action::Dialog("end".into(), args), tree, cx);
+                let tree =
+                    (!picked.group).then(|| FrontendAction::Dialog("endTree".into(), args.clone()));
+                let actions = self.details_actions(
+                    &picked,
+                    FrontendAction::Dialog("end".into(), args),
+                    tree,
+                    cx,
+                );
                 (
                     self.details_body(&key, &picked, window, cx),
                     Some(actions),
@@ -412,7 +430,7 @@ impl Desktop {
     /// The handle on the pane's left edge: drag it, use the arrow keys, Home or
     /// End, or double-click to go back to the default.
     fn details_splitter(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let focus = window
             .use_keyed_state("details-splitter-focus", cx, |_, cx| {
                 cx.focus_handle().tab_stop(true)
@@ -420,6 +438,7 @@ impl Desktop {
             .read(cx)
             .clone();
         let dragging = self
+            .nav
             .drag
             .as_ref()
             .is_some_and(|(kind, _, _)| kind == "details");
@@ -458,14 +477,15 @@ impl Desktop {
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     if event.click_count >= 2 {
-                        this.drag = None;
-                        this.details_width = Self::clamp_details_width(
+                        this.nav.drag = None;
+                        this.process.details_width = Self::clamp_details_width(
                             f32::from(theme::dimension("detailsWidth")),
                             window,
                         );
-                        this.prefs.set("detailsWidth", this.details_width);
+                        this.prefs.set("detailsWidth", this.process.details_width);
                     } else {
-                        this.drag = Some(("details".into(), event.position, this.details_width));
+                        this.nav.drag =
+                            Some(("details".into(), event.position, this.process.details_width));
                     }
                     cx.stop_propagation();
                     cx.notify();
@@ -474,14 +494,14 @@ impl Desktop {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
                 let width = match event.keystroke.key.as_str() {
-                    "left" => this.details_width + KEY_STEP,
-                    "right" => this.details_width - KEY_STEP,
+                    "left" => this.process.details_width + KEY_STEP,
+                    "right" => this.process.details_width - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,
                     "end" => Self::DETAILS_MAX_WIDTH,
                     _ => return,
                 };
-                this.details_width = Self::clamp_details_width(width, window);
-                this.prefs.set("detailsWidth", this.details_width);
+                this.process.details_width = Self::clamp_details_width(width, window);
+                this.prefs.set("detailsWidth", this.process.details_width);
                 cx.stop_propagation();
                 cx.notify();
             }))
@@ -496,7 +516,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let Some(process) = picked.process else {
             return div().into_any_element();
         };
@@ -539,7 +559,7 @@ impl Desktop {
                         "copy-process-details",
                         "CopyIcon",
                         label("details.copy.action"),
-                        Action::CopyDetails(key.to_owned()),
+                        FrontendAction::CopyDetails(key.to_owned()),
                         px(14.),
                         cx,
                     ))
@@ -547,7 +567,7 @@ impl Desktop {
                         "deselect-process",
                         "DismissIcon",
                         label("details.deselect"),
-                        Action::Select(String::new()),
+                        FrontendAction::Select(String::new()),
                         px(14.),
                         cx,
                     )),
@@ -557,15 +577,12 @@ impl Desktop {
                     "details-watch",
                     "EyeIcon",
                     label("history.watch.start"),
-                    Action::Preference(
-                        "watchProcess".into(),
-                        json!({
-                            "op": "start",
-                            "pid": target.pid,
-                            "createTime": target.create_time.0,
-                            "name": target.name,
-                        }),
-                    ),
+                    FrontendAction::WatchProcess(json!({
+                        "op": "start",
+                        "pid": target.pid,
+                        "createTime": target.create_time.0,
+                        "name": target.name,
+                    })),
                     px(14.),
                     cx,
                 )
@@ -739,7 +756,7 @@ impl Desktop {
 
     /// Facts as the pane shows them: name and value in two columns.
     fn details_fact_rows(&self, facts: Vec<Fact>, names: f32, cx: &Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let rows = facts
             .into_iter()
             .map(|fact| {
@@ -764,7 +781,7 @@ impl Desktop {
                             .hover(|style| style.underline())
                             .child(fact.text)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.act(Action::Select(key.clone()), window, cx)
+                                this.act(FrontendAction::Select(key.clone()), window, cx)
                             }))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .into_any_element()
@@ -847,7 +864,7 @@ impl Desktop {
         hosted: &[&argus_core::services::ServiceInfo],
         cx: &Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut list = div().flex().flex_col().gap(px(2.));
         for service in hosted {
             let name = service.name.clone();
@@ -881,11 +898,7 @@ impl Desktop {
                             .child(name),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(
-                            Action::Preference("goToService".into(), json!(target)),
-                            window,
-                            cx,
-                        )
+                        this.act(FrontendAction::GoToService(target.clone()), window, cx)
                     }))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
             );
@@ -899,7 +912,7 @@ impl Desktop {
         members: &[&argus_core::ProcessRow],
         cx: &Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut sorted = members.to_vec();
         sorted.sort_by(|a, b| {
             b.cpu
@@ -958,11 +971,7 @@ impl Desktop {
                         .child(theme::memory(member.private_ws as f64)),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.act(
-                        Action::Preference("revealProcess".into(), target.clone()),
-                        window,
-                        cx,
-                    )
+                    this.act(FrontendAction::RevealProcess(target.clone()), window, cx)
                 }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
             );
@@ -975,18 +984,18 @@ impl Desktop {
     fn details_actions(
         &self,
         picked: &Picked<'_>,
-        end: Action,
-        tree: Option<Action>,
+        end: FrontendAction,
+        tree: Option<FrontendAction>,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         if picked.process.is_none() {
             return div().into_any_element();
         }
         let danger = p.danger;
         let on_danger = cx.theme().danger_foreground;
         let control_hover = design_color("control-hover", cx);
-        let action_button = |id: &'static str, name: String, action: Action| {
+        let action_button = |id: &'static str, name: String, action: FrontendAction| {
             Button::new(id)
                 .disabled(picked.members.iter().any(|member| member.create_time.0 < 0))
                 .line_height(theme::line_height())
@@ -1044,7 +1053,7 @@ impl Desktop {
     }
 
     fn details_exited(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let glyph = icon("InfoIcon", p.ink)
             .w(px(32.))
             .h(px(32.))
@@ -1053,7 +1062,7 @@ impl Desktop {
             "deselect-exited",
             "DismissIcon",
             label("common.close"),
-            Action::Select(String::new()),
+            FrontendAction::Select(String::new()),
             px(14.),
             cx,
         );
@@ -1142,7 +1151,7 @@ impl Desktop {
         maximum: Option<f64>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         // The card is the matte for the curve and the figures painted above it.
         let chart = self.chart(id, &[(key, color)], maximum, px(36.), false, cx);
         div()
@@ -1185,14 +1194,14 @@ impl Desktop {
             .mb(px(6.))
             .text_size(theme::font(12.))
             .font_weight(theme::LABEL_WEIGHT)
-            .text_color(self.palette.muted)
+            .text_color(self.nav.palette.muted)
             .child(title)
             .into_any_element()
     }
 
     /// Name and value pairs in two columns.
     fn details_facts(&self, rows: Vec<(String, AnyElement)>, names: f32) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex()
             .flex_col()
@@ -1222,7 +1231,7 @@ impl Desktop {
 
     /// Monospaced, selectable text in a box: a path or a command line.
     fn details_code(&self, id: &str, value: &str, mono: &SharedString) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex_1()
             .min_w_0()
@@ -1259,7 +1268,7 @@ impl Desktop {
                         format!("{id}-reveal"),
                         "FolderIcon",
                         label("common.openFileLocation"),
-                        Action::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                        FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
                             path: path.to_owned(),
                         }),
                         px(14.),
@@ -1269,7 +1278,7 @@ impl Desktop {
                         format!("{id}-copy"),
                         "CopyIcon",
                         label("common.copyPath"),
-                        Action::Copy(path.into(), "actions.copyWhat.path"),
+                        FrontendAction::Copy(path.into(), "actions.copyWhat.path"),
                         px(14.),
                         cx,
                     )),
@@ -1282,11 +1291,11 @@ impl Desktop {
         id: impl Into<SharedString>,
         glyph: &str,
         name: String,
-        action: Action,
+        action: FrontendAction,
         glyph_size: Pixels,
         cx: &Context<Self>,
     ) -> Button {
-        let p = self.palette;
+        let p = self.nav.palette;
         let tip = name.clone();
         Button::new(id.into())
             .size(px(24.))
@@ -1302,7 +1311,7 @@ impl Desktop {
     }
 
     fn overview_view(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let parts = self.overview_parts();
         let visible = self.prefs.get("overviewHardwareVisible", true);
         let copied = std::iter::once(label("details.overview.title"))
@@ -1333,7 +1342,7 @@ impl Desktop {
                     "overview-copy",
                     "CopyIcon",
                     label("details.overview.copy"),
-                    Action::Copy(copied, "details.overview.copyWhat"),
+                    FrontendAction::Copy(copied, "details.overview.copyWhat"),
                     px(16.),
                     cx,
                 )
@@ -1343,7 +1352,7 @@ impl Desktop {
                 "overview-visibility",
                 if visible { "EyeIcon" } else { "EyeOffIcon" },
                 visibility,
-                Action::Preference("overviewHardwareVisible".into(), json!(!visible)),
+                FrontendAction::Preference("overviewHardwareVisible".into(), json!(!visible)),
                 px(16.),
                 cx,
             ))
@@ -1419,7 +1428,7 @@ impl Desktop {
             .child(self.icon_probe(&toggle))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.act(
-                    Action::Preference("overviewTipsExpanded".into(), json!(!expanded)),
+                    FrontendAction::Preference("overviewTipsExpanded".into(), json!(!expanded)),
                     window,
                     cx,
                 )
@@ -1505,7 +1514,7 @@ impl Desktop {
                                 }),
                         )
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.act(Action::Device(device.clone()), window, cx)
+                            this.act(FrontendAction::Device(device.clone()), window, cx)
                         }))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
                 );
@@ -1518,7 +1527,7 @@ impl Desktop {
     /// The second tip, with the toolbar's panel button set in the sentence
     /// like the interface's inline `.overview-key`.
     fn overview_close_tip(&self) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         const MARK: char = '\u{FFFC}';
         let key = div()
             .w(px(KEY_WIDTH))
@@ -1553,7 +1562,12 @@ impl Desktop {
     /// when a part of it does, and is otherwise left as drawn.
     pub(in crate::frontend) fn details_follow_sample(&self) -> bool {
         use std::hash::{Hash, Hasher};
-        let key = self.selected.get("processes").cloned().unwrap_or_default();
+        let key = self
+            .process
+            .selected
+            .get("processes")
+            .cloned()
+            .unwrap_or_default();
         if self.details_pick(&key).is_some() {
             return true;
         }
@@ -1562,14 +1576,14 @@ impl Desktop {
             (&part.device, &part.kind, &part.name, &part.detail).hash(&mut digest);
         }
         let digest = Some(digest.finish());
-        self.ui.overview_seen.replace(digest) != digest
+        self.process.overview_seen.replace(digest) != digest
     }
 
     fn overview_parts(&self) -> Vec<Part> {
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Vec::new();
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         let hw = &snapshot.hardware;
         let cpu = &hw.cpu;
         let memory = &hw.memory;

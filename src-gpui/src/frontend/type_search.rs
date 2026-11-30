@@ -188,7 +188,7 @@ impl InputHandler for SearchComposer {
         if let Some(started) = started {
             let _ = self
                 .desktop
-                .update(cx, |desktop, _| desktop.composing = Some(started));
+                .update(cx, |desktop, _| desktop.process.composing = Some(started));
         }
     }
 
@@ -223,10 +223,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let searching = self.search.read(cx).focus_handle(cx).is_focused(window);
+        let searching = self
+            .process
+            .search
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window);
         if !armed(
-            &self.page,
-            self.popup.is_some() || self.modal.is_some(),
+            &self.nav.page,
+            self.overlay.popup.is_some() || self.overlay.modal.is_some(),
             searching,
         ) {
             return None;
@@ -235,7 +240,7 @@ impl Desktop {
         // nothing (the window has just opened, a menu has closed), the page
         // takes it, as a click on an empty spot does.
         if window.focused(cx).is_none() {
-            let focus = self.focus.clone();
+            let focus = self.nav.focus.clone();
             window.defer(cx, move |window, cx| {
                 if window.focused(cx).is_none() {
                     focus.focus(window, cx);
@@ -244,7 +249,7 @@ impl Desktop {
         }
         let composer = SearchComposer {
             desktop: cx.entity().downgrade(),
-            search: self.search.clone(),
+            search: self.process.search.clone(),
         };
         Some(
             canvas(
@@ -269,11 +274,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> ComposedSearch {
         let started = ComposedSearch {
-            before: self.query.clone(),
+            before: self.process.query.clone(),
             back: window.focused(cx),
         };
-        let query = self.query.clone();
-        self.search.update(cx, |state, cx| {
+        let query = self.process.query.clone();
+        self.process.search.update(cx, |state, cx| {
             state.set_value(query, window, cx);
             state.focus(window, cx);
         });
@@ -283,7 +288,8 @@ impl Desktop {
 
     /// Whether the search box holds text an input method is still composing.
     fn search_composing(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.search
+        self.process
+            .search
             .update(cx, |state, cx| state.marked_text_range(window, cx))
             .is_some()
     }
@@ -292,18 +298,29 @@ impl Desktop {
     /// ended once nothing is marked. Cancelled, it leaves the box as it was
     /// and gives the keyboard back, unless something else has taken it since.
     pub(super) fn composition_settled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(started) = &self.composing else {
+        let Some(started) = &self.process.composing else {
             return;
         };
         let marked = self.search_composing(window, cx);
-        let value = self.search.read(cx).value();
+        let value = self.process.search.read(cx).value();
         match settled(&started.before, &value, marked) {
             Settled::Composing => {}
-            Settled::Committed => self.composing = None,
+            Settled::Committed => self.process.composing = None,
             Settled::Cancelled => {
-                let back = self.composing.take().and_then(|started| started.back);
-                if self.search.read(cx).focus_handle(cx).is_focused(window) {
-                    back.unwrap_or_else(|| self.focus.clone()).focus(window, cx);
+                let back = self
+                    .process
+                    .composing
+                    .take()
+                    .and_then(|started| started.back);
+                if self
+                    .process
+                    .search
+                    .read(cx)
+                    .focus_handle(cx)
+                    .is_focused(window)
+                {
+                    back.unwrap_or_else(|| self.nav.focus.clone())
+                        .focus(window, cx);
                 }
             }
         }

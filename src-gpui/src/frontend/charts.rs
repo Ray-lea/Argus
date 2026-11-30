@@ -1,7 +1,10 @@
 //! Time-series adapter for GPUI's native plot primitives. Unknown samples remain gaps.
 use super::*;
+mod geometry;
 mod raster;
 mod rate;
+mod sprites;
+mod worker;
 pub(in crate::frontend) use raster::{
     paint_fade, release_all as release_textures, sparkline_image,
 };
@@ -1365,13 +1368,15 @@ pub(in crate::frontend) fn swatch(color: Hsla, dashed: bool, width: Pixels) -> A
 impl Desktop {
     /// How many series chart `id` draws, layers included (test control `inspectLayout`).
     pub(in crate::frontend) fn chart_series(&self, id: &str) -> Option<usize> {
-        self.chart_entries
+        self.charts
+            .entries
             .borrow()
             .get(id)
             .map(|entry| entry.plot.borrow().series.len())
     }
     pub(in crate::frontend) fn chart_bounds(&self, id: &str) -> Option<Bounds<Pixels>> {
-        self.chart_placements
+        self.charts
+            .placements
             .borrow()
             .get(id)
             .map(|placement| placement.bounds)
@@ -1384,10 +1389,10 @@ impl Desktop {
     ) -> AnyElement {
         let plot = plot_rc.borrow();
         let id = plot.id.to_string();
-        let placements = self.chart_placements.clone();
+        let placements = self.charts.placements.clone();
         let placed_plot = plot_rc.clone();
-        let slide = self.chart_slide.clone();
-        let lives = self.chart_lives.borrow().clone();
+        let slide = self.charts.slide.clone();
+        let lives = self.charts.lives.borrow().clone();
         let overlay = look.overlay.clone();
         // The name and top above the frame, the span and zero below it; in a
         // short performance card, inside the frame (drawn by the chart layer).
@@ -1404,12 +1409,12 @@ impl Desktop {
             )
         });
         let (outside, inside) = match captions {
-            Some((top, bottom)) if self.chart_captions_inside.get() => (
+            Some((top, bottom)) if self.charts.captions_inside.get() => (
                 None,
                 Some(Rc::new(FrameCaptions {
                     top,
                     bottom,
-                    color: self.palette.muted,
+                    color: self.nav.palette.muted,
                 })),
             ),
             captions => (captions, None),
@@ -1436,7 +1441,7 @@ impl Desktop {
             .series
             .first()
             .map(|s| s.color)
-            .unwrap_or(self.palette.accent);
+            .unwrap_or(self.nav.palette.accent);
         let flexible = !matches!(height, ChartHeight::Fixed(_));
         let caption_row = |(left, right): (String, String)| {
             div()
@@ -1446,7 +1451,7 @@ impl Desktop {
                 .gap_3()
                 .my(px(2.))
                 .text_size(theme::font(12.))
-                .text_color(self.palette.muted)
+                .text_color(self.nav.palette.muted)
                 .child(div().min_w_0().truncate().child(left))
                 .child(div().flex_shrink_0().child(right))
         };
@@ -1478,7 +1483,7 @@ impl Desktop {
                     if look.frame {
                         // Put the opaque matte behind the antialiased border. The rectangular
                         // plot clip can include corner texels that a rounded fill leaves clear.
-                        d.bg(self.palette.chart_surface).child(
+                        d.bg(self.nav.palette.chart_surface).child(
                             div()
                                 .size_full()
                                 .overflow_hidden()
@@ -1527,7 +1532,7 @@ impl Desktop {
             .gap_x_4()
             .mt(px(6.))
             .text_size(theme::font(12.))
-            .text_color(self.palette.muted)
+            .text_color(self.nav.palette.muted)
             .children(
                 entries
                     .into_iter()
@@ -1620,7 +1625,7 @@ impl Desktop {
             scale,
             interval: self.interval,
             locale: argus_core::i18n::locale(),
-            mode: self.chart_clock.borrow().mode,
+            mode: self.charts.clock.borrow().mode,
             paused: self.paused || self.control_paused,
             interactive: look.tooltip,
             grid: look.frame,
@@ -1628,9 +1633,9 @@ impl Desktop {
             network_bits: bits,
             byte_unit: ByteUnit::current(),
         };
-        self.active_charts.borrow_mut().insert(id.into());
-        let render = self.render_count;
-        let mut entries = self.chart_entries.borrow_mut();
+        self.charts.active.borrow_mut().insert(id.into());
+        let render = self.nav.render_count.get();
+        let mut entries = self.charts.entries.borrow_mut();
         // Built in the previous desktop render too: on screen without a break.
         let continuous = entries
             .get(id)
@@ -1665,7 +1670,7 @@ impl Desktop {
                 let source = hash_of((&stable, line.factor.to_bits(), line.absolute));
                 let mut points = stable
                     .as_ref()
-                    .and_then(|stable| self.timeline.points(stable))
+                    .and_then(|stable| self.charts.timeline.points(stable))
                     .unwrap_or_default();
                 if line.factor != 1. || line.absolute {
                     for (_, value) in &mut points {
@@ -1723,7 +1728,7 @@ impl Desktop {
             .map(|entry| entry.plot.borrow().readout.clone())
             .unwrap_or_default();
         let now = Instant::now();
-        let moving = self.chart_clock.borrow().mode != motion::Mode::Off
+        let moving = self.charts.clock.borrow().mode != motion::Mode::Off
             && !(self.paused || self.control_paused);
         match previous_max {
             Some(previous) if previous != max && moving => {
@@ -1778,7 +1783,7 @@ impl Desktop {
             ticks: None,
             geometry_start: start,
             measured_width: width,
-            live_clock: Some(self.chart_clock.clone()),
+            live_clock: Some(self.charts.clock.clone()),
             image_surface,
             dash_phases,
             rescale,
@@ -1817,7 +1822,7 @@ impl Desktop {
             .get::<Option<bool>>("motion.ui", None)
             .unwrap_or(system);
         cx.set_reduce_motion(!motion);
-        self.ui.icon_motions.set_still(!motion);
+        self.nav.icon_motions.set_still(!motion);
         // Native window transitions have their own choice, independent of the UI.
         crate::window_motion::set_enabled(
             self.host
@@ -1834,13 +1839,13 @@ impl Desktop {
                 (self.prefs.get::<Option<bool>>("motion.charts", None) == Some(false))
                     .then(|| "off".into())
             });
-        self.chart_clock.borrow_mut().mode = motion::Mode::parse(
+        self.charts.clock.borrow_mut().mode = motion::Mode::parse(
             saved
                 .as_deref()
                 .unwrap_or(if system { "fluid" } else { "off" }),
         );
         if self.options.fixture.is_some() && !self.fixture_samples {
-            self.chart_clock.borrow_mut().set_paused(true);
+            self.charts.clock.borrow_mut().set_paused(true);
         }
     }
     pub(in crate::frontend) fn schedule_chart_tick(
@@ -1850,33 +1855,33 @@ impl Desktop {
     ) {
         // The history page's curves glide on a tick of their own.
         self.schedule_history_glide(window, cx);
-        let active = matches!(self.page.as_str(), "processes" | "performance")
-            && self.modal.is_none()
+        let active = matches!(self.nav.page.as_str(), "processes" | "performance")
+            && self.overlay.modal.is_none()
             && (self.options.fixture.is_none() || self.fixture_samples)
             && self.host.get_window("main").is_some_and(|w| {
                 w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
             });
-        if self.chart_tick_queued
+        if self.charts.tick_queued
             || !active
-            || !self.chart_clock.borrow().moving()
-            || self.active_charts.borrow().is_empty()
+            || !self.charts.clock.borrow().moving()
+            || self.charts.active.borrow().is_empty()
         {
             return;
         }
-        self.chart_tick_queued = true;
+        self.charts.tick_queued = true;
         let owner = cx.entity().downgrade();
         window.on_next_frame(move |window, cx| {
             let _ = owner.update(cx, |this, cx| {
-                this.chart_tick_queued = false;
-                this.chart_frame = this.chart_frame.wrapping_add(1);
-                let mode = this.chart_clock.borrow().mode;
+                this.charts.tick_queued = false;
+                this.charts.frame = this.charts.frame.wrapping_add(1);
+                let mode = this.charts.clock.borrow().mode;
                 let refresh =
                     motion::frame_period(motion::Mode::Fluid, window.refresh_interval(cx));
                 let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
                     / refresh.as_secs_f64())
                 .round()
                 .max(1.) as u64;
-                if this.chart_frame.is_multiple_of(every) {
+                if this.charts.frame.is_multiple_of(every) {
                     this.animate_charts(window, cx);
                 }
                 this.schedule_chart_tick(window, cx);
@@ -1884,10 +1889,10 @@ impl Desktop {
         });
     }
     fn animate_charts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.chart_clock.borrow().moving() {
+        if !self.charts.clock.borrow().moving() {
             return;
         }
-        if let Some(layer) = &self.chart_layer {
+        if let Some(layer) = &self.charts.layer {
             layer.update(cx, |layer, cx| layer.advance(window, cx));
         }
     }

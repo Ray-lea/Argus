@@ -1,6 +1,17 @@
+use super::handles::query_handle;
+use super::query::ProcessQuery;
+use super::rates::process_cycles;
 use super::*;
+use crate::identity::NtBirthTicks;
+use crate::meta::MetaStore;
+use crate::nt::query_system_information;
+use crate::util::filetime_ticks;
 use std::os::windows::{io::AsRawHandle, process::CommandExt};
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
+use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::System::Threading::GetProcessTimes;
 
 struct ChildProcess(Child);
 

@@ -41,7 +41,9 @@ impl Desktop {
                 .collect(),
             intervals.iter().position(|ms| *ms == current),
             false,
-            move |this, index, window, cx| this.act(Action::Interval(intervals[index]), window, cx),
+            move |this, index, window, cx| {
+                this.act(FrontendAction::Interval(intervals[index]), window, cx)
+            },
             cx,
         );
         cards.push(self.setting_text(
@@ -123,13 +125,13 @@ impl Desktop {
                 (
                     byte_unit.rate_symbol(MEGA).into(),
                     None,
-                    Action::Preference("netUnit".into(), json!("bytes")),
+                    FrontendAction::Preference("netUnit".into(), json!("bytes")),
                     unit != "bits",
                 ),
                 (
                     "Mbps".into(),
                     None,
-                    Action::Preference("netUnit".into(), json!("bits")),
+                    FrontendAction::Preference("netUnit".into(), json!("bits")),
                     unit == "bits",
                 ),
             ],
@@ -166,7 +168,7 @@ impl Desktop {
                 if this.options.fixture.is_some() {
                     return;
                 }
-                this.ui.busy.insert("clearHistory".into());
+                this.overlay.busy.insert("clearHistory".into());
                 this.request(
                     crate::app_command::AppCommand::ClearHistory,
                     None,
@@ -302,7 +304,7 @@ impl Desktop {
             (true, false) => tr!("settings.data.monitorPace.desktop", seconds = seconds),
             _ => tr!("settings.data.monitorPace.taskbar", seconds = seconds),
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .mt(px(6.))
             .flex()

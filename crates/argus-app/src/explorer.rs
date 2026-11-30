@@ -3,9 +3,6 @@
 #[cfg(windows)]
 mod process;
 
-#[cfg(windows)]
-pub(crate) use process::ParentAttribute;
-
 use argus_core::ProcessBirthMs;
 use serde::Serialize;
 

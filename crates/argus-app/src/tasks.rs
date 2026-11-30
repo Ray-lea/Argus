@@ -1,12 +1,18 @@
 //! User-requested launches. Shell activation runs on its own STA, off the UI thread.
 
 #[cfg(windows)]
-mod identities;
-mod options;
-
+mod command_line;
 #[cfg(windows)]
-pub use identities::launch_with;
+mod credentials;
+mod options;
+mod tokens;
+#[cfg(windows)]
+mod uac_pipe;
+
 pub use options::{SecretString, TaskIdentity, TaskOptions, requires_danger_warning};
+pub use tokens::{quote, wide};
+#[cfg(windows)]
+pub use uac_pipe::launch_with;
 #[cfg(not(windows))]
 pub fn launch_with(_owner: usize, _options: TaskOptions) -> Result<(), TaskError> {
     Err(TaskError::code("unsupported", 50))
@@ -64,28 +70,6 @@ impl TaskError {
         };
         Self { kind, code, stage }
     }
-}
-
-pub fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(Some(0)).collect()
-}
-
-/// Windows quoting for the private helper's arguments, not a shell command.
-pub fn quote(value: &str) -> String {
-    let mut result = String::from("\"");
-    let mut slashes = 0;
-    for ch in value.chars() {
-        if ch == '\\' {
-            slashes += 1;
-            continue;
-        }
-        result.push_str(&"\\".repeat(if ch == '"' { slashes * 2 + 1 } else { slashes }));
-        slashes = 0;
-        result.push(ch);
-    }
-    result.push_str(&"\\".repeat(slashes * 2));
-    result.push('"');
-    result
 }
 
 fn valid(command: &str) -> bool {
@@ -172,7 +156,7 @@ mod native {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use windows::Win32::Foundation::{
-        CloseHandle, E_ACCESSDENIED, GENERIC_ALL, HANDLE, HLOCAL, HWND, LocalFree,
+        E_ACCESSDENIED, GENERIC_ALL, HANDLE, HLOCAL, HWND, LocalFree,
     };
     use windows::Win32::Security::Authorization::{
         ConvertStringSidToSidW, EXPLICIT_ACCESS_W, GRANT_ACCESS, SetEntriesInAclW, TRUSTEE_IS_SID,
@@ -181,15 +165,15 @@ mod native {
     use windows::Win32::Security::{
         CreateRestrictedToken, EqualSid, GetTokenInformation, LUA_TOKEN, PSID, SID_AND_ATTRIBUTES,
         SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL,
-        TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL,
-        TOKEN_QUERY, TOKEN_USER, TokenDefaultDacl, TokenElevation, TokenIntegrityLevel, TokenUser,
+        TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
+        TokenDefaultDacl, TokenElevation, TokenIntegrityLevel, TokenUser,
     };
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
     };
     use windows::Win32::System::Environment::{
-        CreateEnvironmentBlock, DestroyEnvironmentBlock, ExpandEnvironmentStringsW,
-        FreeEnvironmentStringsW, GetEnvironmentStringsW, SetEnvironmentVariableW,
+        CreateEnvironmentBlock, ExpandEnvironmentStringsW, FreeEnvironmentStringsW,
+        GetEnvironmentStringsW, SetEnvironmentVariableW,
     };
     use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     use windows::Win32::System::SystemServices::SE_GROUP_INTEGRITY;
@@ -208,7 +192,8 @@ mod native {
     };
     use windows::core::{PCWSTR, PWSTR, w};
 
-    use super::identities;
+    use super::tokens::{Environment, Handle, ParentAttribute, ProcessIdToSessionId, token_buffer};
+    use super::uac_pipe;
     use super::{ErrorKind, Existing, TaskError, quote, split_command, valid, wide};
 
     const HELPER_ARG_PREFIX: &str = "--argus-run-task";
@@ -219,11 +204,6 @@ mod native {
     pub(super) const HELPER_ELEVATED: u32 = 0x2000_0101;
     pub(super) const HELPER_ENVIRONMENT: u32 = 0x2000_0102;
     static RUNNING: AtomicBool = AtomicBool::new(false);
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        pub(super) fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
-    }
 
     impl TaskError {
         pub(super) fn win(stage: &'static str, error: windows::core::Error) -> Self {
@@ -239,22 +219,10 @@ mod native {
         }
     }
 
-    pub struct Handle(pub HANDLE);
-    impl Drop for Handle {
-        fn drop(&mut self) {
-            let _ = unsafe { CloseHandle(self.0) };
-        }
-    }
     struct Com;
     impl Drop for Com {
         fn drop(&mut self) {
             unsafe { CoUninitialize() };
-        }
-    }
-    pub struct Environment(pub *mut std::ffi::c_void);
-    impl Drop for Environment {
-        fn drop(&mut self) {
-            let _ = unsafe { DestroyEnvironmentBlock(self.0) };
         }
     }
     struct Running;
@@ -323,29 +291,6 @@ mod native {
             drop(Handle(info.hProcess));
         }
         Ok(())
-    }
-
-    pub fn token_buffer(
-        token: HANDLE,
-        class: TOKEN_INFORMATION_CLASS,
-    ) -> Result<Vec<usize>, TaskError> {
-        let mut needed = 0;
-        let _ = unsafe { GetTokenInformation(token, class, None, 0, &mut needed) };
-        if needed == 0 || needed > 65536 {
-            return Err(TaskError::code("token information size", 87));
-        }
-        let mut buffer = vec![0usize; (needed as usize).div_ceil(size_of::<usize>())];
-        unsafe {
-            GetTokenInformation(
-                token,
-                class,
-                Some(buffer.as_mut_ptr().cast()),
-                needed,
-                &mut needed,
-            )
-        }
-        .map_err(|e| TaskError::win("GetTokenInformation", e))?;
-        Ok(buffer)
     }
 
     /// The elevated token may grant new process/thread objects only to Administrators.
@@ -505,8 +450,8 @@ mod native {
         if length == 0 || length >= directory.len() {
             return Err(TaskError::code("system directory", 3));
         }
-        let mut attribute = crate::explorer::ParentAttribute::new(parent)
-            .map_err(|e| TaskError::win("parent attribute", e))?;
+        let mut attribute =
+            ParentAttribute::new(parent).map_err(|e| TaskError::win("parent attribute", e))?;
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         startup.lpAttributeList = attribute.pointer();
@@ -853,7 +798,7 @@ mod native {
     /// A task-launch helper exits before native window, single-instance or settings setup.
     pub fn run_mode() -> Option<i32> {
         let args: Vec<_> = std::env::args().collect();
-        if let Some(code) = identities::run_elevated_helper_mode(&args) {
+        if let Some(code) = uac_pipe::run_elevated_helper_mode(&args) {
             return Some(code);
         }
         if args.get(1).is_none_or(|s| s != HELPER_ARG) {
@@ -882,11 +827,13 @@ mod native {
 }
 
 #[cfg(windows)]
-pub use native::{Environment, Handle, launch, launch_installed, run_mode, token_buffer};
+use native::{activate, environment_block, environment_entries, run_worker, standard};
 #[cfg(windows)]
-use native::{
-    ProcessIdToSessionId, activate, environment_block, environment_entries, run_worker, standard,
-};
+pub use native::{launch, launch_installed, run_mode};
+#[cfg(windows)]
+pub(crate) use tokens::ParentAttribute;
+#[cfg(windows)]
+pub use tokens::{Environment, Handle, token_buffer};
 
 #[cfg(all(test, windows))]
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;

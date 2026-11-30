@@ -61,8 +61,8 @@ impl Desktop {
         if paths.is_empty() {
             return;
         }
-        match self.modal.as_ref().map(|modal| modal.kind.as_str()) {
-            Some("filelock") => self.search_lockers(paths, window, cx),
+        match self.overlay.modal.as_ref().map(|modal| modal.kind) {
+            Some(ModalKind::FileLock) => self.search_lockers(paths, window, cx),
             None => self.open_dialog("filelock", json!({"paths":paths}), window, cx),
             _ => {}
         }
@@ -78,13 +78,13 @@ impl Desktop {
         if paths.is_empty() {
             return;
         }
-        if let Some(modal) = &mut self.modal
-            && modal.kind == "filelock"
+        if let Some(modal) = &mut self.overlay.modal
+            && modal.kind == ModalKind::FileLock
         {
             modal.args["paths"] = json!(paths);
             modal.error = None;
         }
-        self.ui.lock_searches += 1;
+        self.overlay.lock_searches += 1;
         self.data.remove("lockers");
         self.request(
             crate::app_command::AppCommand::FindLockers { paths },
@@ -107,9 +107,10 @@ impl Desktop {
     /// Checks the file-lock dialog's paths again, while it is open.
     pub(super) fn recheck_lockers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(paths) = self
+            .overlay
             .modal
             .as_ref()
-            .filter(|m| m.kind == "filelock")
+            .filter(|m| m.kind == ModalKind::FileLock)
             .map(|m| m.args["paths"].clone())
         {
             let paths = values(&paths)
@@ -130,7 +131,7 @@ impl Desktop {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = modal.id;
         let paths = values(&modal.args["paths"])
             .iter()
@@ -317,7 +318,7 @@ impl Desktop {
     /// A finished search (`.lock-report`): how many processes use the paths,
     /// a card for each, and a boxed note per remark on what was checked.
     pub(super) fn lock_report(&self, report: &Value, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let lockers = values(&report["lockers"]);
         let mut column = div()
             .relative()
@@ -330,8 +331,8 @@ impl Desktop {
             }));
         if !lockers.is_empty() {
             let shell = self.data.get("desktopShell");
-            let restarting = self.ui.busy.contains("explorer");
-            let scroll = scrollbar::fresh_handle("lockers", self.ui.lock_searches);
+            let restarting = self.overlay.busy.contains("explorer");
+            let scroll = scrollbar::fresh_handle("lockers", self.overlay.lock_searches);
             // `.locker-list`: scrolls past 260 px and keeps its gutter.
             column = column.child(
                 div()
@@ -431,7 +432,7 @@ impl Desktop {
         } else {
             column
                 .with_animation(
-                    ("lock-report", self.ui.lock_searches),
+                    ("lock-report", self.overlay.lock_searches),
                     Animation::new(Duration::from_millis(250)).with_easing(theme::ease_out),
                     |column, delta| column.opacity(delta).top(px((1. - delta) * 6.)),
                 )
@@ -450,7 +451,7 @@ impl Desktop {
         restarting: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         let process = self.snapshot.as_ref().and_then(|s| {
             let pid = locker["pid"].as_u64()? as u32;
             let create = locker["createTime"].as_i64()?;
@@ -569,7 +570,7 @@ impl Desktop {
                 .tooltip(|window, cx| widgets::tooltip(label("fileLock.showProcess"), window, cx))
                 .inert(process.is_none())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.preference("revealProcess", reveal.clone(), window, cx);
+                    this.reveal_process_payload(reveal.clone(), window, cx);
                 })),
             )
             .child(
@@ -642,9 +643,7 @@ impl Desktop {
             label("common.endProcess"),
             true,
             move |this, window, cx| {
-                this.ui
-                    .errors
-                    .insert("lockerEnd".into(), label_name.clone());
+                this.overlay.locker_end_name = Some(label_name.clone());
                 // A fixture never ends anything; a test control (`resolve`)
                 // answers in its place.
                 if this.options.fixture.is_some() {
