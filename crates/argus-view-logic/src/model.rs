@@ -1329,20 +1329,12 @@ pub const CPU_TEMPERATURE_SERIES: &str = "derived.cpuTemperature";
 /// Match the live figure for each sample, before the available source changes.
 pub fn cpu_temperature(hw: &Value) -> Option<f64> {
     let sensors = &hw["cpuSensors"];
-    sensors["packageCelsius"]
-        .as_f64()
-        .or_else(|| {
-            values(&sensors["coreTemperatures"])
-                .iter()
-                .filter_map(|core| core["celsius"].as_f64())
-                .reduce(f64::max)
-        })
-        .or_else(|| {
-            values(&hw["thermal"])
-                .iter()
-                .filter_map(|zone| zone["celsius"].as_f64())
-                .reduce(f64::max)
-        })
+    sensors["packageCelsius"].as_f64().or_else(|| {
+        values(&sensors["coreTemperatures"])
+            .iter()
+            .filter_map(|core| core["celsius"].as_f64())
+            .reduce(f64::max)
+    })
 }
 
 pub struct Timeline {
@@ -2653,7 +2645,7 @@ mod tests {
             json!({"cpuSensors":{"coreTemperatures":[{"celsius":67},{"celsius":65}]}}),
             json!({"cpuSensors":{"coreTemperatures":[{"celsius":66},{"celsius":71}]}}),
             json!({"cpuSensors":{"packageCelsius":69}}),
-            json!({"cpuSensors":{"state":"noData"},"thermal":[]}),
+            json!({"cpuSensors":{"state":"noData"}}),
         ];
         for (index, hardware) in readings.into_iter().enumerate() {
             timeline.push(&json!({"timestamp":index*1000,"hardware":hardware}), 1000.);
@@ -2663,7 +2655,7 @@ mod tests {
             points,
             vec![
                 (0., Some(68.)),
-                (1000., Some(56.)),
+                (1000., None),
                 (2000., Some(67.)),
                 (3000., Some(71.)),
                 (4000., Some(69.)),

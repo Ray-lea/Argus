@@ -433,8 +433,7 @@
     "open": "성능에서 ‘{device}’ 보기",
     "diskActive": "활성 시간 {value}%",
     "netTitle": "수신 및 송신 속도",
-    "netRates": "수신 {received} 송신 {sent}",
-    "acpiTemperature": "ACPI 열 영역 온도"
+    "netRates": "수신 {received} 송신 {sent}"
   },
   "memoryScope": {
     "vital": "시스템 전체의 물리 메모리에서 사용 가능한 메모리를 뺀 값입니다. 사용 중인 메모리와 수정된 메모리를 포함합니다.",

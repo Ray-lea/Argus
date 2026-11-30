@@ -103,7 +103,6 @@
     "notEnabled": "사용 안 함",
     "cache": "L{level} 캐시",
     "thermalSource": "온도 측정 소스",
-    "thermalZones": "ACPI 열 영역 {zones}",
     "thermalNone": "읽을 수 없음",
     "thermalMissing": "‘설정 → 권한’에서 커널 센서를 켤 수 있습니다.",
     "driverSource": "프로세서 내부 센서(PawnIO)",

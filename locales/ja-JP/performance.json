@@ -107,7 +107,6 @@
     "notEnabled": "無効",
     "cache": "L{level} キャッシュ",
     "thermalSource": "温度源",
-    "thermalZones": "ACPI サーマルゾーン {zones}",
     "thermalNone": "利用不可",
     "thermalMissing": "[設定] → [権限] でカーネル センサーを有効にします。",
     "driverSource": "プロセッサーセンサー（PawnIO）",

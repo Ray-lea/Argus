@@ -1,4 +1,9 @@
-//! Windows CPU clocks from PCW, plus PDH thermal, power and idle readings.
+//! Windows CPU clocks from PCW, plus PDH power and idle readings.
+//!
+//! PDH `\Thermal Zone Information(*)` is intentionally not queried: evaluating
+//! `_TMP` wakes Windows' passive thermal state machine on laptops whose
+//! firmware leaves low reference `_PSV` trip points in dormant event-driven
+//! ACPI thermal zones, latching CPU throttling until reboot.
 
 use serde::Serialize;
 use std::cell::OnceCell;
@@ -9,14 +14,6 @@ use windows::core::w;
 use super::{CpuInfo, clock};
 use crate::pdh::{self, Query};
 use crate::util::AlignedBuf;
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ThermalZone {
-    /// ACPI name without the `\_TZ.` prefix, e.g. `TZ01`.
-    pub name: String,
-    pub celsius: f32,
-}
 
 /// CPU power domains, in watts; None when no valid reading is available.
 /// RAPL meters (`RAPL_Package0_PKG` and so on) give every domain. An ARM64 PC,
@@ -113,10 +110,10 @@ fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
     }
 }
 
-/// One line per process with every energy meter and thermal zone Windows
-/// reports, the raw readings included, so a report from an unfamiliar PC
-/// shows which rails and zones there are and which ones were skipped.
-fn log_sources(meters: &[(String, f64)], zones: &[(String, f32)], source: PowerSource) {
+/// One line per process with every energy meter Windows reports, the raw
+/// readings included, so a report from an unfamiliar PC shows which rails
+/// there are and which ones were skipped.
+fn log_sources(meters: &[(String, f64)], source: PowerSource) {
     static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
@@ -128,9 +125,8 @@ fn log_sources(meters: &[(String, f64)], zones: &[(String, f32)], source: PowerS
     };
     log::info!(
         target: "argus_diagnostics",
-        "sensor sources: cpu power={source}; energy meters: {}; thermal zones: {}",
+        "sensor sources: cpu power={source}; energy meters: {}",
         source_list(meters, |mw| format!("{mw:.0} mW")),
-        source_list(zones, |c| format!("{c:.1} C")),
     );
 }
 
@@ -174,7 +170,6 @@ pub struct SensorSample {
     pub cpu_mhz: Option<u32>,
     /// Dense logical-processor order, matching CpuInfo::threads; 0 if unknown.
     pub core_mhz: Vec<u32>,
-    pub thermal: Vec<ThermalZone>,
     pub power: CpuPower,
     pub idle: Vec<CpuIdle>,
 }
@@ -189,9 +184,6 @@ pub(crate) struct Sensors {
     core_freq: Option<PDH_HCOUNTER>,
     /// Performance relative to each processor's nominal frequency.
     core_perf: Option<PDH_HCOUNTER>,
-    zones: Option<PDH_HCOUNTER>,
-    /// Zones in tenths of a kelvin (`High Precision Temperature`) rather than kelvin.
-    zones_precise: bool,
     energy: Option<PDH_HCOUNTER>,
     idle: [Option<PDH_HCOUNTER>; 3],
     /// Samples with PDH data so far, saturating; picks when to log sources.
@@ -212,14 +204,6 @@ impl Sensors {
             None
         };
         let core_perf = add(w!(r"\Processor Information(*)\% Processor Performance"));
-        let mut zones_precise = true;
-        let mut zones = add(w!(
-            r"\Thermal Zone Information(*)\High Precision Temperature"
-        ));
-        if zones.is_none() {
-            zones_precise = false;
-            zones = add(w!(r"\Thermal Zone Information(*)\Temperature"));
-        }
         let energy = add(w!(r"\Energy Meter(*)\Power"));
         let idle = [
             add(w!(r"\Processor Information(*)\% C1 Time")),
@@ -238,8 +222,6 @@ impl Sensors {
             cpu,
             core_freq,
             core_perf,
-            zones,
-            zones_precise,
             energy,
             idle,
             ready_samples: 0,
@@ -304,28 +286,6 @@ impl Sensors {
             }
         }
 
-        let zones: Vec<(String, f32)> = self
-            .zones
-            .map(|c| pdh::array(c, &mut self.buf))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(name, raw)| {
-                let kelvin = if self.zones_precise { raw / 10.0 } else { raw };
-                (name, (kelvin - 273.15) as f32)
-            })
-            .collect();
-        for (name, celsius) in &zones {
-            // Zero kelvin or 0 °C means "not reported"; unused zones on some
-            // firmware read a constant -40 °C.
-            if *celsius > 1.0 && *celsius < 150.0 {
-                let name = name.trim_start_matches(r"\_TZ.").to_string();
-                out.thermal.push(ThermalZone {
-                    name,
-                    celsius: *celsius,
-                });
-            }
-        }
-
         let meters = self
             .energy
             .map(|c| pdh::array(c, &mut self.buf))
@@ -335,7 +295,7 @@ impl Sensors {
         // The second collection: rate counters have had a baseline by then.
         self.ready_samples = self.ready_samples.saturating_add(1);
         if self.ready_samples == 2 {
-            log_sources(&meters, &zones, source);
+            log_sources(&meters, source);
         }
         out
     }

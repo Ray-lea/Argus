@@ -124,7 +124,6 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
                             .reduce(f32::max)
                     })
                 })
-                .or_else(|| hw.thermal.iter().map(|z| z.celsius).reduce(f32::max))
                 .map(f64::from),
         ),
         (

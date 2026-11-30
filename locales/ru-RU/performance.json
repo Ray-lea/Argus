@@ -113,7 +113,6 @@
     "notEnabled": "Отключено",
     "cache": "Кэш L{level}",
     "thermalSource": "Источник температуры",
-    "thermalZones": "Тепловая зона ACPI {zones}",
     "thermalNone": "Недоступно",
     "thermalMissing": "Включите датчики ядра в «Параметры» → «Разрешения».",
     "driverSource": "Датчики процессора (PawnIO)",

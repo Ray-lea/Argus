@@ -449,8 +449,7 @@
     "open": "Ver {device} en Rendimiento",
     "diskActive": "Activo {value} %",
     "netTitle": "R: recibido, S: enviado",
-    "netRates": "R: {received} S: {sent}",
-    "acpiTemperature": "Temperatura de la zona térmica ACPI"
+    "netRates": "R: {received} S: {sent}"
   },
   "memoryScope": {
     "vital": "La memoria física usada en el sistema es la total menos la disponible. Incluye la memoria en uso y la modificada.",

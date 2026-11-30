@@ -445,8 +445,7 @@
     "open": "{device} unter Leistung anzeigen",
     "diskActive": "Aktiv {value} %",
     "netTitle": "R: empfangen, S: gesendet",
-    "netRates": "R: {received} S: {sent}",
-    "acpiTemperature": "ACPI Temperatur der thermischen Zone"
+    "netRates": "R: {received} S: {sent}"
   },
   "memoryScope": {
     "vital": "Der belegte physische Speicher entspricht dem Gesamtspeicher abzüglich des verfügbaren Speichers. Er umfasst verwendeten und geänderten Speicher.",

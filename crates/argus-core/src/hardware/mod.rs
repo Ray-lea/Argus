@@ -40,7 +40,7 @@ pub use kernel_sensors::{
 pub use memory::MemoryInfo;
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
-pub use sensors::{CpuIdle, CpuPower, ThermalZone};
+pub use sensors::{CpuIdle, CpuPower};
 pub use vendor_gpu::GpuPowerSource;
 
 /// The adapters the performance page lists and those it leaves out, as
@@ -61,8 +61,6 @@ pub struct Hardware {
     pub core_mhz: Vec<u32>,
     /// Logical-thread idle-state residency reported by Windows, not hardware C6/C10.
     pub cpu_idle: Vec<CpuIdle>,
-    /// ACPI thermal zones; on most laptops one of them tracks the CPU package.
-    pub thermal: Vec<ThermalZone>,
     pub power: CpuPower,
     pub cpu_sensors: Option<CpuSensors>,
     pub memory: Arc<MemoryInfo>,
@@ -220,7 +218,6 @@ impl HardwareTracker {
             cpu_mhz: sensed.cpu_mhz,
             core_mhz: sensed.core_mhz,
             cpu_idle: sensed.idle,
-            thermal: sensed.thermal,
             power: sensed.power,
             cpu_sensors: None,
             memory: self.memory.clone(),

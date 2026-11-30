@@ -111,7 +111,6 @@
     "notEnabled": "Désactivé",
     "cache": "Cache L{level}",
     "thermalSource": "Source de température",
-    "thermalZones": "Zone thermique ACPI {zones}",
     "thermalNone": "Non disponible",
     "thermalMissing": "Activez les capteurs du noyau dans Paramètres → Autorisations.",
     "driverSource": "Capteurs de processeur (PawnIO)",

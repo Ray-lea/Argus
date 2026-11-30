@@ -450,11 +450,7 @@ impl Desktop {
                 performance::cpu_temperature(hw).map(|v| {
                     (
                         crate::regional::number!("{v:.0} °C"),
-                        label(if performance::has_die_temperature(hw) {
-                            "common.resource.temperature"
-                        } else {
-                            "processes.vitals.acpiTemperature"
-                        }),
+                        label("common.resource.temperature"),
                     )
                 }),
             ),

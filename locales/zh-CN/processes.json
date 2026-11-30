@@ -433,8 +433,7 @@
     "open": "在“性能”中查看{device}",
     "diskActive": "活动 {value}%",
     "netTitle": "接收 / 发送",
-    "netRates": "收 {received} 发 {sent}",
-    "acpiTemperature": "ACPI 热区温度"
+    "netRates": "收 {received} 发 {sent}"
   },
   "memoryScope": {
     "vital": "整机已用物理内存为总量减去可用内存，包括使用中和已修改的内存。",

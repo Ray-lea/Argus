@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use argus_core::{Collector, MetaStore};
 
 /// Prints the collectors' diagnostics lines, such as `sensor sources`, which
-/// list every energy meter and thermal zone Windows reports.
+/// list every energy meter Windows reports.
 struct Diagnostics;
 
 impl log::Log for Diagnostics {
@@ -52,7 +52,6 @@ fn main() {
         })
         .collect();
     println!("  threads {}", kinds.join(""));
-    println!("  thermal {:?}", hw.thermal);
     println!("  power {:?}", hw.power);
     println!("MEM {:?}", hw.memory);
     for d in &hw.disks {

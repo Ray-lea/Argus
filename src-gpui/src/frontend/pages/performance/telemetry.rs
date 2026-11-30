@@ -246,19 +246,10 @@ impl Desktop {
                 plain(format!("0x{microcode:X}")),
             ));
         }
-        let zones = values(&hw["thermal"])
-            .iter()
-            .map(|zone| text(zone, "name"))
-            .collect::<Vec<_>>();
         rows.push((
             label("performance.cpu.thermalSource"),
             plain(if has_die_temperature(hw) {
                 label("performance.cpu.driverSource")
-            } else if !zones.is_empty() {
-                tr!(
-                    "performance.cpu.thermalZones",
-                    zones = zones.join(&label("common.listSeparator"))
-                )
             } else {
                 label("performance.cpu.thermalNone")
             }),

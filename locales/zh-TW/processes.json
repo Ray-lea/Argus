@@ -416,8 +416,7 @@
     "open": "在「效能」中檢視{device}",
     "diskActive": "活動 {value}%",
     "netTitle": "接收 / 傳送",
-    "netRates": "收 {received} 發 {sent}",
-    "acpiTemperature": "ACPI 熱區溫度"
+    "netRates": "收 {received} 發 {sent}"
   },
   "memoryScope": {
     "vital": "整台電腦的已用實體記憶體為總量減去可用記憶體，包含使用中與已修改的記憶體。",

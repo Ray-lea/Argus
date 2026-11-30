@@ -109,7 +109,6 @@
     "notEnabled": "Disabled",
     "cache": "L{level} cache",
     "thermalSource": "Temperature source",
-    "thermalZones": "ACPI thermal zone {zones}",
     "thermalNone": "Not available",
     "thermalMissing": "Enable kernel sensors in Settings → Permissions.",
     "driverSource": "Processor sensors (PawnIO)",

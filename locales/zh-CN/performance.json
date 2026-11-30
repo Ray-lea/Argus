@@ -103,7 +103,6 @@
     "notEnabled": "未启用",
     "cache": "L{level} 缓存",
     "thermalSource": "温度来源",
-    "thermalZones": "ACPI 热区 {zones}",
     "thermalNone": "不可用",
     "thermalMissing": "可在“设置 → 权限”开启内核传感器。",
     "driverSource": "处理器内部传感器（PawnIO）",
