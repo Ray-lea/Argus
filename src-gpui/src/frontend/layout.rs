@@ -25,9 +25,10 @@ const OWN_ROW: u8 = 3;
 const BAR_STRETCH: f32 = 16.;
 /// The page bar's inset after "More", as the title row's before the caption buttons.
 const BAR_INSET: f32 = 12.;
-/// The page bar's "More" button, and the status bar's refresh control: their
-/// menus hang from them.
-const MORE: &str = "toolbar-more";
+/// The page bar's window picker and "More" button, and the status bar's
+/// refresh control: their menus or actions hang from them.
+pub(in crate::frontend) const PICK_WINDOW: &str = "toolbar-pick-window";
+pub(in crate::frontend) const MORE: &str = "toolbar-more";
 const RATE: &str = "status-rate";
 /// The search box's shortcut, as the menus write shortcuts.
 const SEARCH_HINT: &str = "Ctrl+F";
@@ -907,6 +908,7 @@ impl Desktop {
                 d.child(controls)
                     .child(div().w(px(1.)).h(px(20.)).mx_1().bg(p.stroke))
             })
+            .child(self.window_picker_button(cx))
             .child(self.more_button(cx))
             .child(probe(0));
         let stretch = div()
@@ -1050,6 +1052,35 @@ impl Desktop {
             }),
         )
         .into_any_element()
+    }
+    /// The crosshair window picker, beside "More" on every page: press and
+    /// drag onto a target window on screen, then release to locate its process.
+    fn window_picker_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.palette;
+        let active = self.picking_window;
+        let title = label("shell.pickWindow.label");
+        let tip = format!("{title}\n{}", label("shell.pickWindow.hint"));
+        div()
+            .relative()
+            .flex_shrink_0()
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                if event.button == MouseButton::Left {
+                    this.begin_window_pick(cx);
+                }
+            }))
+            .child(
+                self.tool_face(PICK_WINDOW, "", Some("CrosshairIcon"), active)
+                    .when(active, |b| b.border_color(p.accent.opacity(0.55)))
+                    .accessibility_label(title)
+                    .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if this.options.fixture.is_some() && this.picking_window {
+                            this.window_picked(&json!({ "state": "clicked" }), window, cx);
+                        }
+                    })),
+            )
+            .child(anchor_probe(PICK_WINDOW, self.ui.anchors.clone()))
+            .into_any_element()
     }
     /// "More", at the page bar's end on every page: the tools that belong to
     /// no page.

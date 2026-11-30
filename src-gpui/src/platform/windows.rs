@@ -38,6 +38,9 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
             argus_service::admin::window_relaunch(&host.config().identifier, hwnd);
             crate::window_motion::install(hwnd);
             crate::activation::install(hwnd);
+            if !options.test {
+                crate::window_picker::install(host, hwnd);
+            }
         }
         crate::shell::apply_theme(
             host,
@@ -112,6 +115,14 @@ pub(crate) fn system_motion() -> bool {
 /// is available.
 pub(crate) fn process_window_state(pid: u32) -> Option<argus_core::app_windows::WindowState> {
     argus_core::app_windows::state(pid)
+}
+/// Starts the crosshair window picker session on the main window.
+pub(crate) fn start_window_picker(host: &Host) {
+    crate::window_picker::start(host);
+}
+/// Cancels an active crosshair window picker session.
+pub(crate) fn cancel_window_picker(host: &Host) {
+    crate::window_picker::cancel(host);
 }
 /// The longest time between the two clicks of a double-click.
 pub(crate) fn double_click_time() -> std::time::Duration {

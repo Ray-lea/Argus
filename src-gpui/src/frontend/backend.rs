@@ -308,6 +308,10 @@ impl Desktop {
                 "argus-taskmgr-ready" => {
                     self.request("task_manager_ready", json!({}), None, window, cx)
                 }
+                "argus-window-picked" => {
+                    changed = true;
+                    self.window_picked(&event.value, window, cx);
+                }
                 "test-control" => self.test_control(&event.value, window, cx),
                 _ => {}
             }
@@ -567,6 +571,20 @@ impl Desktop {
             // Connections take their owners' names and icons from the sample:
             // rebuilt off the UI thread, and only when those changed.
             self.refresh_connections(cx);
+        }
+        if let Some((pid, create_time)) = self.pending_window_pick.take() {
+            if let Some(process) = self.find_picked_process(pid, create_time) {
+                if self.page != "processes" {
+                    self.act(Action::Page("processes".into()), window, cx);
+                }
+                self.reveal(&process, window, cx);
+                self.focus.focus(window, cx);
+            } else {
+                self.notify_toast(
+                    widgets::ToastKind::Info,
+                    tr!("processes.pidExited", pid = pid),
+                );
+            }
         }
     }
     /// Whether a row's processes all started within the last three samples.
@@ -1139,6 +1157,11 @@ impl Desktop {
         }
         let searching = self.search.read(cx).focus_handle(cx).is_focused(window);
         if key == "escape" {
+            if self.picking_window {
+                self.cancel_window_pick(cx);
+                cx.stop_propagation();
+                return;
+            }
             if self.popup.is_some() || self.modal.is_some() {
                 self.act(Action::CloseOverlay, window, cx);
             } else if searching || !self.query.is_empty() {
@@ -1495,5 +1518,83 @@ impl Desktop {
                 cx,
             );
         }
+    }
+    pub(in crate::frontend) fn begin_window_pick(&mut self, cx: &mut Context<Self>) {
+        self.drop_menu(cx);
+        self.picking_window = true;
+        self.pending_window_pick = None;
+        if self.options.fixture.is_none() {
+            crate::platform::start_window_picker(&self.host);
+        }
+        cx.notify();
+    }
+    pub(in crate::frontend) fn cancel_window_pick(&mut self, cx: &mut Context<Self>) {
+        if !self.picking_window && self.pending_window_pick.is_none() {
+            return;
+        }
+        self.picking_window = false;
+        self.pending_window_pick = None;
+        if self.options.fixture.is_none() {
+            crate::platform::cancel_window_picker(&self.host);
+        }
+        cx.notify();
+    }
+    fn find_picked_process(&self, pid: u64, create_time: Option<i64>) -> Option<Value> {
+        values(&self.snapshot["processes"])
+            .iter()
+            .find(|p| {
+                p["pid"].as_u64() == Some(pid)
+                    && match (create_time, p["createTime"].as_i64()) {
+                        (Some(expected), Some(actual)) if actual > 0 => actual == expected,
+                        _ => true,
+                    }
+            })
+            .cloned()
+    }
+    pub(in crate::frontend) fn window_picked(
+        &mut self,
+        event: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.picking_window = false;
+        match text(event, "state") {
+            "picked" => {
+                let notice = label("shell.pickWindow.dragNotice");
+                self.ui.toasts.retain(|toast| toast.text != notice);
+                let Some(pid) = event["pid"].as_u64().filter(|pid| *pid != 0) else {
+                    cx.notify();
+                    return;
+                };
+                let create_time = event["createTime"].as_i64();
+                self.act(Action::CloseOverlay, window, cx);
+                if let Some(process) = self.find_picked_process(pid, create_time) {
+                    self.pending_window_pick = None;
+                    self.act(Action::Page("processes".into()), window, cx);
+                    self.reveal(&process, window, cx);
+                    self.focus.focus(window, cx);
+                } else if self.options.fixture.is_none() {
+                    self.pending_window_pick = Some((pid, create_time));
+                    self.act(Action::Page("processes".into()), window, cx);
+                    self.host
+                        .state::<AppState>()
+                        .sampler
+                        .send(crate::sampler::Control::Refresh);
+                } else {
+                    self.notify_toast(
+                        widgets::ToastKind::Info,
+                        tr!("processes.pidExited", pid = pid),
+                    );
+                }
+            }
+            "clicked" => {
+                self.notify_toast(
+                    widgets::ToastKind::Info,
+                    label("shell.pickWindow.dragNotice"),
+                );
+            }
+            _ => {}
+        }
+        cx.notify();
     }
 }

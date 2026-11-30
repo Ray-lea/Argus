@@ -177,6 +177,8 @@
 
 进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。`app_windows::state` 用 `GetWindowPlacement` 读取普通、最小化与最大化状态。`app_windows::control` 先校验 PID 与创建时间，再经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行操作。
 
+准星拾取使用的 `app_windows::pick_at` 同样按 Z 序枚举顶层窗口，跳过不可见、最小化、被 DWM 隐藏以及鼠标穿透的分层叠层窗口。命中范围优先取 `DWMWA_EXTENDED_FRAME_BOUNDS` 与窗口自定义裁剪区，并将停止响应的替代窗口（`HungWindowFromGhostWindow`）及 `ApplicationFrameWindow` 解析到实际所属进程实例。
+
 ## 每进程资源
 
 进程的 GPU、显存、磁盘、网络与电源读数由以下各节的模块计算，泄漏检测复用同一份进程快照。

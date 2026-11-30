@@ -58,6 +58,8 @@ impl Motion {
         match name {
             // The gear has six teeth: a sixth of a turn brings it onto itself.
             "SettingsIcon" => Self::Spin(-60.),
+            // The crosshair has four arms: a quarter turn brings it onto itself.
+            "CrosshairIcon" => Self::Spin(90.),
             "RefreshIcon" | "RestartIcon" => Self::Spin(-360.),
             "ResetIcon" => Self::Spin(360.),
             "HistoryIcon" | "DataIcon" => Self::Swing(-40.),
@@ -399,6 +401,7 @@ mod tests {
     #[test]
     fn icons_get_the_motion_their_shape_asks_for() {
         assert_eq!(Motion::of("SettingsIcon"), Motion::Spin(-60.));
+        assert_eq!(Motion::of("CrosshairIcon"), Motion::Spin(90.));
         assert_eq!(Motion::of("RestartIcon"), Motion::of("RefreshIcon"));
         assert_eq!(Motion::of("EyeOffIcon"), Motion::Blink);
         assert_eq!(Motion::of("UpdateIcon"), Motion::Nudge(0., 2.));

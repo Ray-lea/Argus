@@ -445,6 +445,10 @@ struct Desktop {
     held_order: bool,
     horizontal: f32,
     drag: Option<(String, Point<Pixels>, f32)>,
+    /// Whether the crosshair window picker is currently held down / targeting.
+    picking_window: bool,
+    /// A picked `(pid, create_time)` awaiting the next sample before revealing.
+    pending_window_pick: Option<(u64, Option<i64>)>,
     popup: Option<menus::Popup>,
     /// The control whose menu a press on it closed, and when (`menu_just_shut`).
     menu_shut: Option<(String, Instant)>,
@@ -645,6 +649,8 @@ impl Desktop {
             held_order: false,
             horizontal: 0.,
             drag: None,
+            picking_window: false,
+            pending_window_pick: None,
             popup: None,
             menu_shut: None,
             modal: None,

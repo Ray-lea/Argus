@@ -28,6 +28,7 @@ mod tasks;
 mod update_transport;
 mod updater;
 mod window_motion;
+mod window_picker;
 mod window_state;
 
 include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));

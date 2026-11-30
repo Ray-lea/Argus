@@ -120,5 +120,10 @@
     "body": "It has no in-app updates, no Start menu shortcut or uninstall entry, and doesn't update the privileged service or Task Manager replacement along with Argus. The installed version is recommended for everyday use; current settings and history are kept.",
     "website": "Download from the website",
     "github": "Download from GitHub"
+  },
+  "pickWindow": {
+    "label": "Find window’s process",
+    "hint": "Press and drag onto a window, then release to locate its process",
+    "dragNotice": "Press and drag the crosshair onto a target window, then release to locate its process."
   }
 }

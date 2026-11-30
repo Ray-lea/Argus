@@ -904,7 +904,21 @@ impl Desktop {
                 json!(self.options.fixture.as_ref().and(self.data.get("tableCsv")));
             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
             let (level, tab_icons) = self.bar_state();
-            layout["pageBar"] = json!({"level":level,"tabIcons":tab_icons});
+            let anchors = self.ui.anchors.borrow();
+            let pick_left_of_more = anchors
+                .get(layout::PICK_WINDOW)
+                .zip(anchors.get(layout::MORE))
+                .is_some_and(|(pick, more)| {
+                    f32::from(pick.right()) <= f32::from(more.left()) + 0.5
+                        && (f32::from(pick.top()) - f32::from(more.top())).abs() < 0.5
+                });
+            drop(anchors);
+            layout["pageBar"] = json!({
+                "level": level,
+                "tabIcons": tab_icons,
+                "pickingWindow": self.picking_window,
+                "pickWindowLeftOfMore": pick_left_of_more,
+            });
             println!("{layout}");
         }
         if self.options.fixture.is_some()
@@ -1282,6 +1296,29 @@ impl Desktop {
                 window,
                 cx,
             );
+        }
+        if self.options.fixture.is_some()
+            && let Some(pick) = control.get("pickWindow")
+        {
+            match pick {
+                Value::Bool(true) => self.begin_window_pick(cx),
+                Value::Bool(false) => self.cancel_window_pick(cx),
+                Value::String(s) if s == "start" => self.begin_window_pick(cx),
+                Value::String(s) if s == "cancel" => self.cancel_window_pick(cx),
+                Value::String(s) if s == "clicked" => {
+                    self.window_picked(&json!({ "state": "clicked" }), window, cx);
+                }
+                Value::Object(_) => self.window_picked(
+                    &json!({
+                        "state": "picked",
+                        "pid": pick["pid"],
+                        "createTime": pick["createTime"],
+                    }),
+                    window,
+                    cx,
+                ),
+                _ => {}
+            }
         }
         // A passive control stands for the input it dispatches alone: it draws
         // again only what the same input from the system would, so a frame

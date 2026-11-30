@@ -120,5 +120,10 @@
     "body": "Sie bietet keine Updates in der Anwendung, keine Startmenüverknüpfung und keinen Deinstallationseintrag; der privilegierte Dienst und die Task-Manager-Ersetzung werden nicht zusammen mit Argus aktualisiert. Für den täglichen Gebrauch wird die installierte Version empfohlen; Einstellungen und Verlauf bleiben erhalten.",
     "website": "Von der Website herunterladen",
     "github": "Von GitHub herunterladen"
+  },
+  "pickWindow": {
+    "label": "Prozess über Fenster finden",
+    "hint": "Gedrückt halten, auf ein Zielfenster ziehen und loslassen, um den Prozess anzuzeigen",
+    "dragNotice": "Fadenkreuz gedrückt halten, auf ein Zielfenster ziehen und loslassen, um den Prozess anzuzeigen."
   }
 }

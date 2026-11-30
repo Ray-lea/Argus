@@ -673,7 +673,12 @@ impl Desktop {
     }
     /// Shows a process in the list: clears the search, unfolds its category, group
     /// and ancestors, selects it, opens the details and scrolls to it.
-    fn reveal(&mut self, process: &Value, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn reveal(
+        &mut self,
+        process: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self
             .visibility_rules("processes")
             .is_some_and(|rules| rules.hides_process(process))

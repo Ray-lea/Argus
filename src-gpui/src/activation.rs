@@ -180,6 +180,27 @@ fn raise_if_obstructed(hwnd: HWND) {
     }
 }
 
+/// Whether `hwnd` is currently in a temporary obstruction-driven topmost
+/// elevation (rather than pinned on top by the user).
+pub(crate) fn temporarily_raised(hwnd: HWND) -> bool {
+    state(hwnd).is_some_and(|state| unsafe { (*state).raised.get() })
+}
+
+/// Clears any temporary topmost flag before another subsystem lowers `hwnd`.
+pub(crate) fn clear_temporary(hwnd: HWND) {
+    if let Some(state) = state(hwnd) {
+        unsafe { (*state).raised.set(false) };
+    }
+}
+
+/// Re-applies temporary topmost elevation if `hwnd` is the foreground window
+/// and obstructed by another topmost window.
+pub(crate) fn refresh_obstruction(hwnd: HWND) {
+    if unsafe { GetForegroundWindow() } == hwnd {
+        raise_if_obstructed(hwnd);
+    }
+}
+
 /// Keeps `hwnd` above other windows (`on`), or returns it to the normal
 /// level. The choice ends a temporary elevation: losing activation or
 /// hiding no longer lowers the window.

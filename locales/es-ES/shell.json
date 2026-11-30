@@ -121,5 +121,10 @@
     "body": "No incluye actualizaciones integradas, acceso directo en el menú Inicio ni entrada de desinstalación, y no actualiza el servicio privilegiado ni la sustitución del Administrador de tareas junto con Argus. Para el uso diario se recomienda la versión instalada; la configuración y el historial actuales se conservan.",
     "website": "Descargar desde el sitio web",
     "github": "Descargar desde GitHub"
+  },
+  "pickWindow": {
+    "label": "Buscar proceso de una ventana",
+    "hint": "Mantener pulsado y arrastrar hasta una ventana; soltar para localizar su proceso",
+    "dragNotice": "Mantener pulsada la mira y arrastrarla hasta una ventana de destino; soltar para localizar su proceso."
   }
 }

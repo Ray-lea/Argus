@@ -1,26 +1,37 @@
 //! Which processes own an app window (the test Task Manager uses to list a
-//! process under "Apps" rather than "Background processes"), and the window
-//! state and actions offered on a foreground process's context menu.
+//! process under "Apps" rather than "Background processes"), the window state
+//! and actions offered on a foreground process's context menu, and Z-order
+//! window hit-testing for the crosshair window picker.
 
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, GetLastError, HWND, LPARAM, RECT,
+    ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, FILETIME, GetLastError, HWND, LPARAM, RECT,
     SetLastError, WIN32_ERROR, WPARAM,
 };
-use windows::Win32::Graphics::Dwm::{DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS;
+use windows::Win32::Graphics::Dwm::{
+    DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::{
+    CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion, RGN_ERROR,
+};
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetWindow, GetWindowLongPtrW,
-    GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsWindow, IsWindowVisible,
-    PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED,
-    SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT,
-    WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
+    SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow, ShowWindowAsync,
+    WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
-use windows::core::{BOOL, w};
+use windows::core::{BOOL, s, w};
 
 use crate::actions::{self, ActionError};
+use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
 
 /// Current placement state of a process's main window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +52,16 @@ pub enum WindowAction {
     Minimize,
     Maximize,
     Close,
+}
+
+/// A visible window hit at a screen point, resolved to its owning process
+/// instance and visible frame bounds `[left, top, right, bottom]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedWindow {
+    pub pid: u32,
+    pub create_time: Option<i64>,
+    pub bounds: [i32; 4],
 }
 
 /// Shell surfaces that are visible top-level windows but not apps.
@@ -272,14 +293,164 @@ fn app_window_owner(hwnd: HWND) -> Option<u32> {
     (pid != 0).then_some(pid)
 }
 
+struct PointSearch {
+    x: i32,
+    y: i32,
+    exclude_pid: Option<u32>,
+    found: Option<PickedWindow>,
+}
+
+/// Finds the front-most visible, non-cloaked, non-click-through window at
+/// screen coordinates `(x, y)` and resolves its owning process instance.
+///
+/// If the front-most solid window at `(x, y)` belongs to `exclude_pid`, returns
+/// `None` rather than piercing through it to windows behind it (matching System
+/// Informer's window targeting).
+pub fn pick_at(x: i32, y: i32, exclude_pid: Option<u32>) -> Option<PickedWindow> {
+    let mut search = PointSearch {
+        x,
+        y,
+        exclude_pid,
+        found: None,
+    };
+    unsafe {
+        let _ = EnumWindows(Some(visit_point), LPARAM(&raw mut search as isize));
+    }
+    search.found
+}
+
+unsafe extern "system" fn visit_point(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    // SAFETY: `pick_at` passes `search` on the stack and outlives the enumeration.
+    let search = unsafe { &mut *(lparam.0 as *mut PointSearch) };
+    unsafe {
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return true.into();
+        }
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        if ex & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) == (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) {
+            return true.into();
+        }
+    }
+    if cloaked(hwnd) != 0 {
+        return true.into();
+    }
+    let Some(rect) = visible_bounds(hwnd) else {
+        return true.into();
+    };
+    if search.x < rect.left
+        || search.x >= rect.right
+        || search.y < rect.top
+        || search.y >= rect.bottom
+        || !point_in_window_region(hwnd, search.x, search.y)
+    {
+        return true.into();
+    }
+    if search.exclude_pid == Some(process_id(hwnd)) {
+        return false.into();
+    }
+    if let Some(pid) = resolve_picked_owner(hwnd)
+        && search.exclude_pid != Some(pid)
+    {
+        search.found = Some(PickedWindow {
+            pid,
+            create_time: process_create_time(pid),
+            bounds: [rect.left, rect.top, rect.right, rect.bottom],
+        });
+    }
+    false.into()
+}
+
+fn visible_bounds(hwnd: HWND) -> Option<RECT> {
+    let mut extended = RECT::default();
+    let dwm_ok = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut extended).cast(),
+            size_of::<RECT>() as u32,
+        )
+    }
+    .is_ok()
+        && extended.right > extended.left
+        && extended.bottom > extended.top;
+    if dwm_ok {
+        return Some(extended);
+    }
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+    (rect.right > rect.left && rect.bottom > rect.top).then_some(rect)
+}
+
+fn point_in_window_region(hwnd: HWND, x: i32, y: i32) -> bool {
+    let rgn = unsafe { CreateRectRgn(0, 0, 0, 0) };
+    if rgn.is_invalid() {
+        return true;
+    }
+    let kind = unsafe { GetWindowRgn(hwnd, rgn) };
+    let inside = if kind == RGN_ERROR {
+        true
+    } else {
+        let mut win_rect = RECT::default();
+        unsafe { GetWindowRect(hwnd, &mut win_rect) }.is_err()
+            || unsafe { PtInRegion(rgn, x - win_rect.left, y - win_rect.top) }.as_bool()
+    };
+    let _ = unsafe { DeleteObject(rgn.into()) };
+    inside
+}
+
+fn hung_window_from_ghost(hwnd: HWND) -> Option<HWND> {
+    type HungWindowFromGhostWindowFn = unsafe extern "system" fn(HWND) -> HWND;
+    static FN: OnceLock<Option<HungWindowFromGhostWindowFn>> = OnceLock::new();
+    let resolve = *FN.get_or_init(|| unsafe {
+        let user32 = GetModuleHandleW(w!("user32.dll")).ok()?;
+        let proc = GetProcAddress(user32, s!("HungWindowFromGhostWindow"))?;
+        Some(std::mem::transmute::<
+            unsafe extern "system" fn() -> isize,
+            HungWindowFromGhostWindowFn,
+        >(proc))
+    });
+    let real = unsafe { resolve?(hwnd) };
+    (!real.is_invalid() && !real.0.is_null() && unsafe { IsWindow(Some(real)) }.as_bool())
+        .then_some(real)
+}
+
+fn resolve_picked_owner(hwnd: HWND) -> Option<u32> {
+    let target = hung_window_from_ghost(hwnd).unwrap_or(hwnd);
+    if class_name(target) == "ApplicationFrameWindow"
+        && let Ok(core) =
+            unsafe { FindWindowExW(Some(target), None, w!("Windows.UI.Core.CoreWindow"), None) }
+    {
+        let core_pid = process_id(core);
+        if core_pid != 0 && core_pid != process_id(target) {
+            return Some(core_pid);
+        }
+    }
+    let pid = process_id(target);
+    (pid != 0).then_some(pid)
+}
+
+fn process_create_time(pid: u32) -> Option<i64> {
+    let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let handle = OwnedHandle(raw);
+    let (mut created, mut exited, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
+    unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
+    Some(ticks_to_unix_ms(filetime_ticks(created)))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{WindowAction, WindowState, control, owners, state};
+    use super::{PickedWindow, WindowAction, WindowState, control, owners, pick_at, state};
     use crate::actions::ActionError;
     use crate::util::{filetime_ticks, ticks_to_unix_ms};
     use std::sync::{Mutex, OnceLock, mpsc};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::StationsAndDesktops::{
         CreateDesktopW, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_READOBJECTS,
@@ -290,9 +461,11 @@ mod tests {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
-        GetMessageW, GetWindowThreadProcessId, IsWindow, MSG, PM_REMOVE, PeekMessageW,
-        PostThreadMessageW, RegisterClassW, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE,
-        WM_QUIT, WNDCLASSW, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_TOPMOST, IsWindow, MSG, PM_REMOVE,
+        PeekMessageW, PostThreadMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_QUIT, WNDCLASSW,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+        WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
     };
     use windows::core::{PCWSTR, w};
 
@@ -536,6 +709,175 @@ mod tests {
             ));
 
             stop_window_thread(tid, join);
+        });
+    }
+
+    fn spawn_positioned_window(
+        desktop: usize,
+        ex_style: WINDOW_EX_STYLE,
+        style: WINDOW_STYLE,
+        bounds: [i32; 4],
+    ) -> (isize, u32, std::thread::JoinHandle<()>) {
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || unsafe {
+            SetThreadDesktop(HDESK(desktop as _)).expect("bind window thread to desktop");
+            static CLASS: OnceLock<()> = OnceLock::new();
+            let hinstance = GetModuleHandleW(None).unwrap();
+            CLASS.get_or_init(|| {
+                let wc = WNDCLASSW {
+                    lpfnWndProc: Some(test_wndproc),
+                    hInstance: hinstance.into(),
+                    lpszClassName: w!("ArgusTestPickerWindow"),
+                    ..Default::default()
+                };
+                let _ = RegisterClassW(&wc);
+            });
+            let hwnd = CreateWindowExW(
+                ex_style,
+                w!("ArgusTestPickerWindow"),
+                w!("Picker Target"),
+                style,
+                bounds[0],
+                bounds[1],
+                bounds[2] - bounds[0],
+                bounds[3] - bounds[1],
+                None,
+                None,
+                Some(hinstance.into()),
+                None,
+            )
+            .expect("create positioned test window");
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            let tid = GetCurrentThreadId();
+            ready_tx.send((hwnd.0 as isize, tid)).unwrap();
+
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if IsWindow(Some(hwnd)).as_bool() {
+                let _ = DestroyWindow(hwnd);
+            }
+        });
+        let (hwnd, tid) = ready_rx.recv().unwrap();
+        (hwnd, tid, handle)
+    }
+
+    #[test]
+    fn pick_at_follows_z_order_regions_and_skips_click_through_overlays() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+
+            // Empty desktop returns None.
+            assert_eq!(pick_at(200, 200, None), None);
+
+            // Invisible window is ignored.
+            let (_, hidden_tid, hidden_join) = spawn_positioned_window(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_POPUP,
+                [100, 100, 400, 300],
+            );
+            assert_eq!(pick_at(200, 200, None), None);
+            stop_window_thread(hidden_tid, hidden_join);
+
+            // Back window at [100, 100, 500, 400], front window overlapping [150, 150, 350, 300].
+            let (back_raw, back_tid, back_join) = spawn_positioned_window(
+                desktop,
+                WS_EX_NOACTIVATE,
+                WS_POPUP | WS_VISIBLE,
+                [100, 100, 500, 400],
+            );
+            let (front_raw, front_tid, front_join) = spawn_positioned_window(
+                desktop,
+                WS_EX_NOACTIVATE,
+                WS_POPUP | WS_VISIBLE,
+                [150, 150, 350, 300],
+            );
+            unsafe {
+                let _ = SetWindowPos(
+                    HWND(back_raw as _),
+                    Some(HWND_BOTTOM),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+
+            // Overlap hits the front window; uncovered margin hits the back window.
+            assert_eq!(
+                pick_at(200, 200, None),
+                Some(PickedWindow {
+                    pid: me,
+                    create_time: Some(created),
+                    bounds: [150, 150, 350, 300],
+                })
+            );
+            assert_eq!(
+                pick_at(450, 350, None),
+                Some(PickedWindow {
+                    pid: me,
+                    create_time: Some(created),
+                    bounds: [100, 100, 500, 400],
+                })
+            );
+            assert_eq!(pick_at(50, 50, None), None);
+
+            // Excluding the front-most window's PID returns None rather than piercing through it.
+            assert_eq!(pick_at(200, 200, Some(me)), None);
+
+            // A click-through topmost layered overlay (such as the picker's highlight frame)
+            // is skipped, still hitting the target window underneath.
+            let (overlay_raw, overlay_tid, overlay_join) = spawn_positioned_window(
+                desktop,
+                WS_EX_LAYERED
+                    | WS_EX_TRANSPARENT
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_TOPMOST
+                    | WS_EX_NOACTIVATE,
+                WS_POPUP | WS_VISIBLE,
+                [140, 140, 360, 310],
+            );
+            unsafe {
+                let _ = SetWindowPos(
+                    HWND(overlay_raw as _),
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+            assert_eq!(
+                pick_at(200, 200, None).map(|w| w.bounds),
+                Some([150, 150, 350, 300])
+            );
+            stop_window_thread(overlay_tid, overlay_join);
+
+            // A shaped window with a region cutout lets points outside its region hit the window behind.
+            unsafe {
+                let rgn = CreateRectRgn(0, 0, 80, 80);
+                assert_ne!(SetWindowRgn(HWND(front_raw as _), Some(rgn), false), 0);
+            }
+            assert_eq!(
+                pick_at(180, 180, None).map(|w| w.bounds),
+                Some([150, 150, 350, 300])
+            );
+            assert_eq!(
+                pick_at(280, 260, None).map(|w| w.bounds),
+                Some([100, 100, 500, 400])
+            );
+
+            stop_window_thread(front_tid, front_join);
+            stop_window_thread(back_tid, back_join);
         });
     }
 }

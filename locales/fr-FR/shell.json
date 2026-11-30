@@ -121,5 +121,10 @@
     "body": "Elle ne propose ni mises à jour intégrées, ni raccourci dans le menu Démarrer, ni entrée de désinstallation, et ne met pas à jour le service privilégié ni le remplacement du Gestionnaire des tâches avec Argus. La version installée est recommandée pour un usage quotidien ; les paramètres et l’historique actuels sont conservés.",
     "website": "Télécharger depuis le site Web",
     "github": "Télécharger depuis GitHub"
+  },
+  "pickWindow": {
+    "label": "Trouver le processus d’une fenêtre",
+    "hint": "Maintenir et faire glisser vers une fenêtre, puis relâcher pour afficher son processus",
+    "dragNotice": "Maintenir le réticule enfoncé et le faire glisser vers une fenêtre cible, puis relâcher pour afficher son processus."
   }
 }
