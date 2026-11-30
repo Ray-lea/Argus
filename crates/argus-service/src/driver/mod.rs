@@ -407,7 +407,7 @@ fn driver_path_error(path: &Path, windows: &Path, error: security::PathError) ->
 
 fn protect_setup_path(path: &Path) -> Result<Handle> {
     security::protect_directory(path).map_err(|code| {
-        if code == util::UNSAFE_PATH {
+        if util::is_unsafe_path(code) {
             UNSAFE_SETUP_PATH
         } else {
             code

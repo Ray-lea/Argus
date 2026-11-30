@@ -26,7 +26,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PCWSTR, PWSTR};
 
-use crate::util::{Handle, Result, UNSAFE_PATH, wide, win};
+use crate::util::{Handle, Result, UNSAFE_PATH, UnsafeReason, UnsafeTarget, wide, win};
 
 // Windows Resource Protection uses this fixed service SID on every machine.
 // Trust the identity directly: name lookup can fail under a restricted token.
@@ -296,17 +296,18 @@ pub fn protect_present(path: &Path) -> Result<Handle> {
 fn protect(path: &Path, report_absent: bool) -> Result<Handle> {
     let mut trace = PathInspection::default();
     inspect_path_with(path, &mut trace).map_err(|error| {
+        let code = error.code_for(path);
         if report_absent || !matches!(error, PathError::Os(2 | 3)) {
             argus_core::diagnostics::warn(
                 "protected path rejected",
                 format!(
                     "{}; path={}; check={trace:?}",
-                    argus_core::diagnostics::code(error.code()),
+                    argus_core::diagnostics::code(code),
                     crate::util::log_path(path)
                 ),
             );
         }
-        error.code()
+        code
     })
 }
 
@@ -356,6 +357,78 @@ impl PathError {
             Self::Os(code) => code,
             _ => UNSAFE_PATH,
         }
+    }
+
+    pub(crate) fn code_for(self, path: &Path) -> u32 {
+        let reason = match self {
+            Self::Os(code) => return code,
+            Self::Writable => UnsafeReason::Writable,
+            Self::Owner => UnsafeReason::Owner,
+            Self::ReparsePoint => UnsafeReason::ReparsePoint,
+            Self::Permissions => UnsafeReason::Permissions,
+        };
+        match classify_protected_path(path) {
+            Some(target) => crate::util::unsafe_path_code(target, reason),
+            None => UNSAFE_PATH,
+        }
+    }
+}
+
+fn classify_protected_path(path: &Path) -> Option<UnsafeTarget> {
+    let root = crate::install::directory().ok()?;
+    let legacy = crate::layout::legacy_runtime().ok();
+    classify_protected_path_in(path, &root, legacy.as_deref())
+}
+
+fn classify_protected_path_in(
+    path: &Path,
+    root: &Path,
+    legacy: Option<&Path>,
+) -> Option<UnsafeTarget> {
+    match path_relation(path, root) {
+        Some(false) => return Some(UnsafeTarget::ProtectedDir),
+        Some(true) => return Some(UnsafeTarget::ProtectedItem),
+        None => {}
+    }
+    if let Some(legacy) = legacy {
+        match path_relation(path, legacy) {
+            Some(false) => return Some(UnsafeTarget::LegacyRuntimeDir),
+            Some(true) => return Some(UnsafeTarget::LegacyRuntimeItem),
+            None => {}
+        }
+    }
+    if let Some(programs) = root.parent()
+        && path_relation(path, programs) == Some(false)
+    {
+        return Some(UnsafeTarget::ProgramFiles);
+    }
+    None
+}
+
+fn path_relation(path: &Path, base: &Path) -> Option<bool> {
+    let mut parts = path.components();
+    for expected in base.components() {
+        let actual = parts.next()?;
+        if !same_component(actual, expected) {
+            return None;
+        }
+    }
+    Some(parts.next().is_some())
+}
+
+fn same_component(a: std::path::Component<'_>, b: std::path::Component<'_>) -> bool {
+    use std::path::{Component, Prefix};
+    match (a, b) {
+        (Component::Prefix(a), Component::Prefix(b)) => match (a.kind(), b.kind()) {
+            (Prefix::Disk(a), Prefix::Disk(b))
+            | (Prefix::VerbatimDisk(a), Prefix::VerbatimDisk(b)) => a.eq_ignore_ascii_case(&b),
+            _ => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
+        },
+        (Component::RootDir, Component::RootDir) => true,
+        (Component::Normal(a), Component::Normal(b)) => {
+            a == b || a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+        }
+        _ => a == b,
     }
 }
 
@@ -737,6 +810,7 @@ mod tests {
     #[test]
     fn path_failures_preserve_the_existing_service_error_codes() {
         assert_eq!(PathError::Os(5).code(), 5);
+        assert_eq!(PathError::Os(5).code_for(Path::new(r"C:\Program Files")), 5);
         for error in [
             PathError::Owner,
             PathError::Permissions,
@@ -744,7 +818,68 @@ mod tests {
             PathError::ReparsePoint,
         ] {
             assert_eq!(error.code(), UNSAFE_PATH);
+            assert_eq!(error.code_for(&std::env::temp_dir()), UNSAFE_PATH);
         }
+    }
+
+    #[test]
+    fn protected_paths_encode_their_exact_location_and_failure_reason() {
+        let root = Path::new(r"C:\Program Files\Argus Privileged");
+        let legacy = Path::new(r"C:\Program Files\Argus Runtime");
+        for (path, expected) in [
+            (r"C:\Program Files", Some(UnsafeTarget::ProgramFiles)),
+            (r"c:\program files", Some(UnsafeTarget::ProgramFiles)),
+            (
+                r"C:\Program Files\Argus Privileged",
+                Some(UnsafeTarget::ProtectedDir),
+            ),
+            (
+                r"c:\program files\argus privileged",
+                Some(UnsafeTarget::ProtectedDir),
+            ),
+            (
+                r"C:\Program Files\Argus Privileged\owner.sid",
+                Some(UnsafeTarget::ProtectedItem),
+            ),
+            (
+                r"C:\Program Files\Argus Privileged\runtime\dev.argus\S-1-5-21-1-2-3-1001",
+                Some(UnsafeTarget::ProtectedItem),
+            ),
+            (
+                r"C:\Program Files\Argus Runtime",
+                Some(UnsafeTarget::LegacyRuntimeDir),
+            ),
+            (
+                r"C:\Program Files\Argus Runtime\dev.argus\S-1-5-21-1-2-3-1001",
+                Some(UnsafeTarget::LegacyRuntimeItem),
+            ),
+            (r"C:\Program Files\Other App", None),
+            (r"C:\Program Files\Argus Privileged 2", None),
+            (r"D:\Tools\Argus", None),
+        ] {
+            assert_eq!(
+                classify_protected_path_in(Path::new(path), root, Some(legacy)),
+                expected,
+                "{path}"
+            );
+        }
+
+        let real_root = crate::install::directory().unwrap();
+        let programs = real_root.parent().unwrap();
+        assert_eq!(
+            crate::util::decode_unsafe_path(PathError::Writable.code_for(programs)),
+            Some((UnsafeTarget::ProgramFiles, UnsafeReason::Writable))
+        );
+        assert_eq!(
+            crate::util::decode_unsafe_path(PathError::Owner.code_for(&real_root)),
+            Some((UnsafeTarget::ProtectedDir, UnsafeReason::Owner))
+        );
+        assert_eq!(
+            crate::util::decode_unsafe_path(
+                PathError::ReparsePoint.code_for(&real_root.join("owner.sid"))
+            ),
+            Some((UnsafeTarget::ProtectedItem, UnsafeReason::ReparsePoint))
+        );
     }
 
     #[test]

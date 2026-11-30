@@ -33,9 +33,37 @@ pub fn code(value: u32) -> String {
         0x2000_0109 => "unsupported legacy installation layout",
         0x2000_010a => "driver device disabled",
         3010 | 1641 => "restart required",
-        _ => category(value).unwrap_or("native failure"),
+        _ => unsafe_path_name(value)
+            .or_else(|| category(value))
+            .unwrap_or("native failure"),
     };
     format!("{name}; code={value} (0x{value:08x})")
+}
+
+fn unsafe_path_name(value: u32) -> Option<&'static str> {
+    Some(match value {
+        0x2000_0020 => "unsafe Program Files directory (writable)",
+        0x2000_0021 => "unsafe Program Files directory (owner)",
+        0x2000_0022 => "unsafe Program Files directory (reparse point)",
+        0x2000_0023 => "unsafe Program Files directory (permissions)",
+        0x2000_0024 => "unsafe protected directory (writable)",
+        0x2000_0025 => "unsafe protected directory (owner)",
+        0x2000_0026 => "unsafe protected directory (reparse point)",
+        0x2000_0027 => "unsafe protected directory (permissions)",
+        0x2000_0028 => "unsafe protected directory entry (writable)",
+        0x2000_0029 => "unsafe protected directory entry (owner)",
+        0x2000_002a => "unsafe protected directory entry (reparse point)",
+        0x2000_002b => "unsafe protected directory entry (permissions)",
+        0x2000_002c => "unsafe legacy runtime directory (writable)",
+        0x2000_002d => "unsafe legacy runtime directory (owner)",
+        0x2000_002e => "unsafe legacy runtime directory (reparse point)",
+        0x2000_002f => "unsafe legacy runtime directory (permissions)",
+        0x2000_0030 => "unsafe legacy runtime entry (writable)",
+        0x2000_0031 => "unsafe legacy runtime entry (owner)",
+        0x2000_0032 => "unsafe legacy runtime entry (reparse point)",
+        0x2000_0033 => "unsafe legacy runtime entry (permissions)",
+        _ => return None,
+    })
 }
 
 pub fn io(error: &std::io::Error) -> String {

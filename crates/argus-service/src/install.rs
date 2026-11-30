@@ -30,9 +30,11 @@ use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::security;
+#[cfg(test)]
+use crate::util::UNSAFE_PATH;
 use crate::util::{
     DAMAGED, FOREIGN_SERVICE, Handle, ORPHANED, OTHER_OWNER, Result, START_DENIED,
-    TASK_MANAGER_FOLLOW, UNSAFE_PATH, io, message, wide, win,
+    TASK_MANAGER_FOLLOW, io, message, wide, win,
 };
 
 static MANAGING: AtomicBool = AtomicBool::new(false);
@@ -1486,7 +1488,7 @@ fn uninstall() -> Result<()> {
     })();
     let pins = match protected {
         Ok(pins) => Some(pins),
-        Err(UNSAFE_PATH | 2 | 3 | 5) => None,
+        Err(code) if crate::util::is_unsafe_path(code) || matches!(code, 2 | 3 | 5) => None,
         Err(code) => return Err(code),
     };
     // Healthy installations retain the same lock as install/update. A

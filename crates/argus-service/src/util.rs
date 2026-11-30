@@ -32,8 +32,109 @@ pub const ORPHANED: u32 = 0x2000_000B;
 /// as a start waits: security software blocking it, as a report with
 /// Kaspersky showed from the first installation on.
 pub const START_DENIED: u32 = 0x2000_000C;
+const UNSAFE_PATH_BASE: u32 = 0x2000_0020;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnsafeTarget {
+    ProgramFiles,
+    ProtectedDir,
+    ProtectedItem,
+    LegacyRuntimeDir,
+    LegacyRuntimeItem,
+}
+
+impl UnsafeTarget {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::ProgramFiles,
+        Self::ProtectedDir,
+        Self::ProtectedItem,
+        Self::LegacyRuntimeDir,
+        Self::LegacyRuntimeItem,
+    ];
+
+    fn index(self) -> u32 {
+        match self {
+            Self::ProgramFiles => 0,
+            Self::ProtectedDir => 1,
+            Self::ProtectedItem => 2,
+            Self::LegacyRuntimeDir => 3,
+            Self::LegacyRuntimeItem => 4,
+        }
+    }
+
+    fn from_index(index: u32) -> Option<Self> {
+        Self::ALL.get(index as usize).copied()
+    }
+
+    fn path(self) -> Result<std::path::PathBuf> {
+        match self {
+            Self::ProgramFiles => crate::install::directory()?
+                .parent()
+                .ok_or(87)
+                .map(std::path::Path::to_path_buf),
+            Self::ProtectedDir | Self::ProtectedItem => crate::install::directory(),
+            Self::LegacyRuntimeDir | Self::LegacyRuntimeItem => crate::layout::legacy_runtime(),
+        }
+    }
+
+    fn is_item(self) -> bool {
+        matches!(self, Self::ProtectedItem | Self::LegacyRuntimeItem)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnsafeReason {
+    Writable,
+    Owner,
+    ReparsePoint,
+    Permissions,
+}
+
+impl UnsafeReason {
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Writable,
+        Self::Owner,
+        Self::ReparsePoint,
+        Self::Permissions,
+    ];
+
+    fn index(self) -> u32 {
+        match self {
+            Self::Writable => 0,
+            Self::Owner => 1,
+            Self::ReparsePoint => 2,
+            Self::Permissions => 3,
+        }
+    }
+
+    fn from_index(index: u32) -> Option<Self> {
+        Self::ALL.get(index as usize).copied()
+    }
+}
+
+pub(crate) fn unsafe_path_code(target: UnsafeTarget, reason: UnsafeReason) -> u32 {
+    UNSAFE_PATH_BASE + target.index() * 4 + reason.index()
+}
+
+pub(crate) fn decode_unsafe_path(code: u32) -> Option<(UnsafeTarget, UnsafeReason)> {
+    let offset = code.checked_sub(UNSAFE_PATH_BASE)?;
+    Some((
+        UnsafeTarget::from_index(offset / 4)?,
+        UnsafeReason::from_index(offset % 4)?,
+    ))
+}
+
+pub fn is_unsafe_path(code: u32) -> bool {
+    code == UNSAFE_PATH || decode_unsafe_path(code).is_some()
+}
 
 pub fn message(code: u32) -> String {
+    if let Some((target, reason)) = decode_unsafe_path(code) {
+        return match target.path() {
+            Ok(dir) => unsafe_path_message(target.is_item(), reason, &dir.display().to_string()),
+            Err(_) => tr!("service.unsafePath"),
+        };
+    }
     match code {
         START_DENIED => match crate::install::directory() {
             Ok(dir) => tr!("service.startDenied", path = dir.display().to_string()),
@@ -59,6 +160,19 @@ pub fn message(code: u32) -> String {
             error = system_text(code),
             code = shown_code(code)
         ),
+    }
+}
+
+fn unsafe_path_message(item: bool, reason: UnsafeReason, path: &str) -> String {
+    match (item, reason) {
+        (false, UnsafeReason::Writable) => tr!("service.unsafePathWritable", path = path),
+        (false, UnsafeReason::Owner) => tr!("service.unsafePathOwner", path = path),
+        (false, UnsafeReason::ReparsePoint) => tr!("service.unsafePathLink", path = path),
+        (false, UnsafeReason::Permissions) => tr!("service.unsafePathPermissions", path = path),
+        (true, UnsafeReason::Writable) => tr!("service.unsafePathItemWritable", path = path),
+        (true, UnsafeReason::Owner) => tr!("service.unsafePathItemOwner", path = path),
+        (true, UnsafeReason::ReparsePoint) => tr!("service.unsafePathItemLink", path = path),
+        (true, UnsafeReason::Permissions) => tr!("service.unsafePathItemPermissions", path = path),
     }
 }
 
@@ -195,6 +309,36 @@ mod tests {
         let folder = crate::install::directory().unwrap().display().to_string();
         assert!(message(START_DENIED).contains(&folder));
         assert_ne!(message(START_DENIED), message(5));
+    }
+
+    #[test]
+    fn unsafe_path_codes_round_trip_and_name_their_directory_and_cause() {
+        assert!(is_unsafe_path(UNSAFE_PATH));
+        assert!(!is_unsafe_path(5));
+        assert_eq!(decode_unsafe_path(UNSAFE_PATH), None);
+        for target in UnsafeTarget::ALL {
+            let expected_path = target.path().unwrap().display().to_string();
+            let mut seen = std::collections::HashSet::new();
+            for reason in UnsafeReason::ALL {
+                let code = unsafe_path_code(target, reason);
+                assert!(is_unsafe_path(code));
+                assert_eq!(decode_unsafe_path(code), Some((target, reason)));
+                assert!(
+                    argus_core::diagnostics::code(code).starts_with("unsafe "),
+                    "missing diagnostic label for 0x{code:08x}"
+                );
+                let text = message(code);
+                assert!(text.contains(&expected_path), "{text}");
+                assert!(!text.starts_with("service."), "{text}");
+                assert!(seen.insert(text));
+            }
+        }
+        for reason in UnsafeReason::ALL {
+            assert_ne!(
+                message(unsafe_path_code(UnsafeTarget::ProtectedDir, reason)),
+                message(unsafe_path_code(UnsafeTarget::ProtectedItem, reason))
+            );
+        }
     }
 
     #[test]

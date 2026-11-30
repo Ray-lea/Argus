@@ -39,6 +39,8 @@
 
 Program Files 的所有者 TrustedInstaller 使用 Windows Resource Protection 的[固定 SID](https://learn.microsoft.com/en-us/archive/msdn-magazine/2008/november/access-control-understanding-windows-file-and-registry-permissions)。该 SID 为 `S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`。校验直接比较 SID，账户名称查询不可用时仍可识别该所有者。其他服务账户或普通用户作为所有者、向这些账户授予有效写入权限，以及 NULL DACL，均会被拒绝。
 
+Program Files 或受保护目录及其内容未通过上述校验时，返回码按目录层级与具体原因编码，界面据此指出对应的顶层目录与恢复方式。
+
 复制的来源是正在提权运行的 `argus.exe` 本身，目标目录的写权限保护在复制后生效。安装版默认位于 Program Files。安装器按实际安装目录及其上层目录的权限，判断能否将写入权限制在管理员和 SYSTEM。无法保护时，安装器在安装前提示，例如上层文件夹允许其他账户重命名或更改权限，或位于 U 盘、网络位置，见[提交与发布](../development/release.md#安装程序)。
 
 > [!CAUTION]
