@@ -2,23 +2,30 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(windows)]
 use windows::Win32::System::Power::{
     PROCESSOR_POWER_INFORMATION, PowerInformationInternal, ProcessorInformation,
     ProcessorInformationEx,
 };
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
     GROUP_AFFINITY, GetLogicalProcessorInformationEx, RelationAll, RelationCache, RelationNumaNode,
     RelationNumaNodeEx, RelationProcessorCore, RelationProcessorPackage,
     SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{
     ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount,
     IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED,
 };
+#[cfg(windows)]
 use windows::core::{PCWSTR, w};
 
+#[cfg(windows)]
 use super::registry::reg_string;
+#[cfg(windows)]
 use crate::nt::NtPowerInformation;
+#[cfg(windows)]
 use crate::util::AlignedBuf;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -168,7 +175,7 @@ fn core_kinds(intel: bool, classes: &[u8], l3: &[bool]) -> Vec<CoreKind> {
 
 /// Called on a short-lived worker so changing its processor group leaves the
 /// caller's affinity intact, including a default affinity spanning groups.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(windows, target_arch = "x86_64"))]
 fn intel_core_type(thread: &CpuThread) -> Option<u8> {
     use std::arch::x86_64::{__cpuid, __cpuid_count};
     use windows::Win32::System::Threading::{GetCurrentThread, SetThreadGroupAffinity};
@@ -185,7 +192,7 @@ fn intel_core_type(thread: &CpuThread) -> Option<u8> {
     (__cpuid(0).eax >= 0x1a).then(|| (__cpuid_count(0x1a, 0).eax >> 24) as u8)
 }
 
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(not(all(windows, target_arch = "x86_64")))]
 fn intel_core_type(_thread: &CpuThread) -> Option<u8> {
     None
 }
@@ -295,8 +302,10 @@ impl CpuInfo {
     }
 }
 
+#[cfg(windows)]
 const CPU_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
 
+#[cfg(any(windows, test))]
 fn virtualization_enabled(firmware: bool, present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
     if firmware {
         return true;
@@ -310,6 +319,7 @@ fn virtualization_enabled(firmware: bool, present: bool, leaf: impl Fn(u32) -> [
         && leaf(0x4000_0003)[1] & 1 != 0
 }
 
+#[cfg(windows)]
 fn detect_virtualization() -> bool {
     let firmware = unsafe { IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) }.as_bool();
     if firmware {
@@ -351,6 +361,7 @@ fn detect_virtualization() -> bool {
     }
 }
 
+#[cfg(windows)]
 pub fn cpu_info() -> CpuInfo {
     let mut info = CpuInfo {
         name: reg_string(CPU_KEY, w!("ProcessorNameString"))
@@ -471,8 +482,10 @@ pub fn cpu_info() -> CpuInfo {
     info
 }
 
+#[cfg(any(windows, test))]
 const VALID_MHZ: std::ops::RangeInclusive<u32> = 100..=12000;
 
+#[cfg(windows)]
 fn cpuid_base_frequency() -> Option<u32> {
     #[cfg(target_arch = "x86_64")]
     {
@@ -485,6 +498,7 @@ fn cpuid_base_frequency() -> Option<u32> {
     }
 }
 
+#[cfg(any(windows, test))]
 fn max_valid_mhz(values: impl IntoIterator<Item = u32>) -> Option<u32> {
     values
         .into_iter()
@@ -492,6 +506,7 @@ fn max_valid_mhz(values: impl IntoIterator<Item = u32>) -> Option<u32> {
         .max()
 }
 
+#[cfg(any(windows, test))]
 fn select_base_frequency(
     windows_mhz: Option<u32>,
     cpuid_mhz: impl FnOnce() -> Option<u32>,
@@ -505,6 +520,7 @@ fn select_base_frequency(
     (0, None)
 }
 
+#[cfg(windows)]
 fn windows_base_frequency() -> Option<u32> {
     let groups = unsafe { GetActiveProcessorGroupCount() }.max(1);
     max_valid_mhz(
@@ -515,6 +531,7 @@ fn windows_base_frequency() -> Option<u32> {
     )
 }
 
+#[cfg(windows)]
 fn base_frequency() -> (u32, Option<&'static str>) {
     // CPUID.16H reports the silicon's fused reference/non-turbo ratio (e.g.
     // 2900 MHz on i9-12900H, 3000 MHz on Core Ultra 7 155H) rather than the
@@ -523,6 +540,7 @@ fn base_frequency() -> (u32, Option<&'static str>) {
     select_base_frequency(windows_base_frequency(), cpuid_base_frequency)
 }
 
+#[cfg(windows)]
 fn processor_power_info(group: u16) -> Option<Vec<PROCESSOR_POWER_INFORMATION>> {
     let count = unsafe { GetActiveProcessorCount(group) };
     if !(1..=64).contains(&count) {
@@ -559,6 +577,7 @@ fn processor_power_info(group: u16) -> Option<Vec<PROCESSOR_POWER_INFORMATION>> 
 }
 
 /// The nominal MHz of this processor's Windows performance domain.
+#[cfg(windows)]
 fn branded_frequency(thread: &CpuThread) -> Option<u32> {
     // PowerInternalProcessorBrandedFrequency, version 1. The processor-specific
     // request includes a PROCESSOR_NUMBER after the two header fields.
@@ -590,6 +609,7 @@ fn branded_frequency(thread: &CpuThread) -> Option<u32> {
     (status.is_ok() && reply[0] == 1 && VALID_MHZ.contains(&reply[1])).then_some(reply[1])
 }
 
+#[cfg(windows)]
 fn specified_mhz(
     info: &PROCESSOR_POWER_INFORMATION,
     processor: u8,
@@ -601,6 +621,7 @@ fn specified_mhz(
     .then_some(info.MaxMhz)
 }
 
+#[cfg(windows)]
 pub(super) fn nominal_frequencies(
     threads: &[CpuThread],
     package_mhz: Option<u32>,
@@ -678,6 +699,7 @@ fn arm64_instructions(mut has_feature: impl FnMut(u32) -> bool) -> Vec<&'static 
     out
 }
 
+#[cfg(windows)]
 fn identify(info: &mut CpuInfo) {
     #[cfg(target_arch = "x86_64")]
     {
@@ -851,6 +873,7 @@ mod tests {
         assert_eq!(cpu.counter_index("7,_Total"), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn legacy_nominal_mhz_uses_the_matching_processors_specified_frequency() {
         let mut info = PROCESSOR_POWER_INFORMATION {

@@ -1,0 +1,491 @@
+//! Domain models and settings types for the desktop and taskbar monitors.
+
+use serde::{Deserialize, Serialize};
+
+/// A reading the desktop and taskbar monitors can show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Metric {
+    /// CPU load, percent.
+    Cpu,
+    CpuTemperature,
+    /// The CPU's clock speed.
+    CpuClock,
+    /// The CPU package's power, or its cores' where there is no package figure.
+    CpuPower,
+    /// Memory in use, percent.
+    Memory,
+    /// Memory in use, bytes.
+    MemoryUsed,
+    Gpu,
+    GpuTemperature,
+    /// Dedicated GPU memory in use, percent.
+    GpuMemory,
+    GpuClock,
+    GpuPower,
+    GpuFan,
+    /// Read and write rates of all disks.
+    Disk,
+    /// The busiest disk's active time.
+    DiskActive,
+    /// The hottest disk's temperature.
+    DiskTemperature,
+    /// Receive and send rates of all adapters.
+    Network,
+    /// The battery's charge.
+    Battery,
+    /// Time since Windows started.
+    Uptime,
+}
+
+impl Metric {
+    /// Every metric, in the order the components page offers them and the
+    /// monitors show them: by device.
+    pub const ALL: [Metric; 18] = [
+        Metric::Cpu,
+        Metric::CpuTemperature,
+        Metric::CpuClock,
+        Metric::CpuPower,
+        Metric::Memory,
+        Metric::MemoryUsed,
+        Metric::Gpu,
+        Metric::GpuTemperature,
+        Metric::GpuMemory,
+        Metric::GpuClock,
+        Metric::GpuPower,
+        Metric::GpuFan,
+        Metric::Disk,
+        Metric::DiskActive,
+        Metric::DiskTemperature,
+        Metric::Network,
+        Metric::Battery,
+        Metric::Uptime,
+    ];
+
+    /// The metric reads one device of several when given one: a GPU, a
+    /// disk or a network adapter.
+    pub fn per_device(self) -> bool {
+        matches!(
+            self,
+            Metric::Gpu
+                | Metric::GpuTemperature
+                | Metric::GpuMemory
+                | Metric::GpuClock
+                | Metric::GpuPower
+                | Metric::GpuFan
+                | Metric::Disk
+                | Metric::DiskActive
+                | Metric::DiskTemperature
+                | Metric::Network
+        )
+    }
+
+    /// Its saved name, `cpuTemperature` say.
+    pub fn name(self) -> String {
+        match serde_json::to_value(self) {
+            Ok(serde_json::Value::String(name)) => name,
+            _ => String::new(),
+        }
+    }
+}
+
+/// A reading a monitor shows: a metric, of one device or of the default
+/// one. Without a device, GPU readings follow the GPU with the most
+/// dedicated memory, disk and network rates add up every disk and adapter,
+/// and a disk's active time and temperature are the busiest and the hottest
+/// disk's. Saved as the metric's name, followed by `@` and the device's key
+/// when it has one: `diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016`.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Reading {
+    pub metric: Metric,
+    /// The device's key, as the interface makes it from what the device
+    /// reports (its model, its name), so that it outlasts restarts.
+    pub device: Option<String>,
+}
+
+impl From<Metric> for Reading {
+    fn from(metric: Metric) -> Self {
+        Self {
+            metric,
+            device: None,
+        }
+    }
+}
+
+impl Reading {
+    /// A reading as saved; none for a metric this version does not know. A
+    /// device on a metric that reads none is left out.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (name, device) = match text.split_once('@') {
+            Some((name, device)) => (name, Some(device)),
+            None => (text, None),
+        };
+        let metric: Metric = serde_json::from_value(serde_json::Value::String(name.into())).ok()?;
+        Some(Self {
+            metric,
+            device: device
+                .filter(|device| !device.is_empty() && metric.per_device())
+                .map(str::to_owned),
+        })
+    }
+
+    pub fn text(&self) -> String {
+        match &self.device {
+            Some(device) => format!("{}@{device}", self.metric.name()),
+            None => self.metric.name(),
+        }
+    }
+}
+
+impl Serialize for Reading {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.text())
+    }
+}
+
+impl<'de> Deserialize<'de> for Reading {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        Reading::parse(&text)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown reading {text}")))
+    }
+}
+
+/// A list of readings as saved: ones this version does not know (from a
+/// newer Argus, or a hand edit) and repeats are left out, keeping the rest.
+pub fn lenient_metrics<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Reading>, D::Error> {
+    let mut readings = Vec::new();
+    if let serde_json::Value::Array(names) = serde_json::Value::deserialize(d)? {
+        for name in names {
+            if let Some(reading) = name.as_str().and_then(Reading::parse)
+                && !readings.contains(&reading)
+            {
+                readings.push(reading);
+            }
+        }
+    }
+    Ok(readings)
+}
+
+/// An order of metrics as saved: ones this version does not know and
+/// repeats are left out, keeping the rest.
+pub fn lenient_order<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Metric>, D::Error> {
+    let mut order = Vec::new();
+    if let serde_json::Value::Array(names) = serde_json::Value::deserialize(d)? {
+        for name in names {
+            if let Ok(metric) = serde_json::from_value::<Metric>(name)
+                && !order.contains(&metric)
+            {
+                order.push(metric);
+            }
+        }
+    }
+    Ok(order)
+}
+
+/// The window opacities the monitors offer, percent.
+pub const MONITOR_OPACITIES: [u8; 5] = [100, 90, 80, 70, 60];
+
+/// Settings stored by name: a name this version does not know reads as the
+/// default.
+macro_rules! named {
+    ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+        #[serde(from = "String", into = "String")]
+        pub enum $name {
+            $($(#[$variant_meta])* $variant),+
+        }
+
+        impl From<String> for $name {
+            fn from(name: String) -> Self {
+                match name.as_str() {
+                    $($text => $name::$variant,)+
+                    _ => $name::default(),
+                }
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                match value {
+                    $($name::$variant => $text,)+
+                }
+                .into()
+            }
+        }
+    };
+}
+
+named! {
+    /// How the desktop monitor lays its readings out.
+    DeskLayout {
+        /// A panel of groups, one device's readings to a group.
+        #[default]
+        Panel = "panel",
+        /// One line along a screen edge, wrapping between groups where the
+        /// display is too narrow.
+        Strip = "strip",
+    }
+}
+
+named! {
+    /// How the desktop monitor's panel shows a group.
+    DeskStyle {
+        /// Names, bars and values.
+        #[default]
+        List = "list",
+        /// Names and values beside the group's recent curve.
+        Curves = "curves",
+        /// A tile a group, a ring for its first reading.
+        Gauges = "gauges",
+    }
+}
+
+named! {
+    /// How the panel's list and curves set one group apart from the next.
+    DeskGrouping {
+        #[default]
+        Cards = "cards",
+        /// A strip in the device's colour before each group.
+        Stripes = "stripes",
+        /// A line between groups.
+        Rules = "rules",
+    }
+}
+
+/// The desktop monitor: a small window of live readings that stays on the
+/// desktop outside the main window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DesktopMonitor {
+    pub enabled: bool,
+    /// What it shows, in this order.
+    #[serde(deserialize_with = "lenient_metrics")]
+    pub metrics: Vec<Reading>,
+    /// How the kinds of reading (CPU, memory, GPU, disk, network, the rest)
+    /// and each kind's metrics were arranged on the components page: the
+    /// kinds in the order of their first metrics here. Metrics it leaves
+    /// out go after the others of their kind, in the order offered
+    /// (`Metric::ALL`); empty, everything is in that order. `metrics`
+    /// keeps to it.
+    #[serde(deserialize_with = "lenient_order")]
+    pub order: Vec<Metric>,
+    pub layout: DeskLayout,
+    pub style: DeskStyle,
+    pub grouping: DeskGrouping,
+    /// It stays above other windows.
+    pub topmost: bool,
+    /// It cannot be dragged.
+    pub locked: bool,
+    /// Clicks pass through it to the windows below.
+    pub click_through: bool,
+    /// Percent; one of `MONITOR_OPACITIES`.
+    pub opacity: u8,
+    /// Its top-left corner on the virtual screen, physical pixels; none
+    /// until it was first moved (it then opens at the top right of the
+    /// primary display).
+    pub position: Option<[i32; 2]>,
+}
+
+impl Default for DesktopMonitor {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            metrics: [
+                Metric::Cpu,
+                Metric::Memory,
+                Metric::Gpu,
+                Metric::Disk,
+                Metric::Network,
+            ]
+            .map(Reading::from)
+            .to_vec(),
+            order: Vec::new(),
+            layout: DeskLayout::default(),
+            style: DeskStyle::default(),
+            grouping: DeskGrouping::default(),
+            topmost: true,
+            locked: false,
+            click_through: false,
+            opacity: 100,
+            position: None,
+        }
+    }
+}
+
+/// Where on the taskbar the taskbar monitor sits. Stored as its name; one
+/// this version does not know reads as the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum TaskbarPlace {
+    /// Beside the notification area.
+    #[default]
+    Tray,
+    /// At the start of the taskbar; only on Windows 11 with the taskbar's
+    /// buttons centred, beside the tray otherwise.
+    Start,
+}
+
+impl From<String> for TaskbarPlace {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "start" => TaskbarPlace::Start,
+            _ => TaskbarPlace::Tray,
+        }
+    }
+}
+
+impl From<TaskbarPlace> for String {
+    fn from(place: TaskbarPlace) -> Self {
+        match place {
+            TaskbarPlace::Tray => "tray",
+            TaskbarPlace::Start => "start",
+        }
+        .into()
+    }
+}
+
+/// How the taskbar monitor shows its readings. Stored as its name; one
+/// this version does not know reads as the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum TaskbarStyle {
+    /// Names and values in two rows.
+    #[default]
+    Labels,
+    /// A tile per reading: its name and value over its recent curve.
+    Curves,
+    /// A rounded capsule per reading, marked with a dot in its device's
+    /// colour, in one row.
+    Capsules,
+    /// A small name in its device's colour over a large figure.
+    Figures,
+}
+
+impl From<String> for TaskbarStyle {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "curves" => TaskbarStyle::Curves,
+            "capsules" => TaskbarStyle::Capsules,
+            "figures" => TaskbarStyle::Figures,
+            _ => TaskbarStyle::Labels,
+        }
+    }
+}
+
+impl From<TaskbarStyle> for String {
+    fn from(style: TaskbarStyle) -> Self {
+        match style {
+            TaskbarStyle::Labels => "labels",
+            TaskbarStyle::Curves => "curves",
+            TaskbarStyle::Capsules => "capsules",
+            TaskbarStyle::Figures => "figures",
+        }
+        .into()
+    }
+}
+
+/// How large the taskbar monitor's text is. Stored as its name; one this
+/// version does not know reads as the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum TaskbarSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl TaskbarSize {
+    /// What it multiplies the text's size by.
+    pub fn factor(self) -> f32 {
+        match self {
+            TaskbarSize::Small => 0.85,
+            TaskbarSize::Medium => 1.,
+            TaskbarSize::Large => 1.1,
+        }
+    }
+}
+
+impl From<String> for TaskbarSize {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "small" => TaskbarSize::Small,
+            "large" => TaskbarSize::Large,
+            _ => TaskbarSize::default(),
+        }
+    }
+}
+
+impl From<TaskbarSize> for String {
+    fn from(size: TaskbarSize) -> Self {
+        match size {
+            TaskbarSize::Small => "small",
+            TaskbarSize::Medium => "medium",
+            TaskbarSize::Large => "large",
+        }
+        .into()
+    }
+}
+
+/// The taskbar monitor: live readings on the primary display's taskbar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TaskbarMonitor {
+    pub enabled: bool,
+    /// What it shows, in this order.
+    #[serde(deserialize_with = "lenient_metrics")]
+    pub metrics: Vec<Reading>,
+    /// How its readings were arranged, as the desktop monitor's `order`.
+    #[serde(deserialize_with = "lenient_order")]
+    pub order: Vec<Metric>,
+    pub place: TaskbarPlace,
+    pub style: TaskbarStyle,
+    /// The text's size, for every style.
+    pub size: TaskbarSize,
+    /// One row of labels or two on a horizontal taskbar; the other styles
+    /// need two rows and ignore it.
+    pub rows: u8,
+    /// Values in their device's colour rather than the taskbar's own, in the
+    /// labels style (`false` by default, matching the taskbar text as the
+    /// other styles do).
+    pub colored: bool,
+    /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
+    /// taskbar's own background always shows through.
+    pub opacity: u8,
+    /// The display whose taskbar it sits on, by what keeps that display
+    /// apart across restarts (its monitor's device path); empty for the
+    /// primary display, whichever that is. While that display is away or
+    /// shows no taskbar, it sits on the primary display's.
+    pub display: String,
+}
+
+impl Default for TaskbarMonitor {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            metrics: [Metric::Cpu, Metric::Memory, Metric::Network]
+                .map(Reading::from)
+                .to_vec(),
+            order: Vec::new(),
+            place: TaskbarPlace::default(),
+            style: TaskbarStyle::default(),
+            size: TaskbarSize::default(),
+            rows: 2,
+            colored: false,
+            opacity: 100,
+            display: String::new(),
+        }
+    }
+}
+
+/// A monitor's settings as saved, or its defaults when they do not read
+/// (a hand edit), keeping the other settings.
+pub fn lenient_monitor<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
+}

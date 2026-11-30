@@ -6,7 +6,17 @@ use std::num::NonZeroI64;
 
 use serde::{Deserialize, Serialize};
 
-use crate::util::ticks_to_unix_ms;
+/// Offset between the Windows epoch (1601) and the Unix epoch, in 100 ns ticks.
+const EPOCH_DIFF_100NS: i64 = 116_444_736_000_000_000;
+
+/// Converts a Windows timestamp in 100 ns ticks to Unix milliseconds (0 stays 0).
+pub(crate) const fn ticks_to_unix_ms(ticks: i64) -> i64 {
+    if ticks <= EPOCH_DIFF_100NS {
+        0
+    } else {
+        (ticks - EPOCH_DIFF_100NS) / 10_000
+    }
+}
 
 /// Raw process creation timestamp in Windows NT 100 ns FILETIME ticks.
 #[repr(transparent)]

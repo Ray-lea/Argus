@@ -17,43 +17,9 @@ mod monitor;
 
 use super::monitors::TaskbarPanel;
 use super::pages::components::TaskbarChoice;
-use super::units::{ByteUnit, GIGA};
+use super::units::{ByteUnit, ByteUnitExt, GIGA};
 use super::*;
-use crate::shell::Anchor;
-use std::sync::atomic::{AtomicBool, Ordering};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
-};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetClientRect, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, LWA_ALPHA,
-    MA_NOACTIVATE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
-    SetWindowPos, WM_MOUSEACTIVATE, WS_EX_LAYERED,
-};
-
-/// The flyout shows without taking activation: a click in it leaves the
-/// active window active (`flyout_procedure`).
-static PASSIVE: AtomicBool = AtomicBool::new(false);
-
-/// The flyout window's own handling before GPUI's: GPUI activates a window
-/// on any click, which would close the hidden icons flyout a passive panel
-/// was opened from.
-unsafe extern "system" fn flyout_procedure(
-    hwnd: HWND,
-    message: u32,
-    w: WPARAM,
-    l: LPARAM,
-    _id: usize,
-    _data: usize,
-) -> LRESULT {
-    if message == WM_MOUSEACTIVATE && PASSIVE.load(Ordering::Relaxed) {
-        return LRESULT(MA_NOACTIVATE as isize);
-    }
-    unsafe { DefSubclassProc(hwnd, message, w, l) }
-}
+use crate::shell::{Anchor, WindowHandle};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::frontend) enum Kind {
@@ -218,7 +184,7 @@ pub(in crate::frontend) struct Flyout {
     desktop: WeakEntity<Desktop>,
     desktop_window: AnyWindowHandle,
     host: Host,
-    hwnd: HWND,
+    hwnd: WindowHandle,
     phase: Phase,
     /// Which flyout last began to close, and when.
     closed: Option<(Kind, Instant)>,
@@ -258,35 +224,6 @@ fn trace(trace: bool, kind: Kind, phase: &str, requested: Instant, frames: u32) 
     }
 }
 
-fn hwnd_of(window: &Window) -> HWND {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
-        Ok(RawWindowHandle::Win32(handle)) => HWND(handle.hwnd.get() as _),
-        _ => HWND::default(),
-    }
-}
-
-/// Makes the window translucent to `alpha` (0–255), or opaque without the
-/// layered style.
-fn set_alpha(hwnd: HWND, alpha: Option<u8>) {
-    unsafe {
-        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let layered = style & WS_EX_LAYERED.0 as isize != 0;
-        match alpha {
-            Some(alpha) => {
-                if !layered {
-                    SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED.0 as isize);
-                }
-                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
-            }
-            None if layered => {
-                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_LAYERED.0 as isize));
-            }
-            None => {}
-        }
-    }
-}
-
 impl Flyout {
     fn new(
         desktop: WeakEntity<Desktop>,
@@ -297,21 +234,7 @@ impl Flyout {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let hwnd = hwnd_of(window);
-        unsafe {
-            let round = DWMWCP_ROUND;
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWA_WINDOW_CORNER_PREFERENCE,
-                (&raw const round).cast(),
-                size_of_val(&round) as u32,
-            );
-        }
-        // Transparent from the start: the first show lays it out unseen.
-        set_alpha(hwnd, Some(0));
-        unsafe {
-            let _ = SetWindowSubclass(hwnd, Some(flyout_procedure), 0x464C59, 0);
-        }
+        let hwnd = crate::shell::flyout::install(window);
         // A panel goes when another window takes the foreground.
         let activation = cx.observe_window_activation(window, |this: &mut Self, window, cx| {
             if this.kind != Kind::Card
@@ -374,7 +297,7 @@ impl Flyout {
         self.requested = Instant::now();
         self.priming = true;
         self.phase = Phase::Placing;
-        set_alpha(self.hwnd, Some(0));
+        crate::shell::flyout::set_alpha(self.hwnd, Some(0));
         self.place(Kind::Panel.guess(), window, cx);
         cx.notify();
     }
@@ -396,11 +319,11 @@ impl Flyout {
         self.requested = requested;
         self.priming = false;
         self.passive = kind == Kind::Card || anchor.overflow.is_some();
-        PASSIVE.store(self.passive, Ordering::Relaxed);
+        crate::shell::flyout::set_passive(self.passive);
         self.frames = 0;
         self.fade = crate::window_motion::enabled() && crate::shell::animations_enabled();
         self.phase = Phase::Placing;
-        set_alpha(self.hwnd, Some(0));
+        crate::shell::flyout::set_alpha(self.hwnd, Some(0));
         let height = self.heights[kind.index()].unwrap_or(kind.guess());
         self.place(height, window, cx);
         cx.notify();
@@ -416,24 +339,7 @@ impl Flyout {
         } else {
             self.anchor.place(width, tall, (GAP * scale).round() as i32)
         };
-        // The window keeps an invisible frame around its client area: the
-        // client area is what shows, so the frame goes around the place.
-        let (mut frame, mut client, mut origin) =
-            (RECT::default(), RECT::default(), POINT::default());
-        unsafe {
-            let _ = GetWindowRect(self.hwnd, &mut frame);
-            let _ = GetClientRect(self.hwnd, &mut client);
-            let _ = ClientToScreen(self.hwnd, &mut origin);
-            let _ = SetWindowPos(
-                self.hwnd,
-                Some(HWND_TOPMOST),
-                x - (origin.x - frame.left),
-                y - (origin.y - frame.top),
-                width + (frame.right - frame.left) - client.right,
-                tall + (frame.bottom - frame.top) - client.bottom,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            );
-        }
+        crate::shell::flyout::place(self.hwnd, x, y, width, tall);
         self.placed = height;
         // Moving it reported the new size while the window was busy here.
         window.bounds_changed(cx);
@@ -469,7 +375,7 @@ impl Flyout {
             if self.fade {
                 self.phase = Phase::Entering(Instant::now());
             } else {
-                set_alpha(self.hwnd, None);
+                crate::shell::flyout::set_alpha(self.hwnd, None);
                 self.phase = Phase::Shown;
             }
             if self.activate && self.kind != Kind::Card {
@@ -478,11 +384,9 @@ impl Flyout {
                     // (it closes otherwise), and a window taking the foreground
                     // from it closes this panel too.
                     let opener = self.anchor.overflow.map_or(0, |overflow| overflow.window);
-                    crate::shell::dismiss_on_foreground(Some((self.hwnd.0 as isize, opener)));
+                    crate::shell::flyout::dismiss_on_foreground(Some((self.hwnd, opener)));
                 } else {
-                    unsafe {
-                        let _ = SetForegroundWindow(self.hwnd);
-                    }
+                    crate::shell::flyout::activate(self.hwnd);
                     self.focus.focus(window, cx);
                 }
             }
@@ -514,8 +418,8 @@ impl Flyout {
     /// Takes the window off screen, transparent for the next flyout.
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.phase = Phase::Hidden;
-        crate::shell::dismiss_on_foreground(None);
-        set_alpha(self.hwnd, Some(0));
+        crate::shell::flyout::dismiss_on_foreground(None);
+        crate::shell::flyout::set_alpha(self.hwnd, Some(0));
         let hwnd = self.hwnd;
         // Shown again before the deferred steps ran: without a fade, a right
         // click closes the card and opens the panel in the same window within
@@ -531,17 +435,7 @@ impl Flyout {
             if reshown(cx) {
                 return;
             }
-            unsafe {
-                let _ = SetWindowPos(
-                    hwnd,
-                    None,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-            }
+            crate::shell::flyout::hide(hwnd);
             window.bounds_changed(cx);
         });
         let desktop = self.desktop.clone();
@@ -560,12 +454,15 @@ impl Flyout {
                 self.frames += 1;
                 let t = (start.elapsed().as_secs_f32() / FADE_IN).min(1.);
                 if t >= 1. {
-                    set_alpha(self.hwnd, None);
+                    crate::shell::flyout::set_alpha(self.hwnd, None);
                     self.phase = Phase::Shown;
                     trace(self.trace, self.kind, "shown", self.requested, self.frames);
                     return false;
                 }
-                set_alpha(self.hwnd, Some((theme::ease_out(t) * 255.).round() as u8));
+                crate::shell::flyout::set_alpha(
+                    self.hwnd,
+                    Some((theme::ease_out(t) * 255.).round() as u8),
+                );
                 true
             }
             Phase::Leaving(start) => {
@@ -574,7 +471,7 @@ impl Flyout {
                     self.hide(window, cx);
                     return false;
                 }
-                set_alpha(
+                crate::shell::flyout::set_alpha(
                     self.hwnd,
                     Some(((1. - theme::ease_in(t)) * 255.).round() as u8),
                 );
@@ -1215,7 +1112,7 @@ impl Desktop {
         };
         let flyout = open.flyout.read(cx);
         json!({
-            "visible":unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(flyout.hwnd).as_bool() },
+            "visible": crate::shell::flyout::visible(flyout.hwnd),
             "panel":flyout.showing(Some(Kind::Panel)),
             "monitor":flyout.showing(Some(Kind::Monitor)),
             "card":flyout.showing(Some(Kind::Card)),

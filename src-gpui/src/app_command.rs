@@ -1,6 +1,5 @@
 //! Strongly typed host command dispatch, request metadata, replies, and errors.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 use serde::Deserialize;
@@ -83,20 +82,21 @@ impl From<String> for HostActionError {
     }
 }
 
-impl HostActionError {
-    pub fn diagnostic(&self) -> Cow<'static, str> {
-        match self {
-            Self::Action(error) => error.diagnostic(),
-            Self::ServiceOutdated => "privileged service protocol incompatible".into(),
-            Self::AccessDeniedPrivileged => "access denied with administrator rights".into(),
-            Self::Task(error) => format!("task error {:?} ({})", error.kind, error.code).into(),
-            Self::Hotkey(error) => format!("hotkey error: {error:?}").into(),
-            Self::Restart(_) => "explorer restart error".into(),
-            Self::Install(error) => error.message.clone().into(),
-            Self::Message(message) => argus_core::diagnostics::failure(message),
+impl From<argus_app::commands::AppActionError> for HostActionError {
+    fn from(error: argus_app::commands::AppActionError) -> Self {
+        use argus_app::commands::AppActionError;
+        match error {
+            AppActionError::Action(error) => Self::Action(error),
+            AppActionError::ServiceOutdated => Self::ServiceOutdated,
+            AppActionError::AccessDeniedPrivileged => Self::AccessDeniedPrivileged,
+            AppActionError::Task(error) => Self::Task(error),
+            AppActionError::Restart(error) => Self::Restart(error),
+            AppActionError::Message(message) => Self::Message(message),
         }
     }
+}
 
+impl HostActionError {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::ServiceOutdated => "serviceOutdated",
@@ -109,6 +109,7 @@ impl HostActionError {
             Self::Action(ActionError::ServiceOutdated) => "serviceOutdated",
             Self::Action(ActionError::AccessDeniedPrivileged) => "accessDeniedPrivileged",
             Self::Action(ActionError::StillSuspended) => "stillSuspended",
+            Self::Action(ActionError::UnsupportedPlatform) => "unsupportedPlatform",
             Self::Action(ActionError::Os(_)) => "os",
             Self::Task(error) => match error.kind {
                 crate::tasks::ErrorKind::Invalid => "invalid",

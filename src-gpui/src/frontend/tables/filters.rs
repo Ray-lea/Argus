@@ -129,6 +129,7 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
+    use super::prefs::PrefsFileExt as _;
     use super::{prefs, saved_filters};
 
     #[test]

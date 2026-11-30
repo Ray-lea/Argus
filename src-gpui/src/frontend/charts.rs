@@ -18,7 +18,7 @@ use gpui_kit::component::plot::{
 };
 use gpui_kit::gpui::Axis;
 
-use super::units::{ByteUnit, GIGA};
+use super::units::{ByteUnit, ByteUnitExt, GIGA};
 #[derive(Clone, Copy)]
 pub(super) enum ChartHeight {
     Fixed(Pixels),

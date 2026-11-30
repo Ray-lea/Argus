@@ -6,8 +6,11 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::actions::{self, ActionError, Priority};
+#[cfg(windows)]
+use crate::actions;
+use crate::actions::{ActionError, Priority};
 use crate::identity::ProcessBirthMs;
+#[cfg(windows)]
 use crate::process::ProcessRow;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -76,6 +79,7 @@ impl RuleEngine {
 
     /// Applies the rules to processes that started since the last call (to all
     /// of them right after the rules changed).
+    #[cfg(windows)]
     pub fn apply(&mut self, processes: &[ProcessRow]) {
         self.apply_with(
             processes
@@ -145,6 +149,7 @@ impl RuleEngine {
     }
 }
 
+#[cfg(windows)]
 pub fn apply_rule(
     rule: &ProcessRule,
     pid: u32,

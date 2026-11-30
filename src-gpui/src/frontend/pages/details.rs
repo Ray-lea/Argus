@@ -1,7 +1,7 @@
 //! The process details pane: the selected row looked up in the snapshot, or this computer's parts.
 use super::*;
 use crate::frontend::charts::{bit_rate, byte_rate};
-use crate::frontend::units::{ByteUnit, GIGA};
+use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
 use argus_core::ExtraCounters;
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::SelectableText;

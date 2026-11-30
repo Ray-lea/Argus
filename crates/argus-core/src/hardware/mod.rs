@@ -3,6 +3,7 @@
 //! GPUs and batteries.
 
 mod battery;
+#[cfg(windows)]
 mod clock;
 mod cpu;
 mod disk;
@@ -12,24 +13,31 @@ mod kernel_sensors;
 mod memory;
 mod net;
 mod npu;
+#[cfg(windows)]
 mod nvml;
+#[cfg(windows)]
 mod query;
+#[cfg(windows)]
 pub(crate) mod registry;
 mod sensors;
+#[cfg(windows)]
 pub mod startup_probe;
 mod vendor_gpu;
 
+#[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::diagnostics::startup_phase;
+#[cfg(windows)]
 use crate::gpu_process::GpuAdapters;
 use serde::{Deserialize, Serialize};
 
 pub use battery::{BatteryInfo, BatteryStats};
+#[cfg(windows)]
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
 pub use disk::{DiskInfo, DiskStats};
+#[cfg(windows)]
 pub(crate) use gpu::pretty_engine;
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
 pub use kernel_sensors::{
@@ -46,6 +54,7 @@ pub use vendor_gpu::GpuPowerSource;
 /// The adapters the performance page lists and those it leaves out, as
 /// `GpuProcessTracker::new` takes them. For diagnostics; the collector reuses
 /// its own adapter list.
+#[cfg(windows)]
 pub fn gpu_adapters() -> GpuAdapters {
     let npus = npu::NpuTracker::new();
     gpu::GpuTracker::new_with_vendor(false, &npus.luids()).adapters()
@@ -154,16 +163,20 @@ impl Hardware {
 }
 
 /// LUIDs of GPUs currently showing positive per-process engine activity.
+#[cfg(windows)]
 #[derive(Copy, Clone, Debug, Default)]
 pub(crate) struct BusyGpuSet<'a>(pub(crate) &'a [u64]);
 
+#[cfg(windows)]
 impl BusyGpuSet<'_> {
     pub(crate) fn contains(self, luid: u64) -> bool {
         self.0.contains(&luid)
     }
 }
 
-pub(crate) struct HardwareTracker {
+#[cfg(windows)]
+#[doc(hidden)]
+pub struct HardwareTracker {
     cpu: Arc<CpuInfo>,
     sensors: sensors::Sensors,
     memory: Arc<MemoryInfo>,
@@ -174,6 +187,7 @@ pub(crate) struct HardwareTracker {
     batteries: battery::BatteryTracker,
 }
 
+#[cfg(windows)]
 impl HardwareTracker {
     pub(crate) fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize> {
         self.gpus.node_engine(luid, node)
@@ -193,6 +207,7 @@ impl HardwareTracker {
         self.gpus.forget();
     }
     pub fn new() -> Self {
+        use crate::diagnostics::startup_phase;
         let cpu = Arc::new(startup_phase("hardware.cpu-info", cpu::cpu_info));
         let npus = startup_phase("hardware.npus", npu::NpuTracker::new);
         let npu_luids = npus.luids();
@@ -213,6 +228,7 @@ impl HardwareTracker {
     }
 
     pub(crate) fn sample(&mut self, busy_gpus: BusyGpuSet<'_>) -> Hardware {
+        use crate::diagnostics::startup_phase;
         use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
         if unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } != self.cpu.logical {
             self.cpu = Arc::new(cpu::cpu_info());
@@ -243,5 +259,12 @@ impl HardwareTracker {
                 startup_phase("hardware.battery-sample", || self.batteries.sample())
             }),
         }
+    }
+}
+
+#[cfg(windows)]
+impl Default for HardwareTracker {
+    fn default() -> Self {
+        Self::new()
     }
 }

@@ -77,6 +77,7 @@ pub fn io(error: &std::io::Error) -> String {
     )
 }
 
+#[cfg(windows)]
 #[track_caller]
 pub fn windows_failure(event: &'static str, error: &windows::core::Error) {
     warn(event, code(error.code().0 as u32));

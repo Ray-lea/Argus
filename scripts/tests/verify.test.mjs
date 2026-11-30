@@ -84,8 +84,14 @@ test("the interface's logic outside GPUI runs the step files of the module that 
     ["crates/argus-view-logic/src/model.rs", "src-gpui/src/frontend/model.rs"],
     ["crates/argus-view-logic/src/model/sensor_layout.rs", "src-gpui/src/frontend/model.rs"],
     ["crates/argus-view-logic/src/prefs.rs", "src-gpui/src/frontend/prefs.rs"],
+    ["crates/argus-view-logic/src/monitor_projection.rs", "src-gpui/src/frontend/monitors.rs"],
+    ["crates/argus-view-logic/src/units.rs", "src-gpui/src/frontend/units.rs"],
   ])
     assert.deepEqual(stepFilesFor(moved), stepFilesFor(old), moved);
+  assert.deepEqual(
+    stepFilesFor("crates/argus-view-logic/src/disk_health_sheet.rs"),
+    ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"],
+  );
 });
 
 test("the lock file checks the whole workspace and the notices", () => {

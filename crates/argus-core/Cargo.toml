@@ -13,7 +13,9 @@ homepage.workspace = true
 arc-swap = "1.9.5"
 log = "0.4.35"
 miniz_oxide = "0.9.1"
-png = "0.18.1"
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = "1.0.154"
+
+[target.'cfg(windows)'.dependencies]
+png = "0.18.1"
 windows = { workspace = true }

@@ -2,6 +2,7 @@
 //! visibility-driven sampling.
 pub(crate) mod desk;
 pub(crate) mod displays;
+pub(crate) mod flyout;
 mod taskbar;
 mod taskbar_draw;
 mod tray;
@@ -19,10 +20,43 @@ use std::sync::{
     atomic::{AtomicBool, AtomicIsize, AtomicU8, Ordering},
 };
 use std::time::Instant;
-pub(crate) use taskbar_draw::{
-    Cell as TaskbarCell, Group as TaskbarGroup, Look as TaskbarLook, Tone as TaskbarTone,
-};
+pub(crate) use taskbar_draw::{Group as TaskbarGroup, Look as TaskbarLook};
 pub(crate) use tray_anchor::Anchor;
+
+/// Opaque native window handle kept inside `shell` so frontend modules stay
+/// free of Win32 imports.
+#[derive(Clone, Copy)]
+pub(crate) struct WindowHandle(pub(crate) HWND);
+
+impl WindowHandle {
+    pub(crate) fn raw(self) -> isize {
+        self.0.0 as isize
+    }
+}
+
+pub(crate) fn hwnd_of(window: &gpui_kit::gpui::Window) -> HWND {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(window).map(|handle| handle.as_raw()) {
+        Ok(RawWindowHandle::Win32(handle)) => HWND(handle.hwnd.get() as _),
+        _ => HWND::default(),
+    }
+}
+
+pub(crate) fn round_corners(hwnd: HWND) {
+    unsafe {
+        let round = DWMWCP_ROUND;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&raw const round).cast(),
+            size_of_val(&round) as u32,
+        );
+    }
+}
+
+pub(crate) fn is_visible(hwnd: HWND) -> bool {
+    unsafe { IsWindowVisible(hwnd).as_bool() }
+}
 use windows::{
     Win32::{
         Foundation::*,

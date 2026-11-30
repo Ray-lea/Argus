@@ -652,7 +652,7 @@ mod tests {
     use crate::taskbar_layout::{
         Cell, Fonts, Group, Layout, Look, Paint, Reserve, Run, Shade, Tone,
     };
-    use argus_app::settings::{TaskbarSize, TaskbarStyle as Style};
+    use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
     use std::time::{Duration, Instant};
 
     fn look(style: Style) -> Look {

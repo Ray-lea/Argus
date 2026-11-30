@@ -3,9 +3,11 @@
 //! hundreds of processes and bursts of new ones.
 
 use std::sync::Arc;
+#[cfg(windows)]
 use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use serde::Serialize;
+#[cfg(windows)]
 use windows::Win32::Foundation::HANDLE;
 
 /// What stays fixed for a process instance.
@@ -42,9 +44,11 @@ impl<'de> serde::Deserialize<'de> for Facts {
 /// Reads of an instance's facts, one per sample at most. A process that has
 /// only just started may not have its command line in place yet; what is
 /// still missing after these stays unknown.
+#[cfg(windows)]
 pub(super) const READS: u8 = 3;
 
 /// Requests waiting for the reader; more wait for a later sample.
+#[cfg(windows)]
 const QUEUE: usize = 256;
 
 impl Facts {
@@ -53,6 +57,7 @@ impl Facts {
     }
 
     /// Reads what is still missing.
+    #[cfg(windows)]
     pub(super) fn fill(&mut self, process: HANDLE) {
         self.fill_with(
             || crate::details::command_line(process).map(Into::into),
@@ -88,11 +93,14 @@ impl Facts {
     }
 }
 
+#[cfg(windows)]
 use crate::identity::NtBirthTicks;
 
 /// An instance by PID and creation time in FILETIME ticks.
+#[cfg(windows)]
 pub(super) type Key = (u32, NtBirthTicks);
 
+#[cfg(windows)]
 struct Request {
     key: Key,
     known: Facts,
@@ -100,11 +108,13 @@ struct Request {
 
 /// A thread that opens each requested instance again, checking its creation
 /// time, and reads the facts it is still missing.
+#[cfg(windows)]
 pub(super) struct Reader {
     requests: SyncSender<Request>,
     answers: Receiver<(Key, Facts)>,
 }
 
+#[cfg(windows)]
 impl Reader {
     pub(super) fn new() -> Option<Self> {
         let (requests, queue) = mpsc::sync_channel::<Request>(QUEUE);
@@ -145,10 +155,8 @@ impl Reader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::filetime_ticks;
-    use windows::Win32::Foundation::FILETIME;
-    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
+    #[cfg(windows)]
     fn expected_architecture() -> &'static str {
         if cfg!(target_arch = "aarch64") {
             "arm64"
@@ -179,8 +187,12 @@ mod tests {
         assert_eq!(seeded.architecture, Some("x64"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_reader_answers_for_a_live_instance_and_serializes_as_columns() {
+        use crate::util::filetime_ticks;
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
         let (mut created, mut exited, mut kernel, mut user) = (
             FILETIME::default(),
             FILETIME::default(),

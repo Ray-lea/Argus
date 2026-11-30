@@ -7,7 +7,7 @@
 //! the curve out under it (`charts::Overlay`); the page lays the same text out
 //! with transparent ink, for its tooltips and test anchors.
 use super::*;
-use crate::frontend::units::{ByteUnit, GIGA};
+use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
 use charts::{Line, Look, Overlay, Scale};
 use gpui_kit::gpui::transparent_black;
 

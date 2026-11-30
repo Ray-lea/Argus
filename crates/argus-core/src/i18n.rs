@@ -118,6 +118,7 @@ impl Locale {
 
     /// The display language, then the user's ordered fallback languages.
     /// Regional formatting and the keyboard layout do not select UI text.
+    #[cfg(windows)]
     pub fn system() -> Locale {
         use windows::Win32::Globalization::{
             GetUserDefaultUILanguage, GetUserPreferredUILanguages, MUI_LANGUAGE_NAME,
@@ -149,6 +150,11 @@ impl Locale {
                 }
             }
         }
+        Self::EnUs
+    }
+
+    #[cfg(not(windows))]
+    pub fn system() -> Locale {
         Self::EnUs
     }
 

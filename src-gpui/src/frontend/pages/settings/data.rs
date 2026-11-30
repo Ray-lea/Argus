@@ -3,7 +3,7 @@
 //! is hidden, the byte and network units and clearing the history. The
 //! history's own cards are in `history::settings`.
 use super::*;
-use crate::frontend::units::{self, ByteUnit, MEGA};
+use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
 
 /// The setting that holds the background interval for `away`
 /// ("minimized" or "tray").

@@ -56,6 +56,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
+use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
 use std::{
     cell::{Cell, RefCell},
@@ -65,6 +66,7 @@ use std::{
     time::{Duration, Instant},
 };
 use theme::{Palette, icon, label};
+use units::ByteUnitExt as _;
 /// The preference for SMART raw values in hexadecimal (default decimal).
 const DISK_RAW_HEX: &str = "diskRawHex";
 /// Minutes hidden before the window gives its memory back; 0 for never.
@@ -771,7 +773,7 @@ impl Desktop {
             window,
             cx,
         );
-        if let Some(outcomes) = this.prefs.outcomes() {
+        if let Some(outcomes) = prefs::async_outcomes(&mut this.prefs) {
             cx.spawn_in(window, async move |this, cx| {
                 while let Ok(saved) = outcomes.recv().await {
                     if this

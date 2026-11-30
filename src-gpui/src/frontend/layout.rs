@@ -1,4 +1,5 @@
 //! Application layout uses the native component rhythm and theme roles.
+use super::units::ByteUnitExt as _;
 use super::*;
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::motion::MotionStatus;

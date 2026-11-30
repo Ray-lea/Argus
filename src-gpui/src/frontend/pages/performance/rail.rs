@@ -2,8 +2,6 @@
 //! which devices the list shows, who takes the selection when a row leaves,
 //! and how rows collapse and return while the others glide to their places.
 use gpui_kit::{Pixels, px};
-#[cfg(test)]
-use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -231,68 +229,9 @@ impl RowDrag {
     }
 }
 
-pub(in crate::frontend) fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
-    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
-}
-
-pub(in crate::frontend) fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
-    format!("nic:{}|{}", info.description, info.name)
-}
-
-pub(in crate::frontend) fn gpu_key(info: &argus_core::hardware::GpuInfo) -> String {
-    format!("gpu:{}", info.name)
-}
-
-pub(in crate::frontend) fn npu_key(npu: &argus_core::hardware::NpuStats) -> String {
-    format!("npu:{}", npu.name)
-}
-
-pub(in crate::frontend) fn battery_key(bat: &argus_core::hardware::BatteryInfo) -> String {
-    format!("bat:{}|{}", bat.name, bat.serial)
-}
-
-#[cfg(test)]
-fn field<'a>(info: &'a Value, name: &str) -> &'a str {
-    info[name].as_str().unwrap_or_default()
-}
-
-/// What a hidden device is remembered by. Not its place in the list, its
-/// drive number or its adapter LUID: those change when it is plugged in
-/// again, when another device comes before it or when Windows restarts.
-#[cfg(test)]
-pub(in crate::frontend) fn stable_key(kind: &str, info: &Value) -> String {
-    match kind {
-        "disk" => format!(
-            "disk:{}|{}|{}",
-            field(info, "bus"),
-            field(info, "model"),
-            info["size"].as_u64().unwrap_or(0)
-        ),
-        // The connection name tells two ports of one adapter model apart.
-        "network" => format!("nic:{}|{}", field(info, "description"), field(info, "name")),
-        "gpu" => format!("gpu:{}", field(info, "name")),
-        "npu" => format!("npu:{}", field(info, "name")),
-        "battery" => format!("bat:{}|{}", field(info, "name"), field(info, "serial")),
-        other => other.to_owned(),
-    }
-}
-
-/// Devices alike in everything `stable_key` reads (two drives of one model)
-/// are told apart by their order: "…", "…#1", "…#2".
-pub(in crate::frontend) fn distinct(keys: Vec<String>) -> Vec<String> {
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    keys.into_iter()
-        .map(|key| {
-            let count = seen.entry(key.clone()).or_insert(0);
-            *count += 1;
-            if *count == 1 {
-                key
-            } else {
-                format!("{key}#{}", *count - 1)
-            }
-        })
-        .collect()
-}
+pub(in crate::frontend) use argus_view_logic::monitor_projection::{
+    battery_key, disk_key, distinct, gpu_key, nic_key, npu_key,
+};
 
 /// Which of the devices (by stable key, in list order) the list shows: those
 /// not hidden, and the first one should the saved choice hide every device
@@ -647,11 +586,10 @@ pub(super) fn opacity(presence: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        DiskOrder, Entry, MOVE, Place, RailMotion, arrange, distinct, keeps, layout, merged_order,
-        opacity, reordered, shown, stable_key, successor, with_hidden,
+        DiskOrder, Entry, MOVE, Place, RailMotion, arrange, keeps, layout, merged_order, opacity,
+        reordered, shown, successor, with_hidden,
     };
     use gpui_kit::px;
-    use serde_json::json;
     use std::collections::{HashMap, HashSet};
     use std::time::Instant;
 
@@ -697,47 +635,6 @@ mod tests {
             .map(|index| entries[index].key)
             .collect::<Vec<_>>();
         assert_eq!(keys, ["cpu", "gpu", "memory", "usb", "disk"]);
-    }
-
-    #[test]
-    fn a_device_is_remembered_by_what_survives_replugging_and_restarts() {
-        let disk = |index: u64| {
-            json!({"index": index, "model": "Portable SSD", "size": 1000, "bus": "usb",
-                "removable": true, "volumes": ["E:"]})
-        };
-        // The drive number and its letters follow the order of plugging in.
-        assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
-        assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
-        let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
-        // A virtual adapter gets a new LUID each time it is created.
-        assert_eq!(
-            stable_key("network", &nic("1688849860263936", "Tunnel")),
-            stable_key("network", &nic("1688849877041152", "Tunnel"))
-        );
-        // Two ports of one adapter model stay apart.
-        assert_ne!(
-            stable_key("network", &nic("1", "Ethernet")),
-            stable_key("network", &nic("2", "Ethernet 2"))
-        );
-        let gpu = |luid: &str| json!({"id": luid, "name": "Graphics Adapter"});
-        assert_eq!(
-            stable_key("gpu", &gpu("71234")),
-            stable_key("gpu", &gpu("98765"))
-        );
-        let npu = |luid: &str| json!({"id": luid, "name": "Neural Adapter", "util": null});
-        assert_eq!(
-            stable_key("npu", &npu("71234")),
-            stable_key("npu", &npu("98765"))
-        );
-        assert_eq!(stable_key("npu", &npu("71234")), "npu:Neural Adapter");
-        assert_eq!(stable_key("cpu", &json!(null)), "cpu");
-        assert_eq!(stable_key("memory", &json!(null)), "memory");
-    }
-
-    #[test]
-    fn devices_alike_are_told_apart_by_their_order() {
-        let keys = distinct(vec!["a".into(), "b".into(), "a".into(), "a".into()]);
-        assert_eq!(keys, ["a", "b", "a#1", "a#2"]);
     }
 
     #[test]

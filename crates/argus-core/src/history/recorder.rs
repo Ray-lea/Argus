@@ -333,8 +333,7 @@ impl HistoryRecorder {
     pub fn start(dir: PathBuf) -> Self {
         let mut rec = Self::new(dir);
         let ts = unix_ms();
-        let boot =
-            ts - unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as i64;
+        let boot = ts - uptime_ms();
         rec.boot = Some(boot);
         rec.clock_is_live = true;
         if let Err(e) = rec.open(ts, boot, unbiased_ms()) {
@@ -575,12 +574,30 @@ pub(super) fn unix_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
 }
+fn uptime_ms() -> i64 {
+    #[cfg(windows)]
+    {
+        (unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }) as i64
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
 fn unbiased_ms() -> i64 {
-    use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
-    let mut ticks = 0;
-    if unsafe { QueryUnbiasedInterruptTime(&mut ticks) }.as_bool() {
-        (ticks / 10_000) as i64
-    } else {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
+        let mut ticks = 0;
+        if unsafe { QueryUnbiasedInterruptTime(&mut ticks) }.as_bool() {
+            (ticks / 10_000) as i64
+        } else {
+            -1
+        }
+    }
+    #[cfg(not(windows))]
+    {
         -1
     }
 }

@@ -1,11 +1,15 @@
 //! A watched program is identified from the validated process handle, never a UI label.
 use super::WatchError;
-use crate::identity::{NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+use crate::identity::UnixBirthMs;
+#[cfg(windows)]
+use crate::identity::{NtBirthTicks, ProcessBirthMs};
+#[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::{
     Win32::{
-        Foundation::{FILETIME, WAIT_TIMEOUT},
+        Foundation::{FILETIME, WAIT_OBJECT_0, WAIT_TIMEOUT},
         System::Threading::{
             GetProcessTimes, OpenProcess, PROCESS_NAME_FORMAT, PROCESS_NAME_NATIVE,
             PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW,
@@ -36,10 +40,15 @@ impl ProgramIdentity {
     }
 }
 
+#[cfg(windows)]
 pub(super) struct Instance {
     handle: OwnedHandle,
 }
 
+#[cfg(not(windows))]
+pub(super) struct Instance;
+
+#[cfg(windows)]
 fn error(error: windows::core::Error) -> WatchError {
     match error.code().0 as u32 {
         0x80070005 => WatchError::Access,
@@ -48,6 +57,13 @@ fn error(error: windows::core::Error) -> WatchError {
 }
 
 impl Instance {
+    #[cfg(windows)]
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(super) fn from_handle(handle: OwnedHandle) -> Self {
+        Self { handle }
+    }
+
+    #[cfg(windows)]
     pub(super) fn open(pid: u32, created: UnixBirthMs) -> Result<Self, WatchError> {
         if pid == 0 {
             return Err(WatchError::Identity);
@@ -74,6 +90,12 @@ impl Instance {
         Ok(Self { handle })
     }
 
+    #[cfg(not(windows))]
+    pub(super) fn open(_pid: u32, _created: UnixBirthMs) -> Result<Self, WatchError> {
+        Err(WatchError::UnsupportedPlatform)
+    }
+
+    #[cfg(windows)]
     pub(super) fn program(&self) -> Result<ProgramIdentity, WatchError> {
         fn image(handle: &OwnedHandle, flags: PROCESS_NAME_FORMAT) -> Result<String, WatchError> {
             let mut buffer = vec![0u16; 32768];
@@ -94,8 +116,23 @@ impl Instance {
         Ok(identity)
     }
 
-    pub(super) fn into_handle(self) -> OwnedHandle {
-        self.handle
+    #[cfg(not(windows))]
+    pub(super) fn program(&self) -> Result<ProgramIdentity, WatchError> {
+        Err(WatchError::UnsupportedPlatform)
+    }
+
+    #[cfg(windows)]
+    pub(super) fn has_exited(&self) -> Option<bool> {
+        match unsafe { WaitForSingleObject(self.handle.0, 0) } {
+            WAIT_TIMEOUT => Some(false),
+            WAIT_OBJECT_0 => Some(true),
+            _ => None,
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub(super) fn has_exited(&self) -> Option<bool> {
+        None
     }
 }
 
@@ -119,6 +156,7 @@ mod tests {
         assert!(UnixBirthMs::try_from(0_i64).is_err());
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "owned hidden child images in two temporary folders; run explicitly"]
     fn two_copies_stay_distinct_and_restarting_the_same_copy_keeps_program_identity() {

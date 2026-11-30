@@ -4,20 +4,28 @@
 //! An SDK call wakes an adapter that has powered down, so the worker asks only
 //! about the adapters the sampler names (see `gpu/power.rs`).
 
+#[cfg(windows)]
 mod adl;
+#[cfg(windows)]
 mod igcl;
 
+#[cfg(windows)]
 use std::sync::{Arc, Mutex, mpsc};
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW,
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+#[cfg(windows)]
 use windows::core::{PCSTR, PCWSTR};
 
+#[cfg(windows)]
 pub(super) type Pci = (u32, u32, u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +54,7 @@ impl GpuPowerSource {
     }
 }
 
+#[cfg(windows)]
 #[derive(Clone, Default)]
 pub(super) struct Reading {
     pub watts: Option<f32>,
@@ -57,14 +66,17 @@ pub(super) struct Reading {
     pub voltage: Option<u32>,
 }
 
+#[cfg(windows)]
 type Cache = Arc<Mutex<Option<(Instant, Vec<(Pci, Reading)>)>>>;
 
+#[cfg(windows)]
 pub(super) struct VendorGpu {
     /// The adapters to ask about in the next round.
     tx: mpsc::SyncSender<Vec<Pci>>,
     cache: Cache,
 }
 
+#[cfg(windows)]
 impl VendorGpu {
     pub fn inactive() -> Self {
         let (tx, _rx) = mpsc::sync_channel(1);
@@ -129,8 +141,10 @@ impl VendorGpu {
     }
 }
 
+#[cfg(windows)]
 pub(super) struct Library(HMODULE);
 
+#[cfg(windows)]
 impl Library {
     pub(super) fn load(name: PCWSTR) -> Option<Self> {
         unsafe { LoadLibraryExW(name, None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
@@ -158,6 +172,7 @@ impl Library {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Library {
     fn drop(&mut self) {
         unsafe {

@@ -5,17 +5,13 @@ use super::{
     series::RecentRun,
     store::{self, Metadata, Store},
 };
+use crate::Snapshot;
 use crate::identity::{BirthTime, ProcessBirthMs, UnixBirthMs};
-use crate::{Snapshot, util::OwnedHandle};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::Path,
     sync::Arc,
     time::{Duration, Instant},
-};
-use windows::Win32::{
-    Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
-    System::Threading::WaitForSingleObject,
 };
 
 type Key = (u32, i64);
@@ -32,7 +28,7 @@ pub(super) struct ProgramWatch {
     store: Store,
     cached_entries: Arc<VecDeque<store::Entry>>,
     cached_generation: u64,
-    handles: HashMap<Key, OwnedHandle>,
+    handles: HashMap<Key, Instance>,
     recent: HashMap<Key, RecentRun>,
     seen: HashSet<Key>,
     unconfirmed: HashMap<Key, Instant>,
@@ -64,7 +60,7 @@ impl ProgramWatch {
             store,
             cached_entries,
             cached_generation,
-            handles: HashMap::from([((pid, created), instance.into_handle())]),
+            handles: HashMap::from([((pid, created), instance)]),
             recent: HashMap::new(),
             seen: HashSet::from([(pid, created)]),
             unconfirmed: HashMap::new(),
@@ -249,13 +245,11 @@ impl ProgramWatch {
         let terminal: Vec<_> = self
             .handles
             .iter()
-            .filter_map(
-                |(key, handle)| match unsafe { WaitForSingleObject(handle.0, 0) } {
-                    WAIT_TIMEOUT => None,
-                    WAIT_OBJECT_0 => Some((*key, WatchState::Exited)),
-                    _ => Some((*key, WatchState::Interrupted)),
-                },
-            )
+            .filter_map(|(key, instance)| match instance.has_exited() {
+                Some(false) => None,
+                Some(true) => Some((*key, WatchState::Exited)),
+                None => Some((*key, WatchState::Interrupted)),
+            })
             .collect();
         let mut ended_state = None;
         for (key, state) in terminal {
@@ -309,7 +303,7 @@ impl ProgramWatch {
                 if self.handles.len() == MAX_ACTIVE {
                     return self.stop(WatchState::Limit, snapshot.timestamp);
                 }
-                self.handles.insert(key, instance.into_handle());
+                self.handles.insert(key, instance);
             }
         }
         if self.store.meta.program.is_none() && self.handles.is_empty() {
@@ -519,13 +513,14 @@ impl ProgramWatch {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use crate::{
         Collector,
+        identity::ticks_to_unix_ms,
         meta::MetaStore,
-        util::{filetime_ticks, ticks_to_unix_ms},
+        util::{OwnedHandle, filetime_ticks},
     };
     use std::{
         os::windows::{io::AsRawHandle, process::CommandExt},
@@ -670,7 +665,8 @@ mod tests {
             // instance still takes the production PID, birth and image checks.
             for i in 1..=MAX_ACTIVE as u32 {
                 let h = unsafe { CreateEventW(None, true, exited && i == 1, None) }.unwrap();
-                w.handles.insert((i, 1), OwnedHandle(h));
+                w.handles
+                    .insert((i, 1), Instance::from_handle(OwnedHandle(h)));
             }
             let ts = super::super::now_ms();
             w.record(&Snapshot {

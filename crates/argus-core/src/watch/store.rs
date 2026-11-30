@@ -5,9 +5,19 @@ use std::{
     collections::VecDeque,
     fs::{File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
-    os::windows::fs::OpenOptionsExt,
     path::Path,
 };
+
+fn open_with_share(opts: &mut OpenOptions, mode: u32, path: &Path) -> std::io::Result<File> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.share_mode(mode);
+    }
+    #[cfg(not(windows))]
+    let _ = mode;
+    opts.open(path)
+}
 
 pub const FILE_NAME: &str = "program-watch.v1.bin";
 const MAGIC: &[u8; 8] = b"ARGWCH01";
@@ -204,13 +214,9 @@ impl Store {
         {
             return Err(WatchError::Invalid);
         }
-        let mut file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .share_mode(1)
-            .create_new(true)
-            .open(path)
-            .map_err(|_| WatchError::Storage)?;
+        let mut opts = OpenOptions::new();
+        opts.read(true).write(true).create_new(true);
+        let mut file = open_with_share(&mut opts, 1, path).map_err(|_| WatchError::Storage)?;
         let result = (|| -> std::io::Result<()> {
             file.write_all(MAGIC)?;
             file.write_all(&(encoded.len() as u32).to_le_bytes())?;
@@ -244,17 +250,15 @@ impl Store {
     /// modifying the file on disk. Shares read/write access so a concurrently
     /// open writer (which uses `FILE_SHARE_READ`) does not block or fail.
     pub(super) fn read_only(path: &Path, now: i64) -> Result<VecDeque<Entry>, WatchError> {
-        let mut file = OpenOptions::new()
-            .read(true)
-            .share_mode(1 | 2)
-            .open(path)
-            .map_err(|e| {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    WatchError::Missing
-                } else {
-                    WatchError::Storage
-                }
-            })?;
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        let mut file = open_with_share(&mut opts, 1 | 2, path).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                WatchError::Missing
+            } else {
+                WatchError::Storage
+            }
+        })?;
         let parsed = Self::parse(&mut file)?;
         let cutoff = now.saturating_sub(RETENTION_MS);
         Ok(parsed
@@ -265,11 +269,9 @@ impl Store {
     }
 
     fn open_writer(path: &Path) -> std::io::Result<File> {
-        OpenOptions::new()
-            .read(true)
-            .write(true)
-            .share_mode(1)
-            .open(path)
+        let mut opts = OpenOptions::new();
+        opts.read(true).write(true);
+        open_with_share(&mut opts, 1, path)
     }
 
     pub(super) fn delete_saved(path: &Path) -> Result<(), WatchError> {

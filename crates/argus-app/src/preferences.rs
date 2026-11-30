@@ -123,6 +123,42 @@ pub fn apply(path: &Path, entries: Vec<(String, Option<Value>)>) -> io::Result<(
         }
     })
 }
+/// File-backed store for `preferences.json` on desktop hosts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePreferenceStore {
+    path: std::path::PathBuf,
+}
+
+impl FilePreferenceStore {
+    pub fn new(path: std::path::PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn load(&self) -> io::Result<Preferences> {
+        load(&self.path)
+    }
+
+    pub fn apply(&self, entries: Vec<(String, Option<Value>)>) -> io::Result<()> {
+        apply(&self.path, entries)
+    }
+
+    pub fn window(&self) -> Option<WindowPlacement> {
+        window(&self.path)
+    }
+
+    pub fn save_window(&self, placement: WindowPlacement) -> io::Result<()> {
+        save_window(&self.path, placement)
+    }
+
+    pub fn valid_key(key: &str) -> bool {
+        valid_key(key)
+    }
+}
+
 /// Saves the window placement, keeping the values.
 pub fn save_window(path: &Path, placement: WindowPlacement) -> io::Result<()> {
     if !placement.valid() || window(path) == Some(placement) {

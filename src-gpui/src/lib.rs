@@ -64,9 +64,6 @@ impl HistoryDir {
     fn read(&self) -> std::sync::RwLockReadGuard<'_, PathBuf> {
         self.path.read().unwrap_or_else(|e| e.into_inner())
     }
-    fn write(&self) -> std::sync::RwLockWriteGuard<'_, PathBuf> {
-        self.path.write().unwrap_or_else(|e| e.into_inner())
-    }
 }
 pub struct AppState {
     sampler: Sampler,
@@ -197,6 +194,7 @@ pub fn run() -> anyhow::Result<()> {
         }
     };
     catalog::register();
+    platform::register_view_providers();
     let settings = SettingsStore::load(paths.app_config_dir()?.join("settings.json"));
     let initial_settings = settings.get();
     catalog::set_locale(initial_settings.language.resolve());

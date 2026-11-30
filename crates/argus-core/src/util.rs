@@ -42,18 +42,6 @@ pub(crate) fn from_wide(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..end])
 }
 
-/// Offset between the Windows epoch (1601) and the Unix epoch, in 100 ns ticks.
-const EPOCH_DIFF_100NS: i64 = 116_444_736_000_000_000;
-
-/// Converts a Windows timestamp in 100 ns ticks to Unix milliseconds (0 stays 0).
-pub(crate) const fn ticks_to_unix_ms(ticks: i64) -> i64 {
-    if ticks <= EPOCH_DIFF_100NS {
-        0
-    } else {
-        (ticks - EPOCH_DIFF_100NS) / 10_000
-    }
-}
-
 pub(crate) fn filetime_ticks(ft: FILETIME) -> i64 {
     (((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64) as i64
 }

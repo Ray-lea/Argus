@@ -4,14 +4,20 @@
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+#[cfg(windows)]
+use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 
 use crate::channel::Channel;
+#[cfg(windows)]
+use argus_core::Collector;
+use argus_core::Snapshot;
 use argus_core::history::{self, HistoryRecorder};
+#[cfg(windows)]
 use argus_core::power::PowerTracker;
 use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
-use argus_core::{Collector, Snapshot};
+#[cfg(windows)]
 use argus_service::{DiskClient, NetworkClient, RuleRunner, SensorClient};
 
 /// Shortest window over which CPU percentages are still meaningful.
@@ -104,22 +110,25 @@ struct Maintenance {
 }
 impl Maintenance {
     fn start() -> Self {
-        use windows::Win32::System::Threading::{
-            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
-        };
         let (tx, rx) = mpsc::channel();
         let generation = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let current = generation.clone();
         if let Err(e) = std::thread::Builder::new()
             .name("argus-history-maintenance".into())
             .spawn(move || {
-                if let Err(e) =
-                    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) }
+                #[cfg(windows)]
                 {
-                    argus_core::diagnostics::warn(
-                        "history worker priority",
-                        format!("HRESULT={:#x}", e.code().0),
-                    );
+                    use windows::Win32::System::Threading::{
+                        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+                    };
+                    if let Err(e) = unsafe {
+                        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL)
+                    } {
+                        argus_core::diagnostics::warn(
+                            "history worker priority",
+                            format!("HRESULT={:#x}", e.code().0),
+                        );
+                    }
                 }
                 while let Ok(job) = rx.recv() {
                     match job {
@@ -313,6 +322,7 @@ impl Sampler {
     /// (PDH queries, adapter enumeration, a priming sample) overlaps the
     /// native window startup instead of delaying it.
     /// Every sample also queues process rules and goes into the history.
+    #[cfg(windows)]
     pub fn spawn(
         make_collector: impl FnOnce() -> Collector + Send + 'static,
         rules: Arc<RuleRunner>,
@@ -712,6 +722,7 @@ mod tests {
         assert_eq!(pick(WindowState::Minimized, true), s(10));
     }
 
+    #[cfg(windows)]
     #[test]
     fn every_cadence_keeps_the_sensor_service_lease() {
         // The service keeps counter baselines (CPU power, effective clocks)

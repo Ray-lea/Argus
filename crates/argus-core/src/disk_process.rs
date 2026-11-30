@@ -10,10 +10,10 @@ use serde::{Deserialize, Serialize};
 use windows::Wdk::System::SystemInformation::SYSTEM_INFORMATION_CLASS;
 use windows::Win32::System::SystemInformation::{GetSystemTimePreciseAsFileTime, GetTickCount64};
 
-use crate::identity::{NtBirthTicks, ProcessBirthMs};
+use crate::identity::{NtBirthTicks, ProcessBirthMs, ticks_to_unix_ms};
 use crate::nt::{SystemProcessInformation, SystemThreadInformation, query_system_information};
 use crate::process::ProcessRow;
-use crate::util::{AlignedBuf, filetime_ticks, ticks_to_unix_ms};
+use crate::util::{AlignedBuf, filetime_ticks};
 
 pub const MAX_PROCESSES: usize = 8192;
 // SYSTEM_EXTENDED_THREAD_INFORMATION adds seven pointer-sized fields.

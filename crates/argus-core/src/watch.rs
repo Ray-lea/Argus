@@ -231,6 +231,7 @@ pub enum WatchError {
     Missing,
     Storage,
     Invalid,
+    UnsupportedPlatform,
 }
 
 type SharedWatch = Arc<ArcSwap<Option<program::WatchSnapshot>>>;
@@ -446,7 +447,7 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use crate::ProcessRow;

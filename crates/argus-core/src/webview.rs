@@ -3,15 +3,8 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
-use windows::Win32::UI::Shell::CommandLineToArgvW;
-use windows::core::PCWSTR;
 
-use crate::identity::{NtBirthTicks, ProcessBirthMs};
-use crate::meta::{FileMeta, MetaStore};
-use crate::util::wide;
-
-pub(crate) type Instance = (u32, NtBirthTicks);
+use crate::identity::ProcessBirthMs;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -56,255 +49,277 @@ pub struct WebViewInfo {
     pub role: WebViewRole,
 }
 
-pub(crate) fn is_webview(name: &str) -> bool {
-    name.eq_ignore_ascii_case("msedgewebview2.exe")
-}
+#[cfg(windows)]
+mod native {
+    use std::sync::Arc;
 
-#[derive(Default)]
-pub(crate) struct Hint {
-    pub host: Option<Arc<str>>,
-    role: WebViewRole,
-}
+    use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
+    use windows::Win32::UI::Shell::CommandLineToArgvW;
+    use windows::core::PCWSTR;
 
-fn arguments(line: &str) -> Vec<String> {
-    let line = wide(line);
-    let mut count = 0;
-    unsafe {
-        let argv = CommandLineToArgvW(PCWSTR(line.as_ptr()), &mut count);
-        if argv.is_null() {
-            return Vec::new();
-        }
-        let args = std::slice::from_raw_parts(argv, count as usize)
-            .iter()
-            .map(|s| s.to_string().unwrap_or_default())
-            .collect();
-        let _ = LocalFree(Some(HLOCAL(argv.cast())));
-        args
+    use super::{WebViewInfo, WebViewRole};
+    use crate::identity::NtBirthTicks;
+    use crate::meta::{FileMeta, MetaStore};
+    use crate::util::wide;
+
+    pub(crate) type Instance = (u32, NtBirthTicks);
+
+    pub(crate) fn is_webview(name: &str) -> bool {
+        name.eq_ignore_ascii_case("msedgewebview2.exe")
     }
-}
 
-impl Hint {
-    fn parse(line: &str) -> Self {
-        let args = arguments(line);
-        // Chromium accepts switches only before the separator. Conflicting
-        // duplicates are not useful evidence of the app that started it.
-        let value = |key: &str| {
-            let mut values = args
+    #[derive(Default)]
+    pub(crate) struct Hint {
+        pub host: Option<Arc<str>>,
+        pub(super) role: WebViewRole,
+    }
+
+    fn arguments(line: &str) -> Vec<String> {
+        let line = wide(line);
+        let mut count = 0;
+        unsafe {
+            let argv = CommandLineToArgvW(PCWSTR(line.as_ptr()), &mut count);
+            if argv.is_null() {
+                return Vec::new();
+            }
+            let args = std::slice::from_raw_parts(argv, count as usize)
+                .iter()
+                .map(|s| s.to_string().unwrap_or_default())
+                .collect();
+            let _ = LocalFree(Some(HLOCAL(argv.cast())));
+            args
+        }
+    }
+
+    impl Hint {
+        pub(super) fn parse(line: &str) -> Self {
+            let args = arguments(line);
+            // Chromium accepts switches only before the separator. Conflicting
+            // duplicates are not useful evidence of the app that started it.
+            let value = |key: &str| {
+                let mut values = args
+                    .iter()
+                    .skip(1)
+                    .take_while(|v| *v != "--")
+                    .filter_map(|v| v.strip_prefix(key));
+                let first = values.next()?;
+                values.all(|v| v == first).then_some(first)
+            };
+            let host = value("--webview-exe-name=").filter(|name| {
+                !name.trim().is_empty()
+                    && !matches!(*name, "." | "..")
+                    && name.chars().count() <= 255
+                    && !name
+                        .chars()
+                        .any(|c| c.is_control() || "\\/:*?\"<>|".contains(c))
+            });
+            let has_type = args
                 .iter()
                 .skip(1)
                 .take_while(|v| *v != "--")
-                .filter_map(|v| v.strip_prefix(key));
-            let first = values.next()?;
-            values.all(|v| v == first).then_some(first)
-        };
-        let host = value("--webview-exe-name=").filter(|name| {
-            !name.trim().is_empty()
-                && !matches!(*name, "." | "..")
-                && name.chars().count() <= 255
-                && !name
-                    .chars()
-                    .any(|c| c.is_control() || "\\/:*?\"<>|".contains(c))
-        });
-        let has_type = args
-            .iter()
-            .skip(1)
-            .take_while(|v| *v != "--")
-            .any(|v| v.starts_with("--type="));
-        let role = match value("--type=") {
-            None if !has_type && value("--embedded-browser-webview=") == Some("1") => {
-                WebViewRole::Browser
+                .any(|v| v.starts_with("--type="));
+            let role = match value("--type=") {
+                None if !has_type && value("--embedded-browser-webview=") == Some("1") => {
+                    WebViewRole::Browser
+                }
+                Some("renderer") => WebViewRole::Renderer,
+                Some("gpu-process") => WebViewRole::Gpu,
+                Some("crashpad-handler") => WebViewRole::Crashpad,
+                Some("utility") => match value("--utility-sub-type=") {
+                    Some("network.mojom.NetworkService") => WebViewRole::Network,
+                    Some("storage.mojom.StorageService") => WebViewRole::Storage,
+                    Some("audio.mojom.AudioService") => WebViewRole::Audio,
+                    _ => WebViewRole::Utility,
+                },
+                _ => WebViewRole::Unknown,
+            };
+            Self {
+                host: host.map(Arc::from),
+                role,
             }
-            Some("renderer") => WebViewRole::Renderer,
-            Some("gpu-process") => WebViewRole::Gpu,
-            Some("crashpad-handler") => WebViewRole::Crashpad,
-            Some("utility") => match value("--utility-sub-type=") {
-                Some("network.mojom.NetworkService") => WebViewRole::Network,
-                Some("storage.mojom.StorageService") => WebViewRole::Storage,
-                Some("audio.mojom.AudioService") => WebViewRole::Audio,
-                _ => WebViewRole::Utility,
-            },
-            _ => WebViewRole::Unknown,
-        };
-        Self {
-            host: host.map(Arc::from),
-            role,
         }
     }
-}
 
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Context {
-    pub browser: Instance,
-    host_name: Option<Arc<str>>,
-    /// Only from a verified live parent; never open a path taken from a switch.
-    host_path: Option<Arc<str>>,
-}
+    #[derive(Clone, PartialEq, Eq)]
+    pub(crate) struct Context {
+        pub browser: Instance,
+        pub(super) host_name: Option<Arc<str>>,
+        /// Only from a verified live parent; never open a path taken from a switch.
+        pub(super) host_path: Option<Arc<str>>,
+    }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Node<'a> {
-    pub instance: Instance,
-    pub parent: u32,
-    pub session: u32,
-    pub name: &'a str,
-    pub path: Option<&'a Arc<str>>,
-    pub runtime: Option<&'a State>,
-}
+    #[derive(Clone, Copy)]
+    pub(crate) struct Node<'a> {
+        pub instance: Instance,
+        pub parent: u32,
+        pub session: u32,
+        pub name: &'a str,
+        pub path: Option<&'a Arc<str>>,
+        pub runtime: Option<&'a State>,
+    }
 
-pub(crate) fn resolve<'a>(start: Node<'a>, get: impl Fn(u32) -> Option<Node<'a>>) -> Context {
-    let mut root = start;
-    let mut visited = [0; 64];
-    let mut host = None;
-    for depth in 0..visited.len() {
-        visited[depth] = root.instance.0;
-        let Some(parent) = get(root.parent)
-            .filter(|p| p.instance.1 <= root.instance.1 && p.session == root.session)
-        else {
-            break;
-        };
-        if visited[..=depth].contains(&parent.instance.0) || depth == visited.len() - 1 {
-            root = start;
-            break;
+    pub(crate) fn resolve<'a>(start: Node<'a>, get: impl Fn(u32) -> Option<Node<'a>>) -> Context {
+        let mut root = start;
+        let mut visited = [0; 64];
+        let mut host = None;
+        for depth in 0..visited.len() {
+            visited[depth] = root.instance.0;
+            let Some(parent) = get(root.parent)
+                .filter(|p| p.instance.1 <= root.instance.1 && p.session == root.session)
+            else {
+                break;
+            };
+            if visited[..=depth].contains(&parent.instance.0) || depth == visited.len() - 1 {
+                root = start;
+                break;
+            }
+            if parent.runtime.is_none() {
+                host = Some(parent);
+                break;
+            }
+            if root
+                .runtime
+                .is_some_and(|s| s.hint.role == WebViewRole::Browser)
+                || root
+                    .path
+                    .zip(parent.path)
+                    .is_some_and(|(a, b)| !a.eq_ignore_ascii_case(b))
+            {
+                break;
+            }
+            root = parent;
         }
-        if parent.runtime.is_none() {
-            host = Some(parent);
-            break;
+        let previous = root.runtime.and_then(|s| s.context.as_ref());
+        if let Some(previous) = previous.filter(|p| p.browser != root.instance) {
+            // The browser exited after it was observed. Keep its original identity
+            // for surviving helpers, even if Windows has reused its PID.
+            return previous.clone();
         }
-        if root
+        let declared = root
             .runtime
-            .is_some_and(|s| s.hint.role == WebViewRole::Browser)
-            || root
-                .path
-                .zip(parent.path)
-                .is_some_and(|(a, b)| !a.eq_ignore_ascii_case(b))
-        {
-            break;
+            .and_then(|s| s.hint.host.clone())
+            .or_else(|| previous.and_then(|p| p.host_name.clone()))
+            .or_else(|| start.runtime.and_then(|s| s.hint.host.clone()));
+        let path = host
+            .filter(|p| {
+                declared
+                    .as_ref()
+                    .is_some_and(|name| p.name.eq_ignore_ascii_case(name))
+            })
+            .and_then(|p| p.path.cloned())
+            .or_else(|| {
+                previous
+                    .filter(|p| p.host_name == declared)
+                    .and_then(|p| p.host_path.clone())
+            });
+        Context {
+            browser: root.instance,
+            host_name: declared,
+            host_path: path,
         }
-        root = parent;
     }
-    let previous = root.runtime.and_then(|s| s.context.as_ref());
-    if let Some(previous) = previous.filter(|p| p.browser != root.instance) {
-        // The browser exited after it was observed. Keep its original identity
-        // for surviving helpers, even if Windows has reused its PID.
-        return previous.clone();
+
+    #[derive(Default)]
+    pub(crate) struct State {
+        pub(super) hint: Hint,
+        pub(super) attempts: u8,
+        /// The line read for `hint`, which also serves the command-line column.
+        pub(super) line: Option<Arc<str>>,
+        pub(super) context: Option<Context>,
+        pub(super) meta: Option<Arc<FileMeta>>,
+        pub(super) view: Option<Arc<WebViewInfo>>,
     }
-    let declared = root
-        .runtime
-        .and_then(|s| s.hint.host.clone())
-        .or_else(|| previous.and_then(|p| p.host_name.clone()))
-        .or_else(|| start.runtime.and_then(|s| s.hint.host.clone()));
-    let path = host
-        .filter(|p| {
-            declared
-                .as_ref()
-                .is_some_and(|name| p.name.eq_ignore_ascii_case(name))
-        })
-        .and_then(|p| p.path.cloned())
-        .or_else(|| {
-            previous
-                .filter(|p| p.host_name == declared)
-                .and_then(|p| p.host_path.clone())
-        });
-    Context {
-        browser: root.instance,
-        host_name: declared,
-        host_path: path,
+
+    impl State {
+        pub fn learn_context(&mut self, context: &Context) {
+            if self.hint.host.is_none()
+                && context.host_path.is_some()
+                && self
+                    .context
+                    .as_ref()
+                    .is_some_and(|old| old.browser == context.browser && old.host_path.is_none())
+            {
+                self.context = Some(context.clone());
+            }
+        }
+
+        pub fn query(&mut self, handle: Option<HANDLE>) {
+            if self.attempts >= 3 {
+                return;
+            }
+            let Some(handle) = handle else {
+                self.attempts = 3;
+                return;
+            };
+            self.query_with(|| crate::details::command_line(handle));
+        }
+
+        pub(super) fn query_with(&mut self, read: impl FnOnce() -> Option<String>) {
+            if self.attempts >= 3 {
+                return;
+            }
+            self.attempts += 1;
+            if let Some(line) = read() {
+                self.learn_command_line(line.into());
+            }
+        }
+
+        /// Share a successful background read, including after startup retries ended.
+        pub fn learn_command_line(&mut self, line: Arc<str>) {
+            if self.line.is_none() {
+                self.hint = Hint::parse(&line);
+                self.line = Some(line);
+                self.attempts = 3;
+            }
+        }
+
+        pub fn command_line(&self) -> Option<&Arc<str>> {
+            self.line.as_ref()
+        }
+
+        /// `app`: the host's packaged app name, which takes the place of its file description.
+        pub fn view(
+            &mut self,
+            context: Context,
+            meta: &MetaStore,
+            app: Option<Arc<str>>,
+        ) -> Arc<WebViewInfo> {
+            if self.context.as_ref().and_then(|c| c.host_path.as_ref())
+                != context.host_path.as_ref()
+            {
+                self.meta = None;
+            }
+            if self.meta.is_none() {
+                self.meta = context
+                    .host_path
+                    .as_deref()
+                    .and_then(|path| meta.get_or_request(path));
+            }
+            let next = WebViewInfo {
+                browser_pid: context.browser.0,
+                browser_create_time: context.browser.1.to_birth_ms(),
+                host_name: context.host_name.clone(),
+                host_description: app
+                    .or_else(|| self.meta.as_ref().and_then(|m| m.description.clone())),
+                host_icon: self.meta.as_ref().and_then(|m| m.icon),
+                role: self.hint.role,
+            };
+            self.context = Some(context);
+            if self.view.as_deref() != Some(&next) {
+                self.view = Some(Arc::new(next));
+            }
+            self.view.as_ref().unwrap().clone()
+        }
     }
 }
 
-#[derive(Default)]
-pub(crate) struct State {
-    hint: Hint,
-    attempts: u8,
-    /// The line read for `hint`, which also serves the command-line column.
-    line: Option<Arc<str>>,
-    context: Option<Context>,
-    meta: Option<Arc<FileMeta>>,
-    view: Option<Arc<WebViewInfo>>,
-}
+#[cfg(windows)]
+pub(crate) use native::*;
 
-impl State {
-    pub fn learn_context(&mut self, context: &Context) {
-        if self.hint.host.is_none()
-            && context.host_path.is_some()
-            && self
-                .context
-                .as_ref()
-                .is_some_and(|old| old.browser == context.browser && old.host_path.is_none())
-        {
-            self.context = Some(context.clone());
-        }
-    }
-
-    pub fn query(&mut self, handle: Option<HANDLE>) {
-        if self.attempts >= 3 {
-            return;
-        }
-        let Some(handle) = handle else {
-            self.attempts = 3;
-            return;
-        };
-        self.query_with(|| crate::details::command_line(handle));
-    }
-
-    fn query_with(&mut self, read: impl FnOnce() -> Option<String>) {
-        if self.attempts >= 3 {
-            return;
-        }
-        self.attempts += 1;
-        if let Some(line) = read() {
-            self.learn_command_line(line.into());
-        }
-    }
-
-    /// Share a successful background read, including after startup retries ended.
-    pub fn learn_command_line(&mut self, line: Arc<str>) {
-        if self.line.is_none() {
-            self.hint = Hint::parse(&line);
-            self.line = Some(line);
-            self.attempts = 3;
-        }
-    }
-
-    pub fn command_line(&self) -> Option<&Arc<str>> {
-        self.line.as_ref()
-    }
-
-    /// `app`: the host's packaged app name, which takes the place of its file description.
-    pub fn view(
-        &mut self,
-        context: Context,
-        meta: &MetaStore,
-        app: Option<Arc<str>>,
-    ) -> Arc<WebViewInfo> {
-        if self.context.as_ref().and_then(|c| c.host_path.as_ref()) != context.host_path.as_ref() {
-            self.meta = None;
-        }
-        if self.meta.is_none() {
-            self.meta = context
-                .host_path
-                .as_deref()
-                .and_then(|path| meta.get_or_request(path));
-        }
-        let next = WebViewInfo {
-            browser_pid: context.browser.0,
-            browser_create_time: context.browser.1.to_birth_ms(),
-            host_name: context.host_name.clone(),
-            host_description: app
-                .or_else(|| self.meta.as_ref().and_then(|m| m.description.clone())),
-            host_icon: self.meta.as_ref().and_then(|m| m.icon),
-            role: self.hint.role,
-        };
-        self.context = Some(context);
-        if self.view.as_deref() != Some(&next) {
-            self.view = Some(Arc::new(next));
-        }
-        self.view.as_ref().unwrap().clone()
-    }
-}
-
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    use crate::{MetaStore, NtBirthTicks};
 
     fn hint(line: &str) -> State {
         State {

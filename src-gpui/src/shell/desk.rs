@@ -69,11 +69,14 @@ fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
     }
 }
 
-/// Handles the pointer and activation of the monitor's window before GPUI.
-pub fn install(hwnd: HWND) {
+/// Handles the pointer, rounded corners and activation of the monitor's window before GPUI.
+pub(crate) fn install(window: &gpui_kit::gpui::Window) -> super::WindowHandle {
+    let hwnd = super::hwnd_of(window);
+    super::round_corners(hwnd);
     unsafe {
         let _ = SetWindowSubclass(hwnd, Some(procedure), 0x44_534B, 0);
     }
+    super::WindowHandle(hwnd)
 }
 
 unsafe extern "system" fn procedure(
@@ -378,7 +381,8 @@ pub fn kept(x: i32, old_width: i32, width: i32, work: RECT) -> i32 {
 }
 
 /// The window's client area lies inside its display's work area.
-pub fn on_screen(hwnd: HWND) -> bool {
+pub(crate) fn on_screen(window: super::WindowHandle) -> bool {
+    let hwnd = window.0;
     let work = monitor_work(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) });
     let origin = client_origin(hwnd);
     let mut client = RECT::default();
@@ -391,7 +395,15 @@ pub fn on_screen(hwnd: HWND) -> bool {
 
 /// Gives the window a client area of `width` × `height` at (x, y) and the
 /// monitor's settings, and shows it without activating it.
-pub fn show(hwnd: HWND, monitor: &DesktopMonitor, x: i32, y: i32, width: i32, height: i32) {
+pub(crate) fn show(
+    window: super::WindowHandle,
+    monitor: &DesktopMonitor,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) {
+    let hwnd = window.0;
     LOCKED.store(monitor.locked, Ordering::Relaxed);
     let alpha = (f32::from(monitor.opacity.clamp(10, 100)) * 2.55).round() as u8;
     unsafe {
@@ -438,9 +450,14 @@ pub fn show(hwnd: HWND, monitor: &DesktopMonitor, x: i32, y: i32, width: i32, he
 }
 
 /// The client area's top-left corner, physical pixels.
-pub fn position(hwnd: HWND) -> (i32, i32) {
-    let origin = client_origin(hwnd);
+pub(crate) fn position(window: super::WindowHandle) -> (i32, i32) {
+    let origin = client_origin(window.0);
     (origin.x, origin.y)
+}
+
+/// Whether the desktop monitor window is currently visible.
+pub(crate) fn visible(window: super::WindowHandle) -> bool {
+    super::is_visible(window.0)
 }
 
 #[cfg(test)]

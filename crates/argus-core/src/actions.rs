@@ -1,13 +1,18 @@
 //! Operations that change process state.
 
+#[cfg(windows)]
 use std::collections::HashMap;
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessIoPriority};
+#[cfg(windows)]
 use windows::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, STATUS_ACCESS_DENIED,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcessId,
     GetPriorityClass, GetProcessInformation, GetProcessTimes, HIGH_PRIORITY_CLASS,
@@ -20,8 +25,11 @@ use windows::Win32::System::Threading::{
     TerminateProcess, WaitForSingleObject,
 };
 
+#[cfg(windows)]
 use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+#[cfg(windows)]
 use crate::process::list_lineage;
+#[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,9 +58,12 @@ pub enum ActionError {
     /// (another tool suspended the process more than once, so it needs
     /// another resume), or the thread states could not be read.
     StillSuspended,
+    /// Operation is not supported on this platform.
+    UnsupportedPlatform,
     Os(String),
 }
 
+#[cfg(windows)]
 impl From<windows::core::Error> for ActionError {
     fn from(e: windows::core::Error) -> Self {
         if e.code() == ERROR_ACCESS_DENIED.to_hresult() {
@@ -76,18 +87,21 @@ impl ActionError {
             Self::ServiceOutdated => "privileged service protocol incompatible".into(),
             Self::AccessDeniedPrivileged => "access denied with administrator rights".into(),
             Self::StillSuspended => "threads remain suspended or unreadable after resume".into(),
+            Self::UnsupportedPlatform => "unsupported platform".into(),
             Self::Os(message) => crate::diagnostics::failure(message),
         }
     }
 }
 
 /// Identity verification policy when opening a process handle.
+#[cfg(windows)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum InstancePolicy {
     Verified(UnixBirthMs),
     KernelBoot,
 }
 
+#[cfg(windows)]
 impl InstancePolicy {
     pub(crate) fn from_birth(birth: ProcessBirthMs) -> Result<Self, ActionError> {
         match birth.birth() {
@@ -107,6 +121,7 @@ impl InstancePolicy {
 
 /// Opens the process instance identified by `pid` + strictly positive `birth`
 /// (Unix ms), always verifying `GetProcessTimes`.
+#[cfg(windows)]
 pub(crate) fn open_verified(
     pid: u32,
     birth: UnixBirthMs,
@@ -118,6 +133,7 @@ pub(crate) fn open_verified(
 /// Opens the process instance identified by `pid` + `policy`, always opening
 /// `PROCESS_QUERY_LIMITED_INFORMATION` and calling `GetProcessTimes` so a
 /// reused PID (including `KernelBoot`) is never acted on.
+#[cfg(windows)]
 pub(crate) fn open_with_policy(
     pid: u32,
     policy: InstancePolicy,
@@ -149,6 +165,7 @@ pub(crate) fn open_with_policy(
 }
 
 /// Terminates the process instance identified by `pid` + `create_time`.
+#[cfg(windows)]
 pub fn terminate(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -169,6 +186,7 @@ pub fn terminate(
 /// priority first: a process ended while starved of CPU (an idle-priority
 /// WebView2 renderer on a busy machine, say) took half a minute to finish
 /// exiting, keeping its files open all along; raised, about 0.1 s.
+#[cfg(windows)]
 pub fn end_and_wait(targets: &[(u32, ProcessBirthMs)], wait: Duration) -> usize {
     let me = unsafe { GetCurrentProcessId() };
     let access = PROCESS_TERMINATE | PROCESS_SET_INFORMATION | PROCESS_SYNCHRONIZE;
@@ -195,6 +213,7 @@ pub fn end_and_wait(targets: &[(u32, ProcessBirthMs)], wait: Duration) -> usize 
 /// Query the same instance handle used for termination. IsProcessCritical
 /// requires only QUERY_LIMITED_INFORMATION, which open_instance already has.
 /// A denied or failed check is distinct from a successful negative answer.
+#[cfg(windows)]
 pub(crate) fn criticality(handle: &OwnedHandle) -> Result<bool, ActionError> {
     let mut critical = windows::core::BOOL::default();
     unsafe { IsProcessCritical(handle.0, &mut critical) }
@@ -205,6 +224,7 @@ pub(crate) fn criticality(handle: &OwnedHandle) -> Result<bool, ActionError> {
     Ok(critical.as_bool())
 }
 
+#[cfg(windows)]
 fn permit_termination(critical: Result<bool, ActionError>, allow: bool) -> Result<(), ActionError> {
     match critical? {
         true if !allow => Err(ActionError::Critical),
@@ -224,6 +244,7 @@ pub enum Priority {
     Realtime,
 }
 
+#[cfg(windows)]
 impl Priority {
     fn class(self) -> PROCESS_CREATION_FLAGS {
         match self {
@@ -253,6 +274,7 @@ impl Priority {
 /// Sets the priority class of a process instance and returns the class it
 /// ended up with: without the privilege to raise base priority (elevation),
 /// Windows quietly turns "realtime" into "high".
+#[cfg(windows)]
 pub fn set_priority(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -279,6 +301,7 @@ pub enum IoPriority {
 }
 
 impl IoPriority {
+    #[cfg(windows)]
     const ALL: [Self; 5] = [
         Self::VeryLow,
         Self::Low,
@@ -288,10 +311,12 @@ impl IoPriority {
     ];
 
     /// The `IO_PRIORITY_HINT` value.
+    #[cfg(windows)]
     fn hint(self) -> u32 {
         Self::ALL.iter().position(|p| *p == self).unwrap() as u32
     }
 
+    #[cfg(windows)]
     fn from_hint(hint: u32) -> Option<Self> {
         Self::ALL.get(hint as usize).copied()
     }
@@ -325,6 +350,7 @@ pub enum MemoryPriority {
 }
 
 impl MemoryPriority {
+    #[cfg(windows)]
     const ALL: [Self; 5] = [
         Self::VeryLow,
         Self::Low,
@@ -334,10 +360,12 @@ impl MemoryPriority {
     ];
 
     /// The `MEMORY_PRIORITY` value, 1 to 5.
+    #[cfg(windows)]
     fn level(self) -> u32 {
         Self::ALL.iter().position(|p| *p == self).unwrap() as u32 + 1
     }
 
+    #[cfg(windows)]
     fn from_level(level: u32) -> Option<Self> {
         Self::ALL.get((level as usize).checked_sub(1)?).copied()
     }
@@ -355,6 +383,7 @@ impl MemoryPriority {
 
 /// The I/O priority of a process, through a handle with limited query
 /// rights; None when it can't be read.
+#[cfg(windows)]
 pub(crate) fn io_priority(process: windows::Win32::Foundation::HANDLE) -> Option<IoPriority> {
     let mut hint = 0u32;
     let status = unsafe {
@@ -373,6 +402,7 @@ pub(crate) fn io_priority(process: windows::Win32::Foundation::HANDLE) -> Option
 }
 
 /// The memory priority of a process, like `io_priority`.
+#[cfg(windows)]
 pub(crate) fn memory_priority(
     process: windows::Win32::Foundation::HANDLE,
 ) -> Option<MemoryPriority> {
@@ -391,6 +421,7 @@ pub(crate) fn memory_priority(
 
 /// Sets the I/O priority of a process instance and returns the one it ended
 /// up with.
+#[cfg(windows)]
 pub fn set_io_priority(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -419,6 +450,7 @@ pub fn set_io_priority(
 
 /// Sets the memory priority of a process instance and returns the one it
 /// ended up with.
+#[cfg(windows)]
 pub fn set_memory_priority(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -444,6 +476,7 @@ pub fn set_memory_priority(
 /// scheduler prefers efficient cores and low clocks) plus the idle priority
 /// class; turning it off hands QoS back to Windows and restores normal
 /// priority if it is still idle.
+#[cfg(windows)]
 pub fn set_efficiency_mode(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -480,6 +513,7 @@ pub fn set_efficiency_mode(
 /// How long a suspend or resume waits for the live thread states to show it:
 /// the native calls return before every thread has stopped or started again,
 /// and the refresh that follows an action would read the old state.
+#[cfg(windows)]
 const SETTLE: Duration = Duration::from_millis(250);
 
 /// Image names whose stall cannot be undone from Argus, though Windows does
@@ -487,6 +521,7 @@ const SETTLE: Duration = Duration::from_millis(250);
 /// Argus's window included, stops updating) and Argus's own privileged
 /// service (`argus-service.exe`, or `argus-service-<pid>-<stamp>.exe` as
 /// Argus 0.5 and earlier named it), which every Argus waits on.
+#[cfg(windows)]
 pub(crate) fn essential_image(name: &str) -> bool {
     let name = name.to_lowercase();
     name == "dwm.exe"
@@ -495,6 +530,7 @@ pub(crate) fn essential_image(name: &str) -> bool {
 }
 
 /// The file name of the process's image, from a handle with limited query rights.
+#[cfg(windows)]
 pub(crate) fn image_name(
     handle: windows::Win32::Foundation::HANDLE,
 ) -> Result<String, ActionError> {
@@ -513,6 +549,7 @@ pub(crate) fn image_name(
     Ok(path.rsplit('\\').next().unwrap_or_default().to_owned())
 }
 
+#[cfg(windows)]
 fn require_suspendable(handle: windows::Win32::Foundation::HANDLE) -> Result<(), ActionError> {
     // Query the already verified instance with limited query rights. A failed
     // query must stop the operation before any suspension.
@@ -527,6 +564,7 @@ fn require_suspendable(handle: windows::Win32::Foundation::HANDLE) -> Result<(),
     Ok(())
 }
 
+#[cfg(windows)]
 fn process_exited(handle: HANDLE) -> bool {
     #[repr(C)]
     #[derive(Default)]
@@ -555,6 +593,7 @@ fn process_exited(handle: HANDLE) -> bool {
 /// Waits up to `SETTLE` for the instance's suspension to satisfy the target
 /// `suspend` state; an exited process (checked in O(1) via `ProcessBasicInformation`
 /// or absent from the process list) settles immediately.
+#[cfg(windows)]
 fn settles(handle: HANDLE, pid: u32, birth: UnixBirthMs, suspend: bool) -> bool {
     use crate::process::Suspension;
     const BACKOFF_MS: [u64; 5] = [2, 4, 8, 12, 15];
@@ -598,6 +637,7 @@ fn settles(handle: HANDLE, pid: u32, birth: UnixBirthMs, suspend: bool) -> bool 
 /// again, so suspending twice never needs two resumes. When another tool
 /// suspended the process more than once, it stays suspended after a resume
 /// (`StillSuspended`) and each further resume takes one more off.
+#[cfg(windows)]
 pub fn set_suspended(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -655,6 +695,7 @@ pub struct TreeKillReport {
     pub service_outdated: bool,
 }
 
+#[cfg(windows)]
 impl TreeKillReport {
     /// Counts how ending one descendant went.
     fn note(&mut self, result: Result<(), ActionError>) {
@@ -672,6 +713,7 @@ impl TreeKillReport {
 /// Terminates a process and all of its descendants, deepest first.
 /// Enumerates locally while allowing the host to route individual operations
 /// through its privileged service. Every target retains its creation time.
+#[cfg(windows)]
 pub fn terminate_tree_with(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -718,7 +760,7 @@ pub fn terminate_tree_with(
     Ok(report)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     /// Waits up to two seconds for the suspend APCs to reach every thread.
     fn settles(pid: u32, created: crate::identity::UnixBirthMs, want: bool) -> bool {

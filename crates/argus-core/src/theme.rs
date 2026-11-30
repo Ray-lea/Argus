@@ -1,8 +1,6 @@
 //! System personalization colors.
 
 use serde::Serialize;
-use windows::UI::Color;
-use windows::UI::ViewManagement::{UIColorType, UISettings};
 
 /// The user's accent color and its system-generated shades, as `#rrggbb`.
 #[derive(Debug, Clone, Serialize)]
@@ -17,7 +15,11 @@ pub struct AccentColors {
     pub dark3: String,
 }
 
+#[cfg(windows)]
 pub fn accent_colors() -> Option<AccentColors> {
+    use windows::UI::Color;
+    use windows::UI::ViewManagement::{UIColorType, UISettings};
+    let hex = |c: Color| format!("#{:02x}{:02x}{:02x}", c.R, c.G, c.B);
     let settings = UISettings::new().ok()?;
     let get = |t: UIColorType| settings.GetColorValue(t).ok().map(hex);
     Some(AccentColors {
@@ -31,6 +33,7 @@ pub fn accent_colors() -> Option<AccentColors> {
     })
 }
 
-fn hex(c: Color) -> String {
-    format!("#{:02x}{:02x}{:02x}", c.R, c.G, c.B)
+#[cfg(not(windows))]
+pub fn accent_colors() -> Option<AccentColors> {
+    None
 }

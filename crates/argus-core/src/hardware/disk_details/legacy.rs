@@ -1,24 +1,40 @@
 //! Fixed, read-only Windows/ATA/SAT/SCSI health queries. No command bytes or
 //! device paths come from IPC; callers supply only a PhysicalDrive number.
+#[cfg(any(windows, test))]
 use std::mem::{offset_of, size_of};
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE};
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
+#[cfg(windows)]
 use windows::Win32::System::IO::DeviceIoControl;
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
-use super::io::{Failure, Result, record};
-use super::{AtaAttribute, DiskDetails, DiskQuery, DiskQueryState, ScsiCounter, ata, scsi};
+#[cfg(windows)]
+use super::io::record;
+use super::{AtaAttribute, DiskResult, Failure};
+
+type Result<T> = DiskResult<T>;
+#[cfg(windows)]
+use super::{DiskDetails, DiskQuery, DiskQueryState, ScsiCounter, ata, scsi};
+#[cfg(not(windows))]
+use super::{DiskQueryState, ScsiCounter};
+#[cfg(windows)]
 use crate::util::{OwnedHandle, wide};
 
+#[cfg(windows)]
 const PREDICT_FAILURE: u32 = 0x002d1100;
 const ATA_PASS_THROUGH: u32 = 0x0004d02c;
 const SCSI_PASS_THROUGH: u32 = 0x0004d004;
 const SENSE_SIZE: usize = 64;
+#[cfg(windows)]
 const BUDGET: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -61,6 +77,7 @@ impl SmartHealth {
     }
 }
 
+#[cfg(windows)]
 pub(super) fn prediction(handle: HANDLE, details: &mut DiskDetails) {
     let value = super::io::control(handle, PREDICT_FAILURE, &[], 516).and_then(|data| {
         if data.len() < 516 {
@@ -81,6 +98,7 @@ pub(super) fn prediction(handle: HANDLE, details: &mut DiskDetails) {
     details.smart_health = record(details, DiskQuery::FailurePrediction, value);
 }
 
+#[cfg(windows)]
 pub(super) fn supplement(details: &mut DiskDetails) {
     if !details.needs_smart_supplement() {
         return;
@@ -237,12 +255,14 @@ pub(super) fn supplement(details: &mut DiskDetails) {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn unsupported() -> Failure {
     Failure {
         state: DiskQueryState::Unsupported,
         code: None,
     }
 }
+#[cfg_attr(not(windows), allow(dead_code))]
 fn unavailable() -> Failure {
     Failure {
         state: DiskQueryState::Unavailable,
@@ -250,12 +270,14 @@ fn unavailable() -> Failure {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy)]
 enum Transport {
     Ata,
     Sat16,
     Sat12,
 }
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Copy)]
 enum AtaRead {
     Identify,
@@ -264,6 +286,7 @@ enum AtaRead {
     Status,
 }
 impl AtaRead {
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn task_file(self) -> [u8; 8] {
         match self {
             Self::Identify => [0, 1, 0, 0, 0, 0, 0xec, 0],
@@ -272,6 +295,7 @@ impl AtaRead {
             Self::Status => [0xda, 0, 0, 0x4f, 0xc2, 0, 0xb0, 0],
         }
     }
+    #[cfg_attr(not(windows), allow(dead_code))]
     fn length(self) -> usize {
         if matches!(self, Self::Status) { 0 } else { 512 }
     }
@@ -279,6 +303,7 @@ impl AtaRead {
 
 // SDK layouts used only for checked offsets; bytes are initialized separately,
 // so Rust padding is never copied into a device request.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[repr(C)]
 struct AtaHeader {
     length: u16,
@@ -294,6 +319,7 @@ struct AtaHeader {
     previous: [u8; 8],
     current: [u8; 8],
 }
+#[cfg_attr(not(windows), allow(dead_code))]
 #[repr(C)]
 struct ScsiHeader {
     length: u16,
@@ -310,11 +336,13 @@ struct ScsiHeader {
     sense_offset: u32,
     cdb: [u8; 16],
 }
+#[cfg(windows)]
 struct Answer {
     data: Vec<u8>,
     registers: Option<[u8; 8]>,
 }
 
+#[cfg(windows)]
 fn ata_command(handle: HANDLE, transport: Transport, command: AtaRead) -> Result<Answer> {
     let task = command.task_file();
     let length = command.length();
@@ -356,6 +384,7 @@ fn ata_command(handle: HANDLE, transport: Transport, command: AtaRead) -> Result
     })
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn sat_cdb(transport: Transport, task: [u8; 8], length: usize) -> Vec<u8> {
     let mut cdb = vec![
         0;
@@ -384,6 +413,7 @@ fn sat_cdb(transport: Transport, task: [u8; 8], length: usize) -> Vec<u8> {
     cdb
 }
 
+#[cfg(windows)]
 fn scsi_read(handle: HANDLE, cdb: &[u8], length: usize) -> Result<Answer> {
     let sense_at = size_of::<ScsiHeader>();
     let payload = (sense_at + SENSE_SIZE).next_multiple_of(64);
@@ -433,7 +463,7 @@ fn scsi_read(handle: HANDLE, cdb: &[u8], length: usize) -> Result<Answer> {
     })
 }
 
-fn scsi_status(status: u8, sense: &[u8], sat: bool) -> Result<Option<[u8; 8]>> {
+fn scsi_status(status: u8, sense: &[u8], sat: bool) -> DiskResult<Option<[u8; 8]>> {
     if status == 0 {
         return Ok(None);
     }
@@ -508,6 +538,7 @@ fn fixed_registers(sense: &[u8]) -> Result<[u8; 8]> {
     }
 }
 
+#[cfg(windows)]
 fn exchange(handle: HANDLE, code: u32, buffer: &mut [u8], input_length: usize) -> Result<usize> {
     let mut returned = 0;
     unsafe {
@@ -528,15 +559,19 @@ fn exchange(handle: HANDLE, code: u32, buffer: &mut [u8], input_length: usize) -
     }
     Ok(returned as usize)
 }
+#[cfg(windows)]
 fn put32(data: &mut [u8], at: usize, value: u32) {
     data[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
+#[cfg(windows)]
 fn get32(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(data[at..at + 4].try_into().unwrap())
 }
+#[cfg(windows)]
 fn put_size(data: &mut [u8], at: usize, value: usize) {
     data[at..at + size_of::<usize>()].copy_from_slice(&value.to_le_bytes());
 }
+#[cfg(windows)]
 fn get_size(data: &[u8], at: usize) -> usize {
     usize::from_le_bytes(data[at..at + size_of::<usize>()].try_into().unwrap())
 }

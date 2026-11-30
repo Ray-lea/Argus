@@ -7,11 +7,14 @@
 //! and the vendor libraries are answered by the adapter's driver, which wakes
 //! an adapter that has powered down: `power.rs` decides when to ask.
 
+#[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
+#[cfg(windows)]
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTER_PERFDATACAPS, D3DKMT_ADAPTERADDRESS,
     D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO, D3DKMT_ADAPTERTYPE, D3DKMT_CLOSEADAPTER,
@@ -27,17 +30,27 @@ use windows::Wdk::Graphics::Direct3D::{
     KMTQAITYPE_GETSEGMENTGROUPSIZE, KMTQAITYPE_GETSEGMENTSIZE, KMTQAITYPE_NODEMETADATA,
     KMTQAITYPE_NODEPERFDATA, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, KMTQUERYADAPTERINFOTYPE,
 };
+#[cfg(windows)]
 use windows::Win32::Foundation::LUID;
 
+#[cfg(windows)]
 use super::nvml::Nvml;
+#[cfg(windows)]
 use super::query::Retry;
-use super::vendor_gpu::{GpuPowerSource, Pci, VendorGpu};
+use super::vendor_gpu::GpuPowerSource;
+#[cfg(windows)]
+use super::vendor_gpu::{Pci, VendorGpu};
+#[cfg(windows)]
 use crate::diagnostics::{startup_native, startup_phase};
+#[cfg(windows)]
 use crate::gpu_process::{GpuAdapters, GpuMemoryLayout};
+#[cfg(windows)]
 use crate::util::from_wide;
 mod metadata;
+#[cfg(windows)]
 mod power;
 pub use metadata::DirectXInfo;
+#[cfg(windows)]
 use power::Access;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -80,8 +93,10 @@ impl GpuUtilSource {
 }
 
 /// Each node owns its baseline: zero is valid and a failed query breaks the pair.
+#[cfg(windows)]
 #[derive(Default)]
 pub(super) struct NodeCounter(Option<(i64, Instant)>);
+#[cfg(windows)]
 impl NodeCounter {
     pub(super) fn sample(&mut self, running: Option<i64>, now: Instant) -> Option<f32> {
         let Some(running) = running.filter(|v| *v >= 0) else {
@@ -198,6 +213,7 @@ impl GpuStats {
     }
 }
 
+#[cfg(windows)]
 struct Adapter {
     handle: u32,
     luid: LUID,
@@ -239,6 +255,7 @@ fn hold(kept: &mut Option<f32>, read: Option<f32>) -> Option<f32> {
     *kept
 }
 
+#[cfg(windows)]
 pub(crate) struct GpuTracker {
     adapters: Vec<Adapter>,
     /// LUIDs of the adapters left out: software, display-only and compute-only
@@ -254,8 +271,10 @@ pub(crate) struct GpuTracker {
 }
 
 // Adapter handles are process-wide kernel handles.
+#[cfg(windows)]
 unsafe impl Send for GpuTracker {}
 
+#[cfg(windows)]
 impl GpuTracker {
     pub(crate) fn node_engine(&self, luid: u64, node: u32) -> Option<usize> {
         self.adapters
@@ -485,6 +504,7 @@ impl GpuTracker {
     }
 }
 
+#[cfg(windows)]
 impl Drop for GpuTracker {
     fn drop(&mut self) {
         for a in &self.adapters {
@@ -493,6 +513,7 @@ impl Drop for GpuTracker {
     }
 }
 
+#[cfg(windows)]
 fn close(handle: u32, luid: LUID) {
     let close = D3DKMT_CLOSEADAPTER { hAdapter: handle };
     startup_native(
@@ -506,6 +527,7 @@ fn close(handle: u32, luid: LUID) {
 /// The adapters of a new enumeration in its order, each one taken from
 /// `previous` when it is there (its handle and counter baselines stay), and
 /// the adapters to close: the new duplicates and those that are gone.
+#[cfg(any(windows, test))]
 pub(super) fn reconcile<T>(
     mut previous: Vec<T>,
     found: Vec<T>,
@@ -526,10 +548,12 @@ pub(super) fn reconcile<T>(
     (adapters, closed)
 }
 
+#[cfg(windows)]
 pub(super) fn luid_key(luid: LUID) -> u64 {
     (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart)
 }
 
+#[cfg(windows)]
 fn statistics_query(
     kind: windows::Wdk::Graphics::Direct3D::D3DKMT_QUERYSTATISTICS_TYPE,
     luid: LUID,
@@ -541,6 +565,7 @@ fn statistics_query(
     q
 }
 
+#[cfg(windows)]
 pub(super) fn adapter_statistics(phase: &'static str, luid: LUID) -> Option<(u32, u32)> {
     let mut stats = statistics_query(D3DKMT_QUERYSTATISTICS_ADAPTER, luid);
     if startup_native(phase, luid_key(luid), 0, || {
@@ -554,6 +579,7 @@ pub(super) fn adapter_statistics(phase: &'static str, luid: LUID) -> Option<(u32
     }
 }
 
+#[cfg(windows)]
 pub(super) fn node_running_time(phase: &'static str, luid: LUID, node: u32) -> Option<i64> {
     let mut q = statistics_query(D3DKMT_QUERYSTATISTICS_NODE, luid);
     q.Anonymous.QueryNode.NodeId = node;
@@ -567,6 +593,7 @@ pub(super) fn node_running_time(phase: &'static str, luid: LUID, node: u32) -> O
     }
 }
 
+#[cfg(windows)]
 fn query_info<T>(handle: u32, kind: KMTQUERYADAPTERINFOTYPE, data: &mut T) -> bool {
     let mut q = D3DKMT_QUERYADAPTERINFO {
         hAdapter: handle,
@@ -583,6 +610,7 @@ fn query_info<T>(handle: u32, kind: KMTQUERYADAPTERINFOTYPE, data: &mut T) -> bo
 }
 
 /// Open handles to every adapter; None when they could not be listed.
+#[cfg(windows)]
 fn adapter_list() -> Option<Vec<D3DKMT_ADAPTERINFO>> {
     // The count can change between the two calls while an adapter starts or
     // stops, as during a driver update; the second call then fails.
@@ -623,6 +651,7 @@ fn adapter_list() -> Option<Vec<D3DKMT_ADAPTERINFO>> {
 /// could not be enumerated. `excluded` carries adapters owned by another class
 /// (such as NPUs) so neither hybrid WDDM drivers nor PDH engine counters fold
 /// them into the GPU list.
+#[cfg(windows)]
 fn enumerate(excluded: &HashSet<u64>) -> Option<(Vec<Adapter>, HashSet<u64>)> {
     let list = adapter_list()?;
     let mut out = Vec::new();
@@ -655,6 +684,7 @@ fn enumerate(excluded: &HashSet<u64>) -> Option<(Vec<Adapter>, HashSet<u64>)> {
 /// returns adapters in reverse arrival (LIFO) order, and Task Manager prepends
 /// hardware adapters that carry `DEVPKEY_Device_LocationInfo` while appending
 /// unlocated adapters.
+#[cfg(any(windows, test))]
 fn task_manager_order<T>(items: Vec<T>, has_location: impl Fn(&T) -> bool) -> Vec<T> {
     let mut located = Vec::with_capacity(items.len());
     let mut unlocated = Vec::new();
@@ -670,6 +700,7 @@ fn task_manager_order<T>(items: Vec<T>, has_location: impl Fn(&T) -> bool) -> Ve
     located
 }
 
+#[cfg(windows)]
 fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option<(Adapter, bool)> {
     // Skip software renderers and display-only adapters (no engines to watch).
     let mut kind = D3DKMT_ADAPTERTYPE::default();
@@ -799,6 +830,7 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
     ))
 }
 
+#[cfg(any(windows, test))]
 fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
     vendor == Some(0x8086) && pci == Some((0, 2, 0))
 }
@@ -806,6 +838,7 @@ fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
 /// A unified-memory (integrated) adapter puts all of its memory, the system
 /// memory it shares included, in the local budget group and has no non-local
 /// memory. Without the WDDM 2.0 query, the counters keep their discrete meaning.
+#[cfg(windows)]
 fn memory_layout(groups: Option<&D3DKMT_SEGMENTGROUPSIZEINFO>) -> GpuMemoryLayout {
     match groups {
         Some(groups) if groups.LocalMemory > 0 && groups.NonLocalMemory == 0 => {
@@ -817,6 +850,7 @@ fn memory_layout(groups: Option<&D3DKMT_SEGMENTGROUPSIZEINFO>) -> GpuMemoryLayou
 
 /// Live adapter temperature in °C from WDDM deci-Celsius (`0.1 °C`), rejecting
 /// zero ("not supported") and unpopulated all-ones sentinels (`0xFFFF`).
+#[cfg(any(windows, test))]
 fn adapter_temperature(deci_celsius: u32) -> Option<f32> {
     (1..=2_000)
         .contains(&deci_celsius)
@@ -825,6 +859,7 @@ fn adapter_temperature(deci_celsius: u32) -> Option<f32> {
 
 /// Tachometer speed in RPM. Mobile GPUs whose fans belong to the laptop EC can
 /// expose `0xFFFF` (`65_535`) or `u32::MAX` in `D3DKMT_ADAPTER_PERFDATA.FanRPM`.
+#[cfg(any(windows, test))]
 fn fan_rpm(rpm: u32) -> Option<u32> {
     (1..=20_000).contains(&rpm).then_some(rpm)
 }
@@ -832,6 +867,7 @@ fn fan_rpm(rpm: u32) -> Option<u32> {
 /// Thermal limit in °C from `D3DKMT_ADAPTER_PERFDATACAPS.TemperatureMax`. WDK
 /// defines deci-Celsius (`400..=1_500`, e.g. `1050` for `105 °C`), while some
 /// AMD drivers report whole °C directly (`40..=150`, e.g. `100` for `100 °C`).
+#[cfg(any(windows, test))]
 fn max_temperature(has_caps: bool, raw: u32) -> Option<f32> {
     if !has_caps {
         return None;
@@ -844,6 +880,7 @@ fn max_temperature(has_caps: bool, raw: u32) -> Option<f32> {
 }
 
 /// Hz to MHz; drivers report 0 for "not supported".
+#[cfg(any(windows, test))]
 fn mhz(hz: u64) -> Option<f32> {
     (1_000_000..=100_000_000_000)
         .contains(&hz)
@@ -851,6 +888,7 @@ fn mhz(hz: u64) -> Option<f32> {
 }
 
 /// Drivers only fill FriendlyName for non-standard engines.
+#[cfg(windows)]
 fn engine_type_name(kind: DXGK_ENGINE_TYPE) -> &'static str {
     match kind {
         DXGK_ENGINE_TYPE_3D => "3D",
@@ -953,6 +991,7 @@ mod tests {
         assert_eq!(closed, [(1, "old")]);
     }
 
+    #[cfg(windows)]
     #[test]
     fn adapters_without_non_local_memory_have_unified_memory() {
         let groups = |local: u64, non_local: u64| D3DKMT_SEGMENTGROUPSIZEINFO {
@@ -1185,6 +1224,7 @@ mod tests {
         );
         assert_eq!(counter.sample(Some(-1), now + Duration::from_secs(3)), None);
     }
+    #[cfg(windows)]
     #[test]
     #[ignore = "Requires live Windows graphics adapters"]
     fn live_driver_access() {

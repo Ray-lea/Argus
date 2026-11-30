@@ -63,6 +63,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{PCWSTR, PWSTR, w};
 
+use super::options::{TaskIdentity, TaskOptions, zeroize_bytes};
 use super::{
     Environment, ErrorKind, Existing, Handle, ProcessIdToSessionId, TaskError, activate,
     environment_block, environment_entries, quote, run_worker, split_command, standard,
@@ -77,126 +78,6 @@ const MAX_PASSWORD_CHARS: usize = 512;
 const SYSTEM_SID: &str = "S-1-5-18";
 const TRUSTED_INSTALLER_SID: &str =
     "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TaskIdentity {
-    #[default]
-    Standard,
-    Administrator,
-    OtherUser,
-    System,
-    TrustedInstaller,
-}
-
-impl TaskIdentity {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Standard => "standard",
-            Self::Administrator => "administrator",
-            Self::OtherUser => "otherUser",
-            Self::System => "system",
-            Self::TrustedInstaller => "trustedInstaller",
-        }
-    }
-}
-
-/// Zeroizes its heap buffer on drop so credentials do not linger in memory.
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct SecretString(String);
-
-impl SecretString {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::ops::Deref for SecretString {
-    type Target = str;
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl From<String> for SecretString {
-    fn from(value: String) -> Self {
-        Self(value)
-    }
-}
-
-impl From<&str> for SecretString {
-    fn from(value: &str) -> Self {
-        Self(value.to_owned())
-    }
-}
-
-impl Drop for SecretString {
-    fn drop(&mut self) {
-        zeroize_bytes(unsafe { self.0.as_bytes_mut() });
-    }
-}
-
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct TaskOptions {
-    pub command: String,
-    pub identity: TaskIdentity,
-    pub all_privileges: bool,
-    pub user: String,
-    pub password: SecretString,
-    pub other_elevated: bool,
-    pub elevated: Option<bool>,
-}
-
-impl std::fmt::Debug for TaskOptions {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TaskOptions")
-            .field("identity", &self.effective_identity())
-            .field("all_privileges", &self.all_privileges)
-            .field("other_elevated", &self.other_elevated)
-            .field("has_user", &!self.user.trim().is_empty())
-            .field("has_password", &!self.password.is_empty())
-            .finish()
-    }
-}
-
-impl TaskOptions {
-    pub fn effective_identity(&self) -> TaskIdentity {
-        if self.identity == TaskIdentity::Standard
-            && (self.elevated == Some(true) || self.all_privileges)
-        {
-            return TaskIdentity::Administrator;
-        }
-        self.identity
-    }
-
-    pub fn requires_elevation(&self) -> bool {
-        match self.effective_identity() {
-            TaskIdentity::Standard => false,
-            TaskIdentity::Administrator | TaskIdentity::System | TaskIdentity::TrustedInstaller => {
-                true
-            }
-            TaskIdentity::OtherUser => self.other_elevated || self.all_privileges,
-        }
-    }
-}
-
-/// Whether launching `options` requires the high-risk `sudo`-style warning.
-pub fn requires_danger_warning(identity: TaskIdentity, all_privileges: bool) -> bool {
-    all_privileges
-        || matches!(
-            identity,
-            TaskIdentity::System | TaskIdentity::TrustedInstaller
-        )
-}
-
-fn zeroize_bytes(buf: &mut [u8]) {
-    for byte in buf {
-        unsafe { ptr::write_volatile(byte, 0) };
-    }
-    compiler_fence(Ordering::SeqCst);
-}
 
 fn zeroize_wide(buf: &mut [u16]) {
     for unit in buf {
@@ -1568,6 +1449,7 @@ pub fn launch_with(owner: usize, options: TaskOptions) -> Result<(), TaskError> 
 
 #[cfg(test)]
 mod tests {
+    use super::super::options::requires_danger_warning;
     use super::*;
 
     #[test]

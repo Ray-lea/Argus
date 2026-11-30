@@ -4,41 +4,63 @@
 //! process and thread with their counters, which is far cheaper than Toolhelp,
 //! PDH or WMI. Rates are computed from deltas against the previous sample.
 
-use std::collections::{HashMap, hash_map::Entry};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+#[cfg(windows)]
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Deserializer, Serialize};
-#[cfg(test)]
+#[cfg(all(test, windows))]
 use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
+#[cfg(windows)]
 use windows::Win32::Foundation::{FILETIME, HANDLE};
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::{GetSystemTimePreciseAsFileTime, GetTickCount64};
+#[cfg(windows)]
 use windows::Win32::System::Threading::{
     GetProcessInformation, GetProcessTimes, OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
     PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
     PROCESS_QUERY_LIMITED_INFORMATION, ProcessPowerThrottling,
 };
+#[cfg(windows)]
 use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 
+#[cfg(windows)]
 use crate::cpu::{CycleBudget, CycleClock, CycleUsage, SystemCycles, cycle_usage};
-use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+use crate::identity::ProcessBirthMs;
+#[cfg(windows)]
+use crate::identity::ticks_to_unix_ms;
+#[cfg(windows)]
+use crate::identity::{BirthTime, NtBirthTicks, UnixBirthMs};
+#[cfg(windows)]
 use crate::meta::{FileMeta, MetaStore};
-#[cfg(test)]
+#[cfg(all(test, windows))]
 use crate::nt::query_system_information;
+#[cfg(windows)]
 use crate::nt::{
     ProcessEntry, ProcessIter, THREAD_STATE_WAITING, WAIT_REASON_SUSPENDED, with_system_processes,
 };
+#[cfg(windows)]
 use crate::package::{AppMeta, Identity};
+#[cfg(windows)]
 use crate::paths::PathResolver;
-use crate::util::{OwnedHandle, filetime_ticks, ticks_to_unix_ms};
-use crate::webview::{self, Instance, WebViewInfo};
+#[cfg(windows)]
+use crate::util::{OwnedHandle, filetime_ticks};
+use crate::webview::WebViewInfo;
+#[cfg(windows)]
+use crate::webview::{self, Instance};
 
 mod facts;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod lifecycle_tests;
+#[cfg(windows)]
 mod query;
+#[cfg(windows)]
 mod roster;
 pub use facts::Facts;
+#[cfg(windows)]
 use query::ProcessQuery;
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -371,6 +393,7 @@ pub struct ProcessCounters {
 }
 
 impl ProcessCounters {
+    #[cfg(windows)]
     fn from_snapshot(p: &crate::nt::SystemProcessInformation) -> Self {
         Self {
             cpu_user_time: (p.user_time.max(0) / 10_000) as u64,
@@ -440,6 +463,7 @@ pub struct ProcessExtra {
 impl ProcessExtra {
     /// What the snapshot and the interval's rates give; the CPU split, the
     /// disk counts and the lineage are filled in later.
+    #[cfg(windows)]
     fn of(
         p: &crate::nt::SystemProcessInformation,
         totals: &Totals,
@@ -516,6 +540,7 @@ impl ExtraCounters {
 /// A process instance's cumulative counters, whose differences between two
 /// samples give its rates. Kept for every process, so the optional columns
 /// have rates as soon as one is shown.
+#[cfg(windows)]
 #[derive(Clone, Copy, Default)]
 struct Totals {
     /// Kernel and user time, 100 ns.
@@ -531,6 +556,7 @@ struct Totals {
     disk: Option<crate::disk_process::DiskCounts>,
 }
 
+#[cfg(windows)]
 impl Totals {
     fn of(
         p: &crate::nt::SystemProcessInformation,
@@ -588,6 +614,7 @@ impl Totals {
 }
 
 /// Per-second rates of a process's counters over one interval.
+#[cfg(windows)]
 #[derive(Default)]
 struct Rates {
     io: [u64; 3],
@@ -597,6 +624,7 @@ struct Rates {
     context_switches: u64,
 }
 
+#[cfg(windows)]
 impl Rates {
     fn between(previous: &Totals, now: &Totals, secs: f64) -> Self {
         // Bytes round down; events to the nearest whole one. A count that
@@ -620,6 +648,7 @@ impl Rates {
     }
 }
 
+#[cfg(windows)]
 fn kernel_process(pid: u32, parent: u32, name: &str, has_path: bool) -> bool {
     pid == 4
         || (!has_path
@@ -630,6 +659,7 @@ fn kernel_process(pid: u32, parent: u32, name: &str, has_path: bool) -> bool {
             ))
 }
 
+#[cfg(windows)]
 struct Tracked {
     sequence_number: Option<u64>,
     seen: bool,
@@ -652,6 +682,7 @@ struct Tracked {
 }
 
 /// A packaged app's process: its identity, then the app once resolved.
+#[cfg(windows)]
 struct Package {
     identity: Identity,
     app: Option<Arc<AppMeta>>,
@@ -662,13 +693,17 @@ struct Package {
     /// `PACKAGE_WAIT`, should the shell be slow.
     since: Instant,
 }
+#[cfg(windows)]
 const PACKAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
+#[cfg(windows)]
 fn cache_expired(observed: Option<Instant>, now: Instant) -> bool {
     observed.is_none_or(|at| now.saturating_duration_since(at) > Duration::from_secs(10))
 }
 
-pub(crate) struct ProcessTracker {
+#[cfg(windows)]
+#[doc(hidden)]
+pub struct ProcessTracker {
     roster: roster::Roster,
     counted: Option<(Instant, Instant)>,
     query: Option<ProcessQuery>,
@@ -693,6 +728,7 @@ pub(crate) struct ProcessTracker {
     cycle_usage: Option<CycleUsage>,
 }
 
+#[cfg(windows)]
 impl ProcessTracker {
     pub fn new(meta: Arc<MetaStore>) -> Self {
         Self {
@@ -1151,6 +1187,7 @@ impl ProcessTracker {
 /// A child is a later instance naming it as parent: a reused PID's earlier
 /// owner is no parent of later processes. A creation time of 0 is system
 /// startup; a negative one is unknown.
+#[cfg(windows)]
 fn count_lineage(rows: &mut [ProcessRow], now: i64, uptime: u64) {
     // Only rows carrying the counters keep a count: for the details pane's
     // few, the lookup stays that small.
@@ -1185,6 +1222,7 @@ fn count_lineage(rows: &mut [ProcessRow], now: i64, uptime: u64) {
     }
 }
 
+#[cfg(windows)]
 fn process_cycles(process: HANDLE) -> Option<u64> {
     let mut cycles = 0;
     unsafe { QueryProcessCycleTime(process, &mut cycles) }
@@ -1192,6 +1230,7 @@ fn process_cycles(process: HANDLE) -> Option<u64> {
         .then_some(cycles)
 }
 
+#[cfg(windows)]
 fn identity_time(pid: u32, sequence: u64) -> Option<ProcessBirthMs> {
     let handle =
         OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
@@ -1229,6 +1268,7 @@ pub mod testing {
     }
 }
 
+#[cfg(windows)]
 fn query_handle(pid: u32, create_time: NtBirthTicks) -> Option<OwnedHandle> {
     let handle =
         OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
@@ -1246,6 +1286,7 @@ fn query_handle(pid: u32, create_time: NtBirthTicks) -> Option<OwnedHandle> {
 /// cached handle).
 /// `PROCESS_EXTENDED_BASIC_INFORMATION`, the extended form of
 /// `ProcessBasicInformation` that `Size` selects.
+#[cfg(windows)]
 #[repr(C)]
 #[derive(Default)]
 struct ExtendedBasicInformation {
@@ -1259,10 +1300,11 @@ struct ExtendedBasicInformation {
     flags: u32,
 }
 
-#[cfg(target_pointer_width = "64")]
+#[cfg(all(windows, target_pointer_width = "64"))]
 const _: () = assert!(size_of::<ExtendedBasicInformation>() == 64);
 
 /// The `IsFrozen` bit of `PROCESS_EXTENDED_BASIC_INFORMATION::Flags`.
+#[cfg(windows)]
 const IS_FROZEN: u32 = 1 << 4;
 
 /// Whether Windows froze the process (deep freeze), as Process Lifetime
@@ -1270,6 +1312,7 @@ const IS_FROZEN: u32 = 1 << 4;
 /// suspended, yet `NtResumeProcess` does not thaw it: the freeze is not a
 /// suspend count. Needs `PROCESS_QUERY_LIMITED_INFORMATION`; false when the
 /// query fails.
+#[cfg(windows)]
 pub(crate) fn frozen(process: HANDLE) -> bool {
     let mut info = ExtendedBasicInformation {
         size: size_of::<ExtendedBasicInformation>(),
@@ -1287,6 +1330,7 @@ pub(crate) fn frozen(process: HANDLE) -> bool {
     status.0 >= 0 && info.flags & IS_FROZEN != 0
 }
 
+#[cfg(windows)]
 fn efficiency_mode(process: HANDLE) -> bool {
     let mut state = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
@@ -1317,11 +1361,13 @@ pub struct Found {
 }
 
 /// Running processes whose image name is `image`, compared without case.
+#[cfg(windows)]
 pub fn find(image: &str) -> Vec<Found> {
     find_by(|name| name.eq_ignore_ascii_case(image))
 }
 
 /// Running processes whose image name `matches`.
+#[cfg(windows)]
 pub fn find_by(matches: impl Fn(&str) -> bool) -> Vec<Found> {
     with_system_processes(|iter| {
         let started: HashMap<u32, NtBirthTicks> = iter
@@ -1351,16 +1397,19 @@ pub fn find_by(matches: impl Fn(&str) -> bool) -> Vec<Found> {
     .unwrap_or_default()
 }
 
+#[cfg(windows)]
 fn thread_suspended(t: &crate::nt::SystemThreadInformation) -> bool {
     t.thread_state == THREAD_STATE_WAITING && t.wait_reason == WAIT_REASON_SUSPENDED
 }
 
 /// Whether every thread is waiting in the suspended state, as the list shows it.
+#[cfg(windows)]
 fn all_suspended(threads: &[crate::nt::SystemThreadInformation]) -> bool {
     !threads.is_empty() && threads.iter().all(thread_suspended)
 }
 
 /// How many of a process's threads are suspended right now.
+#[cfg(windows)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Suspension {
     None,
@@ -1372,6 +1421,7 @@ pub(crate) enum Suspension {
 /// snapshot rather than the sampled list. `Ok(None)` means the instance is not
 /// in the list (it exited); a failed snapshot is an error, so it is never
 /// mistaken for an exit.
+#[cfg(windows)]
 pub(crate) fn suspension(
     pid: u32,
     birth: UnixBirthMs,
@@ -1396,6 +1446,7 @@ pub(crate) fn suspension(
 }
 
 /// Minimal (pid, ppid, create time) listing, used to walk process trees.
+#[cfg(windows)]
 pub(crate) fn list_lineage() -> Vec<(u32, u32, ProcessBirthMs)> {
     with_system_processes(|iter| {
         iter.map(|e| {
@@ -1411,7 +1462,7 @@ pub(crate) fn list_lineage() -> Vec<(u32, u32, ProcessBirthMs)> {
     .unwrap_or_default()
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     #[test]
     #[ignore = "owned child fixture for watch identity and launch regressions"]

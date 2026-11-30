@@ -369,6 +369,7 @@ fn write(path: &Path, pending: &Pending) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
     use std::os::windows::fs::OpenOptionsExt;
 
     struct Scratch(PathBuf);
@@ -674,6 +675,7 @@ mod tests {
         assert!(!scratch.0.join("missing").exists());
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_marker_that_cannot_be_removed_is_left_saying_nothing_is_pending() {
         let scratch = Scratch::new("stuck");

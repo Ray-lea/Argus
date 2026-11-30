@@ -3,6 +3,19 @@ use std::sync::Mutex;
 pub use argus_app::settings::*;
 pub type SettingsView = argus_app::settings::SettingsView<crate::hotkey::HotkeyError>;
 
+#[derive(Default)]
+pub(crate) struct HostGraphicsPort;
+
+impl argus_app::ports::GraphicsPort for HostGraphicsPort {
+    fn apply(&self, settings: &Settings) {
+        apply_graphics_settings(settings);
+    }
+
+    fn list_adapters(&self, refresh: bool) -> Vec<SelectedAdapter> {
+        list_graphics_adapters(refresh)
+    }
+}
+
 static GRAPHICS_ADAPTERS: Mutex<Option<Vec<SelectedAdapter>>> = Mutex::new(None);
 
 /// Applies `hardware_acceleration` and `graphics_adapter` to the Windows renderer.

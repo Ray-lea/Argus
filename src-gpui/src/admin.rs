@@ -40,6 +40,7 @@ pub fn route(id: &str, args: &[String]) -> bool {
 /// another account moved this account's administrator startup folder, its
 /// shortcuts and sign-in entry follow the launcher there
 /// (`argus_service::admin::follow_layout`).
+#[allow(dead_code)]
 pub fn follow_layout_once(id: &str) {
     static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if !argus_service::admin::supported()

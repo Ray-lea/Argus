@@ -317,14 +317,11 @@ dependencies = [
 name = "argus-view-logic"
 version = "0.7.0"
 dependencies = [
- "argus-app",
  "argus-core",
  "log",
  "serde",
  "serde_json",
- "smol",
  "time",
- "windows 0.62.2",
 ]
 
 [[package]]

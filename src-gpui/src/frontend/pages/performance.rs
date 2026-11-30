@@ -1,5 +1,5 @@
 use super::*;
-use crate::frontend::units::{ByteUnit, GIGA, MEGA};
+use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA, MEGA};
 use charts::{ChartHeight, Line, Look, MetricFormat, RateScale, Scale};
 use gpui_kit::base::ElementExt;
 mod cpu_motion;

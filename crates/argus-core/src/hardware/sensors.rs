@@ -6,13 +6,19 @@
 //! ACPI thermal zones, latching CPU throttling until reboot.
 
 use serde::{Deserialize, Serialize};
-use std::cell::OnceCell;
-use std::sync::Arc;
+#[cfg(windows)]
+use std::{cell::OnceCell, sync::Arc};
+#[cfg(windows)]
 use windows::Win32::System::Performance::PDH_HCOUNTER;
+#[cfg(windows)]
 use windows::core::w;
 
-use super::{CpuInfo, clock};
+use super::CpuInfo;
+#[cfg(windows)]
+use super::clock;
+#[cfg(windows)]
 use crate::pdh::{self, Query};
+#[cfg(windows)]
 use crate::util::AlignedBuf;
 
 /// CPU power domains, in watts; None when no valid reading is available.
@@ -174,6 +180,7 @@ pub struct SensorSample {
     pub idle: Vec<CpuIdle>,
 }
 
+#[cfg(windows)]
 pub(crate) struct Sensors {
     raw_clocks: Option<clock::Query>,
     query: Option<Query>,
@@ -191,8 +198,10 @@ pub(crate) struct Sensors {
 }
 
 // PDH handles are process-wide; the sampler uses them from one thread at a time.
+#[cfg(windows)]
 unsafe impl Send for Sensors {}
 
+#[cfg(windows)]
 impl Sensors {
     pub fn new(cpu: Arc<CpuInfo>) -> Self {
         let raw_clocks = clock::Query::open(&cpu);
