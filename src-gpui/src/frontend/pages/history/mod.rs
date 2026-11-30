@@ -66,21 +66,25 @@ pub(in crate::frontend) enum Command {
 /// Old frames have no creation time: a matching PID and name cannot establish
 /// identity, even if the live process is older than the frame. A process may
 /// start inside the five-second frame, but never after it.
-pub(super) fn recorded_target(row: &Value, frame: Option<i64>, live: &[Value]) -> Option<Value> {
+pub(super) fn recorded_target(
+    row: &Value,
+    frame: Option<i64>,
+    live: &[argus_core::ProcessRow],
+) -> Option<Value> {
     let created = row["createTime"].as_i64().filter(|time| *time > 0)?;
     let end = frame?.checked_add(argus_core::history::FRAME_MS)?;
     if created >= end {
         return None;
     }
+    let pid = row["pid"].as_u64().and_then(|v| u32::try_from(v).ok())?;
+    let name = text(row, "name");
     live.iter()
         .find(|process| {
-            process["pid"] == row["pid"]
-                && process["createTime"].as_i64() == Some(created)
-                && text(process, "name") == text(row, "name")
+            process.pid == pid && process.create_time.0 == created && process.name.as_ref() == name
         })
         .map(|process| {
-            json!({"pid": process["pid"], "createTime": created,
-            "name": process["name"], "historyFrame": frame})
+            json!({"pid": process.pid, "createTime": created,
+            "name": process.name.as_ref(), "historyFrame": frame})
         })
 }
 
@@ -271,7 +275,10 @@ impl Desktop {
     /// The time it is: wall time, or the sample's in a fixture run.
     fn history_now(&self) -> i64 {
         if self.options.fixture.is_some() {
-            self.snapshot["timestamp"].as_i64().unwrap_or_else(now_ms)
+            self.snapshot
+                .as_ref()
+                .map(|s| s.timestamp)
+                .unwrap_or_else(now_ms)
         } else {
             now_ms()
         }
@@ -559,37 +566,31 @@ impl Desktop {
     /// The running processes in the recorded frames' terms: private working
     /// set as memory, all I/O, sent and received together, dedicated GPU memory.
     fn history_live_processes(&self) -> Vec<Value> {
-        let sum = |process: &Value, keys: &[&str]| -> Value {
-            let parts = keys
-                .iter()
-                .filter_map(|key| process[*key].as_f64())
-                .collect::<Vec<_>>();
-            if parts.is_empty() {
-                Value::Null
-            } else {
-                json!(parts.iter().sum::<f64>())
-            }
-        };
-        values(&self.snapshot["processes"])
+        self.snapshot
+            .as_ref()
+            .map(|s| &s.processes[..])
+            .unwrap_or_default()
             .iter()
             .map(|process| {
+                let io = process.io_read + process.io_write + process.io_other;
+                let net = process.net_sent + process.net_received;
                 json!({
-                    "name": process["name"],
-                    "pid": process["pid"],
-                    "createTime": process["createTime"],
-                    "cpu": process["cpu"],
-                    "mem": process["privateWs"],
-                    "io": sum(process, &["ioRead", "ioWrite", "ioOther"]),
-                    "gpu": process["gpu"],
-                    "net": sum(process, &["netSent", "netReceived"]),
-                    "diskRead": process["diskRead"],
-                    "diskWrite": process["diskWrite"],
-                    "gpuMem": process["gpuDedicated"],
-                    "power": process["power"],
-                    "threads": process["threads"],
-                    "handles": process["handles"],
-                    "appWindow": process["appWindow"],
-                    "windowsProcess": process["windowsProcess"],
+                    "name": process.name,
+                    "pid": process.pid,
+                    "createTime": process.create_time.0,
+                    "cpu": process.cpu,
+                    "mem": process.private_ws,
+                    "io": io,
+                    "gpu": process.gpu,
+                    "net": net,
+                    "diskRead": process.disk_read,
+                    "diskWrite": process.disk_write,
+                    "gpuMem": process.gpu_dedicated,
+                    "power": process.power,
+                    "threads": process.threads,
+                    "handles": process.handles,
+                    "appWindow": process.app_window,
+                    "windowsProcess": process.windows_process,
                 })
             })
             .collect()
@@ -637,14 +638,14 @@ impl Desktop {
         // Per name: whether one instance owns a taskbar window, whether all
         // are Windows' own.
         let mut by_name: HashMap<&str, (bool, bool)> = HashMap::new();
-        for process in values(&self.snapshot["processes"]) {
-            let name = text(process, "name");
+        for process in self.snapshot.as_ref().map_or(&[][..], |s| &s.processes) {
+            let name = process.name.as_ref();
             if name.is_empty() {
                 continue;
             }
             let entry = by_name.entry(name).or_insert((false, true));
-            entry.0 |= boolean(process, "appWindow");
-            entry.1 &= boolean(process, "windowsProcess");
+            entry.0 |= process.app_window;
+            entry.1 &= process.windows_process;
         }
         let mut changed = false;
         for (name, (app, windows)) in by_name {

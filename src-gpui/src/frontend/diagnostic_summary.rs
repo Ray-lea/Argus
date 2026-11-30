@@ -1,6 +1,6 @@
 //! Issue-report text assembled on demand from already available UI data.
 //! Keep the field allowlist explicit: settings and snapshots contain private data.
-use super::{Desktop, model::values, theme, theme::label, widgets};
+use super::{Desktop, theme, theme::label, widgets};
 use gpui_kit::{App, Window};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -30,7 +30,7 @@ impl Desktop {
             interval: self.interval,
             paused: self.paused,
         };
-        summary(&self.data, &self.snapshot, &view)
+        summary(&self.data, self.snapshot.as_deref(), &view)
     }
 }
 
@@ -58,12 +58,15 @@ fn clean(value: &str) -> String {
         .to_owned()
 }
 
-fn string(value: &Value) -> String {
+fn string_opt(value: Option<&str>) -> String {
     value
-        .as_str()
         .map(clean)
         .filter(|s| !s.is_empty())
         .unwrap_or_else(unknown)
+}
+
+fn string(value: &Value) -> String {
+    string_opt(value.as_str())
 }
 
 fn switch(value: Option<bool>) -> String {
@@ -95,10 +98,14 @@ fn milliseconds(value: &Value) -> String {
         .unwrap_or_else(unknown)
 }
 
-fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) -> String {
+fn summary(
+    data: &HashMap<String, Value>,
+    snapshot: Option<&argus_core::Snapshot>,
+    view: &ViewState,
+) -> String {
     let info = data.get("info").unwrap_or(&Value::Null);
     let settings = data.get("settings").unwrap_or(&Value::Null);
-    let hardware = &snapshot["hardware"];
+    let hardware = snapshot.map(|s| &s.hardware);
     let mut lines = Vec::new();
     let mut row = |key: &str, value: String| {
         lines.push(argus_core::tr!(
@@ -180,7 +187,10 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
         );
         row(
             "settings.about.diagnostics.sensorReadings",
-            match hardware["cpuSensors"]["state"].as_str() {
+            match hardware
+                .and_then(|h| h.cpu_sensors.as_ref())
+                .map(|s| s.state.as_str())
+            {
                 Some(
                     state @ ("pending" | "serviceUnavailable" | "driverUnavailable"
                     | "moduleRejected" | "unsupported" | "noData" | "ready"),
@@ -189,8 +199,8 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
             },
         );
     }
-    let timestamp = snapshot["timestamp"]
-        .as_i64()
+    let timestamp = snapshot
+        .map(|s| s.timestamp)
         .filter(|&t| t > 0)
         .and_then(|ms| {
             time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok()
@@ -198,49 +208,49 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
         .map(|t| t.to_string())
         .unwrap_or_else(unknown);
     row("settings.about.diagnostics.sampleTime", timestamp);
-    row("common.resource.cpu", string(&hardware["cpu"]["name"]));
+    row(
+        "common.resource.cpu",
+        string_opt(hardware.map(|h| h.cpu.name.as_str())),
+    );
     row(
         "settings.about.diagnostics.cpuCores",
-        match (
-            hardware["cpu"]["cores"].as_u64(),
-            hardware["cpu"]["logical"].as_u64(),
-        ) {
-            (Some(cores), Some(logical)) if cores > 0 && logical > 0 => {
+        match hardware.map(|h| (h.cpu.cores, h.cpu.logical)) {
+            Some((cores, logical)) if cores > 0 && logical > 0 => {
                 format!("{cores} / {logical}")
             }
             _ => unknown(),
         },
     );
-    let memory = hardware["memory"]["installed"]
-        .as_u64()
+    let memory = hardware
+        .map(|h| h.memory.installed)
         .filter(|&n| n > 0)
-        .or_else(|| snapshot["system"]["memTotal"].as_u64().filter(|&n| n > 0));
+        .or_else(|| snapshot.map(|s| s.system.mem_total).filter(|&n| n > 0));
     row(
         "common.resource.memory",
         memory
             .map(|n| theme::bytes(n as f64, false))
             .unwrap_or_else(unknown),
     );
-    let gpus = values(&hardware["gpus"]);
+    let gpus = hardware.map_or(&[][..], |h| &h.gpus);
     if gpus.is_empty() {
         row("common.resource.gpu", unknown());
     }
     for gpu in gpus.iter().take(32) {
-        row("common.resource.gpu", string(&gpu["info"]["name"]));
+        row("common.resource.gpu", string_opt(Some(&gpu.info.name)));
         row(
             "performance.gpu.driverVersion",
-            string(&gpu["info"]["driverVersion"]),
+            string_opt(gpu.info.driver_version.as_deref()),
         );
     }
-    for disk in values(&hardware["disks"]).iter().take(32) {
+    for disk in hardware.map_or(&[][..], |h| &h.disks).iter().take(32) {
         // Disk model and bus are useful for compatibility reports; omit serials,
         // volume labels, drive letters and device paths.
         row(
             "common.resource.disk",
             format!(
                 "{} ({})",
-                string(&disk["info"]["model"]),
-                string(&disk["info"]["bus"])
+                string_opt(Some(&disk.info.model)),
+                string_opt(Some(disk.info.bus))
             ),
         );
     }
@@ -302,7 +312,7 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
 #[cfg(test)]
 mod tests {
     use super::{ViewState, clean, dimension, summary, switch, unknown};
-    use serde_json::{Value, json};
+    use serde_json::json;
     use std::collections::HashMap;
 
     fn view() -> ViewState {
@@ -334,8 +344,18 @@ mod tests {
                 json!({"state":"conflict", "detail":"private-error", "recoveryPath":"private-path"}),
             ),
         ]);
-        let mut snapshot = json!({"hardware":{"cpu":{"name":"Example CPU", "cores":14, "logical":20}, "gpus":[{"info":{"name":"Example GPU", "driverVersion":"610.88", "id":"private-id"}}], "disks":[{"info":{"model":"Example SSD", "bus":"nvme", "serial":"private-serial", "volumes":["private-volume"]}}], "nics":[{"name":"private-network"}]}, "processes":[{"name":"private-process", "commandLine":"private-command"}], "sessions":[{"name":"private-account"}]});
-        let first = summary(&data, &snapshot, &view());
+        let snapshot: argus_core::Snapshot = serde_json::from_value(json!({
+            "hardware": {
+                "cpu": {"name": "Example CPU", "cores": 14, "logical": 20},
+                "gpus": [{"info": {"name": "Example GPU", "driverVersion": "610.88", "id": "private-id"}}],
+                "disks": [{"info": {"model": "Example SSD", "bus": "nvme", "serial": "private-serial", "volumes": ["private-volume"]}}],
+                "nics": [{"name": "private-network"}]
+            },
+            "processes": [{"name": "private-process", "commandLine": "private-command"}],
+            "sessions": [{"name": "private-account"}]
+        }))
+        .unwrap();
+        let first = summary(&data, Some(&snapshot), &view());
         for expected in [
             "0.5.0+800.g123abcd",
             "26100.4061",
@@ -353,8 +373,9 @@ mod tests {
             assert!(first.contains(expected), "{expected}");
         }
         assert!(!first.contains("private-"));
-        snapshot["hardware"]["cpu"]["name"] = json!("Changed CPU");
-        let second = summary(&data, &snapshot, &view());
+        let mut updated = snapshot.clone();
+        std::sync::Arc::make_mut(&mut updated.hardware.cpu).name = "Changed CPU".into();
+        let second = summary(&data, Some(&updated), &view());
         assert!(second.contains("Changed CPU"));
         assert!(!second.contains("Example CPU"));
         let mut x64_data = data;
@@ -362,13 +383,13 @@ mod tests {
             "info".into(),
             json!({"version":"0.5.0", "build":"0.5.0", "elevated":false, "kernelSensorsSupported":true}),
         );
-        let x64_report = summary(&x64_data, &snapshot, &view());
+        let x64_report = summary(&x64_data, Some(&updated), &view());
         let mut arm_data = x64_data;
         arm_data.insert(
             "info".into(),
             json!({"version":"0.5.0", "build":"0.5.0", "elevated":false, "kernelSensorsSupported":false}),
         );
-        let arm_report = summary(&arm_data, &snapshot, &view());
+        let arm_report = summary(&arm_data, Some(&updated), &view());
         assert_eq!(arm_report.lines().count() + 2, x64_report.lines().count());
     }
 
@@ -378,7 +399,7 @@ mod tests {
         assert_eq!(switch(None), unknown());
         assert_ne!(switch(Some(false)), unknown());
         assert_eq!(dimension((0., 100.), 1.), unknown());
-        let report = summary(&HashMap::new(), &Value::Null, &view());
+        let report = summary(&HashMap::new(), None, &view());
         assert!(report.contains(&unknown()));
         assert!(!report.contains("0 / 0"));
         assert!(!report.contains("0 B"));
@@ -390,8 +411,9 @@ mod tests {
         crate::catalog::register();
         assert_eq!(clean("  CPU\n\r\t```\u{202e}X  "), "CPU   ''' X");
         assert_eq!(clean(&"x".repeat(512)).len(), 256);
-        let snapshot = json!({"hardware":{"cpu":{"name":"CPU\n```\nInjected"}}});
-        let report = summary(&HashMap::new(), &snapshot, &view());
+        let mut snapshot = argus_core::Snapshot::default();
+        std::sync::Arc::make_mut(&mut snapshot.hardware.cpu).name = "CPU\n```\nInjected".into();
+        let report = summary(&HashMap::new(), Some(&snapshot), &view());
         assert_eq!(report.matches("```").count(), 2);
         assert!(!report.contains("\nInjected"));
     }

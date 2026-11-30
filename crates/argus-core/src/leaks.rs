@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ProcessRow;
 use crate::identity::ProcessBirthMs;
@@ -21,18 +21,20 @@ const MIN_CHILDREN: usize = 15;
 /// Leftover instances of one program for an orphans finding.
 const MIN_ORPHANS: usize = 5;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LeakKind {
+    #[default]
     Handles,
     Children,
     Orphans,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LeakEvidence {
     /// The count alone is far beyond what processes normally reach.
+    #[default]
     Extreme,
     /// The count's floor kept rising through the observation.
     Growing,
@@ -40,15 +42,15 @@ pub enum LeakEvidence {
     Idle,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct LeakMember {
     pub pid: u32,
     pub create_time: ProcessBirthMs,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Leak {
     pub kind: LeakKind,
     pub evidence: LeakEvidence,

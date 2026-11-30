@@ -243,7 +243,7 @@ impl Desktop {
         };
         // Live processes are the running ones: any of them can be gone to.
         let frame = if live {
-            self.snapshot["timestamp"].as_i64()
+            self.snapshot.as_ref().map(|s| s.timestamp)
         } else {
             answer
                 .as_ref()
@@ -326,7 +326,7 @@ impl Desktop {
                 .cloned()
         };
         // Per-process network needs the privileged service under a standard user.
-        let net_missing = self.snapshot["processNetwork"].as_bool() == Some(false)
+        let net_missing = self.snapshot.as_ref().is_some_and(|s| !s.process_network)
             && !processes.iter().any(|p| number(p, "net") > 0.);
         let net_shown = shown.iter().any(|c| c.key == "net");
         // Groups by name, their values summed or their highest.
@@ -496,11 +496,11 @@ impl Desktop {
             };
             theme::heat_alpha(column.heat, v)
         };
-        let live = values(&self.snapshot["processes"]);
-        let mut by_name: HashMap<String, &Value> = HashMap::new();
+        let live = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
+        let mut by_name: HashMap<String, &argus_core::ProcessRow> = HashMap::new();
         for process in live {
             by_name
-                .entry(text(process, "name").to_lowercase())
+                .entry(process.name.to_lowercase())
                 .or_insert(process);
         }
         // A value with its heat filling the whole cell, as on the process
@@ -739,8 +739,9 @@ impl Desktop {
             let expanded = expandable && self.history.expanded.contains(&group.name);
             let icon_process = by_name.get(&group.name.to_lowercase()).copied();
             let publisher = icon_process
-                .map(|process| text(process, "company").to_owned())
-                .filter(|company| !company.is_empty());
+                .and_then(|process| process.company.as_deref())
+                .filter(|company| !company.is_empty())
+                .map(str::to_owned);
             let key = group.name.clone();
             let selected = self.history.selected.as_deref() == Some(key.as_str());
             let single = (group.instances.len() == 1).then(|| group.instances[0]);

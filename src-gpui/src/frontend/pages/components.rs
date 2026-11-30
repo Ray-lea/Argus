@@ -370,8 +370,8 @@ impl Desktop {
     /// for each device chosen before that is away now.
     fn option_rows(&self, kind: &Kind, chosen: &[Reading]) -> Vec<OptionRow> {
         let (group, metrics) = (kind.key, kind.metrics.as_slice());
-        let snapshot = &self.snapshot;
-        let hardware = &snapshot["hardware"];
+        let snapshot = self.snapshot.as_deref();
+        let hardware = snapshot.map(|s| &s.hardware);
         let group_title = label(&format!("components.metrics.group.{group}"));
         let row = |id: String, title: String, detail: String, device: Option<String>| OptionRow {
             id,
@@ -383,9 +383,11 @@ impl Desktop {
         };
         let Some(kind) = metrics.first().and_then(|metric| device_kind(*metric)) else {
             let detail = match group {
-                "cpu" => text(&hardware["cpu"], "name").trim().to_owned(),
+                "cpu" => hardware
+                    .map(|h| h.cpu.name.trim().to_owned())
+                    .unwrap_or_default(),
                 "memory" => {
-                    let total = number(&snapshot["system"], "memTotal");
+                    let total = snapshot.map_or(0., |s| s.system.mem_total as f64);
                     if total > 0. {
                         theme::bytes(total, false)
                     } else {
@@ -397,7 +399,7 @@ impl Desktop {
             let mut only = row(group.into(), group_title, detail, None);
             // The battery is offered where there is one, or once chosen.
             if group == "other"
-                && values(&hardware["batteries"]).is_empty()
+                && hardware.is_none_or(|h| h.batteries.is_empty())
                 && !chosen
                     .iter()
                     .any(|reading| reading.metric == Metric::Battery)
@@ -514,7 +516,7 @@ impl Desktop {
         if !on {
             next.push(reading.clone());
         }
-        let next = arrange(&self.snapshot, order, next)
+        let next = arrange(self.snapshot.as_deref(), order, next)
             .iter()
             .map(Reading::text)
             .collect::<Vec<_>>();

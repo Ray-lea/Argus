@@ -1425,7 +1425,7 @@ impl Desktop {
     }
     pub(in crate::frontend) fn statusbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.palette;
-        let sys = &self.snapshot["system"];
+        let sys = self.snapshot.as_ref().map(|s| &s.system);
         let version = match self.update_button() {
             Some(updates) => self.update_badge(updates, cx),
             None => self.version_badge(cx),
@@ -1439,25 +1439,28 @@ impl Desktop {
             .h(px(17.) + theme::text_growth(12., 1.4))
             .overflow_hidden()
             .gap_x(px(20.));
-        let cached =
-            super::units::ByteUnit::current().figure(number(sys, "cached"), super::units::GIGA, 1);
+        let cached = super::units::ByteUnit::current().figure(
+            sys.map_or(0., |s| s.cached as f64),
+            super::units::GIGA,
+            1,
+        );
         for (key, value) in [
             (
                 "shell.status.threads",
-                theme::count(number(sys, "threadCount")),
+                theme::count(sys.map_or(0., |s| f64::from(s.thread_count))),
             ),
             (
                 "shell.status.handles",
-                theme::count(number(sys, "handleCount")),
+                theme::count(sys.map_or(0., |s| f64::from(s.handle_count))),
             ),
             ("shell.status.cached", cached),
             (
                 "shell.status.pagedPool",
-                theme::memory(number(sys, "kernelPaged")),
+                theme::memory(sys.map_or(0., |s| s.kernel_paged as f64)),
             ),
             (
                 "shell.status.uptime",
-                status_uptime(number(sys, "uptimeMs") / 1000.),
+                status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
             ),
         ] {
             figures = figures.child(

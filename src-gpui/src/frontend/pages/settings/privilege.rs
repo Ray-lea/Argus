@@ -330,9 +330,11 @@ impl Desktop {
             .and_then(|at| at.parse().ok());
         if !service_stopped(
             before,
-            self.snapshot["hardware"]["cpuSensors"]["state"].as_str(),
+            self.snapshot
+                .as_ref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
             acted,
-            self.snapshot["timestamp"].as_i64().unwrap_or(0),
+            self.snapshot.as_ref().map_or(0, |s| s.timestamp),
         ) || self.ui.busy.contains("privilege")
             || self.ui.busy.contains("taskmgr")
             || self.ui.errors.contains_key("privilegeStopNoticed")
@@ -360,7 +362,7 @@ impl Desktop {
     /// Notes when a service action of this window's ended, in sample time:
     /// the sensors that go with it a moment later are its doing.
     pub(super) fn note_service_action_end(&mut self) {
-        if let Some(at) = self.snapshot["timestamp"].as_i64() {
+        if let Some(at) = self.snapshot.as_ref().map(|s| s.timestamp) {
             self.ui
                 .errors
                 .insert("privilegeActedAt".into(), at.to_string());
@@ -405,8 +407,9 @@ impl Desktop {
         } else if enabled {
             argus_core::i18n::text(&format!(
                 "performance.cpu.sensorState.{}",
-                self.snapshot["hardware"]["cpuSensors"]["state"]
-                    .as_str()
+                self.snapshot
+                    .as_ref()
+                    .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str()))
                     .unwrap_or("pending")
             ))
         } else {

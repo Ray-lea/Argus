@@ -1,8 +1,7 @@
 //! Display-only process filtering. Collection and system totals remain complete.
 //! The rules' editor is in the interface (`frontend/visibility.rs`).
-use crate::model::{boolean, text};
 use crate::prefs;
-use serde_json::Value;
+use argus_core::ProcessRow;
 use std::collections::BTreeSet;
 
 pub const RULES: &str = "processVisibility";
@@ -52,8 +51,8 @@ impl Rules {
         let name = name.to_lowercase();
         !self.keep.contains(&name) && (windows || self.hide.contains(&name))
     }
-    pub fn hides_process(&self, process: &Value) -> bool {
-        self.hides(text(process, "name"), boolean(process, "windowsProcess"))
+    pub fn hides_process(&self, process: &ProcessRow) -> bool {
+        self.hides(&process.name, process.windows_process)
     }
 }
 

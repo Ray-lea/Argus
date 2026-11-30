@@ -328,10 +328,10 @@ impl Desktop {
                 // for the process count the programs with the most processes.
                 // The rows stay while fewer are known, and a long name ends in
                 // an ellipsis. Readings no process adds to list nothing.
-                let live = values(&self.snapshot["processes"]);
+                let live = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
                 let icon_of = |name: &str| {
                     live.iter()
-                        .find(|process| text(process, "name").eq_ignore_ascii_case(name))
+                        .find(|process| process.name.eq_ignore_ascii_case(name))
                 };
                 let list = || {
                     div()

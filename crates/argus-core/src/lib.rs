@@ -34,6 +34,7 @@ pub mod power;
 pub mod privilege;
 pub mod process;
 pub mod rules;
+mod serde_intern;
 pub mod services;
 pub mod sessions;
 pub mod startup;

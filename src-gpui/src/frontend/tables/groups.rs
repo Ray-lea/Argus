@@ -72,7 +72,7 @@ pub(super) fn groups(rows: &[Row]) -> Vec<Group> {
         .iter()
         .enumerate()
         .filter_map(|(index, row)| {
-            let section = row.section.as_deref()?;
+            let section = row.section?;
             let tone = match row.user {
                 Some(user) if user.system => Tone::System,
                 Some(_) => {
@@ -639,17 +639,17 @@ impl NativeTable {
 mod tests {
     use super::{Group, ROW_HEIGHT, Tone, groups, held, reach};
     use crate::frontend::model::{Row, UserHeading};
-    use serde_json::json;
+    use std::sync::Arc;
 
-    fn heading(section: &str, user: Option<UserHeading>) -> Row {
-        let mut row = Row::item(json!({}), format!("s:{section}"), String::new());
-        row.section = Some(section.into());
+    fn heading(section: &'static str, user: Option<UserHeading>) -> Row {
+        let mut row = Row::service(Default::default(), format!("s:{section}"), String::new());
+        row.section = Some(section);
         row.user = user;
         row
     }
 
     fn process() -> Row {
-        Row::item(json!({}), "p".into(), String::new())
+        Row::service(Arc::default(), "p".into(), String::new())
     }
 
     #[test]

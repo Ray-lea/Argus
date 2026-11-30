@@ -6,7 +6,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::NetworkManagement::IpHelper::{
     FreeMibTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
     GetAdaptersAddresses, GetIfTable2, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2, MIB_IF_TABLE2,
@@ -21,7 +21,7 @@ const IF_TYPE_ETHERNET: u32 = 6;
 const IF_TYPE_LOOPBACK: u32 = 24;
 const IF_TYPE_WIFI: u32 = 71;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NicInfo {
     /// Interface LUID, as a string.
@@ -41,12 +41,48 @@ pub struct NicInfo {
     pub ipv6: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct NicInfoWire {
+    id: String,
+    name: String,
+    description: String,
+    kind: String,
+    link_speed: u64,
+    mac: Option<String>,
+    ipv4: Vec<String>,
+    ipv6: Vec<String>,
+}
+
+impl<'de> serde::Deserialize<'de> for NicInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <NicInfoWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            id: w.id,
+            history_guid: String::new(),
+            name: w.name,
+            description: w.description,
+            kind: if w.kind.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.kind, crate::serde_intern::NIC_KINDS)
+            },
+            link_speed: w.link_speed,
+            mac: w.mac,
+            ipv4: w.ipv4,
+            ipv6: w.ipv6,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct NicStats {
     pub info: Arc<NicInfo>,
     /// Bytes per second.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub rx: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub tx: u64,
 }
 

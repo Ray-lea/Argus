@@ -34,24 +34,26 @@ struct WidthShape {
 /// UI thread for a build that may run off it.
 pub(in crate::frontend) struct WidthSource {
     shape: WidthShape,
-    sort: String,
+    sort: columns::ProcessColumn,
     hosted: HashMap<u64, Vec<String>>,
     visibility: Option<visibility::Rules>,
+    leaks: crate::frontend::leaks::Filter,
     columns: columns::Preferences,
     bits: bool,
 }
 impl WidthSource {
     /// The rows of `snapshot`'s processes with every group open and nothing
     /// searched (`model::ProcessOptions::open`), as the widths read them.
-    pub(in crate::frontend) fn build(self, snapshot: &Value) -> WidthRows {
+    pub(in crate::frontend) fn build(self, snapshot: &Arc<argus_core::Snapshot>) -> WidthRows {
         let none = HashSet::new();
-        let users = model::UserGroups::grouping(values(&snapshot["sessions"]), self.shape.users);
+        let users = model::UserGroups::grouping(&snapshot.sessions, self.shape.users);
+        let leaks = crate::frontend::leaks::LeakAnnotations::compute(snapshot, &self.leaks);
         let rows = model::process_rows(
-            values(&snapshot["processes"]),
+            snapshot,
             model::ProcessOptions {
                 mode: &self.shape.view,
                 query: "",
-                sort: &self.sort,
+                sort: self.sort,
                 descending: false,
                 expanded: &none,
                 tree_expanded: &none,
@@ -67,7 +69,7 @@ impl WidthSource {
         WidthRows {
             rows: Arc::new(
                 rows.iter()
-                    .map(|row| WidthRow::of(row, &fields, self.bits))
+                    .map(|row| WidthRow::of(row, &fields, self.bits, &leaks))
                     .collect(),
             ),
             shape: self.shape,
@@ -111,9 +113,11 @@ impl Desktop {
         });
         due.then(|| WidthSource {
             shape,
-            sort: self.sort.clone(),
+            sort: columns::ProcessColumn::from_key(&self.sort)
+                .unwrap_or(columns::ProcessColumn::Cpu),
             hosted: self.hosted_services(),
             visibility: self.visibility_rules("processes"),
+            leaks: self.leak_filter(),
             columns,
             bits: self.prefs.get::<String>("netUnit", "bytes".into()) == "bits",
         })
@@ -148,15 +152,17 @@ impl Desktop {
             None
         };
         let Some(snapshot) = latest else {
-            let built = source.build(&self.snapshot);
+            let Some(snapshot) = self.snapshot.as_ref() else {
+                return;
+            };
+            let built = source.build(snapshot);
             self.keep_width_rows(built);
             return;
         };
         self.width_pending = true;
-        let task = cx.background_executor().spawn(async move {
-            let model = serde_json::to_value(snapshot.as_ref()).expect("snapshot model");
-            source.build(&model)
-        });
+        let task = cx
+            .background_executor()
+            .spawn(async move { source.build(&snapshot) });
         cx.spawn(async move |this, cx| {
             let built = task.await;
             let _ = this.update(cx, |this, cx| {

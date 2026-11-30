@@ -5,26 +5,27 @@ use super::*;
 
 impl Desktop {
     /// The number of processes started under `root`, as the process tree counts them.
-    pub(super) fn descendants(&self, root: &Value) -> usize {
-        let processes = values(&self.snapshot["processes"]);
-        let mut children: HashMap<u64, Vec<&Value>> = HashMap::new();
-        for p in processes {
-            children
-                .entry(p["ppid"].as_u64().unwrap_or(0))
-                .or_default()
-                .push(p);
+    pub(super) fn descendants(&self, pid: u32, create_time: i64) -> usize {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return 0;
+        };
+        let Some(root) = snapshot
+            .processes
+            .iter()
+            .find(|p| p.pid == pid && p.create_time.0 == create_time)
+        else {
+            return 0;
+        };
+        let mut children: HashMap<u32, Vec<&argus_core::ProcessRow>> = HashMap::new();
+        for p in &snapshot.processes {
+            children.entry(p.ppid).or_default().push(p);
         }
-        let mut seen = HashSet::from([root["pid"].as_u64().unwrap_or(0)]);
+        let mut seen = HashSet::from([root.pid]);
         let mut stack = vec![root];
         let mut count = 0;
         while let Some(p) = stack.pop() {
-            for c in children
-                .get(&p["pid"].as_u64().unwrap_or(0))
-                .into_iter()
-                .flatten()
-            {
-                let pid = c["pid"].as_u64().unwrap_or(0);
-                if model::parent_predates(p, c) && seen.insert(pid) {
+            for c in children.get(&p.pid).into_iter().flatten() {
+                if model::parent_predates(p, c) && seen.insert(c.pid) {
                     count += 1;
                     stack.push(c);
                 }
@@ -397,16 +398,19 @@ impl Desktop {
             self.preference("settingsSection", json!("rules"), window, cx);
             return;
         }
-        let processes = values(&self.snapshot["processes"]);
-        let same = processes
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return;
+        };
+        let same = snapshot
+            .processes
             .iter()
-            .filter(|p| model::same_executable_name(text(p, "name"), name))
+            .filter(|p| model::same_executable_name(&p.name, name))
             .collect::<Vec<_>>();
-        let process = same.first().cloned().cloned().unwrap_or(Value::Null);
+        let process = same.first().copied().cloned();
         let broad = SHARED_HOSTS.contains(&name.to_ascii_lowercase().as_str())
             || same
                 .iter()
-                .map(|p| text(p, "path").to_lowercase())
+                .map(|p| p.path.as_deref().unwrap_or("").to_lowercase())
                 .collect::<HashSet<_>>()
                 .len()
                 > 1;
@@ -422,8 +426,9 @@ impl Desktop {
             );
             let mut rules: Vec<argus_core::rules::ProcessRule> =
                 serde_json::from_value(this.data["settings"]["rules"].clone()).unwrap_or_default();
-            let priority = process["priorityClass"]
-                .as_str()
+            let priority = process
+                .as_ref()
+                .and_then(model::priority_class)
                 .filter(|p| *p != "normal" && PRIORITIES.contains(p))
                 .and_then(|p| serde_json::from_value(json!(p)).ok());
             rules.push(argus_core::rules::ProcessRule {
@@ -431,7 +436,7 @@ impl Desktop {
                 name: name.clone(),
                 enabled: true,
                 priority,
-                efficiency: if boolean(&process, "efficiency") {
+                efficiency: if process.as_ref().is_some_and(|p| p.efficiency) {
                     Some(true)
                 } else {
                     None

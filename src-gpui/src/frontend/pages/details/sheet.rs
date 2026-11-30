@@ -133,7 +133,7 @@ impl Desktop {
         for path in picked
             .members
             .iter()
-            .filter_map(|m| m["path"].as_str())
+            .filter_map(|m| m.path.as_deref())
             .filter(|path| !path.is_empty())
         {
             if !paths.iter().any(|known| known == path) {
@@ -144,7 +144,7 @@ impl Desktop {
             let earliest = picked
                 .members
                 .iter()
-                .filter_map(|m| model::process_metric(m, "createTime"))
+                .filter_map(|m| columns::ProcessColumn::CreateTime.process_metric(m))
                 .reduce(f64::min);
             resources.push(Fact::plain(
                 label("details.group.earliest"),
@@ -161,7 +161,7 @@ impl Desktop {
         let command_line = (!picked.group)
             .then(|| {
                 info.and_then(|info| info["commandLine"].as_str())
-                    .or_else(|| process["commandLine"].as_str())
+                    .or(process.facts.command_line.as_deref())
             })
             .flatten()
             .filter(|command| !command.is_empty())
@@ -172,7 +172,7 @@ impl Desktop {
             .filter(|s| !s.is_empty());
         let file_version = version
             .and_then(|v| v["fileVersion"].as_str())
-            .or_else(|| process["version"].as_str())
+            .or(process.version.as_deref())
             .filter(|s| !s.is_empty());
         let mut version = Vec::new();
         if let Some(product) = product {
@@ -199,28 +199,30 @@ impl Desktop {
         }
     }
 
-    fn details_process_fact_list(&self, process: &Value, info: Option<&Value>) -> Vec<Fact> {
+    fn details_process_fact_list(
+        &self,
+        process: &argus_core::ProcessRow,
+        info: Option<&Value>,
+    ) -> Vec<Fact> {
         let missing = || label("format.missing");
-        let parent = values(&self.snapshot["processes"])
-            .iter()
-            .find(|candidate| {
-                !process["ppid"].is_null()
-                    && candidate["pid"] == process["ppid"]
-                    && model::parent_predates(candidate, process)
-            });
+        let parent = self.snapshot.as_ref().and_then(|s| {
+            s.processes.iter().find(|candidate| {
+                candidate.pid == process.ppid && model::parent_predates(candidate, process)
+            })
+        });
         let parent = match parent {
             Some(parent) => Fact::new(
                 label("details.parent"),
                 tr!(
                     "details.parentLink",
-                    name = text(parent, "name"),
-                    pid = parent["pid"]
+                    name = parent.name.as_ref(),
+                    pid = parent.pid
                 ),
                 Look::Link(model::identity(parent)),
             ),
             None => Fact::new(
                 label("details.parent"),
-                tr!("details.noParent", pid = process["ppid"]),
+                tr!("details.noParent", pid = process.ppid),
                 Look::Faint,
             ),
         };
@@ -231,59 +233,53 @@ impl Desktop {
         };
         // The snapshot reads the architecture itself; the details query
         // stands in until it has.
-        let architecture = process["architecture"]
-            .as_str()
+        let architecture = process
+            .facts
+            .architecture
             .or_else(|| info.and_then(|info| info["architecture"].as_str()))
             .map(|value| label(&format!("details.arch.{value}")))
             .unwrap_or_else(missing);
         let priority = tables::base_priority(process).unwrap_or_else(missing);
         // I/O and memory priority as the menus name them.
-        let level = |key: &str| {
-            process[key]
-                .as_str()
-                .map(|value| label(&format!("processes.{key}.{value}")))
-                .unwrap_or_else(missing)
-        };
-        let plain = |value: &Value| {
+        let level = |key: &str, value: Option<&'static str>| {
             value
-                .as_u64()
-                .map(|v| v.to_string())
+                .map(|v| label(&format!("processes.{key}.{v}")))
                 .unwrap_or_else(missing)
         };
-        let reading = |field: &str, shown: fn(f64) -> String| {
-            model::process_metric(process, field)
+        let reading = |col: columns::ProcessColumn, shown: fn(f64) -> String| {
+            col.process_metric(process)
                 .map(shown)
                 .unwrap_or_else(missing)
         };
-        let pending = boolean(process, "countersPending");
-        let on_off = |key: &str, on: &'static str, off: &'static str| {
+        let pending = process.counters_pending;
+        let on_off = |flag: bool, on: &'static str, off: &'static str| {
             if pending {
                 missing()
             } else {
-                label(if boolean(process, key) { on } else { off })
+                label(if flag { on } else { off })
             }
         };
         vec![
             Fact::selectable(
                 "details-pid",
                 label("processes.column.pid.label"),
-                plain(&process["pid"]),
+                process.pid.to_string(),
             ),
             parent,
             Fact::selectable(
                 "details-children",
                 column("children"),
-                reading("children", theme::count),
+                reading(columns::ProcessColumn::Children, theme::count),
             ),
             Fact::selectable(
                 "details-started",
                 label("details.started"),
-                reading("createTime", date_time),
+                reading(columns::ProcessColumn::CreateTime, date_time),
             ),
             Fact::selectable(
                 "details-runtime",
                 column("runtime"),
-                reading("runtime", cpu_time),
+                reading(columns::ProcessColumn::Runtime, cpu_time),
             ),
             Fact::selectable(
                 "details-user",
@@ -306,22 +302,29 @@ impl Desktop {
             Fact::selectable(
                 "details-io-priority",
                 column("ioPriority"),
-                level("ioPriority"),
+                level("ioPriority", process.io_priority.map(|p| p.as_str())),
             ),
             Fact::selectable(
                 "details-memory-priority",
                 column("memoryPriority"),
-                level("memoryPriority"),
+                level(
+                    "memoryPriority",
+                    process.memory_priority.map(|p| p.as_str()),
+                ),
             ),
             Fact::selectable(
                 "details-efficiency",
                 label("common.efficiencyMode"),
-                on_off("efficiency", "common.on", "common.off"),
+                on_off(process.efficiency, "common.on", "common.off"),
             ),
             Fact::selectable(
                 "details-suspended",
                 column("suspended"),
-                on_off("suspended", "processes.columns.yes", "processes.columns.no"),
+                on_off(
+                    process.suspended,
+                    "processes.columns.yes",
+                    "processes.columns.no",
+                ),
             ),
             Fact::selectable(
                 "details-session",
@@ -329,143 +332,168 @@ impl Desktop {
                 if pending {
                     missing()
                 } else {
-                    plain(&process["sessionId"])
+                    process.session_id.to_string()
                 },
             ),
         ]
     }
 
     /// Resource readings of one process, or of an app group's members added up.
-    fn details_resource_facts(&self, members: &[&Value], group: bool) -> Vec<Fact> {
+    fn details_resource_facts(
+        &self,
+        members: &[&argus_core::ProcessRow],
+        group: bool,
+    ) -> Vec<Fact> {
+        use columns::ProcessColumn as Col;
         let missing = || label("format.missing");
-        let sum = |field: &str| members.iter().map(|m| number(m, field)).sum::<f64>();
         // Only measured members count; none measured is no reading at all.
-        let measured = |field: &str| {
+        let measured = |col: Col| {
             members
                 .iter()
-                .filter_map(|m| model::process_metric(m, field))
+                .filter_map(|m| col.process_metric(m))
                 .reduce(|a, b| a + b)
         };
-        let memory = |field: &str| measured(field).map(theme::memory).unwrap_or_else(missing);
+        let memory = |col: Col| measured(col).map(theme::memory).unwrap_or_else(missing);
         let bytes = |value: f64| theme::bytes(value, false);
-        let percent = |field: &str| {
-            measured(field)
+        let percent = |col: Col| {
+            measured(col)
                 .map(|value| format!("{}%", theme::cpu(value)))
                 .unwrap_or_else(missing)
         };
         // Peaks and address ranges are a single process's.
-        let peak = |field: &str, shown: &dyn Fn(f64) -> String| {
-            measured(field)
+        let peak = |col: Col, shown: &dyn Fn(f64) -> String| {
+            measured(col)
                 .filter(|_| !group)
                 .map(|value| tr!("details.peak", value = shown(value)))
         };
         let mut facts = vec![
-            Fact::plain(column("cpuKernel"), percent("cpuKernel")),
-            Fact::plain(column("cpuUser"), percent("cpuUser")),
+            Fact::plain(column("cpuKernel"), percent(Col::CpuKernel)),
+            Fact::plain(column("cpuUser"), percent(Col::CpuUser)),
             Fact::plain(
                 label("details.contextSwitches"),
-                measured("contextSwitchRate")
+                measured(Col::ContextSwitchRate)
                     .map(event_rate)
                     .unwrap_or_else(missing),
             ),
-            Fact::plain(label("details.privateWs"), memory("privateWs")),
-            Fact::plain(label("details.workingSet"), memory("workingSet"))
-                .quiet(peak("peakWorkingSet", &theme::memory)),
-            Fact::plain(column("sharedWs"), memory("sharedWs")),
-            Fact::plain(label("details.commit"), memory("commit"))
-                .quiet(peak("peakCommit", &theme::memory)),
+            Fact::plain(label("details.privateWs"), memory(Col::Mem)),
+            Fact::plain(label("details.workingSet"), memory(Col::WorkingSet))
+                .quiet(peak(Col::PeakWorkingSet, &theme::memory)),
+            Fact::plain(column("sharedWs"), memory(Col::SharedWs)),
+            Fact::plain(label("details.commit"), memory(Col::Commit))
+                .quiet(peak(Col::PeakCommit, &theme::memory)),
         ];
         if !group {
             facts.push(
                 Fact::plain(
                     column("virtualSize"),
-                    measured("virtualSize").map(bytes).unwrap_or_else(missing),
+                    measured(Col::VirtualSize)
+                        .map(bytes)
+                        .unwrap_or_else(missing),
                 )
-                .quiet(peak("peakVirtualSize", &bytes)),
+                .quiet(peak(Col::PeakVirtualSize, &bytes)),
             );
         }
-        for field in ["pagedPool", "nonPagedPool"] {
+        for (field, col) in [
+            ("pagedPool", Col::PagedPool),
+            ("nonPagedPool", Col::NonPagedPool),
+        ] {
             facts.push(Fact::plain(
                 column(field),
-                measured(field).map(bytes).unwrap_or_else(missing),
+                measured(col).map(bytes).unwrap_or_else(missing),
             ));
         }
         facts.push(
             Fact::plain(
                 label("details.pageFaults"),
-                measured("pageFaultRate")
+                measured(Col::PageFaultRate)
                     .map(event_rate)
                     .unwrap_or_else(missing),
             )
             .quiet(
-                measured("hardFaultRate")
+                measured(Col::HardFaultRate)
                     .map(|count| tr!("details.hardFaultRate", value = theme::count(count))),
             ),
         );
         facts.extend(self.details_disk_facts(members, false));
-        let io = ["ioRead", "ioWrite", "ioOther"]
+        let io = [Col::IoRead, Col::IoWrite, Col::IoOther]
             .into_iter()
-            .filter_map(&measured)
+            .filter_map(measured)
             .reduce(|a, b| a + b);
         facts.push(Fact::new(
             column("io"),
             io.map(byte_rate).unwrap_or_else(missing),
             Look::Hinted("details-io".into(), label("processes.column.io.title")),
         ));
-        for (field, count) in [
-            ("ioRead", "ioReadOps"),
-            ("ioWrite", "ioWriteOps"),
-            ("ioOther", "ioOtherOps"),
+        for (field, col, count_col) in [
+            ("ioRead", Col::IoRead, Col::IoReadOps),
+            ("ioWrite", Col::IoWrite, Col::IoWriteOps),
+            ("ioOther", Col::IoOther, Col::IoOtherOps),
         ] {
             facts.push(
                 Fact::new(
                     column(field),
-                    measured(field).map(byte_rate).unwrap_or_else(missing),
+                    measured(col).map(byte_rate).unwrap_or_else(missing),
                     Look::Hinted(format!("details-{field}"), title(field)),
                 )
-                .quiet(measured(count).map(|count| operations(count, true))),
+                .quiet(measured(count_col).map(|count| operations(count, true))),
             );
         }
-        if !values(&self.snapshot["hardware"]["gpus"]).is_empty() {
+        if self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| !s.hardware.gpus.is_empty())
+        {
             let busiest = members
                 .iter()
                 .copied()
-                .max_by(|a, b| number(a, "gpu").total_cmp(&number(b, "gpu")));
+                .max_by(|a, b| a.gpu.total_cmp(&b.gpu));
             let engine = busiest
-                .filter(|b| !group || number(b, "gpu") > 0.)
-                .and_then(|b| b["gpuEngine"].as_str())
+                .filter(|b| !group || b.gpu > 0.)
+                .and_then(|b| b.gpu_engine.as_deref())
                 .filter(|engine| !engine.is_empty());
-            let usage = format!("{}%", theme::cpu(sum("gpu").min(100.)));
+            let usage = format!(
+                "{}%",
+                theme::cpu(
+                    members
+                        .iter()
+                        .map(|m| f64::from(m.gpu))
+                        .sum::<f64>()
+                        .min(100.)
+                )
+            );
             facts.push(
                 Fact::plain(label("common.resource.gpu"), usage)
                     .quiet(engine.map(|engine| tr!("details.gpuEngine", engine = engine))),
             );
-            for (key, field) in [
-                ("details.gpuDedicated", "gpuDedicated"),
-                ("details.gpuShared", "gpuShared"),
-            ] {
-                facts.push(Fact::plain(
-                    label(key),
-                    members
-                        .iter()
-                        .try_fold(0., |sum, member| {
-                            member[field].as_f64().map(|value| sum + value)
-                        })
-                        .map(theme::memory)
-                        .unwrap_or_else(missing),
-                ));
-            }
+            facts.push(Fact::plain(
+                label("details.gpuDedicated"),
+                members
+                    .iter()
+                    .try_fold(0., |sum, m| m.gpu_dedicated.map(|v| sum + v as f64))
+                    .map(theme::memory)
+                    .unwrap_or_else(missing),
+            ));
+            facts.push(Fact::plain(
+                label("details.gpuShared"),
+                members
+                    .iter()
+                    .try_fold(0., |sum, m| m.gpu_shared.map(|v| sum + v as f64))
+                    .map(theme::memory)
+                    .unwrap_or_else(missing),
+            ));
         }
-        let network = boolean(&self.snapshot, "processNetwork");
-        facts.push(if network && measured("netSent").is_none() {
+        let network = self.snapshot.as_ref().is_some_and(|s| s.process_network);
+        facts.push(if network && measured(Col::NetSent).is_none() {
             Fact::plain(label("common.resource.network"), missing())
         } else if network {
+            let sent = members.iter().map(|m| m.net_sent as f64).sum::<f64>();
+            let recv = members.iter().map(|m| m.net_received as f64).sum::<f64>();
             Fact::plain(
                 label("common.resource.network"),
                 tr!(
                     "processes.netRates",
-                    sent = self.network_rate(sum("netSent")),
-                    received = self.network_rate(sum("netReceived"))
+                    sent = self.network_rate(sent),
+                    received = self.network_rate(recv)
                 ),
             )
         } else {
@@ -476,8 +504,8 @@ impl Desktop {
             )
         });
         // A group's level is that of its members' estimates added up, as in the table.
-        let power = measured("power").map(columns::power_label);
-        let trend = measured("powerTrend").map(columns::power_label);
+        let power = measured(Col::Power).map(columns::power_label);
+        let trend = measured(Col::PowerTrend).map(columns::power_label);
         facts.push(Fact::plain(
             column("power"),
             match (power, trend) {
@@ -491,15 +519,15 @@ impl Desktop {
         facts.push(
             Fact::plain(
                 label("details.threads"),
-                measured("threads")
+                measured(Col::Threads)
                     .map(theme::count)
                     .unwrap_or_else(missing),
             )
-            .quiet(peak("peakThreads", &theme::count)),
+            .quiet(peak(Col::PeakThreads, &theme::count)),
         );
         facts.push(Fact::plain(
             label("details.handles"),
-            measured("handles")
+            measured(Col::Handles)
                 .map(theme::count)
                 .unwrap_or_else(missing),
         ));
@@ -508,18 +536,19 @@ impl Desktop {
 
     /// Counts since the start: processor time, context switches, page
     /// faults, disk and I/O transferred, added up over an app group's members.
-    fn details_total_facts(&self, members: &[&Value]) -> Vec<Fact> {
-        let measured = |field: &str| {
+    fn details_total_facts(&self, members: &[&argus_core::ProcessRow]) -> Vec<Fact> {
+        use columns::ProcessColumn as Col;
+        let measured = |col: Col| {
             members
                 .iter()
-                .filter_map(|m| model::process_metric(m, field))
+                .filter_map(|m| col.process_metric(m))
                 .reduce(|a, b| a + b)
         };
-        let reading = |id: &'static str, name: String, field: &str, shown: fn(f64) -> String| {
+        let reading = |id: &'static str, name: String, col: Col, shown: fn(f64) -> String| {
             Fact::selectable(
                 id,
                 name,
-                measured(field)
+                measured(col)
                     .map(shown)
                     .unwrap_or_else(|| label("format.missing")),
             )
@@ -529,48 +558,62 @@ impl Desktop {
             reading(
                 "details-cpu-time",
                 label("details.cpuTime"),
-                "cpuTime",
+                Col::CpuTime,
                 cpu_time,
             ),
             reading(
                 "details-cpu-user",
                 column("cpuUserTime"),
-                "cpuUserTime",
+                Col::CpuUserTime,
                 cpu_time,
             ),
             reading(
                 "details-cpu-kernel",
                 column("cpuKernelTime"),
-                "cpuKernelTime",
+                Col::CpuKernelTime,
                 cpu_time,
             ),
             reading(
                 "details-context-switches",
                 label("details.contextSwitches"),
-                "contextSwitches",
+                Col::ContextSwitches,
                 theme::count,
             ),
             reading(
                 "details-page-faults",
                 column("pageFaults"),
-                "pageFaults",
+                Col::PageFaults,
                 theme::count,
             )
             .quiet(
-                measured("hardFaults")
+                measured(Col::HardFaults)
                     .map(|count| tr!("details.hardFaults", value = theme::count(count))),
             ),
         ];
         facts.extend(self.details_disk_facts(members, true));
-        for (id, field) in [
-            ("details-io-read", "ioRead"),
-            ("details-io-write", "ioWrite"),
-            ("details-io-other", "ioOther"),
+        for (id, field, total_col, ops_col) in [
+            (
+                "details-io-read",
+                "ioRead",
+                Col::IoReadTotal,
+                Col::IoReadOpsTotal,
+            ),
+            (
+                "details-io-write",
+                "ioWrite",
+                Col::IoWriteTotal,
+                Col::IoWriteOpsTotal,
+            ),
+            (
+                "details-io-other",
+                "ioOther",
+                Col::IoOtherTotal,
+                Col::IoOtherOpsTotal,
+            ),
         ] {
             facts.push(
-                reading(id, column(field), &format!("{field}Total"), transferred).quiet(
-                    measured(&format!("{field}OpsTotal")).map(|count| operations(count, false)),
-                ),
+                reading(id, column(field), total_col, transferred)
+                    .quiet(measured(ops_col).map(|count| operations(count, false))),
             );
         }
         facts
@@ -578,24 +621,57 @@ impl Desktop {
 
     /// Disk reads and writes, per second or since the start, each with its
     /// requests; a missing reading tells why in its hint.
-    fn details_disk_facts(&self, members: &[&Value], totals: bool) -> Vec<Fact> {
-        let measured = |field: &str| {
+    fn details_disk_facts(&self, members: &[&argus_core::ProcessRow], totals: bool) -> Vec<Fact> {
+        use columns::ProcessColumn as Col;
+        let measured = |col: Col| {
             members
                 .iter()
-                .filter_map(|m| model::process_metric(m, field))
+                .filter_map(|m| col.process_metric(m))
                 .reduce(|a, b| a + b)
         };
         // The counters these rows carry only on request have come.
-        let requested = measured("contextSwitches").is_some();
-        ["diskRead", "diskWrite"]
-            .into_iter()
-            .map(|field| {
-                let (bytes, count) = if totals {
-                    (format!("{field}Total"), format!("{field}OpsTotal"))
+        let requested = measured(Col::ContextSwitches).is_some();
+        [
+            (
+                "diskRead",
+                "diskReadTotal",
+                Col::DiskRead,
+                Col::DiskReadTotal,
+                "diskReadOps",
+                "diskReadOpsTotal",
+                Col::DiskReadOps,
+                Col::DiskReadOpsTotal,
+            ),
+            (
+                "diskWrite",
+                "diskWriteTotal",
+                Col::DiskWrite,
+                Col::DiskWriteTotal,
+                "diskWriteOps",
+                "diskWriteOpsTotal",
+                Col::DiskWriteOps,
+                Col::DiskWriteOpsTotal,
+            ),
+        ]
+        .into_iter()
+        .map(
+            |(
+                field,
+                total_key,
+                live_col,
+                total_col,
+                ops_key,
+                total_ops_key,
+                live_ops_col,
+                total_ops_col,
+            )| {
+                let (bytes_key, bytes_col, count_col) = if totals {
+                    (total_key, total_col, total_ops_col)
                 } else {
-                    (field.to_owned(), format!("{field}Ops"))
+                    (field, live_col, live_ops_col)
                 };
-                let (text, tip, quiet) = match (measured(&bytes), measured(&count)) {
+                let _ = (ops_key, total_ops_key);
+                let (text, tip, quiet) = match (measured(bytes_col), measured(count_col)) {
                     (Some(value), count) => {
                         let text = if totals {
                             theme::bytes(value, false)
@@ -605,24 +681,25 @@ impl Desktop {
                         let tip = if count.is_none() && requested {
                             self.missing_disk_hint(true)
                         } else {
-                            title(&bytes)
+                            title(bytes_key)
                         };
                         (text, tip, count.map(|count| operations(count, !totals)))
                     }
                     // Totals not sent yet for a row just selected: no reason to give.
                     (None, _) if totals && !requested => {
-                        (label("format.missing"), title(&bytes), None)
+                        (label("format.missing"), title(bytes_key), None)
                     }
                     (None, _) => (label("format.missing"), self.missing_disk_hint(false), None),
                 };
                 Fact::new(
                     column(field),
                     text,
-                    Look::Hinted(format!("details-{bytes}"), tip),
+                    Look::Hinted(format!("details-{bytes_key}"), tip),
                 )
                 .quiet(quiet)
-            })
-            .collect()
+            },
+        )
+        .collect()
     }
 
     /// The row's details as text, as the pane lists them ("Copy details").
@@ -649,7 +726,7 @@ impl Desktop {
                 .collect::<Vec<_>>()
         };
         let heading = |name: String| tr!("details.copy.heading", name = name);
-        let name = text(process, "name").to_owned();
+        let name = process.name.to_string();
         let subtitle = if picked.group {
             joined([
                 name,
@@ -658,7 +735,7 @@ impl Desktop {
         } else {
             name
         };
-        let company = process["company"].as_str().unwrap_or_default().to_owned();
+        let company = process.company.as_deref().unwrap_or_default().to_owned();
         let head = [model::title(process), joined([subtitle, company])];
         let mut sections = Vec::new();
         sections.push((
@@ -678,28 +755,25 @@ impl Desktop {
             heading(tr!("details.services", count = hosted.len())),
             hosted
                 .iter()
-                .map(|service| {
-                    joined([
-                        text(service, "displayName").to_owned(),
-                        text(service, "name").to_owned(),
-                    ])
-                })
+                .map(|service| joined([service.display_name.clone(), service.name.clone()]))
                 .collect(),
         ));
         if picked.group {
             let mut members = picked.members.clone();
-            members.sort_by(|a, b| number(a, "pid").total_cmp(&number(b, "pid")));
+            members.sort_by_key(|m| m.pid);
             sections.push((
                 heading(tr!("details.group.members", count = members.len())),
                 members
                     .iter()
                     .map(|member| {
                         joined([
-                            format!("{} {}", label("processes.column.pid.label"), member["pid"]),
-                            model::process_metric(member, "cpu")
+                            format!("{} {}", label("processes.column.pid.label"), member.pid),
+                            columns::ProcessColumn::Cpu
+                                .process_metric(member)
                                 .map(|v| format!("{}%", theme::cpu(v)))
                                 .unwrap_or_default(),
-                            model::process_metric(member, "privateWs")
+                            columns::ProcessColumn::Mem
+                                .process_metric(member)
                                 .map(theme::memory)
                                 .unwrap_or_default(),
                         ])
@@ -720,14 +794,17 @@ impl Desktop {
     }
 
     /// The services hosted by these processes.
-    pub(super) fn hosted_service_list(&self, members: &[&Value]) -> Vec<&Value> {
-        let pids: HashSet<u64> = members.iter().filter_map(|m| m["pid"].as_u64()).collect();
-        self.data
-            .get("services")
-            .map(values)
-            .unwrap_or_default()
-            .iter()
-            .filter(|s| s["pid"].as_u64().is_some_and(|pid| pids.contains(&pid)))
+    pub(super) fn hosted_service_list(
+        &self,
+        members: &[&argus_core::ProcessRow],
+    ) -> Vec<&argus_core::services::ServiceInfo> {
+        let pids: HashSet<u32> = members.iter().map(|m| m.pid).collect();
+        self.services
+            .as_deref()
+            .into_iter()
+            .flatten()
+            .filter(|s| pids.contains(&s.pid))
+            .map(|s| s.as_ref())
             .collect()
     }
 }

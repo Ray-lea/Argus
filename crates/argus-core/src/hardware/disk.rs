@@ -11,7 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
 use windows::Win32::System::IO::DeviceIoControl;
@@ -69,7 +69,7 @@ const RESCAN_EVERY: Duration = Duration::from_secs(15);
 const TEMPERATURE_EVERY: Duration = Duration::from_secs(5);
 const LEGACY_PROBE_DISKS: u32 = 32;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiskInfo {
     pub index: u32,
@@ -87,14 +87,48 @@ pub struct DiskInfo {
     pub volumes: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct DiskInfoWire {
+    index: u32,
+    model: String,
+    size: u64,
+    bus: String,
+    ssd: Option<bool>,
+    removable: bool,
+    volumes: Vec<String>,
+}
+
+impl<'de> serde::Deserialize<'de> for DiskInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <DiskInfoWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            index: w.index,
+            history_id: String::new(),
+            model: w.model,
+            size: w.size,
+            bus: if w.bus.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.bus, crate::serde_intern::DISK_BUSES)
+            },
+            ssd: w.ssd,
+            removable: w.removable,
+            volumes: w.volumes,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct DiskStats {
     pub info: Arc<DiskInfo>,
     /// Percent of time the disk was busy, 0–100; unknown without a valid interval.
     pub active: Option<f32>,
     /// Bytes per second; unavailable counters remain unknown.
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
     pub read: Option<u64>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
     pub write: Option<u64>,
     /// Average time per transfer, ms.
     pub response_ms: Option<f32>,

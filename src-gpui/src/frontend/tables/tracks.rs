@@ -7,6 +7,11 @@ use super::*;
 pub(in crate::frontend) fn list_widths_preference(page: &str) -> String {
     format!("tableWidths.{page}")
 }
+pub(super) enum ListEntries<'a> {
+    Services(&'a [Arc<argus_core::services::ServiceInfo>]),
+    Startup(&'a [Arc<argus_core::startup::StartupItem>]),
+}
+
 pub(super) struct TableLayout<'a> {
     pub(super) available: Pixels,
     pub(super) columns: &'a columns::Preferences,
@@ -15,9 +20,11 @@ pub(super) struct TableLayout<'a> {
     pub(super) scope: (&'a str, &'a str),
     /// The process list the automatic column widths measure (`WidthRows`).
     pub(super) measured: Option<Arc<Vec<WidthRow>>>,
+    /// Active leak annotations for rows not yet covered by `WidthRows`.
+    pub(super) leaks: &'a Arc<crate::frontend::leaks::LeakAnnotations>,
     /// A service or startup list as loaded, which its column widths
     /// measure, and the widths its columns were dragged to (`fills`).
-    pub(super) entries: Option<&'a [Value]>,
+    pub(super) entries: Option<ListEntries<'a>>,
     pub(super) list_widths: BTreeMap<String, f32>,
 }
 /// A column easing from one width to another.
@@ -119,6 +126,7 @@ impl NativeTable {
             bits,
             scope,
             measured,
+            leaks,
             entries,
             list_widths,
         } = layout;
@@ -132,7 +140,7 @@ impl NativeTable {
         let totals_changed = self.totals != totals;
         let locale = argus_core::i18n::locale();
         let byte_unit = ByteUnit::current();
-        self.cell_values.configure(&rows, page, bits, cx);
+        self.cell_values.configure(&rows, page, bits, leaks, cx);
         if rows_changed || self.page != page {
             self.group_view.groups = Rc::new(if page == "processes" {
                 groups::groups(&rows)
@@ -220,7 +228,7 @@ impl NativeTable {
                 None if rows_changed || self.measured.is_empty() => Arc::new(
                     self.rows
                         .iter()
-                        .map(|row| widths::WidthRow::of(row, &fields, bits))
+                        .map(|row| widths::WidthRow::of(row, &fields, bits, leaks))
                         .collect(),
                 ),
                 None => self.measured.clone(),
@@ -610,10 +618,15 @@ impl NativeTable {
 /// with `numeric: true`.
 impl Desktop {
     /// A service or startup list as loaded, which its column widths measure.
-    pub(super) fn list_entries(&self, page: &str) -> Option<&[Value]> {
-        fills(page)
-            .then(|| self.data.get(page).map(values))
-            .flatten()
+    pub(super) fn list_entries(&self, page: &str) -> Option<ListEntries<'_>> {
+        if !fills(page) {
+            return None;
+        }
+        match page {
+            "services" => self.services.as_deref().map(|s| ListEntries::Services(s)),
+            "startup" => self.startup.as_deref().map(|s| ListEntries::Startup(s)),
+            _ => None,
+        }
     }
     /// The widths `page`'s columns were dragged to (`list_widths_preference`).
     pub(in crate::frontend) fn list_widths(&self, page: &str) -> BTreeMap<String, f32> {

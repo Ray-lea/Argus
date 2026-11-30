@@ -19,7 +19,7 @@ impl Desktop {
     ) -> AnyElement {
         match self.page.as_str() {
             "processes" => {
-                if self.snapshot.is_null() {
+                if self.snapshot.is_none() {
                     return div()
                         .flex_1()
                         .flex()
@@ -170,38 +170,33 @@ impl Desktop {
                 let table = self.table_view(window, cx);
                 let footer = match self.page.as_str() {
                     "services" => {
-                        let items = self.data.get("services").map(values).unwrap_or_default();
-                        let running = items
-                            .iter()
-                            .filter(|s| text(s, "state") == "running")
-                            .count();
+                        let items = self.services.as_deref().map(Vec::as_slice).unwrap_or(&[]);
+                        let running = items.iter().filter(|s| s.state == "running").count();
                         Some((
                             tr!("services.summary", running = running, total = items.len()),
                             label("services.manageHint"),
                         ))
                     }
                     "startup" => {
-                        let items = self.data.get("startup").map(values).unwrap_or_default();
-                        let enabled = items.iter().filter(|s| boolean(s, "enabled")).count();
+                        let items = self.startup.as_deref().map(Vec::as_slice).unwrap_or(&[]);
+                        let enabled = items.iter().filter(|s| s.enabled).count();
                         Some((
                             tr!("startup.summary", enabled = enabled, total = items.len()),
                             label("startup.note"),
                         ))
                     }
                     "network" => {
-                        let items = self.connections.as_deref().map(values).unwrap_or_default();
-                        let listen = items
-                            .iter()
-                            .filter(|c| text(c, "state") == "listen")
-                            .count();
+                        let items = self
+                            .connections
+                            .as_deref()
+                            .map(Vec::as_slice)
+                            .unwrap_or(&[]);
+                        let listen = items.iter().filter(|c| c.state == Some("listen")).count();
                         let est = items
                             .iter()
-                            .filter(|c| text(c, "state") == "established")
+                            .filter(|c| c.state == Some("established"))
                             .count();
-                        let udp = items
-                            .iter()
-                            .filter(|c| text(c, "protocol") == "udp")
-                            .count();
+                        let udp = items.iter().filter(|c| c.protocol == "udp").count();
                         Some((
                             format!(
                                 "{} {} · {} {} · {} {}",
@@ -569,21 +564,27 @@ impl Desktop {
                 return;
             }
             "revealProcess" => {
-                let found = values(&self.snapshot["processes"])
-                    .iter()
-                    .find(|p| {
-                        p["pid"] == value["pid"]
-                            && (value["createTime"].is_null()
-                                || p["createTime"] == value["createTime"])
-                            && (value["historyFrame"].is_null()
-                                || history::recorded_target(
-                                    &value,
-                                    value["historyFrame"].as_i64(),
-                                    std::slice::from_ref(*p),
-                                )
-                                .is_some())
-                    })
-                    .cloned();
+                let target_pid = value["pid"].as_u64().and_then(|v| u32::try_from(v).ok());
+                let target_create = value["createTime"].as_i64();
+                let history_frame = value["historyFrame"].as_i64();
+                let found = target_pid.and_then(|pid| {
+                    self.snapshot
+                        .as_ref()?
+                        .processes
+                        .iter()
+                        .find(|p| {
+                            p.pid == pid
+                                && target_create.is_none_or(|ct| p.create_time.0 == ct)
+                                && (history_frame.is_none()
+                                    || history::recorded_target(
+                                        &value,
+                                        history_frame,
+                                        std::slice::from_ref(*p),
+                                    )
+                                    .is_some())
+                        })
+                        .cloned()
+                });
                 if let Some(process) = found {
                     self.act(Action::CloseOverlay, window, cx);
                     self.act(Action::Page("processes".into()), window, cx);
@@ -706,7 +707,7 @@ impl Desktop {
     /// and ancestors, selects it, opens the details and scrolls to it.
     pub(in crate::frontend) fn reveal(
         &mut self,
-        process: &Value,
+        process: &argus_core::ProcessRow,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -723,32 +724,36 @@ impl Desktop {
             self.fold_user(&group, false);
         }
         let app = self.app_row_key(process);
-        let processes = values(&self.snapshot["processes"]);
+        let identity = model::identity(process);
         if self.view == "apps" {
             self.expanded.insert(app);
-        } else if self.view == "tree" {
+        } else if self.view == "tree"
+            && let Some(snapshot) = self.snapshot.as_ref()
+        {
             let mut child = process;
-            let mut visited = HashSet::from([model::identity(process)]);
-            for _ in 0..processes.len() {
-                let Some(parent_pid) = child["ppid"].as_u64().filter(|pid| *pid != 0) else {
-                    break;
-                };
-                let Some(next) = processes.iter().find(|p| {
-                    p["pid"].as_u64() == Some(parent_pid)
-                        && number(p, "createTime") <= number(child, "createTime")
-                }) else {
-                    break;
-                };
-                if !visited.insert(model::identity(next)) {
+            let mut visited = HashSet::from([identity.clone()]);
+            for _ in 0..snapshot.processes.len() {
+                if child.ppid == 0 {
                     break;
                 }
-                self.tree_expanded.insert(model::identity(next));
+                let Some(next) = snapshot
+                    .processes
+                    .iter()
+                    .find(|p| p.pid == child.ppid && p.create_time <= child.create_time)
+                else {
+                    break;
+                };
+                let next_id = model::identity(next);
+                if !visited.insert(next_id.clone()) {
+                    break;
+                }
+                self.tree_expanded.insert(next_id);
                 child = next;
             }
         }
-        let section = if boolean(process, "appWindow") {
+        let section = if process.app_window {
             "apps"
-        } else if boolean(process, "windowsProcess") {
+        } else if process.windows_process {
             "windows"
         } else {
             "background"
@@ -760,7 +765,6 @@ impl Desktop {
         );
         self.rebuild_rows(false, cx);
         self.reveal_details();
-        let identity = model::identity(process);
         self.last_select = None;
         self.act(Action::Select(identity.clone()), window, cx);
         if let Some(index) = self.rows.iter().position(|row| row.key == identity)

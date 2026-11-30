@@ -48,7 +48,7 @@ const SERVICE_ACCEPT_STOP: u32 = 0x1;
 const SERVICE_WIN32_SHARE_PROCESS: u32 = 0x20;
 const SERVICE_STOPPED: u32 = 1;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceInfo {
     /// Key name, e.g. `Dnscache`.
@@ -72,6 +72,51 @@ pub struct ServiceInfo {
     pub can_stop: bool,
     /// Shares its process with other services (svchost).
     pub shared: bool,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ServiceInfoWire {
+    name: String,
+    display_name: String,
+    description: Option<Arc<str>>,
+    state: String,
+    start_type: Option<String>,
+    pending_start_type: Option<String>,
+    registry_start_type_allowed: bool,
+    pid: u32,
+    path: Option<Arc<str>>,
+    account: Option<Arc<str>>,
+    can_stop: bool,
+    shared: bool,
+}
+
+impl<'de> serde::Deserialize<'de> for ServiceInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <ServiceInfoWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            name: w.name,
+            display_name: w.display_name,
+            description: w.description,
+            state: if w.state.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.state, crate::serde_intern::SERVICE_STATES)
+            },
+            start_type: w
+                .start_type
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::SERVICE_START_TYPES)),
+            pending_start_type: w
+                .pending_start_type
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::SERVICE_START_TYPES)),
+            registry_start_type_allowed: w.registry_start_type_allowed,
+            pid: w.pid,
+            path: w.path,
+            account: w.account,
+            can_stop: w.can_stop,
+            shared: w.shared,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

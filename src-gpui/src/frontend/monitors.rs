@@ -71,11 +71,39 @@ fn paired(metric: Metric) -> bool {
     matches!(metric, Metric::Disk | Metric::Network)
 }
 
+#[derive(Clone, Copy, Debug)]
+enum DeviceSample<'a> {
+    Gpu(&'a argus_core::hardware::GpuStats),
+    Disk(&'a argus_core::hardware::DiskStats),
+    Nic(&'a argus_core::hardware::NicStats),
+}
+
+impl<'a> DeviceSample<'a> {
+    fn as_gpu(self) -> Option<&'a argus_core::hardware::GpuStats> {
+        match self {
+            Self::Gpu(gpu) => Some(gpu),
+            _ => None,
+        }
+    }
+    fn as_disk(self) -> Option<&'a argus_core::hardware::DiskStats> {
+        match self {
+            Self::Disk(disk) => Some(disk),
+            _ => None,
+        }
+    }
+    fn as_nic(self) -> Option<&'a argus_core::hardware::NicStats> {
+        match self {
+            Self::Nic(nic) => Some(nic),
+            _ => None,
+        }
+    }
+}
+
 /// A device the monitors can follow, as the sample lists it.
 #[derive(Clone, Debug)]
 pub(in crate::frontend) struct Device<'a> {
     /// What its readings are saved with: what it reports of itself, which
-    /// outlasts restarts and replugging (`rail::stable_key`).
+    /// outlasts restarts and replugging (`rail::disk_key`, etc.).
     pub key: String,
     /// Its name in the components page: its drive letters, its
     /// connection's name, its GPU's name.
@@ -86,22 +114,15 @@ pub(in crate::frontend) struct Device<'a> {
     pub name: String,
     /// Before its readings on the taskbar: `C:`, `GPU2`, `WLAN`.
     pub short: String,
-    pub sample: &'a Value,
+    sample: DeviceSample<'a>,
 }
 
 /// A disk's drive letters, or its number when it has none.
-fn disk_title(disk: &Value) -> String {
-    let volumes = values(&disk["info"]["volumes"])
-        .iter()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>();
-    if volumes.is_empty() {
-        tr!(
-            "components.metrics.diskNumber",
-            index = disk["info"]["index"].as_u64().unwrap_or(0)
-        )
+fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
+    if info.volumes.is_empty() {
+        tr!("components.metrics.diskNumber", index = info.index)
     } else {
-        volumes.join(" ")
+        info.volumes.join(" ")
     }
 }
 
@@ -138,48 +159,51 @@ fn clipped(text: &str, count: usize) -> String {
 }
 
 /// The devices of `kind` in the sample, in its order.
-pub(in crate::frontend) fn devices<'a>(snapshot: &'a Value, kind: &str) -> Vec<Device<'a>> {
-    let list = values(
-        &snapshot["hardware"][match kind {
-            "gpu" => "gpus",
-            "disk" => "disks",
-            _ => "nics",
-        }],
-    );
-    let keys = rail::distinct(
-        list.iter()
-            .map(|sample| rail::stable_key(kind, &sample["info"]))
-            .collect(),
-    );
-    let many = list.len() > 1;
-    list.iter()
-        .zip(keys)
-        .enumerate()
-        .map(|(index, (sample, key))| {
-            let info = &sample["info"];
-            match kind {
-                "gpu" => Device {
+pub(in crate::frontend) fn devices<'a>(
+    snapshot: Option<&'a argus_core::Snapshot>,
+    kind: &str,
+) -> Vec<Device<'a>> {
+    let Some(hw) = snapshot.map(|s| &s.hardware) else {
+        return Vec::new();
+    };
+    match kind {
+        "gpu" => {
+            let keys = rail::distinct(hw.gpus.iter().map(|g| rail::gpu_key(&g.info)).collect());
+            let many = hw.gpus.len() > 1;
+            hw.gpus
+                .iter()
+                .zip(keys)
+                .enumerate()
+                .map(|(index, (sample, key))| Device {
                     key,
-                    title: text(info, "name").to_owned(),
+                    title: sample.info.name.clone(),
                     detail: tr!(
                         "components.metrics.gpuMemory",
-                        memory = theme::bytes(number(info, "dedicatedTotal"), false)
+                        memory = theme::bytes(sample.info.dedicated_total as f64, false)
                     ),
-                    name: gpu_name(text(info, "name")),
+                    name: gpu_name(&sample.info.name),
                     short: if many {
                         format!("GPU{}", index + 1)
                     } else {
                         "GPU".into()
                     },
-                    sample,
-                },
-                "disk" => {
-                    let title = disk_title(sample);
-                    let size = number(info, "size");
+                    sample: DeviceSample::Gpu(sample),
+                })
+                .collect()
+        }
+        "disk" => {
+            let keys = rail::distinct(hw.disks.iter().map(|d| rail::disk_key(&d.info)).collect());
+            hw.disks
+                .iter()
+                .zip(keys)
+                .map(|(sample, key)| {
+                    let info = &sample.info;
+                    let title = disk_title(info);
+                    let size = info.size as f64;
                     Device {
                         key,
                         detail: [
-                            text(info, "model").trim().to_owned(),
+                            info.model.trim().to_owned(),
                             if size > 0. {
                                 theme::bytes(size, false)
                             } else {
@@ -191,28 +215,32 @@ pub(in crate::frontend) fn devices<'a>(snapshot: &'a Value, kind: &str) -> Vec<D
                         .collect::<Vec<_>>()
                         .join(" · "),
                         name: title.clone(),
-                        short: values(&info["volumes"])
+                        short: info
+                            .volumes
                             .first()
-                            .and_then(Value::as_str)
-                            .map_or_else(
-                                || format!("#{}", info["index"].as_u64().unwrap_or(0)),
-                                str::to_owned,
-                            ),
+                            .map_or_else(|| format!("#{}", info.index), String::clone),
                         title,
-                        sample,
+                        sample: DeviceSample::Disk(sample),
                     }
-                }
-                _ => Device {
+                })
+                .collect()
+        }
+        _ => {
+            let keys = rail::distinct(hw.nics.iter().map(|n| rail::nic_key(&n.info)).collect());
+            hw.nics
+                .iter()
+                .zip(keys)
+                .map(|(sample, key)| Device {
                     key,
-                    title: text(info, "name").to_owned(),
-                    detail: text(info, "description").to_owned(),
-                    name: text(info, "name").to_owned(),
-                    short: clipped(text(info, "name"), 6),
-                    sample,
-                },
-            }
-        })
-        .collect()
+                    title: sample.info.name.clone(),
+                    detail: sample.info.description.clone(),
+                    name: sample.info.name.clone(),
+                    short: clipped(&sample.info.name, 6),
+                    sample: DeviceSample::Nic(sample),
+                })
+                .collect()
+        }
+    }
 }
 
 /// The name a device's key gives it while it is away: a disk's model, a
@@ -366,7 +394,7 @@ pub(in crate::frontend) fn with_metrics(order: &[Metric], metrics: &[Metric]) ->
 /// device's in the sample's order, those of a device that is away last;
 /// each device's metrics in the kind's order.
 pub(in crate::frontend) fn arrange(
-    snapshot: &Value,
+    snapshot: Option<&argus_core::Snapshot>,
     order: &[Metric],
     mut readings: Vec<Reading>,
 ) -> Vec<Reading> {
@@ -436,25 +464,21 @@ pub(in crate::frontend) struct Gauge {
 /// The graphics card the GPU readings without a device follow: the one
 /// with the most dedicated memory, the discrete card beside a processor's
 /// graphics, so that the readings keep to one card.
-fn main_gpu(hardware: &Value) -> Option<&Value> {
-    values(&hardware["gpus"])
-        .iter()
-        .fold(None, |main, gpu| match main {
-            Some(main)
-                if number(&gpu["info"], "dedicatedTotal")
-                    <= number(&main["info"], "dedicatedTotal") =>
-            {
-                Some(main)
-            }
-            _ => Some(gpu),
-        })
+fn main_gpu(hardware: &argus_core::hardware::Hardware) -> Option<&argus_core::hardware::GpuStats> {
+    hardware.gpus.iter().fold(None, |main, gpu| match main {
+        Some(main) if gpu.info.dedicated_total <= main.info.dedicated_total => Some(main),
+        _ => Some(gpu),
+    })
 }
 
 /// The key of the GPU readings without a device follow, among `gpus`.
-pub(in crate::frontend) fn main_gpu_key(snapshot: &Value, gpus: &[Device]) -> Option<String> {
-    let main = main_gpu(&snapshot["hardware"])?;
+pub(in crate::frontend) fn main_gpu_key(
+    snapshot: Option<&argus_core::Snapshot>,
+    gpus: &[Device],
+) -> Option<String> {
+    let main = main_gpu(&snapshot?.hardware)?;
     gpus.iter()
-        .find(|gpu| std::ptr::eq(gpu.sample, main))
+        .find(|gpu| matches!(gpu.sample, DeviceSample::Gpu(sample) if std::ptr::eq(sample, main)))
         .map(|gpu| gpu.key.clone())
 }
 
@@ -468,12 +492,12 @@ struct Shown {
 
 /// The readings `readings` name in `snapshot`; rates in bits when `bits`.
 pub(in crate::frontend) fn gauges(
-    snapshot: &Value,
+    snapshot: Option<&argus_core::Snapshot>,
     readings: &[Reading],
     bits: bool,
 ) -> Vec<Gauge> {
-    let system = &snapshot["system"];
-    let hardware = &snapshot["hardware"];
+    let system = snapshot.map(|s| &s.system);
+    let hardware = snapshot.map(|s| &s.hardware);
     let missing = label("format.missing");
     let finite = |value: Option<f64>| value.filter(|value| value.is_finite());
     // One value; with a bar when the reading has a scale.
@@ -559,19 +583,20 @@ pub(in crate::frontend) fn gauges(
         bar: false,
         high: false,
     };
-    // A rate of every device listed; unknown with none, or one unknown.
-    let sum = |list: &[&Value], key: &str| -> Option<f64> {
+    fn sum_opt<T>(list: &[&T], f: impl Fn(&T) -> Option<f64>) -> Option<f64> {
         if list.is_empty() {
             return None;
         }
         list.iter()
-            .try_fold(0., |sum, device| Some(sum + device[key].as_f64()?))
-    };
+            .try_fold(0., |sum, device| Some(sum + f(device)?))
+    }
     let gpus = devices(snapshot, "gpu");
     let disks = devices(snapshot, "disk");
     let nics = devices(snapshot, "network");
-    let all_disks = values(&hardware["disks"]).iter().collect::<Vec<_>>();
-    let all_nics = values(&hardware["nics"]).iter().collect::<Vec<_>>();
+    let all_disks: Vec<&argus_core::hardware::DiskStats> =
+        hardware.map_or_else(Vec::new, |h| h.disks.iter().collect());
+    let all_nics: Vec<&argus_core::hardware::NicStats> =
+        hardware.map_or_else(Vec::new, |h| h.nics.iter().collect());
     readings
         .iter()
         .map(|reading| {
@@ -623,39 +648,51 @@ pub(in crate::frontend) fn gauges(
                 }
             };
             let gpu = match &device {
-                None => main_gpu(hardware),
-                Some((_, found)) => found.map(|device| device.sample),
+                None => hardware.and_then(main_gpu),
+                Some((_, found)) => found.and_then(|device| device.sample.as_gpu()),
             };
-            let (disk_list, nic_list): (Vec<&Value>, Vec<&Value>) = match &device {
+            let (disk_list, nic_list): (
+                Vec<&argus_core::hardware::DiskStats>,
+                Vec<&argus_core::hardware::NicStats>,
+            ) = match &device {
                 None => (all_disks.clone(), all_nics.clone()),
-                Some((_, found)) => {
-                    let one = found
-                        .map(|device| device.sample)
+                Some((_, found)) => (
+                    found
+                        .and_then(|device| device.sample.as_disk())
                         .into_iter()
-                        .collect::<Vec<_>>();
-                    (one.clone(), one)
-                }
+                        .collect(),
+                    found
+                        .and_then(|device| device.sample.as_nic())
+                        .into_iter()
+                        .collect(),
+                ),
             };
             let hottest = disk_list
                 .iter()
-                .filter(|disk| disk["temperature"].as_f64().is_some_and(|t| t > 0.))
-                .max_by(|a, b| number(a, "temperature").total_cmp(&number(b, "temperature")));
+                .copied()
+                .filter(|disk| disk.temperature.is_some_and(|t| t > 0.))
+                .max_by(|a, b| {
+                    a.temperature
+                        .unwrap_or(0.)
+                        .total_cmp(&b.temperature.unwrap_or(0.))
+                });
             let shown = match metric {
-                Metric::Cpu => percent(system["cpu"].as_f64()),
-                Metric::CpuTemperature => celsius(model::cpu_temperature(hardware), HIGH),
-                Metric::CpuClock => gigahertz(hardware["cpuMhz"].as_f64()),
-                Metric::CpuPower => watts(
-                    hardware["power"]["package"]
-                        .as_f64()
-                        .or_else(|| hardware["power"]["cores"].as_f64()),
-                ),
-                Metric::Memory => percent(system["memUsed"].as_f64().and_then(|used| {
-                    let total = number(system, "memTotal");
-                    (total > 0.).then(|| used / total * 100.)
+                Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
+                Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
+                Metric::CpuClock => gigahertz(hardware.and_then(|h| h.cpu_mhz.map(f64::from))),
+                Metric::CpuPower => {
+                    watts(hardware.and_then(|h| h.power.package.or(h.power.cores).map(f64::from)))
+                }
+                Metric::Memory => percent(system.and_then(|s| {
+                    let total = s.mem_total as f64;
+                    (total > 0.).then(|| s.mem_used as f64 / total * 100.)
                 })),
                 Metric::MemoryUsed => {
-                    let total = number(system, "memTotal");
-                    let used = finite(system["memUsed"].as_f64()).filter(|_| total > 0.);
+                    let total = system.map_or(0., |s| s.mem_total as f64);
+                    let used = system
+                        .map(|s| s.mem_used as f64)
+                        .and_then(|v| finite(Some(v)))
+                        .filter(|_| total > 0.);
                     single(
                         used.map(gigabytes),
                         // Used memory never shows more digits than the total.
@@ -665,21 +702,21 @@ pub(in crate::frontend) fn gauges(
                         used.is_some_and(|used| (used / total * 100.).round() >= HIGH),
                     )
                 }
-                Metric::Gpu => percent(gpu.and_then(|gpu| gpu["util"].as_f64())),
+                Metric::Gpu => percent(gpu.map(|gpu| f64::from(gpu.util))),
                 Metric::GpuTemperature => {
-                    celsius(gpu.and_then(|gpu| gpu["temperature"].as_f64()), HIGH)
+                    celsius(gpu.and_then(|gpu| gpu.temperature.map(f64::from)), HIGH)
                 }
                 Metric::GpuMemory => percent(gpu.and_then(|gpu| {
-                    let total = number(&gpu["info"], "dedicatedTotal");
-                    (total > 0.).then(|| number(gpu, "dedicatedUsed") / total * 100.)
+                    let total = gpu.info.dedicated_total as f64;
+                    (total > 0.).then(|| gpu.dedicated_used as f64 / total * 100.)
                 })),
-                Metric::GpuClock => gigahertz(gpu.and_then(|gpu| gpu["clockMhz"].as_f64())),
+                Metric::GpuClock => gigahertz(gpu.and_then(|gpu| gpu.clock_mhz.map(f64::from))),
                 Metric::GpuPower => match gpu {
                     // The board's power where the driver measures it, as the
                     // performance page shows it; otherwise the share of its
                     // budget.
-                    Some(gpu) if gpu["boardPower"].is_null() && gpu["power"].as_f64().is_some() => {
-                        let share = finite(gpu["power"].as_f64()).filter(|share| *share > 0.);
+                    Some(gpu) if gpu.board_power.is_none() && gpu.power.is_some() => {
+                        let share = finite(gpu.power.map(f64::from)).filter(|share| *share > 0.);
                         single(
                             share.map(|share| crate::regional::number!("{share:.0}% TDP")),
                             crate::regional::number!("{:.0}% TDP", 100.),
@@ -688,12 +725,10 @@ pub(in crate::frontend) fn gauges(
                             false,
                         )
                     }
-                    gpu => watts(gpu.and_then(|gpu| gpu["boardPower"].as_f64())),
+                    gpu => watts(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
                 Metric::GpuFan => {
-                    let rpm = gpu
-                        .and_then(|gpu| gpu["fanRpm"].as_u64())
-                        .filter(|rpm| *rpm > 0);
+                    let rpm = gpu.and_then(|gpu| gpu.fan_rpm).filter(|&rpm| rpm > 0);
                     single(
                         rpm.map(|rpm| format!("{rpm} RPM")),
                         "8888 RPM".into(),
@@ -707,36 +742,43 @@ pub(in crate::frontend) fn gauges(
                         label("components.metric.read"),
                         label("components.metric.write"),
                     ],
-                    [sum(&disk_list, "read"), sum(&disk_list, "write")],
+                    [
+                        sum_opt(&disk_list, |d| d.read.map(|v| v as f64)),
+                        sum_opt(&disk_list, |d| d.write.map(|v| v as f64)),
+                    ],
                     false,
                 ),
                 // The busiest disk's.
                 Metric::DiskActive => percent(
                     disk_list
                         .iter()
-                        .filter_map(|disk| disk["active"].as_f64())
+                        .filter_map(|disk| disk.active.map(f64::from))
                         .reduce(f64::max),
                 ),
                 // The hottest disk's, amber from the warning temperature it
                 // reports, or from 70 °C.
                 Metric::DiskTemperature => celsius(
-                    hottest.and_then(|disk| disk["temperature"].as_f64()),
+                    hottest.and_then(|disk| disk.temperature.map(f64::from)),
                     hottest
-                        .and_then(|disk| disk["temperatureWarning"].as_f64())
+                        .and_then(|disk| disk.temperature_warning.map(f64::from))
                         .filter(|warning| *warning > 0.)
                         .unwrap_or(70.),
                 ),
                 Metric::Network => pair(
                     ["↓".into(), "↑".into()],
-                    [sum(&nic_list, "rx"), sum(&nic_list, "tx")],
+                    [
+                        sum_opt(&nic_list, |n| Some(n.rx as f64)),
+                        sum_opt(&nic_list, |n| Some(n.tx as f64)),
+                    ],
                     true,
                 ),
                 // Low is what needs attention: amber at 20 % and below, on
                 // battery power.
                 Metric::Battery => {
-                    let battery = values(&hardware["batteries"]).first();
-                    let charge = battery.and_then(|battery| finite(battery["percent"].as_f64()));
-                    let plugged = battery.is_some_and(|battery| boolean(battery, "pluggedIn"));
+                    let battery = hardware.and_then(|h| h.batteries.first());
+                    let charge =
+                        battery.and_then(|battery| finite(Some(f64::from(battery.percent))));
+                    let plugged = battery.is_some_and(|battery| battery.plugged_in);
                     single(
                         charge.map(|v| format!("{}%", v.round())),
                         "100%".into(),
@@ -746,8 +788,8 @@ pub(in crate::frontend) fn gauges(
                     )
                 }
                 Metric::Uptime => single(
-                    system["uptimeMs"]
-                        .as_f64()
+                    system
+                        .map(|s| s.uptime_ms as f64)
                         .filter(|ms| *ms > 0.)
                         .map(|ms| super::layout::status_uptime(ms / 1000.)),
                     super::layout::status_uptime(88. * 86400. + 88. * 3600.),
@@ -757,109 +799,141 @@ pub(in crate::frontend) fn gauges(
                 ),
             };
             // Where the timeline keeps the reading's recent values.
-            let of = |sample: &Value, field: &str, kind: &str| {
-                let identity = if kind == "disks" {
-                    sample["info"]["index"].to_string()
-                } else {
-                    text(&sample["info"], "id").to_owned()
-                };
-                format!("hardware.{kind}.{identity}.{field}")
-            };
-            let gpu_trend = |field: &str, scale: Scale| {
-                gpu.map(|gpu| Trend::new(vec![of(gpu, field, "gpus")], Combine::Sum, scale))
-            };
-            let trend = match metric {
-                Metric::Cpu => Some(Trend::one("system.cpu", Scale::Percent)),
-                Metric::CpuTemperature => {
-                    Some(Trend::one(model::CPU_TEMPERATURE_SERIES, Scale::Percent))
-                }
-                Metric::CpuClock => Some(Trend::one("hardware.cpuMhz", Scale::Span)),
-                Metric::CpuPower => Some(Trend::one(
-                    if hardware["power"]["package"].is_number() {
-                        "hardware.power.package"
-                    } else {
-                        "hardware.power.cores"
+            use model::SeriesKey;
+            let trend =
+                match metric {
+                    Metric::Cpu => Some(Trend::one(SeriesKey::SystemCpu, Scale::Percent)),
+                    Metric::CpuTemperature => {
+                        Some(Trend::one(SeriesKey::CpuTemperature, Scale::Percent))
+                    }
+                    Metric::CpuClock => Some(Trend::one(SeriesKey::CpuMhz, Scale::Span)),
+                    Metric::CpuPower => Some(Trend::one(
+                        if hardware.is_some_and(|h| h.power.package.is_some()) {
+                            SeriesKey::PowerPackage
+                        } else {
+                            SeriesKey::PowerCores
+                        },
+                        Scale::Span,
+                    )),
+                    Metric::Memory | Metric::MemoryUsed => Some(Trend::one(
+                        SeriesKey::SystemMemUsed,
+                        Scale::Of(system.map_or(0., |s| s.mem_total as f64)),
+                    )),
+                    Metric::Gpu => gpu
+                        .map(|g| Trend::one(SeriesKey::GpuUtil(g.info.id.clone()), Scale::Percent)),
+                    Metric::GpuTemperature => gpu.map(|g| {
+                        Trend::one(SeriesKey::GpuTemperature(g.info.id.clone()), Scale::Percent)
+                    }),
+                    Metric::GpuMemory => gpu.map(|g| {
+                        Trend::one(
+                            SeriesKey::GpuDedicatedUsed(g.info.id.clone()),
+                            Scale::Of(g.info.dedicated_total as f64),
+                        )
+                    }),
+                    Metric::GpuClock => gpu.map(|g| {
+                        Trend::one(SeriesKey::GpuClockMhz(g.info.id.clone()), Scale::Span)
+                    }),
+                    Metric::GpuPower => match gpu {
+                        Some(g) if g.board_power.is_none() => Some(Trend::one(
+                            SeriesKey::GpuPower(g.info.id.clone()),
+                            Scale::Percent,
+                        )),
+                        Some(g) => Some(Trend::one(
+                            SeriesKey::GpuBoardPower(g.info.id.clone()),
+                            Scale::Span,
+                        )),
+                        None => None,
                     },
-                    Scale::Span,
-                )),
-                Metric::Memory | Metric::MemoryUsed => Some(Trend::one(
-                    "system.memUsed",
-                    Scale::Of(number(system, "memTotal")),
-                )),
-                Metric::Gpu => gpu_trend("util", Scale::Percent),
-                Metric::GpuTemperature => gpu_trend("temperature", Scale::Percent),
-                Metric::GpuMemory => gpu.and_then(|gpu| {
-                    gpu_trend(
-                        "dedicatedUsed",
-                        Scale::Of(number(&gpu["info"], "dedicatedTotal")),
-                    )
-                }),
-                Metric::GpuClock => gpu_trend("clockMhz", Scale::Span),
-                Metric::GpuPower => match gpu {
-                    Some(gpu) if gpu["boardPower"].is_null() => gpu_trend("power", Scale::Percent),
-                    _ => gpu_trend("boardPower", Scale::Span),
-                },
-                Metric::GpuFan => gpu_trend("fanRpm", Scale::Span),
-                Metric::Disk => Some(match &device {
-                    None => Trend::one("totals.disk", Scale::Peak(RATE_FLOOR)),
-                    Some(_) => Trend::new(
+                    Metric::GpuFan => gpu
+                        .map(|g| Trend::one(SeriesKey::GpuFanRpm(g.info.id.clone()), Scale::Span)),
+                    Metric::Disk => Some(match &device {
+                        None => Trend::one(SeriesKey::TotalsDisk, Scale::Peak(RATE_FLOOR)),
+                        Some(_) => Trend::new(
+                            disk_list
+                                .iter()
+                                .flat_map(|disk| {
+                                    [
+                                        SeriesKey::DiskRead(disk.info.index),
+                                        SeriesKey::DiskWrite(disk.info.index),
+                                    ]
+                                })
+                                .collect(),
+                            Combine::Sum,
+                            Scale::Peak(RATE_FLOOR),
+                        ),
+                    }),
+                    Metric::DiskActive => Some(Trend::new(
                         disk_list
                             .iter()
-                            .flat_map(|disk| {
-                                [of(disk, "read", "disks"), of(disk, "write", "disks")]
-                            })
+                            .map(|disk| SeriesKey::DiskActive(disk.info.index))
+                            .collect(),
+                        Combine::Max,
+                        Scale::Percent,
+                    )),
+                    Metric::DiskTemperature => hottest.map(|disk| {
+                        Trend::one(SeriesKey::DiskTemperature(disk.info.index), Scale::Percent)
+                    }),
+                    Metric::Network => Some(match &device {
+                        None => Trend::one(SeriesKey::TotalsNetwork, Scale::Peak(RATE_FLOOR)),
+                        Some(_) => Trend::new(
+                            nic_list
+                                .iter()
+                                .flat_map(|nic| {
+                                    [
+                                        SeriesKey::NicRx(nic.info.id.clone()),
+                                        SeriesKey::NicTx(nic.info.id.clone()),
+                                    ]
+                                })
+                                .collect(),
+                            Combine::Sum,
+                            Scale::Peak(RATE_FLOOR),
+                        ),
+                    }),
+                    Metric::Battery => hardware.and_then(|h| h.batteries.first()).map(|battery| {
+                        Trend::one(
+                            SeriesKey::BatteryPercent(battery.info.id.clone()),
+                            Scale::Percent,
+                        )
+                    }),
+                    Metric::Uptime => None,
+                };
+            let pair = match metric {
+                Metric::Disk => Some([
+                    Trend::new(
+                        disk_list
+                            .iter()
+                            .map(|d| SeriesKey::DiskRead(d.info.index))
                             .collect(),
                         Combine::Sum,
                         Scale::Peak(RATE_FLOOR),
                     ),
-                }),
-                Metric::DiskActive => Some(Trend::new(
-                    disk_list
-                        .iter()
-                        .map(|disk| of(disk, "active", "disks"))
-                        .collect(),
-                    Combine::Max,
-                    Scale::Percent,
-                )),
-                Metric::DiskTemperature => hottest.map(|disk| {
                     Trend::new(
-                        vec![of(disk, "temperature", "disks")],
+                        disk_list
+                            .iter()
+                            .map(|d| SeriesKey::DiskWrite(d.info.index))
+                            .collect(),
                         Combine::Sum,
-                        Scale::Percent,
-                    )
-                }),
-                Metric::Network => Some(match &device {
-                    None => Trend::one("totals.network", Scale::Peak(RATE_FLOOR)),
-                    Some(_) => Trend::new(
+                        Scale::Peak(RATE_FLOOR),
+                    ),
+                ]),
+                Metric::Network => Some([
+                    Trend::new(
                         nic_list
                             .iter()
-                            .flat_map(|nic| [of(nic, "rx", "nics"), of(nic, "tx", "nics")])
+                            .map(|n| SeriesKey::NicRx(n.info.id.clone()))
                             .collect(),
                         Combine::Sum,
                         Scale::Peak(RATE_FLOOR),
                     ),
-                }),
-                Metric::Battery => values(&hardware["batteries"]).first().map(|battery| {
                     Trend::new(
-                        vec![of(battery, "percent", "batteries")],
-                        Combine::Sum,
-                        Scale::Percent,
-                    )
-                }),
-                Metric::Uptime => None,
-            };
-            let apart = |list: &[&Value], kind: &str, fields: [&str; 2]| {
-                Some(fields.map(|field| {
-                    Trend::new(
-                        list.iter().map(|device| of(device, field, kind)).collect(),
+                        nic_list
+                            .iter()
+                            .map(|n| SeriesKey::NicTx(n.info.id.clone()))
+                            .collect(),
                         Combine::Sum,
                         Scale::Peak(RATE_FLOOR),
-                    )
-                }))
-            };
-            let pair = match metric {
-                Metric::Disk => apart(&disk_list, "disks", ["read", "write"]),
-                Metric::Network => apart(&nic_list, "nics", ["rx", "tx"]),
+                    ),
+                ]),
                 _ => None,
             };
             Gauge {
@@ -901,13 +975,13 @@ pub(in crate::frontend) enum Scale {
 /// taskbar: one series, or several added up or the largest of them taken.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::frontend) struct Trend {
-    pub keys: Vec<String>,
+    pub keys: Vec<model::SeriesKey>,
     pub combine: Combine,
     pub scale: Scale,
 }
 
 impl Trend {
-    fn new(keys: Vec<String>, combine: Combine, scale: Scale) -> Self {
+    fn new(keys: Vec<model::SeriesKey>, combine: Combine, scale: Scale) -> Self {
         Self {
             keys,
             combine,
@@ -915,8 +989,8 @@ impl Trend {
         }
     }
 
-    fn one(key: &str, scale: Scale) -> Self {
-        Self::new(vec![key.into()], Combine::Sum, scale)
+    fn one(key: model::SeriesKey, scale: Scale) -> Self {
+        Self::new(vec![key], Combine::Sum, scale)
     }
 }
 
@@ -967,12 +1041,12 @@ fn combined(timeline: &model::Timeline, trend: &Trend, count: usize) -> Vec<Opti
     let series = trend
         .keys
         .iter()
-        .filter_map(|key| timeline.samples.get(key))
+        .filter_map(|key| timeline.points(key))
         .map(|list| {
-            list.iter()
+            list.into_iter()
                 .rev()
                 .take(count)
-                .map(|(_, value)| *value)
+                .map(|(_, value)| value)
                 .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
@@ -1525,7 +1599,7 @@ impl Desktop {
         }
         let desktop: DesktopMonitor = self.monitor_settings("desktopMonitor");
         let wanted = desktop.enabled && !desktop.metrics.is_empty();
-        let gauges = gauges(&self.snapshot, &desktop.metrics, self.bits());
+        let gauges = gauges(self.snapshot.as_deref(), &desktop.metrics, self.bits());
         let curves = self.desk_curves(&desktop, &gauges);
         match (wanted, self.monitors.desk.clone()) {
             (true, Some(Open { window, view })) => {
@@ -1615,7 +1689,7 @@ impl Desktop {
             // Only curves need the readings' recent values.
             let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.timeline);
             crate::shell::set_taskbar_readings(taskbar_groups(
-                &gauges(&self.snapshot, &taskbar.metrics, self.bits()),
+                &gauges(self.snapshot.as_deref(), &taskbar.metrics, self.bits()),
                 timeline,
             ));
         }
@@ -1661,7 +1735,7 @@ impl Desktop {
             .iter()
             .filter_map(|reading| reading.as_str().and_then(Reading::parse))
             .collect::<Vec<_>>();
-        let metrics = arrange(&self.snapshot, &order, readings);
+        let metrics = arrange(self.snapshot.as_deref(), &order, readings);
         let patch = if key == "desktopMonitor" {
             MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
                 order: Some(order),
@@ -1765,7 +1839,7 @@ impl Desktop {
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = view.read(cx).settings.clone();
-            let gauges = gauges(&self.snapshot, &settings.metrics, self.bits());
+            let gauges = gauges(self.snapshot.as_deref(), &settings.metrics, self.bits());
             let curves = self.desk_curves(&settings, &gauges);
             view.update(cx, |view, cx| view.set_gauges(gauges, curves, cx));
         }
@@ -1875,7 +1949,7 @@ impl Desktop {
             }
             None => {
                 let groups = taskbar_groups(
-                    &gauges(&self.snapshot, &shown, self.bits()),
+                    &gauges(self.snapshot.as_deref(), &shown, self.bits()),
                     Some(&self.timeline),
                 );
                 let base = crate::shell::TaskbarLook::from(&monitor);
@@ -2038,7 +2112,7 @@ impl Desktop {
         cx: &App,
     ) -> AnyElement {
         let desktop: DesktopMonitor = self.monitor_settings("desktopMonitor");
-        let all = gauges(&self.snapshot, &desktop.metrics, self.bits());
+        let all = gauges(self.snapshot.as_deref(), &desktop.metrics, self.bits());
         let ranges = desk::groups(&all);
         let end = ranges
             .get(1)
@@ -2143,28 +2217,114 @@ mod tests {
     use crate::frontend::theme::label;
     use crate::settings::{Metric, Reading};
     use crate::shell::TaskbarTone;
-    use serde_json::json;
+    use argus_core::hardware::{
+        BatteryStats, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuInfo, GpuStats, Hardware,
+        NicInfo, NicStats,
+    };
+    use argus_core::{Snapshot, SystemStats};
+    use std::sync::Arc;
 
-    fn snapshot() -> serde_json::Value {
-        json!({
-            "system": {"cpu": 83.6, "memUsed": 4294967296u64, "memTotal": 17179869184u64, "uptimeMs": 90061000u64},
-            "hardware": {
-                "cpuMhz": 3420,
-                "power": {"cores": 21.5},
-                "cpuSensors": {"packageCelsius": 61.2},
-                "gpus": [
-                    {"info": {"dedicatedTotal": 134217728u64}, "util": 90.0, "temperature": 50.0, "dedicatedUsed": 0, "power": 40.0},
-                    {"info": {"dedicatedTotal": 8589934592u64}, "util": 12.0, "temperature": 79.6, "dedicatedUsed": 2147483648u64,
-                     "clockMhz": 1850.0, "boardPower": 120.4, "fanRpm": 1500}
+    fn gpu_info(name: &str, dedicated_total: u64) -> Arc<GpuInfo> {
+        let mut info = GpuInfo::default();
+        info.name = name.into();
+        info.dedicated_total = dedicated_total;
+        Arc::new(info)
+    }
+
+    fn disk_info(
+        index: u32,
+        bus: &'static str,
+        model: &str,
+        size: u64,
+        volumes: Vec<String>,
+    ) -> Arc<DiskInfo> {
+        let mut info = DiskInfo::default();
+        info.index = index;
+        info.bus = bus;
+        info.model = model.into();
+        info.size = size;
+        info.volumes = volumes;
+        Arc::new(info)
+    }
+
+    fn nic_info(id: &str, name: &str, description: &str) -> Arc<NicInfo> {
+        let mut info = NicInfo::default();
+        info.id = id.into();
+        info.name = name.into();
+        info.description = description.into();
+        Arc::new(info)
+    }
+
+    fn snapshot() -> Snapshot {
+        Snapshot {
+            system: SystemStats {
+                cpu: 83.6,
+                mem_used: 4_294_967_296,
+                mem_total: 17_179_869_184,
+                uptime_ms: 90_061_000,
+                ..Default::default()
+            },
+            hardware: Hardware {
+                cpu_mhz: Some(3420),
+                power: CpuPower {
+                    cores: Some(21.5),
+                    ..Default::default()
+                },
+                cpu_sensors: Some(CpuSensors {
+                    package_celsius: Some(61.2),
+                    ..Default::default()
+                }),
+                gpus: vec![
+                    GpuStats {
+                        info: gpu_info("", 134_217_728),
+                        util: 90.0,
+                        temperature: Some(50.0),
+                        dedicated_used: 0,
+                        power: Some(40.0),
+                        ..Default::default()
+                    },
+                    GpuStats {
+                        info: gpu_info("", 8_589_934_592),
+                        util: 12.0,
+                        temperature: Some(79.6),
+                        dedicated_used: 2_147_483_648,
+                        clock_mhz: Some(1850.0),
+                        board_power: Some(120.4),
+                        fan_rpm: Some(1500),
+                        ..Default::default()
+                    },
                 ],
-                "disks": [
-                    {"read": 2097152.0, "write": 0.0, "active": 12.0, "temperature": 41.0},
-                    {"read": 1048576.0, "write": 512.0, "active": 63.4, "temperature": 58.0, "temperatureWarning": 55.0}
+                disks: vec![
+                    DiskStats {
+                        read: Some(2_097_152),
+                        write: Some(0),
+                        active: Some(12.0),
+                        temperature: Some(41.0),
+                        ..Default::default()
+                    },
+                    DiskStats {
+                        read: Some(1_048_576),
+                        write: Some(512),
+                        active: Some(63.4),
+                        temperature: Some(58.0),
+                        temperature_warning: Some(55.0),
+                        ..Default::default()
+                    },
                 ],
-                "nics": [{"rx": 2048.0, "tx": 0.5}],
-                "batteries": [{"percent": 18.2, "pluggedIn": false}]
-            }
-        })
+                nics: vec![NicStats {
+                    rx: 2048,
+                    tx: 0,
+                    ..Default::default()
+                }],
+                batteries: vec![BatteryStats {
+                    percent: 18.2,
+                    plugged_in: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        }
     }
 
     /// Readings of the default devices.
@@ -2178,7 +2338,8 @@ mod tests {
 
     #[test]
     fn readings_follow_the_sample_and_turn_high_from_80() {
-        let all = gauges(&snapshot(), &plain(&Metric::ALL), false);
+        let snap = snapshot();
+        let all = gauges(Some(&snap), &plain(&Metric::ALL), false);
         assert_eq!(all.len(), Metric::ALL.len());
         let by = |metric| {
             all.iter()
@@ -2193,12 +2354,12 @@ mod tests {
         assert_eq!(texts(by(Metric::Gpu)), ["12%"]);
         assert_eq!(texts(by(Metric::GpuMemory)), ["25%"]);
         assert!(by(Metric::GpuTemperature).high);
-        assert!((by(Metric::CpuTemperature).fraction.unwrap() - 0.612).abs() < 1e-9);
+        assert!((by(Metric::CpuTemperature).fraction.unwrap() - 0.612).abs() < 1e-6);
         // Rates add up over every disk and adapter; under a byte is idle.
         assert_eq!(texts(by(Metric::Disk))[1], "1 KB/s");
         assert_eq!(texts(by(Metric::Network)), ["2 KB/s", "0 KB/s"]);
         assert_eq!(
-            texts(&gauges(&snapshot(), &plain(&[Metric::Network]), true)[0])[1],
+            texts(&gauges(Some(&snap), &plain(&[Metric::Network]), true)[0])[1],
             "0 Kbps"
         );
         // Clock, power and fan show without a bar; the CPU's cores stand in
@@ -2231,19 +2392,39 @@ mod tests {
         // A low battery on battery power is what turns amber.
         assert_eq!(texts(by(Metric::Battery)), ["18%"]);
         assert!(by(Metric::Battery).high);
-        let plugged = json!({"hardware": {"batteries": [{"percent": 18.0, "pluggedIn": true}]}});
-        assert!(!gauges(&plugged, &plain(&[Metric::Battery]), false)[0].high);
+        let plugged = Snapshot {
+            hardware: Hardware {
+                batteries: vec![BatteryStats {
+                    percent: 18.0,
+                    plugged_in: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(!gauges(Some(&plugged), &plain(&[Metric::Battery]), false)[0].high);
         // Without a measured board power, the share of the power budget.
-        let budget =
-            json!({"hardware": {"gpus": [{"info": {"dedicatedTotal": 1}, "power": 40.0}]}});
+        let budget = Snapshot {
+            hardware: Hardware {
+                gpus: vec![GpuStats {
+                    info: gpu_info("", 1),
+                    power: Some(40.0),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         assert!(
-            texts(&gauges(&budget, &plain(&[Metric::GpuPower]), false)[0])[0].ends_with("% TDP")
+            texts(&gauges(Some(&budget), &plain(&[Metric::GpuPower]), false)[0])[0]
+                .ends_with("% TDP")
         );
     }
 
     #[test]
     fn readings_without_data_stay_unknown() {
-        let empty = gauges(&serde_json::Value::Null, &plain(&Metric::ALL), false);
+        let empty = gauges(None, &plain(&Metric::ALL), false);
         assert!(
             empty
                 .iter()
@@ -2255,13 +2436,14 @@ mod tests {
                 .iter()
                 .all(|gauge| gauge.parts.iter().all(|part| part.text == missing))
         );
-        assert!(main_gpu(&json!({})).is_none());
+        assert!(main_gpu(&Hardware::default()).is_none());
     }
 
     #[test]
     fn the_taskbar_shows_single_values_by_name_and_rates_by_mark() {
+        let snap = snapshot();
         let groups = taskbar_groups(
-            &gauges(&snapshot(), &plain(&[Metric::Cpu, Metric::Network]), false),
+            &gauges(Some(&snap), &plain(&[Metric::Cpu, Metric::Network]), false),
             None,
         );
         assert_eq!(groups.len(), 2);
@@ -2284,7 +2466,7 @@ mod tests {
         // parameter's name too; the memory's two readings do not.
         let groups = taskbar_groups(
             &gauges(
-                &snapshot(),
+                Some(&snap),
                 &plain(&[
                     Metric::Cpu,
                     Metric::CpuTemperature,
@@ -2321,25 +2503,61 @@ mod tests {
         assert!(cells[4].run != cells[5].run);
     }
 
-    fn several() -> serde_json::Value {
-        json!({
-            "hardware": {
-                "gpus": [
-                    {"info": {"name": "NVIDIA GeForce RTX 4060 Laptop GPU", "dedicatedTotal": 8589934592u64}, "util": 40.0},
-                    {"info": {"name": "Intel(R) UHD Graphics", "dedicatedTotal": 134217728u64}, "util": 7.0}
+    fn several() -> Snapshot {
+        Snapshot {
+            hardware: Hardware {
+                gpus: vec![
+                    GpuStats {
+                        info: gpu_info("NVIDIA GeForce RTX 4060 Laptop GPU", 8_589_934_592),
+                        util: 40.0,
+                        ..Default::default()
+                    },
+                    GpuStats {
+                        info: gpu_info("Intel(R) UHD Graphics", 134_217_728),
+                        util: 7.0,
+                        ..Default::default()
+                    },
                 ],
-                "disks": [
-                    {"info": {"index": 0, "bus": "nvme", "model": "Samsung SSD 990 PRO 2TB", "size": 2000000000000u64, "volumes": ["C:"]},
-                     "read": 1048576.0, "write": 0.0, "active": 20.0, "temperature": 45.0},
-                    {"info": {"index": 1, "bus": "sata", "model": "WDC WD40", "size": 4000000000000u64, "volumes": []},
-                     "read": 0.0, "write": 2097152.0, "active": 60.0, "temperature": 35.0}
+                disks: vec![
+                    DiskStats {
+                        info: disk_info(
+                            0,
+                            "nvme",
+                            "Samsung SSD 990 PRO 2TB",
+                            2_000_000_000_000,
+                            vec!["C:".into()],
+                        ),
+                        read: Some(1_048_576),
+                        write: Some(0),
+                        active: Some(20.0),
+                        temperature: Some(45.0),
+                        ..Default::default()
+                    },
+                    DiskStats {
+                        info: disk_info(1, "sata", "WDC WD40", 4_000_000_000_000, Vec::new()),
+                        read: Some(0),
+                        write: Some(2_097_152),
+                        active: Some(60.0),
+                        temperature: Some(35.0),
+                        ..Default::default()
+                    },
                 ],
-                "nics": [
-                    {"info": {"name": "WLAN", "description": "Intel Wi-Fi 6E AX211"}, "rx": 4096.0, "tx": 1024.0},
-                    {"info": {"name": "vEthernet (WSL)", "description": "Hyper-V Virtual Ethernet Adapter"}, "rx": 2048.0, "tx": 0.0}
-                ]
-            }
-        })
+                nics: vec![
+                    NicStats {
+                        info: nic_info("", "WLAN", "Intel Wi-Fi 6E AX211"),
+                        rx: 4096,
+                        tx: 1024,
+                    },
+                    NicStats {
+                        info: nic_info("", "vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter"),
+                        rx: 2048,
+                        tx: 0,
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        }
     }
 
     fn of(metric: Metric, device: &Device) -> Reading {
@@ -2352,7 +2570,7 @@ mod tests {
     #[test]
     fn devices_are_told_apart_by_letters_names_and_models() {
         let snapshot = several();
-        let disks = devices(&snapshot, "disk");
+        let disks = devices(Some(&snapshot), "disk");
         assert_eq!(
             (disks[0].title.as_str(), disks[0].short.as_str()),
             ("C:", "C:")
@@ -2360,7 +2578,7 @@ mod tests {
         assert!(disks[0].detail.starts_with("Samsung SSD 990 PRO 2TB · "));
         // A disk without letters goes by its number.
         assert_eq!(disks[1].short, "#1");
-        let gpus = devices(&snapshot, "gpu");
+        let gpus = devices(Some(&snapshot), "gpu");
         assert_eq!(gpus[0].name, "RTX 4060 Laptop GPU");
         assert_eq!(gpus[1].name, "Intel UHD Graphics");
         assert_eq!(
@@ -2368,10 +2586,10 @@ mod tests {
             ("GPU1", "GPU2")
         );
         assert_eq!(
-            main_gpu_key(&snapshot, &gpus).as_deref(),
+            main_gpu_key(Some(&snapshot), &gpus).as_deref(),
             Some(gpus[0].key.as_str())
         );
-        let nics = devices(&snapshot, "network");
+        let nics = devices(Some(&snapshot), "network");
         assert_eq!(nics[1].short, "vEthe…");
         assert_eq!(gpu_name("AMD Radeon(TM) Graphics"), "AMD Radeon Graphics");
         assert_eq!(gpu_name("AMD Radeon RX 7900 XTX"), "RX 7900 XTX");
@@ -2388,12 +2606,12 @@ mod tests {
     fn a_device_s_readings_keep_to_it() {
         let snapshot = several();
         let (disks, gpus, nics) = (
-            devices(&snapshot, "disk"),
-            devices(&snapshot, "gpu"),
-            devices(&snapshot, "network"),
+            devices(Some(&snapshot), "disk"),
+            devices(Some(&snapshot), "gpu"),
+            devices(Some(&snapshot), "network"),
         );
         let shown = gauges(
-            &snapshot,
+            Some(&snapshot),
             &[
                 of(Metric::DiskTemperature, &disks[1]),
                 of(Metric::Disk, &disks[0]),
@@ -2427,7 +2645,7 @@ mod tests {
         // Rates of every device keep their marks alone.
         assert_eq!(
             taskbar_groups(
-                &gauges(&snapshot, &[Reading::from(Metric::Network)], false),
+                &gauges(Some(&snapshot), &[Reading::from(Metric::Network)], false),
                 None
             )[0]
             .cells[0]
@@ -2450,7 +2668,7 @@ mod tests {
     #[test]
     fn readings_go_by_kind_then_device_then_metric() {
         let snapshot = several();
-        let disks = devices(&snapshot, "disk");
+        let disks = devices(Some(&snapshot), "disk");
         let gone = Reading {
             metric: Metric::Disk,
             device: Some("disk:usb|Gone|1".into()),
@@ -2465,7 +2683,7 @@ mod tests {
             of(Metric::Disk, &disks[0]),
         ];
         assert_eq!(
-            arrange(&snapshot, &[], readings.clone()),
+            arrange(Some(&snapshot), &[], readings.clone()),
             [
                 Reading::from(Metric::Cpu),
                 Reading::from(Metric::Disk),
@@ -2483,7 +2701,7 @@ mod tests {
             &[Metric::DiskActive, Metric::Disk],
         );
         assert_eq!(
-            arrange(&snapshot, &order, readings),
+            arrange(Some(&snapshot), &order, readings),
             [
                 Reading::from(Metric::Disk),
                 of(Metric::DiskActive, &disks[0]),
@@ -2551,22 +2769,34 @@ mod tests {
     #[test]
     fn a_curve_follows_the_timeline_and_scales_to_its_reading() {
         let mut timeline = super::model::Timeline::new();
-        let at = |time: f64, cpu: f64, rx: f64| {
-            json!({
-                "timestamp": time,
-                "system": {"cpu": cpu, "memUsed": 1, "memTotal": 4},
-                "hardware": {"nics": [{"info": {"id": "1", "name": "WLAN"}, "rx": rx, "tx": 0.0}]}
-            })
+        let at = |time: i64, cpu: f32, rx: u64| Snapshot {
+            timestamp: time,
+            system: SystemStats {
+                cpu,
+                mem_used: 1,
+                mem_total: 4,
+                ..Default::default()
+            },
+            hardware: Hardware {
+                nics: vec![NicStats {
+                    info: nic_info("1", "WLAN", ""),
+                    rx,
+                    tx: 0,
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
         };
         for (time, cpu, rx) in [
-            (1000., 10., 0.),
-            (2000., 50., 2097152.),
-            (3000., 30., 4194304.),
+            (1000, 10., 0),
+            (2000, 50., 2_097_152),
+            (3000, 30., 4_194_304),
         ] {
             timeline.push(&at(time, cpu, rx), 1000.);
         }
+        let latest = at(3000, 30., 4_194_304);
         let shown = gauges(
-            &at(3000., 30., 4194304.),
+            Some(&latest),
             &plain(&[Metric::Cpu, Metric::Network]),
             false,
         );
@@ -2581,14 +2811,21 @@ mod tests {
     fn a_clock_s_curve_spans_its_own_range() {
         use super::{Combine, Scale, Trend, history};
         let mut timeline = super::model::Timeline::new();
-        for (time, mhz) in [(1000., 3000.), (2000., 4000.), (3000., 3500.)] {
+        for (time, mhz) in [(1000, 3000), (2000, 4000), (3000, 3500)] {
             timeline.push(
-                &json!({"timestamp": time, "hardware": {"cpuMhz": mhz}}),
+                &Snapshot {
+                    timestamp: time,
+                    hardware: Hardware {
+                        cpu_mhz: Some(mhz),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
                 1000.,
             );
         }
         let clock = Trend {
-            keys: vec!["hardware.cpuMhz".into()],
+            keys: vec![super::model::SeriesKey::CpuMhz],
             combine: Combine::Sum,
             scale: Scale::Span,
         };
@@ -2598,9 +2835,16 @@ mod tests {
         assert!((curve[2] - 0.5).abs() < 1e-6);
         // A clock that holds still lies in the middle.
         let mut steady = super::model::Timeline::new();
-        for time in [1000., 2000.] {
+        for time in [1000, 2000] {
             steady.push(
-                &json!({"timestamp": time, "hardware": {"cpuMhz": 3000.}}),
+                &Snapshot {
+                    timestamp: time,
+                    hardware: Hardware {
+                        cpu_mhz: Some(3000),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
                 1000.,
             );
         }

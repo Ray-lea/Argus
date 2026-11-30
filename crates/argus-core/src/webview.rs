@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{HANDLE, HLOCAL, LocalFree};
 use windows::Win32::UI::Shell::CommandLineToArgvW;
 use windows::core::PCWSTR;
@@ -13,7 +13,7 @@ use crate::util::wide;
 
 pub(crate) type Instance = (u32, NtBirthTicks);
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WebViewRole {
     Browser,
@@ -28,8 +28,24 @@ pub enum WebViewRole {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+impl WebViewRole {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Browser => "browser",
+            Self::Renderer => "renderer",
+            Self::Gpu => "gpu",
+            Self::Network => "network",
+            Self::Storage => "storage",
+            Self::Audio => "audio",
+            Self::Utility => "utility",
+            Self::Crashpad => "crashpad",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct WebViewInfo {
     /// A runtime group, not every process with the same executable or host name.
     pub browser_pid: u32,

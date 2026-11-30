@@ -13,11 +13,12 @@ impl Desktop {
     /// The users the process list is grouped by, if the choice groups it for
     /// the users signed in now.
     pub(in crate::frontend) fn user_groups(&self) -> Option<UserGroups> {
-        UserGroups::grouping(values(&self.snapshot["sessions"]), self.user_grouping())
+        let sessions = self.snapshot.as_ref().map_or(&[][..], |s| &s.sessions);
+        UserGroups::grouping(sessions, self.user_grouping())
     }
 
     /// The key of the row that stands for a process's app in the apps view.
-    pub(in crate::frontend) fn app_row_key(&self, process: &Value) -> String {
+    pub(in crate::frontend) fn app_row_key(&self, process: &argus_core::ProcessRow) -> String {
         let key = model::application_key(process);
         match self.user_groups() {
             Some(users) => model::scoped_key(&key, users.id_of(process)),
@@ -51,11 +52,14 @@ impl Desktop {
         };
         let sessions = users.sessions_of(row.key.strip_prefix("u:").unwrap_or(&row.key));
         // The account behind the group: all of its sessions name it.
-        let Some(account) = values(&self.snapshot["sessions"]).iter().find(|session| {
-            session["id"]
-                .as_u64()
-                .is_some_and(|id| sessions.contains(&id))
-        }) else {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return Vec::new();
+        };
+        let Some(account) = snapshot
+            .sessions
+            .iter()
+            .find(|session| sessions.contains(&session.id))
+        else {
             return Vec::new();
         };
         // Windows lets a user end their own session; another user's takes
@@ -67,8 +71,8 @@ impl Desktop {
                 "signOut".into(),
                 json!({
                     "name": row.title,
-                    "user": account["user"],
-                    "domain": account["domain"],
+                    "user": account.user,
+                    "domain": account.domain,
                     "sessions": sessions,
                     "current": heading.current,
                 }),

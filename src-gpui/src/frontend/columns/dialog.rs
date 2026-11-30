@@ -961,7 +961,11 @@ impl Desktop {
                 .collect(),
             cx,
         );
-        let sources = super::Sources::of(&self.snapshot);
+        let sources = self
+            .snapshot
+            .as_deref()
+            .map(super::Sources::of)
+            .unwrap_or_default();
         let sections = CATEGORIES
             .into_iter()
             .filter_map(|group| {

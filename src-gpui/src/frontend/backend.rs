@@ -120,11 +120,28 @@ impl Desktop {
             return;
         }
         match result {
+            Ok(AppReply::Services(list)) => {
+                let list: Vec<Arc<argus_core::services::ServiceInfo>> =
+                    list.into_iter().map(Arc::new).collect();
+                if !self.set_services(list) {
+                    return;
+                }
+                self.rebuild_rows(self.holds_order(), cx);
+            }
+            Ok(AppReply::Startup(list)) => {
+                let list: Vec<Arc<argus_core::startup::StartupItem>> =
+                    list.into_iter().map(Arc::new).collect();
+                if !self.set_startup(list) {
+                    return;
+                }
+                self.rebuild_rows(self.holds_order(), cx);
+            }
             Ok(AppReply::Connections(list)) => {
                 // The rows are built off the UI thread from the shared list
                 // and installed when ready; an identical read changes nothing.
-                let value = serde_json::to_value(list).expect("serializable connections");
-                if self.set_connections(value) {
+                let list: Vec<Arc<argus_core::connections::Connection>> =
+                    list.into_iter().map(Arc::new).collect();
+                if self.set_connections(list) {
                     self.refresh_connections(cx);
                 }
                 return;
@@ -303,10 +320,12 @@ impl Desktop {
                 let processes = self.page == "processes";
                 // The list the column widths measure, now and then.
                 let measure = self.width_source(Some(tables::WIDTH_ROWS_EVERY));
+                let sort = columns::ProcessColumn::from_key(&self.sort)
+                    .unwrap_or(columns::ProcessColumn::Cpu);
                 let options = (
                     self.view.clone(),
                     self.query.clone(),
-                    self.sort.clone(),
+                    sort,
                     self.descending,
                     self.expanded.clone(),
                     self.tree_expanded.clone(),
@@ -316,25 +335,21 @@ impl Desktop {
                     self.user_grouping(),
                     self.user_folds.clone(),
                 );
-                let leaks = self.leak_filter();
+                let leak_filter = self.leak_filter();
                 let task = cx.background_executor().spawn(async move {
-                    let start = Instant::now();
-                    let mut model =
-                        serde_json::to_value(snapshot.as_ref()).expect("snapshot model");
-                    // Rows carry their leak marks, so the cached cells see them.
-                    super::leaks::annotate(&mut model, &leaks);
-                    let serialize_us = start.elapsed().as_micros() as u64;
+                    let leak_annotations =
+                        super::leaks::LeakAnnotations::compute(&snapshot, &leak_filter);
                     let start = Instant::now();
                     let users = processes
-                        .then(|| model::UserGroups::grouping(values(&model["sessions"]), options.9))
+                        .then(|| model::UserGroups::grouping(&snapshot.sessions, options.9))
                         .flatten();
                     let rows = processes.then(|| {
                         model::process_rows(
-                            values(&model["processes"]),
+                            &snapshot,
                             model::ProcessOptions {
                                 mode: &options.0,
                                 query: &options.1,
-                                sort: &options.2,
+                                sort: options.2,
                                 descending: options.3,
                                 expanded: &options.4,
                                 tree_expanded: &options.5,
@@ -347,21 +362,20 @@ impl Desktop {
                             },
                         )
                     });
-                    let open = measure.map(|source| source.build(&model));
+                    let open = measure.map(|source| source.build(&snapshot));
                     (
-                        model,
+                        snapshot,
+                        leak_annotations,
                         rows,
                         open,
-                        serialize_us,
                         start.elapsed().as_micros() as u64,
                     )
                 });
                 cx.spawn_in(window, async move |this, cx| {
-                    let (model, rows, open, serialize_us, group_us) = task.await;
+                    let (snapshot, leak_annotations, rows, open, group_us) = task.await;
                     let _ = this.update_in(cx, |this, window, cx| {
                         let started = Instant::now();
                         this.snapshot_pending = false;
-                        this.work.serialize_us += serialize_us;
                         this.work.background_group_us += group_us;
                         let (rows, open) =
                             if epoch == this.rows_epoch && locale == argus_core::i18n::locale() {
@@ -369,10 +383,20 @@ impl Desktop {
                             } else {
                                 (None, None)
                             };
-                        let full = this.snapshot.is_null()
-                            || this.snapshot["hardware"]["cpuSensors"]["state"]
-                                != model["hardware"]["cpuSensors"]["state"];
-                        this.accept_snapshot_prepared(model, rows, open, window, cx);
+                        let prev_state = this
+                            .snapshot
+                            .as_deref()
+                            .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state));
+                        let next_state = snapshot.hardware.cpu_sensors.as_ref().map(|c| c.state);
+                        let full = this.snapshot.is_none() || prev_state != next_state;
+                        this.accept_snapshot_prepared(
+                            snapshot,
+                            leak_annotations,
+                            rows,
+                            open,
+                            window,
+                            cx,
+                        );
                         this.history_sampled(window, cx);
                         this.refresh_tray(cx);
                         this.refresh_monitors(cx);
@@ -390,7 +414,7 @@ impl Desktop {
                 .detach();
             }
         }
-        if !self.snapshot.is_null() && !self.first_frame {
+        if self.snapshot.is_some() && !self.first_frame {
             self.first_frame = true;
             self.first_frame_at = Some(Instant::now());
             // An administrator start counts as succeeded once data is on screen.
@@ -406,12 +430,12 @@ impl Desktop {
     }
     pub(in crate::frontend) fn accept_snapshot(
         &mut self,
-        mut snapshot: Value,
+        snapshot: Arc<argus_core::Snapshot>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        super::leaks::annotate(&mut snapshot, &self.leak_filter());
-        self.accept_snapshot_prepared(snapshot, None, None, window, cx);
+        let leaks = super::leaks::LeakAnnotations::compute(&snapshot, &self.leak_filter());
+        self.accept_snapshot_prepared(snapshot, leaks, None, None, window, cx);
         // Fixture samples feed the monitors as live ones do.
         self.refresh_monitors(cx);
     }
@@ -463,14 +487,15 @@ impl Desktop {
     }
     fn accept_snapshot_prepared(
         &mut self,
-        snapshot: Value,
+        snapshot: Arc<argus_core::Snapshot>,
+        leaks: super::leaks::LeakAnnotations,
         rows: Option<Vec<Row>>,
         open: Option<tables::WidthRows>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.chart_clock.borrow_mut().accept(
-            number(&snapshot, "timestamp"),
+            snapshot.timestamp as f64,
             self.interval as f64,
             Instant::now(),
             std::time::SystemTime::now()
@@ -479,17 +504,21 @@ impl Desktop {
                 .as_secs_f64()
                 * 1000.,
         );
-        self.sequence = snapshot["seq"].as_u64().unwrap_or(self.sequence + 1);
-        let icon_ids = values(&snapshot["processes"])
+        self.sequence = if snapshot.seq != 0 {
+            snapshot.seq
+        } else {
+            self.sequence + 1
+        };
+        let icon_ids = snapshot
+            .processes
             .iter()
             .flat_map(|process| {
                 [
-                    process["icon"].as_u64(),
-                    process["webView"]["hostIcon"].as_u64(),
+                    process.icon,
+                    process.web_view.as_ref().and_then(|w| w.host_icon),
                 ]
                 .into_iter()
                 .flatten()
-                .filter_map(|id| u32::try_from(id).ok())
             })
             .collect();
         self.ui
@@ -498,14 +527,23 @@ impl Desktop {
             .synchronize(icon_ids, |id| self.icon_png(id), window, cx);
         let start = Instant::now();
         self.timeline.push(&snapshot, self.interval as f64);
-        self.sensor_layout.observe(&snapshot["hardware"]);
+        self.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
-        let previous = std::mem::replace(&mut self.snapshot, snapshot);
-        self.notice_service_stop(previous["hardware"]["cpuSensors"]["state"].as_str());
+        let previous = self.snapshot.replace(snapshot);
+        self.leaks = Arc::new(leaks);
+        self.notice_service_stop(
+            previous
+                .as_deref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
+        );
         // New processes are tinted for a few samples.
-        let start_up = previous.is_null();
+        let start_up = previous.is_none();
         let seen = std::mem::take(&mut self.first_seen);
-        self.first_seen = values(&self.snapshot["processes"])
+        self.first_seen = self
+            .snapshot
+            .as_deref()
+            .map(|s| s.processes.as_slice())
+            .unwrap_or_default()
             .iter()
             .map(|p| {
                 let id = model::identity(p);
@@ -520,11 +558,6 @@ impl Desktop {
         self.tree_expanded
             .retain(|key| self.first_seen.contains_key(key));
         self.history_learn_kinds();
-        if !previous.is_null() {
-            cx.background_executor()
-                .spawn(async move { drop(previous) })
-                .detach();
-        }
         // A group gains and loses members, a selected process exits.
         self.sync_extra_counters(false);
         if self.page == "processes" {
@@ -560,8 +593,8 @@ impl Desktop {
     /// Whether a row's processes all started within the last three samples.
     pub(in crate::frontend) fn is_fresh(&self, row: &Row) -> bool {
         row.section.is_none()
-            && !row.members.is_empty()
-            && row.members.iter().all(|member| {
+            && row.member_count() > 0
+            && row.members().all(|member| {
                 self.first_seen
                     .get(&model::identity(member))
                     .is_some_and(|first| *first != 0 && self.sequence.saturating_sub(*first) < 3)
@@ -627,10 +660,10 @@ impl Desktop {
             (AppCommand::ListStartup, "startup"),
             (AppCommand::ListConnections, "connections"),
         ] {
-            let read = if cache == "connections" {
-                self.connections.is_some()
-            } else {
-                self.data.contains_key(cache)
+            let read = match cache {
+                "services" => self.services.is_some(),
+                "startup" => self.startup.is_some(),
+                _ => self.connections.is_some(),
             };
             if !read {
                 self.request(command, Some(cache), RequestMeta::default(), window, cx);
@@ -756,9 +789,11 @@ impl Desktop {
         }
         let name = pid
             .and_then(|pid| {
-                values(&self.snapshot["processes"])
+                self.snapshot
+                    .as_deref()?
+                    .processes
                     .iter()
-                    .find(|p| p["pid"].as_u64() == Some(pid as u64))
+                    .find(|p| p.pid == pid)
                     .map(model::title)
             })
             .unwrap_or_else(|| meta.target_name.clone().unwrap_or_default());
@@ -1033,7 +1068,9 @@ impl Desktop {
                     return;
                 }
                 self.tree_expanded = if expand {
-                    model::tree_parents(values(&self.snapshot["processes"]))
+                    self.snapshot
+                        .as_deref()
+                        .map_or_else(HashSet::new, |s| model::tree_parents(&s.processes))
                 } else {
                     HashSet::new()
                 };
@@ -1477,12 +1514,14 @@ impl Desktop {
                 cx.notify();
             }
             "startup" => {
-                if row.raw["blocked"].is_null() {
+                if let Some(item) = row.startup_info()
+                    && item.blocked.is_none()
+                {
                     self.act(
                         Action::Invoke(UiCommand::SetStartupEnabled {
-                            id: text(&row.raw, "id").to_owned(),
-                            name: Some(text(&row.raw, "name").to_owned()),
-                            enabled: !boolean(&row.raw, "enabled"),
+                            id: item.id.clone(),
+                            name: Some(item.name.clone()),
+                            enabled: !item.enabled,
                         }),
                         window,
                         cx,
@@ -1494,9 +1533,9 @@ impl Desktop {
                 self.act(Action::Fold(row.key.clone()), window, cx);
             }
             _ => {
-                if row.raw["pid"].as_u64().is_some_and(|pid| pid != 0) {
+                if let Some(pid) = row.pid().filter(|&pid| pid != 0) {
                     self.act(
-                        Action::Preference("revealProcess".into(), json!({"pid": row.raw["pid"]})),
+                        Action::Preference("revealProcess".into(), json!({"pid": pid})),
                         window,
                         cx,
                     );
@@ -1553,13 +1592,20 @@ impl Desktop {
         }
         cx.notify();
     }
-    fn find_picked_process(&self, pid: u64, create_time: Option<i64>) -> Option<Value> {
-        values(&self.snapshot["processes"])
+    fn find_picked_process(
+        &self,
+        pid: u64,
+        create_time: Option<i64>,
+    ) -> Option<argus_core::ProcessRow> {
+        let pid = u32::try_from(pid).ok()?;
+        self.snapshot
+            .as_deref()?
+            .processes
             .iter()
             .find(|p| {
-                p["pid"].as_u64() == Some(pid)
-                    && match (create_time, p["createTime"].as_i64()) {
-                        (Some(expected), Some(actual)) if actual > 0 => actual == expected,
+                p.pid == pid
+                    && match create_time {
+                        Some(expected) if p.create_time.0 > 0 => p.create_time.0 == expected,
                         _ => true,
                     }
             })

@@ -24,7 +24,7 @@ use std::sync::Arc;
 
 use crate::diagnostics::startup_phase;
 use crate::gpu_process::GpuAdapters;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub use battery::{BatteryInfo, BatteryStats};
 pub use cpu::cpu_info;
@@ -51,8 +51,8 @@ pub fn gpu_adapters() -> GpuAdapters {
     gpu::GpuTracker::new_with_vendor(false, &npus.luids()).adapters()
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Hardware {
     pub cpu: Arc<CpuInfo>,
     /// Overall clock in MHz; direct Windows readings take priority.

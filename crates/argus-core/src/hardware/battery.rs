@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA,
     SP_DEVICE_INTERFACE_DETAIL_DATA_W, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
@@ -35,8 +35,8 @@ const INFO_EVERY: Duration = Duration::from_secs(60);
 /// Batteries come and go only on docks and some tablets.
 const RESCAN_EVERY: Duration = Duration::from_secs(30);
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct BatteryInfo {
     pub id: String,
     pub name: String,
@@ -52,7 +52,7 @@ pub struct BatteryInfo {
     pub manufactured: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatteryStats {
     pub info: Arc<BatteryInfo>,
@@ -72,6 +72,43 @@ pub struct BatteryStats {
     pub remaining: Option<u32>,
     /// °C, if the battery reports it.
     pub temperature: Option<f32>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct BatteryStatsWire {
+    info: Arc<BatteryInfo>,
+    percent: f32,
+    capacity: Option<u32>,
+    rate: Option<i32>,
+    voltage: Option<u32>,
+    state: String,
+    plugged_in: bool,
+    critical: bool,
+    remaining: Option<u32>,
+    temperature: Option<f32>,
+}
+
+impl<'de> serde::Deserialize<'de> for BatteryStats {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <BatteryStatsWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            info: w.info,
+            percent: w.percent,
+            capacity: w.capacity,
+            rate: w.rate,
+            voltage: w.voltage,
+            state: if w.state.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.state, crate::serde_intern::BATTERY_STATES)
+            },
+            plugged_in: w.plugged_in,
+            critical: w.critical,
+            remaining: w.remaining,
+            temperature: w.temperature,
+        })
+    }
 }
 
 struct Battery {

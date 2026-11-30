@@ -25,35 +25,46 @@ pub(super) struct NameFacts {
     /// Startup name dimming and the missing-target badge, respectively.
     pub startup_disabled: bool,
     pub startup_missing: bool,
-    /// The leak alert the row carries (`leaks::row_kind`).
-    pub leak: Option<&'static str>,
+    /// The leak alert the row carries (`LeakAnnotations::row_kind`).
+    pub leak: Option<crate::frontend::leaks::LeakKind>,
 }
 
 impl NameFacts {
-    fn of(row: &Row) -> Self {
-        let mut efficiency_count = 0;
+    fn of(
+        row: &Row,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+        owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+    ) -> Self {
+        let mut efficiency_count = 0usize;
         let mut all_suspended = true;
-        for member in &row.members {
-            efficiency_count += usize::from(boolean(member, "efficiency"));
-            all_suspended &= boolean(member, "suspended");
+        let mut proc_count = 0usize;
+        for member in row.members() {
+            proc_count += 1;
+            efficiency_count += usize::from(member.efficiency);
+            all_suspended &= member.suspended;
         }
-        let members = row.raw["connectionCount"]
-            .as_u64()
-            .map_or(row.members.len(), |n| n as usize);
+        let members = match &row.kind {
+            model::RowKind::ConnectionGroup { count, .. } => *count,
+            _ => proc_count,
+        };
+        let primary = row.primary_process();
+        let startup = row.startup_info();
         Self {
             efficiency_count,
             all_suspended,
-            suspended: boolean(&row.raw, "suspended"),
-            kernel: !boolean(&row.raw, "countersPending")
-                && row.raw["path"].is_null()
-                && row.members.len() <= 1,
-            icon_id: icon_id(&row.raw),
+            suspended: primary.is_some_and(|p| p.suspended),
+            kernel: primary.is_some_and(|p| !p.counters_pending && p.path.is_none())
+                && proc_count <= 1,
+            icon_id: row_icon_id(row, owners),
             members,
             member_count: members.to_string().into(),
-            entry_count: row.raw["entryCount"].to_string().into(),
-            startup_disabled: !boolean(&row.raw, "enabled"),
-            startup_missing: !boolean(&row.raw, "exists") && !row.raw["path"].is_null(),
-            leak: crate::frontend::leaks::row_kind(&row.members),
+            entry_count: row
+                .entry_count()
+                .map_or_else(|| "null".to_owned(), |c| c.to_string())
+                .into(),
+            startup_disabled: startup.is_some_and(|s| !s.enabled),
+            startup_missing: startup.is_some_and(|s| !s.exists && s.path.is_some()),
+            leak: leaks.row_kind(row),
         }
     }
 }
@@ -123,7 +134,14 @@ pub(super) struct CellSpec {
 }
 
 impl CellSpec {
-    fn of(row: &Row, field: &Field, bits: bool, processes: bool, style: &CellStyle) -> Self {
+    fn of(
+        row: &Row,
+        field: &Field,
+        bits: bool,
+        processes: bool,
+        style: &CellStyle,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+    ) -> Self {
         let p = &style.palette;
         let mut spec = Self {
             text: display_cell(row, field, bits).into(),
@@ -170,10 +188,10 @@ impl CellSpec {
             }
             CellKind::StartType => {
                 // A start type pending a restart shows as what it will be.
-                let start = match text(&row.raw, "pendingStartType") {
-                    "" => text(&row.raw, "startType"),
-                    pending => pending,
-                };
+                let start = row
+                    .service_info()
+                    .and_then(|s| s.pending_start_type.or(s.start_type))
+                    .unwrap_or("");
                 spec.color = match start {
                     "manual" => Some(p.faint),
                     "disabled" => Some(p.io),
@@ -182,8 +200,9 @@ impl CellSpec {
             }
             _ => {
                 spec.hint_area = HintArea::Whole;
+                let col = columns::ProcessColumn::from_key(field.key);
                 // Reuse this reading for both the idle tone and the heat fill.
-                let reading = row.metric(field.key);
+                let reading = col.and_then(|c| row.metric(c));
                 let dim = match field.kind {
                     CellKind::Percent => reading.is_none_or(|v| v < 0.05),
                     CellKind::Rate | CellKind::NetworkRate | CellKind::EventRate => {
@@ -192,15 +211,17 @@ impl CellSpec {
                     CellKind::Power => reading.is_none_or(|v| columns::power_level(v) == 0),
                     _ => false,
                 };
-                let delayed = row.native_pending(field.key)
-                    && row.members.iter().any(|member| boolean(member, "stale"));
+                let delayed = col.is_some_and(|c| row.native_pending(c))
+                    && row.members().any(|member| member.stale);
                 if dim || delayed {
                     spec.color = Some(p.faint);
                 }
                 // The count a handle leak alert is about, in its amber.
                 if processes
                     && field.key == "handles"
-                    && row.members.iter().any(|m| text(m, "leak") == "handles")
+                    && row.members().any(|m| {
+                        leaks.process_kind(m) == Some(argus_core::leaks::LeakKind::Handles)
+                    })
                 {
                     spec.color = Some(p.io);
                 }
@@ -246,6 +267,7 @@ impl CellSpec {
 #[derive(Default)]
 pub(super) struct CellValues {
     source: std::sync::Weak<Vec<Row>>,
+    pub(super) leaks: Arc<crate::frontend::leaks::LeakAnnotations>,
     page: String,
     bits: bool,
     style: Option<CellStyle>,
@@ -254,11 +276,21 @@ pub(super) struct CellValues {
 }
 
 impl CellValues {
-    pub(super) fn configure(&mut self, rows: &Arc<Vec<Row>>, page: &str, bits: bool, cx: &App) {
-        if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows)) {
+    pub(super) fn configure(
+        &mut self,
+        rows: &Arc<Vec<Row>>,
+        page: &str,
+        bits: bool,
+        leaks: &Arc<crate::frontend::leaks::LeakAnnotations>,
+        cx: &App,
+    ) {
+        if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows))
+            || !Arc::ptr_eq(&self.leaks, leaks)
+        {
             self.values.clear();
             self.names.clear();
             self.source = Arc::downgrade(rows);
+            self.leaks = Arc::clone(leaks);
         }
         if self.page != page || self.bits != bits {
             self.values.clear();
@@ -291,16 +323,30 @@ impl CellValues {
             .style
             .as_ref()
             .expect("cell styles prepared before rows");
-        self.values
-            .entry((index, field.key))
-            .or_insert_with(|| CellSpec::of(row, field, self.bits, self.page == "processes", style))
+        let leaks = &self.leaks;
+        self.values.entry((index, field.key)).or_insert_with(|| {
+            CellSpec::of(
+                row,
+                field,
+                self.bits,
+                self.page == "processes",
+                style,
+                leaks,
+            )
+        })
     }
 
     /// Initialize after the row list is installed, once even for large groups.
-    fn prepare_name(&mut self, index: usize, row: &Row) {
+    fn prepare_name(
+        &mut self,
+        index: usize,
+        row: &Row,
+        owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+    ) {
+        let leaks = &self.leaks;
         self.names
             .entry(index)
-            .or_insert_with(|| NameFacts::of(row));
+            .or_insert_with(|| NameFacts::of(row, leaks, owners));
     }
 }
 
@@ -373,10 +419,13 @@ impl NativeTable {
             .flatten();
         match field.kind {
             CellKind::Enabled => {
-                let enabled = boolean(&row.raw, "enabled");
-                let blocked = !row.raw["blocked"].is_null();
-                let id = text(&row.raw, "id").to_owned();
-                let item_name = text(&row.raw, "name").to_owned();
+                let Some(item) = row.startup_info() else {
+                    return Content::Element(element.into_any_element());
+                };
+                let enabled = item.enabled;
+                let blocked = item.blocked.is_some();
+                let id = item.id.clone();
+                let item_name = item.name.clone();
                 let switch =
                     gpui_kit::component::switch::Switch::new(("startup-toggle", row_index))
                         .checked(enabled)
@@ -424,7 +473,7 @@ impl NativeTable {
                 };
             }
             CellKind::ServiceState => {
-                let state = text(&row.raw, "state");
+                let state = row.service_info().map_or("", |s| s.state);
                 element = element
                     .gap(px(7.))
                     .child(dot(if state == "running" {
@@ -439,7 +488,7 @@ impl NativeTable {
             // A program's heading has no state of its own.
             CellKind::ConnectionState if row.expandable => {}
             CellKind::ConnectionState => {
-                let state = text(&row.raw, "state");
+                let state = row.connection_info().and_then(|c| c.state).unwrap_or("");
                 element = element.gap(px(7.)).child(dot(match state {
                     "established" => p.network,
                     "listen" => p.cpu,
@@ -450,12 +499,11 @@ impl NativeTable {
                 }
             }
             CellKind::Protocol => {
+                let ipv6 = row.connection_info().is_some_and(|c| c.ipv6);
                 element = element
                     .gap(px(6.))
                     .child(value)
-                    .when(boolean(&row.raw, "ipv6"), |d| {
-                        d.child(tag("v6", p.stroke_strong, p.muted))
-                    });
+                    .when(ipv6, |d| d.child(tag("v6", p.stroke_strong, p.muted)));
             }
             // Every other kind is text (`text_cell`).
             _ => element = element.child(value),
@@ -463,11 +511,21 @@ impl NativeTable {
         Content::Element(element.into_any_element())
     }
 }
-fn icon_id(raw: &Value) -> Option<u32> {
-    raw["webView"]["hostIcon"]
-        .as_u64()
-        .or_else(|| raw["icon"].as_u64())
-        .map(|id| id as u32)
+fn row_icon_id(
+    row: &Row,
+    owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+) -> Option<u32> {
+    match &row.kind {
+        model::RowKind::Process { .. } | model::RowKind::ProcessGroup { .. } => row
+            .primary_process()
+            .and_then(|p| p.web_view.as_ref().and_then(|w| w.host_icon).or(p.icon)),
+        model::RowKind::Startup(item) => item.icon,
+        model::RowKind::Connection(conn) => (conn.pid != 0)
+            .then(|| owners.and_then(|o| o.get(&conn.pid)).and_then(|o| o.icon))
+            .flatten(),
+        model::RowKind::ConnectionGroup { icon, .. } => *icon,
+        model::RowKind::Service(_) => None,
+    }
 }
 /// A small outlined label, with the shared tag style.
 fn tag(text: impl Into<SharedString>, border: Hsla, color: Hsla) -> Plain {
@@ -579,24 +637,27 @@ impl NativeTable {
     }
     /// The hover hint for a cell other than the first, if any.
     pub(super) fn cell_hint(&self, row: &Row, field: &Field, cx: &App) -> Option<String> {
-        let raw = &row.raw;
+        let col = columns::ProcessColumn::from_key(field.key);
         // A text column (the sampled priority levels) has its value as text.
-        let present = row.metric(field.key).is_some()
-            || (field.kind == CellKind::ProcessText && row.column_text(field.key).is_some());
+        let present = col.is_some_and(|c| row.metric(c).is_some())
+            || (field.kind == CellKind::ProcessText
+                && col.is_some_and(|c| row.column_text(c).is_some()));
         if self.page == "processes"
-            && row.native_pending(field.key)
+            && col.is_some_and(|c| row.native_pending(c))
             && !present
-            && row.members.iter().any(|p| boolean(p, "countersPending"))
+            && row.members().any(|p| p.counters_pending)
         {
             return Some(label("processes.countersPending"));
         }
-        if self.page == "processes" && row.native_pending(field.key) && present {
+        if self.page == "processes" && col.is_some_and(|c| row.native_pending(c)) && present {
             return Some(label("processes.refreshPending"));
         }
         match (self.page.as_str(), field.key) {
             // Why a process has no disk reading. Working it out reads every
             // process, so once a sample, as the interface's memo.
-            ("processes", key) if columns::disk(key) && row.metric(key).is_none() => {
+            ("processes", key)
+                if columns::disk(key) && col.is_none_or(|c| row.metric(c).is_none()) =>
+            {
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
                 let requests = columns::disk_requests(key);
@@ -612,21 +673,25 @@ impl NativeTable {
             }
             // Keep the full class name available when a manual width truncates it;
             // custom values instead explain where they sit between the classes.
-            ("processes", "basePriority") if row.metric(field.key).is_some() => {
-                super::base_priority_hint(&row.members[0])
-                    .or_else(|| super::base_priority(&row.members[0]))
+            ("processes", "basePriority") if col.is_some_and(|c| row.metric(c).is_some()) => {
+                let first = row.primary_process()?;
+                super::base_priority_hint(first).or_else(|| super::base_priority(first))
             }
             // The busiest engine, which the figure is the share of.
             ("processes", "gpu") => row.gpu_usage().engine.clone().filter(|e| !e.is_empty()),
             // Why the count is in amber.
-            ("processes", "handles")
-                if row.members.iter().any(|m| text(m, "leak") == "handles") =>
-            {
+            ("processes", "handles") => {
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
-                app.row_leak(&row.members)
-                    .filter(|leak| text(leak, "kind") == "handles")
-                    .map(crate::frontend::leaks::describe)
+                if row.members().any(|m| {
+                    app.leaks.process_kind(m) == Some(argus_core::leaks::LeakKind::Handles)
+                }) {
+                    app.row_leak(row)
+                        .filter(|leak| leak.kind == argus_core::leaks::LeakKind::Handles)
+                        .map(crate::frontend::leaks::describe)
+                } else {
+                    None
+                }
             }
             ("processes", "net") => {
                 let owner = self.owner.upgrade()?;
@@ -635,64 +700,84 @@ impl NativeTable {
                     .prefs
                     .get::<String>("netUnit", "bytes".into())
                     == "bits";
-                let rate = |key| charts::net_rate(row.metric(key).unwrap_or(0.), bits);
+                let rate = |col| charts::net_rate(row.metric(col).unwrap_or(0.), bits);
                 Some(tr!(
                     "processes.netRates",
-                    sent = rate("netSent"),
-                    received = rate("netReceived")
+                    sent = rate(columns::ProcessColumn::NetSent),
+                    received = rate(columns::ProcessColumn::NetReceived)
                 ))
             }
             // The process a running service lives in.
             ("services", "pid") => {
-                let pid = raw["pid"].as_u64().filter(|pid| *pid != 0)?;
+                let pid = row.service_info()?.pid;
+                if pid == 0 {
+                    return None;
+                }
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
-                Some(text(app.process(pid)?, "name").to_owned()).filter(|name| !name.is_empty())
+                let name = &app.process(pid)?.name;
+                (!name.is_empty()).then(|| name.to_string())
             }
-            ("services", "description") | ("startup", "command") => {
-                Some(text(raw, field.key).to_owned()).filter(|hint| !hint.is_empty())
+            ("services", "description") => row
+                .service_info()?
+                .description
+                .as_deref()
+                .filter(|hint| !hint.is_empty())
+                .map(str::to_owned),
+            ("startup", "command") => {
+                let cmd = &row.startup_info()?.command;
+                (!cmd.is_empty()).then(|| cmd.clone())
             }
             // What the cell shows, localized levels included.
-            ("processes", _) if field.kind == CellKind::ProcessText => row
-                .column_text(field.key)
+            ("processes", _) if field.kind == CellKind::ProcessText => col
+                .and_then(|c| row.column_text(c))
                 .map(|value| columns::shown(field.key, value).into_owned()),
-            ("startup", "enabled") => raw["blocked"]
-                .as_str()
+            ("startup", "enabled") => row
+                .startup_info()?
+                .blocked
                 .map(|reason| label(&format!("startup.blocked.{reason}"))),
             _ => None,
         }
     }
     /// The `title` of the first cell's name: the whole name and what it runs.
     pub(super) fn name_hint(&self, row: &Row, cx: &App) -> Option<String> {
-        let raw = &row.raw;
         let hint = match self.page.as_str() {
-            "processes" => format!(
-                "{}\n{}",
-                row.title,
-                raw["path"].as_str().unwrap_or(text(raw, "name"))
-            ),
+            "processes" => {
+                let p = row.primary_process()?;
+                let detail = p.path.as_deref().unwrap_or(&p.name);
+                format!("{}\n{}", row.title, detail)
+            }
             "services" => row.title.clone(),
-            "startup" => [text(raw, "name"), text(raw, "entry")]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n"),
+            "startup" => {
+                let item = row.startup_info()?;
+                [item.name.as_str(), item.entry.as_str()]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
             // The executable of the connection's process.
             "network" => {
+                let pid = row.connection_info()?.pid;
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
-                app.process(raw["pid"].as_u64()?)?["path"]
-                    .as_str()?
-                    .to_owned()
+                app.process(pid)?.path.as_deref()?.to_owned()
             }
             _ => return None,
         };
         (!hint.is_empty()).then_some(hint)
     }
     /// Stable row facts for either element-based or directly drawn names.
-    pub(super) fn name_facts(&mut self, row_index: usize) -> &NameFacts {
+    pub(super) fn name_facts(&mut self, row_index: usize, cx: &App) -> &NameFacts {
+        let owners = if self.page == "network" {
+            self.owner.upgrade()
+        } else {
+            None
+        };
+        let app = owners.as_ref().map(|o| o.read(cx));
+        let owner_map = app.as_ref().map(|a| &*a.owners);
         self.cell_values
-            .prepare_name(row_index, &self.rows[row_index]);
+            .prepare_name(row_index, &self.rows[row_index], owner_map);
         &self.cell_values.names[&row_index]
     }
     /// The first cell: fold control, icon, name and the marks that follow it.
@@ -702,7 +787,7 @@ impl NativeTable {
         element: Plain,
         cx: &mut Context<TableState<Self>>,
     ) -> Plain {
-        self.name_facts(row_index);
+        self.name_facts(row_index, cx);
         let row = &self.rows[row_index];
         let facts = &self.cell_values.names[&row_index];
         let p = &self.cell_values.style().palette;
@@ -991,8 +1076,7 @@ impl NativeTable {
                     .then(|| {
                         let owner = self.owner.upgrade()?;
                         let app = owner.read(cx);
-                        app.row_leak(&row.members)
-                            .map(crate::frontend::leaks::describe)
+                        app.row_leak(row).map(crate::frontend::leaks::describe)
                     })
                     .flatten();
                 element = element.child(hint(mark, "leak", why));
@@ -1032,10 +1116,14 @@ mod tests {
     use super::{
         CellKind, CellSpec, CellValues, Field, HintArea, NameFacts, Row, Track, display_cell,
     };
+    use crate::frontend::leaks::LeakAnnotations;
+    use argus_core::{
+        ProcessBirthMs, ProcessRow, Snapshot, WebViewInfo, services::ServiceInfo,
+        startup::StartupItem,
+    };
     use gpui_kit::component::{Theme, ThemeMode};
     use gpui_kit::{px, rgb};
     use gpui_test::TestAppContext;
-    use serde_json::json;
     use std::sync::Arc;
 
     fn field(key: &'static str, kind: CellKind) -> Field {
@@ -1053,23 +1141,40 @@ mod tests {
         let cx = TestAppContext::single();
         cx.update(|cx| {
             cx.set_global(Theme::default());
+            let snap = Arc::new(Snapshot {
+                processes: vec![
+                    ProcessRow {
+                        pid: 42,
+                        create_time: ProcessBirthMs(1),
+                        net_received: 2048,
+                        net_sent: 1024,
+                        ..Default::default()
+                    },
+                    ProcessRow::default(),
+                ],
+                ..Default::default()
+            });
             let rows = Arc::new(vec![Row::process(
-                json!({"pid": 42, "createTime": 1, "netReceived": 2048, "netSent": 1024}),
+                &snap,
                 0,
+                "42:1".into(),
+                String::new(),
+                String::new(),
             )]);
+            let leaks = Arc::new(LeakAnnotations::default());
             let field = field("net", CellKind::NetworkRate);
             let mut cache = CellValues::default();
-            cache.configure(&rows, "processes", false, cx);
+            cache.configure(&rows, "processes", false, &leaks, cx);
             let original = cache.get(0, &rows[0], &field).clone();
-            cache.prepare_name(0, &rows[0]);
-            cache.configure(&rows.clone(), "processes", false, cx);
+            cache.prepare_name(0, &rows[0], None);
+            cache.configure(&rows.clone(), "processes", false, &leaks, cx);
             assert_eq!(cache.values.len(), 1);
             assert_eq!(cache.names.len(), 1);
-            // A hit must not consult the supplied JSON, even for tone or heat.
-            let empty = Row::process(json!({}), 0);
+            // A hit must not consult the supplied row, even for tone or heat.
+            let empty = Row::process(&snap, 1, "0:0".into(), String::new(), String::new());
             assert_eq!(cache.get(0, &empty, &field), &original);
 
-            cache.configure(&rows, "processes", true, cx);
+            cache.configure(&rows, "processes", true, &leaks, cx);
             assert!(cache.values.is_empty());
             assert_eq!(cache.names.len(), 1);
             assert_eq!(
@@ -1077,14 +1182,14 @@ mod tests {
                 display_cell(&rows[0], &field, true)
             );
 
-            cache.configure(&rows, "network", true, cx);
+            cache.configure(&rows, "network", true, &leaks, cx);
             assert!(cache.values.is_empty());
             assert!(cache.get(0, &rows[0], &field).background.is_none());
             assert!(original.background.is_some());
 
             // A new allocation at the same row index/key replaces every fact.
             let replacement = Arc::new(vec![empty]);
-            cache.configure(&replacement, "processes", false, cx);
+            cache.configure(&replacement, "processes", false, &leaks, cx);
             assert!(cache.values.is_empty());
             assert!(cache.names.is_empty());
             assert_ne!(cache.get(0, &replacement[0], &field), &original);
@@ -1096,11 +1201,26 @@ mod tests {
         let cx = TestAppContext::single();
         cx.update(|cx| {
             cx.set_global(Theme::default());
-            let rows = Arc::new(vec![Row::process(json!({"pid": 42, "cpu": 15}), 0)]);
+            let snap = Arc::new(Snapshot {
+                processes: vec![ProcessRow {
+                    pid: 42,
+                    cpu: 15.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            let rows = Arc::new(vec![Row::process(
+                &snap,
+                0,
+                "42:0".into(),
+                String::new(),
+                String::new(),
+            )]);
+            let leaks = Arc::new(LeakAnnotations::default());
             let field = field("cpu", CellKind::Percent);
             let mut cache = CellValues::default();
-            cache.configure(&rows, "processes", false, cx);
-            cache.prepare_name(0, &rows[0]);
+            cache.configure(&rows, "processes", false, &leaks, cx);
+            cache.prepare_name(0, &rows[0], None);
             for change in 0..7 {
                 cache.get(0, &rows[0], &field);
                 cache.prepare(cx);
@@ -1138,11 +1258,20 @@ mod tests {
             let mut cache = CellValues::default();
             cache.prepare(cx);
             let style = cache.style();
+            let leaks = LeakAnnotations::default();
             let cpu = field("cpu", CellKind::Percent);
-            for (reading, dim) in [(0.049, true), (0.05, false), (19., false)] {
+            for (reading, dim) in [(0.049f32, true), (0.05, false), (19., false)] {
                 for stale in [false, true] {
-                    let row = Row::process(json!({"cpu": reading, "stale": stale}), 0);
-                    let spec = CellSpec::of(&row, &cpu, false, true, style);
+                    let snap = Arc::new(Snapshot {
+                        processes: vec![ProcessRow {
+                            cpu: reading,
+                            stale,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    });
+                    let row = Row::process(&snap, 0, "0:0".into(), String::new(), String::new());
+                    let spec = CellSpec::of(&row, &cpu, false, true, style, &leaks);
                     assert_eq!(spec.color, (dim || stale).then_some(style.palette.faint));
                     assert!(spec.background.is_some());
                     assert!(spec.end && !spec.truncate);
@@ -1150,12 +1279,18 @@ mod tests {
                     assert_eq!(spec.text, display_cell(&row, &cpu, false));
                 }
             }
-            let mut heading = Row::process(json!({"privateWs": 4096}), 0);
-            heading.section = Some("apps".into());
+            let heading_snap = Arc::new(Snapshot {
+                processes: vec![ProcessRow {
+                    private_ws: 4096,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            let mut heading = Row::section(&heading_snap, vec![0], "apps", String::new());
             let memory = field("mem", CellKind::Memory);
             for expanded in [false, true] {
                 heading.expanded = expanded;
-                let spec = CellSpec::of(&heading, &memory, false, true, style);
+                let spec = CellSpec::of(&heading, &memory, false, true, style, &leaks);
                 assert_eq!(
                     spec.color,
                     Some(if expanded {
@@ -1168,28 +1303,41 @@ mod tests {
                 assert!(spec.background.is_none());
                 assert_eq!(spec.hint_area, HintArea::SectionMemory);
             }
-            let row = Row::item(
-                json!({"startType": "disabled", "localPort": 80}),
+            let conn = Row::connection(
+                Arc::new(argus_core::connections::Connection {
+                    local_port: 80,
+                    ..Default::default()
+                }),
                 "item".into(),
                 String::new(),
             );
             let port = CellSpec::of(
-                &row,
+                &conn,
                 &field("localPort", CellKind::PortDim),
                 false,
                 false,
                 style,
+                &leaks,
             );
             assert_eq!(port.font_family.as_ref(), Some(&style.key.mono_font));
             assert!(port.truncate);
             assert_eq!(port.color, Some(style.palette.faint));
             assert_eq!(port.hint_area, HintArea::Text);
+            let svc = Row::service(
+                Arc::new(ServiceInfo {
+                    start_type: Some("disabled"),
+                    ..Default::default()
+                }),
+                "svc".into(),
+                String::new(),
+            );
             let start = CellSpec::of(
-                &row,
+                &svc,
                 &field("startType", CellKind::StartType),
                 false,
                 false,
                 style,
+                &leaks,
             );
             assert_eq!(start.color, Some(style.palette.io));
             assert_eq!(start.hint_area, HintArea::None);
@@ -1198,32 +1346,74 @@ mod tests {
 
     #[test]
     fn name_facts_preserve_representative_group_and_startup_distinctions() {
-        let mut row = Row::process(
-            json!({"icon": 7, "webView": {"hostIcon": 11}, "suspended": true}),
-            0,
+        let leaks = LeakAnnotations::default();
+        let group_snap = Arc::new(Snapshot {
+            processes: vec![
+                ProcessRow {
+                    icon: Some(7),
+                    web_view: Some(Arc::new(WebViewInfo {
+                        host_icon: Some(11),
+                        ..Default::default()
+                    })),
+                    suspended: true,
+                    ..Default::default()
+                },
+                ProcessRow {
+                    efficiency: true,
+                    suspended: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let row = Row::process_group(
+            &group_snap,
+            vec![0, 1],
+            crate::frontend::model::GroupKind::App,
+            "g:app".into(),
+            String::new(),
+            String::new(),
         );
-        row.members
-            .push(json!({"efficiency": true, "suspended": false}));
-        let facts = NameFacts::of(&row);
+        let facts = NameFacts::of(&row, &leaks, None);
         assert_eq!(facts.icon_id, Some(11));
         assert_eq!(facts.efficiency_count, 1);
         assert!(facts.suspended && !facts.all_suspended && !facts.kernel);
         assert_eq!(facts.members, 2);
-        assert_eq!(facts.member_count, row.members.len().to_string());
-        row.members.pop();
-        row.raw["webView"] = json!(null);
-        assert_eq!(NameFacts::of(&row).icon_id, Some(7));
-        assert!(NameFacts::of(&row).kernel);
-        assert!(NameFacts::of(&row).all_suspended);
-        row.raw["countersPending"] = json!(true);
-        assert!(!NameFacts::of(&row).kernel);
-        let item = Row::item(
-            json!({"path": "missing.exe", "exists": false, "enabled": false, "entryCount": null}),
+        assert_eq!(facts.member_count, "2");
+
+        let mut p_only = group_snap.processes[0].clone();
+        p_only.web_view = None;
+        let single_snap = Arc::new(Snapshot {
+            processes: vec![p_only],
+            ..Default::default()
+        });
+        let single = Row::process(&single_snap, 0, "0:0".into(), String::new(), String::new());
+        assert_eq!(NameFacts::of(&single, &leaks, None).icon_id, Some(7));
+        assert!(NameFacts::of(&single, &leaks, None).kernel);
+        assert!(NameFacts::of(&single, &leaks, None).all_suspended);
+
+        let mut pending = single_snap.processes[0].clone();
+        pending.counters_pending = true;
+        let pending_snap = Arc::new(Snapshot {
+            processes: vec![pending],
+            ..Default::default()
+        });
+        let pending_row =
+            Row::process(&pending_snap, 0, "0:0".into(), String::new(), String::new());
+        assert!(!NameFacts::of(&pending_row, &leaks, None).kernel);
+
+        let item = Row::startup(
+            Arc::new(StartupItem {
+                path: Some("missing.exe".into()),
+                exists: false,
+                enabled: false,
+                ..Default::default()
+            }),
             "item".into(),
             String::new(),
         );
-        let facts = NameFacts::of(&item);
+        let facts = NameFacts::of(&item, &leaks, None);
         assert!(facts.startup_disabled && facts.startup_missing && facts.all_suspended);
-        assert_eq!(facts.entry_count, item.raw["entryCount"].to_string());
+        assert_eq!(facts.entry_count, "null");
     }
 }

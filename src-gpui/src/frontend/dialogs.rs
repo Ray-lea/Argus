@@ -341,9 +341,10 @@ impl Desktop {
             .and_then(|key| self.rows.iter().find(|r| &r.key == key))
             .filter(|r| r.section.is_none())
         {
+            let members: Vec<_> = row.members().collect();
             self.open_dialog(
                 kind,
-                json!({"members":row.members,"name":row.title}),
+                json!({"members": members, "name": row.title}),
                 window,
                 cx,
             );
@@ -517,7 +518,10 @@ impl Desktop {
                 )
             }
             "endTree" => {
-                let descendants = self.descendants(&first);
+                let descendants = self.descendants(
+                    first["pid"].as_u64().unwrap_or(0) as u32,
+                    first["createTime"].as_i64().unwrap_or(0),
+                );
                 (
                     tr!("actions.endTree.title", name = name),
                     if descendants > 0 {
@@ -1806,11 +1810,11 @@ impl Desktop {
     /// A process's own icon, or the generic app glyph.
     pub(in crate::frontend) fn process_icon(
         &self,
-        process: Option<&Value>,
+        process: Option<&argus_core::ProcessRow>,
         size: f32,
         cx: &App,
     ) -> AnyElement {
-        let id = process.and_then(|p| p["icon"].as_u64()).map(|id| id as u32);
+        let id = process.and_then(|p| p.icon);
         let image = id.and_then(|id| self.process_image(id));
         let _ = cx;
         match image {
@@ -2513,8 +2517,8 @@ fn part_height_changed(previous: Pixels, measured: Pixels, scale: f32) -> bool {
 }
 
 /// The executable name as the processes report it, else as given.
-fn name_of(same: &[&Value]) -> Option<String> {
-    same.first().map(|p| text(p, "name").to_owned())
+fn name_of(same: &[&argus_core::ProcessRow]) -> Option<String> {
+    same.first().map(|p| p.name.to_string())
 }
 
 const SCRIM_FADE: Duration = Duration::from_millis(167);

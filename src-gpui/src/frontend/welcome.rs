@@ -172,7 +172,7 @@ impl Desktop {
     ) {
         if self.welcome_checked
             || self.options.test
-            || self.snapshot.is_null()
+            || self.snapshot.is_none()
             || self.modal.is_some()
         {
             return;

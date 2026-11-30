@@ -1063,8 +1063,10 @@ impl Desktop {
             "processes" => self.process_menu(row),
             "services" => self.service_menu(row),
             "startup" => {
-                let raw = &row.raw;
-                let path = raw["path"].as_str().filter(|p| !p.is_empty());
+                let Some(item) = row.startup_info() else {
+                    return Vec::new();
+                };
+                let path = item.path.as_deref().filter(|p| !p.is_empty());
                 // Asks first. A packaged task belongs to its app, which only
                 // lets it be disabled.
                 let delete = MenuItem::new(
@@ -1072,16 +1074,16 @@ impl Desktop {
                     Action::Dialog(
                         "deleteStartup".into(),
                         json!({
-                            "id": raw["id"],
-                            "name": text(raw, "name"),
-                            "entry": raw["entry"],
-                            "location": raw["location"],
+                            "id": item.id,
+                            "name": item.name,
+                            "entry": item.entry,
+                            "location": item.location,
                         }),
                     ),
                 )
                 .icon("TrashIcon")
                 .danger();
-                let delete = if text(raw, "location") == "package" {
+                let delete = if item.location == "package" {
                     delete
                         .disabled(true)
                         .detail(label("startup.delete.disableOnly"))
@@ -1090,18 +1092,18 @@ impl Desktop {
                 };
                 vec![
                     MenuItem::new(
-                        label(if boolean(raw, "enabled") {
+                        label(if item.enabled {
                             "common.disable"
                         } else {
                             "common.enable"
                         }),
                         Action::Invoke(crate::app_command::UiCommand::SetStartupEnabled {
-                            id: text(raw, "id").to_owned(),
-                            name: Some(text(raw, "name").to_owned()),
-                            enabled: !boolean(raw, "enabled"),
+                            id: item.id.clone(),
+                            name: Some(item.name.clone()),
+                            enabled: !item.enabled,
                         }),
                     )
-                    .disabled(!raw["blocked"].is_null()),
+                    .disabled(item.blocked.is_some()),
                     MenuItem::separator(),
                     MenuItem::new(
                         label("common.openFileLocation"),
@@ -1110,13 +1112,13 @@ impl Desktop {
                         }),
                     )
                     .icon("FolderIcon")
-                    .disabled(!boolean(raw, "exists") || path.is_none()),
+                    .disabled(!item.exists || path.is_none()),
                     MenuItem::new(
                         label("common.command"),
-                        Action::Copy(text(raw, "command").into(), "startup.copied.command"),
+                        Action::Copy(item.command.clone(), "startup.copied.command"),
                     )
                     .icon("CopyIcon")
-                    .disabled(text(raw, "command").is_empty()),
+                    .disabled(item.command.is_empty()),
                     MenuItem::separator(),
                     delete,
                     MenuItem::separator(),
@@ -1132,12 +1134,13 @@ impl Desktop {
         items
     }
     fn process_menu(&self, row: &Row) -> Vec<MenuItem> {
-        let group = row.members.len() > 1;
-        let identity_ready = row
-            .members
-            .iter()
-            .all(|member| number(member, "createTime") >= 0.);
-        let args = json!({"members":row.members,"name":row.title});
+        let members: Vec<&argus_core::ProcessRow> = row.members().collect();
+        let Some(&primary) = members.first() else {
+            return Vec::new();
+        };
+        let group = members.len() > 1;
+        let identity_ready = members.iter().all(|member| member.create_time.0 >= 0);
+        let args = json!({"members": &members, "name": row.title});
         let mut items = Vec::new();
         if self.view == "tree" && row.expandable {
             for (expand, name, glyph) in [
@@ -1155,7 +1158,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 if group {
-                    tr!("processes.menu.endAll", count = row.members.len())
+                    tr!("processes.menu.endAll", count = members.len())
                 } else {
                     label("common.endProcess")
                 },
@@ -1177,32 +1180,29 @@ impl Desktop {
             );
         }
         if self.data.get("desktopShell").is_some_and(|shell| {
-            row.members.iter().any(|member| {
-                shell["pid"] == member["pid"] && shell["createTime"] == member["createTime"]
+            members.iter().any(|member| {
+                shell["pid"].as_u64() == Some(u64::from(member.pid))
+                    && shell["createTime"].as_i64() == Some(member.create_time.0)
             })
         }) {
             items.push(
                 MenuItem::new(
                     label("tasks.explorer.restart"),
-                    Action::Dialog("restartExplorer".into(), row.raw.clone()),
+                    Action::Dialog("restartExplorer".into(), json!(primary)),
                 )
                 .icon("RestartIcon"),
             );
         }
         items.push(MenuItem::separator());
-        items.extend(self.batch_items(
-            &row.members,
-            &json!({"members":row.members,"name":row.title}),
-            identity_ready,
-        ));
+        items.extend(self.batch_items(&members, &args, identity_ready));
         items.push(MenuItem::new(
             label("processes.menu.addRule"),
-            Action::Dialog("ruleScope".into(), json!({"name":text(&row.raw,"name")})),
+            Action::Dialog("ruleScope".into(), json!({"name": primary.name})),
         ));
-        let watch_target = row
-            .members
+        let watch_target = members
             .iter()
-            .find(|member| number(member, "createTime") > 0.);
+            .copied()
+            .find(|member| member.create_time.0 > 0);
         items.push(
             MenuItem::new(
                 label("history.watch.start"),
@@ -1211,9 +1211,9 @@ impl Desktop {
                     watch_target.map_or(Value::Null, |target| {
                         json!({
                             "op": "start",
-                            "pid": target["pid"],
-                            "createTime": target["createTime"],
-                            "name": target["name"],
+                            "pid": target.pid,
+                            "createTime": target.create_time.0,
+                            "name": target.name,
                         })
                     }),
                 ),
@@ -1234,11 +1234,11 @@ impl Desktop {
         }
         // Task Manager's "Debug" and "Create memory dump file", for one
         // process: "Debug" only where a debugger is registered, as there.
-        if !group && let Some(member) = row.members.first() {
-            let pid = member["pid"].as_u64().unwrap_or(0);
+        if !group {
+            let pid = primary.pid;
             let target = json!({
-                "pid": member["pid"],
-                "createTime": member["createTime"],
+                "pid": pid,
+                "createTime": primary.create_time.0,
                 "name": row.title,
             });
             // The System process and Idle have no program to debug or dump.
@@ -1261,19 +1261,17 @@ impl Desktop {
             )
             .icon("DumpIcon")
             .disabled(!identity_ready || kernel);
-            items.push(
-                if argus_core::dump::holds_credentials(text(member, "name")) {
-                    dump.disabled(true)
-                        .detail(label("processes.menu.dumpCredentials"))
-                } else {
-                    dump
-                },
-            );
+            items.push(if argus_core::dump::holds_credentials(&primary.name) {
+                dump.disabled(true)
+                    .detail(label("processes.menu.dumpCredentials"))
+            } else {
+                dump
+            });
         }
         if let Some(window_menu) = self.process_window_menu(row) {
             items.push(window_menu);
         }
-        let path = row.raw["path"].as_str().filter(|p| !p.is_empty());
+        let path = primary.path.as_deref().filter(|p| !p.is_empty());
         items.push(
             MenuItem::new(
                 label("common.openFileLocation"),
@@ -1294,13 +1292,13 @@ impl Desktop {
             .hint("Ctrl+C"),
             MenuItem::new(
                 label("processes.column.imageName.label"),
-                Action::Copy(text(&row.raw, "name").into(), "actions.copyWhat.imageName"),
+                Action::Copy(primary.name.to_string(), "actions.copyWhat.imageName"),
             ),
         ];
         if !group {
             copies.push(MenuItem::new(
                 label("processes.column.pid.label"),
-                Action::Copy(row.raw["pid"].to_string(), "processes.menu.copyPidWhat"),
+                Action::Copy(primary.pid.to_string(), "processes.menu.copyPidWhat"),
             ));
         }
         copies.push(
@@ -1315,7 +1313,7 @@ impl Desktop {
                 .data
                 .get(&format!("details:{}", row.key))
                 .and_then(|info| info["commandLine"].as_str())
-                .or_else(|| row.raw["commandLine"].as_str())
+                .or(primary.facts.command_line.as_deref())
                 .filter(|command| !command.is_empty());
             copies.push(
                 MenuItem::new(
@@ -1358,13 +1356,14 @@ impl Desktop {
     fn process_window_menu(&self, row: &Row) -> Option<MenuItem> {
         use argus_core::app_windows::WindowState;
 
-        let target = window_target(&row.members)?;
-        let pid = u32::try_from(target["pid"].as_u64()?).ok()?;
+        let target = window_target(row)?;
+        let pid = target.pid;
         let state = if self.options.fixture.is_some() {
-            if !boolean(target, "appWindow") {
+            if !target.app_window {
                 return None;
             }
-            match target["windowState"].as_str() {
+            let raw = self.fixture_raw_process(pid, target.create_time.0);
+            match raw.and_then(|p| p["windowState"].as_str()) {
                 Some("minimized") => WindowState::Minimized,
                 Some("maximized") => WindowState::Maximized,
                 _ => WindowState::Normal,
@@ -1372,12 +1371,7 @@ impl Desktop {
         } else {
             crate::platform::process_window_state(pid)?
         };
-        Some(window_submenu(
-            pid,
-            target["createTime"].clone(),
-            &row.title,
-            state,
-        ))
+        Some(window_submenu(pid, target.create_time.0, &row.title, state))
     }
     /// What acts on every one of `members` alike: the priority, I/O and
     /// memory priority submenus (checked where all of them agree), efficiency
@@ -1385,7 +1379,7 @@ impl Desktop {
     /// (the members and how to name them) with its own choice.
     pub(super) fn batch_items(
         &self,
-        members: &[Value],
+        members: &[&argus_core::ProcessRow],
         base: &Value,
         identity_ready: bool,
     ) -> Vec<MenuItem> {
@@ -1398,12 +1392,12 @@ impl Desktop {
         // The priority every process shares, if they agree.
         let priorities = members
             .iter()
-            .map(model::priority_class)
+            .map(|member| model::priority_class(member))
             .collect::<HashSet<_>>();
         let current = (priorities.len() == 1)
             .then(|| priorities.into_iter().next().flatten())
             .flatten();
-        let efficient = members.iter().all(|member| boolean(member, "efficiency"));
+        let efficient = members.iter().all(|member| member.efficiency);
         items.push(
             MenuItem::new(label("processes.menu.setPriority"), Action::CloseOverlay)
                 .disabled(!identity_ready)
@@ -1425,11 +1419,23 @@ impl Desktop {
                 ),
         );
         // I/O and memory priority submenus, checked where every member agrees.
-        for (kind, levels, glyph) in [
-            ("ioPriority", &IO_PRIORITIES[..], "DiskIcon"),
-            ("memoryPriority", &MEMORY_PRIORITIES[..], "MemoryIcon"),
+        for (kind, levels, glyph, value_of) in [
+            (
+                "ioPriority",
+                &IO_PRIORITIES[..],
+                "DiskIcon",
+                (|m: &argus_core::ProcessRow| m.io_priority.map(|p| p.as_str()))
+                    as fn(&argus_core::ProcessRow) -> Option<&'static str>,
+            ),
+            (
+                "memoryPriority",
+                &MEMORY_PRIORITIES[..],
+                "MemoryIcon",
+                (|m: &argus_core::ProcessRow| m.memory_priority.map(|p| p.as_str()))
+                    as fn(&argus_core::ProcessRow) -> Option<&'static str>,
+            ),
         ] {
-            let current = shared_text(members, kind);
+            let current = shared_text(members, value_of);
             items.push(
                 MenuItem::new(
                     label(&format!("processes.menu.{kind}")),
@@ -1469,9 +1475,9 @@ impl Desktop {
         // so neither item takes them.
         let (suspended, running): (Vec<_>, Vec<_>) = members
             .iter()
-            .filter(|member| !boolean(member, "frozen"))
-            .cloned()
-            .partition(|member| boolean(member, "suspended"));
+            .copied()
+            .filter(|member| !member.frozen)
+            .partition(|member| member.suspended);
         for (members, on, name, glyph) in [
             (running, true, "processes.menu.suspend", "PauseIcon"),
             (suspended, false, "processes.menu.resume", "PlayIcon"),
@@ -1491,10 +1497,12 @@ impl Desktop {
     }
     fn service_menu(&self, row: &Row) -> Vec<MenuItem> {
         use argus_core::services::{ServiceAction, StartType};
-        let raw = &row.raw;
-        let name = text(raw, "name");
-        let display = text(raw, "displayName");
-        let state = text(raw, "state");
+        let Some(service) = row.service_info() else {
+            return Vec::new();
+        };
+        let name = service.name.as_str();
+        let display = service.display_name.as_str();
+        let state = service.state;
         let pending = state.ends_with("Pending");
         let control = |action: ServiceAction| {
             Action::Invoke(crate::app_command::UiCommand::ControlService {
@@ -1504,28 +1512,28 @@ impl Desktop {
             })
         };
         // The binary is the first token of the image path, quoted or not.
-        let command = text(raw, "path").trim();
+        let command = service.path.as_deref().unwrap_or("").trim();
         let binary = command
             .strip_prefix('"')
             .and_then(|rest| rest.split('"').next())
             .or_else(|| command.split_whitespace().next())
             .filter(|binary| !binary.is_empty());
         // A start type written for the next boot is the one the user chose.
-        let current = match text(raw, "pendingStartType") {
-            "" => text(raw, "startType"),
-            pending => pending,
-        };
-        let registry_allowed = boolean(raw, "registryStartTypeAllowed");
+        let current = service
+            .pending_start_type
+            .or(service.start_type)
+            .unwrap_or("");
+        let registry_allowed = service.registry_start_type_allowed;
         let mut items = vec![
             MenuItem::new(label("common.start"), control(ServiceAction::Start))
                 .icon("PlayIcon")
                 .disabled(state == "running" || pending),
             MenuItem::new(label("common.stop"), control(ServiceAction::Stop))
                 .icon("StopIcon")
-                .disabled(!boolean(raw, "canStop") || pending),
+                .disabled(!service.can_stop || pending),
             MenuItem::new(label("common.restart"), control(ServiceAction::Restart))
                 .icon("RestartIcon")
-                .disabled(!boolean(raw, "canStop") || pending),
+                .disabled(!service.can_stop || pending),
             MenuItem::separator(),
         ];
         for (start_key, start_type) in [
@@ -1555,12 +1563,12 @@ impl Desktop {
                 .checked(current == start_key),
             );
         }
-        let pid = raw["pid"].as_u64().unwrap_or(0);
+        let pid = service.pid;
         items.extend([
             MenuItem::separator(),
             MenuItem::new(
                 label("common.goToProcess"),
-                Action::Preference("revealProcess".into(), json!({"pid":pid})),
+                Action::Preference("revealProcess".into(), json!({"pid": pid})),
             )
             .icon("GoToIcon")
             .disabled(pid == 0),
@@ -1585,7 +1593,7 @@ impl Desktop {
                     "deleteService".into(),
                     json!({
                         "name": name,
-                        "title": text(raw, "displayName"),
+                        "title": display,
                         "path": command,
                         "state": state,
                     }),
@@ -1599,25 +1607,14 @@ impl Desktop {
         items
     }
     fn connection_menu(&self, row: &Row) -> Vec<MenuItem> {
-        let raw = &row.raw;
-        let process = values(&self.snapshot["processes"])
-            .iter()
-            .find(|p| p["pid"] == raw["pid"]);
-        let pid = raw["pid"].as_u64().unwrap_or(0);
+        let pid = row.pid().unwrap_or(0);
+        let process = (pid != 0).then(|| self.process(pid)).flatten();
         let name = process
-            .map(|p| text(p, "name").to_owned())
+            .map(|p| p.name.to_string())
             .unwrap_or_else(|| format!("PID {pid}"));
-        let v6 = boolean(raw, "ipv6");
-        let endpoint = |address: &str, port: &Value| match port.as_u64() {
-            Some(port) if v6 => format!("[{address}]:{port}"),
-            Some(port) => format!("{address}:{port}"),
-            None => address.to_owned(),
-        };
-        let closable = text(raw, "protocol") == "tcp" && !v6 && text(raw, "state") == "established";
-        let remote = raw["remoteAddress"].as_str();
         let reveal = MenuItem::new(
             label("common.goToProcess"),
-            Action::Preference("revealProcess".into(), raw.clone()),
+            Action::Preference("revealProcess".into(), json!({"pid": pid})),
         )
         .icon("GoToIcon")
         .disabled(process.is_none());
@@ -1625,7 +1622,7 @@ impl Desktop {
             tr!("connections.menu.end", name = name),
             Action::Dialog(
                 "end".into(),
-                json!({"members":process.into_iter().collect::<Vec<_>>(),"name":name}),
+                json!({"members": process.into_iter().collect::<Vec<_>>(), "name": name}),
             ),
         )
         .icon("EndIcon")
@@ -1649,16 +1646,27 @@ impl Desktop {
                 end,
             ];
         }
+        let Some(conn) = row.connection_info() else {
+            return Vec::new();
+        };
+        let v6 = conn.ipv6;
+        let endpoint = |address: &str, port: Option<u16>| match port {
+            Some(port) if v6 => format!("[{address}]:{port}"),
+            Some(port) => format!("{address}:{port}"),
+            None => address.to_owned(),
+        };
+        let closable = conn.protocol == "tcp" && !v6 && conn.state == Some("established");
+        let remote = conn.remote_address.as_deref();
         vec![
             reveal,
             end,
             MenuItem::new(
                 label("connections.menu.close"),
                 Action::Invoke(crate::app_command::UiCommand::CloseConnection {
-                    local_address: text(raw, "localAddress").to_owned(),
-                    local_port: raw["localPort"].as_u64().unwrap_or(0) as u16,
-                    remote_address: text(raw, "remoteAddress").to_owned(),
-                    remote_port: raw["remotePort"].as_u64().unwrap_or(0) as u16,
+                    local_address: conn.local_address.clone(),
+                    local_port: conn.local_port,
+                    remote_address: remote.unwrap_or_default().to_owned(),
+                    remote_port: conn.remote_port.unwrap_or(0),
                 }),
             )
             .icon("DismissIcon")
@@ -1667,7 +1675,7 @@ impl Desktop {
             MenuItem::new(
                 label("connections.column.localAddress"),
                 Action::Copy(
-                    endpoint(text(raw, "localAddress"), &raw["localPort"]),
+                    endpoint(&conn.local_address, Some(conn.local_port)),
                     "connections.copied.local",
                 ),
             )
@@ -1676,7 +1684,7 @@ impl Desktop {
                 label("connections.column.remoteAddress"),
                 Action::Copy(
                     remote
-                        .map(|r| endpoint(r, &raw["remotePort"]))
+                        .map(|r| endpoint(r, conn.remote_port))
                         .unwrap_or_default(),
                     "connections.copied.remote",
                 ),
@@ -1725,51 +1733,65 @@ impl Desktop {
         }
         items
     }
+    fn fixture_raw_process(&self, pid: u32, create_time: i64) -> Option<&Value> {
+        self.fixture_raw
+            .as_ref()?
+            .get("processes")?
+            .as_array()?
+            .iter()
+            .find(|p| {
+                p["pid"].as_u64() == Some(u64::from(pid))
+                    && (create_time <= 0 || p["createTime"].as_i64() == Some(create_time))
+            })
+    }
 }
 /// The I/O priorities a user can set; Windows keeps high and critical.
 const IO_PRIORITIES: [&str; 3] = ["veryLow", "low", "normal"];
 const MEMORY_PRIORITIES: [&str; 5] = ["veryLow", "low", "medium", "belowNormal", "normal"];
 
-/// The text value of `key` every member shares; None when they differ or one lacks it.
-fn shared_text<'a>(members: &'a [Value], key: &str) -> Option<&'a str> {
-    let first = members.first()?[key].as_str()?;
+/// The text value `value_of` gives that every member shares; None when they differ or one lacks it.
+fn shared_text(
+    members: &[&argus_core::ProcessRow],
+    value_of: fn(&argus_core::ProcessRow) -> Option<&'static str>,
+) -> Option<&'static str> {
+    let first = value_of(members.first()?)?;
     members
         .iter()
-        .all(|member| member[key].as_str() == Some(first))
+        .all(|member| value_of(member) == Some(first))
         .then_some(first)
 }
 
-/// The single member of `row.members` whose window a "Window" submenu may
+/// The single member of `row` whose window a "Window" submenu may
 /// control: the sole member of a single-process row, or the one member of an
 /// app group that owns a taskbar window (e.g. a Chromium/Electron host process
 /// grouped with its windowless helpers).
-fn window_target(members: &[Value]) -> Option<&Value> {
-    let target = if members.len() == 1 {
-        members.first()?
+fn window_target(row: &Row) -> Option<&argus_core::ProcessRow> {
+    let count = row.member_count();
+    let target = if count == 1 {
+        row.primary_process()?
     } else {
-        let mut owners = members.iter().filter(|m| boolean(m, "appWindow"));
+        let mut owners = row.members().filter(|m| m.app_window);
         let only = owners.next()?;
         if owners.next().is_some() {
             return None;
         }
         only
     };
-    if number(target, "createTime") < 0. {
+    if target.create_time.0 < 0 {
         return None;
     }
-    let pid = target["pid"].as_u64()?;
-    (pid != 0 && pid != 4 && u32::try_from(pid).is_ok()).then_some(target)
+    let pid = target.pid;
+    (pid != 0 && pid != 4).then_some(target)
 }
 
 fn window_submenu(
     pid: u32,
-    create_time: Value,
+    create_time: i64,
     name: &str,
     state: argus_core::app_windows::WindowState,
 ) -> MenuItem {
     use argus_core::app_windows::{WindowAction, WindowState};
 
-    let create_time = create_time.as_i64().unwrap_or(0);
     let invoke = |action: WindowAction| {
         Action::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
             pid,
@@ -1813,7 +1835,6 @@ mod tests {
     };
     use argus_core::app_windows::WindowState;
     use gpui_kit::{point, px, size};
-    use serde_json::json;
 
     fn item(label: &str) -> MenuItem {
         MenuItem::new(label, Action::CloseOverlay)
@@ -1886,43 +1907,101 @@ mod tests {
 
     #[test]
     fn window_target_accepts_single_process_or_sole_window_owner_in_group() {
-        assert_eq!(
-            window_target(&[json!({"pid": 120, "createTime": 10})]).map(|v| &v["pid"]),
-            Some(&json!(120))
-        );
+        use crate::frontend::model::{GroupKind, Row};
+        use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
+        use std::sync::Arc;
+
+        let make = |rows: Vec<ProcessRow>| {
+            let snap = Arc::new(Snapshot {
+                processes: rows,
+                ..Default::default()
+            });
+            let indices: Vec<u32> = (0..snap.processes.len() as u32).collect();
+            if indices.len() == 1 {
+                Row::process(&snap, 0, "0:0".into(), String::new(), String::new())
+            } else {
+                Row::process_group(
+                    &snap,
+                    indices,
+                    GroupKind::App,
+                    "g:app".into(),
+                    String::new(),
+                    String::new(),
+                )
+            }
+        };
+        let row = make(vec![ProcessRow {
+            pid: 120,
+            create_time: ProcessBirthMs(10),
+            ..Default::default()
+        }]);
+        assert_eq!(window_target(&row).map(|p| p.pid), Some(120));
         // Unresolved identity or kernel pseudo-PIDs cannot be targeted.
-        assert!(window_target(&[json!({"pid": 120, "createTime": -1})]).is_none());
-        assert!(window_target(&[json!({"pid": 4, "createTime": 0})]).is_none());
+        let unresolved = make(vec![ProcessRow {
+            pid: 120,
+            create_time: ProcessBirthMs(-1),
+            ..Default::default()
+        }]);
+        assert!(window_target(&unresolved).is_none());
+        let kernel = make(vec![ProcessRow {
+            pid: 4,
+            create_time: ProcessBirthMs(0),
+            ..Default::default()
+        }]);
+        assert!(window_target(&kernel).is_none());
         // Multi-process app with one host window and background helpers.
-        assert_eq!(
-            window_target(&[
-                json!({"pid": 200, "createTime": 10, "appWindow": true}),
-                json!({"pid": 201, "createTime": 11, "appWindow": false}),
-            ])
-            .map(|v| &v["pid"]),
-            Some(&json!(200))
-        );
+        let group = make(vec![
+            ProcessRow {
+                pid: 200,
+                create_time: ProcessBirthMs(10),
+                app_window: true,
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 201,
+                create_time: ProcessBirthMs(11),
+                app_window: false,
+                ..Default::default()
+            },
+        ]);
+        assert_eq!(window_target(&group).map(|p| p.pid), Some(200));
         // Background group or group with two separate window processes stays hidden.
-        assert!(
-            window_target(&[
-                json!({"pid": 200, "createTime": 10, "appWindow": false}),
-                json!({"pid": 201, "createTime": 11, "appWindow": false}),
-            ])
-            .is_none()
-        );
-        assert!(
-            window_target(&[
-                json!({"pid": 200, "createTime": 10, "appWindow": true}),
-                json!({"pid": 201, "createTime": 11, "appWindow": true}),
-            ])
-            .is_none()
-        );
+        let no_window = make(vec![
+            ProcessRow {
+                pid: 200,
+                create_time: ProcessBirthMs(10),
+                app_window: false,
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 201,
+                create_time: ProcessBirthMs(11),
+                app_window: false,
+                ..Default::default()
+            },
+        ]);
+        assert!(window_target(&no_window).is_none());
+        let two_windows = make(vec![
+            ProcessRow {
+                pid: 200,
+                create_time: ProcessBirthMs(10),
+                app_window: true,
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 201,
+                create_time: ProcessBirthMs(11),
+                app_window: true,
+                ..Default::default()
+            },
+        ]);
+        assert!(window_target(&two_windows).is_none());
     }
 
     #[test]
     fn window_submenu_disables_the_item_matching_current_placement() {
         let disabled = |state| {
-            window_submenu(300, json!(50), "Editor", state)
+            window_submenu(300, 50, "Editor", state)
                 .children
                 .into_iter()
                 .map(|item| (item.separator, item.disabled))

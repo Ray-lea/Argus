@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Wdk::Graphics::Direct3D::{
     D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTER_PERFDATACAPS, D3DKMT_ADAPTERADDRESS,
     D3DKMT_ADAPTERINFO, D3DKMT_ADAPTERREGISTRYINFO, D3DKMT_ADAPTERTYPE, D3DKMT_CLOSEADAPTER,
@@ -40,8 +40,8 @@ mod power;
 pub use metadata::DirectXInfo;
 use power::Access;
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct GpuInfo {
     /// Adapter LUID as a string.
     pub id: String,
@@ -60,12 +60,23 @@ pub struct GpuInfo {
     pub direct_x: Option<DirectXInfo>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GpuUtilSource {
+    #[default]
     Windows,
     Process,
     Nvml,
+}
+
+impl GpuUtilSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Process => "process",
+            Self::Nvml => "nvml",
+        }
+    }
 }
 
 /// Each node owns its baseline: zero is valid and a failed query breaks the pair.
@@ -85,8 +96,8 @@ impl NodeCounter {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct GpuStats {
     pub info: Arc<GpuInfo>,
     /// Busiest engine, supplemented by process and GPU-core telemetry, 0–100.
@@ -94,10 +105,13 @@ pub struct GpuStats {
     pub util_source: GpuUtilSource,
     /// Per engine name, aligned with `info.engines`.
     pub engines: Vec<f32>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub dedicated_used: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub shared_used: u64,
     /// °C.
     pub temperature: Option<f32>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u32")]
     pub fan_rpm: Option<u32>,
     /// Percent of the board's power budget.
     pub power: Option<f32>,

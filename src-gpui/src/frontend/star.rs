@@ -143,7 +143,7 @@ impl Desktop {
         let ready = visible
             && self.welcome_checked
             && self.modal.is_none()
-            && !self.snapshot.is_null()
+            && self.snapshot.is_some()
             && due(
                 self.prefs.get(REMIND, true),
                 self.prefs.get::<Option<String>>(SHOWN, None).as_deref(),

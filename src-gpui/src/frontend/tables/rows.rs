@@ -39,40 +39,58 @@ impl Desktop {
         let mut rows = if let Some(rows) = prepared {
             rows
         } else if self.page == "processes" {
-            let users = self.user_groups();
-            model::process_rows(
-                values(&self.snapshot["processes"]),
-                model::ProcessOptions {
-                    mode: &self.view,
-                    query: &self.query,
-                    sort: &self.sort,
-                    descending: self.descending,
-                    expanded: &self.expanded,
-                    tree_expanded: &self.tree_expanded,
-                    sections: &self.sections,
-                    hosted: &self.hosted_services(),
-                    visibility: self.visibility_rules("processes").as_ref(),
-                    users: users.as_ref(),
-                    user_folds: &self.user_folds,
-                    open: false,
-                },
-            )
+            if let Some(snapshot) = self.snapshot.as_ref() {
+                let users = self.user_groups();
+                model::process_rows(
+                    snapshot,
+                    model::ProcessOptions {
+                        mode: &self.view,
+                        query: &self.query,
+                        sort: columns::ProcessColumn::from_key(&self.sort)
+                            .unwrap_or(columns::ProcessColumn::Name),
+                        descending: self.descending,
+                        expanded: &self.expanded,
+                        tree_expanded: &self.tree_expanded,
+                        sections: &self.sections,
+                        hosted: &self.hosted_services(),
+                        visibility: self.visibility_rules("processes").as_ref(),
+                        users: users.as_ref(),
+                        user_folds: &self.user_folds,
+                        open: false,
+                    },
+                )
+            } else {
+                Vec::new()
+            }
         } else {
             let page = self.page.clone();
             let spec = self.list_spec(&page, first_column(&page));
-            if page == "network" {
-                let (source, owners) = self.connection_source();
-                lists::list_rows(
+            match page.as_str() {
+                "network" => {
+                    let (source, owners) = self.connection_source();
+                    lists::list_rows(
+                        &spec,
+                        lists::ListSource::Connections(
+                            source.as_deref().map(Vec::as_slice).unwrap_or(&[]),
+                        ),
+                        &owners,
+                    )
+                }
+                "services" => lists::list_rows(
                     &spec,
-                    source.as_deref().map(values).unwrap_or_default(),
-                    &owners,
-                )
-            } else {
-                let source = match page.as_str() {
-                    "services" | "startup" => self.data.get(&page).map(values),
-                    _ => None,
-                };
-                lists::list_rows(&spec, source.unwrap_or_default(), &HashMap::new())
+                    lists::ListSource::Services(
+                        self.services.as_deref().map(Vec::as_slice).unwrap_or(&[]),
+                    ),
+                    &HashMap::new(),
+                ),
+                "startup" => lists::list_rows(
+                    &spec,
+                    lists::ListSource::Startup(
+                        self.startup.as_deref().map(Vec::as_slice).unwrap_or(&[]),
+                    ),
+                    &HashMap::new(),
+                ),
+                _ => Vec::new(),
             }
         };
         // The other lists come with their marks, pinned rows first.
@@ -198,20 +216,24 @@ impl Desktop {
         self.rebuild_rows(false, cx);
     }
     /// The running process `pid` in the latest snapshot.
-    pub(super) fn process(&self, pid: u64) -> Option<&Value> {
-        values(&self.snapshot["processes"])
+    pub(in crate::frontend) fn process(&self, pid: u32) -> Option<&argus_core::ProcessRow> {
+        self.snapshot
+            .as_ref()?
+            .processes
             .iter()
-            .find(|process| process["pid"].as_u64() == Some(pid))
+            .find(|process| process.pid == pid)
     }
     /// Display names of the services running in each process, by PID.
     pub(in crate::frontend) fn hosted_services(&self) -> HashMap<u64, Vec<String>> {
         let mut hosted: HashMap<u64, Vec<String>> = HashMap::new();
-        for service in self.data.get("services").map(values).unwrap_or_default() {
-            if let Some(pid) = service["pid"].as_u64().filter(|pid| *pid != 0) {
-                hosted
-                    .entry(pid)
-                    .or_default()
-                    .push(text(service, "displayName").to_owned());
+        if let Some(services) = self.services.as_deref() {
+            for service in services {
+                if service.pid != 0 {
+                    hosted
+                        .entry(u64::from(service.pid))
+                        .or_default()
+                        .push(service.display_name.clone());
+                }
             }
         }
         hosted

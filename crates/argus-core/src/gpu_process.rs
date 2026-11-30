@@ -66,7 +66,8 @@ pub struct ProcessGpuEngine {
 
 /// Sparse engine contributions. Identity includes the physical adapter and node;
 /// a display name alone does not distinguish duplicated Copy/Compute engines.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct GpuEngineUsage {
     pub id: Arc<str>,
     pub name: Arc<str>,

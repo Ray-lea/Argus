@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::app_windows;
 use crate::diagnostics::{sample_phase, startup_phase};
@@ -17,11 +17,13 @@ use crate::process::{ProcessRow, ProcessTracker};
 use crate::sessions::{LogonSession, SessionTracker};
 use crate::system::{SystemStats, SystemTracker};
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Snapshot {
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub seq: u64,
     /// Unix ms when the sample was taken.
+    #[serde(deserialize_with = "crate::serde_intern::flex_i64")]
     pub timestamp: i64,
     pub system: SystemStats,
     pub hardware: Hardware,
@@ -448,5 +450,66 @@ mod tests {
                 .is_empty()
         );
         println!("re-found {ids:x?}; engines {labelled:?}");
+    }
+}
+
+#[cfg(test)]
+mod acl_tests {
+    use super::Snapshot;
+    use crate::connections::Connection;
+    use crate::process::ProcessRow;
+    use crate::services::ServiceInfo;
+    use crate::startup::StartupItem;
+    use serde_json::Value;
+
+    #[test]
+    fn desktop_fixture_deserializes_cleanly_with_extra_none() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tools/window-probe/fixtures/desktop.json");
+        let text = std::fs::read_to_string(path).expect("read desktop.json");
+        let root: Value = serde_json::from_str(&text).expect("parse desktop.json");
+        let snapshot: Snapshot =
+            serde_json::from_value(root["snapshot"].clone()).expect("deserialize snapshot");
+        assert!(!snapshot.processes.is_empty());
+        assert!(snapshot.processes[0].extra.is_none());
+        assert!(!snapshot.hardware.gpus.is_empty());
+        assert!(!snapshot.hardware.disks.is_empty());
+        assert!(!snapshot.hardware.nics.is_empty());
+        assert!(!snapshot.hardware.batteries.is_empty());
+        assert!(!snapshot.sessions.is_empty());
+        if let Some(snapshots) = root["snapshots"].as_array() {
+            for (index, raw) in snapshots.iter().enumerate() {
+                let s: Snapshot = serde_json::from_value(raw.clone())
+                    .unwrap_or_else(|e| panic!("deserialize snapshots[{index}]: {e}"));
+                assert!(!s.processes.is_empty());
+            }
+        }
+
+        let services: Vec<ServiceInfo> =
+            serde_json::from_value(root["services"].clone()).expect("deserialize services");
+        assert!(!services.is_empty());
+        let startup: Vec<StartupItem> =
+            serde_json::from_value(root["startup"].clone()).expect("deserialize startup");
+        assert!(!startup.is_empty());
+        let connections: Vec<Connection> =
+            serde_json::from_value(root["connections"].clone()).expect("deserialize connections");
+        assert!(!connections.is_empty());
+    }
+
+    #[test]
+    fn process_row_extra_stays_none_unless_an_extra_field_is_present() {
+        let minimal: ProcessRow =
+            serde_json::from_str(r#"{"pid": 1, "name": "test.exe"}"#).unwrap();
+        assert!(minimal.extra.is_none());
+
+        let null_extra: ProcessRow =
+            serde_json::from_str(r#"{"pid": 1, "name": "test.exe", "runtime": null}"#).unwrap();
+        assert!(null_extra.extra.is_none());
+
+        let with_extra: ProcessRow =
+            serde_json::from_str(r#"{"pid": 1, "name": "test.exe", "runtime": 1234}"#).unwrap();
+        let extra = with_extra.extra.expect("extra should be Some");
+        assert_eq!(extra.runtime, Some(1234));
+        assert_eq!(extra.peak_threads, 0);
     }
 }

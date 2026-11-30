@@ -5,7 +5,7 @@
 //! firmware leaves low reference `_PSV` trip points in dormant event-driven
 //! ACPI thermal zones, latching CPU throttling until reboot.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::cell::OnceCell;
 use std::sync::Arc;
 use windows::Win32::System::Performance::PDH_HCOUNTER;
@@ -21,8 +21,8 @@ use crate::util::AlignedBuf;
 /// after Microsoft's EMI rail taxonomy; its `CPU` rails then give the cores
 /// (see `CPU_RAILS`). Other rails (`GPU`, `NPU`, ...) are not attributed to a
 /// device.
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct CpuPower {
     /// The whole package (cores, graphics, uncore).
     pub package: Option<f32>,
@@ -156,8 +156,8 @@ fn source_list<T>(items: &[(String, T)], value: impl Fn(&T) -> String) -> String
     out.join(", ")
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct CpuIdle {
     pub c1: Option<f32>,
     pub c2: Option<f32>,

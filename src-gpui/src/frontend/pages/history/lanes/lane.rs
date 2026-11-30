@@ -797,7 +797,9 @@ impl Desktop {
         sensors_down(
             self.kernel_sensors_supported(),
             boolean(&self.data["settings"], "kernelSensors"),
-            self.snapshot["hardware"]["cpuSensors"]["state"].as_str(),
+            self.snapshot
+                .as_ref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
         )
     }
 

@@ -159,7 +159,7 @@ fn source(health: &Value) -> String {
 impl Desktop {
     pub(super) fn disk_legacy_health(
         &self,
-        disk: &Value,
+        disk: &argus_core::hardware::DiskStats,
         details: &Value,
         read_at: Option<String>,
         width: f32,
@@ -174,8 +174,9 @@ impl Desktop {
             "good" => Condition::Good.color(p),
             _ => p.muted,
         };
-        let temperature = disk["temperature"]
-            .as_f64()
+        let temperature = disk
+            .temperature
+            .map(f64::from)
             .filter(|value| *value != 0.)
             .or_else(|| health["temperatureCelsius"].as_f64())
             .or_else(|| summary["temperatureCelsius"].as_f64());

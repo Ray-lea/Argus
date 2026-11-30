@@ -50,7 +50,7 @@ impl Desktop {
             && onboarded
             && !switching
             && self.modal.is_none()
-            && !self.snapshot.is_null();
+            && self.snapshot.is_some();
         if !ready {
             self.ui.portable_ready = None;
             return false;

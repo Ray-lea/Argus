@@ -300,6 +300,16 @@ impl IoPriority {
     pub fn settable(self) -> bool {
         matches!(self, Self::VeryLow | Self::Low | Self::Normal)
     }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::VeryLow => "veryLow",
+            Self::Low => "low",
+            Self::Normal => "normal",
+            Self::High => "high",
+            Self::Critical => "critical",
+        }
+    }
 }
 
 /// A process's memory priority: the lower it is, the sooner its pages leave
@@ -330,6 +340,16 @@ impl MemoryPriority {
 
     fn from_level(level: u32) -> Option<Self> {
         Self::ALL.get((level as usize).checked_sub(1)?).copied()
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::VeryLow => "veryLow",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::BelowNormal => "belowNormal",
+            Self::Normal => "normal",
+        }
     }
 }
 

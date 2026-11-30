@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::ffi::c_void;
 use std::time::Instant;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{E_INVALIDARG, LUID};
 use windows::Win32::Graphics::DXCore::{
     DXCoreAdapterProperty, DriverDescription, IDXCoreAdapter, IDXCoreAdapterFactory,
@@ -27,8 +27,8 @@ const MAX_NODES: u32 = 64;
 
 type CreateAdapterFactory = unsafe extern "system" fn(*const GUID, *mut *mut c_void) -> HRESULT;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct NpuStats {
     /// Adapter LUID as a string.
     pub id: String,

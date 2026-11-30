@@ -18,6 +18,27 @@ pub struct Facts {
     pub elevated: Option<bool>,
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct FactsWire {
+    command_line: Option<Arc<str>>,
+    architecture: Option<String>,
+    elevated: Option<bool>,
+}
+
+impl<'de> serde::Deserialize<'de> for Facts {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = FactsWire::deserialize(deserializer)?;
+        Ok(Self {
+            command_line: w.command_line,
+            architecture: w
+                .architecture
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::ARCHITECTURES)),
+            elevated: w.elevated,
+        })
+    }
+}
+
 /// Reads of an instance's facts, one per sample at most. A process that has
 /// only just started may not have its command line in place yet; what is
 /// still missing after these stays unknown.

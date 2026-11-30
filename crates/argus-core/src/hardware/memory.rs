@@ -1,12 +1,12 @@
 //! Installed memory modules, from the SMBIOS tables (type 17, Memory Device).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::System::SystemInformation::{
     FIRMWARE_TABLE_PROVIDER, GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable,
 };
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MemoryInfo {
     /// Physically installed RAM in bytes (includes hardware-reserved memory).
     pub installed: u64,

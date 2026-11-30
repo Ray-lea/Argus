@@ -432,15 +432,18 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return div().into_any_element();
+        };
         let p = self.palette;
-        let sys = &self.snapshot["system"];
-        let hw = &self.snapshot["hardware"];
+        let sys = &snapshot.system;
+        let hw = &snapshot.hardware;
         let cpu_metrics = [
             (
                 "vital-cpu-frequency",
-                hw["cpuMhz"].as_f64().map(|v| {
+                hw.cpu_mhz.map(|v| {
                     (
-                        crate::regional::number!("{:.2} GHz", v / 1000.),
+                        crate::regional::number!("{:.2} GHz", f64::from(v) / 1000.),
                         label("performance.cpu.speed"),
                     )
                 }),
@@ -456,37 +459,33 @@ impl Desktop {
             ),
             (
                 "vital-cpu-power",
-                performance::cpu_power(&hw["power"])
+                performance::cpu_power(&hw.power)
                     .map(|(v, source)| (format!("{} W", charts::watts(v)), label(source))),
             ),
         ];
-        let disk = model::disk_rate(values(&hw["disks"]));
-        let busiest = values(&hw["disks"])
+        let disk = model::disk_rate(&hw.disks);
+        let busiest = hw
+            .disks
             .iter()
-            .filter(|disk| disk["active"].is_number())
-            .max_by(|a, b| number(a, "active").total_cmp(&number(b, "active")));
+            .filter(|disk| disk.active.is_some())
+            .max_by(|a, b| a.active.unwrap_or(0.).total_cmp(&b.active.unwrap_or(0.)));
         // The busiest GPU; the first one listed while they are equally busy.
-        let gpu = values(&hw["gpus"])
-            .iter()
-            .fold(None::<&Value>, |busiest, g| match busiest {
-                Some(b) if number(g, "util") <= number(b, "util") => Some(b),
-                _ => Some(g),
-            });
-        let rx = values(&hw["nics"])
-            .iter()
-            .map(|n| number(n, "rx"))
-            .sum::<f64>();
-        let tx = values(&hw["nics"])
-            .iter()
-            .map(|n| number(n, "tx"))
-            .sum::<f64>();
+        let gpu =
+            hw.gpus.iter().fold(
+                None::<&argus_core::hardware::GpuStats>,
+                |busiest, g| match busiest {
+                    Some(b) if g.util <= b.util => Some(b),
+                    _ => Some(g),
+                },
+            );
+        let rx = hw.nics.iter().map(|n| n.rx as f64).sum::<f64>();
+        let tx = hw.nics.iter().map(|n| n.tx as f64).sum::<f64>();
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         // Overview charts share throughput steps with device and history charts.
-        let peak = |key: &str| {
+        let peak = |key: &model::SeriesKey| {
             self.timeline
-                .samples
-                .get(key)
-                .map(|s| s.iter().filter_map(|(_, v)| *v).fold(0., f64::max))
+                .points(key)
+                .map(|s| s.into_iter().filter_map(|(_, v)| v).fold(0., f64::max))
                 .unwrap_or(0.)
         };
         let units = ByteUnit::current();
@@ -507,11 +506,15 @@ impl Desktop {
         } else {
             theme::network(rx + tx, bits)
         });
-        let mem_total = number(sys, "memTotal").max(1.);
-        let mem_percent = (number(sys, "memUsed") / mem_total * 100.).round();
-        let disk_top = charts::rate_ceiling(peak("totals.disk"), charts::RateScale::Disk);
-        let net_top =
-            charts::rate_ceiling(peak("totals.network"), charts::RateScale::Network(bits));
+        let mem_total = (sys.mem_total as f64).max(1.);
+        let mem_used = sys.mem_used as f64;
+        let mem_percent = (mem_used / mem_total * 100.).round();
+        let disk_top =
+            charts::rate_ceiling(peak(&model::SeriesKey::TotalsDisk), charts::RateScale::Disk);
+        let net_top = charts::rate_ceiling(
+            peak(&model::SeriesKey::TotalsNetwork),
+            charts::RateScale::Network(bits),
+        );
         let known = |metrics: Vec<(&'static str, Option<(String, String)>)>| {
             Readings::Metrics(
                 metrics
@@ -529,7 +532,7 @@ impl Desktop {
                 color: p.cpu,
                 top: 100.,
                 scale: "100%".into(),
-                figure: format!("{}", number(sys, "cpu").round()),
+                figure: format!("{}", f64::from(sys.cpu).round()),
                 unit: "%".into(),
                 readings: known(cpu_metrics.into()),
                 figure_tip: None,
@@ -541,7 +544,7 @@ impl Desktop {
                 color: p.memory,
                 top: mem_total,
                 scale: format!("{} {gb_symbol}", gb(mem_total)),
-                figure: gb(number(sys, "memUsed")),
+                figure: gb(mem_used),
                 unit: format!("/ {} {gb_symbol}", gb(mem_total)),
                 // Whole-system usage, unlike the process rows' private working sets.
                 readings: Readings::Detail(
@@ -555,9 +558,8 @@ impl Desktop {
                 device: format!(
                     "disk:{}",
                     busiest
-                        .or_else(|| values(&hw["disks"]).first())
-                        .map(|d| d["info"]["index"].clone())
-                        .unwrap_or(json!(0))
+                        .or_else(|| hw.disks.first())
+                        .map_or(0, |d| d.info.index)
                 ),
                 key: "totals.disk",
                 color: p.io,
@@ -567,10 +569,11 @@ impl Desktop {
                 unit: disk_value.1,
                 readings: Readings::Detail(
                     busiest
-                        .map(|d| {
+                        .and_then(|d| d.active)
+                        .map(|active| {
                             tr!(
                                 "processes.vitals.diskActive",
-                                value = number(d, "active").round() as u64
+                                value = f64::from(active).round() as u64
                             )
                         })
                         .unwrap_or_default(),
@@ -582,9 +585,9 @@ impl Desktop {
                 id: "network",
                 device: format!(
                     "nic:{}",
-                    values(&hw["nics"])
+                    hw.nics
                         .first()
-                        .map(|n| text(&n["info"], "id"))
+                        .map(|n| n.info.id.as_str())
                         .unwrap_or_default()
                 ),
                 key: "totals.network",
@@ -605,33 +608,32 @@ impl Desktop {
             },
         ];
         if let Some(gpu) = gpu {
-            let power = gpu["boardPower"]
-                .as_f64()
-                .map(|v| format!("{} W", charts::watts(v)))
+            let power = gpu
+                .board_power
+                .map(|v| format!("{} W", charts::watts(f64::from(v))))
                 .or_else(|| {
-                    gpu["power"]
-                        .as_f64()
+                    gpu.power
                         .filter(|v| *v > 0.)
-                        .map(|v| crate::regional::number!("{v:.0}% TDP"))
+                        .map(|v| crate::regional::number!("{:.0}% TDP", f64::from(v)))
                 })
                 .map(|v| (v, label("performance.gpu.power")));
             // Where the GPU figure comes from: Windows engines, process engines or NVML.
-            let source = gpu["utilSource"].as_str().unwrap_or("windows");
+            let source = gpu.util_source.as_str();
             cards.push(Card {
                 id: "gpu",
-                device: format!("gpu:{}", text(&gpu["info"], "id")),
+                device: format!("gpu:{}", gpu.info.id),
                 key: "totals.gpu",
                 color: p.gpu,
                 top: 100.,
                 scale: "100%".into(),
-                figure: format!("{}", number(gpu, "util").round()),
+                figure: format!("{}", f64::from(gpu.util).round()),
                 unit: "%".into(),
                 readings: known(vec![
                     (
                         "vital-gpu-temperature",
-                        gpu["temperature"].as_f64().map(|v| {
+                        gpu.temperature.map(|v| {
                             (
-                                crate::regional::number!("{v:.0} °C"),
+                                crate::regional::number!("{:.0} °C", f64::from(v)),
                                 label("performance.gpu.temperature"),
                             )
                         }),

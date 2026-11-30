@@ -7,7 +7,7 @@ mod scheduled;
 
 use std::{io::ErrorKind, os::windows::fs::OpenOptionsExt, path::Path};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, FILETIME, MAX_PATH, WIN32_ERROR,
 };
@@ -90,7 +90,7 @@ const LOCATIONS: &[Location] = &[
     },
 ];
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartupItem {
     /// `<location>|<entry>`; pass back to [`set_enabled`].
@@ -113,6 +113,51 @@ pub struct StartupItem {
     pub publisher: Option<String>,
     pub description: Option<String>,
     pub icon: Option<u32>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct StartupItemWire {
+    id: String,
+    name: String,
+    entry: String,
+    command: String,
+    path: Option<String>,
+    location: String,
+    machine: bool,
+    enabled: bool,
+    blocked: Option<String>,
+    exists: bool,
+    publisher: Option<String>,
+    description: Option<String>,
+    icon: Option<u32>,
+}
+
+impl<'de> serde::Deserialize<'de> for StartupItem {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <StartupItemWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            id: w.id,
+            name: w.name,
+            entry: w.entry,
+            command: w.command,
+            path: w.path,
+            location: if w.location.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.location, crate::serde_intern::STARTUP_LOCATIONS)
+            },
+            machine: w.machine,
+            enabled: w.enabled,
+            blocked: w
+                .blocked
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::STARTUP_BLOCKED)),
+            exists: w.exists,
+            publisher: w.publisher,
+            description: w.description,
+            icon: w.icon,
+        })
+    }
 }
 
 /// Closes a registry key on drop.

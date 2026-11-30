@@ -266,20 +266,56 @@ impl Desktop {
             let delayed = argus_core::process::testing::counter_reply_delayed();
             #[cfg(not(debug_assertions))]
             let delayed = false;
-            let requested = values(&control["pids"]);
-            let processes = values(&self.snapshot["processes"]);
-            let selected: Vec<_> = processes.iter().filter(|p| requested.contains(&p["pid"])).map(|p| {
-                let row = model::Row::process(p.clone(),0);
-                json!({"pid":p["pid"],"created":p["createTime"],"key":model::identity(p),"sequence":p["sequenceNumber"],
-                    "pending":p["countersPending"],"reused":p["sampleReused"],"cpu":row.metric("cpu"),"memory":row.metric("mem")})
-            }).collect();
+            let requested: Vec<u32> = values(&control["pids"])
+                .iter()
+                .filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()))
+                .collect();
+            let processes = self
+                .snapshot
+                .as_deref()
+                .map(|s| s.processes.as_slice())
+                .unwrap_or_default();
+            let selected: Vec<_> = self
+                .snapshot
+                .as_ref()
+                .map(|snap| {
+                    snap.processes
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| requested.contains(&p.pid))
+                        .map(|(idx, p)| {
+                            let row = model::Row::process_row(Arc::clone(snap), idx as u32, 0);
+                            json!({
+                                "pid": p.pid,
+                                "created": p.create_time,
+                                "key": model::identity(p),
+                                "sequence": p.sequence_number,
+                                "pending": p.counters_pending,
+                                "reused": p.sample_reused,
+                                "cpu": row.metric(columns::ProcessColumn::Cpu),
+                                "memory": row.metric(columns::ProcessColumn::Mem),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             println!(
                 "{}",
-                json!({"event":"process-sampling","label":label,"seq":self.sequence,"timestamp":self.snapshot["timestamp"],
-                "delayed":delayed,"delaySupported":cfg!(debug_assertions),"cpuPoints":self.timeline.points("system.cpu").map_or(0,|p|p.len()),
-                "selected":self.selected.get("processes"),
-                "count":processes.len(),"roster":processes.iter().filter(|p|boolean(p,"listedByRoster")).count(),
-                "reused":processes.iter().filter(|p|boolean(p,"sampleReused")).count(),"pending":processes.iter().filter(|p|boolean(p,"countersPending")).count(),"targets":selected})
+                json!({
+                    "event": "process-sampling",
+                    "label": label,
+                    "seq": self.sequence,
+                    "timestamp": self.snapshot.as_deref().map(|s| s.timestamp),
+                    "delayed": delayed,
+                    "delaySupported": cfg!(debug_assertions),
+                    "cpuPoints": self.timeline.points(&model::SeriesKey::SystemCpu).map_or(0, |p| p.len()),
+                    "selected": self.selected.get("processes"),
+                    "count": processes.len(),
+                    "roster": processes.iter().filter(|p| p.listed_by_roster).count(),
+                    "reused": processes.iter().filter(|p| p.sample_reused).count(),
+                    "pending": processes.iter().filter(|p| p.counters_pending).count(),
+                    "targets": selected,
+                })
             );
         }
         if let Some(label) = control["inspectVitals"].as_str() {
@@ -747,7 +783,21 @@ impl Desktop {
             }
             println!(
                 "{}",
-                json!({"event":"ui-conditions","label":label,"processes":self.snapshot["system"]["processCount"],"intervalMs":self.interval,"dpiScale":window.scale_factor(),"gpus":values(&self.snapshot["hardware"]["gpus"]).iter().map(|gpu|json!({"id":gpu["info"]["id"],"clockMhz":gpu["clockMhz"],"clockMaxMhz":gpu["clockMaxMhz"],"boardPowerWatts":gpu["boardPower"]})).collect::<Vec<_>>()})
+                json!({
+                    "event": "ui-conditions",
+                    "label": label,
+                    "processes": self.snapshot.as_deref().map_or(0, |s| s.system.process_count),
+                    "intervalMs": self.interval,
+                    "dpiScale": window.scale_factor(),
+                    "gpus": self.snapshot.as_deref().map(|s| {
+                        s.hardware.gpus.iter().map(|gpu| json!({
+                            "id": gpu.info.id,
+                            "clockMhz": gpu.clock_mhz,
+                            "clockMaxMhz": gpu.clock_max_mhz,
+                            "boardPowerWatts": gpu.board_power,
+                        })).collect::<Vec<_>>()
+                    }).unwrap_or_default(),
+                })
             );
             let fast_frames = self
                 .chart_layer
@@ -834,7 +884,7 @@ impl Desktop {
             );
             let temperature = self
                 .timeline
-                .points(model::CPU_TEMPERATURE_SERIES)
+                .points(&model::SeriesKey::CpuTemperature)
                 .unwrap_or_default();
             let about_max = f32::from(self.about_scroll.max_offset().y);
             let about_offset = f32::from(self.about_scroll.offset().y).abs();
@@ -858,7 +908,7 @@ impl Desktop {
             let mut layout = json!({"event":"ui-layout","label":label,"page":self.page,"device":self.device,
                 "vitals":self.vitals_band_state(),
                 "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(&self.page),false),
-                    "pids":self.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| if row.members.is_empty(){std::slice::from_ref(&row.raw)}else{row.members.as_slice()}).filter_map(|p|p["pid"].as_u64()).collect::<std::collections::BTreeSet<_>>()},
+                    "pids":self.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| row.members().map(|p| p.pid)).collect::<std::collections::BTreeSet<_>>()},
                 "processTree":{"view":self.view,"visibleRows":self.rows.len(),"visibleChildren":self.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":!self.query.trim().is_empty(),"titles":self.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.held_order},
                 "selectedRow":self.rows.iter().find(|row|self.selected.get(&self.page)==Some(&row.key)).map(|row|row.title.as_str()),
                 "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.chart_clock.borrow().mode)},
@@ -883,8 +933,8 @@ impl Desktop {
                         "pci": target.pci,
                     }))},
                 "userGroups":{"mode":self.user_grouping().key(),"grouped":self.user_groups().is_some(),
-                    "users":model::UserGroups::new(values(&self.snapshot["sessions"])).users(),
-                    "headings":self.rows.iter().filter(|row|row.user.is_some()).map(|row|json!({"key":row.key,"title":row.title,"count":row.raw["entryCount"],"expanded":row.expanded})).collect::<Vec<_>>()},
+                    "users":model::UserGroups::new(self.snapshot.as_deref().map(|s| s.sessions.as_slice()).unwrap_or_default()).users(),
+                    "headings":self.rows.iter().filter(|row|row.user.is_some()).map(|row|json!({"key":row.key,"title":row.title,"count":row.entry_count(),"expanded":row.expanded})).collect::<Vec<_>>()},
                 "dialog":self.dialog_test_state(),
                 "tray":self.tray_test_state(cx),
                 "monitors":self.monitors_test_state(cx),
@@ -895,7 +945,7 @@ impl Desktop {
                 "performance":self.performance_test_state(),
                 "star":self.star_test_state(),
                 "history":self.history_inspect(cx),
-                "sequence":self.sequence,"timestamp":self.snapshot["timestamp"],"processIcons":self.ui.icons.borrow().len(),
+                "sequence":self.sequence,"timestamp":self.snapshot.as_deref().map(|s| s.timestamp),"processIcons":self.ui.icons.borrow().len(),
                 "allocationHeadroomBytes":crate::memory_pressure::available_memory(),
                 "nativeWindow":native_window,
                 "width":f32::from(window.viewport_size().width),"height":f32::from(window.viewport_size().height),"scaleFactor":window.scale_factor(),"remSize":f32::from(window.rem_size()),
@@ -997,7 +1047,7 @@ impl Desktop {
             for (key, value) in data {
                 self.data.insert(key.clone(), value.clone());
             }
-            self.take_connections();
+            self.take_list_data();
         }
         // A sample made up from the current one (fixture only), accepted as a
         // collected one: taken `at` ms from now on the wall clock, with `set`
@@ -1012,20 +1062,26 @@ impl Desktop {
                 .unwrap_or_default()
                 .as_secs_f64()
                 * 1000.;
-            let mut snapshot = self.snapshot.clone();
-            snapshot["timestamp"] = json!((wall + number(sample, "at")).round());
-            snapshot["seq"] = json!(self.sequence + 1);
+            let mut raw = self.fixture_raw.clone().unwrap_or_else(|| json!({}));
+            raw["timestamp"] = json!((wall + number(sample, "at")).round());
+            raw["seq"] = json!(self.sequence + 1);
             if let Some(set) = sample["set"].as_object() {
                 for (pointer, value) in set {
-                    if let Some(slot) = snapshot.pointer_mut(pointer) {
+                    if let Some(slot) = raw.pointer_mut(pointer) {
                         *slot = value.clone();
                     }
                 }
             }
-            let full = self.snapshot.is_null()
-                || self.snapshot["hardware"]["cpuSensors"]["state"]
-                    != snapshot["hardware"]["cpuSensors"]["state"];
-            self.accept_snapshot(snapshot, window, cx);
+            self.fixture_raw = Some(raw.clone());
+            let snap: argus_core::Snapshot =
+                serde_json::from_value(raw).expect("valid fixture sample");
+            let prev_state = self
+                .snapshot
+                .as_deref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state));
+            let next_state = snap.hardware.cpu_sensors.as_ref().map(|c| c.state);
+            let full = self.snapshot.is_none() || prev_state != next_state;
+            self.accept_snapshot(Arc::new(snap), window, cx);
             if !self.fixture_samples {
                 self.fixture_samples = true;
                 self.chart_clock.borrow_mut().set_paused(false);
@@ -1193,14 +1249,23 @@ impl Desktop {
                 .rows
                 .iter()
                 .map(|row| {
-                    let count = if row.section.is_some() {
-                        row.raw["entryCount"].clone()
-                    } else if self.page == "network" && row.expandable {
-                        row.raw["connectionCount"].clone()
-                    } else {
-                        json!(row.members.len())
-                    };
-                    json!({"key":row.key,"title":row.title,"detail":row.detail,"depth":row.depth,"count":count,"section":row.section,"nested":row.nested,"cpu":row.metric("cpu"),"gpu":row.metric("gpu")})
+                    let count =
+                        if row.section.is_some() || (self.page == "network" && row.expandable) {
+                            json!(row.entry_count())
+                        } else {
+                            json!(row.member_count())
+                        };
+                    json!({
+                        "key": row.key,
+                        "title": row.title,
+                        "detail": row.detail,
+                        "depth": row.depth,
+                        "count": count,
+                        "section": row.section,
+                        "nested": row.nested,
+                        "cpu": row.metric(columns::ProcessColumn::Cpu),
+                        "gpu": row.metric(columns::ProcessColumn::Gpu),
+                    })
                 })
                 .collect();
             println!(
@@ -1298,20 +1363,21 @@ impl Desktop {
             self.act(Action::Device(device.into()), window, cx);
         }
         if let Some(kind) = control["deviceKind"].as_str() {
+            let hw = self.snapshot.as_deref().map(|s| &s.hardware);
             let device = match kind {
                 "cpu" | "memory" => Some(kind.to_owned()),
-                "gpu" => self.snapshot["hardware"]["gpus"][0]["info"]["id"]
-                    .as_str()
-                    .map(|id| format!("gpu:{id}")),
-                "npu" => self.snapshot["hardware"]["npus"][0]["id"]
-                    .as_str()
-                    .map(|id| format!("npu:{id}")),
-                "disk" => self.snapshot["hardware"]["disks"][0]["info"]["index"]
-                    .as_u64()
-                    .map(|id| format!("disk:{id}")),
-                "network" => self.snapshot["hardware"]["nics"][0]["info"]["id"]
-                    .as_str()
-                    .map(|id| format!("nic:{id}")),
+                "gpu" => hw
+                    .and_then(|h| h.gpus.first())
+                    .map(|g| format!("gpu:{}", g.info.id)),
+                "npu" => hw
+                    .and_then(|h| h.npus.first())
+                    .map(|n| format!("npu:{}", n.id)),
+                "disk" => hw
+                    .and_then(|h| h.disks.first())
+                    .map(|d| format!("disk:{}", d.info.index)),
+                "network" => hw
+                    .and_then(|h| h.nics.first())
+                    .map(|n| format!("nic:{}", n.info.id)),
                 _ => None,
             };
             if let Some(device) = device {

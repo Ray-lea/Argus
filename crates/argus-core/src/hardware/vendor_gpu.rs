@@ -10,7 +10,7 @@ mod igcl;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
 use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW,
@@ -20,7 +20,7 @@ use windows::core::{PCSTR, PCWSTR};
 
 pub(super) type Pci = (u32, u32, u32);
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GpuPowerSource {
     Nvml,
@@ -30,6 +30,20 @@ pub enum GpuPowerSource {
     IgclChip,
     Rapl,
     RaplMsr,
+}
+
+impl GpuPowerSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Nvml => "nvml",
+            Self::AdlBoard => "adlBoard",
+            Self::AdlChip => "adlChip",
+            Self::Igcl => "igcl",
+            Self::IgclChip => "igclChip",
+            Self::Rapl => "rapl",
+            Self::RaplMsr => "raplMsr",
+        }
+    }
 }
 
 #[derive(Clone, Default)]

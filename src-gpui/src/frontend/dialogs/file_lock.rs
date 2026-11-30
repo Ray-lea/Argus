@@ -451,22 +451,24 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Div {
         let p = self.palette;
-        let process = values(&self.snapshot["processes"])
-            .iter()
-            .find(|q| q["pid"] == locker["pid"] && q["createTime"] == locker["createTime"])
-            .cloned();
+        let process = self.snapshot.as_ref().and_then(|s| {
+            let pid = locker["pid"].as_u64()? as u32;
+            let create = locker["createTime"].as_i64()?;
+            s.processes
+                .iter()
+                .find(|q| q.pid == pid && q.create_time.0 == create)
+        });
         let action = locker_action(locker, shell, restarting);
         let kind = text(locker, "kind");
         let handles = number(locker, "handleCount");
         let app = text(locker, "appName").to_owned();
         let description = process
-            .as_ref()
-            .map(|q| text(q, "description").to_owned())
+            .and_then(|q| q.description.as_deref())
             .filter(|d| !d.is_empty())
+            .map(str::to_owned)
             .unwrap_or_else(|| app.clone());
         let exe = process
-            .as_ref()
-            .map(|q| text(q, "name").to_owned())
+            .map(|q| q.name.to_string())
             .unwrap_or_else(|| app.clone());
         let service = text(locker, "service");
         // The interface's source has an ideographic space here, but its JSX
@@ -478,10 +480,10 @@ impl Desktop {
         }
         // ProcIcon: its own icon, else the app glyph, or the kernel one when
         // there is no path (a process the snapshot does not know has none).
-        let glyph = match process.as_ref().filter(|q| q["icon"].as_u64().is_some()) {
+        let glyph = match process.as_ref().filter(|q| q.icon.is_some()) {
             Some(process) => self.process_icon(Some(process), 16., cx),
             None => icon(
-                if process.as_ref().is_none_or(|q| q["path"].is_null()) {
+                if process.as_ref().is_none_or(|q| q.path.is_none()) {
                     "KernelIcon"
                 } else {
                     "AppIcon"
@@ -621,13 +623,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let process = values(&self.snapshot["processes"])
-            .iter()
-            .find(|q| q["pid"] == locker["pid"] && q["createTime"] == locker["createTime"])
-            .cloned();
+        let process = self.snapshot.as_ref().and_then(|s| {
+            let pid = locker["pid"].as_u64()? as u32;
+            let create = locker["createTime"].as_i64()?;
+            s.processes
+                .iter()
+                .find(|q| q.pid == pid && q.create_time.0 == create)
+        });
         let name = process
-            .as_ref()
-            .map(|q| text(q, "name").to_owned())
+            .map(|q| q.name.to_string())
             .unwrap_or_else(|| text(&locker, "appName").to_owned());
         let pid = locker["pid"].as_u64().unwrap_or(0) as u32;
         let create = locker["createTime"].as_i64().unwrap_or(0);

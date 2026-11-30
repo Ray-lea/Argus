@@ -126,10 +126,11 @@ impl Desktop {
             let id = text(&rule, "id").to_owned();
             let name = text(&rule, "name").to_owned();
             let enabled = boolean(&rule, "enabled");
-            let process = values(&self.snapshot["processes"])
-                .iter()
-                .find(|q| model::same_executable_name(text(q, "name"), &name))
-                .cloned();
+            let process = self.snapshot.as_ref().and_then(|s| {
+                s.processes
+                    .iter()
+                    .find(|q| model::same_executable_name(&q.name, &name))
+            });
             let stat = stats.get(&id).cloned().or_else(|| {
                 values(&stats)
                     .iter()
@@ -274,7 +275,7 @@ impl Desktop {
                 .is_some_and(|(rule, _)| *rule == id);
             let card = self.setting(
                 &format!("rule-{id}"),
-                self.process_icon(process.as_ref(), 20., cx),
+                self.process_icon(process, 20., cx),
                 div().font_weight(theme::LABEL_WEIGHT).child(name.clone()),
                 Some(summary.into_any_element()),
                 None,

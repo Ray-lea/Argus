@@ -8,7 +8,7 @@ use std::collections::{HashMap, hash_map::Entry};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 #[cfg(test)]
 use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
 use windows::Win32::Foundation::{FILETIME, HANDLE};
@@ -139,9 +139,222 @@ pub struct ProcessRow {
     pub extra: Option<Box<ProcessExtra>>,
 }
 
+/// Deserialization wire struct for [`ProcessRow`] that keeps `extra = None`
+/// unless at least one of the 27 [`ProcessExtra`] keys is present and non-null.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ProcessRowWire {
+    listed_by_roster: bool,
+    counters_pending: bool,
+    sequence_number: Option<u64>,
+    instance_key: Option<Arc<str>>,
+    stale: bool,
+    sample_reused: bool,
+    pid: u32,
+    ppid: u32,
+    create_time: ProcessBirthMs,
+    name: Arc<str>,
+    path: Option<Arc<str>>,
+    description: Option<Arc<str>>,
+    company: Option<Arc<str>>,
+    version: Option<Arc<str>>,
+    #[serde(flatten)]
+    facts: Facts,
+    icon: Option<u32>,
+    web_view: Option<Arc<WebViewInfo>>,
+    cpu: f32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    cpu_time: u64,
+    #[serde(flatten)]
+    counters: ProcessCounters,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    private_ws: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    working_set: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    commit: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    io_read: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    io_write: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    io_other: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    disk_read: Option<u64>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    disk_write: Option<u64>,
+    gpu: f32,
+    gpu_engine: Option<Arc<str>>,
+    gpu_engines: Vec<crate::gpu_process::GpuEngineUsage>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    gpu_dedicated: Option<u64>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
+    gpu_shared: Option<u64>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    net_sent: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    net_received: u64,
+    power: Option<f32>,
+    power_trend: Option<f32>,
+    threads: u32,
+    handles: u32,
+    session_id: u32,
+    base_priority: i32,
+    suspended: bool,
+    frozen: bool,
+    efficiency: bool,
+    io_priority: Option<crate::actions::IoPriority>,
+    memory_priority: Option<crate::actions::MemoryPriority>,
+    app_window: bool,
+    windows_process: bool,
+    // 27 ProcessExtra fields:
+    cpu_kernel: Option<f32>,
+    cpu_user: Option<f32>,
+    shared_ws: Option<u64>,
+    peak_commit: Option<u64>,
+    peak_virtual_size: Option<u64>,
+    paged_pool: Option<u64>,
+    non_paged_pool: Option<u64>,
+    hard_faults: Option<u32>,
+    page_fault_rate: Option<u64>,
+    hard_fault_rate: Option<u64>,
+    context_switch_rate: Option<u64>,
+    context_switches: Option<u64>,
+    io_read_ops: Option<u64>,
+    io_write_ops: Option<u64>,
+    io_other_ops: Option<u64>,
+    io_read_ops_total: Option<u64>,
+    io_write_ops_total: Option<u64>,
+    io_other_ops_total: Option<u64>,
+    disk_read_ops: Option<u64>,
+    disk_write_ops: Option<u64>,
+    disk_read_total: Option<u64>,
+    disk_write_total: Option<u64>,
+    disk_read_ops_total: Option<u64>,
+    disk_write_ops_total: Option<u64>,
+    peak_threads: Option<u32>,
+    children: Option<u32>,
+    runtime: Option<u64>,
+}
+
+impl<'de> Deserialize<'de> for ProcessRow {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = ProcessRowWire::deserialize(deserializer)?;
+        let has_extra = w.cpu_kernel.is_some()
+            || w.cpu_user.is_some()
+            || w.shared_ws.is_some()
+            || w.peak_commit.is_some()
+            || w.peak_virtual_size.is_some()
+            || w.paged_pool.is_some()
+            || w.non_paged_pool.is_some()
+            || w.hard_faults.is_some()
+            || w.page_fault_rate.is_some()
+            || w.hard_fault_rate.is_some()
+            || w.context_switch_rate.is_some()
+            || w.context_switches.is_some()
+            || w.io_read_ops.is_some()
+            || w.io_write_ops.is_some()
+            || w.io_other_ops.is_some()
+            || w.io_read_ops_total.is_some()
+            || w.io_write_ops_total.is_some()
+            || w.io_other_ops_total.is_some()
+            || w.disk_read_ops.is_some()
+            || w.disk_write_ops.is_some()
+            || w.disk_read_total.is_some()
+            || w.disk_write_total.is_some()
+            || w.disk_read_ops_total.is_some()
+            || w.disk_write_ops_total.is_some()
+            || w.peak_threads.is_some()
+            || w.children.is_some()
+            || w.runtime.is_some();
+        let extra = has_extra.then(|| {
+            Box::new(ProcessExtra {
+                cpu_kernel: w.cpu_kernel.unwrap_or_default(),
+                cpu_user: w.cpu_user.unwrap_or_default(),
+                shared_ws: w.shared_ws.unwrap_or_default(),
+                peak_commit: w.peak_commit.unwrap_or_default(),
+                peak_virtual_size: w.peak_virtual_size.unwrap_or_default(),
+                paged_pool: w.paged_pool.unwrap_or_default(),
+                non_paged_pool: w.non_paged_pool.unwrap_or_default(),
+                hard_faults: w.hard_faults.unwrap_or_default(),
+                page_fault_rate: w.page_fault_rate.unwrap_or_default(),
+                hard_fault_rate: w.hard_fault_rate.unwrap_or_default(),
+                context_switch_rate: w.context_switch_rate.unwrap_or_default(),
+                context_switches: w.context_switches.unwrap_or_default(),
+                io_read_ops: w.io_read_ops.unwrap_or_default(),
+                io_write_ops: w.io_write_ops.unwrap_or_default(),
+                io_other_ops: w.io_other_ops.unwrap_or_default(),
+                io_read_ops_total: w.io_read_ops_total.unwrap_or_default(),
+                io_write_ops_total: w.io_write_ops_total.unwrap_or_default(),
+                io_other_ops_total: w.io_other_ops_total.unwrap_or_default(),
+                disk_read_ops: w.disk_read_ops,
+                disk_write_ops: w.disk_write_ops,
+                disk_read_total: w.disk_read_total,
+                disk_write_total: w.disk_write_total,
+                disk_read_ops_total: w.disk_read_ops_total,
+                disk_write_ops_total: w.disk_write_ops_total,
+                peak_threads: w.peak_threads.unwrap_or_default(),
+                children: w.children.unwrap_or_default(),
+                runtime: w.runtime,
+            })
+        });
+        Ok(Self {
+            listed_by_roster: w.listed_by_roster,
+            counters_pending: w.counters_pending,
+            sequence_number: w.sequence_number,
+            instance_key: w.instance_key,
+            stale: w.stale,
+            sample_reused: w.sample_reused,
+            pid: w.pid,
+            ppid: w.ppid,
+            create_time: w.create_time,
+            name: w.name,
+            path: w.path,
+            description: w.description,
+            company: w.company,
+            version: w.version,
+            facts: w.facts,
+            icon: w.icon,
+            web_view: w.web_view,
+            cpu: w.cpu,
+            cpu_time: w.cpu_time,
+            counters: w.counters,
+            private_ws: w.private_ws,
+            working_set: w.working_set,
+            commit: w.commit,
+            io_read: w.io_read,
+            io_write: w.io_write,
+            io_other: w.io_other,
+            disk_read: w.disk_read,
+            disk_write: w.disk_write,
+            gpu: w.gpu,
+            gpu_engine: w.gpu_engine,
+            gpu_engines: w.gpu_engines,
+            gpu_dedicated: w.gpu_dedicated,
+            gpu_shared: w.gpu_shared,
+            net_sent: w.net_sent,
+            net_received: w.net_received,
+            power: w.power,
+            power_trend: w.power_trend,
+            threads: w.threads,
+            handles: w.handles,
+            session_id: w.session_id,
+            base_priority: w.base_priority,
+            suspended: w.suspended,
+            frozen: w.frozen,
+            efficiency: w.efficiency,
+            io_priority: w.io_priority,
+            memory_priority: w.memory_priority,
+            app_window: w.app_window,
+            windows_process: w.windows_process,
+            extra,
+        })
+    }
+}
+
 /// Additional columns from the same system snapshot, without per-process queries.
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct ProcessCounters {
     /// Accumulated processor time, milliseconds.
     pub cpu_user_time: u64,
@@ -174,8 +387,8 @@ impl ProcessCounters {
 
 /// Counters of optional columns, from the same system snapshot without
 /// per-process queries.
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct ProcessExtra {
     /// `cpu` split by the kernel-mode share of the interval's CPU time (of
     /// the lifetime's when the interval has none), percent.

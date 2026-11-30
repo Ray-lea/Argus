@@ -1,13 +1,20 @@
 //! Renderer-independent view state and deterministic process identity/grouping.
 use crate::collation::{self, SortKey};
-use crate::columns;
+use crate::columns::{self, Format, ProcessColumn};
 use crate::gpu_usage::{self, GpuUsage};
-use serde_json::{Value, json};
+use argus_core::connections::Connection;
+use argus_core::hardware::{DiskStats, Hardware};
+use argus_core::services::ServiceInfo;
+use argus_core::sessions::LogonSession;
+use argus_core::startup::StartupItem;
+use argus_core::{ProcessRow, Snapshot, WebViewRole};
+use serde_json::Value;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
 mod sensor_layout;
-pub use sensor_layout::SensorLayout;
+pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
 
 pub fn number(value: &Value, key: &str) -> f64 {
     value.get(key).and_then(Value::as_f64).unwrap_or(0.)
@@ -192,12 +199,12 @@ pub fn boolean(value: &Value, key: &str) -> bool {
 }
 
 /// A whole-machine disk rate is unknown if any present disk lacks counters.
-pub fn disk_rate(disks: &[Value]) -> Option<f64> {
+pub fn disk_rate(disks: &[DiskStats]) -> Option<f64> {
     if disks.is_empty() {
         return None;
     }
     disks.iter().try_fold(0., |sum, disk| {
-        Some(sum + disk["read"].as_f64()? + disk["write"].as_f64()?)
+        Some(sum + disk.read? as f64 + disk.write? as f64)
     })
 }
 
@@ -207,8 +214,8 @@ pub fn values(value: &Value) -> &[Value] {
 /// The priority class a process's base priority stands for. Windows also
 /// gives some system processes base priorities between the classes (9 for
 /// services.exe, 11 for smss.exe): those match no class.
-pub fn priority_class(process: &Value) -> Option<&'static str> {
-    let base = process["basePriority"].as_i64()?;
+pub fn priority_class(process: &ProcessRow) -> Option<&'static str> {
+    let base = i64::from(process.base_priority);
     PRIORITY_CLASSES
         .iter()
         .find(|(value, _)| *value == base)
@@ -238,55 +245,25 @@ pub fn priority_neighbours(base: i64) -> (Option<PriorityClass>, Option<Priority
     (below.copied(), above.copied())
 }
 
-pub fn identity(p: &Value) -> String {
-    if let Some(key) = p["instanceKey"].as_str() {
+pub fn identity(p: &ProcessRow) -> String {
+    if let Some(key) = p.instance_key.as_deref() {
         return key.to_owned();
     }
-    format!("{}:{}", p["pid"], p["createTime"])
+    format!("{}:{}", p.pid, p.create_time.0)
 }
 
-pub fn parent_predates(parent: &Value, child: &Value) -> bool {
-    if let Some((parent, child)) = parent["sequenceNumber"]
-        .as_u64()
-        .zip(child["sequenceNumber"].as_u64())
-    {
+pub fn parent_predates(parent: &ProcessRow, child: &ProcessRow) -> bool {
+    if let Some((parent, child)) = parent.sequence_number.zip(child.sequence_number) {
         return parent <= child;
     }
-    let a = number(parent, "createTime");
-    let b = number(child, "createTime");
-    a >= 0. && b >= 0. && a <= b
+    parent.create_time.0 >= 0 && child.create_time.0 >= 0 && parent.create_time <= child.create_time
 }
 
 /// Identity and independent GPU/network sources can precede native counters.
-pub fn process_metric(process: &Value, key: &str) -> Option<f64> {
-    let key = columns::raw_key(key);
-    if key == "createTime" && number(process, key) <= 0. {
-        return None;
-    }
-    if boolean(process, "countersPending")
-        && !matches!(
-            key,
-            "pid"
-                | "ppid"
-                | "createTime"
-                | "gpu"
-                | "gpuDedicated"
-                | "gpuShared"
-                | "netSent"
-                | "netReceived"
-        )
-    {
-        return None;
-    }
-    if matches!(key, "netSent" | "netReceived") && number(process, "createTime") < 0. {
-        return None;
-    }
-    process[key].as_f64().or_else(|| {
-        process[key]
-            .as_bool()
-            .map(|value| f64::from(u8::from(value)))
-    })
+pub fn process_metric(process: &ProcessRow, col: ProcessColumn) -> Option<f64> {
+    col.process_metric(process)
 }
+
 pub fn shared_host(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
@@ -313,15 +290,12 @@ pub fn shared_host(name: &str) -> bool {
             | "pwsh.exe"
     )
 }
-pub fn application_key(p: &Value) -> String {
-    if !p["webView"].is_null() {
-        return format!(
-            "g:webview:{}:{}",
-            p["webView"]["browserPid"], p["webView"]["browserCreateTime"]
-        );
+pub fn application_key(p: &ProcessRow) -> String {
+    if let Some(web) = &p.web_view {
+        return format!("g:webview:{}:{}", web.browser_pid, web.browser_create_time);
     }
-    let path = text(p, "path");
-    if path.is_empty() || shared_host(text(p, "name")) {
+    let path = p.path.as_deref().unwrap_or("");
+    if path.is_empty() || shared_host(&p.name) {
         return format!("g:instance:{}", identity(p));
     }
     format!("g:image:{}", normalized_image_path(path))
@@ -334,70 +308,146 @@ pub fn normalized_image_path(path: &str) -> String {
         .unwrap_or_else(|| path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned())
 }
 /// "WebView2: <host app>" for a WebView2 process, from the app that hosts it.
-fn web_title(p: &Value) -> Option<String> {
-    let web = &p["webView"];
-    let host = web["hostDescription"]
-        .as_str()
-        .or_else(|| web["hostName"].as_str())
-        .filter(|host| !host.is_empty())?;
+fn web_title(p: &ProcessRow) -> Option<String> {
+    let web = p.web_view.as_deref()?;
+    let host = web
+        .host_description
+        .as_deref()
+        .filter(|host| !host.is_empty())
+        .or_else(|| web.host_name.as_deref().filter(|host| !host.is_empty()))?;
     Some(argus_core::tr!("processes.webView.host", name = host))
 }
 /// A process's own title: its WebView2 host, its description, or its name.
-pub fn title(p: &Value) -> String {
-    web_title(p).unwrap_or_else(|| {
-        let description = text(p, "description");
-        if description.is_empty() {
-            text(p, "name").to_owned()
-        } else {
-            description.to_owned()
-        }
-    })
+pub fn title(p: &ProcessRow) -> String {
+    web_title(p).unwrap_or_else(
+        || match p.description.as_deref().filter(|d| !d.is_empty()) {
+            Some(description) => description.to_owned(),
+            None => p.name.as_ref().to_owned(),
+        },
+    )
 }
-fn web_role(p: &Value) -> Option<String> {
-    let role = text(&p["webView"], "role");
-    (!role.is_empty() && role != "unknown")
-        .then(|| argus_core::i18n::text(&format!("processes.webView.role.{role}")))
+fn web_role(p: &ProcessRow) -> Option<String> {
+    let web = p.web_view.as_deref()?;
+    if matches!(web.role, WebViewRole::Unknown) {
+        return None;
+    }
+    Some(argus_core::i18n::text(&format!(
+        "processes.webView.role.{}",
+        web.role.as_str()
+    )))
 }
 /// The text beside a process titled by its executable name or WebView2 host.
-fn process_detail(p: &Value) -> String {
+fn process_detail(p: &ProcessRow) -> String {
     match web_role(p) {
-        Some(role) => format!("{} · {role}", text(p, "name")),
-        None if web_title(p).is_some() => text(p, "name").to_owned(),
-        None => text(p, "description").to_owned(),
+        Some(role) => format!("{} · {role}", p.name),
+        None if web_title(p).is_some() => p.name.as_ref().to_owned(),
+        None => p.description.as_deref().unwrap_or("").to_owned(),
     }
 }
 /// "Service Host: DNS Client" for a service host, which its description does not tell apart.
-fn service_title(p: &Value, hosted: &HashMap<u64, Vec<String>>) -> Option<String> {
-    if !text(p, "name").eq_ignore_ascii_case("svchost.exe") {
+fn service_title(p: &ProcessRow, hosted: &HashMap<u64, Vec<String>>) -> Option<String> {
+    if !p.name.eq_ignore_ascii_case("svchost.exe") {
         return None;
     }
-    let names = p["pid"]
-        .as_u64()
-        .and_then(|pid| hosted.get(&pid))
+    let names = hosted
+        .get(&u64::from(p.pid))
         .filter(|names| !names.is_empty())?;
     Some(argus_core::tr!(
         "processes.serviceHost",
         names = summarize_services(names)
     ))
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SectionKind {
+    Apps,
+    Background,
+    Windows,
+    User,
+}
+
+impl SectionKind {
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Apps => "apps",
+            Self::Background => "background",
+            Self::Windows => "windows",
+            Self::User => USER_SECTION,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupKind {
+    App,
+    Section {
+        kind: SectionKind,
+        entry_count: usize,
+    },
+}
+
+#[derive(Clone)]
+pub enum RowKind {
+    Process {
+        snapshot: Arc<Snapshot>,
+        index: u32,
+    },
+    ProcessGroup {
+        snapshot: Arc<Snapshot>,
+        indices: Vec<u32>,
+        visible: Option<Vec<u32>>,
+        group: GroupKind,
+    },
+    Service(Arc<ServiceInfo>),
+    Startup(Arc<StartupItem>),
+    Connection(Arc<Connection>),
+    ConnectionGroup {
+        pid: Option<u32>,
+        icon: Option<u32>,
+        count: usize,
+        app_key: String,
+    },
+}
+
+pub struct RowMembers<'a> {
+    processes: &'a [ProcessRow],
+    indices: &'a [u32],
+    pos: usize,
+}
+
+impl<'a> Iterator for RowMembers<'a> {
+    type Item = &'a ProcessRow;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let idx = *self.indices.get(self.pos)? as usize;
+        self.pos += 1;
+        self.processes.get(idx)
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let rem = self.indices.len().saturating_sub(self.pos);
+        (rem, Some(rem))
+    }
+}
+
+impl ExactSizeIterator for RowMembers<'_> {}
+
 #[derive(Clone)]
 pub struct Row {
     pub key: String,
-    pub raw: Value,
+    pub kind: RowKind,
     pub title: String,
     /// The title's collation key; set where process lists are built.
     sort_name: SortKey,
     pub detail: String,
-    pub members: Vec<Value>,
     pub depth: usize,
     pub expanded: bool,
     pub expandable: bool,
-    pub section: Option<String>,
+    pub section: Option<&'static str>,
     pub mark_key: Option<String>,
     /// The user's note and pin from the row marks.
     pub note: Option<String>,
     pub pinned: bool,
-    visible_members: Option<Vec<Value>>,
     /// An app group's or section's GPU usage, aggregated per physical engine;
     /// a process row reads its own.
     gpu: Option<GpuUsage>,
@@ -406,15 +456,23 @@ pub struct Row {
     /// Inside a user's group: drawn one step in from its heading.
     pub nested: bool,
 }
+
 impl Row {
-    fn new(raw: Value, depth: usize, title: String, detail: String, sort_name: SortKey) -> Self {
+    fn new_process(
+        snapshot: Arc<Snapshot>,
+        index: u32,
+        depth: usize,
+        title: String,
+        detail: String,
+        sort_name: SortKey,
+    ) -> Self {
+        let p = &snapshot.processes[index as usize];
         Self {
-            key: identity(&raw),
+            key: identity(p),
+            kind: RowKind::Process { snapshot, index },
             sort_name,
             title,
             detail,
-            members: vec![raw.clone()],
-            raw,
             depth,
             expanded: false,
             expandable: false,
@@ -422,21 +480,19 @@ impl Row {
             mark_key: None,
             note: None,
             pinned: false,
-            visible_members: None,
             gpu: None,
             user: None,
             nested: false,
         }
     }
-    /// A row of a service, startup or connection list: no process members.
-    pub fn item(raw: Value, key: String, title: String) -> Self {
+
+    fn empty_item(kind: RowKind, key: String, title: String) -> Self {
         Self {
             key,
-            raw,
+            kind,
             title,
             sort_name: SortKey::default(),
             detail: String::new(),
-            members: Vec::new(),
             depth: 0,
             expanded: false,
             expandable: false,
@@ -444,137 +500,374 @@ impl Row {
             mark_key: None,
             note: None,
             pinned: false,
-            visible_members: None,
             gpu: None,
             user: None,
             nested: false,
         }
     }
-    pub fn process(raw: Value, depth: usize) -> Self {
-        let title = title(&raw);
-        let detail = if title != text(&raw, "name") {
-            text(&raw, "name").into()
+
+    pub fn service(service: Arc<ServiceInfo>, key: String, title: String) -> Self {
+        Self::empty_item(RowKind::Service(service), key, title)
+    }
+
+    pub fn startup(item: Arc<StartupItem>, key: String, title: String) -> Self {
+        Self::empty_item(RowKind::Startup(item), key, title)
+    }
+
+    pub fn connection(conn: Arc<Connection>, key: String, title: String) -> Self {
+        Self::empty_item(RowKind::Connection(conn), key, title)
+    }
+
+    pub fn connection_group(
+        pid: Option<u32>,
+        icon: Option<u32>,
+        count: usize,
+        app_key: String,
+        key: String,
+        title: String,
+    ) -> Self {
+        Self::empty_item(
+            RowKind::ConnectionGroup {
+                pid,
+                icon,
+                count,
+                app_key,
+            },
+            key,
+            title,
+        )
+    }
+
+    pub fn process_row(snapshot: Arc<Snapshot>, index: u32, depth: usize) -> Self {
+        let p = &snapshot.processes[index as usize];
+        let title = title(p);
+        let detail = if title != p.name.as_ref() {
+            p.name.as_ref().to_owned()
         } else {
             String::new()
         };
-        Self::new(raw, depth, title, detail, SortKey::default())
+        Self::new_process(snapshot, index, depth, title, detail, SortKey::default())
     }
-    /// A process row of the process list, ordered by `title` when sorted by name.
-    fn labeled(raw: Value, depth: usize, title: String, detail: String) -> Self {
+
+    pub fn process(
+        snapshot: &Arc<Snapshot>,
+        index: u32,
+        key: String,
+        title: String,
+        detail: String,
+    ) -> Self {
+        let mut row = Self::new_process(
+            Arc::clone(snapshot),
+            index,
+            0,
+            title,
+            detail,
+            SortKey::default(),
+        );
+        row.key = key;
+        row
+    }
+
+    pub fn process_group(
+        snapshot: &Arc<Snapshot>,
+        indices: Vec<u32>,
+        group: GroupKind,
+        key: String,
+        title: String,
+        detail: String,
+    ) -> Self {
         let sort_name = collation::key(&title);
-        Self::new(raw, depth, title, detail, sort_name)
+        Self {
+            key,
+            kind: RowKind::ProcessGroup {
+                snapshot: Arc::clone(snapshot),
+                indices,
+                visible: None,
+                group,
+            },
+            sort_name,
+            title,
+            detail,
+            depth: 0,
+            expanded: false,
+            expandable: true,
+            section: None,
+            mark_key: None,
+            note: None,
+            pinned: false,
+            gpu: None,
+            user: None,
+            nested: false,
+        }
     }
-    pub fn metric(&self, key: &str) -> Option<f64> {
-        self.metric_value(key)
+
+    pub fn section(
+        snapshot: &Arc<Snapshot>,
+        indices: Vec<u32>,
+        section: &'static str,
+        title: String,
+    ) -> Self {
+        let kind = match section {
+            "apps" => SectionKind::Apps,
+            "background" => SectionKind::Background,
+            "windows" => SectionKind::Windows,
+            _ => SectionKind::User,
+        };
+        let entry_count = indices.len();
+        let mut row = Self::process_group(
+            snapshot,
+            indices,
+            GroupKind::Section { kind, entry_count },
+            format!("s:{section}"),
+            title,
+            String::new(),
+        );
+        row.section = Some(section);
+        row
+    }
+
+    /// A process row of the process list, ordered by `title` when sorted by name.
+    fn labeled(
+        snapshot: Arc<Snapshot>,
+        index: u32,
+        depth: usize,
+        title: String,
+        detail: String,
+    ) -> Self {
+        let sort_name = collation::key(&title);
+        Self::new_process(snapshot, index, depth, title, detail, sort_name)
+    }
+
+    pub fn primary_process(&self) -> Option<&ProcessRow> {
+        match &self.kind {
+            RowKind::Process { snapshot, index } => snapshot.processes.get(*index as usize),
+            RowKind::ProcessGroup {
+                snapshot,
+                indices,
+                group: GroupKind::App,
+                ..
+            } => indices
+                .first()
+                .and_then(|&idx| snapshot.processes.get(idx as usize)),
+            _ => None,
+        }
+    }
+
+    pub fn snapshot(&self) -> Option<&Arc<Snapshot>> {
+        match &self.kind {
+            RowKind::Process { snapshot, .. } | RowKind::ProcessGroup { snapshot, .. } => {
+                Some(snapshot)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn member_indices(&self) -> &[u32] {
+        match &self.kind {
+            RowKind::Process { index, .. } => std::slice::from_ref(index),
+            RowKind::ProcessGroup { indices, .. } => indices,
+            _ => &[],
+        }
+    }
+
+    pub fn member_count(&self) -> usize {
+        self.member_indices().len()
+    }
+
+    pub fn members(&self) -> RowMembers<'_> {
+        match &self.kind {
+            RowKind::Process { snapshot, index } => RowMembers {
+                processes: &snapshot.processes,
+                indices: std::slice::from_ref(index),
+                pos: 0,
+            },
+            RowKind::ProcessGroup {
+                snapshot, indices, ..
+            } => RowMembers {
+                processes: &snapshot.processes,
+                indices,
+                pos: 0,
+            },
+            _ => RowMembers {
+                processes: &[],
+                indices: &[],
+                pos: 0,
+            },
+        }
+    }
+
+    pub fn visible_members(&self) -> RowMembers<'_> {
+        match &self.kind {
+            RowKind::Process { snapshot, index } => RowMembers {
+                processes: &snapshot.processes,
+                indices: std::slice::from_ref(index),
+                pos: 0,
+            },
+            RowKind::ProcessGroup {
+                snapshot,
+                indices,
+                visible,
+                ..
+            } => RowMembers {
+                processes: &snapshot.processes,
+                indices: visible.as_deref().unwrap_or(indices),
+                pos: 0,
+            },
+            _ => RowMembers {
+                processes: &[],
+                indices: &[],
+                pos: 0,
+            },
+        }
+    }
+
+    pub fn pid(&self) -> Option<u32> {
+        match &self.kind {
+            RowKind::Process { .. } => self.primary_process().map(|p| p.pid),
+            RowKind::ProcessGroup {
+                group: GroupKind::App,
+                ..
+            } => self.primary_process().map(|p| p.pid),
+            RowKind::ProcessGroup { .. } => None,
+            RowKind::Service(s) => Some(s.pid),
+            RowKind::Startup(_) => None,
+            RowKind::Connection(c) => Some(c.pid),
+            RowKind::ConnectionGroup { pid, .. } => *pid,
+        }
+    }
+
+    pub fn entry_count(&self) -> Option<usize> {
+        match &self.kind {
+            RowKind::ProcessGroup {
+                group: GroupKind::Section { entry_count, .. },
+                ..
+            } => Some(*entry_count),
+            RowKind::ConnectionGroup { count, .. } => Some(*count),
+            _ => None,
+        }
+    }
+
+    pub fn service_info(&self) -> Option<&Arc<ServiceInfo>> {
+        match &self.kind {
+            RowKind::Service(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn startup_info(&self) -> Option<&Arc<StartupItem>> {
+        match &self.kind {
+            RowKind::Startup(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub fn connection_info(&self) -> Option<&Arc<Connection>> {
+        match &self.kind {
+            RowKind::Connection(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn metric(&self, col: ProcessColumn) -> Option<f64> {
+        self.metric_value(col)
     }
 
     /// The value is the last successful reading while its source is pending.
     /// Independent GPU/network samples and static identity fields remain current;
     /// of the text columns, only the sampled priority levels wait on it.
-    pub fn native_pending(&self, key: &str) -> bool {
+    pub fn native_pending(&self, col: ProcessColumn) -> bool {
         !matches!(
-            key,
-            "pid"
-                | "ppid"
-                | "sessionId"
-                | "createTime"
-                | "elevated"
-                | "gpu"
-                | "gpuDedicated"
-                | "gpuShared"
-                | "net"
-                | "netSent"
-                | "netReceived"
-        ) && columns::definition(key).is_some_and(|column| {
-            !matches!(column.format, columns::Format::Name | columns::Format::Text)
-                || columns::rank_levels(key).is_some()
-        }) && self.members.iter().any(|member| {
-            boolean(member, "stale")
-                || boolean(member, "sampleReused")
-                || boolean(member, "countersPending")
-        })
+            col,
+            ProcessColumn::Pid
+                | ProcessColumn::Ppid
+                | ProcessColumn::SessionId
+                | ProcessColumn::CreateTime
+                | ProcessColumn::Elevated
+                | ProcessColumn::Gpu
+                | ProcessColumn::GpuDedicated
+                | ProcessColumn::GpuShared
+                | ProcessColumn::Net
+                | ProcessColumn::NetSent
+                | ProcessColumn::NetReceived
+        ) && (!matches!(col.format(), Format::Name | Format::Text) || col.rank_levels().is_some())
+            && self
+                .members()
+                .any(|member| member.stale || member.sample_reused || member.counters_pending)
     }
 
     /// Both display and sorting use the last successful counters; null stays unknown.
-    fn metric_value(&self, key: &str) -> Option<f64> {
-        if matches!(key, "gpuDedicated" | "gpuShared") {
-            return self.members.iter().try_fold(0., |sum, member| {
-                process_metric(member, key).map(|value| sum + value)
-            });
+    fn metric_value(&self, col: ProcessColumn) -> Option<f64> {
+        if matches!(col, ProcessColumn::GpuDedicated | ProcessColumn::GpuShared) {
+            let mut sum = 0.0;
+            let mut any = false;
+            for member in self.members() {
+                sum += col.process_metric(member)?;
+                any = true;
+            }
+            return any.then_some(sum);
         }
-        if columns::definition(key).is_some_and(|column| !column.aggregate) {
-            if self.section.is_some() || self.members.len() != 1 {
+        if !col.aggregate() {
+            if self.section.is_some() || self.member_count() != 1 {
                 return None;
             }
-            return process_metric(&self.members[0], key);
+            return self.primary_process().and_then(|p| col.process_metric(p));
         }
-        let key = match key {
-            "mem" => "privateWs",
-            other => other,
-        };
-        if key == "io" {
+        if col == ProcessColumn::Io {
             return self
-                .members
-                .iter()
-                .filter_map(|p| {
-                    if boolean(p, "countersPending") {
-                        None
-                    } else {
-                        Some(number(p, "ioRead") + number(p, "ioWrite") + number(p, "ioOther"))
-                    }
-                })
+                .members()
+                .filter(|p| !p.counters_pending)
+                .map(|p| (p.io_read + p.io_write + p.io_other) as f64)
                 .reduce(|sum, value| sum + value);
         }
-        if key == "net" {
+        if col == ProcessColumn::Net {
             return self
-                .members
-                .iter()
-                .filter(|p| number(p, "createTime") >= 0.)
-                .map(|p| number(p, "netReceived") + number(p, "netSent"))
+                .members()
+                .filter(|p| p.create_time.0 >= 0)
+                .map(|p| (p.net_received + p.net_sent) as f64)
                 .reduce(|sum, value| sum + value);
         }
-        if key == "gpu"
+        if col == ProcessColumn::Gpu
             && let Some(usage) = &self.gpu
         {
             return Some(usage.gpu);
         }
-        self.members
-            .iter()
-            .filter_map(|p| process_metric(p, key))
+        self.members()
+            .filter_map(|p| col.process_metric(p))
             .reduce(|sum, value| sum + value)
     }
 
     /// Shared identity text is shown for an app group; mixed values stay unknown.
-    pub fn column_text(&self, key: &str) -> Option<&str> {
+    pub fn column_text(&self, col: ProcessColumn) -> Option<&str> {
         if self.section.is_some() {
             return None;
         }
-        if key == "gpuEngine"
+        if col == ProcessColumn::GpuEngine
             && let Some(usage) = &self.gpu
         {
             return usage.engine.as_deref();
         }
-        let key = columns::raw_key(key);
-        let first = self.members.first()?[key]
-            .as_str()
-            .filter(|value| !value.is_empty())?;
-        self.members
-            .iter()
-            .all(|member| member[key].as_str() == Some(first))
+        let first = col.process_text(self.members().next()?)?;
+        self.members()
+            .all(|member| col.process_text(member) == Some(first))
             .then_some(first)
     }
+
     /// The GPU usage a heading folds in: a group's aggregate or the process's own reading.
     pub fn gpu_usage(&self) -> Cow<'_, GpuUsage> {
         match &self.gpu {
             Some(usage) => Cow::Borrowed(usage),
-            None => Cow::Owned(GpuUsage::of_process(&self.raw)),
+            None => match self.primary_process() {
+                Some(p) => Cow::Owned(GpuUsage::of_process(p)),
+                None => Cow::Owned(GpuUsage::default()),
+            },
         }
     }
 }
+
 pub struct ProcessOptions<'a> {
     pub mode: &'a str,
     pub query: &'a str,
-    pub sort: &'a str,
+    pub sort: ProcessColumn,
     pub descending: bool,
     pub expanded: &'a HashSet<String>,
     pub tree_expanded: &'a HashSet<String>,
@@ -665,26 +958,24 @@ pub struct UserGroup {
 pub struct UserGroups {
     groups: Vec<UserGroup>,
     /// The group of each signed-in session: a few entries, searched in order.
-    sessions: Vec<(u64, usize)>,
+    sessions: Vec<(u32, usize)>,
 }
 impl UserGroups {
-    pub fn new(sessions: &[Value]) -> Self {
+    pub fn new(sessions: &[LogonSession]) -> Self {
         struct User<'a> {
             id: String,
             name: &'a str,
             domain: &'a str,
             heading: UserHeading,
-            sessions: Vec<u64>,
+            sessions: Vec<u32>,
         }
         let mut users: Vec<User> = Vec::new();
         for session in sessions {
-            let (Some(id), name) = (session["id"].as_u64(), text(session, "user")) else {
-                continue;
-            };
-            if name.is_empty() {
+            if session.user.is_empty() {
                 continue;
             }
-            let domain = text(session, "domain");
+            let name = session.user.as_ref();
+            let domain = session.domain.as_ref();
             // Account names compare without case.
             let key = format!("user:{}\\{}", domain.to_lowercase(), name.to_lowercase());
             let index = users
@@ -704,9 +995,9 @@ impl UserGroups {
                     users.len() - 1
                 });
             let user = &mut users[index];
-            user.heading.current |= boolean(session, "current");
-            user.heading.disconnected &= boolean(session, "disconnected");
-            user.sessions.push(id);
+            user.heading.current |= session.current;
+            user.heading.disconnected &= session.disconnected;
+            user.sessions.push(session.id);
         }
         users.sort_by(|a, b| {
             b.heading
@@ -746,7 +1037,7 @@ impl UserGroups {
         }
     }
     /// The users to group the list by under `mode`, if it groups the list now.
-    pub fn grouping(sessions: &[Value], mode: UserGrouping) -> Option<Self> {
+    pub fn grouping(sessions: &[LogonSession], mode: UserGrouping) -> Option<Self> {
         if mode == UserGrouping::Off {
             return None;
         }
@@ -757,21 +1048,21 @@ impl UserGroups {
     pub fn users(&self) -> usize {
         self.groups.len() - 1
     }
-    fn group_of_session(&self, session: Option<u64>) -> usize {
+    fn group_of_session(&self, session: Option<u32>) -> usize {
         session
             .and_then(|session| self.sessions.iter().find(|(id, _)| *id == session))
             .map_or(self.groups.len() - 1, |(_, group)| *group)
     }
-    fn group_of(&self, process: &Value) -> usize {
-        self.group_of_session(process["sessionId"].as_u64())
+    fn group_of(&self, process: &ProcessRow) -> usize {
+        self.group_of_session(Some(process.session_id))
     }
     /// The id of the group a process belongs to.
-    pub fn id_of(&self, process: &Value) -> &str {
+    pub fn id_of(&self, process: &ProcessRow) -> &str {
         &self.groups[self.group_of(process)].id
     }
     /// The sessions the user of group `id` is signed in to; none for the
     /// system's group or an unknown one.
-    pub fn sessions_of(&self, id: &str) -> Vec<u64> {
+    pub fn sessions_of(&self, id: &str) -> Vec<u32> {
         let Some(group) = self.groups.iter().position(|group| group.id == id) else {
             return Vec::new();
         };
@@ -797,26 +1088,29 @@ pub fn summarize_services(names: &[String]) -> String {
 }
 /// The Name column prefers the application/file description in every view.
 /// Expanded app members retain their executable identities below the app row.
-pub fn process_rows(processes: &[Value], options: ProcessOptions<'_>) -> Vec<Row> {
+pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
     let mut rows = match options.users {
-        Some(users) => user_rows(processes, users, &options),
-        None => group_rows(&processes.iter().collect::<Vec<_>>(), &options, None).rows,
+        Some(users) => user_rows(snapshot, users, &options),
+        None => {
+            let indices: Vec<u32> = (0..snapshot.processes.len() as u32).collect();
+            group_rows(snapshot, &indices, &options, None).rows
+        }
     };
     // A service host's description says nothing; the services it runs do. App
     // rows keep their exe name; other hosts list their services as detail.
     if !options.hosted.is_empty() {
         for row in &mut rows {
-            if row.section.is_some() || row.members.len() > 1 {
+            if row.section.is_some() || row.member_count() > 1 {
                 continue;
             }
-            let Some(names) = row.raw["pid"]
-                .as_u64()
-                .and_then(|pid| options.hosted.get(&pid))
-            else {
+            let Some(p) = row.primary_process() else {
                 continue;
             };
-            if !names.is_empty() && text(&row.raw, "name").eq_ignore_ascii_case("svchost.exe") {
-                row.detail = text(&row.raw, "name").to_owned();
+            let Some(names) = options.hosted.get(&u64::from(p.pid)) else {
+                continue;
+            };
+            if !names.is_empty() && p.name.eq_ignore_ascii_case("svchost.exe") {
+                row.detail = p.name.as_ref().to_owned();
             } else if !(options.mode == "apps" && row.depth == 0) {
                 row.detail = summarize_services(names);
             }
@@ -824,13 +1118,15 @@ pub fn process_rows(processes: &[Value], options: ProcessOptions<'_>) -> Vec<Row
     }
     rows
 }
-fn pid(row: &Row) -> u64 {
-    row.raw["pid"].as_u64().unwrap_or(0)
+
+fn pid(row: &Row) -> u32 {
+    row.pid().unwrap_or(0)
 }
+
 /// The interface's comparator: names collate in the interface language with
 /// the PID breaking ties; figures compare at their displayed precision, then
 /// by name in ascending order whatever the direction.
-fn compare_rows(a: &Row, b: &Row, sort: &str, descending: bool) -> Ordering {
+fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bool) -> Ordering {
     let direct = |order: Ordering| if descending { order.reverse() } else { order };
     let by_name = || {
         a.sort_name
@@ -838,45 +1134,38 @@ fn compare_rows(a: &Row, b: &Row, sort: &str, descending: bool) -> Ordering {
             .then_with(|| pid(a).cmp(&pid(b)))
     };
     let order = match sort {
-        "name" => direct(by_name()),
-        "pid" => direct(pid(a).cmp(&pid(b))),
-        key if columns::definition(key)
-            .is_some_and(|column| column.format == columns::Format::Text) =>
-        {
-            match (a.column_text(key), b.column_text(key)) {
-                (Some(a), Some(b)) => {
-                    direct(match (columns::rank(key, a), columns::rank(key, b)) {
-                        (Some(a), Some(b)) => a.cmp(&b),
-                        _ => collation::compare(&columns::shown(key, a), &columns::shown(key, b)),
-                    })
-                }
-                (None, None) => Ordering::Equal,
-                (None, _) => Ordering::Greater,
-                (_, None) => Ordering::Less,
-            }
-            .then_with(by_name)
+        ProcessColumn::Name => direct(by_name()),
+        ProcessColumn::Pid => direct(pid(a).cmp(&pid(b))),
+        col if col.format() == Format::Text => match (a.column_text(col), b.column_text(col)) {
+            (Some(a), Some(b)) => direct(match (col.rank(a), col.rank(b)) {
+                (Some(a), Some(b)) => a.cmp(&b),
+                _ => collation::compare(&col.shown(a), &col.shown(b)),
+            }),
+            (None, None) => Ordering::Equal,
+            (None, _) => Ordering::Greater,
+            (_, None) => Ordering::Less,
         }
+        .then_with(by_name),
         // By the level shown, like the other figures at their precision.
-        key if columns::definition(key)
-            .is_some_and(|column| column.format == columns::Format::Power) =>
-        {
-            match (a.metric_value(key), b.metric_value(key)) {
-                (Some(a), Some(b)) => direct(columns::power_level(a).cmp(&columns::power_level(b))),
-                (None, None) => Ordering::Equal,
-                (None, _) => Ordering::Greater,
-                (_, None) => Ordering::Less,
-            }
-            .then_with(by_name)
+        col if col.format() == Format::Power => match (a.metric_value(col), b.metric_value(col)) {
+            (Some(a), Some(b)) => direct(columns::power_level(a).cmp(&columns::power_level(b))),
+            (None, None) => Ordering::Equal,
+            (None, _) => Ordering::Greater,
+            (_, None) => Ordering::Less,
         }
-        key => {
-            let scale = match key {
-                "cpu" | "gpu" => 10.,
-                "mem" => 1. / 104858.,
-                "io" | "diskRead" | "diskWrite" | "net" => 1. / 1024.,
+        .then_with(by_name),
+        col => {
+            let scale = match col {
+                ProcessColumn::Cpu | ProcessColumn::Gpu => 10.,
+                ProcessColumn::Mem => 1. / 104858.,
+                ProcessColumn::Io
+                | ProcessColumn::DiskRead
+                | ProcessColumn::DiskWrite
+                | ProcessColumn::Net => 1. / 1024.,
                 _ => 1.,
             };
             // Missing readings (a disk interval not measured yet) sort last either way.
-            match (a.metric_value(key), b.metric_value(key)) {
+            match (a.metric_value(col), b.metric_value(col)) {
                 (Some(a), Some(b)) => direct((a * scale).round().total_cmp(&(b * scale).round())),
                 (None, None) => Ordering::Equal,
                 (None, _) => Ordering::Greater,
@@ -887,13 +1176,15 @@ fn compare_rows(a: &Row, b: &Row, sort: &str, descending: bool) -> Ordering {
     };
     order.then_with(|| a.key.cmp(&b.key))
 }
+
 /// The rows of one list, and, for a user's group, what its heading adds up.
 struct Listed {
     rows: Vec<Row>,
-    /// Every process the rows stand for, also those folded away.
-    members: Vec<Value>,
+    /// Every process index the rows stand for, also those folded away.
+    members: Vec<u32>,
     gpu: GpuUsage,
 }
+
 /// `<key>|<user group>`: the row key of an app group or a category heading
 /// inside a user's group. Neither paths nor account names contain the bar.
 pub fn scoped_key(key: &str, group: &str) -> String {
@@ -906,37 +1197,32 @@ pub fn split_scope(key: &str) -> (&str, Option<&str>) {
         None => (key, None),
     }
 }
+
 /// The list grouped by user: each group under its heading, built as the whole
 /// list is without them. Groups keep their order whatever the sort.
-fn user_rows(processes: &[Value], users: &UserGroups, options: &ProcessOptions<'_>) -> Vec<Row> {
-    let mut parts: Vec<Vec<&Value>> = vec![Vec::new(); users.groups.len()];
-    for process in processes {
-        parts[users.group_of(process)].push(process);
+fn user_rows(
+    snapshot: &Arc<Snapshot>,
+    users: &UserGroups,
+    options: &ProcessOptions<'_>,
+) -> Vec<Row> {
+    let mut parts: Vec<Vec<u32>> = vec![Vec::new(); users.groups.len()];
+    for (idx, process) in snapshot.processes.iter().enumerate() {
+        parts[users.group_of(process)].push(idx as u32);
     }
     let searching = !options.query.trim().is_empty();
-    let mut out = Vec::with_capacity(processes.len() + users.groups.len());
+    let mut out = Vec::with_capacity(snapshot.processes.len() + users.groups.len());
     for (group, part) in users.groups.iter().zip(parts) {
         if part.is_empty() {
             continue;
         }
-        let listed = group_rows(&part, options, Some(group));
+        let listed = group_rows(snapshot, &part, options, Some(group));
         // Nothing of this user passes the search or the visibility rules.
         if listed.rows.is_empty() {
             continue;
         }
-        let mut heading = Row::process(json!({}), 0);
-        heading.key = format!("u:{}", group.id);
-        heading.section = Some(USER_SECTION.into());
-        heading.user = Some(group.heading);
-        heading.title = if group.heading.system {
-            argus_core::i18n::text("processes.user.system")
-        } else {
-            group.name.clone()
-        };
-        heading.raw["entryCount"] = json!(listed.members.len());
-        // Beside the name: how many processes, and a user without a display.
-        let count = argus_core::tr!("processes.total", count = listed.members.len());
-        heading.detail = if group.heading.disconnected {
+        let entry_count = listed.members.len();
+        let count = argus_core::tr!("processes.total", count = entry_count);
+        let detail = if group.heading.disconnected {
             format!(
                 "{count} · {}",
                 argus_core::i18n::text("processes.user.disconnected")
@@ -944,11 +1230,37 @@ fn user_rows(processes: &[Value], users: &UserGroups, options: &ProcessOptions<'
         } else {
             count
         };
-        heading.members = listed.members;
-        heading.gpu = Some(listed.gpu);
-        heading.expandable = true;
-        heading.expanded = options.open || searching || !options.user_folds.contains(&group.id);
-        let expanded = heading.expanded;
+        let expanded = options.open || searching || !options.user_folds.contains(&group.id);
+        let title = if group.heading.system {
+            argus_core::i18n::text("processes.user.system")
+        } else {
+            group.name.clone()
+        };
+        let heading = Row {
+            key: format!("u:{}", group.id),
+            kind: RowKind::ProcessGroup {
+                snapshot: Arc::clone(snapshot),
+                indices: listed.members,
+                visible: None,
+                group: GroupKind::Section {
+                    kind: SectionKind::User,
+                    entry_count,
+                },
+            },
+            title,
+            sort_name: SortKey::default(),
+            detail,
+            depth: 0,
+            expanded,
+            expandable: true,
+            section: Some(USER_SECTION),
+            mark_key: None,
+            note: None,
+            pinned: false,
+            gpu: Some(listed.gpu),
+            user: Some(group.heading),
+            nested: false,
+        };
         out.push(heading);
         if expanded {
             out.extend(listed.rows.into_iter().map(|mut row| {
@@ -959,15 +1271,18 @@ fn user_rows(processes: &[Value], users: &UserGroups, options: &ProcessOptions<'
     }
     out
 }
+
 fn group_rows(
-    processes: &[&Value],
+    snapshot: &Arc<Snapshot>,
+    indices: &[u32],
     options: &ProcessOptions<'_>,
     user: Option<&UserGroup>,
 ) -> Listed {
-    let visible = |p: &&&Value| {
+    let processes = &snapshot.processes;
+    let visible = |idx: u32| {
         options
             .visibility
-            .is_none_or(|rules| !rules.hides_process(p))
+            .is_none_or(|rules| !rules.hides_process(&processes[idx as usize]))
     };
     // Inside a user's group, keys shared between groups name the group too.
     let scoped = |key: String| match user {
@@ -976,75 +1291,83 @@ fn group_rows(
     };
     let query = options.query.trim().to_lowercase();
     let numeric = !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit());
-    let matches = |p: &Value| {
+    let matches = |p: &ProcessRow| {
         let contains = |value: &str| value.to_lowercase().contains(&query);
         query.is_empty()
-            || (numeric && p["pid"].to_string().starts_with(&query))
-            || contains(text(p, "name"))
-            || contains(text(p, "description"))
-            || contains(text(p, "company"))
-            || contains(text(p, "path"))
-            || contains(text(&p["webView"], "hostName"))
-            || contains(text(&p["webView"], "hostDescription"))
+            || (numeric && p.pid.to_string().starts_with(&query))
+            || contains(&p.name)
+            || p.description.as_deref().is_some_and(contains)
+            || p.company.as_deref().is_some_and(contains)
+            || p.path.as_deref().is_some_and(contains)
+            || p.web_view.as_deref().is_some_and(|w| {
+                w.host_name.as_deref().is_some_and(contains)
+                    || w.host_description.as_deref().is_some_and(contains)
+            })
             || web_role(p).is_some_and(|role| contains(&role))
-            || p["pid"]
-                .as_u64()
-                .and_then(|pid| options.hosted.get(&pid))
+            || options
+                .hosted
+                .get(&u64::from(p.pid))
                 .is_some_and(|names| names.iter().any(|name| contains(name)))
     };
     let compare = |a: &Row, b: &Row| compare_rows(a, b, options.sort, options.descending);
-    let named_process = |p: &Value, depth: usize| {
-        let name = text(p, "name");
+    let named_process = |idx: u32, depth: usize| {
+        let p = &processes[idx as usize];
+        let name = p.name.as_ref();
         let primary = service_title(p, options.hosted).unwrap_or_else(|| title(p));
-        let detail = if !p["webView"].is_null() {
+        let detail = if p.web_view.is_some() {
             process_detail(p)
         } else if primary != name {
             name.to_owned()
         } else {
             String::new()
         };
-        Row::labeled(p.clone(), depth, primary, detail)
+        Row::labeled(Arc::clone(snapshot), idx, depth, primary, detail)
     };
     let mut top = Vec::new();
     match options.mode {
         "apps" => {
             let mut order = Vec::new();
-            let mut groups: HashMap<String, Vec<&Value>> = HashMap::new();
-            for p in processes.iter().filter(visible).copied() {
-                let key = application_key(p);
+            let mut groups: HashMap<String, Vec<u32>> = HashMap::new();
+            for &idx in indices {
+                if !visible(idx) {
+                    continue;
+                }
+                let key = application_key(&processes[idx as usize]);
                 groups
                     .entry(key)
                     .or_insert_with_key(|key| {
                         order.push(key.clone());
                         Vec::new()
                     })
-                    .push(p);
+                    .push(idx);
             }
             for key in order {
                 let mut members = groups.remove(&key).unwrap_or_default();
                 // The earliest-started member stands for the app (the details panel
                 // reads the first member too).
-                members.sort_by(|a, b| number(a, "createTime").total_cmp(&number(b, "createTime")));
-                let Some(&first) = members.first() else {
+                members.sort_by_key(|&idx| processes[idx as usize].create_time);
+                let Some(&first_idx) = members.first() else {
                     continue;
                 };
-                let name = text(first, "name");
+                let first = &processes[first_idx as usize];
+                let name = first.name.as_ref();
                 let label = service_title(first, options.hosted).unwrap_or_else(|| title(first));
-                let detail =
-                    if !text(first, "description").is_empty() || !first["webView"].is_null() {
-                        name.to_owned()
-                    } else {
-                        String::new()
-                    };
+                let detail = if first.description.as_deref().is_some_and(|d| !d.is_empty())
+                    || first.web_view.is_some()
+                {
+                    name.to_owned()
+                } else {
+                    String::new()
+                };
                 // A search that names the app shows all of it; otherwise only the matches.
                 let shown = if !query.is_empty()
                     && !label.to_lowercase().contains(&query)
                     && !name.to_lowercase().contains(&query)
                 {
-                    let shown: Vec<Value> = members
+                    let shown: Vec<u32> = members
                         .iter()
-                        .filter(|p| matches(p))
-                        .map(|p| (*p).clone())
+                        .copied()
+                        .filter(|&idx| matches(&processes[idx as usize]))
                         .collect();
                     if shown.is_empty() {
                         continue;
@@ -1054,34 +1377,60 @@ fn group_rows(
                     None
                 };
                 if members.len() == 1 {
-                    let detail = if first["webView"].is_null() {
+                    let detail = if first.web_view.is_none() {
                         detail
                     } else {
                         process_detail(first)
                     };
-                    top.push(Row::labeled(first.clone(), 0, label, detail));
+                    top.push(Row::labeled(
+                        Arc::clone(snapshot),
+                        first_idx,
+                        0,
+                        label,
+                        detail,
+                    ));
                     continue;
                 }
-                let mut row = Row::labeled(first.clone(), 0, label, detail);
-                row.key = scoped(key);
-                // Every member counts, also those a search leaves out.
-                row.gpu = Some(gpu_usage::aggregate(
-                    members.iter().map(|p| GpuUsage::of_process(p)),
-                ));
-                row.members = members.into_iter().cloned().collect();
-                row.expandable = true;
-                row.expanded = options.open
-                    || options.expanded.contains(&row.key)
+                let scoped_key = scoped(key);
+                let gpu = gpu_usage::aggregate(
+                    members
+                        .iter()
+                        .map(|&idx| GpuUsage::of_process(&processes[idx as usize])),
+                );
+                let expanded = options.open
+                    || options.expanded.contains(&scoped_key)
                     || shown
                         .as_ref()
-                        .is_some_and(|items| items.len() < row.members.len());
-                row.visible_members = shown;
-                top.push(row);
+                        .is_some_and(|items| items.len() < members.len());
+                let sort_name = collation::key(&label);
+                top.push(Row {
+                    key: scoped_key,
+                    kind: RowKind::ProcessGroup {
+                        snapshot: Arc::clone(snapshot),
+                        indices: members,
+                        visible: shown,
+                        group: GroupKind::App,
+                    },
+                    title: label,
+                    sort_name,
+                    detail,
+                    depth: 0,
+                    expanded,
+                    expandable: true,
+                    section: None,
+                    mark_key: None,
+                    note: None,
+                    pinned: false,
+                    gpu: Some(gpu),
+                    user: None,
+                    nested: false,
+                });
             }
         }
         "tree" => {
             return tree_rows(
-                processes,
+                snapshot,
+                indices,
                 options,
                 &query,
                 &matches,
@@ -1090,11 +1439,12 @@ fn group_rows(
             );
         }
         _ => {
-            top = processes
+            top = indices
                 .iter()
-                .filter(visible)
-                .filter(|p| matches(p))
-                .map(|p| named_process(p, 0))
+                .copied()
+                .filter(|&idx| visible(idx))
+                .filter(|&idx| matches(&processes[idx as usize]))
+                .map(|idx| named_process(idx, 0))
                 .collect();
         }
     }
@@ -1102,7 +1452,9 @@ fn group_rows(
     // A user's heading adds up its top-level rows, as a category heading does.
     let (members, gpu) = if user.is_some() {
         (
-            top.iter().flat_map(|row| row.members.clone()).collect(),
+            top.iter()
+                .flat_map(|row| row.member_indices().iter().copied())
+                .collect(),
             gpu_usage::aggregate(top.iter().map(Row::gpu_usage)),
         )
     } else {
@@ -1111,17 +1463,21 @@ fn group_rows(
     let mut out = Vec::new();
     // Like Windows Task Manager: sorted by name, apps come first under their
     // own heading. Other sorts keep one list.
-    if options.sort == "name" {
-        for section in ["apps", "background", "windows"] {
+    if options.sort == ProcessColumn::Name {
+        for section in [
+            SectionKind::Apps,
+            SectionKind::Background,
+            SectionKind::Windows,
+        ] {
             let grouped: Vec<_> = top
                 .iter()
                 .filter(|r| {
-                    let app = r.members.iter().any(|p| boolean(p, "appWindow"));
-                    let system = r.members.iter().all(|p| boolean(p, "windowsProcess"));
+                    let app = r.members().any(|p| p.app_window);
+                    let system = r.members().all(|p| p.windows_process);
                     match section {
-                        "apps" => app,
-                        "windows" => !app && system,
-                        _ => !app && !system,
+                        SectionKind::Apps => app,
+                        SectionKind::Windows => !app && system,
+                        SectionKind::Background | SectionKind::User => !app && !system,
                     }
                 })
                 .cloned()
@@ -1129,25 +1485,48 @@ fn group_rows(
             if grouped.is_empty() {
                 continue;
             }
-            let mut heading = Row::process(json!({}), 0);
-            heading.key = scoped(format!("s:{section}"));
-            heading.section = Some(section.into());
-            heading.title = argus_core::i18n::text(&format!("processes.section.{section}"));
-            heading.members = grouped.iter().flat_map(|r| r.members.clone()).collect();
+            let section_key = section.key();
+            let entry_count = grouped.len();
+            let section_members: Vec<u32> = grouped
+                .iter()
+                .flat_map(|r| r.member_indices().iter().copied())
+                .collect();
             // Top-level rows only: a group's usage already includes its members.
-            heading.gpu = Some(gpu_usage::aggregate(grouped.iter().map(Row::gpu_usage)));
-            heading.raw["entryCount"] = json!(grouped.len());
-            heading.expandable = true;
-            heading.expanded =
-                options.open || !options.sections.contains(section) || !query.is_empty();
-            let expanded = heading.expanded;
+            let gpu = gpu_usage::aggregate(grouped.iter().map(Row::gpu_usage));
+            let expanded =
+                options.open || !options.sections.contains(section_key) || !query.is_empty();
+            let heading = Row {
+                key: scoped(format!("s:{section_key}")),
+                kind: RowKind::ProcessGroup {
+                    snapshot: Arc::clone(snapshot),
+                    indices: section_members,
+                    visible: None,
+                    group: GroupKind::Section {
+                        kind: section,
+                        entry_count,
+                    },
+                },
+                title: argus_core::i18n::text(&format!("processes.section.{section_key}")),
+                sort_name: SortKey::default(),
+                detail: String::new(),
+                depth: 0,
+                expanded,
+                expandable: true,
+                section: Some(section_key),
+                mark_key: None,
+                note: None,
+                pinned: false,
+                gpu: Some(gpu),
+                user: None,
+                nested: false,
+            };
             out.push(heading);
             if expanded {
-                append_groups(grouped, &compare, &mut out);
+                append_groups(snapshot, grouped, &compare, &mut out);
             }
         }
     } else {
-        append_groups(top, &compare, &mut out);
+        append_groups(snapshot, top, &compare, &mut out);
     }
     Listed {
         rows: out,
@@ -1155,93 +1534,109 @@ fn group_rows(
         gpu,
     }
 }
-fn parent_of<'a>(process: &Value, by_pid: &HashMap<u64, &'a Value>) -> Option<&'a Value> {
-    process["ppid"]
-        .as_u64()
-        .filter(|ppid| *ppid != 0)
-        .and_then(|ppid| by_pid.get(&ppid).copied())
-        .filter(|parent| parent["pid"] != process["pid"] && parent_predates(parent, process))
+
+fn parent_of<'a>(
+    process: &ProcessRow,
+    by_pid: &HashMap<u32, (u32, &'a ProcessRow)>,
+) -> Option<(u32, &'a ProcessRow)> {
+    (process.ppid != 0)
+        .then(|| by_pid.get(&process.ppid).copied())
+        .flatten()
+        .filter(|&(_, parent)| parent.pid != process.pid && parent_predates(parent, process))
 }
 
 /// Only actual parents are expanded; leaves that later gain children stay folded.
-pub fn tree_parents(processes: &[Value]) -> HashSet<String> {
-    let by_pid: HashMap<u64, &Value> = processes
+pub fn tree_parents(processes: &[ProcessRow]) -> HashSet<String> {
+    let by_pid: HashMap<u32, (u32, &ProcessRow)> = processes
         .iter()
-        .filter_map(|process| process["pid"].as_u64().map(|pid| (pid, process)))
+        .enumerate()
+        .map(|(idx, process)| (process.pid, (idx as u32, process)))
         .collect();
     processes
         .iter()
         .filter_map(|process| parent_of(process, &by_pid))
-        .map(identity)
+        .map(|(_, parent)| identity(parent))
         .collect()
 }
 
 /// The process tree: children under the process that started them, each level
 /// sorted on its own. While searching, the ancestors of matches stay in place.
 fn tree_rows(
-    processes: &[&Value],
+    snapshot: &Arc<Snapshot>,
+    indices: &[u32],
     options: &ProcessOptions<'_>,
     query: &str,
-    matches: &impl Fn(&Value) -> bool,
-    named: &impl Fn(&Value, usize) -> Row,
+    matches: &impl Fn(&ProcessRow) -> bool,
+    named: &impl Fn(u32, usize) -> Row,
     totals: bool,
 ) -> Listed {
-    let visible_process = |p: &&&Value| {
+    let processes = &snapshot.processes;
+    let visible_process = |idx: u32| {
         options
             .visibility
-            .is_none_or(|rules| !rules.hides_process(p))
+            .is_none_or(|rules| !rules.hides_process(&processes[idx as usize]))
     };
-    let by_pid: HashMap<u64, &Value> = processes
+    let by_pid: HashMap<u32, (u32, &ProcessRow)> = indices
         .iter()
-        .filter(visible_process)
-        .filter_map(|p| p["pid"].as_u64().map(|pid| (pid, *p)))
+        .copied()
+        .filter(|&idx| visible_process(idx))
+        .map(|idx| (processes[idx as usize].pid, (idx, &processes[idx as usize])))
         .collect();
     // A parent must predate its child; otherwise the parent PID was reused.
-    let mut children: HashMap<String, Vec<&Value>> = HashMap::new();
+    let mut children: HashMap<String, Vec<u32>> = HashMap::new();
     let mut roots = Vec::new();
-    for p in processes.iter().filter(visible_process).copied() {
+    for &idx in indices {
+        if !visible_process(idx) {
+            continue;
+        }
+        let p = &processes[idx as usize];
         match parent_of(p, &by_pid) {
-            Some(parent) => children.entry(identity(parent)).or_default().push(p),
-            None => roots.push(p),
+            Some((_, parent)) => children.entry(identity(parent)).or_default().push(idx),
+            None => roots.push(idx),
         }
     }
     let searching = !query.is_empty();
     let mut visible = HashSet::new();
     if searching {
-        for process in processes
-            .iter()
-            .filter(visible_process)
-            .filter(|p| matches(p))
-            .copied()
-        {
-            let mut current = Some(process);
+        for &idx in indices {
+            if !visible_process(idx) || !matches(&processes[idx as usize]) {
+                continue;
+            }
+            let mut current = Some(&processes[idx as usize]);
             while let Some(p) = current {
                 if !visible.insert(identity(p)) {
                     break;
                 }
-                current = parent_of(p, &by_pid);
+                current = parent_of(p, &by_pid).map(|(_, parent)| parent);
             }
         }
     }
     struct Walk<'a, F> {
-        children: &'a HashMap<String, Vec<&'a Value>>,
+        processes: &'a [ProcessRow],
+        children: &'a HashMap<String, Vec<u32>>,
         visible: &'a HashSet<String>,
         searching: bool,
         open: bool,
         expanded: &'a HashSet<String>,
         named: &'a F,
-        sort: &'a str,
+        sort: ProcessColumn,
         descending: bool,
         seen: HashSet<String>,
         out: Vec<Row>,
     }
-    impl<F: Fn(&Value, usize) -> Row> Walk<'_, F> {
-        fn level(&mut self, list: &[&Value], depth: usize) {
+    impl<F: Fn(u32, usize) -> Row> Walk<'_, F> {
+        fn level(&mut self, list: &[u32], depth: usize) {
             let mut level: Vec<Row> = list
                 .iter()
-                .filter(|p| !self.searching || self.visible.contains(&identity(p)))
-                .map(|p| {
-                    let mut row = (self.named)(p, depth);
+                .copied()
+                .filter(|&idx| {
+                    !self.searching
+                        || self
+                            .visible
+                            .contains(&identity(&self.processes[idx as usize]))
+                })
+                .map(|idx| {
+                    let mut row = (self.named)(idx, depth);
                     row.expandable = self.children.get(&row.key).is_some_and(|c| !c.is_empty());
                     row.expanded = row.expandable
                         && (self.searching || self.open || self.expanded.contains(&row.key));
@@ -1262,6 +1657,7 @@ fn tree_rows(
         }
     }
     let mut walk = Walk {
+        processes,
         children: &children,
         visible: &visible,
         searching,
@@ -1277,16 +1673,18 @@ fn tree_rows(
     // A user's heading adds up the whole tree, folded branches included;
     // while searching, the matches and the ancestors shown with them.
     let (members, gpu) = if totals {
-        let shown: Vec<&Value> = processes
+        let shown: Vec<u32> = indices
             .iter()
-            .filter(visible_process)
-            .filter(|p| !searching || visible.contains(&identity(p)))
             .copied()
+            .filter(|&idx| visible_process(idx))
+            .filter(|&idx| !searching || visible.contains(&identity(&processes[idx as usize])))
             .collect();
-        (
-            shown.iter().map(|p| (*p).clone()).collect(),
-            gpu_usage::aggregate(shown.iter().map(|p| GpuUsage::of_process(p))),
-        )
+        let gpu = gpu_usage::aggregate(
+            shown
+                .iter()
+                .map(|&idx| GpuUsage::of_process(&processes[idx as usize])),
+        );
+        (shown, gpu)
     } else {
         Default::default()
     };
@@ -1296,24 +1694,35 @@ fn tree_rows(
         gpu,
     }
 }
-fn append_groups(rows: Vec<Row>, compare: &impl Fn(&Row, &Row) -> Ordering, out: &mut Vec<Row>) {
+
+fn append_groups(
+    snapshot: &Arc<Snapshot>,
+    rows: Vec<Row>,
+    compare: &impl Fn(&Row, &Row) -> Ordering,
+    out: &mut Vec<Row>,
+) {
     for row in rows {
         let children = if row.expanded && row.expandable {
-            let mut children: Vec<_> = row
-                .visible_members
-                .as_ref()
-                .unwrap_or(&row.members)
-                .iter()
-                .map(|p| {
-                    let label = web_role(p).unwrap_or_else(|| text(p, "name").into());
-                    let detail = if p["webView"].is_null() {
-                        String::new()
-                    } else {
-                        title(p)
-                    };
-                    Row::labeled(p.clone(), 1, label, detail)
-                })
-                .collect();
+            let mut children: Vec<_> = match &row.kind {
+                RowKind::ProcessGroup {
+                    indices, visible, ..
+                } => visible
+                    .as_deref()
+                    .unwrap_or(indices)
+                    .iter()
+                    .map(|&idx| {
+                        let p = &snapshot.processes[idx as usize];
+                        let label = web_role(p).unwrap_or_else(|| p.name.as_ref().to_owned());
+                        let detail = if p.web_view.is_none() {
+                            String::new()
+                        } else {
+                            title(p)
+                        };
+                        Row::labeled(Arc::clone(snapshot), idx, 1, label, detail)
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
             children.sort_by(compare);
             children
         } else {
@@ -1327,18 +1736,232 @@ fn append_groups(rows: Vec<Row>, compare: &impl Fn(&Row, &Row) -> Ordering, out:
 pub const CPU_TEMPERATURE_SERIES: &str = "derived.cpuTemperature";
 
 /// Match the live figure for each sample, before the available source changes.
-pub fn cpu_temperature(hw: &Value) -> Option<f64> {
-    let sensors = &hw["cpuSensors"];
-    sensors["packageCelsius"].as_f64().or_else(|| {
-        values(&sensors["coreTemperatures"])
-            .iter()
-            .filter_map(|core| core["celsius"].as_f64())
-            .reduce(f64::max)
-    })
+pub fn cpu_temperature(hw: &Hardware) -> Option<f64> {
+    let sensors = hw.cpu_sensors.as_ref()?;
+    sensors
+        .package_celsius
+        .map(f64::from)
+        .filter(|v| v.is_finite())
+        .or_else(|| {
+            sensors
+                .core_temperatures
+                .iter()
+                .map(|core| f64::from(core.celsius))
+                .filter(|v| v.is_finite())
+                .reduce(f64::max)
+        })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum SeriesKey {
+    SystemCpu,
+    SystemCpuKernel,
+    CoreCpu(usize),
+    CoreKernel(usize),
+    SystemMemUsed,
+    TotalsDisk,
+    TotalsNetwork,
+    TotalsGpu,
+    CpuTemperature,
+    CpuMhz,
+    PowerPackage,
+    PowerCores,
+    PowerGraphics,
+    PowerMemory,
+    DiskActive(u32),
+    DiskRead(u32),
+    DiskWrite(u32),
+    DiskResponseMs(u32),
+    DiskTemperature(u32),
+    NicRx(String),
+    NicTx(String),
+    GpuUtil(String),
+    GpuEngine(String, usize),
+    GpuDedicatedUsed(String),
+    GpuSharedUsed(String),
+    GpuTemperature(String),
+    GpuFanRpm(String),
+    GpuPower(String),
+    GpuBoardPower(String),
+    GpuClockMhz(String),
+    GpuMemoryClockMhz(String),
+    NpuUtil(String),
+    BatteryPercent(String),
+    BatteryRate(String),
+    BatteryCapacity(String),
+    BatteryVoltage(String),
+    BatteryTemperature(String),
+    ProcessCpu(String),
+    ProcessMem(String),
+    GroupCpu(String),
+    GroupMem(String),
+}
+
+impl SeriesKey {
+    /// Resolves a legacy dotted path against `snapshot`, mapping array slots
+    /// on disks/nics/gpus/npus/batteries to their stable device identities.
+    pub fn from_path(snapshot: &Snapshot, path: &str) -> Option<Self> {
+        if let Some(rest) = path.strip_prefix("hardware.") {
+            let mut parts = rest.split('.');
+            let collection = parts.next()?;
+            if matches!(collection, "disks" | "nics" | "gpus" | "npus" | "batteries") {
+                let slot = parts.next()?;
+                let remainder: Vec<_> = parts.collect();
+                let tail = remainder.join(".");
+                if let Ok(index) = slot.parse::<usize>() {
+                    return match collection {
+                        "disks" => {
+                            let disk = snapshot.hardware.disks.get(index)?;
+                            Self::disk_field(disk.info.index, &tail)
+                        }
+                        "nics" => {
+                            let nic = snapshot.hardware.nics.get(index)?;
+                            Self::nic_field(&nic.info.id, &tail)
+                        }
+                        "gpus" => {
+                            let gpu = snapshot.hardware.gpus.get(index)?;
+                            Self::gpu_field(&gpu.info.id, &tail)
+                        }
+                        "npus" => {
+                            let npu = snapshot.hardware.npus.get(index)?;
+                            (tail == "util").then(|| Self::NpuUtil(npu.id.clone()))
+                        }
+                        "batteries" => {
+                            let bat = snapshot.hardware.batteries.get(index)?;
+                            Self::battery_field(&bat.info.id, &tail)
+                        }
+                        _ => None,
+                    };
+                }
+            }
+        }
+        Self::parse(path)
+    }
+
+    /// Parses an already-stable key (such as `"system.cpu"`, `"process.<id>.cpu"`,
+    /// or `"hardware.disks.<index>.active"`).
+    pub fn parse(key: &str) -> Option<Self> {
+        match key {
+            "system.cpu" => Some(Self::SystemCpu),
+            "system.cpuKernel" => Some(Self::SystemCpuKernel),
+            "system.memUsed" => Some(Self::SystemMemUsed),
+            "totals.disk" => Some(Self::TotalsDisk),
+            "totals.network" => Some(Self::TotalsNetwork),
+            "totals.gpu" => Some(Self::TotalsGpu),
+            "derived.cpuTemperature" => Some(Self::CpuTemperature),
+            "hardware.cpuMhz" => Some(Self::CpuMhz),
+            "hardware.power.package" => Some(Self::PowerPackage),
+            "hardware.power.cores" => Some(Self::PowerCores),
+            "hardware.power.graphics" => Some(Self::PowerGraphics),
+            "hardware.power.memory" => Some(Self::PowerMemory),
+            _ => {
+                if let Some(rest) = key.strip_prefix("system.cores.") {
+                    return rest.parse::<usize>().ok().map(Self::CoreCpu);
+                }
+                if let Some(rest) = key.strip_prefix("system.coreKernel.") {
+                    return rest.parse::<usize>().ok().map(Self::CoreKernel);
+                }
+                if let Some(rest) = key.strip_prefix("process.") {
+                    let (id, metric) = rest.rsplit_once('.')?;
+                    return match metric {
+                        "cpu" => Some(Self::ProcessCpu(id.to_owned())),
+                        "mem" => Some(Self::ProcessMem(id.to_owned())),
+                        _ => None,
+                    };
+                }
+                if let Some(rest) = key.strip_prefix("group.") {
+                    let (id, metric) = rest.rsplit_once('.')?;
+                    return match metric {
+                        "cpu" => Some(Self::GroupCpu(id.to_owned())),
+                        "mem" => Some(Self::GroupMem(id.to_owned())),
+                        _ => None,
+                    };
+                }
+                if let Some(rest) = key.strip_prefix("hardware.disks.") {
+                    let (id, field) = rest.split_once('.')?;
+                    return Self::disk_field(id.parse::<u32>().ok()?, field);
+                }
+                if let Some(rest) = key.strip_prefix("hardware.nics.") {
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return Self::nic_field(id, field);
+                }
+                if let Some(rest) = key.strip_prefix("hardware.gpus.") {
+                    if let Some((id, engine)) = rest.rsplit_once(".engines.") {
+                        return Some(Self::GpuEngine(
+                            id.to_owned(),
+                            engine.parse::<usize>().ok()?,
+                        ));
+                    }
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return Self::gpu_field(id, field);
+                }
+                if let Some(rest) = key.strip_prefix("hardware.npus.") {
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return (field == "util").then(|| Self::NpuUtil(id.to_owned()));
+                }
+                if let Some(rest) = key.strip_prefix("hardware.batteries.") {
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return Self::battery_field(id, field);
+                }
+                None
+            }
+        }
+    }
+
+    fn disk_field(index: u32, field: &str) -> Option<Self> {
+        match field {
+            "active" => Some(Self::DiskActive(index)),
+            "read" => Some(Self::DiskRead(index)),
+            "write" => Some(Self::DiskWrite(index)),
+            "responseMs" => Some(Self::DiskResponseMs(index)),
+            "temperature" => Some(Self::DiskTemperature(index)),
+            _ => None,
+        }
+    }
+
+    fn nic_field(id: &str, field: &str) -> Option<Self> {
+        match field {
+            "rx" => Some(Self::NicRx(id.to_owned())),
+            "tx" => Some(Self::NicTx(id.to_owned())),
+            _ => None,
+        }
+    }
+
+    fn gpu_field(id: &str, field: &str) -> Option<Self> {
+        if let Some(engine) = field.strip_prefix("engines.") {
+            return Some(Self::GpuEngine(
+                id.to_owned(),
+                engine.parse::<usize>().ok()?,
+            ));
+        }
+        match field {
+            "util" => Some(Self::GpuUtil(id.to_owned())),
+            "dedicatedUsed" => Some(Self::GpuDedicatedUsed(id.to_owned())),
+            "sharedUsed" => Some(Self::GpuSharedUsed(id.to_owned())),
+            "temperature" => Some(Self::GpuTemperature(id.to_owned())),
+            "fanRpm" => Some(Self::GpuFanRpm(id.to_owned())),
+            "power" => Some(Self::GpuPower(id.to_owned())),
+            "boardPower" => Some(Self::GpuBoardPower(id.to_owned())),
+            "clockMhz" => Some(Self::GpuClockMhz(id.to_owned())),
+            "memoryClockMhz" => Some(Self::GpuMemoryClockMhz(id.to_owned())),
+            _ => None,
+        }
+    }
+
+    fn battery_field(id: &str, field: &str) -> Option<Self> {
+        match field {
+            "percent" => Some(Self::BatteryPercent(id.to_owned())),
+            "rate" => Some(Self::BatteryRate(id.to_owned())),
+            "capacity" => Some(Self::BatteryCapacity(id.to_owned())),
+            "voltage" => Some(Self::BatteryVoltage(id.to_owned())),
+            "temperature" => Some(Self::BatteryTemperature(id.to_owned())),
+            _ => None,
+        }
+    }
 }
 
 pub struct Timeline {
-    pub samples: HashMap<String, VecDeque<(f64, Option<f64>)>>,
+    pub samples: HashMap<SeriesKey, VecDeque<(f64, Option<f64>)>>,
     /// Sample times of the process and app histories, oldest first.
     times: VecDeque<f64>,
     /// CPU and private working set keyed by a stable process lifetime identity.
@@ -1366,7 +1989,7 @@ struct Usage {
     origin: (usize, bool),
     tick: u64,
     /// A process's session, which it keeps for life.
-    session: Option<u64>,
+    session: Option<u32>,
     /// An app's usage: the user group its members last all belonged to.
     owner: String,
 }
@@ -1379,31 +2002,6 @@ impl Usage {
             self.mem.pop_front();
         }
     }
-}
-
-/// Device histories survive collection reordering and never follow a reused array slot.
-pub fn series_key(snapshot: &Value, path: &str) -> String {
-    let mut parts = path.split('.');
-    if parts.next() != Some("hardware") {
-        return path.into();
-    }
-    let Some(collection) = parts.next() else {
-        return path.into();
-    };
-    if !matches!(collection, "disks" | "nics" | "gpus" | "npus" | "batteries") {
-        return path.into();
-    }
-    let Some(index) = parts.next().and_then(|p| p.parse::<usize>().ok()) else {
-        return path.into();
-    };
-    let item = &snapshot["hardware"][collection][index];
-    let identity = match collection {
-        "disks" => item["info"]["index"].to_string(),
-        "npus" => text(item, "id").into(),
-        _ => text(&item["info"], "id").into(),
-    };
-    let remainder = parts.collect::<Vec<_>>().join(".");
-    format!("hardware.{collection}.{identity}.{remainder}")
 }
 
 impl Default for Timeline {
@@ -1423,17 +2021,13 @@ impl Timeline {
             tick: 0,
         }
     }
-    /// A series by key: device metrics, or `process.<identity>.cpu|mem` and
-    /// `group.<app key>.cpu|mem`, which every live process and app keeps from
+
+    /// A series by key: device metrics, or `ProcessCpu`/`ProcessMem` and
+    /// `GroupCpu`/`GroupMem`, which every live process and app keeps from
     /// its first sample, so a newly selected row's charts are already full.
-    /// `group.<app key>|<user group>` is the app's processes of one user.
-    pub fn points(&self, key: &str) -> Option<Vec<(f64, Option<f64>)>> {
-        let points = |usage: &Usage, metric: &str| {
-            let values = match metric {
-                "cpu" => &usage.cpu,
-                "mem" => &usage.mem,
-                _ => return None,
-            };
+    pub fn points(&self, key: &SeriesKey) -> Option<Vec<(f64, Option<f64>)>> {
+        let points = |usage: &Usage, mem: bool| {
+            let values = if mem { &usage.mem } else { &usage.cpu };
             let skip = self.times.len().saturating_sub(values.len());
             Some(
                 self.times
@@ -1444,29 +2038,29 @@ impl Timeline {
                     .collect(),
             )
         };
-        if let Some(rest) = key.strip_prefix("process.") {
-            // The same lifetime identity used by selection and process rows.
-            let (id, metric) = rest.rsplit_once('.')?;
-            let usage = self.processes.get(id)?;
-            return points(usage, metric);
-        }
-        if let Some(rest) = key.strip_prefix("group.") {
-            let (id, metric) = rest.rsplit_once('.')?;
-            let (app, user) = split_scope(id);
-            if let Some(user) = user
-                && let Some(users) = self.shared.get(app)
-            {
-                return points(&users.iter().find(|(id, _)| id == user)?.1, metric);
+        match key {
+            SeriesKey::ProcessCpu(id) => points(self.processes.get(id)?, false),
+            SeriesKey::ProcessMem(id) => points(self.processes.get(id)?, true),
+            SeriesKey::GroupCpu(id) | SeriesKey::GroupMem(id) => {
+                let mem = matches!(key, SeriesKey::GroupMem(_));
+                let (app, user) = split_scope(id);
+                if let Some(user) = user
+                    && let Some(users) = self.shared.get(app)
+                {
+                    return points(&users.iter().find(|(id, _)| id == user)?.1, mem);
+                }
+                // An app of one user: all of it is that user's.
+                points(self.groups.get(app)?, mem)
             }
-            // An app of one user: all of it is that user's.
-            return points(self.groups.get(app)?, metric);
+            _ => self
+                .samples
+                .get(key)
+                .map(|list| list.iter().copied().collect()),
         }
-        self.samples
-            .get(key)
-            .map(|list| list.iter().copied().collect())
     }
-    pub fn push(&mut self, snapshot: &Value, interval: f64) {
-        let now = number(snapshot, "timestamp");
+
+    pub fn push(&mut self, snapshot: &Snapshot, interval: f64) {
+        let now = snapshot.timestamp as f64;
         if !now.is_finite() {
             return;
         }
@@ -1485,71 +2079,128 @@ impl Timeline {
             self.groups.clear();
             self.shared.clear();
         }
-        fn flatten(prefix: &str, value: &Value, out: &mut Vec<(String, Option<f64>)>) {
-            match value {
-                Value::Number(n) => out.push((prefix.into(), n.as_f64())),
-                Value::Null => out.push((prefix.into(), None)),
-                Value::Array(a) => {
-                    for (i, v) in a.iter().enumerate() {
-                        flatten(&format!("{prefix}.{i}"), v, out)
-                    }
-                }
-                Value::Object(o) => {
-                    for (k, v) in o {
-                        if matches!(k.as_str(), "info" | "threads" | "boardSensors" | "limits")
-                            || (prefix == "hardware.cpuSensors" && k == "cores")
-                        {
-                            continue;
-                        }
-                        flatten(&format!("{prefix}.{k}"), v, out)
-                    }
-                }
-                _ => {}
-            }
-        }
-        let mut metrics = Vec::with_capacity(128);
-        flatten("system", &snapshot["system"], &mut metrics);
-        flatten("hardware", &snapshot["hardware"], &mut metrics);
-        for (key, _) in &mut metrics {
-            *key = series_key(snapshot, key);
-        }
-        let hardware = &snapshot["hardware"];
-        metrics.extend([
-            (CPU_TEMPERATURE_SERIES.into(), cpu_temperature(hardware)),
-            ("totals.disk".into(), disk_rate(values(&hardware["disks"]))),
-            (
-                "totals.network".into(),
-                Some(
-                    values(&hardware["nics"])
-                        .iter()
-                        .map(|n| number(n, "rx") + number(n, "tx"))
-                        .sum(),
-                ),
-            ),
-            (
-                "totals.gpu".into(),
-                values(&hardware["gpus"])
-                    .iter()
-                    .filter_map(|g| g["util"].as_f64())
-                    .reduce(f64::max),
-            ),
-        ]);
         let oldest = now - interval * 64. - 250.;
         // Samples further apart than the interval (the slower cadence while the
         // window is minimized or in the tray, a pause, a missed sample) join up,
         // while only an unknown reading breaks a curve.
-        let mut record = |key: String, value: Option<f64>| {
-            if value.is_some() || self.samples.contains_key(&key) {
-                let list = self.samples.entry(key).or_default();
+        let finite = |v: f32| {
+            let v = f64::from(v);
+            v.is_finite().then_some(v)
+        };
+        let finite_opt = |v: Option<f32>| v.and_then(finite);
+        let samples = &mut self.samples;
+        let mut record = |key: SeriesKey, value: Option<f64>| {
+            if value.is_some() || samples.contains_key(&key) {
+                let list = samples.entry(key).or_default();
                 list.push_back((now, value));
                 while list.len() > 2 && list[1].0 < oldest {
                     list.pop_front();
                 }
             }
         };
-        for (key, value) in metrics {
-            record(key, value);
+
+        let sys = &snapshot.system;
+        record(SeriesKey::SystemCpu, finite(sys.cpu));
+        record(SeriesKey::SystemCpuKernel, finite(sys.cpu_kernel));
+        for (i, &val) in sys.cores.iter().enumerate() {
+            record(SeriesKey::CoreCpu(i), finite_opt(val));
         }
+        for (i, &val) in sys.core_kernel.iter().enumerate() {
+            record(SeriesKey::CoreKernel(i), finite_opt(val));
+        }
+        record(SeriesKey::SystemMemUsed, Some(sys.mem_used as f64));
+
+        let hw = &snapshot.hardware;
+        record(SeriesKey::CpuMhz, hw.cpu_mhz.map(f64::from));
+        record(SeriesKey::PowerPackage, finite_opt(hw.power.package));
+        record(SeriesKey::PowerCores, finite_opt(hw.power.cores));
+        record(SeriesKey::PowerGraphics, finite_opt(hw.power.graphics));
+        record(SeriesKey::PowerMemory, finite_opt(hw.power.memory));
+
+        for disk in &hw.disks {
+            let idx = disk.info.index;
+            record(SeriesKey::DiskActive(idx), finite_opt(disk.active));
+            record(SeriesKey::DiskRead(idx), disk.read.map(|v| v as f64));
+            record(SeriesKey::DiskWrite(idx), disk.write.map(|v| v as f64));
+            record(SeriesKey::DiskResponseMs(idx), finite_opt(disk.response_ms));
+            record(
+                SeriesKey::DiskTemperature(idx),
+                finite_opt(disk.temperature),
+            );
+        }
+        for nic in &hw.nics {
+            let id = &nic.info.id;
+            record(SeriesKey::NicRx(id.clone()), Some(nic.rx as f64));
+            record(SeriesKey::NicTx(id.clone()), Some(nic.tx as f64));
+        }
+        for gpu in &hw.gpus {
+            let id = &gpu.info.id;
+            record(SeriesKey::GpuUtil(id.clone()), finite(gpu.util));
+            record(
+                SeriesKey::GpuDedicatedUsed(id.clone()),
+                Some(gpu.dedicated_used as f64),
+            );
+            record(
+                SeriesKey::GpuSharedUsed(id.clone()),
+                Some(gpu.shared_used as f64),
+            );
+            record(
+                SeriesKey::GpuTemperature(id.clone()),
+                finite_opt(gpu.temperature),
+            );
+            record(SeriesKey::GpuFanRpm(id.clone()), gpu.fan_rpm.map(f64::from));
+            record(SeriesKey::GpuPower(id.clone()), finite_opt(gpu.power));
+            record(
+                SeriesKey::GpuBoardPower(id.clone()),
+                finite_opt(gpu.board_power),
+            );
+            record(
+                SeriesKey::GpuClockMhz(id.clone()),
+                finite_opt(gpu.clock_mhz),
+            );
+            record(
+                SeriesKey::GpuMemoryClockMhz(id.clone()),
+                finite_opt(gpu.memory_clock_mhz),
+            );
+            for (ei, &val) in gpu.engines.iter().enumerate() {
+                record(SeriesKey::GpuEngine(id.clone(), ei), finite(val));
+            }
+        }
+        for npu in &hw.npus {
+            record(SeriesKey::NpuUtil(npu.id.clone()), finite_opt(npu.util));
+        }
+        for bat in &hw.batteries {
+            let id = &bat.info.id;
+            record(SeriesKey::BatteryPercent(id.clone()), finite(bat.percent));
+            record(SeriesKey::BatteryRate(id.clone()), bat.rate.map(f64::from));
+            record(
+                SeriesKey::BatteryCapacity(id.clone()),
+                bat.capacity.map(f64::from),
+            );
+            record(
+                SeriesKey::BatteryVoltage(id.clone()),
+                bat.voltage.map(f64::from),
+            );
+            record(
+                SeriesKey::BatteryTemperature(id.clone()),
+                finite_opt(bat.temperature),
+            );
+        }
+
+        record(SeriesKey::CpuTemperature, cpu_temperature(hw));
+        record(SeriesKey::TotalsDisk, disk_rate(&hw.disks));
+        record(
+            SeriesKey::TotalsNetwork,
+            Some(hw.nics.iter().map(|n| (n.rx + n.tx) as f64).sum()),
+        );
+        record(
+            SeriesKey::TotalsGpu,
+            hw.gpus
+                .iter()
+                .filter_map(|g| finite(g.util))
+                .reduce(f64::max),
+        );
+
         self.push_usage(snapshot, now, oldest);
         self.samples.retain(|_, list| {
             if list.back().map(|p| p.0) != Some(now) {
@@ -1561,8 +2212,9 @@ impl Timeline {
             list.iter().any(|(_, v)| v.is_some())
         });
     }
+
     /// Records every process and app, dropping exited ones.
-    fn push_usage(&mut self, snapshot: &Value, now: f64, oldest: f64) {
+    fn push_usage(&mut self, snapshot: &Snapshot, now: f64, oldest: f64) {
         // Sparse samples join up here too (see `push`).
         self.times.push_back(now);
         while self.times.len() > 2 && self.times[1] < oldest {
@@ -1571,10 +2223,7 @@ impl Timeline {
         let keep = self.times.len();
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
-        for p in values(&snapshot["processes"]) {
-            if p["pid"].as_u64().is_none() {
-                continue;
-            }
+        for p in &snapshot.processes {
             let usage = self.processes.entry(identity(p)).or_default();
             if usage.tick == tick {
                 continue;
@@ -1582,34 +2231,33 @@ impl Timeline {
             usage.tick = tick;
             let fresh = usage.cpu.is_empty();
             if fresh {
-                usage.session = p["sessionId"].as_u64();
+                usage.session = Some(p.session_id);
             }
             if fresh || usage.app.is_none() {
-                let origin = (text(p, "path").len(), p["webView"].is_null());
+                let origin = (p.path.as_deref().map_or(0, str::len), p.web_view.is_none());
                 if fresh || usage.origin != origin {
                     let app = application_key(p);
                     usage.app = (!app.starts_with("g:instance:")).then_some(app);
                     usage.origin = origin;
                 }
             }
-            let reading = |key: &str| {
-                if boolean(p, "stale")
-                    || boolean(p, "sampleReused")
-                    || boolean(p, "countersPending")
-                {
-                    f64::NAN
-                } else {
-                    p[key].as_f64().unwrap_or(f64::NAN)
-                }
+            let (cpu, mem) = if p.stale || p.sample_reused || p.counters_pending {
+                (f64::NAN, f64::NAN)
+            } else {
+                let cpu = f64::from(p.cpu);
+                (
+                    if cpu.is_finite() { cpu } else { f64::NAN },
+                    p.private_ws as f64,
+                )
             };
-            usage.push(reading("cpu"), reading("privateWs"), keep);
+            usage.push(cpu, mem, keep);
         }
         self.processes.retain(|_, usage| usage.tick == tick);
         // Missing process readings also leave a gap in their app's aggregate.
         let latest = |values: &VecDeque<f64>| values.back().copied().unwrap_or(f64::NAN);
         // Each app's totals, the user group of its first member and whether
         // another member belongs to another group.
-        let users = UserGroups::new(values(&snapshot["sessions"]));
+        let users = UserGroups::new(&snapshot.sessions);
         let mut totals: HashMap<&str, (f64, f64, usize, bool)> = HashMap::new();
         for usage in self.processes.values() {
             if let Some(app) = &usage.app {
@@ -1819,20 +2467,22 @@ mod tests {
 
     #[test]
     fn name_and_image_columns_keep_their_roles_in_every_view() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"zeta.exe","description":"Alpha App","appWindow":true}),
             json!({"pid":2,"createTime":2,"name":"alpha.exe","description":"Zulu App","appWindow":true}),
-        ];
+        ]);
         for mode in ["apps", "list", "tree"] {
             let rows = rows_of(&processes, mode, "", "name", false, &HashMap::new());
             assert_eq!(pids(&rows), [1, 2]);
             let first = rows.iter().find(|row| row.section.is_none()).unwrap();
             assert_eq!(first.title, "Alpha App");
             assert_eq!(first.detail, "zeta.exe");
-            assert_eq!(first.column_text("imageName"), Some("zeta.exe"));
+            assert_eq!(first.column_text(col("imageName")), Some("zeta.exe"));
         }
         let unknown = rows_of(
-            &[json!({"pid":3,"createTime":1,"name":"unknown.exe"})],
+            &[proc_from(
+                json!({"pid":3,"createTime":1,"name":"unknown.exe"}),
+            )],
             "list",
             "",
             "cpu",
@@ -1850,14 +2500,16 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(i, level)| {
-                json!({"pid":i + 1,"createTime":i + 1,"name":format!("p{i}.exe"),
-                    "memoryPriority":level,"ioPriority":io[i]})
+                proc_from(
+                    json!({"pid":i + 1,"createTime":i + 1,"name":format!("p{i}.exe"),
+                    "memoryPriority":level,"ioPriority":io[i]}),
+                )
             })
             .collect::<Vec<_>>();
         let order = |key: &str, descending| {
             rows_of(&processes, "list", "", key, descending, &HashMap::new())
                 .iter()
-                .map(|row| row.column_text(key).unwrap().to_owned())
+                .map(|row| row.column_text(col(key)).unwrap().to_owned())
                 .collect::<Vec<_>>()
         };
         assert_eq!(
@@ -1873,8 +2525,10 @@ mod tests {
     #[test]
     fn power_sums_over_an_app_and_sorts_by_the_level_it_shows() {
         let process = |pid: u64, name: &str, power: f64, trend: Value| {
-            json!({"pid":pid,"createTime":pid,"name":name,"path":format!("C:/{name}"),
-                "power":power,"powerTrend":trend})
+            proc_from(
+                json!({"pid":pid,"createTime":pid,"name":name,"path":format!("C:/{name}"),
+                "power":power,"powerTrend":trend}),
+            )
         };
         let processes = vec![
             // Two "low" processes: together "moderate".
@@ -1889,14 +2543,14 @@ mod tests {
         let rows = rows_of(&processes, "list", "", "power", true, &HashMap::new());
         assert_eq!(pids(&rows), [4, 3, 1, 2, 5]);
         let apps = rows_of(&processes, "apps", "", "power", true, &HashMap::new());
-        let app = apps.iter().find(|row| row.members.len() == 2).unwrap();
-        assert_eq!(app.metric("power"), Some(0.4));
+        let app = apps.iter().find(|row| row.member_count() == 2).unwrap();
+        assert!((app.metric(col("power")).unwrap() - 0.4).abs() < 1e-6);
         // Members without a trend yet leave it to the others.
-        assert_eq!(app.metric("powerTrend"), Some(0.2));
+        assert!((app.metric(col("powerTrend")).unwrap() - 0.2).abs() < 1e-6);
         let names = |rows: &[Row]| {
             rows.iter()
                 .filter(|row| row.section.is_none())
-                .map(|row| text(&row.raw, "name").to_owned())
+                .map(|row| row.primary_process().unwrap().name.as_ref().to_owned())
                 .collect::<Vec<_>>()
         };
         assert_eq!(names(&apps), ["c.exe", "app.exe", "b.exe", "d.exe"]);
@@ -1912,7 +2566,9 @@ mod tests {
         let processes = ["x86", "arm64", "x64", "arm"]
             .iter()
             .enumerate()
-            .map(|(i, arch)| json!({"pid":i + 1,"createTime":i + 1,"name":format!("p{i}.exe"),"architecture":arch}))
+            .map(|(i, arch)| {
+                proc_from(json!({"pid":i + 1,"createTime":i + 1,"name":format!("p{i}.exe"),"architecture":arch}))
+            })
             .collect::<Vec<_>>();
         for descending in [false, true] {
             let shown = rows_of(
@@ -1925,8 +2581,11 @@ mod tests {
             )
             .iter()
             .map(|row| {
-                columns::shown("architecture", row.column_text("architecture").unwrap())
-                    .into_owned()
+                columns::shown(
+                    "architecture",
+                    row.column_text(col("architecture")).unwrap(),
+                )
+                .into_owned()
             })
             .collect::<Vec<_>>();
             let mut expected = shown.clone();
@@ -1938,20 +2597,46 @@ mod tests {
         }
     }
 
+    use argus_core::ProcessBirthMs;
+    use argus_core::hardware::{
+        CoreTemperature, CpuSensors, DiskStats, Hardware, NpuStats, SensorState,
+    };
+    use argus_core::sessions::LogonSession;
+    use serde_json::json;
+
+    fn proc_from(v: Value) -> ProcessRow {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn procs_from(list: &[Value]) -> Vec<ProcessRow> {
+        list.iter().cloned().map(proc_from).collect()
+    }
+
+    fn snap_of(processes: Vec<ProcessRow>) -> Arc<Snapshot> {
+        Arc::new(Snapshot {
+            processes,
+            ..Default::default()
+        })
+    }
+
+    fn col(key: &str) -> ProcessColumn {
+        ProcessColumn::from_key(key).unwrap_or_else(|| panic!("unknown column {key}"))
+    }
+
     #[test]
     fn optional_process_columns_keep_instance_identity_and_group_resource_totals() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"ppid":9,"sessionId":1,"basePriority":8,"createTime":100,"name":"sample.exe","path":"C:/sample.exe","company":"Example","version":"1.0","architecture":"x64","elevated":false,"commandLine":"sample.exe --one","workingSet":1000,"cpuUserTime":200,"ioReadTotal":400,"virtualSize":2_199_023_255_552u64,"peakWorkingSet":3000,"gpuDedicated":0,"gpuShared":null}),
             json!({"pid":2,"ppid":9,"sessionId":1,"basePriority":8,"createTime":200,"name":"sample.exe","path":"C:/sample.exe","company":"Example","version":"1.0","architecture":"x64","elevated":true,"commandLine":"sample.exe --two","workingSet":2000,"cpuUserTime":300,"ioReadTotal":600,"virtualSize":2_199_023_255_552u64,"peakWorkingSet":4000,"gpuDedicated":4096,"gpuShared":2048}),
-        ];
+        ]);
         let rows = rows_of(&processes, "apps", "", "workingSet", true, &HashMap::new());
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
-        assert_eq!(row.metric("workingSet"), Some(3000.));
-        assert_eq!(row.metric("cpuUserTime"), Some(500.));
-        assert_eq!(row.metric("ioReadTotal"), Some(1000.));
-        assert_eq!(row.metric("gpuDedicated"), Some(4096.));
-        assert_eq!(row.metric("gpuShared"), None);
+        assert_eq!(row.metric(col("workingSet")), Some(3000.));
+        assert_eq!(row.metric(col("cpuUserTime")), Some(500.));
+        assert_eq!(row.metric(col("ioReadTotal")), Some(1000.));
+        assert_eq!(row.metric(col("gpuDedicated")), Some(4096.));
+        assert_eq!(row.metric(col("gpuShared")), None);
         for key in [
             "pid",
             "ppid",
@@ -1961,45 +2646,49 @@ mod tests {
             "virtualSize",
             "peakWorkingSet",
         ] {
-            assert_eq!(row.metric(key), None);
+            assert_eq!(row.metric(col(key)), None);
         }
-        assert_eq!(row.column_text("path"), Some("C:/sample.exe"));
-        assert_eq!(row.column_text("company"), Some("Example"));
+        assert_eq!(row.column_text(col("path")), Some("C:/sample.exe"));
+        assert_eq!(row.column_text(col("company")), Some("Example"));
         // Shared facts show on the app row; differing ones only on each process.
-        assert_eq!(row.column_text("version"), Some("1.0"));
-        assert_eq!(row.column_text("architecture"), Some("x64"));
-        assert_eq!(row.column_text("commandLine"), None);
-        assert_eq!(row.metric("elevated"), None);
-        let process = Row::process(processes[0].clone(), 0);
-        assert_eq!(process.metric("ppid"), Some(9.));
-        assert_eq!(process.metric("basePriority"), Some(8.));
-        assert_eq!(process.metric("virtualSize"), Some(2_199_023_255_552.));
-        assert_eq!(process.metric("peakWorkingSet"), Some(3000.));
-        assert_eq!(process.metric("gpuDedicated"), Some(0.));
-        assert_eq!(process.column_text("imageName"), Some("sample.exe"));
-        assert_eq!(process.column_text("commandLine"), Some("sample.exe --one"));
-        assert_eq!(process.metric("elevated"), Some(0.));
+        assert_eq!(row.column_text(col("version")), Some("1.0"));
+        assert_eq!(row.column_text(col("architecture")), Some("x64"));
+        assert_eq!(row.column_text(col("commandLine")), None);
+        assert_eq!(row.metric(col("elevated")), None);
+        let snap = snap_of(processes.clone());
+        let process = Row::process_row(Arc::clone(&snap), 0, 0);
+        assert_eq!(process.metric(col("ppid")), Some(9.));
+        assert_eq!(process.metric(col("basePriority")), Some(8.));
+        assert_eq!(process.metric(col("virtualSize")), Some(2_199_023_255_552.));
+        assert_eq!(process.metric(col("peakWorkingSet")), Some(3000.));
+        assert_eq!(process.metric(col("gpuDedicated")), Some(0.));
+        assert_eq!(process.column_text(col("imageName")), Some("sample.exe"));
+        assert_eq!(
+            process.column_text(col("commandLine")),
+            Some("sample.exe --one")
+        );
+        assert_eq!(process.metric(col("elevated")), Some(0.));
         // A cached per-instance fact isn't waiting on the counter query.
-        let mut reused = processes[0].clone();
-        reused["sampleReused"] = json!(true);
-        let reused = Row::process(reused, 0);
-        assert!(!reused.native_pending("elevated"));
-        assert!(reused.native_pending("workingSet"));
+        let mut reused_p = processes[0].clone();
+        reused_p.sample_reused = true;
+        let reused = Row::process_row(snap_of(vec![reused_p]), 0, 0);
+        assert!(!reused.native_pending(col("elevated")));
+        assert!(reused.native_pending(col("workingSet")));
         // Sampled priority levels wait on the query like the figures; the
         // other text columns don't.
-        assert!(reused.native_pending("ioPriority"));
-        assert!(reused.native_pending("memoryPriority"));
-        assert!(!reused.native_pending("version"));
-        assert!(!reused.native_pending("commandLine"));
+        assert!(reused.native_pending(col("ioPriority")));
+        assert!(reused.native_pending(col("memoryPriority")));
+        assert!(!reused.native_pending(col("version")));
+        assert!(!reused.native_pending(col("commandLine")));
     }
 
     #[test]
     fn extra_text_and_numeric_columns_sort_with_missing_values_last() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"one.exe","company":"Team10","workingSet":40}),
             json!({"pid":2,"createTime":2,"name":"two.exe","company":"Team2","workingSet":20}),
-            json!({"pid":3,"createTime":3,"name":"three.exe"}),
-        ];
+            json!({"pid":3,"createTime":3,"name":"three.exe","countersPending":true}),
+        ]);
         assert_eq!(
             pids(&rows_of(
                 &processes,
@@ -2046,7 +2735,7 @@ mod tests {
         );
     }
     fn rows_of(
-        processes: &[Value],
+        processes: &[ProcessRow],
         mode: &str,
         query: &str,
         sort: &str,
@@ -2054,12 +2743,13 @@ mod tests {
         hosted: &HashMap<u64, Vec<String>>,
     ) -> Vec<Row> {
         let empty = HashSet::new();
+        let snap = snap_of(processes.to_vec());
         process_rows(
-            processes,
+            &snap,
             ProcessOptions {
                 mode,
                 query,
-                sort,
+                sort: col(sort),
                 descending,
                 expanded: &empty,
                 tree_expanded: &empty,
@@ -2072,7 +2762,7 @@ mod tests {
             },
         )
     }
-    fn pids(rows: &[Row]) -> Vec<u64> {
+    fn pids(rows: &[Row]) -> Vec<u32> {
         rows.iter()
             .filter(|row| row.section.is_none())
             .map(pid)
@@ -2081,23 +2771,24 @@ mod tests {
 
     #[test]
     fn visibility_filters_each_view_before_grouping_and_keeps_user_children() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":10,"ppid":0,"createTime":1,"name":"svchost.exe","windowsProcess":true,"cpu":50}),
             json!({"pid":20,"ppid":10,"createTime":2,"name":"worker.exe","cpu":3}),
             json!({"pid":30,"ppid":10,"createTime":3,"name":"cmd.exe","windowsProcess":true,"cpu":2}),
             json!({"pid":40,"ppid":0,"createTime":1,"name":"svchost.exe","windowsProcess":false,"cpu":1}),
-        ];
+        ]);
+        let snap = snap_of(processes.clone());
         let rules = crate::visibility::Rules::default();
         let empty = HashSet::new();
         let hosted = HashMap::new();
         for mode in ["apps", "tree", "list"] {
             for query in ["", "svchost"] {
                 let rows = process_rows(
-                    &processes,
+                    &snap,
                     ProcessOptions {
                         mode,
                         query,
-                        sort: "pid",
+                        sort: ProcessColumn::Pid,
                         descending: false,
                         expanded: &empty,
                         tree_expanded: &empty,
@@ -2130,7 +2821,11 @@ mod tests {
     fn service_hosts_sort_by_the_services_they_run() {
         // Titles come from the interface catalogs, in whatever language is current.
         crate::catalog::register();
-        let host = |pid: u64| json!({"pid":pid,"createTime":1,"name":"svchost.exe","description":"Host Process for Windows Services","path":"C:/Windows/System32/svchost.exe"});
+        let host = |pid: u32| {
+            proc_from(
+                json!({"pid":pid,"createTime":1,"name":"svchost.exe","description":"Host Process for Windows Services","path":"C:/Windows/System32/svchost.exe"}),
+            )
+        };
         let processes = vec![host(10), host(20)];
         let hosted = HashMap::from([
             (10, vec!["Zeta Service".to_owned()]),
@@ -2146,11 +2841,11 @@ mod tests {
     }
     #[test]
     fn equal_names_follow_the_pid_in_the_sort_direction() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":5,"createTime":1,"name":"same.exe"}),
             json!({"pid":3,"createTime":1,"name":"same.exe"}),
             json!({"pid":4,"createTime":1,"name":"other.exe"}),
-        ];
+        ]);
         let none = HashMap::new();
         assert_eq!(
             pids(&rows_of(&processes, "list", "", "name", false, &none)),
@@ -2163,11 +2858,11 @@ mod tests {
     }
     #[test]
     fn equal_figures_keep_names_ascending_in_either_direction() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"b.exe","cpu":1.0}),
             json!({"pid":2,"createTime":1,"name":"a.exe","cpu":1.02}),
             json!({"pid":3,"createTime":1,"name":"c.exe","cpu":5.0}),
-        ];
+        ]);
         let none = HashMap::new();
         assert_eq!(
             pids(&rows_of(&processes, "list", "", "cpu", true, &none)),
@@ -2180,10 +2875,10 @@ mod tests {
     }
     #[test]
     fn views_title_processes_by_identity_and_role() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"app.exe","description":"App","path":"C:/app.exe"}),
             json!({"pid":2,"createTime":2,"name":"msedgewebview2.exe","path":"C:/wv/msedgewebview2.exe","webView":{"browserPid":2,"browserCreateTime":2,"hostName":"app.exe","hostDescription":"App","role":"browser"}}),
-        ];
+        ]);
         let none = HashMap::new();
         let apps = rows_of(&processes, "apps", "", "pid", false, &none);
         assert_eq!(
@@ -2204,14 +2899,15 @@ mod tests {
     }
     #[test]
     fn the_tree_starts_folded_and_expands_only_requested_parents() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"ppid":0,"createTime":1,"name":"root.exe"}),
             json!({"pid":2,"ppid":1,"createTime":2,"name":"child.exe"}),
             json!({"pid":3,"ppid":2,"createTime":3,"name":"leaf.exe"}),
             // Its parent PID was reused by a newer process: a root of its own.
             json!({"pid":4,"ppid":5,"createTime":4,"name":"orphan.exe"}),
             json!({"pid":5,"ppid":0,"createTime":9,"name":"newer.exe"}),
-        ];
+        ]);
+        let snap = snap_of(processes.clone());
         let none = HashMap::new();
         let rows = rows_of(&processes, "tree", "", "name", false, &none);
         assert_eq!(pids(&rows), [5, 4, 1]);
@@ -2224,11 +2920,11 @@ mod tests {
         );
         let expanded = |opened: &HashSet<String>| {
             process_rows(
-                &processes,
+                &snap,
                 ProcessOptions {
                     mode: "tree",
                     query: "",
-                    sort: "name",
+                    sort: ProcessColumn::Name,
                     descending: false,
                     expanded: &empty,
                     tree_expanded: opened,
@@ -2263,18 +2959,18 @@ mod tests {
 
     #[test]
     fn a_reused_pid_does_not_inherit_the_previous_tree_expansion() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"ppid":0,"createTime":99,"name":"root.exe"}),
             json!({"pid":2,"ppid":1,"createTime":100,"name":"child.exe"}),
-        ];
+        ]);
         let empty = HashSet::new();
         let old = HashSet::from(["1:1".into()]);
         let rows = process_rows(
-            &processes,
+            &snap_of(processes),
             ProcessOptions {
                 mode: "tree",
                 query: "",
-                sort: "pid",
+                sort: ProcessColumn::Pid,
                 descending: false,
                 expanded: &empty,
                 tree_expanded: &old,
@@ -2292,21 +2988,32 @@ mod tests {
 
     #[test]
     fn unavailable_disk_counters_do_not_become_zero_or_a_complete_total() {
-        let known = json!({"read":1024,"write":2048});
-        let missing = json!({"read":null,"write":null});
+        let known = DiskStats {
+            read: Some(1024),
+            write: Some(2048),
+            ..Default::default()
+        };
+        let missing = DiskStats::default();
         assert_eq!(super::disk_rate(&[]), None);
         assert_eq!(super::disk_rate(std::slice::from_ref(&known)), Some(3072.));
         assert_eq!(super::disk_rate(&[known, missing]), None);
-        assert_eq!(super::disk_rate(&[json!({"read":0,"write":0})]), Some(0.));
+        assert_eq!(
+            super::disk_rate(&[DiskStats {
+                read: Some(0),
+                write: Some(0),
+                ..Default::default()
+            }]),
+            Some(0.)
+        );
     }
 
     #[test]
     fn parent_zero_keeps_roots_outside_the_idle_process() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":0,"ppid":0,"createTime":0,"name":"idle"}),
             json!({"pid":4,"ppid":0,"createTime":1,"name":"system"}),
             json!({"pid":8,"ppid":4,"createTime":2,"name":"worker"}),
-        ];
+        ]);
         let rows = rows_of(&processes, "tree", "", "pid", false, &HashMap::new());
         assert_eq!(pids(&rows), [0, 4]);
         assert!(!rows[0].expandable);
@@ -2315,18 +3022,18 @@ mod tests {
     }
     #[test]
     fn expanded_members_sort_by_their_displayed_names() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"zeta.exe","description":"Product","path":"C:/App.exe"}),
             json!({"pid":2,"createTime":2,"name":"alpha.exe","description":"Product","path":"C:/App.exe"}),
-        ];
+        ]);
         let empty = HashSet::new();
         let expanded = HashSet::from([application_key(&processes[0])]);
         let rows = process_rows(
-            &processes,
+            &snap_of(processes),
             ProcessOptions {
                 mode: "apps",
                 query: "",
-                sort: "name",
+                sort: ProcessColumn::Name,
                 descending: false,
                 expanded: &expanded,
                 tree_expanded: &empty,
@@ -2348,18 +3055,18 @@ mod tests {
     }
     #[test]
     fn expanded_apps_distinguish_members_and_bound_gpu_totals() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"app.exe","description":"Product","path":"C:/app.exe","gpu":70,"gpuEngine":"GPU 0 - 3D","gpuEngines":[{"id":"1:0:0","name":"GPU 0 - 3D","util":70}]}),
             json!({"pid":2,"createTime":2,"name":"app.exe","description":"Product","path":"C:/app.exe","gpu":50,"gpuEngine":"GPU 0 - 3D","gpuEngines":[{"id":"1:0:0","name":"GPU 0 - 3D","util":50}]}),
-        ];
+        ]);
         let empty = HashSet::new();
         let expanded = HashSet::from([application_key(&processes[0])]);
         let rows = process_rows(
-            &processes,
+            &snap_of(processes),
             ProcessOptions {
                 mode: "apps",
                 query: "",
-                sort: "cpu",
+                sort: ProcessColumn::Cpu,
                 descending: true,
                 expanded: &expanded,
                 tree_expanded: &empty,
@@ -2372,8 +3079,11 @@ mod tests {
             },
         );
         assert_eq!(rows.len(), 3);
-        assert_eq!(rows[0].metric("gpu"), Some(100.));
-        assert_eq!(rows[1].title, text(&rows[1].raw, "name"));
+        assert_eq!(rows[0].metric(col("gpu")), Some(100.));
+        assert_eq!(
+            rows[1].title,
+            rows[1].primary_process().unwrap().name.as_ref()
+        );
         assert!(rows[1].detail.is_empty());
         assert_eq!(rows[1].depth, 1);
         assert_ne!(rows[1].key, rows[2].key);
@@ -2381,9 +3091,11 @@ mod tests {
     #[test]
     fn app_groups_and_headings_take_the_busiest_physical_engine() {
         let process = |pid: u64, path: &str, engines: Value| {
-            json!({"pid":pid,"createTime":pid,"name":"app.exe","description":"Product","path":path,
+            proc_from(
+                json!({"pid":pid,"createTime":pid,"name":"app.exe","description":"Product","path":path,
                 "gpu":values(&engines).iter().map(|e| number(e, "util")).fold(0., f64::max),
-                "gpuEngines":engines})
+                "gpuEngines":engines}),
+            )
         };
         let processes = vec![
             process(
@@ -2403,14 +3115,18 @@ mod tests {
             ),
         ];
         let rows = rows_of(&processes, "apps", "", "name", false, &HashMap::new());
-        let group = rows.iter().find(|row| row.members.len() == 2).unwrap();
-        assert_eq!(group.metric("gpu"), Some(40.));
-        assert_eq!(group.column_text("gpuEngine"), Some("GPU 0 - 3D"));
+        let group = rows.iter().find(|row| row.member_count() == 2).unwrap();
+        assert_eq!(group.metric(col("gpu")), Some(40.));
+        assert_eq!(group.column_text(col("gpuEngine")), Some("GPU 0 - 3D"));
         // The heading folds the group in by engine: 40% + 30% on one 3D node.
-        assert_eq!(rows[0].section.as_deref(), Some("background"));
-        assert_eq!(rows[0].metric("gpu"), Some(70.));
+        assert_eq!(rows[0].section, Some("background"));
+        assert_eq!(rows[0].metric(col("gpu")), Some(70.));
         // Rows labelled with one busy engine add up on it, as the interface's heading does.
-        let labeled = |pid: u64, gpu: f64| json!({"pid":pid,"createTime":1,"name":format!("{pid}.exe"),"gpu":gpu,"gpuEngine":"GPU 0 - 3D"});
+        let labeled = |pid: u64, gpu: f64| {
+            proc_from(
+                json!({"pid":pid,"createTime":1,"name":format!("{pid}.exe"),"gpu":gpu,"gpuEngine":"GPU 0 - 3D"}),
+            )
+        };
         let rows = rows_of(
             &[labeled(1, 40.), labeled(2, 40.), labeled(3, 30.)],
             "list",
@@ -2419,40 +3135,47 @@ mod tests {
             false,
             &HashMap::new(),
         );
-        assert_eq!(rows[0].metric("gpu"), Some(100.));
+        assert_eq!(rows[0].metric(col("gpu")), Some(100.));
     }
     #[test]
     fn shared_hosts_never_merge_unrelated_instances() {
-        let a = json!({"pid":1,"createTime":1,"name":"node.exe","path":"C:/node.exe"});
-        let b = json!({"pid":2,"createTime":1,"name":"node.exe","path":"C:/node.exe"});
+        let a = proc_from(json!({"pid":1,"createTime":1,"name":"node.exe","path":"C:/node.exe"}));
+        let b = proc_from(json!({"pid":2,"createTime":1,"name":"node.exe","path":"C:/node.exe"}));
         assert_ne!(application_key(&a), application_key(&b));
     }
     #[test]
     fn browser_processes_share_the_recorded_browser_identity() {
-        let a = json!({"pid":1,"createTime":2,"webView":{"browserPid":10,"browserCreateTime":100}});
-        let b = json!({"pid":2,"createTime":3,"webView":{"browserPid":10,"browserCreateTime":100}});
+        let a = proc_from(
+            json!({"pid":1,"createTime":2,"webView":{"browserPid":10,"browserCreateTime":100}}),
+        );
+        let b = proc_from(
+            json!({"pid":2,"createTime":3,"webView":{"browserPid":10,"browserCreateTime":100}}),
+        );
         assert_eq!(application_key(&a), application_key(&b));
     }
     #[test]
     fn extended_unc_paths_share_one_application_identity() {
-        let a =
-            json!({"pid":1,"createTime":1,"name":"app.exe","path":r"\\?\UNC\server\share\app.exe"});
-        let b = json!({"pid":2,"createTime":1,"name":"app.exe","path":r"\\server\share\app.exe"});
+        let a = proc_from(
+            json!({"pid":1,"createTime":1,"name":"app.exe","path":r"\\?\UNC\server\share\app.exe"}),
+        );
+        let b = proc_from(
+            json!({"pid":2,"createTime":1,"name":"app.exe","path":r"\\server\share\app.exe"}),
+        );
         assert_eq!(application_key(&a), application_key(&b));
     }
     #[test]
     fn searching_a_group_member_reveals_the_matching_instance() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":10,"createTime":1,"name":"app.exe","path":"C:/app.exe"}),
             json!({"pid":42,"createTime":2,"name":"app.exe","path":"C:/app.exe"}),
-        ];
+        ]);
         let empty = HashSet::new();
         let rows = process_rows(
-            &processes,
+            &snap_of(processes),
             ProcessOptions {
                 mode: "apps",
                 query: "42",
-                sort: "cpu",
+                sort: ProcessColumn::Cpu,
                 descending: true,
                 expanded: &empty,
                 tree_expanded: &empty,
@@ -2465,46 +3188,64 @@ mod tests {
             },
         );
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].members.len(), 2);
-        assert_eq!(rows[1].raw["pid"], 42);
+        assert_eq!(rows[0].member_count(), 2);
+        assert_eq!(rows[1].pid(), Some(42));
     }
     #[test]
     fn identity_only_rows_keep_selection_and_history_when_counters_arrive() {
-        let pending = json!({"pid":42,"ppid":5,"createTime":-1,"sequenceNumber":100,"instanceKey":"42:seq:100","name":"new.exe","cpu":0,"privateWs":0,"ioRead":0,"countersPending":true});
+        let pending = proc_from(
+            json!({"pid":42,"ppid":5,"createTime":-1,"sequenceNumber":100,"instanceKey":"42:seq:100","name":"new.exe","cpu":0,"privateWs":0,"ioRead":0,"countersPending":true}),
+        );
         let mut ready = pending.clone();
-        ready["createTime"] = json!(1234);
-        ready["cpu"] = json!(30);
-        ready["privateWs"] = json!(4096);
-        ready["countersPending"] = json!(false);
-        let row = Row::process(pending.clone(), 0);
-        assert_eq!(row.metric("pid"), Some(42.));
-        assert_eq!(row.metric("cpu"), None);
-        assert_eq!(row.metric("mem"), None);
-        assert_eq!(row.metric("io"), None);
-        assert_eq!(row.metric("createTime"), None);
+        ready.create_time = ProcessBirthMs(1234);
+        ready.cpu = 30.;
+        ready.private_ws = 4096;
+        ready.counters_pending = false;
+        let row = Row::process_row(snap_of(vec![pending.clone()]), 0, 0);
+        assert_eq!(row.metric(col("pid")), Some(42.));
+        assert_eq!(row.metric(col("cpu")), None);
+        assert_eq!(row.metric(col("mem")), None);
+        assert_eq!(row.metric(col("io")), None);
+        assert_eq!(row.metric(col("createTime")), None);
         assert_eq!(identity(&pending), identity(&ready));
         let mut timeline = Timeline::new();
-        timeline.push(&json!({"timestamp":0,"processes":[pending]}), 1000.);
-        timeline.push(&json!({"timestamp":1000,"processes":[ready]}), 1000.);
+        timeline.push(
+            &Snapshot {
+                timestamp: 0,
+                processes: vec![pending],
+                ..Default::default()
+            },
+            1000.,
+        );
+        timeline.push(
+            &Snapshot {
+                timestamp: 1000,
+                processes: vec![ready],
+                ..Default::default()
+            },
+            1000.,
+        );
         assert_eq!(
-            timeline.points("process.42:seq:100.cpu").unwrap(),
+            timeline
+                .points(&SeriesKey::ProcessCpu("42:seq:100".into()))
+                .unwrap(),
             vec![(0., None), (1000., Some(30.))]
         );
-        let parent = json!({"pid":5,"sequenceNumber":90,"createTime":-1});
-        let child = json!({"pid":42,"sequenceNumber":100,"createTime":-1});
+        let parent = proc_from(json!({"pid":5,"sequenceNumber":90,"createTime":-1}));
+        let child = proc_from(json!({"pid":42,"sequenceNumber":100,"createTime":-1}));
         assert!(parent_predates(&parent, &child));
         assert!(!parent_predates(&child, &parent));
     }
 
     #[test]
     fn a_process_query_outage_keeps_the_last_numeric_order() {
-        let mut processes = vec![
+        let mut processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"z.exe","cpu":80,"privateWs":2000}),
             json!({"pid":2,"createTime":1,"name":"a.exe","cpu":10,"privateWs":1000}),
-        ];
+        ]);
         let before = rows_of(&processes, "list", "", "cpu", true, &HashMap::new());
         for process in &mut processes {
-            process["stale"] = json!(true);
+            process.stale = true;
         }
         let after = rows_of(&processes, "list", "", "cpu", true, &HashMap::new());
         assert_eq!(pids(&before), [1, 2]);
@@ -2512,7 +3253,7 @@ mod tests {
         assert_eq!(
             after
                 .iter()
-                .map(|row| row.metric("cpu"))
+                .map(|row| row.metric(col("cpu")))
                 .collect::<Vec<_>>(),
             [Some(80.), Some(10.)]
         );
@@ -2522,18 +3263,26 @@ mod tests {
     fn pending_refresh_keeps_values_visible_without_repeating_the_graph() {
         let mut timeline = Timeline::new();
         for (index, reused) in [false, true, false].into_iter().enumerate() {
-            let process = json!({"pid":1,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"stale":false,"sampleReused":reused});
-            let row = Row::process(process.clone(), 0);
-            assert_eq!(row.metric("cpu"), Some(30.));
-            assert_eq!(row.metric("mem"), Some(1000.));
-            timeline.push(
-                &json!({"timestamp":index*1000,"system":{"cpu":12},"processes":[process]}),
-                1000.,
+            let process = proc_from(
+                json!({"pid":1,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"stale":false,"sampleReused":reused}),
             );
+            let row = Row::process_row(snap_of(vec![process.clone()]), 0, 0);
+            assert_eq!(row.metric(col("cpu")), Some(30.));
+            assert_eq!(row.metric(col("mem")), Some(1000.));
+            let mut snap = Snapshot {
+                timestamp: index as i64 * 1000,
+                processes: vec![process],
+                ..Default::default()
+            };
+            snap.system.cpu = 12.;
+            timeline.push(&snap, 1000.);
         }
-        for key in ["process.1:1.cpu", "group.g:image:c:\\app.exe.cpu"] {
+        for key in [
+            SeriesKey::ProcessCpu("1:1".into()),
+            SeriesKey::GroupCpu("g:image:c:\\app.exe".into()),
+        ] {
             assert_eq!(
-                timeline.points(key).unwrap(),
+                timeline.points(&key).unwrap(),
                 vec![(0., Some(30.)), (1000., None), (2000., Some(30.))]
             );
         }
@@ -2541,38 +3290,44 @@ mod tests {
 
     #[test]
     fn stale_process_readings_keep_identity_and_independent_counters() {
-        let processes = vec![
+        let processes = procs_from(&[
             json!({"pid":1,"ppid":9,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"ioRead":100,"gpu":20,"netReceived":1000,"stale":true}),
             json!({"pid":2,"ppid":9,"createTime":2,"name":"app.exe","path":"C:/app.exe","cpu":10,"privateWs":500,"ioRead":200,"gpu":5,"netReceived":500}),
-        ];
-        let row = Row::process(processes[0].clone(), 0);
-        assert_eq!(row.metric("pid"), Some(1.));
-        assert_eq!(row.metric("cpu"), Some(30.));
-        assert_eq!(row.metric("mem"), Some(1000.));
-        assert_eq!(row.metric("io"), Some(100.));
-        assert!(row.native_pending("cpu"));
-        assert!(!row.native_pending("pid"));
-        assert!(!row.native_pending("gpu"));
-        assert!(!row.native_pending("net"));
-        assert_eq!(row.metric("diskRead"), None);
-        assert_eq!(row.metric("gpu"), Some(20.));
-        assert_eq!(row.metric("net"), Some(1000.));
+        ]);
+        let row = Row::process_row(snap_of(processes.clone()), 0, 0);
+        assert_eq!(row.metric(col("pid")), Some(1.));
+        assert_eq!(row.metric(col("cpu")), Some(30.));
+        assert_eq!(row.metric(col("mem")), Some(1000.));
+        assert_eq!(row.metric(col("io")), Some(100.));
+        assert!(row.native_pending(col("cpu")));
+        assert!(!row.native_pending(col("pid")));
+        assert!(!row.native_pending(col("gpu")));
+        assert!(!row.native_pending(col("net")));
+        assert_eq!(row.metric(col("diskRead")), None);
+        assert_eq!(row.metric(col("gpu")), Some(20.));
+        assert_eq!(row.metric(col("net")), Some(1000.));
         let rows = rows_of(&processes, "apps", "", "cpu", true, &HashMap::new());
-        assert_eq!(rows[0].metric("cpu"), Some(40.));
-        assert_eq!(rows[0].metric("mem"), Some(1500.));
-        assert_eq!(rows[0].metric("net"), Some(1500.));
+        assert_eq!(rows[0].metric(col("cpu")), Some(40.));
+        assert_eq!(rows[0].metric(col("mem")), Some(1500.));
+        assert_eq!(rows[0].metric(col("net")), Some(1500.));
 
         let mut timeline = Timeline::new();
         for (index, stale) in [false, true, false].into_iter().enumerate() {
             let mut process = processes[0].clone();
-            process["stale"] = json!(stale);
-            timeline.push(
-                &json!({"timestamp":index*1000,"system":{"cpu":12},"processes":[process]}),
-                1000.,
-            );
+            process.stale = stale;
+            let mut snap = Snapshot {
+                timestamp: index as i64 * 1000,
+                processes: vec![process],
+                ..Default::default()
+            };
+            snap.system.cpu = 12.;
+            timeline.push(&snap, 1000.);
         }
-        for key in ["process.1:1.cpu", "group.g:image:c:\\app.exe.cpu"] {
-            let points = timeline.points(key).unwrap();
+        for key in [
+            SeriesKey::ProcessCpu("1:1".into()),
+            SeriesKey::GroupCpu("g:image:c:\\app.exe".into()),
+        ] {
+            let points = timeline.points(&key).unwrap();
             assert_eq!(
                 points,
                 vec![(0., Some(30.)), (1000., None), (2000., Some(30.))]
@@ -2580,7 +3335,7 @@ mod tests {
         }
         assert!(
             timeline
-                .points("system.cpu")
+                .points(&SeriesKey::SystemCpu)
                 .unwrap()
                 .iter()
                 .all(|(_, value)| *value == Some(12.))
@@ -2590,36 +3345,57 @@ mod tests {
     #[test]
     fn every_process_and_app_keeps_history_from_its_first_sample() {
         let mut timeline = Timeline::new();
-        let process = |pid: u64, cpu: f64| json!({"pid":pid,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":cpu,"privateWs":1000});
+        let process = |pid: u32, cpu: f32| ProcessRow {
+            pid,
+            create_time: ProcessBirthMs(1),
+            name: "app.exe".into(),
+            path: Some("C:/app.exe".into()),
+            cpu,
+            private_ws: 1000,
+            ..Default::default()
+        };
         for index in 0..6u64 {
-            let mut processes = vec![process(1, index as f64)];
+            let mut processes = vec![process(1, index as f32)];
             if index < 2 {
                 processes.push(process(2, 1.));
             }
             // Two samples are missed: the histories join the samples around
             // them, across longer intervals (a minimized window samples less often).
             if !matches!(index, 3 | 4) {
-                timeline.push(
-                    &json!({"timestamp":index*1000,"system":{"cpu":1},"processes":processes}),
-                    1000.,
-                );
+                let mut snap = Snapshot {
+                    timestamp: index as i64 * 1000,
+                    processes,
+                    ..Default::default()
+                };
+                snap.system.cpu = 1.;
+                timeline.push(&snap, 1000.);
             }
         }
-        let cpu = timeline.points("process.1:1.cpu").unwrap();
+        let cpu = timeline
+            .points(&SeriesKey::ProcessCpu("1:1".into()))
+            .unwrap();
         assert_eq!(cpu.first(), Some(&(0., Some(0.))));
         assert_eq!(cpu.last(), Some(&(5000., Some(5.))));
         assert_eq!(cpu[3], (5000., Some(5.)));
         assert!(cpu.iter().all(|(_, value)| value.is_some()));
-        let total = timeline.points("system.cpu").unwrap();
+        let total = timeline.points(&SeriesKey::SystemCpu).unwrap();
         assert_eq!(total.len(), 4);
         assert!(total.iter().all(|(_, value)| value.is_some()));
         // An exited process is dropped; its app adds up whichever members ran.
-        assert!(timeline.points("process.2:1.cpu").is_none());
-        let app = timeline.points("group.g:image:c:\\app.exe.cpu").unwrap();
+        assert!(
+            timeline
+                .points(&SeriesKey::ProcessCpu("2:1".into()))
+                .is_none()
+        );
+        let app = timeline
+            .points(&SeriesKey::GroupCpu("g:image:c:\\app.exe".into()))
+            .unwrap();
         assert_eq!(app[1], (1000., Some(2.)));
         assert_eq!(app[2], (2000., Some(2.)));
         assert_eq!(
-            timeline.points("group.g:image:c:\\app.exe.mem").unwrap()[0],
+            timeline
+                .points(&SeriesKey::GroupMem("g:image:c:\\app.exe".into()))
+                .unwrap()[0],
             (0., Some(2000.))
         );
     }
@@ -2627,30 +3403,70 @@ mod tests {
     fn dense_samples_preserve_the_displayed_time_window() {
         let mut timeline = Timeline::new();
         for index in 0..700 {
-            timeline.push(
-                &json!({"timestamp":index*100,"system":{"cpu":index},"processes":[]}),
-                1000.,
-            );
+            let mut snap = Snapshot {
+                timestamp: index * 100,
+                ..Default::default()
+            };
+            snap.system.cpu = index as f32;
+            timeline.push(&snap, 1000.);
         }
-        assert!(timeline.samples["system.cpu"].front().unwrap().0 <= 6000.);
-        assert!(timeline.samples["system.cpu"].len() > 600);
+        assert!(timeline.samples[&SeriesKey::SystemCpu].front().unwrap().0 <= 6000.);
+        assert!(timeline.samples[&SeriesKey::SystemCpu].len() > 600);
     }
 
     #[test]
     fn cpu_temperature_history_survives_source_and_hottest_core_changes() {
         let mut timeline = Timeline::new();
         let readings = [
-            json!({"cpuSensors":{"packageCelsius":68},"thermal":[{"celsius":55}]}),
-            json!({"cpuSensors":{"state":"pending"},"thermal":[{"celsius":56}]}),
-            json!({"cpuSensors":{"coreTemperatures":[{"celsius":67},{"celsius":65}]}}),
-            json!({"cpuSensors":{"coreTemperatures":[{"celsius":66},{"celsius":71}]}}),
-            json!({"cpuSensors":{"packageCelsius":69}}),
-            json!({"cpuSensors":{"state":"noData"}}),
+            CpuSensors {
+                package_celsius: Some(68.),
+                ..Default::default()
+            },
+            CpuSensors::unavailable(SensorState::Pending),
+            CpuSensors {
+                core_temperatures: vec![
+                    CoreTemperature {
+                        celsius: 67.,
+                        ..Default::default()
+                    },
+                    CoreTemperature {
+                        celsius: 65.,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            CpuSensors {
+                core_temperatures: vec![
+                    CoreTemperature {
+                        celsius: 66.,
+                        ..Default::default()
+                    },
+                    CoreTemperature {
+                        celsius: 71.,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            CpuSensors {
+                package_celsius: Some(69.),
+                ..Default::default()
+            },
+            CpuSensors::unavailable(SensorState::NoData),
         ];
-        for (index, hardware) in readings.into_iter().enumerate() {
-            timeline.push(&json!({"timestamp":index*1000,"hardware":hardware}), 1000.);
+        for (index, sensors) in readings.into_iter().enumerate() {
+            let snap = Snapshot {
+                timestamp: index as i64 * 1000,
+                hardware: Hardware {
+                    cpu_sensors: Some(sensors),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            timeline.push(&snap, 1000.);
         }
-        let points = timeline.points(CPU_TEMPERATURE_SERIES).unwrap();
+        let points = timeline.points(&SeriesKey::CpuTemperature).unwrap();
         assert_eq!(
             points,
             vec![
@@ -2665,16 +3481,28 @@ mod tests {
     }
     /// A two-user machine: alice (the interface's user) in session 1, bob
     /// disconnected in session 2, the services in session 0.
-    fn two_users() -> Vec<Value> {
+    fn two_users() -> Vec<LogonSession> {
         vec![
-            json!({"id":2,"user":"bob","domain":"PC","current":false,"disconnected":true}),
-            json!({"id":1,"user":"Alice","domain":"PC","current":true,"disconnected":false}),
+            LogonSession {
+                id: 2,
+                user: "bob".into(),
+                domain: "PC".into(),
+                current: false,
+                disconnected: true,
+            },
+            LogonSession {
+                id: 1,
+                user: "Alice".into(),
+                domain: "PC".into(),
+                current: true,
+                disconnected: false,
+            },
         ]
     }
     /// Megabytes, which the memory column tells apart.
     const MB: u64 = 1 << 20;
-    fn user_processes() -> Vec<Value> {
-        vec![
+    fn user_processes() -> Vec<ProcessRow> {
+        procs_from(&[
             json!({"pid":4,"ppid":0,"sessionId":0,"createTime":1,"name":"System","windowsProcess":true,"cpu":1,"privateWs":100 * MB}),
             json!({"pid":10,"ppid":4,"sessionId":0,"createTime":2,"name":"service.exe","path":"C:/svc/service.exe","cpu":2,"privateWs":200 * MB}),
             json!({"pid":20,"ppid":10,"sessionId":1,"createTime":3,"name":"editor.exe","path":"C:/app/editor.exe","appWindow":true,"cpu":30,"privateWs":3000 * MB}),
@@ -2685,7 +3513,7 @@ mod tests {
             // No session is known for it, and nobody is signed in to session 3.
             json!({"pid":40,"ppid":0,"createTime":8,"name":"unknown.exe","cpu":0.5,"privateWs":30 * MB}),
             json!({"pid":41,"ppid":0,"sessionId":3,"createTime":9,"name":"logon.exe","cpu":0.25,"privateWs":10 * MB}),
-        ]
+        ])
     }
     struct Grouped<'a> {
         mode: &'a str,
@@ -2711,18 +3539,22 @@ mod tests {
             }
         }
     }
-    fn grouped_rows(processes: &[Value], sessions: &[Value], view: Grouped<'_>) -> Vec<Row> {
+    fn grouped_rows(
+        processes: &[ProcessRow],
+        sessions: &[LogonSession],
+        view: Grouped<'_>,
+    ) -> Vec<Row> {
         let empty = HashSet::new();
         let users = UserGroups::new(sessions);
         let folds = view.folds.iter().map(|id| (*id).to_owned()).collect();
         let sections = view.sections.iter().map(|id| (*id).to_owned()).collect();
         let rules = crate::visibility::Rules::default();
         process_rows(
-            processes,
+            &snap_of(processes.to_vec()),
             ProcessOptions {
                 mode: view.mode,
                 query: view.query,
-                sort: view.sort,
+                sort: col(view.sort),
                 descending: view.descending,
                 expanded: &empty,
                 tree_expanded: &empty,
@@ -2736,8 +3568,8 @@ mod tests {
         )
     }
     /// Each user heading's key with the PIDs listed under it, in order.
-    fn by_user(rows: &[Row]) -> Vec<(String, Vec<u64>)> {
-        let mut groups: Vec<(String, Vec<u64>)> = Vec::new();
+    fn by_user(rows: &[Row]) -> Vec<(String, Vec<u32>)> {
+        let mut groups: Vec<(String, Vec<u32>)> = Vec::new();
         for row in rows {
             if row.user.is_some() {
                 groups.push((row.key.clone(), Vec::new()));
@@ -2769,7 +3601,13 @@ mod tests {
         for users in 0..4 {
             assert!(!UserGrouping::Off.groups(users));
         }
-        let one = [json!({"id":1,"user":"alice","domain":"PC","current":true})];
+        let one = [LogonSession {
+            id: 1,
+            user: "alice".into(),
+            domain: "PC".into(),
+            current: true,
+            disconnected: false,
+        }];
         assert!(UserGroups::grouping(&one, UserGrouping::Auto).is_none());
         assert!(UserGroups::grouping(&one, UserGrouping::On).is_some());
         assert!(UserGroups::grouping(&two_users(), UserGrouping::Auto).is_some());
@@ -2782,10 +3620,27 @@ mod tests {
         // The same account at the console and over a remote connection, the
         // name in another case; a session at the sign-in screen has no user.
         let sessions = [
-            json!({"id":1,"user":"Alice","domain":"PC","current":true,"disconnected":false}),
-            json!({"id":4,"user":"alice","domain":"pc","current":false,"disconnected":true}),
-            json!({"id":5,"user":"","domain":"","current":false,"disconnected":false}),
-            json!({"user":"ghost","domain":"PC"}),
+            LogonSession {
+                id: 1,
+                user: "Alice".into(),
+                domain: "PC".into(),
+                current: true,
+                disconnected: false,
+            },
+            LogonSession {
+                id: 4,
+                user: "alice".into(),
+                domain: "pc".into(),
+                current: false,
+                disconnected: true,
+            },
+            LogonSession {
+                id: 5,
+                user: "".into(),
+                domain: "".into(),
+                current: false,
+                disconnected: false,
+            },
         ];
         let users = UserGroups::new(&sessions);
         assert_eq!(users.users(), 1);
@@ -2803,22 +3658,50 @@ mod tests {
         );
         assert!(users.groups[1].heading.system);
         assert!(!UserGrouping::Auto.groups(users.users()));
-        let session = |id: u64| json!({"pid":1,"sessionId":id});
+        let session = |id: u32| ProcessRow {
+            pid: 1,
+            session_id: id,
+            ..Default::default()
+        };
         assert_eq!(users.id_of(&session(1)), "user:pc\\alice");
         assert_eq!(users.id_of(&session(4)), "user:pc\\alice");
         for other in [0, 3, 5] {
             assert_eq!(users.id_of(&session(other)), "system");
         }
-        assert_eq!(users.id_of(&json!({"pid":1})), "system");
+        assert_eq!(users.id_of(&session(99)), "system");
     }
 
     #[test]
     fn user_groups_keep_their_order_and_tell_equal_names_apart() {
         let sessions = [
-            json!({"id":7,"user":"zoe","domain":"PC","current":false,"disconnected":true}),
-            json!({"id":3,"user":"sam","domain":"CORP","current":false,"disconnected":false}),
-            json!({"id":2,"user":"Sam","domain":"PC","current":true,"disconnected":false}),
-            json!({"id":5,"user":"adam","domain":"PC","current":false,"disconnected":false}),
+            LogonSession {
+                id: 7,
+                user: "zoe".into(),
+                domain: "PC".into(),
+                current: false,
+                disconnected: true,
+            },
+            LogonSession {
+                id: 3,
+                user: "sam".into(),
+                domain: "CORP".into(),
+                current: false,
+                disconnected: false,
+            },
+            LogonSession {
+                id: 2,
+                user: "Sam".into(),
+                domain: "PC".into(),
+                current: true,
+                disconnected: false,
+            },
+            LogonSession {
+                id: 5,
+                user: "adam".into(),
+                domain: "PC".into(),
+                current: false,
+                disconnected: false,
+            },
         ];
         let users = UserGroups::new(&sessions);
         assert_eq!(users.users(), 4);
@@ -2840,9 +3723,27 @@ mod tests {
     #[test]
     fn a_user_group_knows_the_sessions_its_user_is_signed_in_to() {
         let sessions = [
-            json!({"id":7,"user":"Sam","domain":"PC","current":false,"disconnected":true}),
-            json!({"id":3,"user":"sam","domain":"CORP","current":false,"disconnected":false}),
-            json!({"id":2,"user":"sam","domain":"pc","current":true,"disconnected":false}),
+            LogonSession {
+                id: 7,
+                user: "Sam".into(),
+                domain: "PC".into(),
+                current: false,
+                disconnected: true,
+            },
+            LogonSession {
+                id: 3,
+                user: "sam".into(),
+                domain: "CORP".into(),
+                current: false,
+                disconnected: false,
+            },
+            LogonSession {
+                id: 2,
+                user: "sam".into(),
+                domain: "pc".into(),
+                current: true,
+                disconnected: false,
+            },
         ];
         let users = UserGroups::new(&sessions);
         // One user in two sessions, apart from the same name in another domain.
@@ -2877,7 +3778,7 @@ mod tests {
             );
             // A process whose parent belongs to another user is a root of its
             // own user's tree; folded branches and app members stay folded.
-            let expected: [&[u64]; 3] = match mode {
+            let expected: [&[u32]; 3] = match mode {
                 "list" => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
                 "apps" => [&[20, 22], &[30], &[4, 10, 40, 41]],
                 _ => [&[20, 22], &[30], &[4, 40, 41]],
@@ -2890,7 +3791,11 @@ mod tests {
             assert_eq!(
                 headings
                     .iter()
-                    .map(|row| (row.members.len(), row.metric("cpu"), row.metric("mem")))
+                    .map(|row| (
+                        row.member_count(),
+                        row.metric(col("cpu")),
+                        row.metric(col("mem"))
+                    ))
                     .collect::<Vec<_>>(),
                 [
                     (3, Some(35.), Some((3550 * MB) as f64)),
@@ -2900,10 +3805,10 @@ mod tests {
                 "{mode}"
             );
             for heading in headings {
-                assert_eq!(heading.section.as_deref(), Some(USER_SECTION));
+                assert_eq!(heading.section, Some(USER_SECTION));
                 assert!(heading.expandable && heading.expanded && !heading.nested);
-                assert_eq!(heading.raw["entryCount"], heading.members.len());
-                assert_eq!(heading.metric("pid"), None);
+                assert_eq!(heading.entry_count(), Some(heading.member_count()));
+                assert_eq!(heading.metric(col("pid")), None);
             }
         }
     }
@@ -2921,7 +3826,7 @@ mod tests {
         );
         let apps: Vec<&Row> = rows
             .iter()
-            .filter(|row| row.section.is_none() && row.members.len() == 2)
+            .filter(|row| row.section.is_none() && row.member_count() == 2)
             .collect();
         let app = application_key(&processes[2]);
         assert_eq!(
@@ -2931,8 +3836,8 @@ mod tests {
                 scoped_key(&app, "user:pc\\bob")
             ]
         );
-        assert_eq!(apps[0].metric("cpu"), Some(35.));
-        assert_eq!(apps[1].metric("cpu"), Some(15.));
+        assert_eq!(apps[0].metric(col("cpu")), Some(35.));
+        assert_eq!(apps[1].metric(col("cpu")), Some(15.));
         assert_eq!(
             split_scope(&apps[1].key),
             (app.as_str(), Some("user:pc\\bob"))
@@ -2947,11 +3852,11 @@ mod tests {
         let users = UserGroups::new(&two_users());
         let expanded = HashSet::from([apps[1].key.clone()]);
         let rows = process_rows(
-            &processes,
+            &snap_of(processes),
             ProcessOptions {
                 mode: "apps",
                 query: "",
-                sort: "cpu",
+                sort: ProcessColumn::Cpu,
                 descending: true,
                 expanded: &expanded,
                 tree_expanded: &empty,
@@ -3069,8 +3974,8 @@ mod tests {
                 ("u:user:pc\\bob".to_owned(), vec![31, 30]),
             ]
         );
-        assert_eq!(found[0].members.len(), 2);
-        assert_eq!(found[0].metric("cpu"), Some(35.));
+        assert_eq!(found[0].member_count(), 2);
+        assert_eq!(found[0].metric(col("cpu")), Some(35.));
         // The visibility rules hide Windows components before the grouping.
         let hidden = grouped_rows(
             &processes,
@@ -3081,17 +3986,14 @@ mod tests {
             },
         );
         let system = hidden.iter().find(|row| row.key == "u:system").unwrap();
-        assert_eq!(system.members.len(), 3);
+        assert_eq!(system.member_count(), 3);
         assert_eq!(by_user(&hidden)[2].1, [10, 40, 41]);
     }
 
     #[test]
     fn the_open_list_shows_every_row_whatever_is_folded() {
         let processes = user_processes();
-        let every = processes
-            .iter()
-            .filter_map(|p| p["pid"].as_u64())
-            .collect::<HashSet<_>>();
+        let every = processes.iter().map(|p| p.pid).collect::<HashSet<_>>();
         for (mode, sort) in [
             ("apps", "name"),
             ("apps", "pid"),
@@ -3148,8 +4050,8 @@ mod tests {
             );
             assert_eq!(rows[0].key, "u:user:pc\\alice", "{mode}");
             assert!(rows[0].expandable && !rows[0].expanded);
-            assert_eq!(rows[0].members.len(), 3);
-            assert_eq!(rows[0].metric("cpu"), Some(35.));
+            assert_eq!(rows[0].member_count(), 3);
+            assert_eq!(rows[0].metric(col("cpu")), Some(35.));
             assert_eq!(rows[1].key, "u:user:pc\\bob", "{mode}");
             assert!(rows[1].expanded);
         }
@@ -3158,14 +4060,20 @@ mod tests {
     #[test]
     fn one_signed_in_user_and_the_system_are_two_groups_when_always_grouped() {
         let processes = user_processes();
-        let sessions = [json!({"id":1,"user":"alice","domain":"PC","current":true})];
+        let sessions = [LogonSession {
+            id: 1,
+            user: "alice".into(),
+            domain: "PC".into(),
+            current: true,
+            disconnected: false,
+        }];
         let users = UserGroups::grouping(&sessions, UserGrouping::On).unwrap();
         let empty = HashSet::new();
         let hosted = HashMap::new();
         let options = |users| ProcessOptions {
             mode: "list",
             query: "",
-            sort: "pid",
+            sort: ProcessColumn::Pid,
             descending: false,
             expanded: &empty,
             tree_expanded: &empty,
@@ -3176,7 +4084,7 @@ mod tests {
             user_folds: &empty,
             open: false,
         };
-        let rows = process_rows(&processes, options(Some(&users)));
+        let rows = process_rows(&snap_of(processes.clone()), options(Some(&users)));
         // Session 2 has no signed-in user here: its processes are the system's.
         assert_eq!(
             by_user(&rows),
@@ -3187,7 +4095,7 @@ mod tests {
         );
         // Not grouped, the list is what it was: no heading, nothing nested,
         // the keys without a user.
-        let plain = process_rows(&processes, options(None));
+        let plain = process_rows(&snap_of(processes), options(None));
         assert_eq!(pids(&plain), [4, 10, 20, 21, 22, 30, 31, 40, 41]);
         assert!(plain.iter().all(|row| row.user.is_none() && !row.nested));
         assert!(plain.iter().all(|row| split_scope(&row.key).1.is_none()));
@@ -3195,20 +4103,34 @@ mod tests {
 
     #[test]
     fn an_app_two_users_run_keeps_a_history_for_each_of_them() {
-        let process = |pid: u64, session: u64, cpu: f64| json!({"pid":pid,"sessionId":session,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":cpu,"privateWs":cpu * 100.});
+        let process = |pid: u32, session: u32, cpu: f32| ProcessRow {
+            pid,
+            session_id: session,
+            create_time: ProcessBirthMs(1),
+            name: "app.exe".into(),
+            path: Some("C:/app.exe".into()),
+            cpu,
+            private_ws: (cpu * 100.) as u64,
+            ..Default::default()
+        };
         let app = "g:image:c:\\app.exe";
         let (alice, bob) = ("user:pc\\alice", "user:pc\\bob");
         let cpu = |timeline: &Timeline, scope: Option<&str>| {
             let id = scope.map_or(app.to_owned(), |user| scoped_key(app, user));
             timeline
-                .points(&format!("group.{id}.cpu"))
+                .points(&SeriesKey::GroupCpu(id))
                 .map(|points| points.into_iter().map(|point| point.1).collect::<Vec<_>>())
         };
         let mut timeline = Timeline::new();
         let mut at = 0;
-        let mut push = |timeline: &mut Timeline, processes: Vec<Value>| {
+        let mut push = |timeline: &mut Timeline, processes: Vec<ProcessRow>| {
             timeline.push(
-                &json!({"timestamp":at,"sessions":two_users(),"processes":processes}),
+                &Snapshot {
+                    timestamp: at,
+                    sessions: two_users(),
+                    processes,
+                    ..Default::default()
+                },
                 1000.,
             );
             at += 1000;
@@ -3235,7 +4157,7 @@ mod tests {
         assert_eq!(cpu(&timeline, Some(bob)), Some(vec![Some(40.)]));
         assert_eq!(
             timeline
-                .points(&format!("group.{}.mem", scoped_key(app, bob)))
+                .points(&SeriesKey::GroupMem(scoped_key(app, bob)))
                 .unwrap()
                 .last(),
             Some(&(2000., Some(4000.)))
@@ -3253,7 +4175,12 @@ mod tests {
 
     #[test]
     fn base_priorities_name_only_the_classes() {
-        let class = |base: i64| priority_class(&json!({ "basePriority": base }));
+        let class = |base: i32| {
+            priority_class(&ProcessRow {
+                base_priority: base,
+                ..Default::default()
+            })
+        };
         assert_eq!(class(4), Some("idle"));
         assert_eq!(class(8), Some("normal"));
         assert_eq!(class(13), Some("high"));
@@ -3261,7 +4188,7 @@ mod tests {
         // services.exe and smss.exe sit between the classes.
         assert_eq!(class(9), None);
         assert_eq!(class(11), None);
-        assert_eq!(priority_class(&json!({})), None);
+        assert_eq!(priority_class(&ProcessRow::default()), None);
         assert_eq!(
             priority_neighbours(9),
             (Some((8, "normal")), Some((10, "aboveNormal")))
@@ -3276,20 +4203,31 @@ mod tests {
     #[test]
     fn npu_history_follows_the_adapter_across_missing_samples_and_slot_changes() {
         let mut timeline = Timeline::new();
-        let adapter = |id: &str, util: Option<u32>| json!({"id": id, "util": util});
+        let adapter = |id: &str, util: Option<f32>| NpuStats {
+            id: id.into(),
+            util,
+            ..Default::default()
+        };
         for (at, devices) in [
-            (1, vec![adapter("a", Some(72)), adapter("b", Some(0))]),
+            (1, vec![adapter("a", Some(72.)), adapter("b", Some(0.))]),
             (2, vec![adapter("b", None)]),
             (3, vec![]),
-            (4, vec![adapter("b", Some(36))]),
+            (4, vec![adapter("b", Some(36.))]),
         ] {
             timeline.push(
-                &json!({"timestamp": at, "hardware": {"npus": devices}}),
+                &Snapshot {
+                    timestamp: at,
+                    hardware: Hardware {
+                        npus: devices,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
                 1000.,
             );
         }
         assert_eq!(
-            timeline.points("hardware.npus.b.util").unwrap(),
+            timeline.points(&SeriesKey::NpuUtil("b".into())).unwrap(),
             [(1., Some(0.)), (2., None), (3., None), (4., Some(36.))]
         );
     }

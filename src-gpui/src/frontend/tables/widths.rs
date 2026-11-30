@@ -155,8 +155,8 @@ enum NameShape {
         members: usize,
         efficiency: bool,
         suspended: bool,
-        /// A leak alert's tag (`leaks::row_kind`).
-        leak: Option<&'static str>,
+        /// A leak alert's tag (`LeakAnnotations::row_kind`).
+        leak: Option<crate::frontend::leaks::LeakKind>,
     },
 }
 
@@ -170,29 +170,30 @@ struct Name<'a> {
 }
 
 impl<'a> Name<'a> {
-    fn of(row: &'a Row) -> Self {
+    fn of(row: &'a Row, leaks: &crate::frontend::leaks::LeakAnnotations) -> Self {
         let shape = if row.user.is_some() {
             NameShape::User
         } else if row.section.is_some() {
             NameShape::Section {
                 nested: row.nested,
-                count: row.raw["entryCount"].as_u64().unwrap_or(0),
+                count: row.entry_count().unwrap_or(0) as u64,
             }
         } else {
+            let mut has_efficiency = false;
+            let mut count = 0usize;
+            let mut all_suspended = true;
+            for member in row.members() {
+                count += 1;
+                has_efficiency |= member.efficiency;
+                all_suspended &= member.suspended;
+            }
             NameShape::Process {
                 nested: row.nested,
                 depth: row.depth,
-                members: row.members.len(),
-                efficiency: row
-                    .members
-                    .iter()
-                    .any(|member| boolean(member, "efficiency")),
-                suspended: !row.members.is_empty()
-                    && row
-                        .members
-                        .iter()
-                        .all(|member| boolean(member, "suspended")),
-                leak: crate::frontend::leaks::row_kind(&row.members),
+                members: count,
+                efficiency: has_efficiency,
+                suspended: count > 0 && all_suspended,
+                leak: leaks.row_kind(row),
             }
         };
         Self {
@@ -221,9 +222,14 @@ pub(in crate::frontend) struct WidthRow {
 
 impl WidthRow {
     /// `row` as the widths measure it in `fields`.
-    pub(super) fn of(row: &Row, fields: &[Field], bits: bool) -> Self {
+    pub(super) fn of(
+        row: &Row,
+        fields: &[Field],
+        bits: bool,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+    ) -> Self {
         Self {
-            shape: Name::of(row).shape,
+            shape: Name::of(row, leaks).shape,
             title: row.title.clone(),
             detail: row.detail.clone(),
             mark_key: row.mark_key.clone(),
@@ -683,7 +689,7 @@ impl AutoWidths {
     ) -> Option<f32> {
         let row = contents.rows.get(index)?;
         if field.kind == CellKind::Name {
-            return Some(self.name_width(Name::of(row), system, cx));
+            return Some(self.name_width(Name::of(row, &contents.values.leaks), system, cx));
         }
         let text = contents.values.get(index, row, field).text.clone();
         Some(self.text_width(field, &text, system, cx))
@@ -841,30 +847,28 @@ impl AutoWidths {
     /// What a service or startup entry's name cell takes, laid out as
     /// `NativeTable::name_cell` draws it: a startup entry's icon before the
     /// name, and its mark for a missing file after it.
-    fn entry_name_width(
+    fn service_name_width(
         &mut self,
-        page: &str,
-        entry: &Value,
+        entry: &argus_core::services::ServiceInfo,
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> f32 {
+        CELL_PADDING * 2. + self.measure(&entry.display_name, Role::Cell, system, cx)
+    }
+
+    fn startup_name_width(
+        &mut self,
+        entry: &argus_core::startup::StartupItem,
         system: &gpui_kit::gpui::WindowTextSystem,
         cx: &App,
     ) -> f32 {
         const GAP: f32 = 8.;
-        let title = super::text(
-            entry,
-            if page == "services" {
-                "displayName"
-            } else {
-                "name"
-            },
-        );
-        let mut width = CELL_PADDING * 2. + self.measure(title, Role::Cell, system, cx);
-        if page == "startup" {
-            width += 16. + GAP;
-            if !boolean(entry, "exists") && !entry["path"].is_null() {
-                // The mark's padding and border.
-                let mark = label("startup.missing.label");
-                width += GAP + self.measure(&mark, Role::Badge, system, cx) + 14.;
-            }
+        let mut width = CELL_PADDING * 2. + self.measure(&entry.name, Role::Cell, system, cx);
+        width += 16. + GAP;
+        if !entry.exists && entry.path.is_some() {
+            // The mark's padding and border.
+            let mark = label("startup.missing.label");
+            width += GAP + self.measure(&mark, Role::Badge, system, cx) + 14.;
         }
         width
     }
@@ -875,9 +879,19 @@ impl AutoWidths {
     /// free text take what most rows need (`Natural::typical`); labels and
     /// figures what every row needs; the last column (`Track::Fill`) records
     /// what its longest value needs.
-    pub fn apply_list(&mut self, page: &str, fields: &[Field], entries: &[Value], cx: &App) {
+    pub fn apply_list(&mut self, page: &str, fields: &[Field], entries: ListEntries<'_>, cx: &App) {
         self.epoch = self.epoch.wrapping_add(1);
         let system = gpui_kit::gpui::WindowTextSystem::new(cx.text_system().clone());
+        let measure_entry = |widths: &mut Self, shown: String, field: &Field| {
+            let (shown, role) = match field.kind {
+                CellKind::Mono | CellKind::MonoDim => (shown, Role::Mono),
+                kind if numeric(kind) || kind == CellKind::ServicePid => {
+                    (figures(&shown), Role::Cell)
+                }
+                _ => (shown, Role::Cell),
+            };
+            widths.measure(&shown, role, &system, cx) + CELL_PADDING * 2.
+        };
         for field in fields {
             let (minimum, limit) = match field.track {
                 Track::Fit(minimum, limit) => (minimum, limit),
@@ -886,23 +900,30 @@ impl AutoWidths {
             };
             let header = self.measure(&field.label, Role::Label, &system, cx)
                 + header_extra(page, field.key);
-            let widths = entries
-                .iter()
-                .map(|entry| {
-                    if field.kind == CellKind::Name {
-                        return self.entry_name_width(page, entry, &system, cx);
-                    }
-                    let shown = entry_cell(entry, field);
-                    let (shown, role) = match field.kind {
-                        CellKind::Mono | CellKind::MonoDim => (shown, Role::Mono),
-                        kind if numeric(kind) || kind == CellKind::ServicePid => {
-                            (figures(&shown), Role::Cell)
+            let widths: Vec<f32> = match entries {
+                ListEntries::Services(services) => services
+                    .iter()
+                    .map(|entry| {
+                        if field.kind == CellKind::Name {
+                            self.service_name_width(entry, &system, cx)
+                        } else {
+                            let shown = entry_cell(ListEntry::Service(entry), field);
+                            measure_entry(self, shown, field)
                         }
-                        _ => (shown, Role::Cell),
-                    };
-                    self.measure(&shown, role, &system, cx) + CELL_PADDING * 2.
-                })
-                .collect::<Vec<_>>();
+                    })
+                    .collect(),
+                ListEntries::Startup(startup) => startup
+                    .iter()
+                    .map(|entry| {
+                        if field.kind == CellKind::Name {
+                            self.startup_name_width(entry, &system, cx)
+                        } else {
+                            let shown = entry_cell(ListEntry::Startup(entry), field);
+                            measure_entry(self, shown, field)
+                        }
+                    })
+                    .collect(),
+            };
             let all = widths.iter().copied().fold(0., f32::max);
             let floor = header.max(minimum);
             let ceiling = limit.max(header);

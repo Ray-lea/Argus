@@ -2,7 +2,7 @@
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR};
 use windows::Win32::NetworkManagement::IpHelper::{
     GetExtendedTcpTable, GetExtendedUdpTable, MIB_TCP_STATE_DELETE_TCB, MIB_TCP6ROW_OWNER_PID,
@@ -15,7 +15,7 @@ use crate::actions::ActionError;
 use crate::tr;
 use crate::util::AlignedBuf;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
     /// `tcp` | `udp`
@@ -30,6 +30,41 @@ pub struct Connection {
     /// `finWait2` | `closeWait` | `closing` | `lastAck` | `timeWait` | `closed`
     pub state: Option<&'static str>,
     pub pid: u32,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct ConnectionWire {
+    protocol: String,
+    ipv6: bool,
+    local_address: String,
+    local_port: u16,
+    remote_address: Option<String>,
+    remote_port: Option<u16>,
+    state: Option<String>,
+    pid: u32,
+}
+
+impl<'de> serde::Deserialize<'de> for Connection {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <ConnectionWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            protocol: if w.protocol.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.protocol, crate::serde_intern::CONNECTION_PROTOCOLS)
+            },
+            ipv6: w.ipv6,
+            local_address: w.local_address,
+            local_port: w.local_port,
+            remote_address: w.remote_address,
+            remote_port: w.remote_port,
+            state: w
+                .state
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CONNECTION_STATES)),
+            pid: w.pid,
+        })
+    }
 }
 
 pub fn list() -> Vec<Connection> {

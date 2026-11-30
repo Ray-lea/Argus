@@ -2,7 +2,7 @@
 
 use std::mem::size_of;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Wdk::System::SystemInformation::NtQuerySystemInformation;
 use windows::Wdk::System::SystemInformation::SystemProcessorPerformanceInformation as SPPI_CLASS;
 use windows::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
@@ -17,8 +17,8 @@ use crate::cpu::{IdleTimes, PROCESSOR_IDLE};
 use crate::nt::SystemProcessorPerformanceInformation as Times;
 use std::collections::BTreeMap;
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct SystemStats {
     /// Total CPU usage, 0–100.
     pub cpu: f32,
@@ -29,26 +29,42 @@ pub struct SystemStats {
     /// Kernel portion of each logical processor, in the order of `cores` and
     /// bounded by that processor's usage.
     pub core_kernel: Vec<Option<f32>>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub logical_cpus: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub mem_total: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub mem_used: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub mem_available: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_used: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_limit: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub cached: u64,
     /// Disjoint memory lists; None when the native query is unavailable.
     pub memory_lists: Option<MemoryLists>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub kernel_paged: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub kernel_nonpaged: u64,
     /// The memory compression store; None when Windows reports none.
     pub memory_compression: Option<MemoryCompression>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub process_count: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub thread_count: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub handle_count: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub uptime_ms: u64,
     /// Aggregate process I/O, bytes per second.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub io_read: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub io_write: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub io_other: u64,
 }
 
@@ -97,12 +113,15 @@ impl SystemStats {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MemoryLists {
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub modified: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub standby: u64,
     /// Free and zeroed pages can both be immediately reused.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub free: u64,
 }
 
@@ -133,8 +152,8 @@ impl MemoryLists {
 }
 
 /// Compressed memory, as Task Manager's "In use (Compressed)" counts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MemoryCompression {
     /// Physical memory holding compressed pages: the Memory Compression
     /// process's working set, part of the memory in use.

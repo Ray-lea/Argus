@@ -618,7 +618,10 @@ impl Desktop {
         let index = device
             .filter(|device| device.kind == "disk" && self.disk_page == "details")
             .and_then(|device| {
-                self.snapshot["hardware"]["disks"][device.index]["info"]["index"].as_u64()
+                self.snapshot
+                    .as_deref()
+                    .and_then(|snap| snap.hardware.disks.get(device.index))
+                    .map(|disk| u64::from(disk.info.index))
             });
         let open = index.map(|index| (index, self.page_epoch));
         if open == self.disk_details_open.map(|open| (open.disk, open.epoch)) {
@@ -690,10 +693,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let disk = &self.snapshot["hardware"]["disks"][device.index];
-        let Some(index) = disk["info"]["index"].as_u64() else {
+        let Some(disk) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.disks.get(device.index))
+        else {
             return div().into_any_element();
         };
+        let index = u64::from(disk.info.index);
         let Some(details) = self.data.get(&key(index)) else {
             return self.disk_details_waiting(index, cx);
         };
@@ -986,7 +993,7 @@ impl Desktop {
     /// with its lifetime totals under them.
     fn disk_health(
         &self,
-        disk: &Value,
+        disk: &argus_core::hardware::DiskStats,
         details: &Value,
         read_at: Option<String>,
         width: f32,
@@ -1024,8 +1031,9 @@ impl Desktop {
             }),
         )];
         // The live reading, as on the overview; the log's if there is none.
-        let temperature = disk["temperature"]
-            .as_f64()
+        let temperature = disk
+            .temperature
+            .map(f64::from)
             .filter(|v| *v != 0.)
             .or_else(|| health["temperature"]["celsius"].as_f64());
         let warning = identity["warningTemperatureCelsius"].as_f64();

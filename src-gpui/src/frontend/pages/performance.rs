@@ -108,16 +108,16 @@ pub(super) enum CoreKind {
     LowPower,
 }
 impl CoreKind {
-    pub(super) fn of(thread: Option<&Value>) -> Self {
+    pub(super) fn of(thread: Option<&argus_core::hardware::CpuThread>) -> Self {
         match thread {
-            Some(thread) if boolean(thread, "lowPower") => Self::LowPower,
-            Some(thread) if boolean(thread, "efficient") => Self::Efficient,
+            Some(thread) if thread.low_power => Self::LowPower,
+            Some(thread) if thread.efficient => Self::Efficient,
             _ => Self::Performance,
         }
     }
     /// The core types of `cpu` in the order they are named; none unless it is
     /// hybrid.
-    fn present(cpu: &Value) -> Vec<Self> {
+    fn present(cpu: &argus_core::hardware::CpuInfo) -> Vec<Self> {
         let kinds = [Self::Performance, Self::Efficient, Self::LowPower]
             .into_iter()
             .filter(|kind| kind.cores(cpu) > 0)
@@ -129,15 +129,12 @@ impl CoreKind {
         }
     }
     /// How many of `cpu`'s cores are of this type.
-    fn cores(self, cpu: &Value) -> u64 {
-        number(
-            cpu,
-            match self {
-                Self::Performance => "performanceCores",
-                Self::Efficient => "efficiencyCores",
-                Self::LowPower => "lowPowerCores",
-            },
-        ) as u64
+    fn cores(self, cpu: &argus_core::hardware::CpuInfo) -> u64 {
+        u64::from(match self {
+            Self::Performance => cpu.performance_cores,
+            Self::Efficient => cpu.efficiency_cores,
+            Self::LowPower => cpu.low_power_cores,
+        })
     }
     /// Its part of the catalog keys, and its value of the `coreFilter` preference.
     fn key(self) -> &'static str {
@@ -231,81 +228,109 @@ pub(super) struct Device {
     /// A disk's number and first drive letter, which the list can order disks by.
     pub(super) disk: Option<(u64, Option<String>)>,
 }
-pub(super) fn available_devices(snapshot: &Value, p: Palette) -> Vec<Device> {
-    let hw = &snapshot["hardware"];
+pub(super) fn available_devices(
+    snapshot: Option<&argus_core::Snapshot>,
+    p: Palette,
+) -> Vec<Device> {
+    let empty;
+    let snapshot = match snapshot {
+        Some(snapshot) => snapshot,
+        None => {
+            empty = argus_core::Snapshot::default();
+            &empty
+        }
+    };
+    let hw = &snapshot.hardware;
     let mut out = vec![
         Device {
             id: "cpu".into(),
             title: label("common.resource.cpu"),
-            model: text(&hw["cpu"], "name").into(),
+            model: hw.cpu.name.clone(),
             color: p.cpu,
             kind: "cpu",
             index: 0,
-            stable: rail::stable_key("cpu", &Value::Null),
+            stable: "cpu".into(),
             disk: None,
         },
         Device {
             id: "memory".into(),
             title: label("common.resource.memory"),
-            model: theme::memory(number(&snapshot["system"], "memTotal")),
+            model: theme::memory(snapshot.system.mem_total as f64),
             color: p.memory,
             kind: "memory",
             index: 0,
-            stable: rail::stable_key("memory", &Value::Null),
+            stable: "memory".into(),
             disk: None,
         },
     ];
-    let batteries = values(&hw["batteries"]).len();
-    for (kind, collection, prefix, color) in [
-        ("disk", "disks", "disk", p.io),
-        ("network", "nics", "nic", p.network),
-        ("gpu", "gpus", "gpu", p.gpu),
-        ("npu", "npus", "npu", p.npu),
-        ("battery", "batteries", "bat", p.battery),
-    ] {
-        for (index, item) in values(&hw[collection]).iter().enumerate() {
-            let info = if kind == "npu" { item } else { &item["info"] };
-            let identity = match kind {
-                "disk" => info["index"].to_string(),
-                _ => text(info, "id").into(),
-            };
-            let title = match kind {
-                "disk" => disk_title(info),
-                "gpu" => format!("{} {index}", label("common.resource.gpu")),
-                "npu" => format!("{} {index}", label("common.resource.npu")),
-                "battery" if batteries > 1 => {
-                    tr!("performance.battery.titleNumbered", id = text(info, "id"))
-                }
-                "battery" => label("performance.battery.title"),
-                _ => text(info, "name").into(),
-            };
-            let model = if kind == "disk" {
-                text(info, "model")
-            } else if kind == "network" {
-                text(info, "description")
+    for (index, disk) in hw.disks.iter().enumerate() {
+        let info = &disk.info;
+        out.push(Device {
+            id: format!("disk:{}", info.index),
+            title: disk_title(info),
+            model: info.model.clone(),
+            color: p.io,
+            kind: "disk",
+            index,
+            stable: rail::disk_key(info),
+            disk: Some((u64::from(info.index), info.volumes.iter().min().cloned())),
+        });
+    }
+    for (index, nic) in hw.nics.iter().enumerate() {
+        let info = &nic.info;
+        out.push(Device {
+            id: format!("nic:{}", info.id),
+            title: info.name.clone(),
+            model: info.description.clone(),
+            color: p.network,
+            kind: "network",
+            index,
+            stable: rail::nic_key(info),
+            disk: None,
+        });
+    }
+    for (index, gpu) in hw.gpus.iter().enumerate() {
+        let info = &gpu.info;
+        out.push(Device {
+            id: format!("gpu:{}", info.id),
+            title: format!("{} {index}", label("common.resource.gpu")),
+            model: info.name.clone(),
+            color: p.gpu,
+            kind: "gpu",
+            index,
+            stable: rail::gpu_key(info),
+            disk: None,
+        });
+    }
+    for (index, npu) in hw.npus.iter().enumerate() {
+        out.push(Device {
+            id: format!("npu:{}", npu.id),
+            title: format!("{} {index}", label("common.resource.npu")),
+            model: npu.name.clone(),
+            color: p.npu,
+            kind: "npu",
+            index,
+            stable: rail::npu_key(npu),
+            disk: None,
+        });
+    }
+    let batteries = hw.batteries.len();
+    for (index, battery) in hw.batteries.iter().enumerate() {
+        let info = &battery.info;
+        out.push(Device {
+            id: format!("bat:{}", info.id),
+            title: if batteries > 1 {
+                tr!("performance.battery.titleNumbered", id = info.id.as_str())
             } else {
-                text(info, "name")
-            };
-            out.push(Device {
-                id: format!("{prefix}:{identity}"),
-                title,
-                model: model.into(),
-                color,
-                kind,
-                index,
-                stable: rail::stable_key(kind, info),
-                disk: (kind == "disk").then(|| {
-                    (
-                        info["index"].as_u64().unwrap_or(index as u64),
-                        values(&info["volumes"])
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .min()
-                            .map(str::to_owned),
-                    )
-                }),
-            });
-        }
+                label("performance.battery.title")
+            },
+            model: info.name.clone(),
+            color: p.battery,
+            kind: "battery",
+            index,
+            stable: rail::battery_key(info),
+            disk: None,
+        });
     }
     let stable = rail::distinct(
         out.iter_mut()
@@ -376,9 +401,9 @@ fn missing() -> String {
     label("format.missing")
 }
 /// Whole-percent utilization of an NPU, or `None` when no reading is available.
-fn npu_percent(npu: &Value) -> Option<u64> {
-    npu["util"]
-        .as_f64()
+fn npu_percent(npu: &argus_core::hardware::NpuStats) -> Option<u64> {
+    npu.util
+        .map(f64::from)
         .filter(|v| v.is_finite())
         .map(|v| v.clamp(0., 100.).round() as u64)
 }
@@ -430,24 +455,20 @@ fn duration(seconds: f64) -> String {
         tr!("performance.battery.minutes", minutes = minutes)
     }
 }
-fn disk_title(info: &Value) -> String {
-    let volumes = values(&info["volumes"])
-        .iter()
-        .filter_map(Value::as_str)
-        .collect::<Vec<_>>();
-    if volumes.is_empty() {
-        tr!("performance.disk.title", index = info["index"])
+fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
+    if info.volumes.is_empty() {
+        tr!("performance.disk.title", index = info.index)
     } else {
         tr!(
             "performance.disk.titleVolumes",
-            index = info["index"],
-            volumes = volumes.join(" ")
+            index = info.index,
+            volumes = info.volumes.join(" ")
         )
     }
 }
 /// A disk's medium and bus, e.g. "SSD (NVMe)".
-fn disk_kind(info: &Value) -> String {
-    let bus = match text(info, "bus") {
+fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
+    let bus = match info.bus {
         "nvme" => "NVMe",
         "usb" => "USB",
         "sata" => "SATA",
@@ -457,10 +478,10 @@ fn disk_kind(info: &Value) -> String {
         "raid" => "RAID",
         _ => "",
     };
-    let media = match info["ssd"].as_bool() {
+    let media = match info.ssd {
         Some(true) => "SSD".into(),
         Some(false) => "HDD".into(),
-        None if boolean(info, "removable") => label("performance.disk.removableMedia"),
+        None if info.removable => label("performance.disk.removableMedia"),
         None => String::new(),
     };
     [
@@ -479,28 +500,32 @@ fn disk_kind(info: &Value) -> String {
 pub(super) use model::cpu_temperature;
 /// The CPU's one power figure and the label naming its source: the package,
 /// or the cores where the package has no reading.
-pub(super) fn cpu_power(power: &Value) -> Option<(f64, &'static str)> {
-    [
-        ("package", "performance.cpu.packagePower"),
-        ("cores", "performance.cpu.corePower"),
-    ]
-    .into_iter()
-    .find_map(|(field, source)| power[field].as_f64().map(|watts| (watts, source)))
+pub(super) fn cpu_power(power: &argus_core::hardware::CpuPower) -> Option<(f64, &'static str)> {
+    power
+        .package
+        .map(|watts| (f64::from(watts), "performance.cpu.packagePower"))
+        .or_else(|| {
+            power
+                .cores
+                .map(|watts| (f64::from(watts), "performance.cpu.corePower"))
+        })
 }
-pub(super) fn has_die_temperature(hw: &Value) -> bool {
-    let sensors = &hw["cpuSensors"];
-    sensors["packageCelsius"].is_number() || !values(&sensors["coreTemperatures"]).is_empty()
+pub(super) fn has_die_temperature(hw: &argus_core::hardware::Hardware) -> bool {
+    hw.cpu_sensors.as_ref().is_some_and(|sensors| {
+        sensors.package_celsius.is_some() || !sensors.core_temperatures.is_empty()
+    })
 }
 /// Memory parts that do not overlap; standby and the rest are unknown without the page lists.
-fn memory_composition(sys: &Value) -> (f64, Option<f64>, Option<f64>, Option<f64>) {
-    let total = number(sys, "memTotal").max(0.);
-    let lists = &sys["memoryLists"];
-    if !lists.is_object() {
-        return (number(sys, "memUsed").clamp(0., total), None, None, None);
-    }
-    let free = number(lists, "free").clamp(0., total);
-    let standby = number(lists, "standby").clamp(0., total - free);
-    let modified = number(lists, "modified").clamp(0., total - free - standby);
+fn memory_composition(
+    sys: &argus_core::SystemStats,
+) -> (f64, Option<f64>, Option<f64>, Option<f64>) {
+    let total = (sys.mem_total as f64).max(0.);
+    let Some(lists) = sys.memory_lists.as_ref() else {
+        return ((sys.mem_used as f64).clamp(0., total), None, None, None);
+    };
+    let free = (lists.free as f64).clamp(0., total);
+    let standby = (lists.standby as f64).clamp(0., total - free);
+    let modified = (lists.modified as f64).clamp(0., total - free - standby);
     (
         total - free - standby - modified,
         Some(modified),
@@ -524,9 +549,9 @@ fn chemistry(code: &str) -> String {
     };
     label(&format!("performance.battery.chemistries.{id}"))
 }
-fn watt_hours(milliwatt_hours: &Value) -> String {
+fn watt_hours(milliwatt_hours: Option<u32>) -> String {
     milliwatt_hours
-        .as_f64()
+        .map(f64::from)
         .filter(|v| *v > 0.)
         .map(|v| crate::regional::number!("{:.1} Wh", v / 1000.))
         .unwrap_or_else(missing)
@@ -597,7 +622,7 @@ impl Desktop {
     }
     /// The devices in the order the list shows them (`rail::arrange`).
     fn listed_devices(&self) -> Vec<Device> {
-        let devices = available_devices(&self.snapshot, self.palette);
+        let devices = available_devices(self.snapshot.as_deref(), self.palette);
         let order = rail::arrange(
             &order_entries(&devices),
             &self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
@@ -656,7 +681,7 @@ impl Desktop {
     /// keep the order chosen for them only while the drag kept it too;
     /// otherwise they stay where they were dragged.
     fn keep_device_order(&mut self, order: &[String]) {
-        let devices = available_devices(&self.snapshot, self.palette);
+        let devices = available_devices(self.snapshot.as_deref(), self.palette);
         let indices = order
             .iter()
             .filter_map(|id| devices.iter().position(|device| &device.id == id))
@@ -723,7 +748,7 @@ impl Desktop {
         if hidden.is_empty() {
             return;
         }
-        let devices = available_devices(&self.snapshot, self.palette);
+        let devices = available_devices(self.snapshot.as_deref(), self.palette);
         if let Some(device) = devices.iter().find(|device| device.id == id)
             && hidden.remove(&device.stable)
         {
@@ -884,6 +909,11 @@ impl Desktop {
         let mut hidden = self.hidden_devices().into_iter().collect::<Vec<_>>();
         hidden.sort();
         let (room, shows) = self.core_grid_size.get();
+        let kinds = self
+            .snapshot
+            .as_deref()
+            .map(|snap| CoreKind::present(&snap.hardware.cpu))
+            .unwrap_or_default();
         json!({
             "devices": devices
                 .iter()
@@ -897,7 +927,7 @@ impl Desktop {
             "selected": devices.get(selected).map(|device| device.id.as_str()),
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
             "cpuMode": self.cpu_mode,
-            "coreFilter": self.core_filter(&CoreKind::present(&self.snapshot["hardware"]["cpu"])),
+            "coreFilter": self.core_filter(&kinds),
             "overallSeries": self.chart_series("cpu-overall-plot"),
             "coreSeries": self.chart_series("cpu-0"),
             "coreColumns": self.core_columns.get(),
@@ -907,7 +937,7 @@ impl Desktop {
                 model::CoreCaption::Short => "short",
                 model::CoreCaption::Hidden => "hidden",
             },
-            "coreKinds": CoreKind::present(&self.snapshot["hardware"]["cpu"])
+            "coreKinds": kinds
                 .into_iter()
                 .map(CoreKind::key)
                 .collect::<Vec<_>>(),
@@ -942,7 +972,11 @@ impl Desktop {
                 .checked(self.cpu_mode == mode)
             })
             .collect::<Vec<_>>();
-        let kinds = CoreKind::present(&self.snapshot["hardware"]["cpu"]);
+        let kinds = self
+            .snapshot
+            .as_deref()
+            .map(|snap| CoreKind::present(&snap.hardware.cpu))
+            .unwrap_or_default();
         if logical && !kinds.is_empty() {
             let filter = self.core_filter(&kinds);
             items.push(MenuItem::separator());
@@ -1001,69 +1035,82 @@ impl Desktop {
         (page - self.side_width(page) - PAGE_GAP - 2. - 40. - 10.).max(160.)
     }
     fn device_sub(&self, device: &Device) -> String {
-        let hw = &self.snapshot["hardware"];
-        let sys = &self.snapshot["system"];
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return device.model.clone();
+        };
+        let hw = &snapshot.hardware;
+        let sys = &snapshot.system;
         match device.kind {
             "cpu" => {
-                let load = format!("{}%", number(sys, "cpu").round());
-                match hw["cpuMhz"].as_f64().filter(|v| *v > 0.) {
+                let load = format!("{}%", f64::from(sys.cpu).round());
+                match hw.cpu_mhz.map(f64::from).filter(|v| *v > 0.) {
                     Some(mhz) => format!("{load}  {}", ghz(mhz)),
                     None => load,
                 }
             }
             "memory" => tr!(
                 "performance.memory.sub",
-                used = gb(number(sys, "memUsed")),
-                total = gb(number(sys, "memTotal")),
+                used = gb(sys.mem_used as f64),
+                total = gb(sys.mem_total as f64),
                 unit = gb_symbol(),
-                percent = (number(sys, "memUsed") / number(sys, "memTotal").max(1.) * 100.).round()
+                percent = (sys.mem_used as f64 / (sys.mem_total as f64).max(1.) * 100.).round()
             ),
             "disk" => {
-                let disk = &hw["disks"][device.index];
+                let Some(disk) = hw.disks.get(device.index) else {
+                    return device.model.clone();
+                };
                 let mut parts = vec![
-                    disk["active"]
-                        .as_f64()
-                        .map(|v| format!("{}%", v.round()))
+                    disk.active
+                        .map(|v| format!("{}%", f64::from(v).round()))
                         .unwrap_or_else(missing),
                 ];
-                let kind = disk_kind(&disk["info"]);
+                let kind = disk_kind(&disk.info);
                 if !kind.is_empty() {
                     parts.insert(0, kind);
                 }
-                if let Some(celsius) = disk["temperature"].as_f64() {
+                if let Some(celsius) = disk.temperature.map(f64::from) {
                     parts.push(format!("{} °C", celsius.round()));
                 }
                 parts.join("  ")
             }
             "network" => {
-                let nic = &hw["nics"][device.index];
+                let Some(nic) = hw.nics.get(device.index) else {
+                    return device.model.clone();
+                };
                 let bits = self.net_bits();
                 tr!(
                     "performance.network.sub",
-                    rx = charts::net_rate(number(nic, "rx"), bits),
-                    tx = charts::net_rate(number(nic, "tx"), bits)
+                    rx = charts::net_rate(nic.rx as f64, bits),
+                    tx = charts::net_rate(nic.tx as f64, bits)
                 )
             }
             "gpu" => {
-                let gpu = &hw["gpus"][device.index];
-                let mut parts = vec![format!("{}%", number(gpu, "util").round())];
-                if let Some(celsius) = gpu["temperature"].as_f64() {
+                let Some(gpu) = hw.gpus.get(device.index) else {
+                    return device.model.clone();
+                };
+                let mut parts = vec![format!("{}%", f64::from(gpu.util).round())];
+                if let Some(celsius) = gpu.temperature.map(f64::from) {
                     parts.push(format!("{} °C", celsius.round()));
                 }
-                if let Some(power) = gpu["boardPower"].as_f64() {
+                if let Some(power) = gpu.board_power.map(f64::from) {
                     parts.push(format!("{} W", charts::watts(power)));
                 }
                 parts.join("  ")
             }
-            "npu" => npu_percent(&hw["npus"][device.index])
+            "npu" => hw
+                .npus
+                .get(device.index)
+                .and_then(npu_percent)
                 .map(|v| format!("{v}%"))
                 .unwrap_or_else(missing),
             "battery" => {
-                let battery = &hw["batteries"][device.index];
-                let percent = format!("{}%", number(battery, "percent").round());
-                let state = text(battery, "state");
+                let Some(battery) = hw.batteries.get(device.index) else {
+                    return device.model.clone();
+                };
+                let percent = format!("{}%", f64::from(battery.percent).round());
+                let state = battery.state;
                 if state == "discharging" {
-                    match battery["remaining"].as_f64().filter(|v| *v > 0.) {
+                    match battery.remaining.map(f64::from).filter(|v| *v > 0.) {
                         Some(seconds) => format!(
                             "{percent}  {}",
                             tr!("performance.battery.timeLeft", time = duration(seconds))
@@ -1084,7 +1131,11 @@ impl Desktop {
             "cpu" => (vec![Line::new("system.cpu", c)], Scale::Fixed(100.)),
             "memory" => (
                 vec![Line::new("system.memUsed", c)],
-                Scale::Fixed(number(&self.snapshot["system"], "memTotal").max(1.)),
+                Scale::Fixed(
+                    self.snapshot
+                        .as_deref()
+                        .map_or(1., |snap| (snap.system.mem_total as f64).max(1.)),
+                ),
             ),
             "disk" => (
                 vec![Line::new(
@@ -2101,9 +2152,12 @@ impl Desktop {
         body.children(content).into_any_element()
     }
     fn cpu_view(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let hw = &self.snapshot["hardware"];
-        let sys = &self.snapshot["system"];
-        let cpu = &hw["cpu"];
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        let hw = &snapshot.hardware;
+        let sys = &snapshot.system;
+        let cpu = &hw.cpu;
         let pages = self.segments(
             "cpu-page",
             ["overview", "details"]
@@ -2125,7 +2179,7 @@ impl Desktop {
         );
         let mut out = vec![self.perf_head(
             label("common.resource.cpu"),
-            Some(text(cpu, "name").into()),
+            Some(cpu.name.clone()),
             Some(pages),
             cx,
         )];
@@ -2144,15 +2198,15 @@ impl Desktop {
         let mut stats = vec![
             self.stat(
                 label("performance.cpu.utilization"),
-                format!("{}", number(sys, "cpu").round()),
+                format!("{}", f64::from(sys.cpu).round()),
                 Some("%".into()),
                 None,
                 cx,
             ),
             self.stat(
                 label("performance.cpu.speed"),
-                hw["cpuMhz"]
-                    .as_f64()
+                hw.cpu_mhz
+                    .map(f64::from)
                     .filter(|mhz| *mhz > 0.)
                     .map(|mhz| crate::regional::number!("{:.2}", mhz / 1000.))
                     .unwrap_or_else(missing),
@@ -2168,11 +2222,12 @@ impl Desktop {
                     CoreKind::Efficient => "performance.cpu.eCoreSpeed",
                     CoreKind::LowPower => "performance.cpu.lpCoreSpeed",
                 };
-                let clocks = values(&cpu["threads"])
+                let clocks = cpu
+                    .threads
                     .iter()
                     .enumerate()
                     .filter(|(_, thread)| CoreKind::of(Some(thread)) == *kind)
-                    .filter_map(|(i, _)| hw["coreMhz"][i].as_f64())
+                    .filter_map(|(i, _)| hw.core_mhz.get(i).copied().map(f64::from))
                     .filter(|mhz| *mhz > 0.)
                     .collect::<Vec<_>>();
                 if !clocks.is_empty() {
@@ -2200,7 +2255,7 @@ impl Desktop {
         }
         // One power figure, its source named on hover. Graphics power belongs
         // to the GPU view, where its source is named.
-        if let Some((watts, source)) = cpu_power(&hw["power"]) {
+        if let Some((watts, source)) = cpu_power(&hw.power) {
             let stat = self.stat(
                 label("performance.cpu.power"),
                 charts::watts(watts),
@@ -2210,32 +2265,26 @@ impl Desktop {
             );
             stats.push(self.hinted("cpu-stat-power", Some(label(source)), stat));
         }
-        for (field, title) in [
-            ("processCount", "performance.cpu.processes"),
-            ("threadCount", "performance.cpu.threads"),
-            ("handleCount", "performance.cpu.handles"),
+        for (value, title) in [
+            (sys.process_count, "performance.cpu.processes"),
+            (sys.thread_count, "performance.cpu.threads"),
+            (sys.handle_count, "performance.cpu.handles"),
         ] {
-            stats.push(self.stat(
-                label(title),
-                theme::count(number(sys, field)),
-                None,
-                None,
-                cx,
-            ));
+            stats.push(self.stat(label(title), theme::count(f64::from(value)), None, None, cx));
         }
         stats.push(self.stat_element(
             label("performance.cpu.uptime"),
-            self.uptime_value(number(sys, "uptimeMs")),
+            self.uptime_value(sys.uptime_ms as f64),
             None,
             cx,
         ));
         // Specs.
-        let base_source = match text(cpu, "baseSource") {
-            "cpuid" => Some(label("performance.cpu.baseSourceCpuid")),
-            "" => None,
+        let base_source = match cpu.base_source {
+            Some("cpuid") => Some(label("performance.cpu.baseSourceCpuid")),
+            None => None,
             _ => Some(label("performance.cpu.baseSourceWindows")),
         };
-        let base = number(cpu, "baseMhz");
+        let base = f64::from(cpu.base_mhz);
         let base_value = div()
             .id("cpu-base-speed")
             .child(if base > 0. { ghz(base) } else { missing() })
@@ -2250,23 +2299,23 @@ impl Desktop {
             count(CoreKind::Efficient) > 0,
             count(CoreKind::LowPower) > 0,
         ) {
-            (false, ..) => cpu["cores"].to_string(),
+            (false, ..) => cpu.cores.to_string(),
             (true, true, true) => tr!(
                 "performance.cpu.coresHybridLp",
-                cores = cpu["cores"],
+                cores = cpu.cores,
                 performance = count(CoreKind::Performance),
                 efficiency = count(CoreKind::Efficient),
                 lowPower = count(CoreKind::LowPower)
             ),
             (true, false, true) => tr!(
                 "performance.cpu.coresHybridLpOnly",
-                cores = cpu["cores"],
+                cores = cpu.cores,
                 performance = count(CoreKind::Performance),
                 lowPower = count(CoreKind::LowPower)
             ),
             (true, ..) => tr!(
                 "performance.cpu.coresHybrid",
-                cores = cpu["cores"],
+                cores = cpu.cores,
                 performance = count(CoreKind::Performance),
                 efficiency = count(CoreKind::Efficient)
             ),
@@ -2275,16 +2324,16 @@ impl Desktop {
             (label("performance.cpu.baseSpeed"), base_value),
             (
                 label("performance.cpu.sockets"),
-                plain(cpu["sockets"].to_string()),
+                plain(cpu.sockets.to_string()),
             ),
             (label("performance.cpu.cores"), plain(cores)),
             (
                 label("performance.cpu.logicalProcessors"),
-                plain(cpu["logical"].to_string()),
+                plain(cpu.logical.to_string()),
             ),
             (
                 label("performance.cpu.virtualization"),
-                plain(label(if boolean(cpu, "virtualization") {
+                plain(label(if cpu.virtualization {
                     "common.enabled"
                 } else {
                     "performance.cpu.notEnabled"
@@ -2292,23 +2341,26 @@ impl Desktop {
             ),
             (
                 tr!("performance.cpu.cache", level = 1),
-                plain(fmt_cache(number(cpu, "l1"))),
+                plain(fmt_cache(cpu.l1 as f64)),
             ),
             (
                 tr!("performance.cpu.cache", level = 2),
-                plain(fmt_cache(number(cpu, "l2"))),
+                plain(fmt_cache(cpu.l2 as f64)),
             ),
             (
                 tr!("performance.cpu.cache", level = 3),
-                plain(fmt_cache(number(cpu, "l3"))),
+                plain(fmt_cache(cpu.l3 as f64)),
             ),
         ];
-        if let Some(metric) = values(&self.sensor_layout.current()["metrics"])
-            .iter()
-            .find(|m| text(m, "kind") == "thermalLimitCelsius")
-        {
-            let limit = metric["value"]
-                .as_f64()
+        if let Some(metric) = self.sensor_layout.current().and_then(|sensors| {
+            sensors
+                .metrics
+                .iter()
+                .find(|m| m.kind == argus_core::hardware::CpuMetricKind::ThermalLimitCelsius)
+        }) {
+            let limit = metric
+                .value
+                .map(f64::from)
                 .filter(|v| *v > 0.)
                 .map(|v| format!("{} °C", v.round()))
                 .unwrap_or_else(missing);
@@ -2318,7 +2370,7 @@ impl Desktop {
             ));
         }
         out.push(self.perf_stats(stats, specs, true, window));
-        if self.kernel_sensors_supported() && hw["cpuSensors"].is_null() {
+        if self.kernel_sensors_supported() && hw.cpu_sensors.is_none() {
             out.push(self.perf_note(label("performance.cpu.thermalMissing")));
         }
         out
@@ -2339,7 +2391,9 @@ impl Desktop {
     ) -> AnyElement {
         let animate = !cx.reduce_motion();
         let graphs = if logical {
-            values(&self.snapshot["system"]["cores"]).len()
+            self.snapshot
+                .as_deref()
+                .map_or(0, |snap| snap.system.cores.len())
         } else {
             1
         };
@@ -2530,11 +2584,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, bool) {
-        let hw = &self.snapshot["hardware"];
-        let sys = &self.snapshot["system"];
-        let cpu = &hw["cpu"];
-        let core_values = values(&sys["cores"]);
-        let threads = values(&cpu["threads"]);
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return (div().into_any_element(), false);
+        };
+        let hw = &snapshot.hardware;
+        let sys = &snapshot.system;
+        let cpu = &hw.cpu;
+        let core_values = &sys.cores;
+        let threads = &cpu.threads;
         let visible = (0..core_values.len())
             .filter(|index| filter == "all" || CoreKind::of(threads.get(*index)).key() == filter)
             .collect::<Vec<_>>();
@@ -2782,7 +2839,11 @@ impl Desktop {
         let number = visible.iter().max().copied().unwrap_or(0).to_string();
         let mut name = measure(&number, 12., FontWeight::MEDIUM);
         if hybrid {
-            let badge = CoreKind::present(&self.snapshot["hardware"]["cpu"])
+            let badge = self
+                .snapshot
+                .as_deref()
+                .map(|snap| CoreKind::present(&snap.hardware.cpu))
+                .unwrap_or_default()
                 .into_iter()
                 .map(|kind| (measure(kind.badge(), 10., FontWeight::BOLD) + px(6.)).max(px(15.)))
                 .max()
@@ -2814,16 +2875,18 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.palette;
-        let core_temperatures =
-            values(&self.snapshot["hardware"]["cpuSensors"]["coreTemperatures"])
-                .iter()
-                .filter_map(|core| {
-                    Some((
-                        (core["group"].as_u64()?, core["processor"].as_u64()?),
-                        core["celsius"].as_f64()?,
-                    ))
-                })
-                .collect::<HashMap<_, _>>();
+        let core_temperatures = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.cpu_sensors.as_ref())
+            .map(|sensors| {
+                sensors
+                    .core_temperatures
+                    .iter()
+                    .map(|core| ((core.group, core.processor), f64::from(core.celsius)))
+                    .collect::<HashMap<_, _>>()
+            })
+            .unwrap_or_default();
         let mut grid = div()
             .relative()
             .w_full()
@@ -2857,9 +2920,14 @@ impl Desktop {
             .flex_col()
             .child(grid)
             .when(hybrid, |d| {
+                let kinds = self
+                    .snapshot
+                    .as_deref()
+                    .map(|snap| CoreKind::present(&snap.hardware.cpu))
+                    .unwrap_or_default();
                 d.child(
                     self.legend(
-                        CoreKind::present(&self.snapshot["hardware"]["cpu"])
+                        kinds
                             .into_iter()
                             .map(|kind| {
                                 (
@@ -2890,14 +2958,18 @@ impl Desktop {
         hybrid: bool,
         kernel: f32,
         interactive: bool,
-        core_temperatures: &HashMap<(u64, u64), f64>,
+        core_temperatures: &HashMap<(u16, u8), f64>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use super::super::shift::{Anchor, live};
         let p = self.palette;
-        let hw = &self.snapshot["hardware"];
-        let threads = values(&hw["cpu"]["threads"]);
-        let value = &self.snapshot["system"]["cores"][index];
+        let hw = self.snapshot.as_deref().map(|snap| &snap.hardware);
+        let threads = hw.map(|hw| hw.cpu.threads.as_slice()).unwrap_or(&[]);
+        let value = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.system.cores.get(index).copied().flatten())
+            .map(f64::from);
         let header = theme::dimension("coreHeaderHeight");
         let enter_scale = theme::design()["layout"]["coreEnterScale"]
             .as_f64()
@@ -2968,8 +3040,7 @@ impl Desktop {
         };
         let thread = threads.get(index);
         let core = thread
-            .and_then(|t| t["core"].as_u64())
-            .map(|c| c.to_string())
+            .map(|t| t.core.to_string())
             .unwrap_or_else(|| "?".into());
         let mut tip = match (hybrid, kind) {
             (false, _) => tr!("performance.cpu.coreTip", index = index, core = core),
@@ -2983,11 +3054,9 @@ impl Desktop {
                 tr!("performance.cpu.coreTipLp", index = index, core = core)
             }
         };
-        if let Some(celsius) = thread.and_then(|t| {
-            core_temperatures
-                .get(&(t["group"].as_u64()?, t["processor"].as_u64()?))
-                .copied()
-        }) {
+        if let Some(celsius) =
+            thread.and_then(|t| core_temperatures.get(&(t.group, t.processor)).copied())
+        {
             tip.push_str(&format!(
                 "\n{}: {} °C",
                 label("common.resource.temperature"),
@@ -2995,7 +3064,11 @@ impl Desktop {
             ));
         }
         if kernel > 0.
-            && let Some(share) = self.snapshot["system"]["coreKernel"][index].as_f64()
+            && let Some(share) = self
+                .snapshot
+                .as_deref()
+                .and_then(|snap| snap.system.core_kernel.get(index).copied().flatten())
+                .map(f64::from)
         {
             tip.push_str(&format!(
                 "\n{}: {}%",
@@ -3003,13 +3076,15 @@ impl Desktop {
                 share.round()
             ));
         }
-        let mhz = number(&hw["coreMhz"], &index.to_string())
-            .max(hw["coreMhz"][index].as_f64().unwrap_or(0.));
+        let mhz = hw
+            .and_then(|hw| hw.core_mhz.get(index).copied())
+            .map(f64::from)
+            .unwrap_or(0.);
         // What the caption leaves out, the tooltip tells, below the
         // processor's name.
         let mut left_out = String::new();
         if caption.row <= px(0.)
-            && let Some(load) = value.as_f64()
+            && let Some(load) = value
         {
             left_out.push_str(&format!(
                 "\n{}: {}%",
@@ -3077,7 +3152,7 @@ impl Desktop {
             .items_baseline()
             .text_size(theme::font(13.))
             .font_weight(FontWeight::SEMIBOLD)
-            .map(|d| match value.as_f64() {
+            .map(|d| match value {
                 Some(load) => d.child(format!("{}", load.round())).child(
                     div()
                         .ml(px(1.))
@@ -3181,26 +3256,27 @@ impl Desktop {
     }
     fn memory_view(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let p = self.palette;
-        let sys = &self.snapshot["system"];
-        let memory = &self.snapshot["hardware"]["memory"];
-        let total = number(sys, "memTotal");
-        let installed = number(memory, "installed");
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        let sys = &snapshot.system;
+        let memory = &snapshot.hardware.memory;
+        let total = sys.mem_total as f64;
+        let installed = memory.installed as f64;
         let model = format!(
             "{}{}",
             ByteUnit::current().figure(if installed > 0. { installed } else { total }, GIGA, 0),
-            memory["kind"]
-                .as_str()
+            memory
+                .kind
+                .as_deref()
                 .map(|kind| format!(" {kind}"))
                 .unwrap_or_default()
         );
         let (used, modified, standby, free) = memory_composition(sys);
-        let compression = &sys["memoryCompression"];
-        let compression = compression.is_object().then(|| {
-            (
-                number(compression, "resident"),
-                number(compression, "stored"),
-            )
-        });
+        let compression = sys
+            .memory_compression
+            .as_ref()
+            .map(|c| (c.resident as f64, c.stored as f64));
         // Compressed memory is part of the memory in use: the in-use fill in
         // stripes, at its end next to the modified part. The pattern is laid
         // out in device pixels.
@@ -3365,39 +3441,40 @@ impl Desktop {
         };
         let stats = vec![
             in_use,
-            gb_stat("performance.memory.available", number(sys, "memAvailable")),
+            gb_stat("performance.memory.available", sys.mem_available as f64),
             self.stat(
                 label("performance.memory.committed"),
                 format!(
                     "{} / {}",
-                    gb(number(sys, "commitUsed")),
-                    gb(number(sys, "commitLimit"))
+                    gb(sys.commit_used as f64),
+                    gb(sys.commit_limit as f64)
                 ),
                 Some(gb_symbol()),
                 None,
                 cx,
             ),
-            gb_stat("performance.memory.cached", number(sys, "cached")),
+            gb_stat("performance.memory.cached", sys.cached as f64),
             self.stat_parts(
                 label("performance.memory.pagedPool"),
-                theme::memory(number(sys, "kernelPaged")),
+                theme::memory(sys.kernel_paged as f64),
                 cx,
             ),
             self.stat_parts(
                 label("performance.memory.nonPagedPool"),
-                theme::memory(number(sys, "kernelNonpaged")),
+                theme::memory(sys.kernel_nonpaged as f64),
                 cx,
             ),
         ];
         let plain = |value: String| div().child(value).into_any_element();
         let reserved = (installed - total).max(0.);
-        let form_factor = memory["formFactor"].as_str();
+        let form_factor = memory.form_factor.as_deref();
         let mut rows = vec![
             (
                 label("performance.memory.speed"),
                 plain(
-                    memory["speed"]
-                        .as_f64()
+                    memory
+                        .speed
+                        .map(f64::from)
                         .filter(|v| *v > 0.)
                         .map(|v| format!("{v} MT/s"))
                         .unwrap_or_else(missing),
@@ -3405,8 +3482,8 @@ impl Desktop {
             ),
             (
                 label("performance.memory.slotsUsed"),
-                plain(if number(memory, "slotsTotal") > 0. {
-                    format!("{} / {}", memory["slotsUsed"], memory["slotsTotal"])
+                plain(if memory.slots_total > 0 {
+                    format!("{} / {}", memory.slots_used, memory.slots_total)
                 } else {
                     missing()
                 }),
@@ -3421,12 +3498,7 @@ impl Desktop {
             ),
             (
                 label("performance.memory.type"),
-                plain(
-                    memory["kind"]
-                        .as_str()
-                        .map(String::from)
-                        .unwrap_or_else(missing),
-                ),
+                plain(memory.kind.clone().unwrap_or_else(missing)),
             ),
         ];
         if reserved > 0. {
@@ -3460,8 +3532,14 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let p = self.palette;
-        let disk = &self.snapshot["hardware"]["disks"][device.index];
-        let info = &disk["info"];
+        let Some(disk) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.disks.get(device.index))
+        else {
+            return Vec::new();
+        };
+        let info = &disk.info;
         let details = self.disk_page == "details";
         let pages = self.segments(
             "disk-page",
@@ -3483,7 +3561,7 @@ impl Desktop {
             .items_center()
             .gap(px(8.))
             .child(pages)
-            .when_some(info["index"].as_u64().filter(|_| details), |d, index| {
+            .when_some(details.then_some(u64::from(info.index)), |d, index| {
                 d.child(self.disk_refresh_button(index, cx))
             })
             .into_any_element();
@@ -3496,13 +3574,9 @@ impl Desktop {
         if details {
             return vec![head, self.disk_details(device, window, cx)];
         }
-        let counter_volumes = values(&disk["performanceVolumes"]);
+        let counter_volumes = disk.performance_volumes.as_deref().unwrap_or(&[]);
         let volume_note = (!counter_volumes.is_empty()).then(|| {
-            let volumes = counter_volumes
-                .iter()
-                .filter_map(Value::as_str)
-                .collect::<Vec<_>>()
-                .join(", ");
+            let volumes = counter_volumes.join(", ");
             if counter_volumes.len() == 1 {
                 tr!("performance.disk.volumeCounters", volumes = volumes)
             } else {
@@ -3514,9 +3588,10 @@ impl Desktop {
             .flex_col()
             .child(head)
             .when(
-                ["active", "read", "write", "responseMs"]
-                    .iter()
-                    .all(|field| !disk[*field].is_number()),
+                disk.active.is_none()
+                    && disk.read.is_none()
+                    && disk.write.is_none()
+                    && disk.response_ms.is_none(),
                 |d| {
                     d.child(
                         div()
@@ -3541,44 +3616,42 @@ impl Desktop {
         let mut stats = vec![
             self.stat(
                 label("performance.disk.activeTime"),
-                disk["active"]
-                    .as_f64()
+                disk.active
+                    .map(f64::from)
                     .map(|v| format!("{}", v.round()))
                     .unwrap_or_else(missing),
-                disk["active"].is_number().then(|| "%".into()),
+                disk.active.is_some().then(|| "%".into()),
                 None,
                 cx,
             ),
             self.stat(
                 label("performance.disk.responseTime"),
-                disk["responseMs"]
-                    .as_f64()
+                disk.response_ms
+                    .map(f64::from)
                     .map(|v| crate::regional::number!("{v:.1}"))
                     .unwrap_or_else(missing),
-                disk["responseMs"]
-                    .is_number()
+                disk.response_ms
+                    .is_some()
                     .then(|| label("performance.disk.ms")),
                 None,
                 cx,
             ),
             self.stat_parts(
                 label("performance.disk.readSpeed"),
-                disk["read"]
-                    .as_f64()
-                    .map(charts::byte_rate)
+                disk.read
+                    .map(|v| charts::byte_rate(v as f64))
                     .unwrap_or_else(missing),
                 cx,
             ),
             self.stat_parts(
                 label("performance.disk.writeSpeed"),
-                disk["write"]
-                    .as_f64()
-                    .map(charts::byte_rate)
+                disk.write
+                    .map(|v| charts::byte_rate(v as f64))
                     .unwrap_or_else(missing),
                 cx,
             ),
         ];
-        if let Some(celsius) = disk["temperature"].as_f64().filter(|v| *v != 0.) {
+        if let Some(celsius) = disk.temperature.map(f64::from).filter(|v| *v != 0.) {
             stats.push(self.stat(
                 label("common.resource.temperature"),
                 format!("{}", celsius.round()),
@@ -3588,23 +3661,16 @@ impl Desktop {
             ));
         }
         let plain = |value: String| div().child(value).into_any_element();
-        let volumes = values(&info["volumes"])
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            // Separate the description fields with a single space.
-            .join(" ");
+        let volumes = info.volumes.join(" ");
         let kind = disk_kind(info);
         let mut rows = vec![
             (
                 label("performance.disk.capacity"),
-                plain(
-                    info["size"]
-                        .as_f64()
-                        .filter(|v| *v > 0.)
-                        .map(fmt_capacity)
-                        .unwrap_or_else(missing),
-                ),
+                plain(if info.size > 0 {
+                    fmt_capacity(info.size as f64)
+                } else {
+                    missing()
+                }),
             ),
             (
                 label("performance.disk.type"),
@@ -3619,13 +3685,13 @@ impl Desktop {
                 }),
             ),
         ];
-        if boolean(info, "removable") {
+        if info.removable {
             rows.push((
                 label("performance.disk.removable"),
                 plain(label("performance.disk.yes")),
             ));
         }
-        if let Some(warning) = disk["temperatureWarning"].as_f64().filter(|v| *v > 0.) {
+        if let Some(warning) = disk.temperature_warning.map(f64::from).filter(|v| *v > 0.) {
             rows.push((
                 label("performance.disk.warningTemperature"),
                 plain(format!("{warning} °C")),
@@ -3797,8 +3863,14 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let p = self.palette;
-        let nic = &self.snapshot["hardware"]["nics"][device.index];
-        let info = &nic["info"];
+        let Some(nic) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.nics.get(device.index))
+        else {
+            return Vec::new();
+        };
+        let info = &nic.info;
         let prefix = format!("hardware.nics.{}", device.index);
         let bits = self.net_bits();
         let rate_stat = |key: &str, bytes: f64| {
@@ -3812,22 +3884,15 @@ impl Desktop {
             )
         };
         let stats = vec![
-            rate_stat("performance.network.receive", number(nic, "rx")),
-            rate_stat("performance.network.send", number(nic, "tx")),
+            rate_stat("performance.network.receive", nic.rx as f64),
+            rate_stat("performance.network.send", nic.tx as f64),
         ];
         let plain = |value: String| div().child(value).into_any_element();
-        let addresses = |list: &Value| {
-            values(list)
-                .iter()
-                .filter_map(Value::as_str)
-                .map(String::from)
-                .collect::<Vec<_>>()
-        };
-        let speed = number(info, "linkSpeed");
-        let nic_id = text(info, "id");
+        let speed = info.link_speed as f64;
+        let nic_id = &info.id;
         let ipv4 = self.addresses(
             format!("nic-{nic_id}-ipv4"),
-            addresses(&info["ipv4"]),
+            info.ipv4.clone(),
             AddressCopy {
                 action: "performance.network.copyIpv4",
                 what: "performance.network.copied.ipv4",
@@ -3837,7 +3902,7 @@ impl Desktop {
         );
         let ipv6 = self.addresses(
             format!("nic-{nic_id}-ipv6"),
-            addresses(&info["ipv6"]),
+            info.ipv6.clone(),
             AddressCopy {
                 action: "performance.network.copyIpv6",
                 what: "performance.network.copied.ipv6",
@@ -3845,7 +3910,7 @@ impl Desktop {
             window,
             cx,
         );
-        let mac = match info["mac"].as_str().filter(|mac| !mac.is_empty()) {
+        let mac = match info.mac.as_deref().filter(|mac| !mac.is_empty()) {
             Some(mac) => self.copyable_address(
                 format!("nic-{nic_id}-mac-copy"),
                 mac.to_owned(),
@@ -3862,7 +3927,7 @@ impl Desktop {
                 label("performance.network.connectionType"),
                 plain(label(&format!(
                     "performance.network.kind.{}",
-                    match text(info, "kind") {
+                    match info.kind {
                         "" => "other",
                         kind => kind,
                     }
@@ -3916,7 +3981,13 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let p = self.palette;
-        let npu = &self.snapshot["hardware"]["npus"][device.index];
+        let Some(npu) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.npus.get(device.index))
+        else {
+            return Vec::new();
+        };
         let util = npu_percent(npu);
         let stats = vec![self.stat(
             label("performance.npu.utilization"),
@@ -3951,24 +4022,31 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let p = self.palette;
-        let battery = &self.snapshot["hardware"]["batteries"][device.index];
-        let info = &battery["info"];
+        let Some(battery) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.batteries.get(device.index))
+        else {
+            return Vec::new();
+        };
+        let info = &battery.info;
         let prefix = format!("hardware.batteries.{}", device.index);
-        let state = text(battery, "state");
+        let state = battery.state;
         let flow = label(if state == "charging" {
             "performance.battery.chargeRate"
         } else {
             "performance.battery.dischargeRate"
         });
-        let health = info["fullCapacity"]
-            .as_f64()
-            .zip(info["designedCapacity"].as_f64())
+        let health = info
+            .full_capacity
+            .map(f64::from)
+            .zip(info.designed_capacity.map(f64::from))
             .filter(|(full, design)| *full > 0. && *design > 0.)
             .map(|(full, design)| full / design * 100.);
         let mut stats = vec![
             self.stat(
                 label("performance.battery.level"),
-                format!("{}", number(battery, "percent").round()),
+                format!("{}", f64::from(battery.percent).round()),
                 Some("%".into()),
                 None,
                 cx,
@@ -3984,7 +4062,7 @@ impl Desktop {
                 cx,
             ),
         ];
-        if let Some(rate) = battery["rate"].as_f64() {
+        if let Some(rate) = battery.rate.map(f64::from) {
             stats.push(self.stat(
                 flow.clone(),
                 charts::watts(rate.abs() / 1000.),
@@ -3993,7 +4071,7 @@ impl Desktop {
                 cx,
             ));
         }
-        if let Some(voltage) = battery["voltage"].as_f64().filter(|v| *v > 0.) {
+        if let Some(voltage) = battery.voltage.map(f64::from).filter(|v| *v > 0.) {
             stats.push(self.stat(
                 label("performance.battery.voltage"),
                 crate::regional::number!("{:.2}", voltage / 1000.),
@@ -4002,7 +4080,7 @@ impl Desktop {
                 cx,
             ));
         }
-        if let Some(remaining) = battery["remaining"].as_f64().filter(|v| *v > 0.) {
+        if let Some(remaining) = battery.remaining.map(f64::from).filter(|v| *v > 0.) {
             stats.push(self.stat(
                 label("performance.battery.remaining"),
                 duration(remaining),
@@ -4020,7 +4098,7 @@ impl Desktop {
                 cx,
             ));
         }
-        if let Some(cycles) = info["cycleCount"].as_f64().filter(|v| *v > 0.) {
+        if let Some(cycles) = info.cycle_count.filter(|v| *v > 0) {
             stats.push(self.stat(
                 label("performance.battery.cycles"),
                 format!("{cycles}"),
@@ -4029,7 +4107,7 @@ impl Desktop {
                 cx,
             ));
         }
-        if let Some(celsius) = battery["temperature"].as_f64().filter(|v| *v != 0.) {
+        if let Some(celsius) = battery.temperature.map(f64::from).filter(|v| *v != 0.) {
             stats.push(self.stat(
                 label("common.resource.temperature"),
                 format!("{}", celsius.round()),
@@ -4042,40 +4120,40 @@ impl Desktop {
         let mut rows = vec![
             (
                 label("performance.battery.capacity"),
-                plain(watt_hours(&battery["capacity"])),
+                plain(watt_hours(battery.capacity)),
             ),
             (
                 label("performance.battery.fullCapacity"),
-                plain(watt_hours(&info["fullCapacity"])),
+                plain(watt_hours(info.full_capacity)),
             ),
             (
                 label("performance.battery.designCapacity"),
-                plain(watt_hours(&info["designedCapacity"])),
+                plain(watt_hours(info.designed_capacity)),
             ),
             (
                 label("performance.battery.chemistry"),
-                plain(chemistry(text(info, "chemistry"))),
+                plain(chemistry(&info.chemistry)),
             ),
             (
                 label("performance.battery.manufacturer"),
-                plain(or_missing(text(info, "manufacturer"))),
+                plain(or_missing(&info.manufacturer)),
             ),
             (
                 label("performance.battery.model"),
-                plain(or_missing(text(info, "name"))),
+                plain(or_missing(&info.name)),
             ),
             (
                 label("performance.battery.serial"),
-                plain(or_missing(text(info, "serial"))),
+                plain(or_missing(&info.serial)),
             ),
         ];
-        if let Some(date) = info["manufactured"].as_str().filter(|d| !d.is_empty()) {
+        if let Some(date) = info.manufactured.as_deref().filter(|d| !d.is_empty()) {
             rows.push((
                 label("performance.battery.manufactured"),
                 plain(date.into()),
             ));
         }
-        let model = [text(info, "manufacturer"), text(info, "name")]
+        let model = [info.manufacturer.as_str(), info.name.as_str()]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
@@ -4094,7 +4172,7 @@ impl Desktop {
                 cx,
             ),
         ];
-        if battery["rate"].is_number() {
+        if battery.rate.is_some() {
             out.push(
                 div()
                     .mt(px(18.))
@@ -4139,24 +4217,43 @@ mod tests {
         Palette, StatsLayout, available_devices, cpu_power, npu_percent, selected_device,
         stats_layout,
     };
-    use serde_json::json;
 
     #[test]
     fn the_cpu_shows_one_power_figure() {
-        let both = json!({"package": 88.4, "cores": 73.1, "graphics": 2.0});
+        use argus_core::hardware::CpuPower;
+        let both = CpuPower {
+            package: Some(88.4),
+            cores: Some(73.1),
+            graphics: Some(2.0),
+            memory: None,
+        };
         assert_eq!(
             cpu_power(&both),
-            Some((88.4, "performance.cpu.packagePower"))
+            Some((88.4f32 as f64, "performance.cpu.packagePower"))
         );
-        let cores = json!({"package": null, "cores": 12.5});
+        let cores = CpuPower {
+            package: None,
+            cores: Some(12.5),
+            graphics: None,
+            memory: None,
+        };
         assert_eq!(cpu_power(&cores), Some((12.5, "performance.cpu.corePower")));
         // A valid zero is a reading; graphics power is not the CPU's.
         assert_eq!(
-            cpu_power(&json!({"package": 0.0})),
+            cpu_power(&CpuPower {
+                package: Some(0.0),
+                ..Default::default()
+            }),
             Some((0.0, "performance.cpu.packagePower"))
         );
-        assert_eq!(cpu_power(&json!({"package": null, "graphics": 3.0})), None);
-        assert_eq!(cpu_power(&serde_json::Value::Null), None);
+        assert_eq!(
+            cpu_power(&CpuPower {
+                graphics: Some(3.0),
+                ..Default::default()
+            }),
+            None
+        );
+        assert_eq!(cpu_power(&CpuPower::default()), None);
     }
 
     #[test]
@@ -4254,9 +4351,24 @@ mod tests {
 
     #[test]
     fn npu_selection_survives_another_adapter_leaving() {
-        let adapter = |id: &str| json!({"id": id, "name": "Example NPU"});
-        let list = |npus: Vec<serde_json::Value>| {
-            available_devices(&json!({"hardware": {"npus": npus}}), Palette::default())
+        use argus_core::{
+            Snapshot,
+            hardware::{Hardware, NpuStats},
+        };
+        let adapter = |id: &str| NpuStats {
+            id: id.into(),
+            name: "Example NPU".into(),
+            util: None,
+        };
+        let list = |npus: Vec<NpuStats>| {
+            let snapshot = Snapshot {
+                hardware: Hardware {
+                    npus,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            available_devices(Some(&snapshot), Palette::default())
         };
         let listed = list(vec![adapter("a"), adapter("b")]);
         let npus: Vec<_> = listed.iter().filter(|d| d.kind == "npu").collect();
@@ -4270,7 +4382,19 @@ mod tests {
             let index = selected_device(&listed, &vec![true; listed.len()], "npu:b");
             assert_eq!(listed[index].id, expected);
         }
-        assert_eq!(npu_percent(&json!({"util": null})), None);
-        assert_eq!(npu_percent(&json!({"util": 0.0})), Some(0));
+        assert_eq!(
+            npu_percent(&NpuStats {
+                util: None,
+                ..Default::default()
+            }),
+            None
+        );
+        assert_eq!(
+            npu_percent(&NpuStats {
+                util: Some(0.0),
+                ..Default::default()
+            }),
+            Some(0)
+        );
     }
 }

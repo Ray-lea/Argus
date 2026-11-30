@@ -935,6 +935,15 @@ impl AppReply {
             "find_lockers" => serde_json::from_value(value)
                 .map(Self::LockReport)
                 .map_err(|_| decode_err()),
+            "list_services" => serde_json::from_value(value)
+                .map(Self::Services)
+                .map_err(|_| decode_err()),
+            "list_startup" => serde_json::from_value(value)
+                .map(Self::Startup)
+                .map_err(|_| decode_err()),
+            "list_connections" => serde_json::from_value(value)
+                .map(Self::Connections)
+                .map_err(|_| decode_err()),
             "batch" => BatchReply::from_resolve(value).map(Self::Batch),
             _ => Ok(Self::Unit),
         }

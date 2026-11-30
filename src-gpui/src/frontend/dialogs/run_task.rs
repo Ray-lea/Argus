@@ -33,14 +33,14 @@ pub(super) fn is_high_risk(identity: &str, all_privileges: bool) -> bool {
 
 /// Deduplicated `DOMAIN\user` strings from the active logon sessions snapshot,
 /// ordered as reported by `WTSEnumerateSessionsExW`.
-pub(super) fn signed_in_accounts(sessions: &Value) -> Vec<String> {
+pub(super) fn signed_in_accounts(sessions: &[argus_core::sessions::LogonSession]) -> Vec<String> {
     let mut out = Vec::new();
-    for entry in values(sessions) {
-        let user = text(entry, "user").trim();
+    for entry in sessions {
+        let user = entry.user.trim();
         if user.is_empty() {
             continue;
         }
-        let domain = text(entry, "domain").trim();
+        let domain = entry.domain.trim();
         let formatted = if domain.is_empty() {
             user.to_owned()
         } else {
@@ -423,7 +423,7 @@ impl Desktop {
             _ => ("UserIcon", p.muted),
         };
 
-        let accounts = signed_in_accounts(&self.snapshot["sessions"]);
+        let accounts = signed_in_accounts(self.snapshot.as_ref().map_or(&[][..], |s| &s.sessions));
         let can_run = !pending
             && valid_task(&command)
             && (identity != "otherUser" || !user_val.trim().is_empty());
@@ -1277,13 +1277,14 @@ mod tests {
 
     #[test]
     fn signed_in_accounts_formats_and_deduplicates_sessions_case_insensitively() {
-        let sessions = json!([
+        let sessions: Vec<argus_core::sessions::LogonSession> = serde_json::from_value(json!([
             {"id": 1, "user": "Alice", "domain": "CONTOSO"},
             {"id": 2, "user": "alice", "domain": "contoso"},
             {"id": 3, "user": "Operator", "domain": "WORKSTATION"},
             {"id": 4, "user": "LocalOnly", "domain": ""},
             {"id": 5, "user": "  ", "domain": "CONTOSO"}
-        ]);
+        ]))
+        .unwrap();
         assert_eq!(
             signed_in_accounts(&sessions),
             [r"CONTOSO\Alice", r"WORKSTATION\Operator", "LocalOnly"]

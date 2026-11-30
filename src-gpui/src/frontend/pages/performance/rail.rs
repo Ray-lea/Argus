@@ -2,6 +2,7 @@
 //! which devices the list shows, who takes the selection when a row leaves,
 //! and how rows collapse and return while the others glide to their places.
 use gpui_kit::{Pixels, px};
+#[cfg(test)]
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -230,6 +231,27 @@ impl RowDrag {
     }
 }
 
+pub(in crate::frontend) fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
+    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
+}
+
+pub(in crate::frontend) fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
+    format!("nic:{}|{}", info.description, info.name)
+}
+
+pub(in crate::frontend) fn gpu_key(info: &argus_core::hardware::GpuInfo) -> String {
+    format!("gpu:{}", info.name)
+}
+
+pub(in crate::frontend) fn npu_key(npu: &argus_core::hardware::NpuStats) -> String {
+    format!("npu:{}", npu.name)
+}
+
+pub(in crate::frontend) fn battery_key(bat: &argus_core::hardware::BatteryInfo) -> String {
+    format!("bat:{}|{}", bat.name, bat.serial)
+}
+
+#[cfg(test)]
 fn field<'a>(info: &'a Value, name: &str) -> &'a str {
     info[name].as_str().unwrap_or_default()
 }
@@ -237,6 +259,7 @@ fn field<'a>(info: &'a Value, name: &str) -> &'a str {
 /// What a hidden device is remembered by. Not its place in the list, its
 /// drive number or its adapter LUID: those change when it is plugged in
 /// again, when another device comes before it or when Windows restarts.
+#[cfg(test)]
 pub(in crate::frontend) fn stable_key(kind: &str, info: &Value) -> String {
     match kind {
         "disk" => format!(

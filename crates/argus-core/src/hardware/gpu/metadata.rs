@@ -1,7 +1,7 @@
 //! Static GPU metadata, matched by adapter LUID and collected once at enumeration.
 use std::{collections::HashMap, mem::size_of};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use windows::Win32::{
     Devices::{
         DeviceAndDriverInstallation::{
@@ -40,8 +40,8 @@ const DISPLAY_ADAPTER_LUID: DEVPROPKEY = DEVPROPKEY {
     pid: 2,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct DirectXInfo {
     /// Highest Direct3D API successfully validated on this adapter and driver.
     pub version: u8,

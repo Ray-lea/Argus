@@ -1565,7 +1565,9 @@ impl Desktop {
             };
         let lines = keys
             .iter()
-            .map(|(key, color)| Line::new(*key, *color).label(series_name(&self.snapshot, key)))
+            .map(|(key, color)| {
+                Line::new(*key, *color).label(series_name(self.snapshot.as_deref(), key))
+            })
             .collect::<Vec<_>>();
         let look = Look {
             caption: axes.then(|| {
@@ -1644,7 +1646,7 @@ impl Desktop {
                 return self.chart_frame(plot, height, &look);
             }
         }
-        let end = number(&self.snapshot, "timestamp");
+        let end = self.snapshot.as_ref().map_or(0., |s| s.timestamp as f64);
         let span = self.interval as f64
             * (motion::config()["chartSamples"]
                 .as_f64()
@@ -1655,9 +1657,16 @@ impl Desktop {
             .iter()
             .map(|line| {
                 let key = line.key.as_str();
-                let stable = model::series_key(&self.snapshot, key);
+                let stable = self
+                    .snapshot
+                    .as_deref()
+                    .and_then(|s| model::SeriesKey::from_path(s, key))
+                    .or_else(|| model::SeriesKey::parse(key));
                 let source = hash_of((&stable, line.factor.to_bits(), line.absolute));
-                let mut points = self.timeline.points(&stable).unwrap_or_default();
+                let mut points = stable
+                    .as_ref()
+                    .and_then(|stable| self.timeline.points(stable))
+                    .unwrap_or_default();
                 if line.factor != 1. || line.absolute {
                     for (_, value) in &mut points {
                         *value =
@@ -2001,7 +2010,7 @@ pub(super) fn series_format(key: &str) -> MetricFormat {
         MetricFormat::Count
     }
 }
-fn series_name(snapshot: &Value, key: &str) -> String {
+fn series_name(snapshot: Option<&argus_core::Snapshot>, key: &str) -> String {
     let field = key.rsplit('.').next().unwrap_or(key);
     let name = match field {
         "packageCelsius" => "common.resource.temperature",
@@ -2037,8 +2046,10 @@ fn series_name(snapshot: &Value, key: &str) -> String {
         && parts[3] == "engines"
         && let (Ok(gpu), Ok(engine)) = (parts[2].parse::<usize>(), parts[4].parse::<usize>())
     {
-        return snapshot["hardware"]["gpus"][gpu]["info"]["engines"][engine]
-            .as_str()
+        return snapshot
+            .and_then(|s| s.hardware.gpus.get(gpu))
+            .and_then(|g| g.info.engines.get(engine))
+            .map(String::as_str)
             .unwrap_or_default()
             .into();
     }

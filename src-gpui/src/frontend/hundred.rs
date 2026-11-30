@@ -216,7 +216,7 @@ fn frame(desktop: &Desktop, shown: Instant, cx: &App) -> Frame {
     let loads = desktop
         .timeline
         .samples
-        .get("system.cpu")
+        .get(&super::model::SeriesKey::SystemCpu)
         .map(|samples| columns(samples.iter().map(|(_, load)| *load)))
         .unwrap_or_default();
     Frame::new(elapsed(shown, cx), loads, &desktop.palette)

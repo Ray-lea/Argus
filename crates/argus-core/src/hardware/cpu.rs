@@ -1,6 +1,6 @@
 //! Processor identity and topology (clock speeds are in sensors.rs).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use windows::Win32::System::Power::{
     PROCESSOR_POWER_INFORMATION, PowerInformationInternal, ProcessorInformation,
@@ -21,7 +21,7 @@ use super::registry::reg_string;
 use crate::nt::NtPowerInformation;
 use crate::util::AlignedBuf;
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuInfo {
     /// Empty when the registry does not say.
@@ -57,8 +57,69 @@ pub struct CpuInfo {
     pub(super) counter_threads: BTreeMap<u32, Vec<Option<usize>>>,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CpuInfoWire {
+    name: String,
+    vendor: String,
+    family: u32,
+    model: u32,
+    stepping: u32,
+    instructions: Vec<String>,
+    microcode: Option<u32>,
+    base_mhz: u32,
+    base_source: Option<String>,
+    sockets: u32,
+    cores: u32,
+    performance_cores: u32,
+    efficiency_cores: u32,
+    low_power_cores: u32,
+    logical: u32,
+    l1: u64,
+    l2: u64,
+    l3: u64,
+    virtualization: bool,
+    threads: Vec<CpuThread>,
+}
+
+impl<'de> serde::Deserialize<'de> for CpuInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <CpuInfoWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            name: w.name,
+            vendor: w.vendor,
+            family: w.family,
+            model: w.model,
+            stepping: w.stepping,
+            instructions: w
+                .instructions
+                .into_iter()
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CPU_INSTRUCTIONS))
+                .collect(),
+            microcode: w.microcode,
+            base_mhz: w.base_mhz,
+            base_source: w
+                .base_source
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CPU_BASE_SOURCES)),
+            hybrid: false,
+            sockets: w.sockets,
+            cores: w.cores,
+            performance_cores: w.performance_cores,
+            efficiency_cores: w.efficiency_cores,
+            low_power_cores: w.low_power_cores,
+            logical: w.logical,
+            l1: w.l1,
+            l2: w.l2,
+            l3: w.l3,
+            virtualization: w.virtualization,
+            threads: w.threads,
+            counter_threads: BTreeMap::new(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct CpuThread {
     pub group: u16,
     pub processor: u8,

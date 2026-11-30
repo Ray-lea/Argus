@@ -156,13 +156,18 @@ impl Desktop {
         if let Some(table) = &self.table {
             let rows = self.rows.clone();
             let page = self.page.clone();
-            let sources = columns::Sources::of(&self.snapshot);
+            let sources = self
+                .snapshot
+                .as_deref()
+                .map(columns::Sources::of)
+                .unwrap_or_default();
             let sort = (self.sort.as_str(), self.descending);
             let column_preferences = columns::Preferences::load(&self.prefs);
             let totals = self.process_column_totals(&column_preferences);
             let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
             let scope = (self.view.as_str(), self.query.as_str());
             let measured = self.width_rows.as_ref().map(|built| built.rows.clone());
+            let leaks = self.leaks.clone();
             let entries = self.list_entries(&page);
             let list_widths = self.list_widths(&page);
             let selected = self
@@ -189,6 +194,7 @@ impl Desktop {
                         bits,
                         scope,
                         measured,
+                        leaks: &leaks,
                         entries,
                         list_widths,
                     },
@@ -419,12 +425,17 @@ impl Desktop {
         let table = self.table.as_ref().expect("table initialized").clone();
         let rows = self.rows.clone();
         let page = self.page.clone();
-        let sources = columns::Sources::of(&self.snapshot);
+        let sources = self
+            .snapshot
+            .as_deref()
+            .map(columns::Sources::of)
+            .unwrap_or_default();
         let sort = (self.sort.as_str(), self.descending);
         let column_preferences = columns::Preferences::load(&self.prefs);
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         let scope = (self.view.as_str(), self.query.as_str());
         let measured = self.width_rows.as_ref().map(|built| built.rows.clone());
+        let leaks = self.leaks.clone();
         let list_widths = self.list_widths(&page);
         let available = window.viewport_size().width
             - px(24.)
@@ -487,6 +498,7 @@ impl Desktop {
                         bits,
                         scope,
                         measured,
+                        leaks: &leaks,
                         entries,
                         list_widths,
                     },
@@ -591,25 +603,16 @@ impl Desktop {
                 tr!("processes.noMatch", query = query),
                 Some(label("shell.search.clear")),
             ),
-            "services"
-                if self
-                    .data
-                    .get("services")
-                    .is_none_or(|s| values(s).is_empty()) =>
-            {
+            "services" if self.services.as_deref().is_none_or(|s| s.is_empty()) => {
                 (label("services.loading"), None)
             }
             "services" => (
                 label("services.noMatch"),
                 Some(label("services.clearFilter")),
             ),
-            "startup" if self.data.get("startup").is_none_or(Value::is_null) => {
-                (label("startup.loading"), None)
-            }
+            "startup" if self.startup.is_none() => (label("startup.loading"), None),
             "startup" => (label("startup.noMatch"), None),
-            "network" if self.connections.as_deref().is_none_or(Value::is_null) => {
-                (label("connections.loading"), None)
-            }
+            "network" if self.connections.is_none() => (label("connections.loading"), None),
             "network" => (
                 if !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit()) {
                     tr!("connections.noMatchPort", port = query)

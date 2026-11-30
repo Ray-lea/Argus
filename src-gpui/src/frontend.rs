@@ -277,9 +277,11 @@ struct Desktop {
     fixture_icons: Vec<Option<Arc<[u8]>>>,
     sequence: u64,
     palette: Palette,
-    snapshot: Value,
+    snapshot: Option<Arc<argus_core::Snapshot>>,
+    fixture_raw: Option<Value>,
+    leaks: Arc<leaks::LeakAnnotations>,
     timeline: model::Timeline,
-    sensor_layout: model::SensorLayout,
+    sensor_layout: model::SensorFieldMask,
     chart_clock: Rc<RefCell<motion::Clock>>,
     chart_entries: RefCell<HashMap<String, charts::ChartEntry>>,
     chart_layer: Option<Entity<charts::ChartLayer>>,
@@ -400,8 +402,10 @@ struct Desktop {
     /// The process rows picked together with the selected one (`picks`).
     picks: argus_view_logic::selection::Picks,
     data: HashMap<String, Value>,
+    services: Option<Arc<Vec<Arc<argus_core::services::ServiceInfo>>>>,
+    startup: Option<Arc<Vec<Arc<argus_core::startup::StartupItem>>>>,
     /// The connection list as last read, shared with row builds off the UI thread.
-    connections: Option<Arc<Value>>,
+    connections: Option<Arc<Vec<Arc<argus_core::connections::Connection>>>>,
     /// Reads of the connection list that changed it.
     connections_read: u64,
     /// The owners of the connections in the current snapshot, and how often
@@ -524,9 +528,11 @@ impl Desktop {
             sequence: 0,
             fixture_icons: Vec::new(),
             palette,
-            snapshot: Value::Null,
+            snapshot: None,
+            fixture_raw: None,
+            leaks: Arc::default(),
             timeline: model::Timeline::new(),
-            sensor_layout: model::SensorLayout::default(),
+            sensor_layout: model::SensorFieldMask::default(),
             chart_clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
             chart_entries: RefCell::new(HashMap::new()),
             chart_layer: None,
@@ -622,6 +628,8 @@ impl Desktop {
             selected: HashMap::new(),
             picks: Default::default(),
             data: HashMap::from([("settings".into(), settings), ("info".into(), info)]),
+            services: None,
+            startup: None,
             connections: None,
             connections_read: 0,
             owners: Arc::default(),
@@ -723,15 +731,26 @@ impl Desktop {
                         .collect();
                     if let Some(data) = fixture.as_object() {
                         for (key, value) in data {
-                            this.data.insert(key.clone(), value.clone());
+                            if !matches!(key.as_str(), "snapshot" | "snapshots" | "icons") {
+                                this.data.insert(key.clone(), value.clone());
+                            }
                         }
                     }
-                    this.take_connections();
-                    for snapshot in values(&fixture["snapshots"]) {
-                        this.accept_snapshot(snapshot.clone(), window, cx);
+                    this.take_list_data();
+                    for raw in values(&fixture["snapshots"]) {
+                        if let Ok(snap) =
+                            serde_json::from_value::<argus_core::Snapshot>(raw.clone())
+                        {
+                            this.fixture_raw = Some(raw.clone());
+                            this.accept_snapshot(Arc::new(snap), window, cx);
+                        }
                     }
-                    if let Some(snapshot) = fixture.get("snapshot") {
-                        this.accept_snapshot(snapshot.clone(), window, cx);
+                    if let Some(raw) = fixture.get("snapshot")
+                        && let Ok(snap) =
+                            serde_json::from_value::<argus_core::Snapshot>(raw.clone())
+                    {
+                        this.fixture_raw = Some(raw.clone());
+                        this.accept_snapshot(Arc::new(snap), window, cx);
                     }
                 }
                 None => log::warn!("fixture unavailable"),

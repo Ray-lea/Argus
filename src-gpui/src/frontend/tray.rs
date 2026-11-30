@@ -1226,35 +1226,42 @@ impl Desktop {
 
     /// What the flyouts show now.
     fn tray_readings(&self) -> Readings {
-        let sys = &self.snapshot["system"];
-        let hw = &self.snapshot["hardware"];
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return Readings {
+                paused: self.paused,
+                version: format!("v{}", self.shown_version()),
+                menu: self.data["settings"]["trayMenu"].as_str() == Some("menu"),
+                ..Default::default()
+            };
+        };
+        let sys = &snapshot.system;
+        let hw = &snapshot.hardware;
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
-        let history = |key: &str| -> Vec<f64> {
+        let history = |key: &model::SeriesKey| -> Vec<f64> {
             self.timeline
-                .samples
-                .get(key)
+                .points(key)
                 .map(|samples| {
                     let skip = samples.len().saturating_sub(HISTORY);
                     samples
-                        .iter()
+                        .into_iter()
                         .skip(skip)
                         .map(|(_, value)| value.unwrap_or(0.))
                         .collect()
                 })
                 .unwrap_or_default()
         };
-        let mem_total = number(sys, "memTotal").max(1.);
-        let mem_used = number(sys, "memUsed");
-        let gpus = values(&hw["gpus"]);
-        let gpu = gpus
-            .iter()
-            .fold(None::<&Value>, |busiest, g| match busiest {
-                Some(b) if number(g, "util") <= number(b, "util") => Some(b),
-                _ => Some(g),
-            });
-        let nics = values(&hw["nics"]);
-        let received = nics.iter().map(|n| number(n, "rx")).sum::<f64>();
-        let sent = nics.iter().map(|n| number(n, "tx")).sum::<f64>();
+        let mem_total = (sys.mem_total as f64).max(1.);
+        let mem_used = sys.mem_used as f64;
+        let gpu =
+            hw.gpus.iter().fold(
+                None::<&argus_core::hardware::GpuStats>,
+                |busiest, g| match busiest {
+                    Some(b) if g.util <= b.util => Some(b),
+                    _ => Some(g),
+                },
+            );
+        let received = hw.nics.iter().map(|n| n.rx as f64).sum::<f64>();
+        let sent = hw.nics.iter().map(|n| n.tx as f64).sum::<f64>();
         let rate = |value: f64| {
             if value < 1. {
                 theme::idle_rate(bits)
@@ -1262,15 +1269,18 @@ impl Desktop {
                 theme::network(value, bits)
             }
         };
-        let network = history("totals.network");
+        let network = history(&model::SeriesKey::TotalsNetwork);
         let network_top = network.iter().copied().fold(1., f64::max);
         let units = ByteUnit::current();
         let gb = |bytes: f64| units.gigabytes(bytes);
         let tiles = [
             Tile {
-                figure: format!("{}%", number(sys, "cpu").round()),
+                figure: format!("{}%", f64::from(sys.cpu).round()),
                 detail: String::new(),
-                curve: history("system.cpu").iter().map(|v| v / 100.).collect(),
+                curve: history(&model::SeriesKey::SystemCpu)
+                    .iter()
+                    .map(|v| v / 100.)
+                    .collect(),
                 device: "cpu".into(),
             },
             Tile {
@@ -1281,7 +1291,7 @@ impl Desktop {
                     gb(mem_total),
                     units.symbol(GIGA)
                 ),
-                curve: history("system.memUsed")
+                curve: history(&model::SeriesKey::SystemMemUsed)
                     .iter()
                     .map(|v| v / mem_total)
                     .collect(),
@@ -1289,14 +1299,14 @@ impl Desktop {
             },
             Tile {
                 figure: gpu
-                    .map(|g| format!("{}%", number(g, "util").round()))
+                    .map(|g| format!("{}%", f64::from(g.util).round()))
                     .unwrap_or_else(|| label("format.missing")),
                 detail: String::new(),
-                curve: history("totals.gpu").iter().map(|v| v / 100.).collect(),
-                device: gpu.map_or_else(
-                    || "cpu".into(),
-                    |g| format!("gpu:{}", text(&g["info"], "id")),
-                ),
+                curve: history(&model::SeriesKey::TotalsGpu)
+                    .iter()
+                    .map(|v| v / 100.)
+                    .collect(),
+                device: gpu.map_or_else(|| "cpu".into(), |g| format!("gpu:{}", g.info.id)),
             },
             Tile {
                 figure: format!("↓ {}", rate(received)),
@@ -1304,31 +1314,33 @@ impl Desktop {
                 curve: network.iter().map(|v| v / network_top).collect(),
                 device: format!(
                     "nic:{}",
-                    nics.first()
-                        .map(|n| text(&n["info"], "id"))
+                    hw.nics
+                        .first()
+                        .map(|n| n.info.id.as_str())
                         .unwrap_or_default()
                 ),
             },
         ];
-        let mut processes = values(&self.snapshot["processes"])
+        let mut processes = snapshot
+            .processes
             .iter()
-            .filter(|p| number(p, "pid") > 0.)
+            .filter(|p| p.pid > 0)
             .collect::<Vec<_>>();
-        processes.sort_by(|a, b| number(b, "cpu").total_cmp(&number(a, "cpu")));
+        processes.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
         let busiest = processes
             .into_iter()
             .take(3)
             .map(|p| Busy {
-                name: Some(text(p, "description"))
+                name: p
+                    .description
+                    .as_deref()
                     .filter(|d| !d.trim().is_empty())
-                    .unwrap_or_else(|| text(p, "name"))
+                    .unwrap_or(&p.name)
                     .to_owned(),
-                cpu: number(p, "cpu"),
-                pid: p["pid"].clone(),
-                create_time: p["createTime"].clone(),
-                image: p["icon"]
-                    .as_u64()
-                    .and_then(|id| self.process_image(id as u32)),
+                cpu: f64::from(p.cpu),
+                pid: json!(p.pid),
+                create_time: json!(p.create_time.0),
+                image: p.icon.and_then(|id| self.process_image(id)),
             })
             .collect();
         let update = self
@@ -1338,9 +1350,9 @@ impl Desktop {
             .and_then(|s| s["version"].as_str())
             .map(str::to_owned);
         Readings {
-            cpu: number(sys, "cpu"),
+            cpu: f64::from(sys.cpu),
             memory: mem_used / mem_total * 100.,
-            gpu: gpu.map(|g| number(g, "util")),
+            gpu: gpu.map(|g| f64::from(g.util)),
             received: rate(received),
             sent: rate(sent),
             tiles,

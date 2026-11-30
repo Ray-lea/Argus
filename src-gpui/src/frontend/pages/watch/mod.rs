@@ -402,7 +402,7 @@ impl Desktop {
             .children(columns.iter().map(|(key, width, right)| {
                 cell(*width, *right).child(label(&format!("history.watch.column.{key}")))
             }));
-        let now = self.snapshot["timestamp"].as_i64().unwrap_or(0);
+        let now = self.snapshot.as_ref().map_or(0, |s| s.timestamp);
         let rows = runs
             .iter()
             .rev()
