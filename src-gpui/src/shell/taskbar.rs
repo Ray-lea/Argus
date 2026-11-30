@@ -19,14 +19,15 @@
 //! thread acts on it: a click shows or hides Argus, as on the tray icon; a
 //! right click opens the monitor's panel beside it.
 //!
-//! Windows 11 draws the taskbar's buttons in content of its own; the monitor
-//! lies over its free space beside the tray, or at its start, past the
+//! The native Windows 11 taskbar draws its buttons in content of its own; the
+//! monitor lies over its free space beside the tray, or at its start, past the
 //! widgets button. Where the buttons leave less room there than the
 //! readings take, only the first readings that fit show, reckoned from the
-//! start button's place (`rooms`). Windows 10 gives the space before the tray to the task
-//! buttons (`MSTaskSwWClass`): the monitor shortens them by its own length
-//! and gives it back when it goes. The shell may lengthen them again (when a
-//! window opens, say); the next check shortens them once more.
+//! start button's place (`rooms`). Classic taskbars, including StartAllBack,
+//! give the space before the tray to the task buttons (`MSTaskSwWClass`).
+//! The monitor shortens them by its own length and gives it back when it goes.
+//! The shell may lengthen them again when a window opens; the next check
+//! shortens them once more.
 //!
 //! A test instance never touches the shell: its monitor attaches to a
 //! stand-in taskbar of its own, shown at the bottom of the z-order without
@@ -246,7 +247,7 @@ struct Found {
     primary: bool,
 }
 
-/// The Windows 10 task buttons shortened for the monitor: their window, the
+/// The classic task buttons shortened for the monitor: their window, the
 /// axis along the taskbar (0 across the screen, 1 down it), and their end
 /// along it before and the one they were left with (screen pixels).
 struct Squeeze {
@@ -905,9 +906,16 @@ impl Worker {
         } else {
             layout.width
         };
-        let at = self
-            .squeeze_for(&geometry, length)
-            .unwrap_or_else(|| room.at(length));
+        let at = if geometry.classic_buttons.is_some() {
+            let Some(at) = self.squeeze_for(&geometry, length) else {
+                self.detach();
+                return;
+            };
+            at
+        } else {
+            self.release_squeeze();
+            room.at(length)
+        };
         let (x, y) = if vertical { (0, at) } else { (at, 0) };
         let placed = (x, y, layout.width, layout.height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
@@ -996,16 +1004,13 @@ impl Worker {
         }
     }
 
-    /// On Windows 10, shortens the task buttons to make room beside the
+    /// On classic taskbars, shortens the task buttons to make room beside the
     /// tray (before it along a horizontal taskbar, above it down a vertical
     /// one) for a monitor `length` long, wherever the monitor was asked to
-    /// go: the monitor's place along the taskbar, or none where the shell
-    /// leaves free space (Windows 11) or the buttons cannot be found.
+    /// go: the monitor's place along the taskbar, or none if the buttons
+    /// cannot leave enough room.
     fn squeeze_for(&mut self, geometry: &Geometry, length: i32) -> Option<i32> {
-        if geometry.windows11 || geometry.stand_in {
-            self.release_squeeze();
-            return None;
-        }
+        let (rebar, tasks) = geometry.classic_buttons?;
         let axis = usize::from(geometry.vertical());
         // The taskbar went to another edge: the shell laid its buttons out
         // anew, and the length they had no longer applies.
@@ -1016,17 +1021,6 @@ impl Worker {
         {
             self.squeeze = None;
         }
-        let host = self.host.as_ref()?;
-        // The primary display's buttons sit in a rebar, the other
-        // displays' in a worker window.
-        let (strip, buttons) = if host.primary {
-            (w!("ReBarWindow32"), w!("MSTaskSwWClass"))
-        } else {
-            (w!("WorkerW"), w!("MSTaskListWClass"))
-        };
-        let rebar =
-            unsafe { FindWindowExW(Some(host.window), None, strip, PCWSTR::null()) }.ok()?;
-        let tasks = unsafe { FindWindowExW(Some(rebar), None, buttons, PCWSTR::null()) }.ok()?;
         let (strip, buttons) = (rect_of(rebar)?, rect_of(tasks)?);
         let gap = (4. * geometry.scale).round() as i32;
         // The shell keeps the strip clear of the tray; the monitor keeps
@@ -1039,24 +1033,23 @@ impl Worker {
             .as_ref()
             .filter(|squeeze| squeeze.tasks == tasks)
             .map(|squeeze| (squeeze.end, squeeze.left_at));
-        let end = unsqueezed(kept, buttons[axis + 2], limit);
-        let edge = end - length - gap;
+        let end = unsqueezed(kept, buttons[axis + 2], strip[axis + 2]);
+        let edge = end.min(limit) - length - gap;
         if edge <= buttons[axis] {
-            self.release_squeeze();
             return None;
         }
         if buttons[axis + 2] != edge {
             resize_along(tasks, strip, buttons, axis, edge);
         }
         // Where the buttons took it, should they keep a length of their own.
-        let left_at = rect_of(tasks).map_or(edge, |buttons| buttons[axis + 2]);
-        self.squeeze = Some(Squeeze {
+        let left_at = rect_of(tasks)?[axis + 2];
+        self.squeeze = (left_at < end).then_some(Squeeze {
             tasks,
             axis,
             end,
             left_at,
         });
-        Some(edge + gap - geometry.bar[axis])
+        (left_at <= edge).then_some(edge + gap - geometry.bar[axis])
     }
 
     fn release_squeeze(&mut self) {
@@ -1067,9 +1060,12 @@ impl Worker {
         let rebar = unsafe { GetParent(squeeze.tasks) }.ok();
         if let (Some(rebar), Some(buttons)) = (rebar, rect_of(squeeze.tasks))
             && let Some(strip) = rect_of(rebar)
-            && squeeze.end > buttons[axis + 2]
+            && buttons[axis + 2] == squeeze.left_at
         {
-            resize_along(squeeze.tasks, strip, buttons, axis, squeeze.end);
+            let end = squeeze.end.min(strip[axis + 2]);
+            if end > squeeze.left_at {
+                resize_along(squeeze.tasks, strip, buttons, axis, end);
+            }
         }
     }
 }
@@ -1158,6 +1154,9 @@ pub(crate) struct Geometry {
     pub bar: [i32; 4],
     /// The notification area, screen pixels.
     pub tray: Option<[i32; 4]>,
+    /// The container and task buttons of a classic taskbar.
+    classic_buttons: Option<(HWND, HWND)>,
+    /// The native Windows 11 layout, also used by the test stand-in.
     pub windows11: bool,
     /// The taskbar's buttons are centred (Windows 11).
     pub centred: bool,
@@ -1169,7 +1168,6 @@ pub(crate) struct Geometry {
     /// keeps the button's place though hidden.
     pub start: Option<[i32; 4]>,
     pub scale: f32,
-    pub stand_in: bool,
 }
 
 impl Geometry {
@@ -1185,18 +1183,34 @@ impl Geometry {
                 .filter(|rect| rect[axis] >= bar[axis] && rect[axis] < bar[axis + 2])
         };
         let tray = child(w!("TrayNotifyWnd")).filter(|tray| tray[axis] > bar[axis]);
+        let on_windows11 = !stand_in && windows11();
+        let native_content = on_windows11
+            && unsafe {
+                FindWindowExW(
+                    Some(host),
+                    None,
+                    w!("Windows.UI.Composition.DesktopWindowContentBridge"),
+                    PCWSTR::null(),
+                )
+            }
+            .is_ok();
+        let classic_buttons = if stand_in || native_content {
+            None
+        } else {
+            classic_task_buttons(host, primary)
+        };
         // The stand-in is a Windows 11 taskbar with centred buttons and no
         // widgets, whatever the system.
-        let shell = !stand_in && windows11();
+        let shell = on_windows11 && classic_buttons.is_none();
         Self {
             bar,
             tray,
+            classic_buttons,
             windows11: shell || stand_in,
             centred: stand_in || (shell && explorer_flag(w!("TaskbarAl")).unwrap_or(true)),
             widgets: shell && primary && widgets_shown(),
             start: child(w!("Start")),
             scale,
-            stand_in,
         }
     }
 
@@ -1204,6 +1218,17 @@ impl Geometry {
     pub fn vertical(&self) -> bool {
         self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
     }
+}
+
+fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {
+    let (strip, buttons) = if primary {
+        (w!("ReBarWindow32"), w!("MSTaskSwWClass"))
+    } else {
+        (w!("WorkerW"), w!("MSTaskListWClass"))
+    };
+    let strip = unsafe { FindWindowExW(Some(host), None, strip, PCWSTR::null()) }.ok()?;
+    let buttons = unsafe { FindWindowExW(Some(strip), None, buttons, PCWSTR::null()) }.ok()?;
+    Some((strip, buttons))
 }
 
 /// Room along the taskbar: from `start` to `end` in its client pixels
@@ -1235,7 +1260,7 @@ impl Room {
 /// buttons lie about the taskbar's middle as far as the tray lets them, as
 /// long a space after them as before them from the start button on, none
 /// once the tray pushes them. Otherwise by the tray, past the start button
-/// (Windows 10's task buttons make room of their own: `squeeze_for`).
+/// (classic task buttons make room of their own: `squeeze_for`).
 /// Without the start button known, a room reaches the tray, or the
 /// taskbar's start.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
@@ -1464,12 +1489,12 @@ mod tests {
         Geometry {
             bar: [0, 1392, 2560, 1440],
             tray: Some([2047, 1392, 2560, 1440]),
+            classic_buttons: None,
             windows11: true,
             centred: true,
             widgets: false,
             start: None,
             scale: 1.,
-            stand_in: false,
         }
     }
 
