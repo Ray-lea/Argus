@@ -192,7 +192,7 @@ async function mark(tag) {
   }
   throw Error(`Missing mark ${tag}: ${stderr}`);
 }
-async function dispatchRepeatedControl(control) {
+async function dispatchControl(control) {
   const start = result.events.length;
   if (control.app) app(control.app);
   if (control.probe) send(control.probe);
@@ -316,10 +316,10 @@ try {
     const before = await mark(`${tag}-begin`);
     if (phase.repeat) {
       const until = performance.now() + durationOf(phase) * 1000;
-      await repeatUntil(phase.repeat, until, dispatchRepeatedControl, sleep);
+      await repeatUntil(phase.repeat, until, dispatchControl, sleep);
     } else await sleep(durationOf(phase) * 1000);
     const after = await mark(`${tag}-end`);
-    app({ inspectLayout: `${tag}-end` });
+    await dispatchControl({ app: { inspectLayout: `${tag}-end` } });
     const summary = summarize(tag, before, after);
     result.summaries.push(summary);
     writeFileSync(resolve(output, "result.json"), JSON.stringify(result, null, 2));
