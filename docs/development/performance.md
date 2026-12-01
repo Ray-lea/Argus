@@ -131,7 +131,7 @@ cargo build --release -p argus-window-probe --features capture
 > [!IMPORTANT]
 > `repeat` 中不得发送激活窗口的操作。
 
-`repeat` 的每项可包含 `app` 测试控制、`probe` 探针命令与 `waitMs` 等待时间，用于滚动、切页和缩放。
+`repeat` 的每项可包含 `app` 测试控制、`probe` 探针命令与 `waitMs` 等待时间，用于滚动、切页和缩放。包含 `inspectLayout` 的操作会等待本次标签的布局结果，再开始下一项；等待结果的时间计入阶段时长。最后一项等待覆盖阶段截止时间时，阶段随该项结束。
 
 `hover` 便于观察静止的悬停，例如 `hover: { hoverChart: "vital-cpu" }`；`hoverAt` 可指定图表内的归一化位置。
 

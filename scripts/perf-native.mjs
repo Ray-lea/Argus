@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { physicalPixelsMatch, summarizeFrames } from "./perf-frames.mjs";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
 import { windowProbe } from "./lib/window-probe.mjs";
+import { repeatUntil, waitForLayout } from "./lib/perf-steps.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -191,6 +192,15 @@ async function mark(tag) {
   }
   throw Error(`Missing mark ${tag}: ${stderr}`);
 }
+async function dispatchRepeatedControl(control) {
+  const start = result.events.length;
+  if (control.app) app(control.app);
+  if (control.probe) send(control.probe);
+  const label = control.app?.inspectLayout;
+  if (label && !(await waitForLayout(result.events, start, label, () => exited, sleep))) {
+    throw Error(`Missing layout inspection ${label}: ${stderr}`);
+  }
+}
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 function summarize(tag, before, after) {
   const ms = (after.qpc100ns - before.qpc100ns) / 10000;
@@ -306,13 +316,7 @@ try {
     const before = await mark(`${tag}-begin`);
     if (phase.repeat) {
       const until = performance.now() + durationOf(phase) * 1000;
-      let step = 0;
-      while (performance.now() < until) {
-        const control = phase.repeat[step++ % phase.repeat.length];
-        if (control.app) app(control.app);
-        if (control.probe) send(control.probe);
-        await sleep(Math.min(control.waitMs ?? 100, Math.max(0, until - performance.now())));
-      }
+      await repeatUntil(phase.repeat, until, dispatchRepeatedControl, sleep);
     } else await sleep(durationOf(phase) * 1000);
     const after = await mark(`${tag}-end`);
     app({ inspectLayout: `${tag}-end` });
