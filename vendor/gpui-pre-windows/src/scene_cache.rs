@@ -2513,4 +2513,103 @@ mod tests {
         assert_eq!(actual_s4.as_raw(), expected_s4.as_raw());
         Ok(())
     }
+
+    #[::core::prelude::v1::test]
+    fn hiding_before_first_present_frees_retired_device_and_binds_on_restore() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+        }
+        let _com = Com;
+
+        let hw = DirectXDevices::create(false)?;
+        let sw = DirectXDevices::create(true)?;
+        let mut tested = hidden_renderer(&hw, 96, 64)?;
+        assert!(
+            tested
+                .renderer
+                .direct_composition
+                .as_ref()
+                .is_some_and(|c| c.swap_visual.is_some())
+        );
+        assert!(!tested.renderer.swapchain_bind_pending);
+        assert!(tested.renderer.retired.is_none());
+
+        // Live adapter switch while composed & visible defers DComp binding until
+        // the new swap chain presents its first frame.
+        tested
+            .renderer
+            .handle_device_lost_for_visibility(&sw, true)?;
+        assert!(tested.renderer.retired.is_some());
+        assert!(tested.renderer.swapchain_bind_pending);
+        assert!(tested.renderer.direct_composition.is_none());
+        assert!(tested.renderer.skip_draws);
+
+        // Hiding/minimizing before that first present immediately frees `retired`
+        // (old DComp target, swap chain, and GPU/WARP resources) while preserving
+        // `swapchain_bind_pending` and requesting a forced render on restore.
+        let forced = tested.renderer.release_hidden_chart_layers()?;
+        assert!(
+            forced,
+            "pending swapchain bind must request forced render on restore"
+        );
+        assert!(
+            tested.renderer.retired.is_none(),
+            "hiding must immediately drop retired swapchain and device"
+        );
+        assert!(
+            tested.renderer.swapchain_bind_pending,
+            "hiding must preserve pending swapchain bind for restore"
+        );
+        assert!(tested.renderer.direct_composition.is_none());
+
+        // Restoring the window runs a forced draw + present, which must bind the
+        // new swap chain to DirectComposition even though `retired` was dropped.
+        tested.renderer.mark_drawable();
+        let mut scene = Scene::default();
+        scene.paint_revision = 1;
+        let full = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(0.)),
+            size(ScaledPixels(96.), ScaledPixels(64.)),
+        );
+        scene.quads.push(Quad {
+            order: 0,
+            bounds: full,
+            content_mask: ContentMask { bounds: full },
+            background: gpui::rgb(0x2468ac).into(),
+            ..Default::default()
+        });
+        tested
+            .renderer
+            .draw(&scene, WindowBackgroundAppearance::Transparent)?;
+        assert!(
+            !tested.renderer.swapchain_bind_pending,
+            "first present after restore must clear pending swapchain bind"
+        );
+        assert!(
+            tested
+                .renderer
+                .direct_composition
+                .as_ref()
+                .is_some_and(|c| c.swap_visual.is_some()),
+            "first present after restore must bind DirectComposition swap visual"
+        );
+        // `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` rotates `GetBuffer(0)` on each
+        // `Present1`; presenting the remaining buffers brings all `BUFFER_COUNT`
+        // swap-chain surfaces up to date.
+        for _ in 1..BUFFER_COUNT {
+            tested
+                .renderer
+                .draw(&scene, WindowBackgroundAppearance::Transparent)?;
+        }
+        let rendered = tested.renderer.read_render_target()?;
+        assert_eq!(rendered.get_pixel(48, 32).0, [0x24, 0x68, 0xac, 0xff]);
+        Ok(())
+    }
 }

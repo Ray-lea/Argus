@@ -38,7 +38,8 @@ impl CompositionOverlay {
 
 impl DirectXRenderer {
     pub(crate) fn supports_composition_overlay(&self) -> bool {
-        self.retired.is_none()
+        !self.swapchain_bind_pending
+            && self.retired.is_none()
             && !self.skip_draws
             && self
                 .direct_composition

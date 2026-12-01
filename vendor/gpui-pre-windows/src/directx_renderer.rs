@@ -114,9 +114,12 @@ pub(crate) struct DirectXRenderer {
     /// The adapter request the devices were created for.
     request: gpui::WindowsGraphicsRequest,
     /// What showed the window before a requested change of device, still on
-    /// screen until the new device has presented a frame
+    /// screen until the new device has presented a frame or the window hides
     /// (`finish_device_change`).
     retired: Option<Retired>,
+    /// Whether the composed swap chain still awaits DirectComposition binding
+    /// on its first successful present (`finish_device_change`).
+    swapchain_bind_pending: bool,
     /// The scroll containers of earlier scenes, by id, with the frame sequence last prepainted.
     scroll_seen: std::collections::HashMap<usize, (ScrollRegion, u64)>,
     scroll_seq: u64,
@@ -327,6 +330,7 @@ impl DirectXRenderer {
             disable_direct_composition,
             request: directx_devices.request,
             retired: None,
+            swapchain_bind_pending: false,
             scroll_seen: Default::default(),
             scroll_seq: 0,
             scroll_moved: false,
@@ -486,13 +490,29 @@ impl DirectXRenderer {
     }
 
     pub(crate) fn handle_device_lost(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
+        let visible = unsafe {
+            use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+            IsWindowVisible(self.hwnd).as_bool() && !IsIconic(self.hwnd).as_bool()
+        };
+        self.handle_device_lost_for_visibility(directx_devices, visible)
+    }
+
+    pub(super) fn handle_device_lost_for_visibility(
+        &mut self,
+        directx_devices: &DirectXDevices,
+        visible_unminimized: bool,
+    ) -> Result<()> {
         try_to_recover_from_device_lost(|| {
-            self.handle_device_lost_impl(directx_devices)
+            self.handle_device_lost_impl(directx_devices, visible_unminimized)
                 .context("DirectXRenderer handling device lost")
         })
     }
 
-    fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
+    fn handle_device_lost_impl(
+        &mut self,
+        directx_devices: &DirectXDevices,
+        visible_unminimized: bool,
+    ) -> Result<()> {
         let disable_direct_composition = self.disable_direct_composition;
         let hwnd_swap_chain = disable_direct_composition || windows_opaque_window_requested();
         // A requested change of renderer leaves a working device behind. Its
@@ -503,14 +523,12 @@ impl DirectXRenderer {
         // minimized, so only a composed, visible window keeps the old frame.
         let keep_showing = directx_devices.request != self.request
             && !hwnd_swap_chain
+            && (self.direct_composition.is_some() || self.retired.is_some())
             && self
                 .devices
                 .as_ref()
                 .is_some_and(|devices| unsafe { devices.device.GetDeviceRemovedReason() }.is_ok())
-            && unsafe {
-                use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
-                IsWindowVisible(self.hwnd).as_bool() && !IsIconic(self.hwnd).as_bool()
-            };
+            && visible_unminimized;
 
         unsafe {
             #[cfg(debug_assertions)]
@@ -560,6 +578,7 @@ impl DirectXRenderer {
             } else if self.retired.is_none() {
                 self.retired = Some(old);
             }
+            self.swapchain_bind_pending = keep_showing;
             // Otherwise an earlier change still waits for its first frame:
             // what it replaced stays on screen, what it made is released.
         }
@@ -581,7 +600,7 @@ impl DirectXRenderer {
 
         // While the old frame is shown, the window's target is still that of
         // the old device: this one is bound after its first present.
-        let direct_composition = if self.retired.is_some() {
+        let direct_composition = if self.swapchain_bind_pending {
             None
         } else {
             DirectComposition::for_window(
@@ -593,9 +612,11 @@ impl DirectXRenderer {
         let chart_layers = match &direct_composition {
             Some(composition) => composition.charts.enabled(),
             // As the composition bound later will find.
-            None if self.retired.is_some() => devices.dxgi_device.as_ref().is_some_and(|dxgi| {
-                chart_composition::ChartComposition::new(dxgi, self.hwnd).enabled()
-            }),
+            None if self.swapchain_bind_pending => {
+                devices.dxgi_device.as_ref().is_some_and(|dxgi| {
+                    chart_composition::ChartComposition::new(dxgi, self.hwnd).enabled()
+                })
+            }
             None => false,
         };
 
@@ -629,13 +650,14 @@ impl DirectXRenderer {
     /// goes right before the new one is made, since a window has one of a
     /// kind. A failure leaves the change unfinished for the next frame.
     fn finish_device_change(&mut self) -> Result<()> {
-        let Some(retired) = &mut self.retired else {
+        if !self.swapchain_bind_pending {
             return Ok(());
-        };
+        }
         // Only the target goes between the two: releasing a swap chain and
         // its device takes long enough for the compositor to show the window
-        // without either.
-        let Retired(old_composition, old_resources, old_devices) = std::mem::take(retired);
+        // without either. Hiding beforehand may already have dropped `retired`.
+        let Retired(old_composition, old_resources, old_devices) =
+            self.retired.take().unwrap_or_default();
         let devices = self.devices.as_ref().context("devices missing")?;
         let resources = self.resources.as_ref().context("resources missing")?;
         let bound = DirectComposition::for_window_after(
@@ -656,7 +678,7 @@ impl DirectXRenderer {
         drop(old_resources);
         drop(old_devices);
         self.direct_composition = bound?;
-        self.retired = None;
+        self.swapchain_bind_pending = false;
         Ok(())
     }
 

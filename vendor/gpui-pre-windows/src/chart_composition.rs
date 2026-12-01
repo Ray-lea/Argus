@@ -1498,7 +1498,7 @@ impl DirectXRenderer {
             r.forget();
         }
         let Some(comp) = &mut self.direct_composition else {
-            return Ok(false);
+            return Ok(self.swapchain_bind_pending);
         };
         comp.flat = None;
         // A full paint just before hiding may already have detached the tree.
