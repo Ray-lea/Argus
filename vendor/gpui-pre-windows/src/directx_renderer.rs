@@ -332,6 +332,10 @@ impl DirectXRenderer {
         self.atlas.clone()
     }
 
+    pub(crate) fn flush_spare_atlas_pages(&self) {
+        self.atlas.finish_page_updates(false);
+    }
+
     fn pre_draw(&mut self, clear_color: &[f32; 4], base: Base<'_>) -> Result<()> {
         let resources = self.resources.as_ref().expect("resources missing");
         let device_context = &self
@@ -514,6 +518,17 @@ impl DirectXRenderer {
             let mut old = Retired(None, self.resources.take(), None);
             if !keep_showing {
                 old.1 = None;
+            } else if let Some(r) = &mut old.1 {
+                // Only `swap_chain` needs to survive until the new device presents;
+                // drop cached full-window textures and snapshots immediately to cut
+                // peak memory during hardware <-> WARP switches.
+                r.render_target = None;
+                r.render_target_view = None;
+                r.prefix_view = None;
+                r.prefix = None;
+                r.paths = None;
+                r.spare = Vec::new();
+                r.forget();
             }
             if let Some(devices) = &self.devices {
                 devices.device_context.OMSetRenderTargets(None, None);
@@ -528,6 +543,12 @@ impl DirectXRenderer {
             }
 
             old.0 = self.direct_composition.take();
+            if keep_showing
+                && let Some(comp) = &mut old.0
+            {
+                comp.flat = None;
+                comp.charts.release_transient();
+            }
             old.2 = self.devices.take();
             if !keep_showing {
                 // With what an unfinished change still kept on screen.
@@ -644,7 +665,13 @@ impl DirectXRenderer {
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
         crate::frame_trace::record(6, u64::from(scene.animated_order.is_some()));
-        self.atlas.finish_page_updates(true);
+        let has_wide_charts = scene.animated_order.is_some()
+            || scene.polychrome_sprites.iter().any(|s| {
+                s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER
+                    || s.bounds.size.width.0 > 1024.
+                    || s.bounds.size.height.0 > 1024.
+            });
+        self.atlas.finish_page_updates(has_wide_charts);
         if self.skip_draws {
             // skip drawing this frame, we just recovered from a device lost event
             // and so likely do not have the textures anymore that are required for drawing
@@ -1053,6 +1080,9 @@ impl DirectXRenderer {
         }
         self.atlas.finish_page_updates(false);
         self.release_path_targets();
+        if let Some(comp) = &mut self.direct_composition {
+            comp.charts.release_transient();
+        }
         self.width = width;
         self.height = height;
 
@@ -1526,8 +1556,10 @@ impl DirectXResources {
             create_resources(devices, &self.swap_chain, width, height)?;
         self.render_target = Some(render_target);
         self.render_target_view = render_target_view;
+        self.prefix_view = None;
+        self.prefix = None;
         self.paths = None;
-        self.scroll_copy = None;
+        self.forget();
         self.viewport = viewport;
         Ok(())
     }
@@ -1660,6 +1692,19 @@ impl DirectXRenderPipelines {
             subpixel_sprites,
             poly_sprites,
         })
+    }
+
+    pub(super) fn shrink_idle(&mut self, device: &ID3D11Device) -> Result<()> {
+        self.uploaded_revision = None;
+        self.shadow_pipeline.shrink_idle(device)?;
+        self.quad_pipeline.shrink_idle(device)?;
+        self.path_rasterization_pipeline.shrink_idle(device)?;
+        self.path_sprite_pipeline.shrink_idle(device)?;
+        self.underline_pipeline.shrink_idle(device)?;
+        self.mono_sprites.shrink_idle(device)?;
+        self.subpixel_sprites.shrink_idle(device)?;
+        self.poly_sprites.shrink_idle(device)?;
+        Ok(())
     }
 }
 
@@ -1840,6 +1885,7 @@ struct PipelineState<T> {
     fragment: ID3D11PixelShader,
     buffer: ID3D11Buffer,
     buffer_size: usize,
+    initial_size: usize,
     view: Option<ID3D11ShaderResourceView>,
     blend_state: ID3D11BlendState,
     _marker: std::marker::PhantomData<T>,
@@ -1875,10 +1921,23 @@ impl<T> PipelineState<T> {
             fragment,
             buffer,
             buffer_size,
+            initial_size: buffer_size,
             view,
             blend_state,
             _marker: std::marker::PhantomData,
         })
+    }
+
+    fn shrink_idle(&mut self, device: &ID3D11Device) -> Result<()> {
+        if self.buffer_size <= self.initial_size.saturating_mul(4) {
+            return Ok(());
+        }
+        let buffer = create_buffer(device, std::mem::size_of::<T>(), self.initial_size)?;
+        let view = create_buffer_view(device, &buffer)?;
+        self.buffer = buffer;
+        self.view = view;
+        self.buffer_size = self.initial_size;
+        Ok(())
     }
 
     fn update_buffer(

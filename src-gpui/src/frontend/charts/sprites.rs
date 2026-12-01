@@ -176,7 +176,7 @@ const DOT_RING: f32 = 2.;
 /// as smoothly as the curve.
 pub(super) fn paint_dot(window: &mut Window, center: Point<Pixels>, fill: Hsla, ring: Hsla) {
     let density = geometry::density(window);
-    let Some(image) = dot_image(fill, ring, density) else {
+    let Some(image) = dot_image(fill, ring, density, window) else {
         return;
     };
     let side = px(image.size(0).width.0 as f32 / density);
@@ -189,12 +189,24 @@ pub(super) fn paint_dot(window: &mut Window, center: Point<Pixels>, fill: Hsla, 
     }
 }
 
+const MAX_DOTS: usize = 64;
+const MAX_FADES: usize = 16;
+
+thread_local! {
+    static DOTS: RefCell<std::collections::VecDeque<(u64, Arc<RenderImage>)>> =
+        const { RefCell::new(std::collections::VecDeque::new()) };
+    static FADES: RefCell<std::collections::VecDeque<(u64, Arc<RenderImage>)>> =
+        const { RefCell::new(std::collections::VecDeque::new()) };
+}
+
 /// A dot's image, drawn once per colour pair and density: with a clear margin
 /// of a pixel, so that area sampling at any offset never cuts its edge.
-fn dot_image(fill: Hsla, ring: Hsla, density: f32) -> Option<Arc<RenderImage>> {
-    thread_local! {
-        static DOTS: RefCell<HashMap<u64, Arc<RenderImage>>> = RefCell::new(HashMap::new());
-    }
+fn dot_image(
+    fill: Hsla,
+    ring: Hsla,
+    density: f32,
+    window: &mut Window,
+) -> Option<Arc<RenderImage>> {
     let (fill, ring): (Rgba, Rgba) = (fill.into(), ring.into());
     let key = super::hash_of(
         [
@@ -202,8 +214,15 @@ fn dot_image(fill: Hsla, ring: Hsla, density: f32) -> Option<Arc<RenderImage>> {
         ]
         .map(f32::to_bits),
     );
-    if let Some(image) = DOTS.with_borrow(|dots| dots.get(&key).cloned()) {
-        return Some(image);
+    let cached = DOTS.with_borrow_mut(|dots| {
+        let index = dots.iter().position(|(k, _)| *k == key)?;
+        let entry = dots.remove(index)?;
+        let image = entry.1.clone();
+        dots.push_back(entry);
+        Some(image)
+    });
+    if cached.is_some() {
+        return cached;
     }
     let side = ((DOT + 2.) * density).ceil() as u32;
     let mut pixmap = tiny_skia::Pixmap::new(side, side)?;
@@ -244,7 +263,16 @@ fn dot_image(fill: Hsla, ring: Hsla, density: f32) -> Option<Arc<RenderImage>> {
     straight_bgra(&mut pixels);
     let buffer = image::RgbaImage::from_raw(side, side, pixels)?;
     let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
-    DOTS.with_borrow_mut(|dots| dots.insert(key, image.clone()));
+    let evicted = DOTS.with_borrow_mut(|dots| {
+        dots.push_back((key, image.clone()));
+        let excess = dots.len().saturating_sub(MAX_DOTS);
+        dots.drain(..excess)
+            .map(|(_, image)| image)
+            .collect::<Vec<_>>()
+    });
+    for old in evicted {
+        let _ = window.drop_image(old);
+    }
     Some(image)
 }
 
@@ -259,6 +287,12 @@ thread_local! {
 
 pub(super) fn release_sparks(window: &mut Window) {
     for (_, image) in SPARKS.with_borrow_mut(std::mem::take) {
+        let _ = window.drop_image(image);
+    }
+    for (_, image) in DOTS.with_borrow_mut(std::mem::take) {
+        let _ = window.drop_image(image);
+    }
+    for (_, image) in FADES.with_borrow_mut(std::mem::take) {
         let _ = window.drop_image(image);
     }
 }
@@ -381,7 +415,7 @@ pub(in crate::frontend) fn paint_fade(
     color: Hsla,
     stops: (f32, f32),
 ) {
-    let Some(image) = fade_image(color, stops) else {
+    let Some(image) = fade_image(color, stops, window) else {
         return;
     };
     if let Err(error) = window.paint_image(piece, card, corners, image, 0, false) {
@@ -396,17 +430,21 @@ pub(in crate::frontend) fn paint_fade(
 /// stay finer than a device pixel across a card. Its rows are alike, and as
 /// many as a card is tall: a stretched image is sampled past its edges, and
 /// a single row would fade out towards the card's top and bottom.
-fn fade_image(color: Hsla, stops: (f32, f32)) -> Option<Arc<RenderImage>> {
+fn fade_image(color: Hsla, stops: (f32, f32), window: &mut Window) -> Option<Arc<RenderImage>> {
     const WIDTH: u32 = 512;
     const HEIGHT: u32 = 128;
-    thread_local! {
-        static FADES: RefCell<HashMap<u64, Arc<RenderImage>>> = RefCell::new(HashMap::new());
-    }
     let color: Rgba = color.into();
     let key =
         super::hash_of([color.r, color.g, color.b, color.a, stops.0, stops.1].map(f32::to_bits));
-    if let Some(image) = FADES.with_borrow(|fades| fades.get(&key).cloned()) {
-        return Some(image);
+    let cached = FADES.with_borrow_mut(|fades| {
+        let index = fades.iter().position(|(k, _)| *k == key)?;
+        let entry = fades.remove(index)?;
+        let image = entry.1.clone();
+        fades.push_back(entry);
+        Some(image)
+    });
+    if cached.is_some() {
+        return cached;
     }
     let byte = |value: f32| (value.clamp(0., 1.) * 255.).round() as u8;
     let row = (0..WIDTH)
@@ -423,7 +461,17 @@ fn fade_image(color: Hsla, stops: (f32, f32)) -> Option<Arc<RenderImage>> {
         .collect::<Vec<_>>();
     let buffer = image::RgbaImage::from_raw(WIDTH, HEIGHT, row.repeat(HEIGHT as usize))?;
     let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
-    FADES.with_borrow_mut(|fades| fades.insert(key, image.clone()));
+    let evicted = FADES.with_borrow_mut(|fades| {
+        fades.push_back((key, image.clone()));
+        let excess = fades.len().saturating_sub(MAX_FADES);
+        fades
+            .drain(..excess)
+            .map(|(_, image)| image)
+            .collect::<Vec<_>>()
+    });
+    for old in evicted {
+        let _ = window.drop_image(old);
+    }
     Some(image)
 }
 

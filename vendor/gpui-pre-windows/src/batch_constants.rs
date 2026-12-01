@@ -41,7 +41,7 @@ impl BatchConstants {
         } else {
             None
         };
-        if std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some() {
+        if chart_composition::diagnostics() {
             println!(
                 "{{\"event\":\"gpu-batch-constants\",\"offsetting\":{}}}",
                 context.is_some()
@@ -55,6 +55,12 @@ impl BatchConstants {
             staging: Vec::new(),
             active: 0,
         })
+    }
+    pub(super) fn release_idle(&mut self) {
+        self.buffers = Vec::new();
+        self.indices = Vec::new();
+        self.staging = Vec::new();
+        self.active = 0;
     }
     pub(super) fn prepare(
         &mut self,

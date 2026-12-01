@@ -1457,22 +1457,43 @@ impl DirectXRenderer {
     pub(crate) fn release_hidden_chart_layers(&mut self) -> Result<bool> {
         self.atlas.finish_page_updates(false);
         self.release_path_targets();
+        self.retired = None;
+        self.local = Scene::default();
+        self.local_batches = Vec::new();
+        self.scroll_seen = Default::default();
+        self.fresh = Default::default();
+        self.globals.batch_params.release_idle();
+        if let Some(devices) = &self.devices {
+            self.pipelines.shrink_idle(&devices.device)?;
+            unsafe {
+                devices
+                    .device_context
+                    .VSSetShaderResources(0, Some(&[None, None]));
+                devices
+                    .device_context
+                    .PSSetShaderResources(0, Some(&[None, None, None, None]));
+            }
+        }
         if let Some(r) = self.resources.as_mut() {
-            r.prefix_snapshot = None;
-            r.forget_frames();
+            // Drop cached full-window prefix/scroll textures and CPU snapshots
+            // regardless of whether chart layers ran on the last visible page.
+            r.prefix_view = None;
+            r.prefix = None;
+            r.spare = Vec::new();
+            r.forget();
         }
         let Some(comp) = &mut self.direct_composition else {
             return Ok(false);
         };
+        comp.flat = None;
         // A full paint just before hiding may already have detached the tree.
         // Its releases still need to reach the compositor before the idle period.
         comp.charts.backdrop_scan = None;
         comp.charts.foreground = None;
         comp.charts.foreground_overlay = None;
         let had_overlay = comp.overlay.is_some();
-        if !comp.charts.used_since_hide && !had_overlay {
-            return Ok(false);
-        }
+        let need_force_render =
+            comp.charts.used_since_hide || comp.charts.active() || had_overlay;
         if comp.charts.active() || had_overlay {
             unsafe {
                 comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
@@ -1481,25 +1502,15 @@ impl DirectXRenderer {
         }
         comp.overlay = None;
         comp.charts.deactivate();
-        comp.charts.bars.clear();
-        if let Some(r) = self.resources.as_mut() {
-            // The next visible draw must reconstruct the entire swap-chain buffer.
-            r.prefix_view = None;
-            r.prefix = None;
-            r.forget();
-        }
-        if let Some(devices) = &self.devices {
+        comp.charts.bars = Vec::new();
+        comp.charts.dynamic_pool = Vec::new();
+        if need_force_render {
             unsafe {
-                devices
-                    .device_context
-                    .PSSetShaderResources(2, Some(&[None]));
+                comp.comp_device.Commit()?;
             }
         }
-        unsafe {
-            comp.comp_device.Commit()?;
-        }
         comp.charts.used_since_hide = false;
-        Ok(true)
+        Ok(need_force_render)
     }
 
     pub(super) fn update_chart_tree(
@@ -1507,6 +1518,7 @@ impl DirectXRenderer {
         scene: &Scene,
         background: WindowBackgroundAppearance,
     ) -> Result<bool> {
+        self.release_expired_scroll_copy(scene);
         let Some(mut comp) = self.direct_composition.take() else {
             return Ok(false);
         };
@@ -2737,12 +2749,22 @@ impl ChartComposition {
         self.unavailable = true;
         self.bars.clear();
     }
+    pub(super) fn release_transient(&mut self) {
+        self.backdrop_scan = None;
+        self.foreground = None;
+        self.foreground_overlay = None;
+        self.dynamic_pool = Vec::new();
+    }
     pub(super) fn deactivate(&mut self) {
         self.dynamic_budget = None;
         self.dynamic_pool.clear();
+        self.dynamic_pool.shrink_to(8);
+        self.backdrop_scan = None;
         self.foreground = None;
         self.foreground_overlay = None;
         self.grouped_foreground = None;
+        self.bars.clear();
+        self.bars.shrink_to(16);
         self.output = None;
         self.tree = None;
         self.skipped = None;

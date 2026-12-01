@@ -107,7 +107,15 @@ impl DirectXRenderer {
             needed = Damage::Full;
         }
         // A frame over the cached prefix that follows compares with this one
-        // in full.
+        // in full. Leaving an animated page also releases the full-window
+        // prefix texture and its snapshot so static pages do not retain them.
+        if revision != 0 {
+            r.prefix_view = None;
+            r.prefix = None;
+            r.prefix_key = None;
+            let prefix_ink = r.prefix_snapshot.take();
+            r.recycle(prefix_ink);
+        }
         r.suffix_damage = None;
         r.suffix_snapshot = None;
         r.streak = false;

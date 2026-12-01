@@ -1175,6 +1175,22 @@ impl PlatformWindow for WindowsWindow {
         self.state.renderer.borrow().sprite_atlas()
     }
 
+    fn trim_idle_resources(&self) {
+        if self.0.visibility() != WindowVisibility::Hidden {
+            return;
+        }
+        self.state.renderer.borrow().flush_spare_atlas_pages();
+        unsafe {
+            PostMessageW(
+                Some(self.0.platform_window_handle),
+                WM_GPUI_TRIM_IDLE_DEVICE,
+                WPARAM(self.0.validation_number),
+                LPARAM(0),
+            )
+            .log_err();
+        }
+    }
+
     fn get_raw_handle(&self) -> HWND {
         self.0.hwnd
     }

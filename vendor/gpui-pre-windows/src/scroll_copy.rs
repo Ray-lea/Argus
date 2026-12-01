@@ -9,7 +9,7 @@
 use super::*;
 
 /// How long after a list last scrolled the last frame is still kept.
-const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
+pub(super) const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
 /// More separate rectangles than this are joined: each is a scissored pass.
 const MAX_PASSES: usize = 8;
 
@@ -347,7 +347,9 @@ impl DirectXRenderer {
         let r = self.resources.as_mut().context("resources missing")?;
         let now = std::time::Instant::now();
         let previous = r.scroll_copy.take();
-        let active = if note.moved {
+        let active = if scene.scroll_regions.is_empty() {
+            None
+        } else if note.moved {
             Some(now)
         } else {
             previous
@@ -395,5 +397,16 @@ impl DirectXRenderer {
             active,
         });
         Ok(())
+    }
+
+    pub(super) fn release_expired_scroll_copy(&mut self, scene: &Scene) {
+        if let Some(r) = self.resources.as_mut()
+            && r.scroll_copy.as_ref().is_some_and(|copy| {
+                scene.scroll_regions.is_empty() || copy.active.elapsed() >= KEEP_AFTER_SCROLL
+            })
+            && let Some(copy) = r.scroll_copy.take()
+        {
+            r.recycle(Some(copy.ink));
+        }
     }
 }

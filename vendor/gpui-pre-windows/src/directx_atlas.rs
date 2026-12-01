@@ -297,16 +297,22 @@ impl DirectXAtlasTextures {
         if !(1..=16384).contains(&size.width.0) || !(1..=16384).contains(&size.height.0) {
             return None;
         }
-        {
+        let oversized_polychrome = texture_kind == AtlasTextureKind::Polychrome
+            && (size.width.0 > SHARED_PAGE_SIDE || size.height.0 > SHARED_PAGE_SIDE);
+        if !oversized_polychrome {
             let textures = match texture_kind {
                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
                 AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
                 AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
             };
 
+            // Keep dedicated wide chart pages exclusive to oversized strips so
+            // small long-lived icons, dots, or sparklines never pin multi-MiB
+            // chart pages across chart revisions or page switches.
             if let Some(tile) = textures
                 .iter_mut()
                 .rev()
+                .filter(|texture| !texture.is_dedicated_polychrome())
                 .find_map(|texture| texture.allocate(size))
             {
                 return Some(tile);
@@ -441,6 +447,13 @@ impl DirectXAtlasTextures {
 }
 
 impl DirectXAtlasTexture {
+    fn is_dedicated_polychrome(&self) -> bool {
+        if self.id.kind != AtlasTextureKind::Polychrome {
+            return false;
+        }
+        let size = self.allocator.size();
+        size.width.max(size.height) > SHARED_PAGE_SIDE
+    }
     fn bytes(&self) -> u64 {
         let size = self.allocator.size();
         size.width as u64 * size.height as u64 * u64::from(self.bytes_per_pixel)

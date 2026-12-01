@@ -12,7 +12,7 @@ Raw touch callbacks queue events during reentrant App updates and native modal l
 
 Resize notifications that re-enter while App is borrowed are coalesced and retried after the update, reading the latest platform size and scale (`Window::try_bounds_changed` in `src/window/argus_platform.rs`). Uncontended resizes remain synchronous. This keeps saved-placement and maximized startup layouts aligned with the native client instead of retaining a clipped initial viewport.
 
-Complete paints register decorative image and load-bar animation before presentation. Scene sorting remaps bar records to their sorted quads. `Window::invalidate_render_cache` requests a one-shot full platform redraw, used by isolated pixel comparisons.
+Complete paints register decorative image and load-bar animation before presentation. Scene sorting remaps bar records to their sorted quads. `Window::invalidate_render_cache` requests a one-shot full platform redraw (used by isolated pixel comparisons) and asks hidden platform windows (`PlatformWindow::trim_idle_resources`) to flush spare atlas pages and trim their idle graphics device after dropping cached images.
 
 In-scene area-filtered chart images can update their vertical extent through a retained bounds handle (`PaintedPrimitive` and `Window::update_painted_bounds` in `src/window/argus_retained.rs`). Width, atlas identity, clipping and clean-scene checks still apply. GPU primitive value equality supports bounded static-prefix comparisons in the Windows renderer.
 

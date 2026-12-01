@@ -1823,4 +1823,106 @@ mod tests {
         }
         Ok(())
     }
+
+    #[::core::prelude::v1::test]
+    fn static_scenes_and_hidden_trim_reclaim_cached_textures_and_buffers() -> Result<()> {
+        use gpui::{ScrollRegion, size};
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+        }
+        let _com = Com;
+        let devices = DirectXDevices::new()?;
+        let mut tested = hidden_renderer(&devices, 200, 100)?;
+        let rect = |x: f32, y: f32, w: f32, h: f32| {
+            Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(y)),
+                size(ScaledPixels(w), ScaledPixels(h)),
+            )
+        };
+        let mask = ContentMask {
+            bounds: rect(0., 0., 200., 100.),
+        };
+
+        // Animated scene populates the full-window prefix texture and grows quad_pipeline.
+        let mut animated = Scene::default();
+        animated.paint_revision = 1;
+        animated.animated_order = Some(1);
+        for i in 0..300 {
+            animated.quads.push(Quad {
+                order: u32::from(i == 299),
+                bounds: rect((i % 20) as f32 * 8., (i / 20) as f32 * 5., 6., 4.),
+                content_mask: mask,
+                background: gpui::rgba(0x204060ff).into(),
+                ..Default::default()
+            });
+        }
+        tested.renderer.render(
+            &animated,
+            WindowBackgroundAppearance::Transparent,
+            true,
+            None,
+        )?;
+        assert!(tested.renderer.resources.as_ref().unwrap().prefix.is_some());
+        assert!(tested.renderer.pipelines.quad_pipeline.buffer_size > 256);
+
+        // Switching to a static scrollable scene drops the full-window prefix texture,
+        // and scrolling allocates scroll_copy.
+        let static_scroll = |rev: u64, offset_y: f32| {
+            let mut scene = Scene::default();
+            scene.paint_revision = rev;
+            scene.scroll_regions.push(ScrollRegion {
+                id: 7,
+                clip: rect(0., 0., 200., 100.),
+                offset: point(ScaledPixels(0.), ScaledPixels(offset_y)),
+            });
+            scene.quads.push(Quad {
+                order: 0,
+                bounds: rect(0., 10. + offset_y, 180., 20.),
+                content_mask: mask,
+                background: gpui::rgba(0x305070ff).into(),
+                ..Default::default()
+            });
+            scene
+        };
+        tested.renderer.render(
+            &static_scroll(2, 0.),
+            WindowBackgroundAppearance::Transparent,
+            true,
+            None,
+        )?;
+        assert!(tested.renderer.resources.as_ref().unwrap().prefix.is_none());
+        tested.renderer.render(
+            &static_scroll(3, -10.),
+            WindowBackgroundAppearance::Transparent,
+            true,
+            None,
+        )?;
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some()
+        );
+
+        // Hiding the window reclaims scroll_copy, spare snapshots, and grown GPU buffers
+        // even when no compositor chart layers ran since the last hide.
+        let forced = tested.renderer.release_hidden_chart_layers()?;
+        assert!(!forced);
+        let r = tested.renderer.resources.as_ref().unwrap();
+        assert!(r.prefix.is_none());
+        assert!(r.scroll_copy.is_none());
+        assert!(r.spare.is_empty());
+        assert_eq!(tested.renderer.pipelines.quad_pipeline.buffer_size, 64);
+        Ok(())
+    }
 }

@@ -243,6 +243,7 @@ impl Window {
     /// Request a complete paint and rebuild the platform's cached drawing.
     pub fn invalidate_render_cache(&mut self) {
         self.force_full_render = true;
+        self.platform_window.trim_idle_resources();
         self.refresh();
     }
 

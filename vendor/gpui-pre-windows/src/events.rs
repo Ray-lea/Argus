@@ -1415,16 +1415,17 @@ impl WindowsWindowInner {
                     return;
                 }
                 this.state.last_visibility.set(Some(visibility));
-                if visibility == WindowVisibility::Hidden
-                    && this
+                if visibility == WindowVisibility::Hidden {
+                    if this
                         .state
                         .renderer
                         .borrow_mut()
                         .release_hidden_chart_layers()
                         .log_err()
                         == Some(true)
-                {
-                    this.state.force_render_pending.set(true);
+                    {
+                        this.state.force_render_pending.set(true);
+                    }
                     unsafe {
                         PostMessageW(
                             Some(this.platform_window_handle),

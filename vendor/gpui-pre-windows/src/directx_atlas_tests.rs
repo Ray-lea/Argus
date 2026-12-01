@@ -155,3 +155,33 @@ fn spare_pages_are_bounded_and_released_when_the_window_is_inactive() {
         backend.polychrome_textures.textures.len()
     );
 }
+
+#[test]
+fn small_polychrome_tiles_do_not_pin_dedicated_chart_pages() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.finish_page_updates(true);
+    let size = |w, h| Size {
+        width: DevicePixels(w),
+        height: DevicePixels(h),
+    };
+    let chart_key = make_image_key(40);
+    let icon_key = make_image_key(41);
+    let next_chart_key = make_image_key(42);
+
+    let chart = insert_tile(&atlas, chart_key.clone(), size(1560, 114));
+    let chart_view = atlas.get_texture_view(chart.texture_id).unwrap();
+    let icon = insert_tile(&atlas, icon_key.clone(), size(16, 16));
+    assert_ne!(icon.texture_id, chart.texture_id);
+
+    // Removing the chart strip detaches its dedicated page into spares for
+    // immediate reuse even while the small icon remains live.
+    atlas.remove(&chart_key);
+    assert!(atlas.get_texture_view(chart.texture_id).is_none());
+    let next_chart = insert_tile(&atlas, next_chart_key.clone(), size(1580, 117));
+    assert_eq!(atlas.get_texture_view(next_chart.texture_id).unwrap(), chart_view);
+
+    atlas.remove(&next_chart_key);
+    atlas.finish_page_updates(false);
+    assert!(atlas.get_texture_view(next_chart.texture_id).is_none());
+    assert!(atlas.get_texture_view(icon.texture_id).is_some());
+}
