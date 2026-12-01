@@ -292,12 +292,24 @@ impl Element for Plain {
         style.refine(&self.style);
         debug_assert!(style.opacity.is_none(), "a plain box takes no opacity");
         let layout_id = window.with_text_style(style.text_style().cloned(), |window| {
-            let children: Vec<LayoutId> = self
-                .children
-                .iter_mut()
-                .map(|child| child.request_layout(window, cx))
-                .collect();
-            window.request_layout(style.clone(), children, cx)
+            if self.children.len() <= 8 {
+                let mut inline = [None; 8];
+                for (slot, child) in inline.iter_mut().zip(self.children.iter_mut()) {
+                    *slot = Some(child.request_layout(window, cx));
+                }
+                window.request_layout(
+                    style.clone(),
+                    inline[..self.children.len()].iter().filter_map(|&id| id),
+                    cx,
+                )
+            } else {
+                let children = self
+                    .children
+                    .iter_mut()
+                    .map(|child| child.request_layout(window, cx))
+                    .collect::<Vec<_>>();
+                window.request_layout(style.clone(), children, cx)
+            }
         });
         (layout_id, style)
     }
@@ -463,13 +475,13 @@ impl Element for PlainText {
         if style.visibility != Visibility::Hidden && style.display != Display::None {
             window.report_a11y_text(&self.text, bounds);
         }
-        window.with_text_style(style.text_style().cloned(), |window| {
-            window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
-                if let Some(prepainted) = self.prepainted.take() {
+        if let Some(prepainted) = self.prepainted.take() {
+            window.with_text_style(style.text_style().cloned(), |window| {
+                window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
                     prepainted(bounds, window, cx);
-                }
-            })
-        })
+                })
+            });
+        }
     }
 
     fn paint(
@@ -487,7 +499,12 @@ impl Element for PlainText {
             return;
         }
         style.paint(bounds, window, cx, |window, cx| {
-            window.with_text_style(style.text_style().cloned(), |window| {
+            let text_align = style.text_style().and_then(|t| t.text_align);
+            let override_align = text_align.map(|text_align| TextStyleRefinement {
+                text_align: Some(text_align),
+                ..Default::default()
+            });
+            window.with_text_style(override_align, |window| {
                 window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
                     if style.display != Display::None {
                         let _ = layout.text_layout.paint_foreground(window, cx);

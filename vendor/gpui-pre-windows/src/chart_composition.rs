@@ -1211,22 +1211,17 @@ impl DirectXRenderer {
                 &devices.device_context,
                 &batches,
             )?;
-            for (index, batch) in batches.iter().enumerate() {
-                self.globals.batch_params.active = index;
-                match batch {
-                    PrimitiveBatch::Quads(range) => self.draw_quads(range.start, range.len()),
-                    PrimitiveBatch::Underlines(range) => {
-                        self.draw_underlines(range.start, range.len())
-                    }
-                    PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                        self.draw_monochrome_sprites(*texture_id, range.start, range.len())
-                    }
-                    PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                        self.draw_polychrome_sprites(*texture_id, range.start, range.len())
-                    }
-                    _ => anyhow::bail!("unsupported cached foreground batch"),
-                }?;
-            }
+            anyhow::ensure!(
+                batches.iter().all(|b| matches!(
+                    b,
+                    PrimitiveBatch::Quads(_)
+                        | PrimitiveBatch::Underlines(_)
+                        | PrimitiveBatch::MonochromeSprites { .. }
+                        | PrimitiveBatch::PolychromeSprites { .. }
+                )),
+                "unsupported cached foreground batch"
+            );
+            self.draw_batches(&local, &batches, 0..batches.len())?;
             Ok(())
         })();
         let resources = self.resources.as_mut().context("foreground resources")?;
@@ -1480,6 +1475,7 @@ impl DirectXRenderer {
             r.prefix_view = None;
             r.prefix = None;
             r.spare = Vec::new();
+            r.scroll_scratch = Default::default();
             r.forget();
         }
         let Some(comp) = &mut self.direct_composition else {
@@ -2738,6 +2734,9 @@ impl ChartComposition {
     }
     pub(super) fn moving_tree(&self) -> bool {
         self.tree.is_some()
+    }
+    pub(super) fn is_software(&self) -> bool {
+        self.software_device
     }
     pub(super) fn disable(&mut self) {
         self.dynamic_budget = None;

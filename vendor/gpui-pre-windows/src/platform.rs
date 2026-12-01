@@ -1337,20 +1337,18 @@ impl WindowsPlatformInner {
         }) {
             return;
         }
-        let device = self
-            .state
-            .directx_devices
-            .borrow()
-            .as_ref()
-            .and_then(|devices| {
-                devices
+        let devices = self.state.directx_devices.borrow();
+        if let Some(devices) = devices.as_ref() {
+            unsafe {
+                // Flush pending release packets in the immediate context so
+                // `IDXGIDevice3::Trim` can reclaim freed textures and buffers.
+                devices.device_context.Flush();
+                if let Ok(dxgi) = devices
                     .device
                     .cast::<windows::Win32::Graphics::Dxgi::IDXGIDevice3>()
-                    .ok()
-            });
-        if let Some(device) = device {
-            unsafe {
-                device.Trim();
+                {
+                    dxgi.Trim();
+                }
             }
         }
     }

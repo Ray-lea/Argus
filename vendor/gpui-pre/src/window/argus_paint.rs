@@ -4,6 +4,11 @@
 use super::*;
 
 impl Window {
+    /// Current inherited text alignment without resolving or cloning the full `TextStyle`.
+    pub fn text_align(&self) -> crate::TextAlign {
+        self.text_style_stack.text_align()
+    }
+
     /// Argus: tells the renderer that the content painted inside `bounds`
     /// (within the current content mask) is drawn `offset` away from where it
     /// was laid out, as a scroll container or a sliding page draws it, under

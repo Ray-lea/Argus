@@ -311,15 +311,20 @@ pub(in crate::frontend) fn sparkline_image(
     window: &mut Window,
 ) -> Option<Arc<RenderImage>> {
     let rgba: Rgba = color.into();
-    let key = super::hash_of((
-        trend
-            .iter()
-            .map(|v| v.map(f64::to_bits))
-            .collect::<Vec<_>>(),
-        top.to_bits(),
-        size,
-        [density, rgba.r, rgba.g, rgba.b, rgba.a].map(f32::to_bits),
-    ));
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        trend.len().hash(&mut hasher);
+        for v in trend {
+            v.map(f64::to_bits).hash(&mut hasher);
+        }
+        top.to_bits().hash(&mut hasher);
+        size.hash(&mut hasher);
+        [density, rgba.r, rgba.g, rgba.b, rgba.a]
+            .map(f32::to_bits)
+            .hash(&mut hasher);
+        hasher.finish()
+    };
     let cached = SPARKS.with_borrow_mut(|sparks| {
         let index = sparks.iter().position(|(k, _)| *k == key)?;
         let entry = sparks.remove(index)?;

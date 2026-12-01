@@ -189,7 +189,10 @@ fn shadow_area(shadow: &Shadow) -> Bounds<ScaledPixels> {
     } else {
         let margin = ScaledPixels(3. * shadow.blur_radius.0);
         Bounds {
-            origin: point(shadow.bounds.origin.x - margin, shadow.bounds.origin.y - margin),
+            origin: point(
+                shadow.bounds.origin.x - margin,
+                shadow.bounds.origin.y - margin,
+            ),
             size: size(
                 shadow.bounds.size.width + margin * 2.,
                 shadow.bounds.size.height + margin * 2.,
@@ -337,6 +340,118 @@ pub(super) fn local_scene(
         }
     }
     true
+}
+
+/// Bitmask per batch (up to 8 scissor rectangles) indicating which `rects`
+/// have at least one primitive in that batch reaching them.
+pub(super) fn batch_rect_masks(
+    scene: &Scene,
+    batches: &[PrimitiveBatch],
+    rects: &[RECT],
+) -> Option<Vec<u8>> {
+    if !(2..=8).contains(&rects.len()) {
+        return None;
+    }
+    let mut grown = [[0.0f32; 4]; 8];
+    for (dst, r) in grown.iter_mut().zip(rects) {
+        *dst = [
+            r.left as f32 - 2.,
+            r.top as f32 - 2.,
+            r.right as f32 + 2.,
+            r.bottom as f32 + 2.,
+        ];
+    }
+    let count = rects.len();
+    let meets = |b: &Bounds<ScaledPixels>, r: &[f32; 4]| {
+        b.origin.x.0 < r[2]
+            && r[0] < b.origin.x.0 + b.size.width.0
+            && b.origin.y.0 < r[3]
+            && r[1] < b.origin.y.0 + b.size.height.0
+    };
+    let mask_of = |clip: &Bounds<ScaledPixels>, ink: &Bounds<ScaledPixels>| {
+        let mut mask = 0u8;
+        for (i, r) in grown[..count].iter().enumerate() {
+            if meets(clip, r) && meets(ink, r) {
+                mask |= 1u8 << i;
+            }
+        }
+        mask
+    };
+    let all = ((1u16 << count) - 1) as u8;
+    let mut masks = Vec::with_capacity(batches.len());
+    for batch in batches {
+        let mask = match batch {
+            PrimitiveBatch::Shadows(r) => {
+                let mut m = 0u8;
+                for s in &scene.shadows[r.clone()] {
+                    m |= mask_of(&s.content_mask.bounds, &shadow_area(s));
+                    if m == all {
+                        break;
+                    }
+                }
+                m
+            }
+            PrimitiveBatch::Quads(r) => {
+                let mut m = 0u8;
+                for q in &scene.quads[r.clone()] {
+                    m |= mask_of(&q.content_mask.bounds, &q.bounds);
+                    if m == all {
+                        break;
+                    }
+                }
+                m
+            }
+            PrimitiveBatch::Underlines(r) => {
+                let mut m = 0u8;
+                for u in &scene.underlines[r.clone()] {
+                    m |= mask_of(&u.content_mask.bounds, &u.bounds);
+                    if m == all {
+                        break;
+                    }
+                }
+                m
+            }
+            PrimitiveBatch::MonochromeSprites { range, .. } => {
+                let mut m = 0u8;
+                for s in &scene.monochrome_sprites[range.clone()] {
+                    m |= mask_of(
+                        &s.content_mask.bounds,
+                        &glyph_bounds(s.bounds, s.transformation),
+                    );
+                    if m == all {
+                        break;
+                    }
+                }
+                m
+            }
+            PrimitiveBatch::SubpixelSprites { range, .. } => {
+                let mut m = 0u8;
+                for s in &scene.subpixel_sprites[range.clone()] {
+                    m |= mask_of(
+                        &s.content_mask.bounds,
+                        &glyph_bounds(s.bounds, s.transformation),
+                    );
+                    if m == all {
+                        break;
+                    }
+                }
+                m
+            }
+            PrimitiveBatch::PolychromeSprites { range, .. } => {
+                let mut m = 0u8;
+                for s in &scene.polychrome_sprites[range.clone()] {
+                    m |= mask_of(&s.content_mask.bounds, &s.bounds);
+                    if m == all {
+                        break;
+                    }
+                }
+                m
+            }
+            _ => all,
+        };
+        masks.push(mask);
+    }
+    Some(masks)
 }
 
 /// The ink of some batches of a scene, per kind of primitive in draw order.
@@ -495,6 +610,7 @@ impl Snapshot {
     /// moved by `by`. Each primitive is matched with the last frame's, as it
     /// was or moved by `by`; whatever the copy cannot show is drawn. `None`
     /// when nothing of `clip` would be copied.
+    #[cfg(test)]
     pub(super) fn scrolled(
         &self,
         previous: &Self,
@@ -503,6 +619,20 @@ impl Snapshot {
         width: u32,
         height: u32,
         fresh: &FreshTiles,
+    ) -> Option<Scrolled> {
+        let mut scratch = ScrollScratch::default();
+        self.scrolled_with_scratch(previous, clip, by, width, height, fresh, &mut scratch)
+    }
+
+    pub(super) fn scrolled_with_scratch(
+        &self,
+        previous: &Self,
+        clip: RECT,
+        by: (i32, i32),
+        width: u32,
+        height: u32,
+        fresh: &FreshTiles,
+        scratch: &mut ScrollScratch,
     ) -> Option<Scrolled> {
         let copied = RECT {
             left: clip.left.max(clip.left + by.0),
@@ -513,6 +643,7 @@ impl Snapshot {
         if copied.left >= copied.right || copied.top >= copied.bottom {
             return None;
         }
+        scratch.fixed.clear();
         let mut pass = ScrollPass {
             clip,
             copied,
@@ -521,7 +652,7 @@ impl Snapshot {
             height,
             fresh,
             damage: Vec::new(),
-            fixed: Vec::new(),
+            scratch,
             lowest_moved: DrawOrder::MAX,
             moved: 0,
         };
@@ -534,9 +665,10 @@ impl Snapshot {
         // A fixed draw under the copied pixels must show the same one move
         // away: one color, without its edges or corners in `clip`, below all
         // that moved. Anything else there is drawn again.
-        let fixed = std::mem::take(&mut pass.fixed);
-        for (order, ink, covers) in fixed {
-            if !(covers && order < pass.lowest_moved) {
+        let lowest_moved = pass.lowest_moved;
+        for index in 0..pass.scratch.fixed.len() {
+            let (order, ink, covers) = pass.scratch.fixed[index];
+            if !(covers && order < lowest_moved) {
                 pass.include_copied(ink);
                 pass.include_copied(offset(ink, by));
             }
@@ -550,6 +682,18 @@ impl Snapshot {
             moved: pass.moved,
         })
     }
+}
+
+/// Reusable scratch allocations across scroll-copied frames.
+#[derive(Default)]
+pub(super) struct ScrollScratch {
+    used: Vec<bool>,
+    matches: Vec<Option<(usize, u8)>>,
+    heads: collections::FxHashMap<u64, u32>,
+    entries: Vec<(u32, u8, u32)>,
+    /// Draws that stayed in place over the copied pixels: their order,
+    /// where, and whether they cover `clip` with one color.
+    fixed: Vec<(DrawOrder, RECT, bool)>,
 }
 
 /// The plan for a frame that copies scrolled pixels (`Snapshot::scrolled`).
@@ -570,9 +714,7 @@ struct ScrollPass<'a> {
     height: u32,
     fresh: &'a FreshTiles,
     damage: Vec<RECT>,
-    /// Draws that stayed in place over the copied pixels: their order,
-    /// where, and whether they cover `clip` with one color.
-    fixed: Vec<(DrawOrder, RECT, bool)>,
+    scratch: &'a mut ScrollScratch,
     lowest_moved: DrawOrder,
     moved: usize,
 }
@@ -680,7 +822,13 @@ impl ScrollPass<'_> {
     }
 
     fn match_kind<T: Ink>(&mut self, now: &[T], old: &[T]) {
-        let by = point(ScaledPixels(self.by.0 as f32), ScaledPixels(self.by.1 as f32));
+        if now.is_empty() && old.is_empty() {
+            return;
+        }
+        let by = point(
+            ScaledPixels(self.by.0 as f32),
+            ScaledPixels(self.by.1 as f32),
+        );
         let copied = Bounds::from_corners(
             point(
                 ScaledPixels(self.copied.left as f32),
@@ -704,87 +852,104 @@ impl ScrollPass<'_> {
             0 => Some(*item),
             _ => item.shifted(by, true).and_then(|moved| in_copy(&moved)),
         };
-        let mut used = vec![false; old.len()];
+        self.scratch.used.clear();
+        self.scratch.used.resize(old.len(), false);
+        self.scratch.matches.clear();
+        self.scratch.matches.resize(now.len(), None);
         let check = !self.fresh.is_empty();
         let fresh = |item: &T| check && is_fresh(item, self.fresh);
         // What each primitive now matches in the last frame, and how. A
         // scroll keeps the order of what it moves and of what stays, so the
         // match is most often the next unused primitive of the last frame, as
-        // it was or moved: those few are compared directly first. Hashing
-        // every form of every primitive cost more than the rest of a scroll
-        // frame's matching.
+        // it was or moved: those few are compared directly first. When rows
+        // scroll out of view (`> WINDOW` primitives skipped at once), a lazy
+        // hash lookup finds the next surviving row and resyncs `next` to it so
+        // the remaining moved primitives match linearly without hashing `now`.
         const WINDOW: usize = 8;
-        let mut matches: Vec<Option<(usize, u8)>> = vec![None; now.len()];
+        const RESYNC_LIMIT: usize = 512;
         let mut next = 0;
-        let mut unmatched = false;
-        for (item, found) in now.iter().zip(&mut matches) {
-            if fresh(item) {
-                continue;
-            }
-            let own = bytes(item);
-            let mut moved_own: Option<Option<T>> = None;
-            for index in next..old.len().min(next + WINDOW) {
-                if used[index] {
+        let mut indexed = false;
+        {
+            let used = &mut self.scratch.used;
+            let matches = &mut self.scratch.matches;
+            let heads = &mut self.scratch.heads;
+            let entries = &mut self.scratch.entries;
+            for (item, found) in now.iter().zip(matches.iter_mut()) {
+                if fresh(item) {
                     continue;
                 }
-                let candidate = &old[index];
-                let kind = if bytes(candidate) == own {
-                    Some(0)
-                } else {
-                    let moved_own = moved_own.get_or_insert_with(|| in_copy(item));
-                    moved_own
-                        .as_ref()
-                        .zip(form(candidate, 1))
-                        .is_some_and(|(own, seen)| bytes(own) == bytes(&seen))
-                        .then_some(1)
-                };
-                if let Some(kind) = kind {
-                    used[index] = true;
-                    *found = Some((index, kind));
-                    next = index + 1;
-                    break;
-                }
-            }
-            unmatched |= found.is_none();
-        }
-        // The rest by the bytes of each form, among what is still unused:
-        // as it was (0) before moved (1).
-        if unmatched {
-            let mut heads = collections::FxHashMap::<u64, u32>::default();
-            let mut entries: Vec<(u32, u8, u32)> = Vec::new();
-            for (index, item) in old.iter().enumerate() {
-                if used[index] {
-                    continue;
-                }
-                for kind in [0, 1] {
-                    if let Some(seen) = form(item, kind) {
-                        let key = hash_bytes(bytes(&seen));
-                        let next = heads.insert(key, entries.len() as u32).unwrap_or(u32::MAX);
-                        entries.push((index as u32, kind, next));
+                let own = bytes(item);
+                let mut moved_own: Option<Option<T>> = None;
+                for index in next..old.len().min(next + WINDOW) {
+                    if used[index] {
+                        continue;
+                    }
+                    let candidate = &old[index];
+                    let kind = if bytes(candidate) == own {
+                        Some(0)
+                    } else {
+                        let moved_own = moved_own.get_or_insert_with(|| in_copy(item));
+                        moved_own
+                            .as_ref()
+                            .zip(form(candidate, 1))
+                            .is_some_and(|(own, seen)| bytes(own) == bytes(&seen))
+                            .then_some(1)
+                    };
+                    if let Some(kind) = kind {
+                        used[index] = true;
+                        *found = Some((index, kind));
+                        next = index + 1;
+                        break;
                     }
                 }
-            }
-            for (item, found) in now.iter().zip(&mut matches) {
-                if found.is_some() || fresh(item) {
+                if found.is_some() {
                     continue;
                 }
-                for (kind, own) in [(0u8, Some(*item)), (1, in_copy(item))] {
-                    let Some(own) = own else {
+                if !indexed {
+                    indexed = true;
+                    heads.clear();
+                    entries.clear();
+                    // Reverse insertion order so singly-linked `heads` chains
+                    // traverse ascending `old` indices, matching the two-pass scan.
+                    for (index, old_item) in old.iter().enumerate().rev() {
+                        if used[index] {
+                            continue;
+                        }
+                        for kind in [1, 0] {
+                            if let Some(seen) = form(old_item, kind) {
+                                let key = hash_bytes(bytes(&seen));
+                                let prev =
+                                    heads.insert(key, entries.len() as u32).unwrap_or(u32::MAX);
+                                entries.push((index as u32, kind, prev));
+                            }
+                        }
+                    }
+                }
+                let moved_candidate = moved_own.unwrap_or_else(|| in_copy(item));
+                for (kind, candidate_own) in [(0u8, Some(*item)), (1, moved_candidate)] {
+                    let Some(candidate_own) = candidate_own else {
                         continue;
                     };
-                    let own = bytes(&own);
-                    let mut at = heads.get(&hash_bytes(own)).copied().unwrap_or(u32::MAX);
-                    while at != u32::MAX && found.is_none() {
-                        let (index, entry, next) = entries[at as usize];
+                    let own_bytes = bytes(&candidate_own);
+                    let mut at = heads
+                        .get(&hash_bytes(own_bytes))
+                        .copied()
+                        .unwrap_or(u32::MAX);
+                    while at != u32::MAX {
+                        let (index, entry, link) = entries[at as usize];
+                        let index = index as usize;
                         if entry == kind
-                            && !used[index as usize]
-                            && form(&old[index as usize], kind)
-                                .is_some_and(|seen| bytes(&seen) == own)
+                            && !used[index]
+                            && form(&old[index], kind).is_some_and(|seen| bytes(&seen) == own_bytes)
                         {
-                            used[index as usize] = true;
-                            *found = Some((index as usize, kind));
+                            used[index] = true;
+                            *found = Some((index, kind));
+                            if kind == 1 && index > next && index <= next + RESYNC_LIMIT {
+                                next = index + 1;
+                            }
+                            break;
                         }
-                        at = next;
+                        at = link;
                     }
                     if found.is_some() {
                         break;
@@ -792,30 +957,31 @@ impl ScrollPass<'_> {
                 }
             }
         }
-        for (item, found) in now.iter().zip(matches) {
+        for (i, item) in now.iter().enumerate() {
+            let found = self.scratch.matches[i];
             let Some(rect) = self.rect(item) else {
                 if let Some((index, _)) = found {
-                    used[index] = true;
+                    self.scratch.used[index] = true;
                 }
                 continue;
             };
             match found {
                 Some((index, 0)) => {
-                    used[index] = true;
+                    self.scratch.used[index] = true;
                     // Over the copied pixels, or copied itself: one in the
                     // strip that comes into view has its old pixels copied
                     // next to it.
                     if overlaps(&rect, &self.copied)
                         || overlaps(&offset(rect, self.by), &self.copied)
                     {
-                        let covers = item
-                            .plain_fill()
-                            .is_some_and(|(corner, border)| self.uniform_over_clip(item, corner, border));
-                        self.fixed.push((item.order(), rect, covers));
+                        let covers = item.plain_fill().is_some_and(|(corner, border)| {
+                            self.uniform_over_clip(item, corner, border)
+                        });
+                        self.scratch.fixed.push((item.order(), rect, covers));
                     }
                 }
                 Some((index, _)) => {
-                    used[index] = true;
+                    self.scratch.used[index] = true;
                     self.moved += 1;
                     self.lowest_moved = self.lowest_moved.min(item.order());
                     // The copy brings it only from inside the clip to inside
@@ -831,7 +997,7 @@ impl ScrollPass<'_> {
             }
         }
         for (index, item) in old.iter().enumerate() {
-            if !used[index]
+            if !self.scratch.used[index]
                 && let Some(rect) = self.rect(item)
             {
                 // Gone or changed: where it was, but for what the copy
@@ -1924,5 +2090,97 @@ mod tests {
         assert!(r.spare.is_empty());
         assert_eq!(tested.renderer.pipelines.quad_pipeline.buffer_size, 64);
         Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn scrolling_dense_rows_past_the_window_resyncs_linearly_and_filters_scissor_batches() {
+        let none = FreshTiles::default();
+        let clip = rect(0, 20, 300, 180);
+        let mask = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(20.)),
+            size(ScaledPixels(300.), ScaledPixels(160.)),
+        );
+        let mut backdrop = card(8.);
+        backdrop.bounds = Bounds::new(
+            point(ScaledPixels(-20.), ScaledPixels(0.)),
+            size(ScaledPixels(340.), ScaledPixels(200.)),
+        );
+        backdrop.content_mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(-100.), ScaledPixels(-100.)),
+                size(ScaledPixels(500.), ScaledPixels(500.)),
+            ),
+        };
+        let dense = |offset_y: f32| {
+            let mut items = vec![backdrop];
+            // 20 rows × 24 cells = 480 primitives (> WINDOW = 8 per scrolled-out row).
+            for row in 0..20 {
+                let y = 20. + offset_y + row as f32 * 12.;
+                for col in 0..24 {
+                    items.push(Quad {
+                        order: 2,
+                        bounds: Bounds::new(
+                            point(ScaledPixels(col as f32 * 10.), ScaledPixels(y)),
+                            size(ScaledPixels(8.), ScaledPixels(10.)),
+                        ),
+                        content_mask: ContentMask { bounds: mask },
+                        background: hsla(((row * 24 + col) % 37) as f32 / 37., 0.5, 0.5, 1.).into(),
+                        ..Default::default()
+                    });
+                }
+            }
+            quads(items)
+        };
+        // Scroll by 2 full rows (48 primitives skipped at the start of `old`).
+        let mut scratch = ScrollScratch::default();
+        let plan = dense(-24.)
+            .scrolled_with_scratch(&dense(0.), clip, (0, -24), 320, 220, &none, &mut scratch)
+            .expect("copied pixels");
+        assert_eq!(plan.copied, rect(0, 20, 300, 156));
+        assert!(
+            plan.damage.iter().all(|r| r.top >= 156),
+            "unexpected damage in copied region: {:?}",
+            plan.damage
+        );
+        assert!(plan.moved >= 13 * 24);
+
+        // Verify per-scissor-rect batch bitmasks isolate disjoint batches.
+        let mut scene = Scene::default();
+        scene.quads.push(Quad {
+            order: 0,
+            bounds: Bounds::new(
+                point(ScaledPixels(10.), ScaledPixels(10.)),
+                size(ScaledPixels(20.), ScaledPixels(10.)),
+            ),
+            content_mask: ContentMask {
+                bounds: Bounds::new(
+                    point(ScaledPixels(0.), ScaledPixels(0.)),
+                    size(ScaledPixels(300.), ScaledPixels(200.)),
+                ),
+            },
+            ..Default::default()
+        });
+        scene.quads.push(Quad {
+            order: 1,
+            bounds: Bounds::new(
+                point(ScaledPixels(260.), ScaledPixels(160.)),
+                size(ScaledPixels(8.), ScaledPixels(30.)),
+            ),
+            content_mask: ContentMask {
+                bounds: Bounds::new(
+                    point(ScaledPixels(0.), ScaledPixels(0.)),
+                    size(ScaledPixels(300.), ScaledPixels(200.)),
+                ),
+            },
+            ..Default::default()
+        });
+        let batches = [PrimitiveBatch::Quads(0..1), PrimitiveBatch::Quads(1..2)];
+        let masks = batch_rect_masks(
+            &scene,
+            &batches,
+            &[rect(0, 0, 50, 40), rect(250, 150, 280, 200)],
+        )
+        .unwrap();
+        assert_eq!(masks, vec![0b01, 0b10]);
     }
 }
