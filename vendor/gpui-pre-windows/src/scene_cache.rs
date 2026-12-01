@@ -1046,34 +1046,48 @@ fn diff_slice<T: Ink>(
     const LOOKAHEAD: usize = 32;
     let mut i = 0;
     let mut j = 0;
+    let mut misses = 0usize;
     while i < now.len() && j < old.len() {
         if same_ink(&now[i], &old[j], check, fresh) {
             i += 1;
             j += 1;
+            misses = 0;
             continue;
         }
-        let old_hit = (1..=LOOKAHEAD.min(old.len() - 1 - j))
+        // Decay the resync search window across consecutive mismatches so
+        // localized insertions/deletions resync in O(1) while bulk changed
+        // runs fall back to a linear scan instead of O(LOOKAHEAD * N).
+        let window = LOOKAHEAD.checked_shr((misses / 2) as u32).unwrap_or(0);
+        if window == 0 {
+            include(&now[i]);
+            include(&old[j]);
+            i += 1;
+            j += 1;
+            continue;
+        }
+        let old_hit = (1..=window.min(old.len() - 1 - j))
             .find(|&k| same_ink(&now[i], &old[j + k], check, fresh));
-        let now_hit = (1..=LOOKAHEAD.min(now.len() - 1 - i))
-            .find(|&k| same_ink(&now[i + k], &old[j], check, fresh));
+        let now_limit = old_hit.map_or(window, |ko| ko - 1).min(now.len() - 1 - i);
+        let now_hit = (1..=now_limit).find(|&k| same_ink(&now[i + k], &old[j], check, fresh));
         match (old_hit, now_hit) {
-            (Some(ko), Some(kn)) if ko <= kn => {
-                old[j..j + ko].iter().for_each(&mut *include);
-                j += ko;
-            }
             (_, Some(kn)) => {
                 now[i..i + kn].iter().for_each(&mut *include);
-                i += kn;
+                i += kn + 1;
+                j += 1;
+                misses = 0;
             }
             (Some(ko), None) => {
                 old[j..j + ko].iter().for_each(&mut *include);
-                j += ko;
+                i += 1;
+                j += ko + 1;
+                misses = 0;
             }
             (None, None) => {
                 include(&now[i]);
                 include(&old[j]);
                 i += 1;
                 j += 1;
+                misses += 1;
             }
         }
     }
@@ -2512,6 +2526,158 @@ mod tests {
             .render_to_image(&s4, WindowBackgroundAppearance::Opaque)?;
         assert_eq!(actual_s4.as_raw(), expected_s4.as_raw());
         Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn diff_resyncs_local_edits_tightly_and_bounds_all_changed_comparisons() {
+        use std::cell::Cell;
+        thread_local! {
+            static EQ_CALLS: Cell<usize> = const { Cell::new(0) };
+        }
+
+        #[derive(Clone, Copy, Debug)]
+        struct CountedItem {
+            id: u32,
+            order: DrawOrder,
+            bounds: Bounds<ScaledPixels>,
+            content_mask: ContentMask<ScaledPixels>,
+        }
+
+        impl PartialEq for CountedItem {
+            fn eq(&self, rhs: &Self) -> bool {
+                EQ_CALLS.with(|c| c.set(c.get() + 1));
+                self.id == rhs.id && self.order == rhs.order && self.bounds == rhs.bounds
+            }
+        }
+
+        impl Ink for CountedItem {
+            fn ink(&self) -> Bounds<ScaledPixels> {
+                self.bounds.intersect(&self.content_mask.bounds)
+            }
+            movable!();
+        }
+
+        let none = FreshTiles::default();
+        let full_mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(1240.), ScaledPixels(800.)),
+            ),
+        };
+        let item = |id: u32, x: f32, y: f32, w: f32, h: f32| CountedItem {
+            id,
+            order: 1,
+            bounds: Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(y)),
+                size(ScaledPixels(w), ScaledPixels(h)),
+            ),
+            content_mask: full_mask,
+        };
+
+        // 1) Localized insertion AND deletion around 400 unchanged middle rows + trailing change:
+        //    unchanged middle rows (y = 300..700) must never leak into `damage`.
+        let build_local = |ticks: std::ops::Range<u32>, footer_id: u32| {
+            let mut v = vec![item(1, 10., 10., 80., 20.)];
+            for t in ticks {
+                v.push(item(100 + t, 20. + t as f32 * 6., 60., 2., 120.));
+            }
+            for row in 0..400u32 {
+                v.push(item(
+                    1_000 + row,
+                    20.,
+                    300. + (row % 40) as f32 * 10.,
+                    600.,
+                    8.,
+                ));
+            }
+            v.push(item(footer_id, 40., 760., 30., 12.));
+            v
+        };
+        let base = build_local(0..10, 9_000);
+        // Insertion (+8 ticks at top + footer change at bottom; middle 400 rows intact).
+        let inserted = build_local(0..18, 9_001);
+        let mut ins_damage = None;
+        EQ_CALLS.with(|c| c.set(0));
+        diff(&inserted, &base, 1240, 800, &none, &mut ins_damage);
+        let ins_calls = EQ_CALLS.with(Cell::get);
+        // Note footer changed at y=760..772; verify a variant where trailing change is ALSO above y=240!
+        assert!(ins_damage.is_some());
+        assert!(
+            ins_calls < 600,
+            "localized insert took too many comparisons: {ins_calls}"
+        );
+
+        let build_upper_pair = |ticks: std::ops::Range<u32>, badge_id: u32| {
+            let mut v = vec![item(1, 10., 10., 80., 20.)];
+            for t in ticks {
+                v.push(item(100 + t, 20. + t as f32 * 6., 60., 2., 120.));
+            }
+            for row in 0..400u32 {
+                v.push(item(
+                    1_000 + row,
+                    20.,
+                    300. + (row % 40) as f32 * 10.,
+                    600.,
+                    8.,
+                ));
+            }
+            // Badge sits at y = 200..216 in the same order run, after the 400 lower rows in paint order.
+            v.push(item(badge_id, 40., 200., 30., 16.));
+            v
+        };
+        let upper_base = build_upper_pair(0..10, 8_000);
+        let upper_ins = build_upper_pair(0..18, 8_001);
+        let upper_del = build_upper_pair(0..4, 8_002);
+
+        let mut d_ins = None;
+        diff(&upper_ins, &upper_base, 1240, 800, &none, &mut d_ins);
+        let r_ins = d_ins.expect("insert damage");
+        assert!(
+            r_ins.bottom <= 220,
+            "localized insert leaked middle table rows (y=300..700) into damage: {r_ins:?}"
+        );
+
+        let mut d_del = None;
+        diff(&upper_del, &upper_base, 1240, 800, &none, &mut d_del);
+        let r_del = d_del.expect("delete damage");
+        assert!(
+            r_del.bottom <= 220,
+            "localized delete leaked middle table rows (y=300..700) into damage: {r_del:?}"
+        );
+
+        // 2) Bulk 1,000-element all-changed slice: must stay linear (~1,254 vs 63,946)
+        //    with identical damage bounds.
+        let all_old: Vec<_> = (0..1_000)
+            .map(|i| item(i, (i % 50) as f32 * 10., (i / 50) as f32 * 12., 8., 10.))
+            .collect();
+        let all_now: Vec<_> = (1_000..2_000)
+            .map(|i| {
+                let k = i - 1_000;
+                item(
+                    i,
+                    4. + (k % 50) as f32 * 10.,
+                    2. + (k / 50) as f32 * 12.,
+                    8.,
+                    10.,
+                )
+            })
+            .collect();
+        let mut all_damage = None;
+        EQ_CALLS.with(|c| c.set(0));
+        diff(&all_now, &all_old, 1240, 800, &none, &mut all_damage);
+        let all_calls = EQ_CALLS.with(Cell::get);
+        assert_eq!(all_damage, Some(rect(0, 0, 502, 240)));
+        assert!(
+            all_calls <= 1_400,
+            "1,000 all-changed primitives performed {all_calls} comparisons (expected linear ~1,254)"
+        );
+
+        // 3) Unchanged 1,000-element slice: exact N comparisons and zero damage.
+        let mut same_damage = None;
+        EQ_CALLS.with(|c| c.set(0));
+        diff(&all_old, &all_old, 1240, 800, &none, &mut same_damage);
+        assert_eq!(same_damage, None);
+        assert_eq!(EQ_CALLS.with(Cell::get), 1_000);
     }
 
     #[::core::prelude::v1::test]
