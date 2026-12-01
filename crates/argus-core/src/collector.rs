@@ -45,6 +45,7 @@ pub trait SystemSource {
 pub trait ProcessSource {
     fn sample_started(&self) -> Option<Instant>;
     fn set_extra_counters(&mut self, rows: crate::ExtraCounters);
+    fn set_background(&mut self, _background: bool) {}
     fn prefetch(&mut self, _logical_cpus: u32) {}
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
@@ -121,6 +122,10 @@ impl ProcessSource for ProcessTracker {
 
     fn set_extra_counters(&mut self, rows: crate::ExtraCounters) {
         ProcessTracker::set_extra_counters(self, rows);
+    }
+
+    fn set_background(&mut self, background: bool) {
+        ProcessTracker::set_background(self, background);
     }
 
     fn prefetch(&mut self, logical_cpus: u32) {
@@ -300,6 +305,12 @@ where
     /// details pane show (`ProcessRow::extra`), from the next sample on.
     pub fn set_extra_counters(&mut self, rows: crate::ExtraCounters) {
         self.processes.set_extra_counters(rows);
+    }
+
+    /// Marks whether the host window is hidden or minimized so background
+    /// ticks avoid per-process priority queries unused by monitors or history.
+    pub fn set_background(&mut self, background: bool) {
+        self.processes.set_background(background);
     }
 
     pub fn sample(&mut self) -> Snapshot {

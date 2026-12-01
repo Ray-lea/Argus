@@ -362,27 +362,33 @@ impl SensorClient {
                 }
             }
             for core in &mut frame.cores {
-                let samples: Vec<_> = snapshot
-                    .hardware
-                    .cpu
-                    .threads
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, thread)| thread.core == core.core)
-                    .map(|(index, _)| snapshot.hardware.cpu_idle.get(index))
-                    .collect();
-                let average = |field: fn(&argus_core::hardware::CpuIdle) -> Option<f32>| {
-                    let values: Option<Vec<_>> = samples
-                        .iter()
-                        .map(|sample| sample.and_then(field))
-                        .collect();
-                    values
-                        .filter(|v| !v.is_empty())
-                        .map(|v| v.iter().sum::<f32>() / v.len() as f32)
-                };
-                core.os_c1_percent = average(|s| s.c1);
-                core.os_c2_percent = average(|s| s.c2);
-                core.os_c3_percent = average(|s| s.c3);
+                let mut count = 0u32;
+                let (mut c1_sum, mut c1_ok) = (0.0f32, true);
+                let (mut c2_sum, mut c2_ok) = (0.0f32, true);
+                let (mut c3_sum, mut c3_ok) = (0.0f32, true);
+                for (index, thread) in snapshot.hardware.cpu.threads.iter().enumerate() {
+                    if thread.core != core.core {
+                        continue;
+                    }
+                    count += 1;
+                    let sample = snapshot.hardware.cpu_idle.get(index);
+                    match sample.and_then(|s| s.c1) {
+                        Some(v) => c1_sum += v,
+                        None => c1_ok = false,
+                    }
+                    match sample.and_then(|s| s.c2) {
+                        Some(v) => c2_sum += v,
+                        None => c2_ok = false,
+                    }
+                    match sample.and_then(|s| s.c3) {
+                        Some(v) => c3_sum += v,
+                        None => c3_ok = false,
+                    }
+                }
+                let avg = |sum: f32, ok: bool| (count > 0 && ok).then(|| sum / count as f32);
+                core.os_c1_percent = avg(c1_sum, c1_ok);
+                core.os_c2_percent = avg(c2_sum, c2_ok);
+                core.os_c3_percent = avg(c3_sum, c3_ok);
                 if core.clock_mhz.is_none() {
                     core.clock_mhz = snapshot
                         .hardware

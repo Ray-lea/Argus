@@ -2,6 +2,7 @@
 //! reads completed network frames; it never waits for a service round trip.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -117,7 +118,7 @@ struct RuleControl {
     stop: bool,
 }
 
-type RuleShared = Arc<(Mutex<RuleControl>, Condvar)>;
+type RuleShared = Arc<(Mutex<RuleControl>, Condvar, AtomicBool)>;
 
 pub struct RuleRunner {
     shared: RuleShared,
@@ -210,10 +211,17 @@ impl RuleRunner {
     }
 
     pub fn set_rules(&self, rules: Vec<ProcessRule>) {
+        let has_active = rules
+            .iter()
+            .any(|r| r.enabled && (r.priority.is_some() || r.efficiency.is_some()));
         let mut control = self.shared.0.lock().unwrap();
+        self.shared.2.store(has_active, Ordering::Release);
         control.rules = Arc::new(rules);
         control.version += 1;
         control.stats.clear();
+        if !has_active {
+            control.pending = None;
+        }
         self.shared.1.notify_one();
     }
 
@@ -222,6 +230,9 @@ impl RuleRunner {
     }
 
     pub fn observe(&self, processes: &[ProcessRow]) {
+        if self.thread.is_none() || !self.shared.2.load(Ordering::Acquire) {
+            return;
+        }
         self.submit(
             processes
                 .iter()
@@ -261,6 +272,8 @@ struct Rates {
     previous: Option<Arc<NetworkFrame>>,
     identities: HashMap<u32, ProcessBirthMs>,
     values: HashMap<u32, (ProcessBirthMs, u64, u64)>,
+    old_scratch: HashMap<u32, (u64, u64, u64)>,
+    current_scratch: HashMap<u32, ProcessBirthMs>,
 }
 
 impl Rates {
@@ -280,22 +293,42 @@ impl Rates {
         if let Some(previous) = same_epoch
             && advance
         {
-            let old: HashMap<_, _> = previous
-                .counters
-                .iter()
-                .map(|&(pid, generation, _, sent, received)| (pid, (generation, sent, received)))
-                .collect();
-            let current: HashMap<_, _> = processes.iter().map(|p| (p.pid, p.create_time)).collect();
+            self.old_scratch.clear();
+            let old_reserve = previous.counters.len() + 32;
+            if self.old_scratch.capacity() > old_reserve * 2 {
+                self.old_scratch.shrink_to(old_reserve);
+            }
+            self.old_scratch.extend(
+                previous
+                    .counters
+                    .iter()
+                    .map(|&(pid, generation, _, sent, received)| {
+                        (pid, (generation, sent, received))
+                    }),
+            );
+            self.current_scratch.clear();
+            let proc_reserve = processes.len() + 32;
+            if self.current_scratch.capacity() > proc_reserve * 2 {
+                self.current_scratch.shrink_to(proc_reserve);
+            }
+            self.current_scratch
+                .extend(processes.iter().map(|p| (p.pid, p.create_time)));
             let elapsed = frame.elapsed_us - previous.elapsed_us;
+            let prev_vals = self.values.len();
             self.values.clear();
+            let val_reserve = prev_vals + 32;
+            if self.values.capacity() > val_reserve * 2 {
+                self.values.shrink_to(val_reserve);
+            }
             for &(pid, generation, first_us, sent, received) in &frame.counters {
-                let Some(&created) = current
+                let Some(&created) = self
+                    .current_scratch
                     .get(&pid)
                     .filter(|&&c| self.identities.get(&pid) == Some(&c))
                 else {
                     continue;
                 };
-                let baseline = match old.get(&pid) {
+                let baseline = match self.old_scratch.get(&pid) {
                     Some(&(g, s, r)) if g == generation => Some((s, r)),
                     _ if first_us > previous.elapsed_us => Some((0, 0)),
                     _ => None,
@@ -326,7 +359,13 @@ impl Rates {
             }
         }
         if advance {
-            self.identities = processes.iter().map(|p| (p.pid, p.create_time)).collect();
+            self.identities.clear();
+            let proc_reserve = processes.len() + 32;
+            if self.identities.capacity() > proc_reserve * 2 {
+                self.identities.shrink_to(proc_reserve);
+            }
+            self.identities
+                .extend(processes.iter().map(|p| (p.pid, p.create_time)));
             self.previous = Some(frame);
         }
     }

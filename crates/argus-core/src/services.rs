@@ -255,11 +255,7 @@ mod native {
                     Err(err) => return Err(err.into()),
                 }
             }
-            out.sort_by(|a, b| {
-                a.display_name
-                    .to_lowercase()
-                    .cmp(&b.display_name.to_lowercase())
-            });
+            out.sort_by_cached_key(|s| s.display_name.to_lowercase());
             Ok(out)
         }
 

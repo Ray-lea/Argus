@@ -510,6 +510,7 @@ impl Sampler {
                     }
 
                     let stale_after = schedule.taken(now, forced, period);
+                    collector.set_background(state != WindowState::Shown);
                     let mut builder = collector.sample_unsealed();
                     let snapshot = builder.snapshot_mut();
                     sensors.enrich(snapshot, kernel_sensors, period, stale_after);

@@ -186,6 +186,10 @@ pub(super) struct Tracked {
     facts: Facts,
     fact_reads: u8,
     fact_pending: bool,
+    priorities_read: bool,
+    efficiency: bool,
+    io_priority: Option<crate::actions::IoPriority>,
+    memory_priority: Option<crate::actions::MemoryPriority>,
     web_view: Option<Box<webview::State>>,
     package: Option<Box<Package>>,
 }
@@ -232,6 +236,7 @@ pub struct ProcessTracker {
     native_disk: bool,
     /// The rows that carry `ProcessExtra`.
     extra: ExtraCounters,
+    background: bool,
     previous_cycles: Option<SystemCycles>,
     cycle_clock: CycleClock,
     /// Total and per-processor usage from idle cycles over the latest
@@ -261,6 +266,7 @@ impl ProcessTracker {
             last_systime: 0,
             native_disk: crate::disk_process::standard_supported(),
             extra: ExtraCounters::Off,
+            background: false,
             previous_cycles: None,
             cycle_clock: CycleClock::new(),
             cycle_usage: None,
@@ -277,6 +283,13 @@ impl ProcessTracker {
     /// pane show (`ProcessRow::extra`), from the next sample on.
     pub fn set_extra_counters(&mut self, rows: ExtraCounters) {
         self.extra = rows;
+    }
+
+    /// While hidden or minimized, reuses each running instance's cached
+    /// priority and QoS attributes instead of issuing three kernel queries
+    /// per process on every background tick.
+    pub fn set_background(&mut self, background: bool) {
+        self.background = background;
     }
 
     /// When the latest accepted native counter query started.
@@ -463,6 +476,10 @@ impl ProcessTracker {
                             facts: Facts::default(),
                             fact_reads: 0,
                             fact_pending: false,
+                            priorities_read: false,
+                            efficiency: false,
+                            io_priority: None,
+                            memory_priority: None,
                             web_view: runtime,
                             package,
                         }),
@@ -476,6 +493,21 @@ impl ProcessTracker {
                 // can keep this zero-thread record present indefinitely. Its
                 // final CPU and I/O counters still come from this snapshot.
                 entry.handle = None;
+                entry.efficiency = false;
+                entry.io_priority = None;
+                entry.memory_priority = None;
+                entry.priorities_read = true;
+            } else if !self.background || !entry.priorities_read {
+                entry.efficiency = entry.handle.as_ref().is_some_and(|h| efficiency_mode(h.0));
+                entry.io_priority = entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| crate::actions::io_priority(h.0));
+                entry.memory_priority = entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| crate::actions::memory_priority(h.0));
+                entry.priorities_read = true;
             }
             if let Some(runtime) = entry.web_view.as_mut() {
                 if let Some(line) = &entry.facts.command_line {
@@ -594,15 +626,9 @@ impl ProcessTracker {
                 // Only fully suspended processes can be frozen: one query for
                 // the few of them, none for the rest.
                 frozen: suspended && entry.handle.as_ref().is_some_and(|h| frozen(h.0)),
-                efficiency: entry.handle.as_ref().is_some_and(|h| efficiency_mode(h.0)),
-                io_priority: entry
-                    .handle
-                    .as_ref()
-                    .and_then(|h| crate::actions::io_priority(h.0)),
-                memory_priority: entry
-                    .handle
-                    .as_ref()
-                    .and_then(|h| crate::actions::memory_priority(h.0)),
+                efficiency: entry.efficiency,
+                io_priority: entry.io_priority,
+                memory_priority: entry.memory_priority,
                 app_window: false,
                 windows_process: meta.is_some_and(|m| m.windows_component)
                     || kernel_process(pid, entry.parent, &entry.name, entry.path.is_some()),
