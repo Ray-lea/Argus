@@ -567,39 +567,6 @@ impl Desktop {
             && self.perf.history.pin.is_none()
     }
 
-    /// The running processes in the recorded frames' terms: private working
-    /// set as memory, all I/O, sent and received together, dedicated GPU memory.
-    fn history_live_processes(&self) -> Vec<Value> {
-        self.snapshot
-            .as_ref()
-            .map(|s| &s.processes[..])
-            .unwrap_or_default()
-            .iter()
-            .map(|process| {
-                let io = process.io_read + process.io_write + process.io_other;
-                let net = process.net_sent + process.net_received;
-                json!({
-                    "name": process.name,
-                    "pid": process.pid,
-                    "createTime": process.create_time.0,
-                    "cpu": process.cpu,
-                    "mem": process.private_ws,
-                    "io": io,
-                    "gpu": process.gpu,
-                    "net": net,
-                    "diskRead": process.disk_read,
-                    "diskWrite": process.disk_write,
-                    "gpuMem": process.gpu_dedicated,
-                    "power": process.power,
-                    "threads": process.threads,
-                    "handles": process.handles,
-                    "appWindow": process.app_window,
-                    "windowsProcess": process.windows_process,
-                })
-            })
-            .collect()
-    }
-
     /// The network unit the readings use.
     fn history_bits(&self) -> bool {
         self.prefs.get::<String>("netUnit", "bytes".into()) == "bits"
@@ -1407,8 +1374,8 @@ impl Desktop {
                 self.history_restore_default_overlay();
             }
         }
-        self.perf.history.frame = self.data.get("historyFrame").cloned();
-        self.perf.history.table = self.data.get("historyTable").cloned();
+        self.perf.history.frame = self.data.get("historyFrame").cloned().map(Rc::new);
+        self.perf.history.table = self.data.get("historyTable").cloned().map(Rc::new);
         self.perf.history.first = self
             .data
             .get("historyRange")
@@ -1644,8 +1611,9 @@ impl Desktop {
             }
             (PendingCommand::HistoryFrame { ts }, AppReply::HistoryFrame(frame)) => {
                 if Some(*ts) == self.perf.history.frame_at {
-                    self.perf.history.frame =
-                        Some(serde_json::to_value(frame).expect("serializable history frame"));
+                    self.perf.history.frame = Some(Rc::new(
+                        serde_json::to_value(frame).expect("serializable history frame"),
+                    ));
                 }
             }
             (
@@ -1656,7 +1624,7 @@ impl Desktop {
             ) => {
                 let val = serde_json::to_value(table).expect("serializable history table");
                 match cache {
-                    Some("historyTrends") => self.perf.history.trends = Some(val),
+                    Some("historyTrends") => self.perf.history.trends = Some(Rc::new(val)),
                     Some(curve) if curve.starts_with("historyCurve.") => {
                         if let Some(key) = ["cpu", "mem", "disk", "net", "gpu"]
                             .into_iter()
@@ -1669,7 +1637,7 @@ impl Desktop {
                             self.perf.history.curves.insert(key, val);
                         }
                     }
-                    _ => self.perf.history.table = Some(val),
+                    _ => self.perf.history.table = Some(Rc::new(val)),
                 }
             }
             (PendingCommand::Unit("history_range"), AppReply::HistoryRange(range)) => {
@@ -2112,7 +2080,14 @@ impl Desktop {
             cx,
         );
         let table = match self.perf.history.source {
-            Source::System => self.history_table(window, cx),
+            Source::System => self.region(
+                regions::RegionKind::HistoryTable,
+                StyleRefinement::default()
+                    .flex_1()
+                    .min_h(px(self.history_table_min_height()))
+                    .w_full(),
+                cx,
+            ),
             Source::Watch => self.watch_panel(window, cx),
         };
         let dragging = self.perf.history.drag.is_some();

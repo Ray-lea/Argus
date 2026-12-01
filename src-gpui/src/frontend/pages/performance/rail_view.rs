@@ -4,6 +4,7 @@ use super::disk::disk_title;
 use super::{battery_state, duration, gb, gb_symbol, ghz, missing, npu_percent, rail};
 use charts::{Line, RateScale, Scale};
 use gpui_kit::base::ElementExt;
+use gpui_kit::component::ActiveTheme;
 
 /// Device list geometry (the interface's `.dev` rows).
 pub(super) const ROW_HEIGHT: f32 = 58.;
@@ -24,10 +25,36 @@ const SHORT_CARD: f32 = 640.;
 /// The selection marker follows the actual wrapped names, including when
 /// the rail is resized or the user changes the base font size.
 pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) -> Pixels {
+    type StyleSig = (u32, u32, u32, SharedString);
+    thread_local! {
+        static HEIGHTS: RefCell<(Option<StyleSig>, HashMap<(String, u32), Pixels>)> =
+            RefCell::new((None, HashMap::new()));
+    }
+    let size = theme::font(13.);
+    let sig = (
+        f32::from(size).to_bits(),
+        f32::from(window.rem_size()).to_bits(),
+        window.scale_factor().to_bits(),
+        cx.theme().font_family.clone(),
+    );
+    let width_bits = f32::from(width).to_bits();
+    if let Some(cached) = HEIGHTS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.0.as_ref() != Some(&sig) {
+            cache.0 = Some(sig.clone());
+            cache.1.clear();
+        }
+        cache
+            .1
+            .iter()
+            .find(|((name, w), _)| *w == width_bits && name == title)
+            .map(|(_, &height)| height)
+    }) {
+        return cached;
+    }
     let line_height = |size: Pixels| {
         window.pixel_snap(theme::line_height().to_pixels(size.into(), window.rem_size()))
     };
-    let size = theme::font(13.);
     let title_line = line_height(size);
     let run = theme::text_run(title, theme::LABEL_WEIGHT, cx);
     let height = window
@@ -36,7 +63,16 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
         .map_or(title_line, |lines| {
             lines.iter().map(|line| line.size(title_line).height).sum()
         });
-    px(ROW_HEIGHT).max(height + line_height(theme::font(12.)) + px(2. * ROW_PADDING + 2.))
+    let result =
+        px(ROW_HEIGHT).max(height + line_height(theme::font(12.)) + px(2. * ROW_PADDING + 2.));
+    HEIGHTS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if cache.1.len() >= 64 {
+            cache.1.clear();
+        }
+        cache.1.insert((title.to_owned(), width_bits), result);
+    });
+    result
 }
 
 #[derive(Clone)]

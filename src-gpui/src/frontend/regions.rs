@@ -25,6 +25,9 @@ pub(super) enum RegionKind {
     /// The history page's chart card: it moves on its own while it follows
     /// the clock, the page around it replaying.
     HistoryChart,
+    /// The history page's process table card: scrolls its rows in isolation
+    /// while the lanes and toolbar around it replay.
+    HistoryTable,
 }
 
 /// One view type for each kind of region: the frame trace lists the views a
@@ -37,6 +40,7 @@ pub(super) mod named {
     pub struct Navigation;
     pub struct Header;
     pub struct HistoryChart;
+    pub struct HistoryTable;
 }
 
 pub(super) struct Region<Name: 'static> {
@@ -99,6 +103,7 @@ impl Desktop {
                 RegionKind::Navigation => view::<named::Navigation>(desktop, kind, cx),
                 RegionKind::Header => view::<named::Header>(desktop, kind, cx),
                 RegionKind::HistoryChart => view::<named::HistoryChart>(desktop, kind, cx),
+                RegionKind::HistoryTable => view::<named::HistoryTable>(desktop, kind, cx),
             })
             .clone()
             .cached(style)
@@ -203,6 +208,7 @@ impl Desktop {
                 .child(self.page_header(window, cx))
                 .into_any_element(),
             RegionKind::HistoryChart => self.history_chart_region(window, cx),
+            RegionKind::HistoryTable => self.history_table(window, cx),
         };
         drop(_render_guard);
         let added = self

@@ -53,7 +53,7 @@ pub(in crate::frontend) struct ProcessPageState {
 
 /// Secondary list pages state: services, startup entries, and network connections.
 pub(in crate::frontend) struct NetworkListState {
-    pub services: Option<Arc<Vec<Arc<argus_core::services::ServiceInfo>>>>,
+    pub services: Option<lists::ServiceList>,
     pub startup: Option<Arc<Vec<Arc<argus_core::startup::StartupItem>>>>,
     /// Connection list as last read, shared with row builds off the UI thread.
     pub connections: Option<Arc<Vec<Arc<argus_core::connections::Connection>>>>,

@@ -235,9 +235,9 @@ pub(super) fn group_rows(
     let query = options.query.trim().to_lowercase();
     let numeric = !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit());
     let matches = |p: &ProcessRow| {
-        let contains = |value: &str| value.to_lowercase().contains(&query);
+        let contains = |value: &str| super::contains_folded(value, &query);
         query.is_empty()
-            || (numeric && p.pid.to_string().starts_with(&query))
+            || (numeric && super::pid_starts_with(p.pid, &query))
             || contains(&p.name)
             || p.description.as_deref().is_some_and(contains)
             || p.company.as_deref().is_some_and(contains)
@@ -304,8 +304,8 @@ pub(super) fn group_rows(
                 };
                 // A search that names the app shows all of it; otherwise only the matches.
                 let shown = if !query.is_empty()
-                    && !label.to_lowercase().contains(&query)
-                    && !name.to_lowercase().contains(&query)
+                    && !super::contains_folded(&label, &query)
+                    && !super::contains_folded(name, &query)
                 {
                     let shown: Vec<u32> = members
                         .iter()
@@ -407,24 +407,26 @@ pub(super) fn group_rows(
     // Like Windows Task Manager: sorted by name, apps come first under their
     // own heading. Other sorts keep one list.
     if options.sort == ProcessColumn::Name {
-        for section in [
+        let mut buckets: [Vec<Row>; 3] = Default::default();
+        for row in top {
+            let app = row.members().any(|p| p.app_window);
+            let slot = if app {
+                0
+            } else if row.members().all(|p| p.windows_process) {
+                2
+            } else {
+                1
+            };
+            buckets[slot].push(row);
+        }
+        for (section, grouped) in [
             SectionKind::Apps,
             SectionKind::Background,
             SectionKind::Windows,
-        ] {
-            let grouped: Vec<_> = top
-                .iter()
-                .filter(|r| {
-                    let app = r.members().any(|p| p.app_window);
-                    let system = r.members().all(|p| p.windows_process);
-                    match section {
-                        SectionKind::Apps => app,
-                        SectionKind::Windows => !app && system,
-                        SectionKind::Background | SectionKind::User => !app && !system,
-                    }
-                })
-                .cloned()
-                .collect();
+        ]
+        .into_iter()
+        .zip(buckets)
+        {
             if grouped.is_empty() {
                 continue;
             }

@@ -742,11 +742,39 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> f32 {
+        thread_local! {
+            static LABEL_WIDTHS: RefCell<(
+                Option<(argus_core::i18n::Locale, u32, SharedString)>,
+                HashMap<String, f32>,
+            )> = RefCell::new((None, HashMap::new()));
+        }
         let size = theme::font(13.);
-        let widest = names
-            .into_iter()
-            .map(|name| f32::from(theme::text_width(name, size, window, cx)).ceil() + 1.)
-            .fold(0., f32::max);
+        let style_key = (
+            argus_core::i18n::locale(),
+            f32::from(size).to_bits(),
+            cx.theme().font_family.clone(),
+        );
+        let widest = LABEL_WIDTHS.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            if cache.0.as_ref() != Some(&style_key) {
+                cache.0 = Some(style_key);
+                cache.1.clear();
+            }
+            names
+                .into_iter()
+                .map(|name| {
+                    if let Some(&width) = cache.1.get(name) {
+                        return width;
+                    }
+                    let width = f32::from(theme::text_width(name, size, window, cx)).ceil() + 1.;
+                    if cache.1.len() >= 128 {
+                        cache.1.clear();
+                    }
+                    cache.1.insert(name.to_owned(), width);
+                    width
+                })
+                .fold(0., f32::max)
+        });
         let content = self.details_display_width(window) - 32. - scrollbar::SIZE;
         widest.clamp(
             FACT_NAME_WIDTH,
@@ -1189,44 +1217,36 @@ impl Desktop {
     }
 
     fn details_section_title(&self, title: String) -> AnyElement {
-        div()
-            .mt(px(20.))
-            .mb(px(6.))
+        use crate::frontend::plain::{PlainStyled as _, plain};
+        let mut row = plain()
             .text_size(theme::font(12.))
             .font_weight(theme::LABEL_WEIGHT)
-            .text_color(self.nav.palette.muted)
-            .child(title)
-            .into_any_element()
+            .text_color(self.nav.palette.muted);
+        row.plain_style().margin.top = Some(px(20.).into());
+        row.plain_style().margin.bottom = Some(px(6.).into());
+        row.child(title).into_any_element()
     }
 
     /// Name and value pairs in two columns.
     fn details_facts(&self, rows: Vec<(String, AnyElement)>, names: f32) -> AnyElement {
+        use crate::frontend::plain::{PlainStyled as _, plain};
         let p = self.nav.palette;
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(5.))
-            .children(rows.into_iter().map(|(name, value)| {
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .w(px(names))
-                            .flex_shrink_0()
-                            .text_color(p.muted)
-                            .child(name),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .font_features(tabular())
-                            .child(value),
-                    )
-            }))
-            .into_any_element()
+        let tabular_features = tabular();
+        let mut list = plain().flex().gap(px(5.));
+        list.plain_style().flex_direction = Some(FlexDirection::Column);
+        for (name, value) in rows {
+            let mut row = plain().flex().gap(px(12.));
+            row.plain_style().align_items = Some(AlignItems::FlexStart);
+            let label_box = plain()
+                .w(px(names))
+                .flex_shrink_0()
+                .text_color(p.muted)
+                .child(name);
+            let mut value_box = plain().flex_1().min_w_0();
+            value_box.text_style().font_features = Some(tabular_features.clone());
+            list = list.child(row.child(label_box).child(value_box.child(value)));
+        }
+        list.into_any_element()
     }
 
     /// Monospaced, selectable text in a box: a path or a command line.
@@ -1561,6 +1581,9 @@ impl Desktop {
     /// process shows its readings; the overview of the machine changes only
     /// when a part of it does, and is otherwise left as drawn.
     pub(in crate::frontend) fn details_follow_sample(&self) -> bool {
+        if !self.details_shown() {
+            return false;
+        }
         use std::hash::{Hash, Hasher};
         let key = self
             .process

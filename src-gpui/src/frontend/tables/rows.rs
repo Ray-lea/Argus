@@ -234,18 +234,11 @@ impl Desktop {
             .find(|process| process.pid == pid)
     }
     /// Display names of the services running in each process, by PID.
-    pub(in crate::frontend) fn hosted_services(&self) -> HashMap<u64, Vec<String>> {
-        let mut hosted: HashMap<u64, Vec<String>> = HashMap::new();
-        if let Some(services) = self.net_lists.services.as_deref() {
-            for service in services {
-                if service.pid != 0 {
-                    hosted
-                        .entry(u64::from(service.pid))
-                        .or_default()
-                        .push(service.display_name.clone());
-                }
-            }
-        }
-        hosted
+    pub(in crate::frontend) fn hosted_services(&self) -> Arc<HashMap<u64, Vec<String>>> {
+        self.net_lists
+            .services
+            .as_ref()
+            .map(|services| Arc::clone(&services.hosted))
+            .unwrap_or_default()
     }
 }

@@ -334,6 +334,39 @@ impl Timeline {
         }
     }
 
+    /// Maximum finite reading in `key`'s current rolling window without
+    /// allocating a points vector.
+    pub fn max_value(&self, key: &SeriesKey) -> f64 {
+        let max_usage = |usage: &Usage, mem: bool| {
+            let values = if mem { &usage.mem } else { &usage.cpu };
+            values
+                .iter()
+                .copied()
+                .filter(|v| !v.is_nan())
+                .fold(0., f64::max)
+        };
+        match key {
+            SeriesKey::ProcessCpu(id) => self.processes.get(id).map_or(0., |u| max_usage(u, false)),
+            SeriesKey::ProcessMem(id) => self.processes.get(id).map_or(0., |u| max_usage(u, true)),
+            SeriesKey::GroupCpu(id) | SeriesKey::GroupMem(id) => {
+                let mem = matches!(key, SeriesKey::GroupMem(_));
+                let (app, user) = split_scope(id);
+                if let Some(user) = user
+                    && let Some(users) = self.shared.get(app)
+                {
+                    return users
+                        .iter()
+                        .find(|(uid, _)| uid == user)
+                        .map_or(0., |(_, u)| max_usage(u, mem));
+                }
+                self.groups.get(app).map_or(0., |u| max_usage(u, mem))
+            }
+            _ => self.samples.get(key).map_or(0., |list| {
+                list.iter().filter_map(|(_, v)| *v).fold(0., f64::max)
+            }),
+        }
+    }
+
     pub fn push(&mut self, snapshot: &Snapshot, interval: f64) {
         let now = snapshot.timestamp as f64;
         if !now.is_finite() {
@@ -357,124 +390,164 @@ impl Timeline {
         let oldest = now - interval * 64. - 250.;
         // Samples further apart than the interval (the slower cadence while the
         // window is minimized or in the tray, a pause, a missed sample) join up,
-        // while only an unknown reading breaks a curve.
+        // while only an unknown reading breaks a curve. Existing series that
+        // report `None` on this sample receive `(now, None)` in `retain` below,
+        // so `record_lazy` skips `String` cloning when `value` is `None`.
         let finite = |v: f32| {
             let v = f64::from(v);
             v.is_finite().then_some(v)
         };
         let finite_opt = |v: Option<f32>| v.and_then(finite);
         let samples = &mut self.samples;
-        let mut record = |key: SeriesKey, value: Option<f64>| {
-            if value.is_some() || samples.contains_key(&key) {
-                let list = samples.entry(key).or_default();
-                list.push_back((now, value));
-                while list.len() > 2 && list[1].0 < oldest {
-                    list.pop_front();
+        let mut push_some = |key: SeriesKey, value: f64| {
+            let list = samples.entry(key).or_default();
+            if list.back().map(|p| p.0) == Some(now) {
+                if let Some(back) = list.back_mut() {
+                    back.1 = Some(value);
                 }
+                return;
+            }
+            list.push_back((now, Some(value)));
+            while list.len() > 2 && list[1].0 < oldest {
+                list.pop_front();
             }
         };
 
         let sys = &snapshot.system;
-        record(SeriesKey::SystemCpu, finite(sys.cpu));
-        record(SeriesKey::SystemCpuKernel, finite(sys.cpu_kernel));
+        if let Some(v) = finite(sys.cpu) {
+            push_some(SeriesKey::SystemCpu, v);
+        }
+        if let Some(v) = finite(sys.cpu_kernel) {
+            push_some(SeriesKey::SystemCpuKernel, v);
+        }
         for (i, &val) in sys.cores.iter().enumerate() {
-            record(SeriesKey::CoreCpu(i), finite_opt(val));
+            if let Some(v) = finite_opt(val) {
+                push_some(SeriesKey::CoreCpu(i), v);
+            }
         }
         for (i, &val) in sys.core_kernel.iter().enumerate() {
-            record(SeriesKey::CoreKernel(i), finite_opt(val));
+            if let Some(v) = finite_opt(val) {
+                push_some(SeriesKey::CoreKernel(i), v);
+            }
         }
-        record(SeriesKey::SystemMemUsed, Some(sys.mem_used as f64));
+        push_some(SeriesKey::SystemMemUsed, sys.mem_used as f64);
 
         let hw = &snapshot.hardware;
-        record(SeriesKey::CpuMhz, hw.cpu_mhz.map(f64::from));
-        record(SeriesKey::PowerPackage, finite_opt(hw.power.package));
-        record(SeriesKey::PowerCores, finite_opt(hw.power.cores));
-        record(SeriesKey::PowerGraphics, finite_opt(hw.power.graphics));
-        record(SeriesKey::PowerMemory, finite_opt(hw.power.memory));
+        if let Some(v) = hw.cpu_mhz.map(f64::from) {
+            push_some(SeriesKey::CpuMhz, v);
+        }
+        if let Some(v) = finite_opt(hw.power.package) {
+            push_some(SeriesKey::PowerPackage, v);
+        }
+        if let Some(v) = finite_opt(hw.power.cores) {
+            push_some(SeriesKey::PowerCores, v);
+        }
+        if let Some(v) = finite_opt(hw.power.graphics) {
+            push_some(SeriesKey::PowerGraphics, v);
+        }
+        if let Some(v) = finite_opt(hw.power.memory) {
+            push_some(SeriesKey::PowerMemory, v);
+        }
 
         for disk in &hw.disks {
             let idx = disk.info.index;
-            record(SeriesKey::DiskActive(idx), finite_opt(disk.active));
-            record(SeriesKey::DiskRead(idx), disk.read.map(|v| v as f64));
-            record(SeriesKey::DiskWrite(idx), disk.write.map(|v| v as f64));
-            record(SeriesKey::DiskResponseMs(idx), finite_opt(disk.response_ms));
-            record(
-                SeriesKey::DiskTemperature(idx),
-                finite_opt(disk.temperature),
-            );
+            if let Some(v) = finite_opt(disk.active) {
+                push_some(SeriesKey::DiskActive(idx), v);
+            }
+            if let Some(v) = disk.read.map(|v| v as f64) {
+                push_some(SeriesKey::DiskRead(idx), v);
+            }
+            if let Some(v) = disk.write.map(|v| v as f64) {
+                push_some(SeriesKey::DiskWrite(idx), v);
+            }
+            if let Some(v) = finite_opt(disk.response_ms) {
+                push_some(SeriesKey::DiskResponseMs(idx), v);
+            }
+            if let Some(v) = finite_opt(disk.temperature) {
+                push_some(SeriesKey::DiskTemperature(idx), v);
+            }
         }
         for nic in &hw.nics {
             let id = &nic.info.id;
-            record(SeriesKey::NicRx(id.clone()), Some(nic.rx as f64));
-            record(SeriesKey::NicTx(id.clone()), Some(nic.tx as f64));
+            push_some(SeriesKey::NicRx(id.clone()), nic.rx as f64);
+            push_some(SeriesKey::NicTx(id.clone()), nic.tx as f64);
         }
         for gpu in &hw.gpus {
             let id = &gpu.info.id;
-            record(SeriesKey::GpuUtil(id.clone()), finite(gpu.util));
-            record(
+            if let Some(v) = finite(gpu.util) {
+                push_some(SeriesKey::GpuUtil(id.clone()), v);
+            }
+            push_some(
                 SeriesKey::GpuDedicatedUsed(id.clone()),
-                Some(gpu.dedicated_used as f64),
+                gpu.dedicated_used as f64,
             );
-            record(
-                SeriesKey::GpuSharedUsed(id.clone()),
-                Some(gpu.shared_used as f64),
-            );
-            record(
-                SeriesKey::GpuTemperature(id.clone()),
-                finite_opt(gpu.temperature),
-            );
-            record(SeriesKey::GpuFanRpm(id.clone()), gpu.fan_rpm.map(f64::from));
-            record(SeriesKey::GpuPower(id.clone()), finite_opt(gpu.power));
-            record(
-                SeriesKey::GpuBoardPower(id.clone()),
-                finite_opt(gpu.board_power),
-            );
-            record(
-                SeriesKey::GpuClockMhz(id.clone()),
-                finite_opt(gpu.clock_mhz),
-            );
-            record(
-                SeriesKey::GpuMemoryClockMhz(id.clone()),
-                finite_opt(gpu.memory_clock_mhz),
-            );
+            push_some(SeriesKey::GpuSharedUsed(id.clone()), gpu.shared_used as f64);
+            if let Some(v) = finite_opt(gpu.temperature) {
+                push_some(SeriesKey::GpuTemperature(id.clone()), v);
+            }
+            if let Some(v) = gpu.fan_rpm.map(f64::from) {
+                push_some(SeriesKey::GpuFanRpm(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.power) {
+                push_some(SeriesKey::GpuPower(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.board_power) {
+                push_some(SeriesKey::GpuBoardPower(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.clock_mhz) {
+                push_some(SeriesKey::GpuClockMhz(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.memory_clock_mhz) {
+                push_some(SeriesKey::GpuMemoryClockMhz(id.clone()), v);
+            }
             for (ei, &val) in gpu.engines.iter().enumerate() {
-                record(SeriesKey::GpuEngine(id.clone(), ei), finite(val));
+                if let Some(v) = finite(val) {
+                    push_some(SeriesKey::GpuEngine(id.clone(), ei), v);
+                }
             }
         }
         for npu in &hw.npus {
-            record(SeriesKey::NpuUtil(npu.id.clone()), finite_opt(npu.util));
+            if let Some(v) = finite_opt(npu.util) {
+                push_some(SeriesKey::NpuUtil(npu.id.clone()), v);
+            }
         }
         for bat in &hw.batteries {
             let id = &bat.info.id;
-            record(SeriesKey::BatteryPercent(id.clone()), finite(bat.percent));
-            record(SeriesKey::BatteryRate(id.clone()), bat.rate.map(f64::from));
-            record(
-                SeriesKey::BatteryCapacity(id.clone()),
-                bat.capacity.map(f64::from),
-            );
-            record(
-                SeriesKey::BatteryVoltage(id.clone()),
-                bat.voltage.map(f64::from),
-            );
-            record(
-                SeriesKey::BatteryTemperature(id.clone()),
-                finite_opt(bat.temperature),
-            );
+            if let Some(v) = finite(bat.percent) {
+                push_some(SeriesKey::BatteryPercent(id.clone()), v);
+            }
+            if let Some(v) = bat.rate.map(f64::from) {
+                push_some(SeriesKey::BatteryRate(id.clone()), v);
+            }
+            if let Some(v) = bat.capacity.map(f64::from) {
+                push_some(SeriesKey::BatteryCapacity(id.clone()), v);
+            }
+            if let Some(v) = bat.voltage.map(f64::from) {
+                push_some(SeriesKey::BatteryVoltage(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(bat.temperature) {
+                push_some(SeriesKey::BatteryTemperature(id.clone()), v);
+            }
         }
 
-        record(SeriesKey::CpuTemperature, cpu_temperature(hw));
-        record(SeriesKey::TotalsDisk, disk_rate(&hw.disks));
-        record(
+        if let Some(v) = cpu_temperature(hw) {
+            push_some(SeriesKey::CpuTemperature, v);
+        }
+        if let Some(v) = disk_rate(&hw.disks) {
+            push_some(SeriesKey::TotalsDisk, v);
+        }
+        push_some(
             SeriesKey::TotalsNetwork,
-            Some(hw.nics.iter().map(|n| (n.rx + n.tx) as f64).sum()),
+            hw.nics.iter().map(|n| (n.rx + n.tx) as f64).sum(),
         );
-        record(
-            SeriesKey::TotalsGpu,
-            hw.gpus
-                .iter()
-                .filter_map(|g| finite(g.util))
-                .reduce(f64::max),
-        );
+        if let Some(v) = hw
+            .gpus
+            .iter()
+            .filter_map(|g| finite(g.util))
+            .reduce(f64::max)
+        {
+            push_some(SeriesKey::TotalsGpu, v);
+        }
 
         self.push_usage(snapshot, now, oldest);
         self.samples.retain(|_, list| {
@@ -499,7 +572,13 @@ impl Timeline {
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
         for p in &snapshot.processes {
-            let usage = self.processes.entry(identity(p)).or_default();
+            let usage = if let Some(key) = p.instance_key.as_deref()
+                && self.processes.contains_key(key)
+            {
+                self.processes.get_mut(key).expect("checked process key")
+            } else {
+                self.processes.entry(identity(p)).or_default()
+            };
             if usage.tick == tick {
                 continue;
             }

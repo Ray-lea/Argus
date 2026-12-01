@@ -4,7 +4,7 @@
 use argus_core::i18n::Locale;
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
 /// A string's collation key: keys order as their strings collate.
 #[derive(Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -78,8 +78,8 @@ struct Keys {
     keys: HashMap<Box<str>, SortKey>,
 }
 
-static KEYS: LazyLock<Mutex<Keys>> = LazyLock::new(|| {
-    Mutex::new(Keys {
+static KEYS: LazyLock<RwLock<Keys>> = LazyLock::new(|| {
+    RwLock::new(Keys {
         locale: None,
         keys: HashMap::new(),
     })
@@ -89,16 +89,26 @@ static KEYS: LazyLock<Mutex<Keys>> = LazyLock::new(|| {
 const CACHED: usize = 16_384;
 
 impl Keys {
+    fn get_cached(&self, locale: &Locale, text: &str) -> Option<SortKey> {
+        (self.locale == Some(*locale))
+            .then(|| self.keys.get(text).cloned())
+            .flatten()
+    }
+
     fn key(&mut self, provider: &dyn CollationProvider, locale: &Locale, text: &str) -> SortKey {
         if self.locale != Some(*locale) {
             self.locale = Some(*locale);
             self.keys.clear();
+            if self.keys.capacity() > CACHED / 4 {
+                self.keys.shrink_to(CACHED / 4);
+            }
         }
         if let Some(key) = self.keys.get(text) {
             return key.clone();
         }
         if self.keys.len() >= CACHED {
             self.keys.clear();
+            self.keys.shrink_to(CACHED / 4);
         }
         let key = SortKey(
             provider
@@ -110,8 +120,13 @@ impl Keys {
     }
 }
 
-fn keys() -> std::sync::MutexGuard<'static, Keys> {
-    KEYS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+fn read_keys() -> std::sync::RwLockReadGuard<'static, Keys> {
+    KEYS.read().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn write_keys() -> std::sync::RwLockWriteGuard<'static, Keys> {
+    KEYS.write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Computes a key in `locale` using an explicit [`CollationProvider`].
@@ -135,20 +150,29 @@ pub fn compare_with(
 
 /// The key of `text` in `locale` using the active provider cache.
 pub fn key_for(locale: &Locale, text: &str) -> SortKey {
-    keys().key(active_provider(), locale, text)
+    if let Some(cached) = read_keys().get_cached(locale, text) {
+        return cached;
+    }
+    write_keys().key(active_provider(), locale, text)
 }
 
 /// The key of `text` in the interface language.
 pub fn key(text: &str) -> SortKey {
     let locale = argus_core::i18n::locale();
-    keys().key(active_provider(), &locale, text)
+    key_for(&locale, text)
 }
 
 /// `a` against `b` as the interface language orders names.
 pub fn compare(a: &str, b: &str) -> Ordering {
     let locale = argus_core::i18n::locale();
+    if let (Some(a_key), Some(b_key)) = {
+        let cache = read_keys();
+        (cache.get_cached(&locale, a), cache.get_cached(&locale, b))
+    } {
+        return a_key.cmp(&b_key);
+    }
     let provider = active_provider();
-    let mut cache = keys();
+    let mut cache = write_keys();
     let a = cache.key(provider, &locale, a);
     a.cmp(&cache.key(provider, &locale, b))
 }

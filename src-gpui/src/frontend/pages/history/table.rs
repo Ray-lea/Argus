@@ -157,6 +157,116 @@ pub(super) fn format_process(key: &str, value: f64, bits: bool) -> String {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ProcRef<'a> {
+    Live(&'a argus_core::ProcessRow),
+    Recorded(&'a Value),
+}
+
+impl<'a> ProcRef<'a> {
+    fn name(self) -> &'a str {
+        match self {
+            Self::Live(p) => p.name.as_ref(),
+            Self::Recorded(v) => text(v, "name"),
+        }
+    }
+
+    fn pid_i64(self) -> Option<i64> {
+        match self {
+            Self::Live(p) => Some(i64::from(p.pid)),
+            Self::Recorded(v) => v["pid"].as_i64(),
+        }
+    }
+
+    fn pid_u32(self) -> Option<u32> {
+        match self {
+            Self::Live(p) => Some(p.pid),
+            Self::Recorded(v) => v["pid"].as_u64().and_then(|n| u32::try_from(n).ok()),
+        }
+    }
+
+    fn pid_display(self) -> String {
+        match self {
+            Self::Live(p) => p.pid.to_string(),
+            Self::Recorded(v) => v["pid"].to_string(),
+        }
+    }
+
+    fn create_time(self) -> Option<i64> {
+        match self {
+            Self::Live(p) => Some(p.create_time.0),
+            Self::Recorded(v) => v["createTime"].as_i64(),
+        }
+    }
+
+    fn value(self, key: &str) -> Option<f64> {
+        match self {
+            Self::Live(p) => match key {
+                "cpu" => Some(f64::from(p.cpu)),
+                "mem" => Some(p.private_ws as f64),
+                "io" => Some((p.io_read + p.io_write + p.io_other) as f64),
+                "gpu" => Some(f64::from(p.gpu)),
+                "net" => Some((p.net_sent + p.net_received) as f64),
+                "disk" => match (p.disk_read, p.disk_write) {
+                    (None, None) => None,
+                    (a, b) => Some(a.unwrap_or(0) as f64 + b.unwrap_or(0) as f64),
+                },
+                "diskRead" => p.disk_read.map(|v| v as f64),
+                "diskWrite" => p.disk_write.map(|v| v as f64),
+                "gpuMem" => p.gpu_dedicated.map(|v| v as f64),
+                "power" => p.power.map(f64::from),
+                "threads" => Some(f64::from(p.threads)),
+                "handles" => Some(f64::from(p.handles)),
+                _ => None,
+            },
+            Self::Recorded(v) => value_of(v, key),
+        }
+    }
+
+    fn app_window(self) -> bool {
+        match self {
+            Self::Live(p) => p.app_window,
+            Self::Recorded(v) => boolean(v, "appWindow"),
+        }
+    }
+
+    fn windows_process(self) -> bool {
+        match self {
+            Self::Live(p) => p.windows_process,
+            Self::Recorded(v) => boolean(v, "windowsProcess"),
+        }
+    }
+
+    fn target(self, frame: Option<i64>, live_by_key: &HashMap<(u32, i64), &str>) -> Option<Value> {
+        let created = self.create_time().filter(|time| *time > 0)?;
+        let end = frame?.checked_add(argus_core::history::FRAME_MS)?;
+        if created >= end {
+            return None;
+        }
+        let pid = self.pid_u32()?;
+        let name = self.name();
+        match self {
+            Self::Live(_) => Some(json!({
+                "pid": pid,
+                "createTime": created,
+                "name": name,
+                "historyFrame": frame,
+            })),
+            Self::Recorded(_) => live_by_key
+                .get(&(pid, created))
+                .filter(|live_name| **live_name == name)
+                .map(|live_name| {
+                    json!({
+                        "pid": pid,
+                        "createTime": created,
+                        "name": *live_name,
+                        "historyFrame": frame,
+                    })
+                }),
+        }
+    }
+}
+
 /// A line of the table: a category's heading (its groups, whether it is
 /// open), or a group.
 enum Entry {
@@ -167,12 +277,154 @@ enum Entry {
 /// A group of instances with one name, and its values in the shown columns.
 struct Group<'a> {
     name: String,
-    instances: Vec<&'a Value>,
+    name_lower: String,
+    instances: Vec<ProcRef<'a>>,
     values: Vec<Option<f64>>,
-    trend: Option<Vec<Option<f64>>>,
+    trend: Option<Rc<Vec<Option<f64>>>>,
+}
+
+#[derive(Clone)]
+struct PreparedCell {
+    width: f32,
+    alpha: f32,
+    quiet: bool,
+    text: SharedString,
+}
+
+enum PreparedRow {
+    Heading {
+        section: Section,
+        count: SharedString,
+        open: bool,
+        cells: Vec<PreparedCell>,
+    },
+    Group {
+        name: String,
+        expandable: bool,
+        expanded: bool,
+        icon_id: Option<u32>,
+        publisher: Option<SharedString>,
+        count_badge: Option<SharedString>,
+        single_pid_badge: Option<SharedString>,
+        single_pid: String,
+        pids: Rc<[String]>,
+        target: Option<Value>,
+        trend: Option<Rc<Vec<Option<f64>>>>,
+        cells: Vec<PreparedCell>,
+    },
+    Instance {
+        group_name: String,
+        pid: String,
+        pid_label: SharedString,
+        target: Option<Value>,
+        trend: Option<Rc<Vec<Option<f64>>>>,
+        cells: Vec<PreparedCell>,
+    },
+    Rest {
+        label: SharedString,
+        cells: Vec<PreparedCell>,
+    },
+}
+
+struct PreparedTable {
+    net_missing: bool,
+    rows: Vec<PreparedRow>,
+}
+
+#[derive(PartialEq)]
+struct TableCacheKey {
+    mode: TableMode,
+    live: bool,
+    snapshot_ptr: usize,
+    answer_ptr: usize,
+    trends_ptr: usize,
+    frame: Option<i64>,
+    seconds_bits: u64,
+    bits: bool,
+    byte_unit: crate::frontend::units::ByteUnit,
+    locale: argus_core::i18n::Locale,
+    shown_keys: Vec<&'static str>,
+    sort_key: String,
+    descending: bool,
+    search: String,
+    folded: Vec<String>,
+    expanded: Vec<String>,
+    kinds_version: u64,
+}
+
+pub(super) struct CachedHistoryTable {
+    key: TableCacheKey,
+    data: Rc<PreparedTable>,
+}
+
+fn build_row_menu(
+    curve: Option<&str>,
+    name: &str,
+    pids: &[String],
+    target: Option<Value>,
+) -> Vec<MenuItem> {
+    let drawn = curve.is_some_and(|c| c.eq_ignore_ascii_case(name));
+    let no_target = target.is_none();
+    let copied = if pids.is_empty() {
+        name.to_owned()
+    } else {
+        tr!(
+            "history.copy.text",
+            name = name.to_owned(),
+            pids = pids.join(", ")
+        )
+    };
+    vec![
+        MenuItem::new(
+            label(if drawn {
+                "history.menu.curveOff"
+            } else {
+                "history.menu.curve"
+            }),
+            FrontendAction::History(Command::Curve((!drawn).then(|| name.to_owned()))),
+        )
+        .checked(drawn),
+        MenuItem::new(
+            label("common.goToProcess"),
+            FrontendAction::RevealProcess(target.unwrap_or(Value::Null)),
+        )
+        .disabled(no_target),
+        MenuItem::new(
+            label("history.menu.copy"),
+            FrontendAction::Copy(copied, "history.copied.namePid"),
+        ),
+    ]
 }
 
 impl Desktop {
+    pub(super) fn history_table_min_height(&self) -> f32 {
+        let geometry = self.perf.history.geometry.borrow();
+        f32::from(geometry.table_head).max(36.)
+            + 30.
+            + ROW * 3.
+            + f32::from(geometry.table_foot).max(34.)
+            + 2.
+    }
+
+    fn history_table_redraw(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.nav.page != "history" {
+            return;
+        }
+        if self.nav.page_enter_pending || self.page_entering(cx) {
+            self.after_entrance(cx);
+            return;
+        }
+        if self.has_region(regions::RegionKind::HistoryTable)
+            && self.has_region(regions::RegionKind::Page)
+        {
+            self.redraw_region(regions::RegionKind::Page, window);
+            self.refresh_region(regions::RegionKind::HistoryTable, cx);
+            window.request_view_redraw(cx.entity_id());
+        } else {
+            self.history_redraw(window, cx);
+        }
+    }
+
     /// The title over the table: whose processes these are.
     fn history_table_title(&self) -> String {
         match self.perf.history.mode {
@@ -208,7 +460,7 @@ impl Desktop {
         }
     }
 
-    pub(super) fn history_table(
+    pub(in crate::frontend) fn history_table(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -234,14 +486,7 @@ impl Desktop {
             TableMode::Moment => self.perf.history.frame.clone(),
             TableMode::Range => self.perf.history.table.clone(),
         };
-        let processes = if live {
-            self.history_live_processes()
-        } else {
-            answer
-                .as_ref()
-                .map(|a| values(&a["processes"]).to_vec())
-                .unwrap_or_default()
-        };
+        let no_answer = answer.is_none();
         // Live processes are the running ones: any of them can be gone to.
         let frame = if live {
             self.snapshot.as_ref().map(|s| s.timestamp)
@@ -271,114 +516,27 @@ impl Desktop {
             _ => p.cpu,
         };
         let has_trend = self.history_trend_shown();
-        // Trends: a range's own; in moment mode, each process over the window.
-        let trend_source = match mode {
-            TableMode::Range => processes.clone(),
-            TableMode::Moment => self
-                .perf
-                .history
-                .trends
-                .as_ref()
-                .or(if self.options.fixture.is_some() {
-                    self.perf.history.table.as_ref()
-                } else {
-                    None
-                })
-                .map(|t| values(&t["processes"]).to_vec())
-                .unwrap_or_default(),
-        };
-        let trend_of = |process: &Value| -> Option<Vec<Option<f64>>> {
-            process["trend"]
-                .as_array()
-                .map(|list| list.iter().map(Value::as_f64).collect())
-        };
-        let mut trend_by_name: HashMap<String, Vec<Option<f64>>> = HashMap::new();
-        let mut trend_by_instance: HashMap<(String, String, String), Vec<Option<f64>>> =
-            HashMap::new();
-        for process in &trend_source {
-            let Some(trend) = trend_of(process) else {
-                continue;
-            };
-            let name = text(process, "name").to_lowercase();
-            let sum = trend_by_name.entry(name.clone()).or_default();
-            if sum.len() < trend.len() {
-                sum.resize(trend.len(), None);
-            }
-            for (i, v) in trend.iter().enumerate() {
-                if let Some(v) = v {
-                    sum[i] = Some(sum[i].unwrap_or(0.) + v);
-                }
-            }
-            trend_by_instance.insert(
-                (
-                    name,
-                    process["pid"].to_string(),
-                    process["createTime"].to_string(),
-                ),
-                trend,
-            );
-        }
-        let instance_trend = |process: &Value| {
-            trend_by_instance
-                .get(&(
-                    text(process, "name").to_lowercase(),
-                    process["pid"].to_string(),
-                    process["createTime"].to_string(),
-                ))
-                .cloned()
-        };
-        // Per-process network needs the privileged service under a standard user.
-        let net_missing = self.snapshot.as_ref().is_some_and(|s| !s.process_network)
-            && !processes.iter().any(|p| number(p, "net") > 0.);
-        let net_shown = shown.iter().any(|c| c.key == "net");
-        // Groups by name, their values summed or their highest.
+        let moment_trends = (mode == TableMode::Moment)
+            .then(|| {
+                self.perf
+                    .history
+                    .trends
+                    .as_ref()
+                    .or(if self.options.fixture.is_some() {
+                        self.perf.history.table.as_ref()
+                    } else {
+                        None
+                    })
+                    .cloned()
+            })
+            .flatten();
         let search = self
             .overlay
             .inputs
             .get("historySearch")
             .map(|input| input.read(cx).value().trim().to_lowercase())
             .unwrap_or_default();
-        let aggregate = |instances: &[&Value]| -> Vec<Option<f64>> {
-            shown
-                .iter()
-                .map(|column| {
-                    let values = instances
-                        .iter()
-                        .filter_map(|p| value_of(p, column.key))
-                        .collect::<Vec<_>>();
-                    if values.is_empty() {
-                        None
-                    } else if column.additive {
-                        Some(values.iter().sum())
-                    } else {
-                        values.into_iter().reduce(f64::max)
-                    }
-                })
-                .collect()
-        };
-        let mut groups: Vec<Group> = Vec::new();
-        for process in &processes {
-            let name = text(process, "name").to_owned();
-            if !search.is_empty() && !name.to_lowercase().contains(&search) {
-                continue;
-            }
-            match groups
-                .iter_mut()
-                .find(|g| g.name.eq_ignore_ascii_case(&name))
-            {
-                Some(group) => group.instances.push(process),
-                None => groups.push(Group {
-                    name,
-                    instances: vec![process],
-                    values: Vec::new(),
-                    trend: None,
-                }),
-            }
-        }
-        for group in &mut groups {
-            group.values = aggregate(&group.instances);
-            group.trend = trend_by_name.get(&group.name.to_lowercase()).cloned();
-        }
+        let searching = !search.is_empty();
         // The order survives restarts (`tableSort.history`).
         let (sort_key, descending) = {
             let saved = tables::saved_sort("history", &self.prefs);
@@ -388,138 +546,386 @@ impl Desktop {
                 ("cpu".to_owned(), true)
             }
         };
-        let sort_index = shown.iter().position(|c| c.key == sort_key);
-        // Every running process is at hand live: the busiest are listed, by
-        // the column sorted on (by CPU when sorted by name), in its order.
-        if live && groups.len() > LIVE_GROUPS {
-            let busy = |group: &Group| match sort_index {
-                Some(i) => group.values[i].unwrap_or(f64::NEG_INFINITY),
-                None => group
-                    .instances
-                    .iter()
-                    .filter_map(|process| value_of(process, "cpu"))
-                    .sum(),
-            };
-            groups.sort_by(|a, b| busy(b).total_cmp(&busy(a)));
-            groups.truncate(LIVE_GROUPS);
-        }
-        groups.sort_by(|a, b| {
-            let order = match sort_index {
-                Some(i) => a.values[i]
-                    .unwrap_or(f64::NEG_INFINITY)
-                    .total_cmp(&b.values[i].unwrap_or(f64::NEG_INFINITY)),
-                None => collation::compare(&a.name, &b.name),
-            };
-            if descending { order.reverse() } else { order }
-        });
-        // Sorted by name, as on the process page, the rows fall under its
-        // categories, each under a heading that folds it (a search shows every
-        // match). Running instances say what they are; records are sorted by
-        // what their names were seen to be (`state::Kinds`).
-        let section_of = |group: &Group| {
-            if live {
-                Section::of(
-                    group
-                        .instances
-                        .iter()
-                        .any(|process| boolean(process, "appWindow")),
-                    group
-                        .instances
-                        .iter()
-                        .all(|process| boolean(process, "windowsProcess")),
-                )
-            } else {
-                self.perf.history.kinds.section(&group.name)
-            }
+        let mut folded_vec: Vec<String> = self.perf.history.folded.iter().cloned().collect();
+        folded_vec.sort();
+        let mut expanded_vec: Vec<String> = self.perf.history.expanded.iter().cloned().collect();
+        expanded_vec.sort();
+        let cache_key = TableCacheKey {
+            mode,
+            live,
+            snapshot_ptr: self
+                .snapshot
+                .as_ref()
+                .map_or(0, |s| Arc::as_ptr(s) as usize),
+            answer_ptr: answer.as_ref().map_or(0, |rc| Rc::as_ptr(rc) as usize),
+            trends_ptr: moment_trends
+                .as_ref()
+                .map_or(0, |rc| Rc::as_ptr(rc) as usize),
+            frame,
+            seconds_bits: seconds.to_bits(),
+            bits,
+            byte_unit: crate::frontend::units::ByteUnit::current(),
+            locale: argus_core::i18n::locale(),
+            shown_keys: shown_keys.clone(),
+            sort_key: sort_key.clone(),
+            descending,
+            search: search.clone(),
+            folded: folded_vec,
+            expanded: expanded_vec,
+            kinds_version: self.perf.history.kinds.version,
         };
-        let searching = !search.is_empty();
-        let mut entries = Vec::new();
-        if sort_index.is_none() {
-            for section in Section::ALL {
-                let members = (0..groups.len())
-                    .filter(|i| section_of(&groups[*i]) == section)
-                    .collect::<Vec<_>>();
-                if members.is_empty() {
+        let prepared = if let Some(cached) = self
+            .perf
+            .history
+            .table_cache
+            .as_ref()
+            .filter(|c| c.key == cache_key)
+        {
+            cached.data.clone()
+        } else {
+            let live_slice = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
+            let processes: Vec<ProcRef<'_>> = if live {
+                live_slice.iter().map(ProcRef::Live).collect()
+            } else {
+                answer
+                    .as_deref()
+                    .map(|a| {
+                        values(&a["processes"])
+                            .iter()
+                            .map(ProcRef::Recorded)
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            // Trends: a range's own; in moment mode, each process over the window.
+            let trend_source: &[Value] = match mode {
+                TableMode::Range => answer
+                    .as_deref()
+                    .map_or(&[][..], |a| values(&a["processes"])),
+                TableMode::Moment => moment_trends
+                    .as_deref()
+                    .map_or(&[][..], |t| values(&t["processes"])),
+            };
+            let trend_of = |process: &Value| -> Option<Rc<Vec<Option<f64>>>> {
+                process["trend"]
+                    .as_array()
+                    .map(|list| Rc::new(list.iter().map(Value::as_f64).collect()))
+            };
+            let mut trend_by_name: HashMap<String, Vec<Option<f64>>> = HashMap::new();
+            let mut trend_by_instance: HashMap<
+                (String, Option<i64>, Option<i64>),
+                Rc<Vec<Option<f64>>>,
+            > = HashMap::new();
+            for process in trend_source {
+                let Some(trend) = trend_of(process) else {
+                    continue;
+                };
+                let name = text(process, "name").to_lowercase();
+                let sum = trend_by_name.entry(name.clone()).or_default();
+                if sum.len() < trend.len() {
+                    sum.resize(trend.len(), None);
+                }
+                for (i, v) in trend.iter().enumerate() {
+                    if let Some(v) = v {
+                        sum[i] = Some(sum[i].unwrap_or(0.) + v);
+                    }
+                }
+                trend_by_instance.insert(
+                    (
+                        name,
+                        process["pid"].as_i64(),
+                        process["createTime"].as_i64(),
+                    ),
+                    trend,
+                );
+            }
+            let trend_by_name: HashMap<String, Rc<Vec<Option<f64>>>> = trend_by_name
+                .into_iter()
+                .map(|(k, v)| (k, Rc::new(v)))
+                .collect();
+            let instance_trend = |process: ProcRef<'_>, name_lower: &str| {
+                trend_by_instance
+                    .get(&(
+                        name_lower.to_owned(),
+                        process.pid_i64(),
+                        process.create_time(),
+                    ))
+                    .cloned()
+            };
+            // Per-process network needs the privileged service under a standard user.
+            let net_missing = self.snapshot.as_ref().is_some_and(|s| !s.process_network)
+                && !processes.iter().any(|p| p.value("net").unwrap_or(0.) > 0.);
+            let aggregate = |instances: &[ProcRef<'_>]| -> Vec<Option<f64>> {
+                shown
+                    .iter()
+                    .map(|column| {
+                        let mut count = 0usize;
+                        let mut acc = 0.0f64;
+                        for p in instances {
+                            if let Some(v) = p.value(column.key) {
+                                if count == 0 {
+                                    acc = v;
+                                } else if column.additive {
+                                    acc += v;
+                                } else {
+                                    acc = acc.max(v);
+                                }
+                                count += 1;
+                            }
+                        }
+                        (count > 0).then_some(acc)
+                    })
+                    .collect()
+            };
+            let mut groups: Vec<Group<'_>> = Vec::new();
+            let mut group_index: HashMap<String, usize> = HashMap::new();
+            for &process in &processes {
+                let raw_name = process.name();
+                if searching && !model::contains_folded(raw_name, &search) {
                     continue;
                 }
-                let open = searching || !self.perf.history.folded.contains(section.key());
-                entries.push(Entry::Heading(section, members.clone(), open));
-                if open {
-                    entries.extend(members.into_iter().map(Entry::Row));
+                let lower = raw_name.to_lowercase();
+                if let Some(&idx) = group_index.get(&lower) {
+                    groups[idx].instances.push(process);
+                } else {
+                    let idx = groups.len();
+                    group_index.insert(lower.clone(), idx);
+                    groups.push(Group {
+                        name: raw_name.to_owned(),
+                        name_lower: lower,
+                        instances: vec![process],
+                        values: Vec::new(),
+                        trend: None,
+                    });
                 }
             }
-        } else {
-            entries.extend((0..groups.len()).map(Entry::Row));
-        }
-        let format = |column: &Column, value: Option<f64>| -> String {
-            if column.key == "net" && net_missing {
-                return label("format.missing");
+            for group in &mut groups {
+                group.values = aggregate(&group.instances);
+                group.trend = trend_by_name.get(&group.name_lower).cloned();
             }
-            let Some(v) = value else {
-                return label("format.missing");
+            let sort_index = shown.iter().position(|c| c.key == sort_key);
+            if live && groups.len() > LIVE_GROUPS {
+                let busy = |group: &Group<'_>| match sort_index {
+                    Some(i) => group.values[i].unwrap_or(f64::NEG_INFINITY),
+                    None => group
+                        .instances
+                        .iter()
+                        .filter_map(|process| process.value("cpu"))
+                        .sum(),
+                };
+                groups.sort_by(|a, b| busy(b).total_cmp(&busy(a)));
+                groups.truncate(LIVE_GROUPS);
+            }
+            groups.sort_by(|a, b| {
+                let order = match sort_index {
+                    Some(i) => a.values[i]
+                        .unwrap_or(f64::NEG_INFINITY)
+                        .total_cmp(&b.values[i].unwrap_or(f64::NEG_INFINITY)),
+                    None => collation::compare(&a.name, &b.name),
+                };
+                if descending { order.reverse() } else { order }
+            });
+            let section_of = |group: &Group<'_>| {
+                if live {
+                    Section::of(
+                        group.instances.iter().any(|p| p.app_window()),
+                        group.instances.iter().all(|p| p.windows_process()),
+                    )
+                } else {
+                    self.perf.history.kinds.section(&group.name)
+                }
             };
-            match column.kind {
-                Kind::Percent => theme::cpu(v),
-                Kind::Bytes => theme::memory(v),
-                Kind::Rate => {
-                    if column.key == "net" {
-                        if v * if bits { 8. } else { 1. } < 1. {
-                            "0".into()
-                        } else {
-                            charts::net_rate(v, bits)
-                        }
-                    } else if v < 1. {
-                        "0".into()
-                    } else {
-                        charts::byte_rate(v)
+            let mut entries = Vec::new();
+            if sort_index.is_none() {
+                for section in Section::ALL {
+                    let members = (0..groups.len())
+                        .filter(|i| section_of(&groups[*i]) == section)
+                        .collect::<Vec<_>>();
+                    if members.is_empty() {
+                        continue;
+                    }
+                    let open = searching || !self.perf.history.folded.contains(section.key());
+                    entries.push(Entry::Heading(section, members.clone(), open));
+                    if open {
+                        entries.extend(members.into_iter().map(Entry::Row));
                     }
                 }
-                Kind::Total => {
-                    if v < 512. {
-                        "0".into()
-                    } else {
-                        theme::memory(v)
-                    }
-                }
-                Kind::Power => columns::power_label(v),
-                Kind::Count => crate::regional::count(v),
-                Kind::Duration => duration_label(v as i64),
-            }
-        };
-        let heat = |column: &Column, value: Option<f64>| -> f32 {
-            let Some(v) = value else { return 0. };
-            if column.heat.is_empty() || (column.key == "net" && net_missing) {
-                return 0.;
-            }
-            let v = if column.kind == Kind::Total {
-                v / seconds
             } else {
-                v
+                entries.extend((0..groups.len()).map(Entry::Row));
+            }
+            let missing_label: SharedString = label("format.missing").into();
+            let format = |column: &Column, value: Option<f64>| -> SharedString {
+                if column.key == "net" && net_missing {
+                    return missing_label.clone();
+                }
+                let Some(v) = value else {
+                    return missing_label.clone();
+                };
+                match column.kind {
+                    Kind::Percent => theme::cpu(v).into(),
+                    Kind::Bytes => theme::memory(v).into(),
+                    Kind::Rate => {
+                        if column.key == "net" {
+                            if v * if bits { 8. } else { 1. } < 1. {
+                                SharedString::new_static("0")
+                            } else {
+                                charts::net_rate(v, bits).into()
+                            }
+                        } else if v < 1. {
+                            SharedString::new_static("0")
+                        } else {
+                            charts::byte_rate(v).into()
+                        }
+                    }
+                    Kind::Total => {
+                        if v < 512. {
+                            SharedString::new_static("0")
+                        } else {
+                            theme::memory(v).into()
+                        }
+                    }
+                    Kind::Power => columns::power_label(v).into(),
+                    Kind::Count => crate::regional::count(v).into(),
+                    Kind::Duration => duration_label(v as i64).into(),
+                }
             };
-            theme::heat_alpha(column.heat, v)
+            let heat = |column: &Column, value: Option<f64>| -> f32 {
+                let Some(v) = value else { return 0. };
+                if column.heat.is_empty() || (column.key == "net" && net_missing) {
+                    return 0.;
+                }
+                let v = if column.kind == Kind::Total {
+                    v / seconds
+                } else {
+                    v
+                };
+                theme::heat_alpha(column.heat, v)
+            };
+            let mut by_name: HashMap<String, &argus_core::ProcessRow> =
+                HashMap::with_capacity(live_slice.len());
+            let mut live_by_key: HashMap<(u32, i64), &str> =
+                HashMap::with_capacity(live_slice.len());
+            for process in live_slice {
+                by_name
+                    .entry(process.name.to_lowercase())
+                    .or_insert(process);
+                live_by_key
+                    .entry((process.pid, process.create_time.0))
+                    .or_insert(process.name.as_ref());
+            }
+            let make_cells = |values: &[Option<f64>], with_heat: bool| -> Vec<PreparedCell> {
+                shown
+                    .iter()
+                    .zip(values)
+                    .map(|(column, value)| PreparedCell {
+                        width: column.width,
+                        alpha: if with_heat { heat(column, *value) } else { 0. },
+                        quiet: column.key == "net" && net_missing,
+                        text: format(column, *value),
+                    })
+                    .collect()
+            };
+            let mut rows = Vec::with_capacity(entries.len());
+            for entry in entries {
+                match entry {
+                    Entry::Heading(section, members, open) => {
+                        let instances = members
+                            .iter()
+                            .flat_map(|i| groups[*i].instances.iter().copied())
+                            .collect::<Vec<_>>();
+                        let values = aggregate(&instances);
+                        rows.push(PreparedRow::Heading {
+                            section,
+                            count: members.len().to_string().into(),
+                            open,
+                            cells: make_cells(&values, false),
+                        });
+                    }
+                    Entry::Row(index) => {
+                        let group = &groups[index];
+                        let expandable = group.instances.len() > 1;
+                        let expanded =
+                            expandable && self.perf.history.expanded.contains(&group.name);
+                        let icon_process = by_name.get(&group.name_lower).copied();
+                        let publisher = icon_process
+                            .and_then(|process| process.company.as_deref())
+                            .filter(|company| !company.is_empty())
+                            .map(|s| SharedString::from(s.to_owned()));
+                        let single = (group.instances.len() == 1).then(|| group.instances[0]);
+                        let single_pid = single.map(ProcRef::pid_display).unwrap_or_default();
+                        let single_pid_badge = single.map(|_| {
+                            SharedString::from(tr!("history.table.pid", pid = &single_pid))
+                        });
+                        let count_badge = expandable
+                            .then(|| SharedString::from(format!("×{}", group.instances.len())));
+                        let pids: Rc<[String]> = group
+                            .instances
+                            .iter()
+                            .map(|process| process.pid_display())
+                            .collect::<Vec<_>>()
+                            .into();
+                        let target = single.and_then(|p| p.target(frame, &live_by_key));
+                        rows.push(PreparedRow::Group {
+                            name: group.name.clone(),
+                            expandable,
+                            expanded,
+                            icon_id: icon_process.and_then(|p| p.icon),
+                            publisher,
+                            count_badge,
+                            single_pid_badge,
+                            single_pid,
+                            pids,
+                            target,
+                            trend: group.trend.clone(),
+                            cells: make_cells(&group.values, true),
+                        });
+                        if expanded {
+                            let mut instances = group.instances.clone();
+                            if let Some(i) = sort_index {
+                                let key = shown[i].key;
+                                instances.sort_by(|a, b| {
+                                    b.value(key)
+                                        .unwrap_or(f64::NEG_INFINITY)
+                                        .total_cmp(&a.value(key).unwrap_or(f64::NEG_INFINITY))
+                                });
+                            }
+                            let rest = instances.split_off(instances.len().min(4));
+                            for process in instances {
+                                let pid = process.pid_display();
+                                let pid_label = tr!("history.table.pid", pid = &pid).into();
+                                let single_values: Vec<Option<f64>> = shown
+                                    .iter()
+                                    .map(|column| process.value(column.key))
+                                    .collect();
+                                rows.push(PreparedRow::Instance {
+                                    group_name: group.name.clone(),
+                                    pid,
+                                    pid_label,
+                                    target: process.target(frame, &live_by_key),
+                                    trend: instance_trend(process, &group.name_lower),
+                                    cells: make_cells(&single_values, true),
+                                });
+                            }
+                            if !rest.is_empty() {
+                                let values = aggregate(&rest);
+                                rows.push(PreparedRow::Rest {
+                                    label: tr!("history.table.rest", count = rest.len()).into(),
+                                    cells: make_cells(&values, true),
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            let data = Rc::new(PreparedTable { net_missing, rows });
+            self.perf.history.table_cache = Some(CachedHistoryTable {
+                key: cache_key,
+                data: data.clone(),
+            });
+            data
         };
-        let live = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
-        let mut by_name: HashMap<String, &argus_core::ProcessRow> = HashMap::new();
-        for process in live {
-            by_name
-                .entry(process.name.to_lowercase())
-                .or_insert(process);
-        }
-        // A value with its heat filling the whole cell, as on the process
-        // page: busy cells of neighbouring rows and columns meet without seams.
-        let cell = |width: f32, alpha: f32, quiet: bool, text: String| {
-            div()
-                .h_full()
-                .w(px(width))
-                .flex_shrink_0()
-                .px(px(8.))
-                .flex()
-                .items_center()
-                .justify_end()
-                .when(alpha > 0., |d| d.bg(p.heat.opacity(alpha)))
-                .when(quiet, |d| d.text_color(p.faint))
-                .child(div().min_w_0().truncate().child(text))
-        };
+        let net_missing = prepared.net_missing;
+        let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
         // The head: name, the trend, the shown columns.
         let mut head = div()
@@ -570,404 +976,470 @@ impl Desktop {
                 cx,
             ));
         }
-        let rows_scroll = window
-            .use_keyed_state("history-processes-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
-        let mut body = div()
-            .id("history-processes")
-            .track_scroll(&rows_scroll)
-            .flex_1()
-            .min_h(px(ROW * 3.))
-            .overflow_y_scroll()
-            .pr(px(scrollbar::SIZE))
-            .flex()
-            .flex_col();
-        if groups.is_empty() {
-            body = body.child(
-                div()
-                    .p_4()
-                    .text_color(p.faint)
-                    .child(label(if answer.is_none() {
-                        "history.table.loading"
-                    } else if mode == TableMode::Range {
-                        "history.table.emptyRange"
-                    } else {
-                        "history.noRecordAt"
-                    })),
-            );
-        }
-        let curve = self.perf.history.curve.clone();
-        // The menu of a row: its curve on the lanes, the live process, a copy.
-        let row_menu = |name: &str, pids: &[String], target: Option<Value>| -> Vec<MenuItem> {
-            let drawn = curve
-                .as_deref()
-                .is_some_and(|c| c.eq_ignore_ascii_case(name));
-            let copied = if pids.is_empty() {
-                name.to_owned()
-            } else {
-                tr!(
-                    "history.copy.text",
-                    name = name.to_owned(),
-                    pids = pids.join(", ")
-                )
-            };
-            vec![
-                MenuItem::new(
-                    label(if drawn {
-                        "history.menu.curveOff"
-                    } else {
-                        "history.menu.curve"
-                    }),
-                    FrontendAction::History(Command::Curve((!drawn).then(|| name.to_owned()))),
-                )
-                .checked(drawn),
-                MenuItem::new(
-                    label("common.goToProcess"),
-                    FrontendAction::RevealProcess(target.clone().unwrap_or(Value::Null)),
-                )
-                .disabled(target.is_none()),
-                MenuItem::new(
-                    label("history.menu.copy"),
-                    FrontendAction::Copy(copied, "history.copied.namePid"),
-                ),
-            ]
-        };
-        for entry in entries {
-            let group = match entry {
-                Entry::Row(index) => &groups[index],
-                Entry::Heading(section, members, open) => {
-                    // The category's colour, name and count, and its totals.
-                    let key = section.key();
-                    let tone = match section {
-                        Section::Apps => p.group_apps,
-                        Section::Background => p.group_background,
-                        Section::Windows => p.group_windows,
-                    };
-                    let instances = members
-                        .iter()
-                        .flat_map(|i| groups[*i].instances.iter().copied())
-                        .collect::<Vec<_>>();
-                    let mut line = div()
-                        .id(SharedString::from(format!("history-section-{key}")))
-                        .flex()
-                        .flex_shrink_0()
-                        .h(px(ROW))
-                        .items_center()
-                        .px(px(6.))
-                        .bg(tone.opacity(tables::HEADING_TINT))
-                        .when(!searching, |d| d.cursor_pointer())
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(200.))
-                                .px(px(8.))
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .w(px(16.))
-                                        .h(px(16.))
-                                        .flex_shrink_0()
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .when(searching, |d| d.opacity(0.4))
-                                        .child(
-                                            icon(
-                                                if open { "ChevronDown" } else { "ChevronRight" },
-                                                p.muted,
-                                            )
-                                            .size(px(13.)),
-                                        ),
-                                )
-                                .child(div().size(px(8.)).flex_shrink_0().rounded(px(2.)).bg(tone))
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .truncate()
-                                        .font_weight(theme::LABEL_WEIGHT)
-                                        .text_color(p.ink)
-                                        .child(label(&format!("processes.section.{key}"))),
-                                )
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .min_w(px(22.))
-                                        .px(px(7.))
-                                        .rounded_full()
-                                        .bg(tone.opacity(tables::COUNT_TINT))
-                                        .text_color(tone.blend(p.ink.opacity(0.22)))
-                                        .text_size(theme::font(11.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .line_height(px(18.))
-                                        .flex()
-                                        .justify_center()
-                                        .child(members.len().to_string()),
-                                ),
-                        );
-                    if has_trend {
-                        line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
-                    }
-                    for (column, value) in shown.iter().zip(aggregate(&instances)) {
-                        line = line.child(cell(
-                            column.width,
-                            0.,
-                            column.key == "net" && net_missing,
-                            format(column, value),
-                        ));
-                    }
-                    body = body.child(line.on_click(cx.listener(move |this, _, window, cx| {
-                        // A search shows every match: nothing folds meanwhile.
-                        if searching {
-                            return;
-                        }
-                        if !this.perf.history.folded.remove(key) {
-                            this.perf.history.folded.insert(key.to_owned());
-                        }
-                        let mut folded =
-                            this.perf.history.folded.iter().cloned().collect::<Vec<_>>();
-                        folded.sort();
-                        this.prefs.set("history.foldedSections", folded);
-                        this.history_redraw(window, cx);
-                    })));
-                    continue;
-                }
-            };
-            let expandable = group.instances.len() > 1;
-            let expanded = expandable && self.perf.history.expanded.contains(&group.name);
-            let icon_process = by_name.get(&group.name.to_lowercase()).copied();
-            let publisher = icon_process
-                .and_then(|process| process.company.as_deref())
-                .filter(|company| !company.is_empty())
-                .map(str::to_owned);
-            let key = group.name.clone();
-            let selected = self.perf.history.selected.as_deref() == Some(key.as_str());
-            let single = (group.instances.len() == 1).then(|| group.instances[0]);
-            let toggle_key = key.clone();
-            let mut line = div()
-                .id(SharedString::from(format!("history-row-{key}")))
+        let list_scroll = self.perf.history.table_scroll.clone();
+        let base_scroll = list_scroll.0.borrow().base_handle.clone();
+        let body = if prepared.rows.is_empty() {
+            div()
+                .id("history-processes")
+                .flex_1()
+                .min_h(px(ROW * 3.))
+                .pr(px(scrollbar::SIZE))
                 .flex()
-                .flex_shrink_0()
-                .h(px(ROW))
-                .items_center()
-                .px(px(6.))
-                .when(selected, |d| d.bg(p.control))
-                .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(200.))
-                        .px(px(8.))
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("history-expand-{key}")))
-                                .w(px(16.))
-                                .h(px(16.))
-                                .flex_shrink_0()
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(px(3.))
-                                .when(expandable, |d| {
-                                    d.hover(move |s| s.bg(p.hover_strong))
-                                        .child(
-                                            icon(
-                                                if expanded {
-                                                    "ChevronDown"
-                                                } else {
-                                                    "ChevronRight"
-                                                },
-                                                p.muted,
+                .flex_col()
+                .child(div().p_4().text_color(p.faint).child(label(if no_answer {
+                    "history.table.loading"
+                } else if mode == TableMode::Range {
+                    "history.table.emptyRange"
+                } else {
+                    "history.noRecordAt"
+                })))
+                .into_any_element()
+        } else {
+            let desktop = cx.entity().downgrade();
+            let curve = self.perf.history.curve.clone();
+            let selected_row = self.perf.history.selected.clone();
+            let table_data = prepared.clone();
+            let list = uniform_list(
+                "history-processes-list",
+                table_data.rows.len(),
+                move |visible: std::ops::Range<usize>, _window: &mut Window, cx: &mut App| {
+                    let render_cell = |c: &PreparedCell| {
+                        div()
+                            .h_full()
+                            .w(px(c.width))
+                            .flex_shrink_0()
+                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .when(c.alpha > 0., |d| d.bg(p.heat.opacity(c.alpha)))
+                            .when(c.quiet, |d| d.text_color(p.faint))
+                            .child(div().min_w_0().truncate().child(c.text.clone()))
+                    };
+                    let mut out = Vec::with_capacity(visible.len());
+                    for index in visible {
+                        let Some(entry) = table_data.rows.get(index) else {
+                            continue;
+                        };
+                        match entry {
+                            PreparedRow::Heading {
+                                section,
+                                count,
+                                open,
+                                cells,
+                            } => {
+                                let key = section.key();
+                                let tone = match section {
+                                    Section::Apps => p.group_apps,
+                                    Section::Background => p.group_background,
+                                    Section::Windows => p.group_windows,
+                                };
+                                let mut line = div()
+                                    .id(SharedString::from(format!("history-section-{key}")))
+                                    .flex()
+                                    .flex_shrink_0()
+                                    .h(px(ROW))
+                                    .items_center()
+                                    .px(px(6.))
+                                    .bg(tone.opacity(tables::HEADING_TINT))
+                                    .when(!searching, |d| d.cursor_pointer())
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(200.))
+                                            .px(px(8.))
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .w(px(16.))
+                                                    .h(px(16.))
+                                                    .flex_shrink_0()
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .when(searching, |d| d.opacity(0.4))
+                                                    .child(
+                                                        icon(
+                                                            if *open {
+                                                                "ChevronDown"
+                                                            } else {
+                                                                "ChevronRight"
+                                                            },
+                                                            p.muted,
+                                                        )
+                                                        .size(px(13.)),
+                                                    ),
                                             )
-                                            .size(px(13.)),
-                                        )
-                                        .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                                            cx.stop_propagation()
-                                        })
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            if !this.perf.history.expanded.remove(&toggle_key) {
-                                                this.perf
-                                                    .history
-                                                    .expanded
-                                                    .insert(toggle_key.clone());
+                                            .child(
+                                                div()
+                                                    .size(px(8.))
+                                                    .flex_shrink_0()
+                                                    .rounded(px(2.))
+                                                    .bg(tone),
+                                            )
+                                            .child(
+                                                div()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .font_weight(theme::LABEL_WEIGHT)
+                                                    .text_color(p.ink)
+                                                    .child(label(&format!(
+                                                        "processes.section.{key}"
+                                                    ))),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex_shrink_0()
+                                                    .min_w(px(22.))
+                                                    .px(px(7.))
+                                                    .rounded_full()
+                                                    .bg(tone.opacity(tables::COUNT_TINT))
+                                                    .text_color(tone.blend(p.ink.opacity(0.22)))
+                                                    .text_size(theme::font(11.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .line_height(px(18.))
+                                                    .flex()
+                                                    .justify_center()
+                                                    .child(count.clone()),
+                                            ),
+                                    );
+                                if has_trend {
+                                    line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
+                                }
+                                for c in cells {
+                                    line = line.child(render_cell(c));
+                                }
+                                let owner = desktop.clone();
+                                out.push(
+                                    line.on_click(move |_, window, cx| {
+                                        if searching {
+                                            return;
+                                        }
+                                        let _ = owner.update(cx, |this, cx| {
+                                            if !this.perf.history.folded.remove(key) {
+                                                this.perf.history.folded.insert(key.to_owned());
                                             }
-                                            this.history_redraw(window, cx);
-                                        }))
-                                }),
-                        )
-                        .child(self.process_icon(icon_process, 16., cx))
-                        .child(div().min_w_0().truncate().child(group.name.clone()))
-                        .when(expandable, |d| {
-                            d.child(
-                                div()
-                                    .flex_shrink_0()
-                                    .text_size(theme::font(11.))
-                                    .text_color(p.faint)
-                                    .child(format!("×{}", group.instances.len())),
-                            )
-                        })
-                        .when_some(single, |d, process| {
-                            d.child(
-                                div()
-                                    .flex_shrink_0()
-                                    .text_size(theme::font(11.))
-                                    .text_color(p.faint)
-                                    .child(tr!(
-                                        "history.table.pid",
-                                        pid = process["pid"].to_string()
-                                    )),
-                            )
-                        })
-                        .when_some(publisher, |d, publisher| {
-                            d.child(
-                                div()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(theme::font(11.))
-                                    .text_color(p.faint)
-                                    .child(publisher),
-                            )
-                        }),
-                );
-            if has_trend {
-                line = line.child(sparkline(group.trend.clone(), trend_color));
-            }
-            for (column, value) in shown.iter().zip(&group.values) {
-                line = line.child(cell(
-                    column.width,
-                    heat(column, *value),
-                    column.key == "net" && net_missing,
-                    format(column, *value),
-                ));
-            }
-            let target = single.and_then(|process| recorded_target(process, frame, live));
-            let running = target.is_some();
-            let reveal = FrontendAction::RevealProcess(target.clone().unwrap_or(Value::Null));
-            let pids = group
-                .instances
-                .iter()
-                .map(|process| process["pid"].to_string())
-                .collect::<Vec<_>>();
-            let menu = row_menu(&group.name, &pids, target);
-            let exited = tr!(
-                "history.instanceUnavailable",
-                name = group.name.clone(),
-                pid = single.map(|s| s["pid"].to_string()).unwrap_or_default()
-            );
-            let toggle_key = key.clone();
-            let select_key = key.clone();
-            body = body.child(
-                line.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    this.perf.history.selected = Some(select_key.clone());
-                    if event.click_count() >= 2 {
-                        if expandable {
-                            if !this.perf.history.expanded.remove(&toggle_key) {
-                                this.perf.history.expanded.insert(toggle_key.clone());
+                                            let mut folded = this
+                                                .perf
+                                                .history
+                                                .folded
+                                                .iter()
+                                                .cloned()
+                                                .collect::<Vec<_>>();
+                                            folded.sort();
+                                            this.prefs.set("history.foldedSections", folded);
+                                            this.history_table_redraw(window, cx);
+                                        });
+                                    })
+                                    .into_any_element(),
+                                );
                             }
-                        } else if running {
-                            this.act(reveal.clone(), window, cx);
-                        } else {
-                            this.notify_toast(widgets::ToastKind::Info, exited.clone());
+                            PreparedRow::Group {
+                                name,
+                                expandable,
+                                expanded,
+                                icon_id,
+                                publisher,
+                                count_badge,
+                                single_pid_badge,
+                                single_pid,
+                                pids,
+                                target,
+                                trend,
+                                cells,
+                            } => {
+                                let selected = selected_row.as_deref() == Some(name.as_str());
+                                let icon_el = desktop
+                                    .upgrade()
+                                    .and_then(|d| {
+                                        let app = d.read(cx);
+                                        icon_id.and_then(|id| app.process_image(id))
+                                    })
+                                    .map_or_else(
+                                        || {
+                                            icon("AppIcon", p.muted)
+                                                .size(px(16.))
+                                                .flex_shrink_0()
+                                                .into_any_element()
+                                        },
+                                        |image| {
+                                            img(image)
+                                                .size(px(16.))
+                                                .flex_shrink_0()
+                                                .into_any_element()
+                                        },
+                                    );
+                                let expand_owner = desktop.clone();
+                                let toggle_key = name.clone();
+                                let mut line = div()
+                                    .id(SharedString::from(format!("history-row-{name}")))
+                                    .flex()
+                                    .flex_shrink_0()
+                                    .h(px(ROW))
+                                    .items_center()
+                                    .px(px(6.))
+                                    .when(selected, |d| d.bg(p.control))
+                                    .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(200.))
+                                            .px(px(8.))
+                                            .flex()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .id(SharedString::from(format!(
+                                                        "history-expand-{name}"
+                                                    )))
+                                                    .w(px(16.))
+                                                    .h(px(16.))
+                                                    .flex_shrink_0()
+                                                    .flex()
+                                                    .items_center()
+                                                    .justify_center()
+                                                    .rounded(px(3.))
+                                                    .when(*expandable, |d| {
+                                                        d.hover(move |s| s.bg(p.hover_strong))
+                                                            .child(
+                                                                icon(
+                                                                    if *expanded {
+                                                                        "ChevronDown"
+                                                                    } else {
+                                                                        "ChevronRight"
+                                                                    },
+                                                                    p.muted,
+                                                                )
+                                                                .size(px(13.)),
+                                                            )
+                                                            .on_mouse_down(
+                                                                MouseButton::Left,
+                                                                |_, _, cx| cx.stop_propagation(),
+                                                            )
+                                                            .on_click(move |_, window, cx| {
+                                                                let _ = expand_owner.update(
+                                                                    cx,
+                                                                    |this, cx| {
+                                                                        if !this
+                                                                            .perf
+                                                                            .history
+                                                                            .expanded
+                                                                            .remove(&toggle_key)
+                                                                        {
+                                                                            this.perf
+                                                                                .history
+                                                                                .expanded
+                                                                                .insert(
+                                                                                    toggle_key
+                                                                                        .clone(),
+                                                                                );
+                                                                        }
+                                                                        this.history_table_redraw(
+                                                                            window, cx,
+                                                                        );
+                                                                    },
+                                                                );
+                                                            })
+                                                    }),
+                                            )
+                                            .child(icon_el)
+                                            .child(div().min_w_0().truncate().child(name.clone()))
+                                            .when_some(count_badge.clone(), |d, badge| {
+                                                d.child(
+                                                    div()
+                                                        .flex_shrink_0()
+                                                        .text_size(theme::font(11.))
+                                                        .text_color(p.faint)
+                                                        .child(badge),
+                                                )
+                                            })
+                                            .when_some(single_pid_badge.clone(), |d, badge| {
+                                                d.child(
+                                                    div()
+                                                        .flex_shrink_0()
+                                                        .text_size(theme::font(11.))
+                                                        .text_color(p.faint)
+                                                        .child(badge),
+                                                )
+                                            })
+                                            .when_some(publisher.clone(), |d, publisher| {
+                                                d.child(
+                                                    div()
+                                                        .min_w_0()
+                                                        .truncate()
+                                                        .text_size(theme::font(11.))
+                                                        .text_color(p.faint)
+                                                        .child(publisher),
+                                                )
+                                            }),
+                                    );
+                                if has_trend {
+                                    line = line.child(sparkline(trend.clone(), trend_color));
+                                }
+                                for c in cells {
+                                    line = line.child(render_cell(c));
+                                }
+                                let expandable = *expandable;
+                                let running = target.is_some();
+                                let reveal = FrontendAction::RevealProcess(
+                                    target.clone().unwrap_or(Value::Null),
+                                );
+                                let menu =
+                                    build_row_menu(curve.as_deref(), name, pids, target.clone());
+                                let select_key = name.clone();
+                                let dbl_key = name.clone();
+                                let single_pid = single_pid.clone();
+                                let click_owner = desktop.clone();
+                                let menu_owner = desktop.clone();
+                                out.push(
+                                    line.on_click(move |event: &ClickEvent, window, cx| {
+                                        let _ = click_owner.update(cx, |this, cx| {
+                                            this.perf.history.selected = Some(select_key.clone());
+                                            if event.click_count() >= 2 {
+                                                if expandable {
+                                                    if !this.perf.history.expanded.remove(&dbl_key)
+                                                    {
+                                                        this.perf
+                                                            .history
+                                                            .expanded
+                                                            .insert(dbl_key.clone());
+                                                    }
+                                                } else if running {
+                                                    this.act(reveal.clone(), window, cx);
+                                                } else {
+                                                    let exited = tr!(
+                                                        "history.instanceUnavailable",
+                                                        name = dbl_key.clone(),
+                                                        pid = single_pid.clone()
+                                                    );
+                                                    this.notify_toast(
+                                                        widgets::ToastKind::Info,
+                                                        exited,
+                                                    );
+                                                }
+                                            }
+                                            this.history_table_redraw(window, cx);
+                                        });
+                                    })
+                                    .on_mouse_down(MouseButton::Right, move |_, window, cx| {
+                                        let _ = menu_owner.update(cx, |this, cx| {
+                                            this.act(
+                                                FrontendAction::Popup(menu.clone()),
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    })
+                                    .into_any_element(),
+                                );
+                            }
+                            PreparedRow::Instance {
+                                group_name,
+                                pid,
+                                pid_label,
+                                target,
+                                trend,
+                                cells,
+                            } => {
+                                let mut line = div()
+                                    .flex()
+                                    .flex_shrink_0()
+                                    .h(px(ROW))
+                                    .items_center()
+                                    .px(px(6.))
+                                    .text_color(p.muted)
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(200.))
+                                            .pl(px(56.))
+                                            .pr(px(8.))
+                                            .truncate()
+                                            .child(pid_label.clone()),
+                                    );
+                                if has_trend {
+                                    line = line.child(sparkline(trend.clone(), trend_color));
+                                }
+                                for c in cells {
+                                    line = line.child(render_cell(c));
+                                }
+                                let menu = build_row_menu(
+                                    curve.as_deref(),
+                                    group_name,
+                                    std::slice::from_ref(pid),
+                                    target.clone(),
+                                );
+                                let menu_owner = desktop.clone();
+                                out.push(
+                                    line.on_mouse_down(MouseButton::Right, move |_, window, cx| {
+                                        let _ = menu_owner.update(cx, |this, cx| {
+                                            this.act(
+                                                FrontendAction::Popup(menu.clone()),
+                                                window,
+                                                cx,
+                                            );
+                                        });
+                                    })
+                                    .into_any_element(),
+                                );
+                            }
+                            PreparedRow::Rest { label, cells } => {
+                                let mut line = div()
+                                    .flex()
+                                    .flex_shrink_0()
+                                    .h(px(ROW))
+                                    .items_center()
+                                    .px(px(6.))
+                                    .text_color(p.faint)
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w(px(200.))
+                                            .pl(px(56.))
+                                            .pr(px(8.))
+                                            .truncate()
+                                            .child(label.clone()),
+                                    );
+                                if has_trend {
+                                    line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
+                                }
+                                for c in cells {
+                                    line = line.child(render_cell(c));
+                                }
+                                out.push(line.into_any_element());
+                            }
                         }
                     }
-                    this.history_redraw(window, cx);
-                }))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |this, _, window, cx| {
-                        this.act(FrontendAction::Popup(menu.clone()), window, cx);
-                    }),
-                ),
-            );
-            if expanded {
-                let mut instances = group.instances.clone();
-                if let Some(i) = sort_index {
-                    let key = shown[i].key;
-                    instances.sort_by(|a, b| {
-                        value_of(b, key)
-                            .unwrap_or(f64::NEG_INFINITY)
-                            .total_cmp(&value_of(a, key).unwrap_or(f64::NEG_INFINITY))
-                    });
-                }
-                // The four busiest instances, and the rest together.
-                let rest = instances.split_off(instances.len().min(4));
-                for process in &instances {
-                    let mut line = div()
-                        .flex()
-                        .flex_shrink_0()
-                        .h(px(ROW))
-                        .items_center()
-                        .px(px(6.))
-                        .text_color(p.muted)
-                        .hover(move |s| s.bg(p.hover))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(200.))
-                                .pl(px(56.))
-                                .pr(px(8.))
-                                .truncate()
-                                .child(tr!("history.table.pid", pid = process["pid"].to_string())),
-                        );
-                    if has_trend {
-                        line = line.child(sparkline(instance_trend(process), trend_color));
-                    }
-                    for column in &shown {
-                        let value = value_of(process, column.key);
-                        line = line.child(cell(
-                            column.width,
-                            heat(column, value),
-                            column.key == "net" && net_missing,
-                            format(column, value),
-                        ));
-                    }
-                    let target = recorded_target(process, frame, live);
-                    let menu = row_menu(&group.name, &[process["pid"].to_string()], target);
-                    body = body.child(line.on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |this, _, window, cx| {
-                            this.act(FrontendAction::Popup(menu.clone()), window, cx);
-                        }),
-                    ));
-                }
-                if !rest.is_empty() {
-                    let values = aggregate(&rest);
-                    let mut line = div()
-                        .flex()
-                        .flex_shrink_0()
-                        .h(px(ROW))
-                        .items_center()
-                        .px(px(6.))
-                        .text_color(p.faint)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(200.))
-                                .pl(px(56.))
-                                .pr(px(8.))
-                                .truncate()
-                                .child(tr!("history.table.rest", count = rest.len())),
-                        );
-                    if has_trend {
-                        line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
-                    }
-                    for (column, value) in shown.iter().zip(&values) {
-                        line = line.child(cell(
-                            column.width,
-                            heat(column, *value),
-                            column.key == "net" && net_missing,
-                            format(column, *value),
-                        ));
-                    }
-                    body = body.child(line);
-                }
-            }
-        }
+                    out
+                },
+            )
+            .flex_grow_1()
+            .size_full()
+            .pr(px(scrollbar::SIZE))
+            .with_sizing_behavior(ListSizingBehavior::Auto)
+            .track_scroll(&list_scroll);
+            div()
+                .id("history-processes")
+                .relative()
+                .flex_1()
+                .min_h(px(ROW * 3.))
+                .flex()
+                .flex_col()
+                .child(gpui_kit::base::ScrollBounce::new(
+                    "history-processes-bounce",
+                    &list_scroll,
+                    list,
+                ))
+                .child(
+                    scrollbar::scrollbar("history-processes-scrollbar", &base_scroll, p.dark)
+                        .view(window.current_view()),
+                )
+                .into_any_element()
+        };
         // The card's head: whose processes, the mode, a search, the columns.
         let clearing = self.perf.history.pin.is_some() || self.perf.history.selection.is_some();
         let mode_choice = self.segments(
@@ -1181,13 +1653,7 @@ impl Desktop {
         // they wrapped last (a narrow window wraps both); the page scrolls
         // beyond. Measured, as the card clips and would let the foot cover
         // the rows.
-        let (head_height, foot_height) = {
-            let geometry = self.perf.history.geometry.borrow();
-            (
-                f32::from(geometry.table_head).max(36.),
-                f32::from(geometry.table_foot).max(34.),
-            )
-        };
+        let min_height = self.history_table_min_height();
         let probe = |foot: bool| {
             let geometry = self.perf.history.geometry.clone();
             canvas(
@@ -1207,8 +1673,8 @@ impl Desktop {
         let foot = foot.relative().child(probe(true));
         div()
             .id("history-table-card")
-            .flex_1()
-            .min_h(px(head_height + 30. + ROW * 3. + foot_height + 2.))
+            .size_full()
+            .min_h(px(min_height))
             .flex()
             .flex_col()
             .border_1()
@@ -1230,11 +1696,7 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .child(head)
-                    .child(body.child(scrollbar::scrollbar(
-                        "history-processes-scrollbar",
-                        &rows_scroll,
-                        p.dark,
-                    ))),
+                    .child(body),
             )
             .child(foot)
             .into_any_element()
@@ -1253,7 +1715,7 @@ impl Desktop {
         self.subscriptions.push(
             cx.subscribe_in(&input, window, |this, _, event, window, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.history_redraw(window, cx);
+                    this.history_table_redraw(window, cx);
                 }
             }),
         );
@@ -1310,7 +1772,7 @@ impl Desktop {
                 if let Some((key, value)) = tables::sort_preference("history", key, next) {
                     this.prefs.set(&key, value);
                 }
-                this.history_redraw(window, cx);
+                this.history_table_redraw(window, cx);
             }))
             .into_any_element()
     }
@@ -1318,7 +1780,7 @@ impl Desktop {
 
 /// A process's trend: a small area, scaled to its own highest value, drawn
 /// as an image at the window's density (`charts::sparkline_image`).
-fn sparkline(trend: Option<Vec<Option<f64>>>, color: Hsla) -> AnyElement {
+fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
     let cell = div()
         .w(px(TREND_WIDTH))
         .flex_shrink_0()

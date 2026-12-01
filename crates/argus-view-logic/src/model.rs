@@ -40,6 +40,37 @@ pub fn same_executable_name(left: &str, right: &str) -> bool {
         left.to_lowercase() == right.to_lowercase()
     }
 }
+
+/// Case-insensitive substring match against an already lowercased `needle_lower`,
+/// avoiding heap allocation when both strings are ASCII.
+pub fn contains_folded(haystack: &str, needle_lower: &str) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle_lower.is_ascii() {
+        return haystack.len() >= needle_lower.len()
+            && haystack
+                .as_bytes()
+                .windows(needle_lower.len())
+                .any(|window| window.eq_ignore_ascii_case(needle_lower.as_bytes()));
+    }
+    haystack.to_lowercase().contains(needle_lower)
+}
+
+/// Checks whether decimal `pid` starts with `prefix` without heap allocation.
+pub fn pid_starts_with(mut pid: u32, prefix: &str) -> bool {
+    let mut buf = [0u8; 10];
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (pid % 10) as u8;
+        pid /= 10;
+        if pid == 0 {
+            break;
+        }
+    }
+    buf[pos..].starts_with(prefix.as_bytes())
+}
 pub fn boolean(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
@@ -111,30 +142,33 @@ pub fn process_metric(process: &ProcessRow, col: ProcessColumn) -> Option<f64> {
 }
 
 pub fn shared_host(name: &str) -> bool {
-    matches!(
-        name.to_ascii_lowercase().as_str(),
-        "msedgewebview2.exe"
-            | "svchost.exe"
-            | "dllhost.exe"
-            | "rundll32.exe"
-            | "conhost.exe"
-            | "runtimebroker.exe"
-            | "applicationframehost.exe"
-            | "taskhostw.exe"
-            | "taskhost.exe"
-            | "wudfhost.exe"
-            | "node.exe"
-            | "python.exe"
-            | "pythonw.exe"
-            | "java.exe"
-            | "javaw.exe"
-            | "dotnet.exe"
-            | "wscript.exe"
-            | "cscript.exe"
-            | "cmd.exe"
-            | "powershell.exe"
-            | "pwsh.exe"
-    )
+    const SHARED_HOSTS: &[&str] = &[
+        "msedgewebview2.exe",
+        "svchost.exe",
+        "dllhost.exe",
+        "rundll32.exe",
+        "conhost.exe",
+        "runtimebroker.exe",
+        "applicationframehost.exe",
+        "taskhostw.exe",
+        "taskhost.exe",
+        "wudfhost.exe",
+        "node.exe",
+        "python.exe",
+        "pythonw.exe",
+        "java.exe",
+        "javaw.exe",
+        "dotnet.exe",
+        "wscript.exe",
+        "cscript.exe",
+        "cmd.exe",
+        "powershell.exe",
+        "pwsh.exe",
+    ];
+    (7..=24).contains(&name.len())
+        && SHARED_HOSTS
+            .iter()
+            .any(|host| name.eq_ignore_ascii_case(host))
 }
 pub fn application_key(p: &ProcessRow) -> String {
     if let Some(web) = &p.web_view {
@@ -148,10 +182,44 @@ pub fn application_key(p: &ProcessRow) -> String {
 }
 
 pub fn normalized_image_path(path: &str) -> String {
-    let path = path.replace('/', "\\").to_lowercase();
-    path.strip_prefix(r"\\?\unc\")
-        .map(|s| format!(r"\\{s}"))
-        .unwrap_or_else(|| path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned())
+    let bytes = path.as_bytes();
+    let is_sep = |b: u8| b == b'\\' || b == b'/';
+    let has_extended = bytes.len() >= 4
+        && is_sep(bytes[0])
+        && is_sep(bytes[1])
+        && bytes[2] == b'?'
+        && is_sep(bytes[3]);
+    let (lead, rest) = if has_extended
+        && bytes.len() >= 8
+        && bytes[4..7].eq_ignore_ascii_case(b"unc")
+        && is_sep(bytes[7])
+    {
+        (r"\\", &path[8..])
+    } else if has_extended {
+        ("", &path[4..])
+    } else {
+        ("", path)
+    };
+    let mut out = String::with_capacity(lead.len() + rest.len());
+    out.push_str(lead);
+    if rest.is_ascii() {
+        for b in rest.bytes() {
+            out.push(if b == b'/' {
+                '\\'
+            } else {
+                char::from(b.to_ascii_lowercase())
+            });
+        }
+    } else {
+        for ch in rest.chars() {
+            if ch == '/' {
+                out.push('\\');
+            } else {
+                out.extend(ch.to_lowercase());
+            }
+        }
+    }
+    out
 }
 /// "WebView2: <host app>" for a WebView2 process, from the app that hosts it.
 fn web_title(p: &ProcessRow) -> Option<String> {
@@ -2627,6 +2695,38 @@ mod tests {
         assert_eq!(
             timeline.points(&SeriesKey::NpuUtil("b".into())).unwrap(),
             [(1., Some(0.)), (2., None), (3., None), (4., Some(36.))]
+        );
+        assert_eq!(timeline.max_value(&SeriesKey::NpuUtil("b".into())), 36.);
+        assert_eq!(
+            timeline.max_value(&SeriesKey::NpuUtil("missing".into())),
+            0.
+        );
+    }
+
+    #[test]
+    fn folded_search_pid_prefix_and_path_normalization_avoid_allocations_without_changing_matches()
+    {
+        assert!(contains_folded("System Idle Process", "idle"));
+        assert!(contains_folded("SVCHOST.EXE", "svchost.exe"));
+        assert!(!contains_folded("abc", "abcd"));
+        assert!(contains_folded("文字处理", "处理"));
+        assert!(contains_folded("anything", ""));
+
+        assert!(pid_starts_with(0, "0"));
+        assert!(pid_starts_with(42108, "421"));
+        assert!(!pid_starts_with(42108, "422"));
+
+        assert!(shared_host("SVCHOST.EXE"));
+        assert!(shared_host("MsEdgeWebView2.exe"));
+        assert!(!shared_host("explorer.exe"));
+
+        assert_eq!(
+            normalized_image_path(r"\\?\C:/Program Files/Contoso\App.EXE"),
+            r"c:\program files\contoso\app.exe"
+        );
+        assert_eq!(
+            normalized_image_path(r"//?/UNC/Server/Share/Tool.EXE"),
+            r"\\server\share\tool.exe"
         );
     }
 }

@@ -609,6 +609,7 @@ impl Desktop {
                 }
                 // Over the plots the wheel zooms, and with Shift pans.
                 cx.stop_propagation();
+                let was_following = this.perf.history.follow;
                 if event.modifiers.shift {
                     let span = this.perf.history.span();
                     let step = if dx != 0. { dx } else { dy };
@@ -618,18 +619,30 @@ impl Desktop {
                 } else if let Some(at) = this.history_time_at(event.position.x, true) {
                     // About the pointer, following or not: the window holds
                     // still there (the live button resumes following).
-                    let following = this.perf.history.follow;
                     if this
                         .perf
                         .history
                         .zoom_at(1.0018f64.powf(-f64::from(dy)), at, state::FAST)
-                        && following
+                        && was_following
                     {
                         this.history_toast("history.toast.paused");
                     }
                 }
                 this.load_history(window, cx);
-                cx.notify();
+                if was_following == this.perf.history.follow
+                    && this.has_region(regions::RegionKind::Page)
+                {
+                    // When already paused, toolbar/navigation and moment-mode
+                    // table rows stay unchanged until query answers arrive.
+                    this.redraw_region(regions::RegionKind::Page, window);
+                    this.refresh_region(regions::RegionKind::HistoryChart, cx);
+                    if this.perf.history.mode == state::TableMode::Range {
+                        this.refresh_region(regions::RegionKind::HistoryTable, cx);
+                    }
+                    window.request_view_redraw(cx.entity_id());
+                } else {
+                    cx.notify();
+                }
             }));
         // The axes' labels either side.
         let label_column = |marks: &[Mark], reading: Option<&Reading>, color: Hsla, right: bool| {

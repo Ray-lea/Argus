@@ -35,7 +35,7 @@ struct WidthShape {
 pub(in crate::frontend) struct WidthSource {
     shape: WidthShape,
     sort: columns::ProcessColumn,
-    hosted: HashMap<u64, Vec<String>>,
+    hosted: Arc<HashMap<u64, Vec<String>>>,
     visibility: Option<visibility::Rules>,
     leaks: crate::frontend::leaks::Filter,
     columns: columns::Preferences,

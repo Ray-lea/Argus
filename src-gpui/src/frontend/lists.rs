@@ -26,6 +26,40 @@ pub(super) struct Owner {
     pub windows: bool,
 }
 
+/// Loaded services and their precomputed PID -> display-name index so
+/// snapshot row builds clone one `Arc` instead of rebuilding a `HashMap`.
+#[derive(Clone)]
+pub(in crate::frontend) struct ServiceList {
+    items: Arc<Vec<Arc<ServiceInfo>>>,
+    pub hosted: Arc<HashMap<u64, Vec<String>>>,
+}
+
+impl ServiceList {
+    fn new(list: Vec<Arc<ServiceInfo>>) -> Self {
+        let mut hosted: HashMap<u64, Vec<String>> = HashMap::new();
+        for service in &list {
+            if service.pid != 0 {
+                hosted
+                    .entry(u64::from(service.pid))
+                    .or_default()
+                    .push(service.display_name.clone());
+            }
+        }
+        Self {
+            items: Arc::new(list),
+            hosted: Arc::new(hosted),
+        }
+    }
+}
+
+impl std::ops::Deref for ServiceList {
+    type Target = Vec<Arc<ServiceInfo>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.items
+    }
+}
+
 /// Connection list shared with UI-thread row builds.
 pub(in crate::frontend) type ConnectionList = Arc<Vec<Arc<Connection>>>;
 /// Connection owners by PID.
@@ -216,7 +250,7 @@ fn connection_order(c: &Connection, key: &str, first: &str, owners: &Owners) -> 
 pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners) -> Vec<Row> {
     let query = spec.query.trim().to_lowercase();
     let number_query = query.parse::<u64>().ok();
-    let contains = |value: &str| value.to_lowercase().contains(&query);
+    let contains = |value: &str| model::contains_folded(value, &query);
     let key = spec.sort.as_str();
 
     match source {
@@ -523,7 +557,7 @@ impl Desktop {
         }) {
             return false;
         }
-        self.net_lists.services = Some(Arc::new(list));
+        self.net_lists.services = Some(ServiceList::new(list));
         true
     }
 

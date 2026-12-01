@@ -482,13 +482,7 @@ impl Desktop {
         let tx = hw.nics.iter().map(|n| n.tx as f64).sum::<f64>();
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         // Overview charts share throughput steps with device and history charts.
-        let peak = |key: &model::SeriesKey| {
-            self.charts
-                .timeline
-                .points(key)
-                .map(|s| s.into_iter().filter_map(|(_, v)| v).fold(0., f64::max))
-                .unwrap_or(0.)
-        };
+        let peak = |key: &model::SeriesKey| self.charts.timeline.max_value(key);
         let units = ByteUnit::current();
         let gb = |bytes: f64| units.gigabytes(bytes);
         let gb_symbol = units.symbol(GIGA);
