@@ -1,8 +1,10 @@
 //! Fixed-size rolling records for process observation.
-use super::{ProgramIdentity, WatchError, WatchPoint, WatchState};
+use super::{
+    ProgramIdentity, WatchError, WatchPoint, WatchState,
+    chunks::{ChunkedRing, CompactPoint, PRESENT_MASK},
+};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::VecDeque,
     fs::{File, OpenOptions},
     io::{Read, Seek, SeekFrom, Write},
     path::Path,
@@ -26,7 +28,8 @@ const RECORD: u64 = 144;
 pub const CAPACITY: usize = 131072;
 pub const RETENTION_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 pub const MAX_BYTES: u64 = HEADER + CAPACITY as u64 * RECORD;
-const PRESENT_MASK: u16 = (1 << 14) - 1;
+pub(super) const RING_CHUNK: usize = 128;
+pub(super) type EntryRing = ChunkedRing<Entry, RING_CHUNK>;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -39,15 +42,15 @@ pub(super) struct Metadata {
 #[derive(Clone, Debug)]
 pub(super) struct Entry {
     pub seq: u64,
-    pub pid: u32,
     pub created: i64,
-    pub point: WatchPoint,
+    pub pid: u32,
+    pub point: CompactPoint,
 }
 
 pub(super) struct Store {
     file: File,
     pub meta: Metadata,
-    pub entries: VecDeque<Entry>,
+    pub entries: EntryRing,
     next: u64,
     pub damaged: bool,
     pub generation: u64,
@@ -79,36 +82,22 @@ impl Entry {
         bytes[8..16].copy_from_slice(&p.ts.to_le_bytes());
         bytes[16..20].copy_from_slice(&self.pid.to_le_bytes());
         bytes[20..28].copy_from_slice(&self.created.to_le_bytes());
-        bytes[28..36].copy_from_slice(&p.memory.unwrap_or_default().to_le_bytes());
-        bytes[36..44].copy_from_slice(&p.commit.unwrap_or_default().to_le_bytes());
-        bytes[44..52].copy_from_slice(&p.working_set.unwrap_or_default().to_le_bytes());
-        bytes[52..56].copy_from_slice(&p.cpu.unwrap_or_default().to_le_bytes());
-        bytes[56..60].copy_from_slice(&p.gpu.unwrap_or_default().to_le_bytes());
-        bytes[60..68].copy_from_slice(&p.gpu_memory.unwrap_or_default().to_le_bytes());
-        bytes[68..76].copy_from_slice(&p.disk_read.unwrap_or_default().to_le_bytes());
-        bytes[76..84].copy_from_slice(&p.disk_write.unwrap_or_default().to_le_bytes());
-        bytes[84..92].copy_from_slice(&p.io_read.unwrap_or_default().to_le_bytes());
-        bytes[92..100].copy_from_slice(&p.io_write.unwrap_or_default().to_le_bytes());
-        bytes[100..108].copy_from_slice(&p.net_received.unwrap_or_default().to_le_bytes());
-        bytes[108..116].copy_from_slice(&p.net_sent.unwrap_or_default().to_le_bytes());
-        bytes[116..120].copy_from_slice(&p.threads.unwrap_or_default().to_le_bytes());
-        bytes[120..124].copy_from_slice(&p.handles.unwrap_or_default().to_le_bytes());
+        bytes[28..36].copy_from_slice(&p.memory.to_le_bytes());
+        bytes[36..44].copy_from_slice(&p.commit.to_le_bytes());
+        bytes[44..52].copy_from_slice(&p.working_set.to_le_bytes());
+        bytes[52..56].copy_from_slice(&p.cpu.to_le_bytes());
+        bytes[56..60].copy_from_slice(&p.gpu.to_le_bytes());
+        bytes[60..68].copy_from_slice(&p.gpu_memory.to_le_bytes());
+        bytes[68..76].copy_from_slice(&p.disk_read.to_le_bytes());
+        bytes[76..84].copy_from_slice(&p.disk_write.to_le_bytes());
+        bytes[84..92].copy_from_slice(&p.io_read.to_le_bytes());
+        bytes[92..100].copy_from_slice(&p.io_write.to_le_bytes());
+        bytes[100..108].copy_from_slice(&p.net_received.to_le_bytes());
+        bytes[108..116].copy_from_slice(&p.net_sent.to_le_bytes());
+        bytes[116..120].copy_from_slice(&p.threads.to_le_bytes());
+        bytes[120..124].copy_from_slice(&p.handles.to_le_bytes());
         bytes[124] = state_byte(p.state);
-        let present: u16 = u16::from(p.memory.is_some())
-            | (u16::from(p.commit.is_some()) << 1)
-            | (u16::from(p.working_set.is_some()) << 2)
-            | (u16::from(p.cpu.is_some()) << 3)
-            | (u16::from(p.gpu.is_some()) << 4)
-            | (u16::from(p.gpu_memory.is_some()) << 5)
-            | (u16::from(p.disk_read.is_some()) << 6)
-            | (u16::from(p.disk_write.is_some()) << 7)
-            | (u16::from(p.io_read.is_some()) << 8)
-            | (u16::from(p.io_write.is_some()) << 9)
-            | (u16::from(p.net_received.is_some()) << 10)
-            | (u16::from(p.net_sent.is_some()) << 11)
-            | (u16::from(p.threads.is_some()) << 12)
-            | (u16::from(p.handles.is_some()) << 13);
-        bytes[126..128].copy_from_slice(&present.to_le_bytes());
+        bytes[126..128].copy_from_slice(&p.present.to_le_bytes());
         let sum = checksum(&bytes[..128]);
         bytes[128..132].copy_from_slice(&sum.to_le_bytes());
         bytes[136..144].copy_from_slice(&(!self.seq).to_le_bytes());
@@ -147,19 +136,25 @@ impl Entry {
             return None;
         }
         let u64_at = |bit: u16, range: std::ops::Range<usize>| {
-            (present & (1 << bit) != 0)
-                .then(|| u64::from_le_bytes(bytes[range].try_into().unwrap()))
+            if present & (1 << bit) != 0 {
+                u64::from_le_bytes(bytes[range].try_into().unwrap())
+            } else {
+                0
+            }
         };
         let u32_at = |bit: u16, range: std::ops::Range<usize>| {
-            (present & (1 << bit) != 0)
-                .then(|| u32::from_le_bytes(bytes[range].try_into().unwrap()))
+            if present & (1 << bit) != 0 {
+                u32::from_le_bytes(bytes[range].try_into().unwrap())
+            } else {
+                0
+            }
         };
-        let f32_at = |bit: u16, range: std::ops::Range<usize>| -> Option<Option<f32>> {
+        let f32_at = |bit: u16, range: std::ops::Range<usize>| -> Option<f32> {
             if present & (1 << bit) == 0 {
-                return Some(None);
+                return Some(0.);
             }
             let value = f32::from_le_bytes(bytes[range].try_into().unwrap());
-            (value.is_finite() && value >= 0.).then_some(Some(value))
+            (value.is_finite() && value >= 0.).then_some(value)
         };
         let cpu = f32_at(3, 52..56)?;
         let gpu = f32_at(4, 56..60)?;
@@ -167,9 +162,10 @@ impl Entry {
             seq,
             pid,
             created,
-            point: WatchPoint {
+            point: CompactPoint {
                 ts,
                 state,
+                present,
                 memory: u64_at(0, 28..36),
                 commit: u64_at(1, 36..44),
                 working_set: u64_at(2, 44..52),
@@ -233,7 +229,7 @@ impl Store {
         Ok(Self {
             file,
             meta,
-            entries: VecDeque::new(),
+            entries: EntryRing::new(),
             next: 1,
             damaged: false,
             generation: 0,
@@ -249,7 +245,7 @@ impl Store {
     /// Reads valid, non-expired entries without opening a write handle or
     /// modifying the file on disk. Shares read/write access so a concurrently
     /// open writer (which uses `FILE_SHARE_READ`) does not block or fail.
-    pub(super) fn read_only(path: &Path, now: i64) -> Result<VecDeque<Entry>, WatchError> {
+    pub(super) fn read_only(path: &Path, now: i64) -> Result<EntryRing, WatchError> {
         let mut opts = OpenOptions::new();
         opts.read(true);
         let mut file = open_with_share(&mut opts, 1 | 2, path).map_err(|e| {
@@ -259,13 +255,10 @@ impl Store {
                 WatchError::Storage
             }
         })?;
-        let parsed = Self::parse(&mut file)?;
+        let mut parsed = Self::parse(&mut file)?;
         let cutoff = now.saturating_sub(RETENTION_MS);
-        Ok(parsed
-            .entries
-            .into_iter()
-            .filter(|entry| entry.point.ts >= cutoff)
-            .collect())
+        parsed.entries.retain(|entry| entry.point.ts >= cutoff);
+        Ok(EntryRing::from_vec(parsed.entries))
     }
 
     fn open_writer(path: &Path) -> std::io::Result<File> {
@@ -385,7 +378,7 @@ impl Store {
         let mut store = Self {
             file,
             meta: parsed.meta,
-            entries: parsed.entries.into(),
+            entries: EntryRing::from_vec(parsed.entries),
             next: parsed.next,
             damaged: parsed.damaged,
             generation: 0,
@@ -420,7 +413,7 @@ impl Store {
         self.file.flush().map_err(|_| WatchError::Storage)
     }
 
-    pub fn push(&mut self, pid: u32, created: i64, point: WatchPoint) -> Result<(), WatchError> {
+    pub fn push(&mut self, pid: u32, created: i64, point: &WatchPoint) -> Result<(), WatchError> {
         if pid == 0
             || created <= 0
             || point.ts <= 0
@@ -440,7 +433,7 @@ impl Store {
             seq: self.next,
             pid,
             created,
-            point,
+            point: CompactPoint::from_watch_point(point),
         };
         self.file
             .seek(SeekFrom::Start(Self::offset(entry.seq)))
@@ -513,7 +506,7 @@ mod tests {
                 .push(
                     if i % 2 == 0 { 17 } else { 18 },
                     100 + (i % 2) as i64,
-                    point(start + i as i64, i as u64),
+                    &point(start + i as i64, i as u64),
                 )
                 .unwrap();
         }
@@ -531,8 +524,11 @@ mod tests {
             began.elapsed().as_micros()
         );
         assert_eq!(store.entries.len(), CAPACITY);
-        assert_eq!(store.entries.front().unwrap().point.memory, Some(3));
-        let last = &store.entries.back().unwrap().point;
+        assert_eq!(
+            store.entries.front().unwrap().point.to_watch_point().memory,
+            Some(3)
+        );
+        let last = store.entries.back().unwrap().point.to_watch_point();
         let expected = (CAPACITY + 2) as u64;
         assert_eq!(last.memory, Some(expected));
         assert_eq!(last.commit, Some(expected + 1));
@@ -562,9 +558,9 @@ mod tests {
         let now = super::super::now_ms();
         let mut store = Store::create(&file, meta()).unwrap();
         store
-            .push(17, 100, point(now - RETENTION_MS - 60_000, 12345))
+            .push(17, 100, &point(now - RETENTION_MS - 60_000, 12345))
             .unwrap();
-        store.push(18, 200, point(now - 120_000, 23456)).unwrap();
+        store.push(18, 200, &point(now - 120_000, 23456)).unwrap();
         let before = std::fs::read(&file).unwrap();
         let run = || crate::history::maintain(&dir, Default::default(), i64::MIN).unwrap();
         run();
@@ -582,9 +578,9 @@ mod tests {
         let path = path("expiry");
         let start = super::super::now_ms();
         let mut store = Store::create(&path, meta()).unwrap();
-        store.push(17, 100, point(start, 12345)).unwrap();
+        store.push(17, 100, &point(start, 12345)).unwrap();
         store
-            .push(17, 100, point(start + RETENTION_MS + 1, 23456))
+            .push(17, 100, &point(start + RETENTION_MS + 1, 23456))
             .unwrap();
         assert_eq!(store.entries.len(), 1);
         let mut raw = std::fs::read(&path).unwrap();

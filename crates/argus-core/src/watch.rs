@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, RwLock};
 
 use crate::Snapshot;
 use crate::identity::{BirthTime, ProcessBirthMs};
 use arc_swap::ArcSwap;
 use serde::{Deserialize, Serialize};
+mod chunks;
 mod identity;
 mod program;
 mod series;
@@ -234,7 +235,7 @@ pub enum WatchError {
     UnsupportedPlatform,
 }
 
-type SharedWatch = Arc<ArcSwap<Option<program::WatchSnapshot>>>;
+type SharedWatch = Arc<RwLock<Option<program::WatchSnapshot>>>;
 static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedWatch>>> = LazyLock::new(Default::default);
 
 fn register_active(dir: PathBuf, shared: SharedWatch) {
@@ -263,20 +264,36 @@ pub struct WatchRecorder {
     dir: PathBuf,
     watch: Option<program::ProgramWatch>,
     shared: SharedWatch,
+    published: Option<(u64, u64)>,
 }
 
 impl Drop for WatchRecorder {
     fn drop(&mut self) {
         unregister_active(&self.dir, &self.shared);
-        self.shared.store(Arc::new(None));
+        let old = self
+            .shared
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        drop(old);
     }
 }
 
 impl WatchRecorder {
     fn publish(&mut self) {
-        self.shared.store(Arc::new(
-            self.watch.as_mut().map(program::ProgramWatch::snapshot),
-        ));
+        let (next, generation) = match &self.watch {
+            Some(watch) => (Some(watch.snapshot()), Some(watch.snapshot_generation())),
+            None => (None, None),
+        };
+        if self.published == generation {
+            return;
+        }
+        self.published = generation;
+        let old = {
+            let mut guard = self.shared.write().unwrap_or_else(|e| e.into_inner());
+            std::mem::replace(&mut *guard, next)
+        };
+        drop(old);
     }
 
     pub fn suspend(mut self) -> impl FnOnce(PathBuf) -> Result<Self, WatchError> {
@@ -290,6 +307,7 @@ impl WatchRecorder {
                 dir: dir.clone(),
                 _owner: owner,
                 shared: shared.clone(),
+                published: None,
             };
             rec.publish();
             register_active(dir, shared);
@@ -327,6 +345,7 @@ impl WatchRecorder {
             watch,
             _owner,
             shared: shared.clone(),
+            published: None,
         };
         rec.publish();
         register_active(dir, shared);
@@ -345,26 +364,24 @@ impl WatchRecorder {
             .ok_or(WatchError::Missing)
     }
 
-    /// Lock-free query of an observed run's readings over a window (`SeriesQuery`):
-    /// reads from the active recorder's published snapshot when open on `dir`,
-    /// falling back to a shared read-only disk read when inactive.
+    /// Queries an observed run's readings over a window (`SeriesQuery`) without
+    /// waiting on the sampler thread: clones the active recorder's `O(1)`
+    /// `Arc`-chunked snapshot handle when open on `dir`, falling back to a
+    /// shared read-only disk read when inactive.
     pub fn query_series(
         dir: &Path,
         query: &SeriesQuery,
     ) -> Result<crate::history::HistorySeries, WatchError> {
         let key = (query.pid, query.create_time.raw());
         if let Some(shared) = ACTIVE.load().get(dir).cloned() {
-            let guard = shared.load();
-            return guard
-                .as_ref()
-                .as_ref()
-                .map_or(Err(WatchError::Missing), |snap| {
-                    Ok(series::series_from_entries(
-                        &snap.entries,
-                        snap.recent.get(&key),
-                        query,
-                    ))
-                });
+            let snap = shared.read().unwrap_or_else(|e| e.into_inner()).clone();
+            return snap.map_or(Err(WatchError::Missing), |snap| {
+                Ok(series::series_from_entries(
+                    &snap.entries,
+                    snap.recent.get(&key),
+                    query,
+                ))
+            });
         }
         let entries = store::Store::read_only(&dir.join(FILE_NAME), now_ms())?;
         Ok(series::series_from_entries(&entries, None, query))
@@ -645,7 +662,7 @@ mod tests {
             .push(
                 42,
                 1,
-                WatchPoint {
+                &WatchPoint {
                     memory: Some(4096),
                     commit: Some(8192),
                     ..WatchPoint::marker(ts, WatchState::Recording)
@@ -656,7 +673,7 @@ mod tests {
             .push(
                 42,
                 1,
-                WatchPoint::marker(ts + SAMPLE_MS, WatchState::Exited),
+                &WatchPoint::marker(ts + SAMPLE_MS, WatchState::Exited),
             )
             .unwrap();
         store.flush().unwrap();
