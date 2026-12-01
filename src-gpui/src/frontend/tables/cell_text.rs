@@ -11,6 +11,61 @@
 //! elements (`td_content`).
 use super::*;
 
+/// Cached shaped single-line output shared across scroll frames of a `CellSpec`.
+#[derive(Clone)]
+struct CachedShape {
+    scale: f32,
+    rem_size: Pixels,
+    max_width: Option<Pixels>,
+    untruncated: bool,
+    line_height: Pixels,
+    shaped_width: Pixels,
+    line: Rc<WrappedLine>,
+}
+
+impl CachedShape {
+    fn matches(&self, scale: f32, rem_size: Pixels, max_width: Option<Pixels>) -> bool {
+        self.scale == scale
+            && self.rem_size == rem_size
+            && (self.max_width == max_width
+                || (self.untruncated && max_width.is_none_or(|limit| self.shaped_width <= limit)))
+    }
+}
+
+/// Shared handle to a `CellSpec`'s cached shaped line.
+#[derive(Clone)]
+pub(super) struct ShapeHandle(Rc<RefCell<Option<CachedShape>>>);
+
+/// Lazily initialized shaped-line slot carried on `CellSpec`. Semantic equality
+/// on `CellSpec` ignores this derived cache.
+#[derive(Clone, Default)]
+pub(super) struct ShapeSlot(Option<ShapeHandle>);
+
+impl std::fmt::Debug for ShapeSlot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ShapeSlot")
+    }
+}
+
+impl PartialEq for ShapeSlot {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl ShapeSlot {
+    pub(super) fn handle(&mut self) -> ShapeHandle {
+        self.0
+            .get_or_insert_with(|| ShapeHandle(Rc::new(RefCell::new(None))))
+            .clone()
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_handle(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
 /// What the cell's `div` and its text showed.
 pub(super) struct CellText {
     text: SharedString,
@@ -25,6 +80,7 @@ pub(super) struct CellText {
     /// it does not fit, and clipped to the wrapper.
     truncate: bool,
     hint: Option<Hint>,
+    cache: Option<ShapeHandle>,
 }
 
 /// The cell's `title`, which the row under the pointer reports (`tips`).
@@ -49,6 +105,7 @@ pub(super) fn cell_text(text: SharedString, font_size: Pixels, padding: Pixels) 
         end: false,
         truncate: false,
         hint: None,
+        cache: None,
     }
 }
 
@@ -71,6 +128,10 @@ impl CellText {
     }
     pub(super) fn truncate(mut self) -> Self {
         self.truncate = true;
+        self
+    }
+    pub(super) fn with_cache(mut self, cache: ShapeHandle) -> Self {
+        self.cache = Some(cache);
         self
     }
     /// The alignment the text would inherit from the cell's box, for a cell
@@ -97,7 +158,7 @@ impl CellText {
 }
 
 pub(super) struct Placed {
-    line: WrappedLine,
+    line: Rc<WrappedLine>,
     line_height: Pixels,
     /// The text's own box: its line is aligned within it.
     bounds: Bounds<Pixels>,
@@ -185,9 +246,7 @@ impl CellText {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Placed> {
-        let placed = window.with_text_style(Some(self.style.clone()), |window| {
-            self.place(bounds, top, window, cx)
-        });
+        let placed = self.place(bounds, top, window, cx);
         // Where `Tips::target` on the `div`, or on the `truncate()` wrapper,
         // would report the part.
         if let Some(hint) = self.hint.take() {
@@ -263,15 +322,8 @@ impl CellText {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Placed> {
-        let text_style = window.text_style();
-        let font_size = text_style.font_size.to_pixels(window.rem_size());
-        let line_height = window.pixel_snap(
-            text_style
-                .line_height
-                .to_pixels(font_size.into(), window.rem_size()),
-        );
-        let runs = vec![text_style.to_run(self.text.len())];
         let scale = window.scale_factor();
+        let rem_size = window.rem_size();
         let device = |value: Pixels| f32::from(value) * scale;
         let width = device(bounds.size.width).round();
         let height = device(bounds.size.height).round();
@@ -279,17 +331,55 @@ impl CellText {
         let room = (width - 2. * padding).max(0.);
         let max_width = self.truncate.then(|| px(room / scale));
 
-        let (line, shaped_width) = gpui_kit::gpui::shape_single_line_truncated(
-            self.text.clone(),
-            &text_style.font(),
-            font_size,
-            &runs,
-            max_width,
-            "…",
-            TruncateFrom::End,
-            window,
-            cx,
-        )?;
+        let cached = self.cache.as_ref().and_then(|slot| {
+            let guard = slot.0.borrow();
+            let shape = guard.as_ref()?;
+            shape
+                .matches(scale, rem_size, max_width)
+                .then(|| (shape.line.clone(), shape.shaped_width, shape.line_height))
+        });
+
+        let (line, shaped_width, line_height, align) =
+            if let Some((line, shaped_width, line_height)) = cached {
+                let align = self
+                    .style
+                    .text_align
+                    .unwrap_or_else(|| window.text_style().text_align);
+                (line, shaped_width, line_height, align)
+            } else {
+                window.with_text_style(Some(self.style.clone()), |window| {
+                    let text_style = window.text_style();
+                    let font_size = text_style.font_size.to_pixels(rem_size);
+                    let line_height = window
+                        .pixel_snap(text_style.line_height.to_pixels(font_size.into(), rem_size));
+                    let runs = [text_style.to_run(self.text.len())];
+                    let (line, shaped_width) = gpui_kit::gpui::shape_single_line_truncated(
+                        self.text.clone(),
+                        &text_style.font(),
+                        font_size,
+                        &runs,
+                        max_width,
+                        "…",
+                        TruncateFrom::End,
+                        window,
+                        cx,
+                    )?;
+                    let line = Rc::new(line);
+                    if let Some(slot) = &self.cache {
+                        *slot.0.borrow_mut() = Some(CachedShape {
+                            scale,
+                            rem_size,
+                            max_width,
+                            untruncated: max_width.is_none_or(|limit| shaped_width <= limit),
+                            line_height,
+                            shaped_width,
+                            line: line.clone(),
+                        });
+                    }
+                    Some((line, shaped_width, line_height, text_style.text_align))
+                })?
+            };
+
         let snapped = gpui_kit::gpui::snap_leaf_text_size(size(shaped_width, line_height), scale);
         let box_width = if self.truncate {
             snapped.width.min(room)
@@ -310,7 +400,46 @@ impl CellText {
                 bounds.origin + point(px(x / scale), px(y / scale)),
                 size(px(box_width / scale), px(snapped.height / scale)),
             ),
-            align: text_style.text_align,
+            align,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CachedShape, Rc, ShapeSlot, WrappedLine, px};
+
+    #[test]
+    fn cached_shapes_reuse_matching_or_fitting_widths_and_invalidate_on_scale_or_clip() {
+        let fit = CachedShape {
+            scale: 1.25,
+            rem_size: px(16.),
+            max_width: Some(px(80.)),
+            untruncated: true,
+            line_height: px(20.),
+            shaped_width: px(42.),
+            line: Rc::new(WrappedLine::default()),
+        };
+        assert!(fit.matches(1.25, px(16.), Some(px(80.))));
+        assert!(fit.matches(1.25, px(16.), Some(px(60.))));
+        assert!(fit.matches(1.25, px(16.), None));
+        assert!(!fit.matches(1.25, px(16.), Some(px(30.))));
+        assert!(!fit.matches(1.5, px(16.), Some(px(80.))));
+        assert!(!fit.matches(1.25, px(14.), Some(px(80.))));
+
+        let clipped = CachedShape {
+            untruncated: false,
+            shaped_width: px(120.),
+            ..fit
+        };
+        assert!(clipped.matches(1.25, px(16.), Some(px(80.))));
+        assert!(!clipped.matches(1.25, px(16.), Some(px(96.))));
+
+        let mut slot = ShapeSlot::default();
+        assert!(!slot.has_handle());
+        let first = slot.handle();
+        let second = slot.handle();
+        assert!(slot.has_handle());
+        assert!(Rc::ptr_eq(&first.0, &second.0));
     }
 }

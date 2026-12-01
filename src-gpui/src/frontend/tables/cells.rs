@@ -57,11 +57,16 @@ impl NameFacts {
                 && proc_count <= 1,
             icon_id: row_icon_id(row, owners),
             members,
-            member_count: members.to_string().into(),
-            entry_count: row
-                .entry_count()
-                .map_or_else(|| "null".to_owned(), |c| c.to_string())
-                .into(),
+            member_count: match members {
+                0 => SharedString::new_static("0"),
+                1 => SharedString::new_static("1"),
+                _ => members.to_string().into(),
+            },
+            entry_count: match row.entry_count() {
+                None => SharedString::new_static("null"),
+                Some(0) => SharedString::new_static("0"),
+                Some(c) => c.to_string().into(),
+            },
             startup_disabled: startup.is_some_and(|s| !s.enabled),
             startup_missing: startup.is_some_and(|s| !s.exists && s.path.is_some()),
             leak: leaks.row_kind(row),
@@ -119,8 +124,9 @@ enum HintArea {
     SectionMemory,
 }
 
-/// Compact display specification: no layout state or `TextStyleRefinement`.
-/// Unset colors/families retain the text style inherited from the cell's box.
+/// Compact display specification: no `TextStyleRefinement` per scroll frame.
+/// Unset colors/families retain the text style inherited from the cell's box,
+/// and `shape` caches the shaped `WrappedLine` across scroll frames.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CellSpec {
     pub text: SharedString,
@@ -131,6 +137,7 @@ pub(super) struct CellSpec {
     truncate: bool,
     end: bool,
     hint_area: HintArea,
+    shape: cell_text::ShapeSlot,
 }
 
 impl CellSpec {
@@ -152,6 +159,7 @@ impl CellSpec {
             truncate: false,
             end: field.end,
             hint_area: HintArea::None,
+            shape: cell_text::ShapeSlot::default(),
         };
         if row.section.is_some() {
             spec.color = Some(if row.expanded { p.faint } else { p.muted });
@@ -243,9 +251,11 @@ impl CellSpec {
         spec
     }
 
-    fn cell(&self) -> cell_text::CellText {
-        let mut cell =
-            cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING)).end(self.end);
+    fn cell(&mut self) -> cell_text::CellText {
+        let cache = self.shape.handle();
+        let mut cell = cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING))
+            .end(self.end)
+            .with_cache(cache);
         if let Some(color) = self.color {
             cell = cell.color(color);
         }
@@ -262,8 +272,14 @@ impl CellSpec {
     }
 }
 
+struct ColumnCells {
+    key: &'static str,
+    cells: Vec<Option<CellSpec>>,
+}
+
 /// Display values shared by drawing and automatic widths. Row identity owns
 /// the name facts; units, page, locale and style also invalidate cell specs.
+/// Indexed by column slot and row index so scroll frames never hash cell keys.
 #[derive(Default)]
 pub(super) struct CellValues {
     source: std::sync::Weak<Vec<Row>>,
@@ -271,11 +287,33 @@ pub(super) struct CellValues {
     page: String,
     bits: bool,
     style: Option<CellStyle>,
-    values: HashMap<(usize, &'static str), CellSpec>,
-    names: HashMap<usize, NameFacts>,
+    row_count: usize,
+    columns: Vec<ColumnCells>,
+    names: Vec<Option<NameFacts>>,
 }
 
 impl CellValues {
+    fn clear_values(&mut self) {
+        let cap_limit = self.row_count.saturating_mul(2).max(64);
+        for column in &mut self.columns {
+            column.cells.clear();
+            if column.cells.capacity() > cap_limit {
+                column.cells.shrink_to(self.row_count);
+            }
+        }
+    }
+
+    /// Releases cached cell specs, shaped lines, and name facts back to the allocator.
+    #[cfg(test)]
+    pub(super) fn release(&mut self) {
+        self.source = std::sync::Weak::new();
+        self.row_count = 0;
+        self.columns.clear();
+        self.columns.shrink_to_fit();
+        self.names.clear();
+        self.names.shrink_to_fit();
+    }
+
     pub(super) fn configure(
         &mut self,
         rows: &Arc<Vec<Row>>,
@@ -287,14 +325,24 @@ impl CellValues {
         if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows))
             || !Arc::ptr_eq(&self.leaks, leaks)
         {
-            self.values.clear();
+            self.row_count = rows.len();
+            self.clear_values();
             self.names.clear();
+            let cap_limit = self.row_count.saturating_mul(2).max(64);
+            if self.names.capacity() > cap_limit {
+                self.names.shrink_to(self.row_count);
+            }
             self.source = Arc::downgrade(rows);
             self.leaks = Arc::clone(leaks);
         }
         if self.page != page || self.bits != bits {
-            self.values.clear();
-            self.page = page.into();
+            if self.page != page {
+                self.columns.clear();
+                self.page.clear();
+                self.page.push_str(page);
+            } else {
+                self.clear_values();
+            }
             self.bits = bits;
         }
         self.prepare(cx);
@@ -304,7 +352,7 @@ impl CellValues {
     pub(super) fn prepare(&mut self, cx: &App) {
         let key = StyleKey::current(cx);
         if self.style.as_ref().is_none_or(|style| style.key != key) {
-            self.values.clear();
+            self.clear_values();
             self.style = Some(CellStyle {
                 key,
                 palette: Palette::current(cx),
@@ -319,21 +367,55 @@ impl CellValues {
     }
 
     pub(super) fn get(&mut self, index: usize, row: &Row, field: &Field) -> &CellSpec {
+        self.slot_mut(None, index, row, field)
+    }
+
+    pub(super) fn get_column(
+        &mut self,
+        column: usize,
+        index: usize,
+        row: &Row,
+        field: &Field,
+    ) -> &mut CellSpec {
+        self.slot_mut(Some(column), index, row, field)
+    }
+
+    fn slot_mut(
+        &mut self,
+        column_hint: Option<usize>,
+        index: usize,
+        row: &Row,
+        field: &Field,
+    ) -> &mut CellSpec {
+        let col_idx = column_hint
+            .and_then(|hint| hint.checked_sub(1))
+            .filter(|&slot| {
+                self.columns
+                    .get(slot)
+                    .is_some_and(|col| col.key == field.key)
+            })
+            .or_else(|| self.columns.iter().position(|col| col.key == field.key))
+            .unwrap_or_else(|| {
+                self.columns.push(ColumnCells {
+                    key: field.key,
+                    cells: Vec::new(),
+                });
+                self.columns.len() - 1
+            });
         let style = self
             .style
             .as_ref()
             .expect("cell styles prepared before rows");
         let leaks = &self.leaks;
-        self.values.entry((index, field.key)).or_insert_with(|| {
-            CellSpec::of(
-                row,
-                field,
-                self.bits,
-                self.page == "processes",
-                style,
-                leaks,
-            )
-        })
+        let bits = self.bits;
+        let processes = self.page == "processes";
+        let column = &mut self.columns[col_idx];
+        if index >= column.cells.len() {
+            let len = (index + 1).max(self.row_count);
+            column.cells.resize_with(len, || None);
+        }
+        column.cells[index]
+            .get_or_insert_with(|| CellSpec::of(row, field, bits, processes, style, leaks))
     }
 
     /// Initialize after the row list is installed, once even for large groups.
@@ -342,11 +424,26 @@ impl CellValues {
         index: usize,
         row: &Row,
         owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
-    ) {
+    ) -> &NameFacts {
+        if index >= self.names.len() {
+            let len = (index + 1).max(self.row_count);
+            self.names.resize_with(len, || None);
+        }
         let leaks = &self.leaks;
-        self.names
-            .entry(index)
-            .or_insert_with(|| NameFacts::of(row, leaks, owners));
+        self.names[index].get_or_insert_with(|| NameFacts::of(row, leaks, owners))
+    }
+
+    #[cfg(test)]
+    fn value_count(&self) -> usize {
+        self.columns
+            .iter()
+            .map(|col| col.cells.iter().flatten().count())
+            .sum()
+    }
+
+    #[cfg(test)]
+    fn name_count(&self) -> usize {
+        self.names.iter().flatten().count()
     }
 }
 
@@ -392,7 +489,7 @@ impl NativeTable {
                 | CellKind::Protocol
         );
         if column > 0 && (row.section.is_some() || !marked) {
-            let spec = self.cell_values.get(row_index, row, field);
+            let spec = self.cell_values.get_column(column, row_index, row, field);
             let cell = spec.cell();
             let hint_area = spec.hint_area;
             return Content::Text(self.text_cell(row_index, row, field, cell, hint_area, cx));
@@ -777,8 +874,7 @@ impl NativeTable {
         let app = owners.as_ref().map(|o| o.read(cx));
         let owner_map = app.as_ref().map(|a| &*a.net_lists.owners);
         self.cell_values
-            .prepare_name(row_index, &self.rows[row_index], owner_map);
-        &self.cell_values.names[&row_index]
+            .prepare_name(row_index, &self.rows[row_index], owner_map)
     }
     /// The first cell: fold control, icon, name and the marks that follow it.
     pub(super) fn name_cell(
@@ -789,7 +885,9 @@ impl NativeTable {
     ) -> Plain {
         self.name_facts(row_index, cx);
         let row = &self.rows[row_index];
-        let facts = &self.cell_values.names[&row_index];
+        let facts = self.cell_values.names[row_index]
+            .as_ref()
+            .expect("name facts prepared");
         let p = &self.cell_values.style().palette;
         let owner = self.owner.clone();
         let near = self.is_near(row_index);
@@ -1167,33 +1265,70 @@ mod tests {
             let mut cache = CellValues::default();
             cache.configure(&rows, "processes", false, &leaks, cx);
             let original = cache.get(0, &rows[0], &field).clone();
+            assert!(!original.shape.has_handle());
             cache.prepare_name(0, &rows[0], None);
             cache.configure(&rows.clone(), "processes", false, &leaks, cx);
-            assert_eq!(cache.values.len(), 1);
-            assert_eq!(cache.names.len(), 1);
+            assert_eq!(cache.value_count(), 1);
+            assert_eq!(cache.name_count(), 1);
             // A hit must not consult the supplied row, even for tone or heat.
             let empty = Row::process(&snap, 1, "0:0".into(), String::new(), String::new());
             assert_eq!(cache.get(0, &empty, &field), &original);
+            let _ = cache.get_column(1, 0, &empty, &field).cell();
+            assert!(cache.get(0, &empty, &field).shape.has_handle());
+            assert_eq!(cache.get_column(1, 0, &empty, &field), &original);
 
             cache.configure(&rows, "processes", true, &leaks, cx);
-            assert!(cache.values.is_empty());
-            assert_eq!(cache.names.len(), 1);
+            assert_eq!(cache.value_count(), 0);
+            assert_eq!(cache.name_count(), 1);
             assert_eq!(
                 cache.get(0, &rows[0], &field).text,
                 display_cell(&rows[0], &field, true)
             );
 
             cache.configure(&rows, "network", true, &leaks, cx);
-            assert!(cache.values.is_empty());
+            assert_eq!(cache.value_count(), 0);
             assert!(cache.get(0, &rows[0], &field).background.is_none());
             assert!(original.background.is_some());
 
             // A new allocation at the same row index/key replaces every fact.
             let replacement = Arc::new(vec![empty]);
             cache.configure(&replacement, "processes", false, &leaks, cx);
-            assert!(cache.values.is_empty());
-            assert!(cache.names.is_empty());
+            assert_eq!(cache.value_count(), 0);
+            assert_eq!(cache.name_count(), 0);
             assert_ne!(cache.get(0, &replacement[0], &field), &original);
+
+            // Large row sets shrink back down when replaced by small lists or released.
+            let large_snap = Arc::new(Snapshot {
+                processes: (0..256)
+                    .map(|pid| ProcessRow {
+                        pid,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            });
+            let large_rows = Arc::new(
+                (0..256)
+                    .map(|idx| {
+                        Row::process(
+                            &large_snap,
+                            idx,
+                            format!("{idx}:0"),
+                            String::new(),
+                            String::new(),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            cache.configure(&large_rows, "processes", false, &leaks, cx);
+            cache.get_column(1, 255, &large_rows[255], &field);
+            cache.prepare_name(255, &large_rows[255], None);
+            assert!(cache.names.capacity() >= 256);
+            cache.configure(&replacement, "processes", false, &leaks, cx);
+            assert!(cache.names.capacity() < 256);
+            cache.release();
+            assert_eq!(cache.columns.capacity(), 0);
+            assert_eq!(cache.names.capacity(), 0);
         });
     }
 
@@ -1225,7 +1360,7 @@ mod tests {
             for change in 0..7 {
                 cache.get(0, &rows[0], &field);
                 cache.prepare(cx);
-                assert_eq!(cache.values.len(), 1);
+                assert_eq!(cache.value_count(), 1);
                 match change {
                     0 => Theme::global_mut(cx).colors.primary = rgb(0x765432).into(),
                     1 => Theme::global_mut(cx).mode = ThemeMode::Dark,
@@ -1244,8 +1379,8 @@ mod tests {
                     }
                 }
                 cache.prepare(cx);
-                assert!(cache.values.is_empty());
-                assert_eq!(cache.names.len(), 1);
+                assert_eq!(cache.value_count(), 0);
+                assert_eq!(cache.name_count(), 1);
                 assert_eq!(cache.style().key.font_size, Theme::global(cx).font_size);
             }
         });
