@@ -1349,22 +1349,28 @@ impl Desktop {
             // The observation's own records, as `watch_points` answers them.
             self.watch_sync_run();
             self.history_restore();
-            self.perf.history.points = self
-                .data
-                .get("processWatch")
-                .map(|watch| watch_fixture_points(values(&watch["points"])));
+            let raw_watch = self.data.get("processWatch");
+            if self.perf.history.fixture_watch.as_deref() != raw_watch {
+                self.perf.history.points =
+                    raw_watch.map(|watch| watch_fixture_points(values(&watch["points"])));
+                self.perf.history.fixture_watch = raw_watch.cloned().map(Rc::new);
+            }
             let clock = self.history_clock();
             self.perf.history.anchor(clock);
             return;
         }
-        if let Some(answer) = self.data.get("historyPoints") {
-            let keys = answer["series"]
-                .as_object()
-                .map(|series| series.keys().cloned().collect::<Vec<_>>())
-                .unwrap_or_default();
-            let args = json!({"from": answer["from"], "to": answer["to"], "bucket": answer["bucket"],
-                "origin": answer["origin"], "keys": keys});
-            self.perf.history.points = Some(Points::parse(answer, &args));
+        let raw_points = self.data.get("historyPoints");
+        if self.perf.history.fixture_points.as_deref() != raw_points {
+            self.perf.history.points = raw_points.map(|answer| {
+                let keys = answer["series"]
+                    .as_object()
+                    .map(|series| series.keys().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default();
+                let args = json!({"from": answer["from"], "to": answer["to"], "bucket": answer["bucket"],
+                    "origin": answer["origin"], "keys": keys});
+                Points::parse(answer, &args)
+            });
+            self.perf.history.fixture_points = raw_points.cloned().map(Rc::new);
         }
         if let Some(answer) = self.data.get("historyChannels") {
             let channels = readings::parse_channels(answer);
@@ -1374,8 +1380,14 @@ impl Desktop {
                 self.history_restore_default_overlay();
             }
         }
-        self.perf.history.frame = self.data.get("historyFrame").cloned().map(Rc::new);
-        self.perf.history.table = self.data.get("historyTable").cloned().map(Rc::new);
+        let raw_frame = self.data.get("historyFrame");
+        if self.perf.history.frame.as_deref() != raw_frame {
+            self.perf.history.frame = raw_frame.cloned().map(Rc::new);
+        }
+        let raw_table = self.data.get("historyTable");
+        if self.perf.history.table.as_deref() != raw_table {
+            self.perf.history.table = raw_table.cloned().map(Rc::new);
+        }
         self.perf.history.first = self
             .data
             .get("historyRange")
@@ -2035,6 +2047,8 @@ impl Desktop {
             "points": h.points.as_ref().map(|p| json!({"count": p.ts.len(), "bucket": p.bucket, "keys": p.keys})),
             "frameAt": h.frame_at,
             "hover": h.hover.map(|hover| hover.at),
+            "tableScrollY": f32::from(h.table_scroll.0.borrow().base_handle.offset().y).abs(),
+            "tableScrollMax": f32::from(h.table_scroll.0.borrow().base_handle.max_offset().y),
         })
     }
 

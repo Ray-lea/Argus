@@ -447,6 +447,9 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) table_scroll: gpui_kit::gpui::UniformListScrollHandle,
     /// Memoized grouped/sorted rows of the history process table.
     pub(super) table_cache: Option<super::table::CachedHistoryTable>,
+    /// Last fixture payloads parsed into `points`, avoiding repeated JSON walks on pan/zoom.
+    pub(super) fixture_points: Option<Rc<Value>>,
+    pub(super) fixture_watch: Option<Rc<Value>>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
@@ -658,6 +661,8 @@ impl Default for HistoryState {
             lanes_scroll: gpui_kit::gpui::ScrollHandle::new(),
             table_scroll,
             table_cache: None,
+            fixture_points: None,
+            fixture_watch: None,
             selected: None,
             tip: None,
             tip_for: None,

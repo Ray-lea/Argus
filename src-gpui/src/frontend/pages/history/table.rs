@@ -331,13 +331,12 @@ struct PreparedTable {
     rows: Vec<PreparedRow>,
 }
 
-#[derive(PartialEq)]
 struct TableCacheKey {
     mode: TableMode,
     live: bool,
-    snapshot_ptr: usize,
-    answer_ptr: usize,
-    trends_ptr: usize,
+    snapshot: Option<Arc<argus_core::Snapshot>>,
+    answer: Option<Rc<Value>>,
+    trends: Option<Rc<Value>>,
     frame: Option<i64>,
     seconds_bits: u64,
     bits: bool,
@@ -350,6 +349,38 @@ struct TableCacheKey {
     folded: Vec<String>,
     expanded: Vec<String>,
     kinds_version: u64,
+}
+
+impl PartialEq for TableCacheKey {
+    fn eq(&self, other: &Self) -> bool {
+        let same_arc = match (&self.snapshot, &other.snapshot) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        let same_rc = |left: &Option<Rc<Value>>, right: &Option<Rc<Value>>| match (left, right) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        self.mode == other.mode
+            && self.live == other.live
+            && same_arc
+            && same_rc(&self.answer, &other.answer)
+            && same_rc(&self.trends, &other.trends)
+            && self.frame == other.frame
+            && self.seconds_bits == other.seconds_bits
+            && self.bits == other.bits
+            && self.byte_unit == other.byte_unit
+            && self.locale == other.locale
+            && self.shown_keys == other.shown_keys
+            && self.sort_key == other.sort_key
+            && self.descending == other.descending
+            && self.search == other.search
+            && self.folded == other.folded
+            && self.expanded == other.expanded
+            && self.kinds_version == other.kinds_version
+    }
 }
 
 pub(super) struct CachedHistoryTable {
@@ -553,14 +584,9 @@ impl Desktop {
         let cache_key = TableCacheKey {
             mode,
             live,
-            snapshot_ptr: self
-                .snapshot
-                .as_ref()
-                .map_or(0, |s| Arc::as_ptr(s) as usize),
-            answer_ptr: answer.as_ref().map_or(0, |rc| Rc::as_ptr(rc) as usize),
-            trends_ptr: moment_trends
-                .as_ref()
-                .map_or(0, |rc| Rc::as_ptr(rc) as usize),
+            snapshot: self.snapshot.clone(),
+            answer: answer.clone(),
+            trends: moment_trends.clone(),
             frame,
             seconds_bits: seconds.to_bits(),
             bits,
@@ -611,11 +637,10 @@ impl Desktop {
                     .as_array()
                     .map(|list| Rc::new(list.iter().map(Value::as_f64).collect()))
             };
+            type InstanceKey = (String, Option<i64>, Option<i64>);
+            type SharedTrend = Rc<Vec<Option<f64>>>;
             let mut trend_by_name: HashMap<String, Vec<Option<f64>>> = HashMap::new();
-            let mut trend_by_instance: HashMap<
-                (String, Option<i64>, Option<i64>),
-                Rc<Vec<Option<f64>>>,
-            > = HashMap::new();
+            let mut trend_by_instance: HashMap<InstanceKey, SharedTrend> = HashMap::new();
             for process in trend_source {
                 let Some(trend) = trend_of(process) else {
                     continue;
@@ -1425,10 +1450,12 @@ impl Desktop {
             div()
                 .id("history-processes")
                 .relative()
+                .flex()
+                .flex_row()
+                .items_center()
                 .flex_1()
                 .min_h(px(ROW * 3.))
-                .flex()
-                .flex_col()
+                .size_full()
                 .child(gpui_kit::base::ScrollBounce::new(
                     "history-processes-bounce",
                     &list_scroll,
