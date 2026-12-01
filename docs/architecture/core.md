@@ -1,6 +1,6 @@
 # 采集层 argus-core
 
-`crates/argus-core` 分为无条件编译的领域核心与 `#[cfg(windows)]` 系统采集及控制两层。采样结果以可序列化的快照提供给应用服务、界面与诊断示例，本页说明模块职责、诊断文案与示例程序。
+`crates/argus-core` 分为无条件编译的领域核心与 `#[cfg(windows)]` 系统采集及控制两层，领域模型通过 `aarch64-apple-darwin` 目标检查。采样结果以 `Snapshot` 提供给应用层、界面与诊断示例，本页说明模块职责、诊断文案与示例程序。
 
 ## 模块
 
@@ -39,22 +39,23 @@
 | `dump.rs` | `#[cfg(windows)]` 写出与系统任务管理器相同的完整内存转储 | [内存转储](core/operations.md#内存转储) |
 | `debugger.rs` | `#[cfg(windows)]` 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
 | `rules.rs` | 规则引擎：按程序名匹配，新进程出现时套用一次 | [自动规则](core/operations.md#自动规则) |
-| `services.rs` | 经服务控制管理器读取与控制服务 | [服务](core/operations.md#服务) |
+| `serde_intern.rs` | 反序列化夹具快照时的静态字符串驻留与弹性数值转换 | 无 |
+| `services.rs` | 经服务控制管理器读取与控制服务，定时清理过期配置缓存 | [服务](core/operations.md#服务) |
 | `startup.rs`、`startup/packaged.rs`、`startup/scheduled.rs` | 读取启动项与计划任务及其状态，启停或删除条目 | [启动项](core/operations.md#启动项) |
 | `sessions.rs` | 列出有用户登录的会话，注销用户 | [登录会话](core/operations.md#登录会话) |
 | `connections.rs` | TCP / UDP（IPv4 / IPv6）端点与所属进程；断开 IPv4 TCP 连接 | 无 |
 | `filelock.rs` | 经 Restart Manager 查找打开文件或加载 DLL 的进程 | [文件占用](core/operations.md#文件占用) |
 | `handles.rs` | 按需枚举 File 句柄，返回结构化 `HandleScanIssue` 与 `HandleFailure` | [文件占用](core/operations.md#文件占用) |
-| `history/` | 历史记录的录制、保存、维护与查询 | [历史记录](core/history.md#历史记录) |
-| `watch.rs`、`watch/` | 进程观察：记录各次运行，`WatchRecorder` 经 `ArcSwap` 解耦只读查询 | [进程观察](core/history.md#进程观察) |
+| `history/` | 历史记录的录制、保存、维护、索引空闲回收与查询 | [历史记录](core/history.md#历史记录) |
+| `watch.rs`、`watch/` | 进程观察：`WatchRecorder` 经 `ArcSwap` 目录表与按块共享快照解耦只读查询 | [进程观察](core/history.md#进程观察) |
 | `diagnostics.rs` | 诊断日志：原始错误码、错误类别与失败的路径 | [诊断与文案](#诊断与文案) |
 | `diagnostics/startup.rs` | 启动跟踪：记录各初始化阶段与设备查询的首次调用 | [诊断与文案](#诊断与文案) |
 | `i18n.rs` | 内嵌原生文案表，向宿主与界面层提供 `tr!` 查找宏 | [诊断与文案](#诊断与文案) |
-| `pdh.rs` | `#[cfg(windows)]` PDH 查询薄封装，供传感器与 GPU 进程采集共用 | 无 |
+| `pdh.rs` | `#[cfg(windows)]` PDH 查询薄封装，支持按值预筛通配实例与滑动窗口缓冲收缩 | [GPU 占用](core/process.md#gpu-占用) |
 | `privilege.rs` | `#[cfg(windows)]` 提权状态检查、启用 SeDebugPrivilege 与提高自身优先级 | 无 |
 | `theme.rs` | 系统个性化颜色（强调色）与 Windows 版本识别 | 无 |
-| `nt.rs` | `#[cfg(windows)]` 原生系统结构定义，布局按 phnt 头文件 x64 版本 | 无 |
-| `util.rs` | `#[cfg(windows)]` 共用句柄关闭、UTF-16 与时间换算、对齐缓冲区与 WinRT 激活 | 无 |
+| `nt.rs` | `#[cfg(windows)]` 原生系统结构与线程局部查询缓冲，布局按 phnt x64 版本 | 无 |
+| `util.rs` | `#[cfg(windows)]` 共用句柄关闭、UTF-16 与时间换算、`AlignedBuf` 与 WinRT 激活 | 无 |
 | `hardware/` | 性能页的设备数据 | [硬件采集](core/hardware.md) |
 
 ## 诊断与文案

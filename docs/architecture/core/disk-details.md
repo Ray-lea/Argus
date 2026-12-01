@@ -23,7 +23,7 @@
 
 ## 调用流程
 
-宿主命令 `disk_details` 接受 `{ "index": 0 }`，调用 `argus_service::disk_details(index)`。它按 `PhysicalDrive` 编号返回 `DiskDetails`。宿主在发出读取前写入标记文件，上次会话在读取后异常结束时不再自动读取，见[原生宿主](../host.md)。
+宿主命令 `AppCommand::DiskDetails { index }` 调用 `commands::disk_details(index)`，在磁盘读取标记保护下执行 `argus_service::disk_details(index)`。它按 `PhysicalDrive` 编号返回 `DiskDetails`；上次会话在读取后异常结束时不再自动读取，见[原生宿主](../host.md)。
 
 读取先以本地零访问权限句柄调用 `hardware::disk_details::query(index)`。ATA、SATA、USB、SCSI、SAS、RAID 设备再通过已运行的特权服务补充读取。每次请求读取一份新的 SMART 数据，完成后关闭句柄。
 
@@ -94,7 +94,7 @@ ATA 扇区校验长度、校验和及重复属性编号，阈值按属性编号�
 
 仅预故障属性的有效阈值参与失败判定。USB 桥接设备常丢失 SMART RETURN STATUS 回传的寄存器，因而取不到故障预测。
 
-未取得故障预测时，界面与 smartmontools 一样按属性判定：预故障属性达到阈值即预测故障，否则视为通过。属性没有任何阈值且没有已解析的异常指标时，健康状态显示“未知”。
+未取得故障预测时，界面（`argus-view-logic::disk_health_sheet`）与 smartmontools 一样按属性判定：预故障属性达到阈值即预测故障，否则视为通过。属性没有任何阈值且没有已解析的异常指标时，健康状态显示“未知”。
 
 ## ATA 健康数据
 
