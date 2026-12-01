@@ -4,7 +4,7 @@ When stationary foreground ink lies apart from a moving chart band, the
 compositor copies that disjoint rectangle from the completed frame into the
 background during its existing surface update. Only foreground near the band
 needs a texture and an overlay. The bounds and order checks live in
-`src/chart_foreground.rs`; damage outside the retained clips continues to
+`src/chart_foreground.rs`. Damage outside the retained clips continues to
 patch the completed background. The foreground and stale-suffix repair both
 use the transformed bounds of glyphs and SVG sprites before clipping them.
 On hardware, if a whole overlay's fixed surfaces alone exceed the budget,

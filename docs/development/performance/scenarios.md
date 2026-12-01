@@ -56,7 +56,7 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 固定快照流使用 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture`。两种缩窗场景加 `--width 1240 --height 800`，输出路径后可指定轮数。`pages` 加 `--width 3840 --height 2160`。按显示器的 Windows DPI 选择 `--ui-scale`，使窗口有效缩放达到 150%。内存与显存对照使用 `--no-capture`，呈现节拍另开窗口捕获测量。
 
-`restore` 采用与 `pages` 相同的 4K 尺寸，检查 `tray-restored` 时的提示和 `notice-expired` 时的列表。配合 `ARGUS_GPUI_DIAGNOSTICS=1` 可核对静态前景矩形及整树估算。
+`restore` 采用与 `pages` 相同的 4K 尺寸，检查 `tray-restored` 时的提示和 `notice-expired` 时的列表。提示显示期间取 `after-show-2` 至 `after-show-8` 的驻留中位数，按测试进程 PID 汇总专用显存，并分别记录私有提交和私有工作集。帧率、帧间隔和每帧进程周期使用这两个标记之间的 QPC 时间段。另用 `ARGUS_GPUI_DIAGNOSTICS=1` 核对静态前景矩形及整树估算。
 
 `idle` 和 `churn` 使用实时采样、`--history --no-capture` 和相同客户区。比较时以标记的实际时间为准。
 
