@@ -123,7 +123,7 @@ pub use catalog::{HistoryChannel, channels};
 pub use files::clear;
 pub use index::{Gap, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
-pub use recorder::HistoryRecorder;
+pub use recorder::{HistoryRecorder, recent_memory};
 pub use series::{Column, HistorySeries, series};
 pub use table::{HistoryTable, TableProcess, table};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};

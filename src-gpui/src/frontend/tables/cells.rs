@@ -627,6 +627,38 @@ pub(super) enum Content {
     Element(AnyElement),
 }
 
+impl Desktop {
+    pub(in crate::frontend) fn table_memory(&self, cx: &App) -> serde_json::Value {
+        let tables = &self.table_chrome.tables;
+        let (mut active, mut active_slots, mut warm, mut warm_slots) = (0, 0, 0, 0);
+        let (mut cell_slots, mut name_slots) = (0, 0);
+        let mut shapes = std::collections::HashSet::new();
+        let mut shaped_bytes = 0;
+        for (table, _) in tables.values() {
+            let values = &table.read(cx).delegate().cell_values;
+            let [a, w] = values.shape_pool.generation_sizes();
+            shaped_bytes += values.shape_pool.run_buffer_bytes(&mut shapes);
+            active += a.0;
+            active_slots += a.1;
+            warm += w.0;
+            warm_slots += w.1;
+            cell_slots += values
+                .columns
+                .iter()
+                .map(|column| column.cells.capacity())
+                .sum::<usize>();
+            name_slots += values.names.capacity();
+        }
+        serde_json::json!({
+            "tables":tables.len(), "shapeActiveEntries":active, "shapeActiveCapacity":active_slots,
+            "shapeWarmEntries":warm, "shapeWarmCapacity":warm_slots, "uniqueLineLayouts":shapes.len(),
+            "shapeRunAndGlyphCapacityBytes":shaped_bytes, "cellSlots":cell_slots, "nameSlots":name_slots,
+            "cellAndNameCapacityBytes":cell_slots * size_of::<(u64, Option<CellSpec>)>()
+                + name_slots * size_of::<(u64, Option<NameFacts>)>()
+        })
+    }
+}
+
 impl NativeTable {
     pub(super) fn td_content(
         &mut self,

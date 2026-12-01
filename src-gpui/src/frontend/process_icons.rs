@@ -269,6 +269,38 @@ impl ProcessIcons {
     pub fn len(&self) -> usize {
         self.inner.borrow().entries.len()
     }
+
+    pub(super) fn memory_snapshot(&self, cx: &App) -> serde_json::Value {
+        let inner = self.inner.borrow();
+        let mut sources = HashSet::new();
+        let mut images = HashSet::new();
+        let mut decoded = HashSet::new();
+        let (mut source_bytes, mut encoded_bytes, mut decoded_bytes) = (0, 0, 0);
+        for entry in inner.entries.values() {
+            if sources.insert(entry.png.as_ptr()) {
+                source_bytes += entry.png.len();
+            }
+            if let Some(image) = &entry.image
+                && images.insert(Arc::as_ptr(image))
+            {
+                encoded_bytes += image.bytes.len();
+                if let Some(rendered) = image.cached_render_image(cx)
+                    && decoded.insert(rendered.id)
+                {
+                    decoded_bytes += (0..rendered.frame_count())
+                        .filter_map(|i| rendered.as_bytes(i))
+                        .map(<[u8]>::len)
+                        .sum::<usize>();
+                }
+            }
+        }
+        serde_json::json!({
+            "entries":inner.entries.len(), "entryCapacity":inner.entries.capacity(),
+            "uniqueSources":sources.len(), "pinnedPngBytes":source_bytes,
+            "encodedImages":images.len(), "encodedImageBytes":encoded_bytes,
+            "decodedImages":decoded.len(), "decodedPixelBytes":decoded_bytes
+        })
+    }
 }
 
 #[cfg(test)]
@@ -283,6 +315,31 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             img(self.0.clone())
         }
+    }
+
+    #[test]
+    fn inspecting_an_unloaded_icon_leaves_its_decoder_idle_and_deduplicates_owners() {
+        let mut cx = TestAppContext::single();
+        let mut icons = ProcessIcons::default();
+        let window = cx.add_window(|_, _| {
+            Picture(Arc::new(Image::from_bytes(
+                gpui_test::ImageFormat::Png,
+                include_bytes!("../../../resources/icons/32x32.png").to_vec(),
+            )))
+        });
+        let png: Arc<[u8]> = Arc::from([1u8, 2, 3]);
+        cx.update_window(window.into(), |_, window, cx| {
+            icons.synchronize(HashSet::from([1, 2]), |_| Some(png.clone()), window, cx);
+            let image = icons.get(1).unwrap();
+            assert!(Arc::ptr_eq(&image, &icons.get(2).unwrap()));
+            assert!(!image.is_asset_cached(cx));
+            let counters = icons.memory_snapshot(cx);
+            assert_eq!(counters["pinnedPngBytes"], 3);
+            assert_eq!(counters["encodedImageBytes"], 3);
+            assert_eq!(counters["decodedPixelBytes"], 0);
+            assert!(!image.is_asset_cached(cx));
+        })
+        .unwrap();
     }
 
     #[test]
@@ -327,7 +384,10 @@ mod tests {
             assert!(window.has_image_atlas_entry(&decoded))
         })
         .unwrap();
-        cx.update(|cx| assert!(image.is_asset_cached(cx)));
+        cx.update(|cx| {
+            assert!(image.is_asset_cached(cx));
+            assert_eq!(icons.memory_snapshot(cx)["decodedPixelBytes"], 32 * 32 * 4);
+        });
         assert!(source.upgrade().is_some());
         cx.update_window(window.into(), |_, window, cx| {
             icons.synchronize(HashSet::new(), |_| unreachable!(), window, cx)

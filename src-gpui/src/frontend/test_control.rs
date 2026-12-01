@@ -2,6 +2,7 @@
 //! drive the pointer and keyboard through the normal dispatch path, and print
 //! what the interface laid out. Never reachable outside test mode.
 use super::*;
+mod memory;
 impl Desktop {
     /// Routes JSON test-control preference commands onto typed `FrontendAction`
     /// variants when they represent UI actions rather than saved preferences.
@@ -911,6 +912,7 @@ impl Desktop {
                 "{}",
                 json!({"event":"ui-chart-work","label":label,"rasterBuilds":builds,"rasterMicros":micros,"peakRasterBuildBytes":peak_bytes})
             );
+            self.inspect_memory(label, cx);
             let frames = window.frame_duration_snapshot();
             let controls = window.window_control_regions();
             let control_matches = |area| {

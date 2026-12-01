@@ -133,6 +133,34 @@ impl ShapePool {
 pub(super) struct ShapePoolHandle(Rc<RefCell<ShapePool>>);
 
 impl ShapePoolHandle {
+    pub(super) fn run_buffer_bytes(
+        &self,
+        seen: &mut std::collections::HashSet<*const gpui_kit::gpui::LineLayout>,
+    ) -> usize {
+        let pool = self.0.borrow();
+        let mut bytes = 0;
+        for shape in pool.active.values().chain(pool.warm.values()) {
+            let line = &shape.line.unwrapped_layout;
+            if seen.insert(Arc::as_ptr(line)) {
+                bytes += line.runs.capacity() * size_of::<gpui_kit::gpui::ShapedRun>();
+                bytes += line
+                    .runs
+                    .iter()
+                    .map(|r| r.glyphs.capacity() * size_of::<gpui_kit::gpui::ShapedGlyph>())
+                    .sum::<usize>();
+            }
+        }
+        bytes
+    }
+
+    pub(super) fn generation_sizes(&self) -> [(usize, usize); 2] {
+        let pool = self.0.borrow();
+        [
+            (pool.active.len(), pool.active.capacity()),
+            (pool.warm.len(), pool.warm.capacity()),
+        ]
+    }
+
     pub(super) fn clear(&self) {
         self.0.borrow_mut().clear();
     }

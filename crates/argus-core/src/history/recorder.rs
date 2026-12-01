@@ -630,6 +630,25 @@ pub(super) struct Live {
 }
 type SharedLive = Arc<ArcSwap<Live>>;
 static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedLive>>> = LazyLock::new(Default::default);
+
+/// Aggregate the currently published recent samples without reading history files.
+pub fn recent_memory(dir: &Path) -> Option<serde_json::Value> {
+    let live = ACTIVE.load().get(dir)?.load_full();
+    let values: usize = live.samples.iter().map(|s| s.values.len()).sum();
+    let value_capacity: usize = live.samples.iter().map(|s| s.values.capacity()).sum();
+    let span = live
+        .samples
+        .front()
+        .zip(live.samples.back())
+        .map(|(a, b)| b.ts - a.ts);
+    Some(serde_json::json!({
+        "samples":live.samples.len(), "sampleSlots":live.samples.capacity(),
+        "values":values, "valueCapacityBytes":value_capacity * size_of::<f64>(),
+        "frames":live.frames.len(), "frameSlots":live.frames.capacity(), "gaps":live.gaps.len(),
+        "retainedSpanMs":span, "catalogChannels":live.catalog.len()
+    }))
+}
+
 pub(super) fn live(dir: &Path) -> Arc<Live> {
     ACTIVE
         .load()
