@@ -440,6 +440,17 @@ try {
       }
     }
   } else if (snapshots) {
+    const waitForReply = async (start, predicate, deadline, missing) => {
+      let cursor = start;
+      for (;;) {
+        while (cursor < events.length) {
+          const event = events[cursor++];
+          if (predicate(event)) return event;
+        }
+        if (exited || performance.now() >= deadline) throw Error(missing);
+        await sleep(25);
+      }
+    };
     const compare = (left, right) => {
       const delta = compareCaptures(left, right);
       events.push({ event: "snapshot-comparison", left, right, ...delta });
@@ -475,9 +486,10 @@ try {
     if (fixture.historyPoints?.ts?.length) {
       send({ page: "history", pointerOutside: true, uiMotion: "off" });
       await sleep(1200);
+      const inspectionStart = events.length;
       send({ inspectLayout: "history-plot" });
-      await sleep(250);
-      const layout = events.findLast(e => e.event === "ui-layout" && e.label === "history-plot");
+      const layout = await waitForReply(inspectionStart, e => e.event === "ui-layout" && e.label === "history-plot",
+        performance.now() + 5000, "missing history layout reply");
       assert.equal(layout?.page, "history");
       await capture("history-rest", false, false);
       send({ mouse: { x: layout.width * 0.65, y: layout.height * 0.4 } });
@@ -495,11 +507,18 @@ try {
     }
     // Follow a content crop that contains the heading and graph in both device layouts.
     send({ page: "performance", device: "cpu", cpuMode: "overall", navPosition: "top", uiMotion: "on", motion: "off", pointerOutside: true });
-    await sleep(650);
-    send({ inspectLayout: "entrance-crop" });
-    await sleep(250);
-    const layout = events.findLast(e => e.event === "ui-layout" && e.label === "entrance-crop");
-    assert(layout?.cpuPlot, "missing chart bounds for the entrance recording");
+    const layoutDeadline = performance.now() + 5000;
+    let layout;
+    do {
+      const start = events.length;
+      send({ inspectLayout: "entrance-crop" });
+      layout = await waitForReply(start, e => e.event === "ui-layout" && e.label === "entrance-crop",
+        layoutDeadline, "missing CPU layout reply for the entrance recording");
+      if (layout.page === "performance" && layout.device === "cpu" && layout.performance?.cpuMode === "overall"
+          && layout.cpuPlot?.[2] > 0 && layout.cpuPlot[3] > 0) break;
+      assert(performance.now() < layoutDeadline, "missing chart bounds for the entrance recording");
+      await sleep(25);
+    } while (true);
     const [x, y, width, height] = layout.cpuPlot;
     const heading = [x - 40, Math.max(0, y - 105), Math.min(490, width), 155];
     const entries = [
@@ -517,18 +536,16 @@ try {
       const start = events.length;
       const dir = `target/native-validation/${label}/${name}`;
       const crop = bounds.map(v => Math.round(v * layout.scaleFactor));
-      child.stdin.write(`record ${dir} 2000 ${crop.join(" ")}\n`);
-      const event = kind => events.slice(start).find(e => e.event === kind);
-      for (let i = 0; i < 100 && !event("recording"); i++) await sleep(25);
-      assert(event("recording"), `${name}: recorder did not start`);
-      await sleep(450);
-      send({ fullPaint: true });
-      await sleep(450);
+      child.stdin.write(`record --from-first-frame ${dir} 2000 ${crop.join(" ")}\n`);
+      const ready = await waitForReply(start, e => e.dir === dir && ["recording-ready", "recorded"].includes(e.event),
+        performance.now() + 10000, `${name}: the recorder did not confirm its first frame`);
+      assert.equal(ready.event, "recording-ready", `${name}: capture ended before a baseline frame: ${ready.error ?? ready.frames}`);
       child.stdin.write(`mark ${name}\n`);
       send(state);
-      for (let i = 0; i < 150 && !event("recorded"); i++) await sleep(100);
-      const result = event("recorded");
+      const result = await waitForReply(start, e => e.event === "recorded" && e.dir === dir,
+        performance.now() + 15000, `${name}: recording did not finish`);
       assert(result && !result.error && result.frames >= 4, `${name}: missing transition frames`);
+      assert.equal(result.times100ns[0], ready.qpc100ns, `${name}: recorded baseline does not match the first frame`);
       const mark = events.slice(start).find(e => e.event === "mark" && e.tag === name);
       assert(mark && result.times100ns[0] < mark.qpc100ns && result.times100ns.at(-1) > mark.qpc100ns + 100 * 10000, `${name}: recording missed the switch`);
       const scan = spawnSync(probe, ["frame-contrast", resolve(dir)], { windowsHide: true, encoding: "utf8", timeout: 30000 });

@@ -1291,13 +1291,15 @@ pub fn run(args: &[String]) -> Result<()> {
                 if command == "watch" {
                     observer = Some(crate::frames::Observer::start(search.hwnd));
                 }
-                // record DIR MS [X Y W H]: every presented frame (cropped) for MS milliseconds.
+                // record [--from-first-frame] DIR MS [X Y W H]
                 #[cfg(feature = "capture")]
                 if let Some(rest) = command.strip_prefix("record ") {
+                    let from_first_frame = rest.starts_with("--from-first-frame ");
+                    let rest = rest.strip_prefix("--from-first-frame ").unwrap_or(rest);
                     let parts = rest.split_whitespace().collect::<Vec<_>>();
                     anyhow::ensure!(
                         parts.len() == 2 || parts.len() == 6,
-                        "record DIR MS [X Y W H]"
+                        "record [--from-first-frame] DIR MS [X Y W H]"
                     );
                     let numbers = parts[1..]
                         .iter()
@@ -1320,6 +1322,7 @@ pub fn run(args: &[String]) -> Result<()> {
                         parts[0].into(),
                         Duration::from_millis(u64::from(numbers[0])),
                         crop,
+                        from_first_frame,
                     ));
                     println!(
                         "{}",

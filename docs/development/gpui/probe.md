@@ -24,7 +24,9 @@
 | `commit-limit <MiB>` | 设置测试作业的提交上限（128 MiB 至 2 GiB） |
 | `clock` | 安装时钟钩子，见[环境变量](../environment.md#窗口探针) |
 
-`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。探针的 `crop`、`sheet`、`compare` 子命令也可单独使用；开始新的录制时，上一段录制在后台写出帧，不阻塞后续命令。
+`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。探针的 `crop`、`sheet`、`compare` 子命令也可单独使用。
+
+录制默认从捕获会话开始计时。使用 `--from-first-frame` 时，探针收到并保存首帧后输出 `recording-ready`，携带目录与首帧的 `qpc100ns`，从该帧开始计算录制时长。启动捕获会话后等待首帧的上限为 5 秒。
 
 ## 相关测试与工具
 
