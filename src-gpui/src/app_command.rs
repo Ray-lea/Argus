@@ -855,6 +855,8 @@ impl AppReply {
                 serde_json::to_value(v).expect("serializable process details")
             }
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
+            Self::OptionalText(Some(v)) => Value::String(v.clone()),
+            Self::OptionalText(None) => Value::Null,
             Self::Settings(v) => serde_json::to_value(v).expect("serializable settings view"),
             Self::PrivilegedServiceStatus(v) => {
                 serde_json::to_value(v).expect("serializable service status")
@@ -2289,5 +2291,25 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                 results,
             }))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppReply;
+    use serde_json::{Value, json};
+
+    #[test]
+    fn optional_text_replies_populate_cache_for_some_and_none() {
+        let present = AppReply::from_resolve("registered_debugger", json!("vsjitdebugger.exe"))
+            .expect("debugger string");
+        assert_eq!(
+            present.cache_value(),
+            Some(Value::String("vsjitdebugger.exe".into()))
+        );
+
+        let absent =
+            AppReply::from_resolve("registered_debugger", Value::Null).expect("null debugger");
+        assert_eq!(absent.cache_value(), Some(Value::Null));
     }
 }
