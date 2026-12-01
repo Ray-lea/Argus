@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import test from "node:test";
 import { repeatUntil, waitForLayout } from "../lib/perf-steps.mjs";
 
@@ -36,4 +38,23 @@ test("an inspection waits for its own response when a label is reused", async ()
   assert.equal(ok, true);
   assert.equal(polls, 2);
   assert.equal(await waitForLayout(events, events.length, "large", () => true, () => assert.fail()), false);
+});
+
+test("every benchmark scenario has valid phases and passive pointer or wheel repeats", () => {
+  const scenarios = resolve(import.meta.dirname, "../../tools/window-probe/scenarios");
+  const files = readdirSync(scenarios).filter((name) => name.endsWith(".json"));
+  assert(files.length >= 7);
+  for (const name of files) {
+    const phases = JSON.parse(readFileSync(resolve(scenarios, name), "utf8"));
+    assert(Array.isArray(phases) && phases.length > 0, `${name}: phases`);
+    for (const phase of phases) {
+      assert(/^[a-z0-9-]+$/.test(phase.name ?? ""), `${name}: invalid phase name ${phase.name}`);
+      if (phase.seconds !== undefined) assert(Number.isFinite(phase.seconds) && phase.seconds > 0, `${name}: ${phase.name} duration`);
+      for (const step of phase.repeat ?? []) {
+        const app = step.app ?? {};
+        if (app.wheel || app.hover || app.move || app.pointerMove)
+          assert.equal(app.passive, true, `${name} (${phase.name}): pointer/wheel repeat must set passive: true`);
+      }
+    }
+  }
 });

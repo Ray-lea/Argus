@@ -34,10 +34,13 @@ test("locale texts are linted, checked for translations, and seen on every page"
   assert.deepEqual(names(plan(["locales/zh-CN/app.json"], { ui: false })), ["biome", "translations"]);
 });
 
-test("a script gets a syntax check and the script tests", () => {
+test("a script or scenario gets a syntax check and the script tests", () => {
   const result = plan(["scripts/lib/ui-shots.mjs"]);
   assert.deepEqual(names(result), ["syntax scripts/lib/ui-shots.mjs", "script tests"]);
   assert.deepEqual(find(result, "syntax scripts/lib/ui-shots.mjs").args, ["--check", "scripts/lib/ui-shots.mjs"]);
+  const scenarioGen = plan(["tools/window-probe/scenarios/chart-memory.mjs"]);
+  assert.deepEqual(names(scenarioGen), ["syntax tools/window-probe/scenarios/chart-memory.mjs", "script tests"]);
+  assert.deepEqual(names(plan(["tools/window-probe/scenarios/high-speed-scroll.json"])), ["script tests"]);
 });
 
 test("a Rust change formats and tests its package and lints what depends on it", () => {
@@ -72,6 +75,16 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/command_backend.rs"), ["localization", "process-order-held", "nav-icons"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "monitor-order", "column-drag"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/test_control/memory.rs"), ["localization"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/shell.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
+  assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("tray-icon"));
+  assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("monitor-metrics"));
+  assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/disk_reads.rs"), ["disk-details-held"]);
+  assert.deepEqual(stepFilesFor("crates/argus-app/src/read_marker.rs"), ["disk-details-held"]);
   // The byte unit setting is a card of the data section.
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/data.rs"), ["section-rail", "service-damaged", "hardware-acceleration", "history-settings", "byte-units"]);
   assert.deepEqual(stepFilesFor("tools/window-probe/steps/header-menu.json"), ["header-menu"]);
@@ -88,12 +101,24 @@ test("the interface's logic outside GPUI runs the step files of the module that 
     ["crates/argus-view-logic/src/history_series.rs", "src-gpui/src/frontend/pages/history/series.rs"],
     ["crates/argus-view-logic/src/taskbar_layout.rs", "src-gpui/src/shell/taskbar_draw.rs"],
     ["crates/argus-view-logic/src/model.rs", "src-gpui/src/frontend/model.rs"],
-    ["crates/argus-view-logic/src/model/sensor_layout.rs", "src-gpui/src/frontend/model.rs"],
     ["crates/argus-view-logic/src/prefs.rs", "src-gpui/src/frontend/prefs.rs"],
+    ["crates/argus-view-logic/src/catalog.rs", "src-gpui/src/catalog.rs"],
+    ["crates/argus-view-logic/src/regional.rs", "src-gpui/src/regional.rs"],
+    ["crates/argus-view-logic/src/update_notice.rs", "src-gpui/src/frontend/release_notes.rs"],
     ["crates/argus-view-logic/src/monitor_projection.rs", "src-gpui/src/frontend/monitors.rs"],
     ["crates/argus-view-logic/src/units.rs", "src-gpui/src/frontend/units.rs"],
   ])
     assert.deepEqual(stepFilesFor(moved), stepFilesFor(old), moved);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/core_grid.rs"), ["cpu-cores"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/process_tree.rs"), ["process-tree"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/user_groups.rs"), ["process-users"]);
+  assert.deepEqual(
+    stepFilesFor("crates/argus-view-logic/src/model/process_rows.rs"),
+    ["process-groups", "process-facts", "process-counters", "power-columns"],
+  );
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/timeline.rs"), ["performance-menus", "desk-live"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/future_logic.rs"), ["localization"]);
   assert.deepEqual(
     stepFilesFor("crates/argus-view-logic/src/disk_health_sheet.rs"),
     ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"],
