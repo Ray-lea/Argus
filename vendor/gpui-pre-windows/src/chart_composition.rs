@@ -45,7 +45,7 @@ pub(super) struct ChartComposition {
     bars: Vec<(BarKey, IDCompositionSurface)>,
     foreground: Option<(FrameKey, ForegroundTexture)>,
     foreground_overlay: Option<(FrameKey, IDCompositionSurface)>,
-    grouped_foreground: Option<FrameKey>,
+    grouped_foreground: bool,
     dynamic_budget: Option<FrameKey>,
     dynamic_pool: Vec<DynamicImage>,
 }
@@ -333,9 +333,17 @@ struct Tree {
     stationary: Option<scene_cache::Snapshot>,
     bar_count: usize,
     clips: Vec<RECT>,
-    /// The layer of a grouped foreground shows it outside the chart clips
-    /// too, over a backdrop without it: a backdrop patch would draw it twice.
-    overlay_covers_backdrop: bool,
+    /// Additional coverage of an unsplit foreground above the backdrop.
+    overlay_bounds: Option<RECT>,
+}
+
+fn backdrop_patch_clear(dirty: RECT, clips: &[RECT], overlay: Option<RECT>) -> bool {
+    clips.iter().chain(overlay.as_ref()).all(|r| {
+        dirty.left >= r.right
+            || r.left >= dirty.right
+            || dirty.top >= r.bottom
+            || r.top >= dirty.bottom
+    })
 }
 
 pub(super) struct BackdropPatch {
@@ -502,6 +510,76 @@ fn clip(bounds: Bounds<ScaledPixels>, width: u32, height: u32) -> RECT {
         right: pixel(bounds.right(), width),
         bottom: pixel(bounds.bottom(), height),
     }
+}
+
+#[derive(Clone, Copy)]
+struct ChartArea {
+    bounds: RECT,
+    group_bytes: u64,
+    foreground_bytes: u64,
+}
+
+impl ChartArea {
+    fn new(
+        mut bounds: RECT,
+        foreground: Option<RECT>,
+        overlay: bool,
+        split: bool,
+        has_group: bool,
+    ) -> Self {
+        let mut foreground_bytes = 0;
+        if let Some(f) = foreground {
+            let (w, h) = ((f.right - f.left) as u64, (f.bottom - f.top) as u64);
+            foreground_bytes = w.next_multiple_of(16) * h.next_multiple_of(16) * 4;
+            if overlay {
+                foreground_bytes += w * h * 4;
+                if !split {
+                    bounds = RECT {
+                        left: bounds.left.min(f.left),
+                        top: bounds.top.min(f.top),
+                        right: bounds.right.max(f.right),
+                        bottom: bounds.bottom.max(f.bottom),
+                    };
+                }
+            }
+        }
+        let group_bytes = if has_group {
+            (bounds.right - bounds.left) as u64 * (bounds.bottom - bounds.top) as u64 * 8
+        } else {
+            0
+        };
+        Self {
+            bounds,
+            group_bytes,
+            foreground_bytes,
+        }
+    }
+
+    fn bytes(self) -> u64 {
+        self.group_bytes + self.foreground_bytes
+    }
+}
+
+/// Cover the extra DComp visual and keep near-equal layouts stable as chart
+/// rows change between samples. Retain a feasible inline plan on a tie.
+fn prefer_overlay(
+    inline: Option<u64>,
+    overlay: u64,
+    budget: u64,
+    previously_grouped: bool,
+) -> bool {
+    if overlay > budget {
+        return false;
+    }
+    let Some(inline) = inline.filter(|bytes| *bytes <= budget) else {
+        return true;
+    };
+    let margin = if previously_grouped {
+        (inline / 16).max(2 << 20)
+    } else {
+        (inline / 8).max(4 << 20)
+    };
+    inline.saturating_sub(overlay) >= margin
 }
 
 /// Splits `bounds` into disjoint rectangles inside `clips` and outside all of
@@ -1268,7 +1346,6 @@ impl DirectXRenderer {
             || tree.key.order != next.order
             || tree.key.size != next.size
             || tree.key.opaque != next.opaque
-            || tree.overlay_covers_backdrop
             || comp.charts.unavailable
             || comp.charts.standard_sdr != Some(true)
             || tree.bar_count != scene.retained_bars.len()
@@ -1289,9 +1366,7 @@ impl DirectXRenderer {
             *cached_stationary = Some(Some(stationary));
             return None;
         };
-        if tree.clips.iter().any(|r| {
-            rect.left < r.right && r.left < rect.right && rect.top < r.bottom && r.top < rect.bottom
-        }) {
+        if !backdrop_patch_clear(rect, &tree.clips, tree.overlay_bounds) {
             *cached_stationary = Some(Some(stationary));
             return None;
         }
@@ -1770,7 +1845,7 @@ impl DirectXRenderer {
         let foreground_rect = if foreground_batches.is_empty() {
             comp.charts.foreground = None;
             comp.charts.foreground_overlay = None;
-            comp.charts.grouped_foreground = None;
+            comp.charts.grouped_foreground = false;
             None
         } else {
             comp.charts.dynamic_pool.clear();
@@ -1794,8 +1869,7 @@ impl DirectXRenderer {
         // ten times the surface of curves over a uniform backdrop, and the
         // software rasterizer draws all of it again for each sample. As one
         // layer above the group, the foreground leaves the curves one backdrop.
-        let mut grouped_foreground = comp.charts.grouped_foreground == Some(key)
-            || (comp.charts.software_device && foreground_rect.is_some());
+        let mut grouped_foreground = comp.charts.software_device && foreground_rect.is_some();
         let mut images = 0;
         let mut image_bytes = 0u64;
         let mut untrimmed_bytes = 0u64;
@@ -1924,7 +1998,7 @@ impl DirectXRenderer {
                 _ => return Ok(false),
             }
         }
-        let Some(mut area) = masks
+        let Some(chart_bounds) = masks
             .iter()
             .copied()
             .filter(|r| r.left < r.right && r.top < r.bottom)
@@ -1941,47 +2015,31 @@ impl DirectXRenderer {
         // the chart clips, where moving ink lies under it. Elsewhere the
         // backdrop holds the foreground, composed as the strips compose it:
         // the frame matches a complete paint there, and a backdrop patch
-        // outside the clips keeps it. Graphics cards group a foreground in
-        // rare cases only and keep one layer over all of it.
+        // outside the clips keeps it. Graphics cards keep one overlay over
+        // the entire foreground when that placement wins.
         let foreground_split = foreground_rect
             .filter(|_| grouped_foreground && comp.charts.software_device)
             .and_then(|f| split_by_clips(f, &masks, MAX_FOREGROUND_PIECES));
-        if grouped_foreground && let Some(f) = foreground_rect {
-            if foreground_split.is_none() {
-                area = RECT {
-                    left: area.left.min(f.left),
-                    top: area.top.min(f.top),
-                    right: area.right.max(f.right),
-                    bottom: area.bottom.max(f.bottom),
-                };
-            }
-            comp.charts.grouped_foreground = Some(key);
-        }
-        // Reserve space for the compositor's intermediate as well as our bitmaps.
-        let group_bytes = if comp.swap_visual.is_some() {
-            (area.right - area.left) as u64 * (area.bottom - area.top) as u64 * 8
+        let has_group = comp.swap_visual.is_some();
+        let inline_area = ChartArea::new(chart_bounds, foreground_rect, false, false, has_group);
+        let overlay_area = ChartArea::new(
+            chart_bounds,
+            foreground_rect,
+            true,
+            foreground_split.is_some(),
+            has_group,
+        );
+        let mut placement = if grouped_foreground {
+            overlay_area
         } else {
-            0
+            inline_area
         };
         let bar_bytes = bar_keys.iter().map(|k| k.bytes()).sum::<u64>();
         let devices = self.devices.clone().context("missing chart device")?;
-        let mut composed = std::collections::BTreeMap::new();
-        let foreground_bytes = foreground_rect.map_or(0, |f| {
-            u64::from((f.right - f.left) as u32).next_multiple_of(16)
-                * u64::from((f.bottom - f.top) as u32).next_multiple_of(16)
-                * 4
-                + if grouped_foreground {
-                    (f.right - f.left) as u64 * (f.bottom - f.top) as u64 * 4
-                } else {
-                    0
-                }
-        });
-        let fixed_bytes = bar_bytes
-            + group_bytes
-            + u64::from(self.width) * u64::from(self.height) * 4
-            + dynamic_bytes
-            + foreground_bytes;
-        if fixed_bytes > comp.charts.tree_budget {
+        let common_bytes =
+            bar_bytes + u64::from(self.width) * u64::from(self.height) * 4 + dynamic_bytes;
+        let budget = comp.charts.tree_budget;
+        if common_bytes + placement.bytes() > budget {
             return Ok(false);
         }
         if foreground_rect.is_some()
@@ -2007,18 +2065,15 @@ impl DirectXRenderer {
             .as_ref()
             .map(|(_, f)| f.origin)
             .unwrap_or_default();
-        if grouped_foreground
-            && !comp
-                .charts
+        let prepare_overlay = |charts: &mut ChartComposition| -> Result<()> {
+            if charts
                 .foreground_overlay
                 .as_ref()
                 .is_some_and(|(k, _)| *k == key)
-        {
-            let f = comp
-                .charts
-                .foreground
-                .as_ref()
-                .context("foreground texture")?;
+            {
+                return Ok(());
+            }
+            let f = charts.foreground.as_ref().context("foreground texture")?;
             let bounds = foreground_rect.context("foreground bounds")?;
             let source = D3D11_BOX {
                 left: 0,
@@ -2049,13 +2104,13 @@ impl DirectXRenderer {
                     Ok(())
                 },
             )?;
-            comp.charts.foreground_overlay = Some((key, bitmap));
-        }
+            charts.foreground_overlay = Some((key, bitmap));
+            Ok(())
+        };
         let foreground_view = comp.charts.foreground.as_ref().map(|(_, f)| f.view.clone());
         // A grouped foreground stays out of the strips and their scan.
-        let strip_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
-        let mut sparse_images = 0;
-        let mut opaque_strips = 0;
+        let scan_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
+        let mut plans = backdrop::ImagePlans::default();
         if comp.charts.filter.is_none() {
             comp.charts.filter = Some(Filter::new(&devices.device)?);
         }
@@ -2082,17 +2137,18 @@ impl DirectXRenderer {
                 ..
             } = comp.charts;
             let filter = filter.as_ref().context("chart filter")?;
-            if !backdrop_scan
-                .as_ref()
-                .is_some_and(|s| s.key == key && s.regions == scan_regions)
-            {
+            if !backdrop_scan.as_ref().is_some_and(|s| {
+                s.key == key
+                    && s.regions == scan_regions
+                    && s.with_foreground == scan_foreground.is_some()
+            }) {
                 *backdrop_scan = Some(backdrop::Scan::start(
                     key,
                     scan_regions,
                     &devices,
                     filter,
                     &prefix_view,
-                    strip_foreground,
+                    scan_foreground,
                     foreground_origin,
                     scan_pool,
                 )?);
@@ -2115,82 +2171,77 @@ impl DirectXRenderer {
                 }
                 return Ok(false);
             };
-            for (&i, columns) in &regions {
-                if dynamic_images.contains(&i) {
-                    continue;
+            let base = common_bytes + image_bytes;
+            let pack = |area: ChartArea, prefix_only| {
+                backdrop::ImagePlans::pack(
+                    &regions,
+                    scene,
+                    &dynamic_images,
+                    prefix_only,
+                    !comp.charts.sparse_unavailable,
+                    budget.saturating_sub(base + area.bytes()),
+                )
+            };
+            let mut selected = pack(placement, false);
+            // The bare prefix can only help where the foreground added column
+            // boundaries. Its fixed allocations give a lower bound before packing.
+            let inline = selected
+                .as_ref()
+                .map(|p| base + placement.bytes() + p.bytes);
+            let was_grouped = comp.charts.grouped_foreground;
+            if scan_foreground.is_some()
+                && regions.values().any(|(_, prefix)| prefix.is_some())
+                && prefer_overlay(inline, base + overlay_area.bytes(), budget, was_grouped)
+                && let Some(alternate) = pack(overlay_area, true)
+            {
+                let overlay = base + overlay_area.bytes() + alternate.bytes;
+                let use_overlay = prefer_overlay(inline, overlay, budget, was_grouped);
+                if diagnostics() {
+                    println!(
+                        "{{\"event\":\"gpu-chart-foreground-cost\",\"inlineBytes\":{},\"overlayBytes\":{overlay},\"budget\":{budget},\"preferOverlay\":{use_overlay}}}",
+                        inline.unwrap_or(u64::MAX)
+                    );
                 }
-                let s = &scene.polychrome_sprites[i];
-                // A thin stroke ends inside a handful of rows. Eight phases
-                // resolve its sharply antialiased cap at a small texture cost.
-                let h = (columns.rect.bottom - columns.rect.top) as u64;
-                let samples = if h <= 16 { 8 } else { 4 };
-                let Some(parts) = backdrop::pack(&columns.runs, s.bounds, samples).or_else(|| {
-                    if samples == 8 {
-                        backdrop::pack(&columns.runs, s.bounds, 4)
-                    } else {
-                        None
+                if use_overlay {
+                    match prepare_overlay(&mut comp.charts) {
+                        Ok(()) => {
+                            selected = Some(alternate);
+                            grouped_foreground = true;
+                            placement = overlay_area;
+                        }
+                        Err(error) if inline.is_some_and(|n| n <= budget) => {
+                            log::warn!("Creating optional chart foreground overlay: {error:#}");
+                        }
+                        Err(error) => return Err(error),
                     }
-                }) else {
-                    if foreground_rect.is_some() && !grouped_foreground {
-                        comp.charts.grouped_foreground = Some(key);
-                        comp.charts.skipped = None;
-                    }
-                    if diagnostics() {
-                        println!(
-                            "{{\"event\":\"gpu-chart-backdrop-limit\",\"reason\":\"strip-count-or-width\"}}"
-                        );
-                    }
-                    return Ok(false);
-                };
-                let full_height =
-                    (s.bounds.bottom().0 - 0.5).ceil() - (s.bounds.top().0 - 0.5).ceil();
-                let plan = backdrop::Plan {
-                    strips: parts,
-                    corrections: Vec::new(),
-                };
-                image_bytes += plan.bytes(h);
-                untrimmed_bytes += plan.bytes(full_height as u64);
-                opaque_strips += plan.clips();
-                composed.insert(i, plan);
-            }
-            // A core grid can otherwise need hundreds of independently clipped
-            // visuals. The common backdrop and its sparse exceptions need two.
-            if opaque_strips > 128 && !comp.charts.sparse_unavailable {
-                for (i, columns) in regions {
-                    if dynamic_images.contains(&i) {
-                        continue;
-                    }
-                    let plan = composed.get_mut(&i).context("missing opaque chart plan")?;
-                    if plan.clips() < 5 {
-                        continue;
-                    }
-                    let bounds = scene.polychrome_sprites[i].bounds;
-                    let samples = plan
-                        .strips
-                        .iter()
-                        .find(|s| s.stride == 0)
-                        .map_or(4, |s| s.samples);
-                    let Some(sparse) = columns.sparse(bounds, samples) else {
-                        continue;
-                    };
-                    let h = (columns.rect.bottom - columns.rect.top) as u64;
-                    let full_h =
-                        ((bounds.bottom().0 - 0.5).ceil() - (bounds.top().0 - 0.5).ceil()) as u64;
-                    let next = image_bytes - plan.bytes(h) + sparse.bytes(h);
-                    if next > image_bytes && next + fixed_bytes > comp.charts.tree_budget {
-                        continue;
-                    }
-                    image_bytes = next;
-                    untrimmed_bytes = untrimmed_bytes - plan.bytes(full_h) + sparse.bytes(full_h);
-                    opaque_strips = opaque_strips - plan.clips() + sparse.clips();
-                    *plan = sparse;
-                    sparse_images += 1;
                 }
             }
+            let Some(selected) = selected else {
+                if diagnostics() {
+                    println!(
+                        "{{\"event\":\"gpu-chart-backdrop-limit\",\"reason\":\"strip-count-or-width\"}}"
+                    );
+                }
+                return Ok(false);
+            };
+            plans = selected;
         } else {
             comp.charts.backdrop_scan = None;
         }
-        let tree_bytes = image_bytes + fixed_bytes;
+        let backdrop::ImagePlans {
+            images: mut composed,
+            clips: opaque_strips,
+            sparse_images,
+            ..
+        } = plans;
+        image_bytes += plans.bytes;
+        untrimmed_bytes += plans.untrimmed;
+        let ChartArea {
+            bounds: area,
+            group_bytes,
+            foreground_bytes,
+        } = placement;
+        let tree_bytes = image_bytes + common_bytes + placement.bytes();
         if (image_rows.is_empty() && bar_keys.is_empty())
             || bar_bytes > MAX_BAR_BYTES
             || tree_bytes > comp.charts.tree_budget
@@ -2203,10 +2254,6 @@ impl DirectXRenderer {
                 comp.charts.dynamic_budget = Some(key);
                 comp.charts.skipped = None;
             }
-            if foreground_rect.is_some() && !grouped_foreground {
-                comp.charts.grouped_foreground = Some(key);
-                comp.charts.skipped = None;
-            }
             if diagnostics() {
                 println!(
                     "{{\"event\":\"gpu-chart-budget\",\"bytes\":{tree_bytes},\"limit\":{}}}",
@@ -2215,6 +2262,13 @@ impl DirectXRenderer {
             }
             return Ok(false);
         }
+        if grouped_foreground {
+            prepare_overlay(&mut comp.charts)?;
+        } else {
+            comp.charts.foreground_overlay = None;
+        }
+        comp.charts.grouped_foreground = grouped_foreground;
+        let strip_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
         let dev = &comp.comp_device;
         let charts = &mut comp.charts;
         // Reuse matching surfaces from the preceding flat-frame handoff. Drop
@@ -2605,7 +2659,8 @@ impl DirectXRenderer {
             stationary,
             bar_count: scene.retained_bars.len(),
             clips: chart_clips,
-            overlay_covers_backdrop: grouped_foreground && foreground_split.is_none(),
+            overlay_bounds: foreground_rect
+                .filter(|_| grouped_foreground && foreground_split.is_none()),
         });
         charts.used_since_hide = true;
         Ok(true)
@@ -2620,6 +2675,32 @@ pub(super) fn diagnostics() -> bool {
 #[cfg(test)]
 mod tests {
     use super::{filtered_rows, row_phase};
+
+    #[test]
+    fn grouped_foreground_only_blocks_backdrop_patches_in_its_coverage() {
+        use super::backdrop_patch_clear;
+        use windows::Win32::Foundation::RECT;
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let chart = [rect(50, 20, 140, 68)];
+        let foreground = Some(rect(20, 10, 160, 80));
+        assert!(backdrop_patch_clear(
+            rect(20, 80, 155, 99),
+            &chart,
+            foreground
+        ));
+        assert!(!backdrop_patch_clear(
+            rect(25, 79, 29, 81),
+            &chart,
+            foreground
+        ));
+        assert!(!backdrop_patch_clear(rect(50, 20, 60, 30), &chart, None));
+        assert!(backdrop_patch_clear(rect(25, 79, 29, 81), &chart, None));
+    }
 
     #[test]
     fn a_tooltip_can_precede_a_disjoint_later_chart() {
@@ -2767,7 +2848,11 @@ impl ChartComposition {
         } else {
             (dedicated / 64).min(MAX_TREE_BYTES)
         };
-        let tree_budget = if software_device {
+        let tree_budget = if std::env::var_os("ARGUS_GPUI_TEST_MAX_CHART_BUDGET").is_some()
+            && std::env::args_os().any(|arg| arg == "--test")
+        {
+            MAX_TREE_BYTES
+        } else if software_device {
             tree_budget.max(UNKNOWN_TREE_BYTES)
         } else {
             tree_budget
@@ -2787,7 +2872,7 @@ impl ChartComposition {
         self.scan_pool = None;
         self.foreground = None;
         self.foreground_overlay = None;
-        self.grouped_foreground = None;
+        self.grouped_foreground = false;
         self.standard_sdr = None;
         self.skipped = None;
     }
@@ -2807,7 +2892,7 @@ impl ChartComposition {
         self.scan_pool = None;
         self.foreground = None;
         self.foreground_overlay = None;
-        self.grouped_foreground = None;
+        self.grouped_foreground = false;
         self.unavailable = true;
         self.bars.clear();
     }
@@ -2826,7 +2911,7 @@ impl ChartComposition {
         self.scan_pool = None;
         self.foreground = None;
         self.foreground_overlay = None;
-        self.grouped_foreground = None;
+        self.grouped_foreground = false;
         self.bars.clear();
         self.bars.shrink_to(16);
         self.output = None;

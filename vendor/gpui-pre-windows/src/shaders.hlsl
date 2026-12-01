@@ -1277,10 +1277,15 @@ float4 chart_backdrop_fragment(float4 position : SV_Position) : SV_Target {
         int2 p = chart_tile_origin + int2(x, y);
         float4 pixel = t_prefix.Load(int3(p, 0));
         if (pixel.a != 1.0) return float4(2.0 / 255.0, 0, 0, 1);
-        if (x > 0 && (any(pixel != t_prefix.Load(int3(p - int2(1,0), 0))) ||
-            (has_foreground && any(t_foreground.Load(int3(p - chart_foreground_origin, 0)) != t_foreground.Load(int3(p - int2(1,0) - chart_foreground_origin, 0)))))) changed |= 1u;
-        if (any(pixel != t_prefix.Load(int3(chart_first_x, p.y, 0))) ||
-            (has_foreground && any(t_foreground.Load(int3(p - chart_foreground_origin, 0)) != t_foreground.Load(int3(int2(chart_first_x, p.y) - chart_foreground_origin, 0))))) changed |= 4u;
+        // Bits 0/2 include the foreground. Bits 3/5 describe the prefix
+        // alone so both placements can use this same readback.
+        if (x > 0 && any(pixel != t_prefix.Load(int3(p - int2(1,0), 0)))) changed |= 9u;
+        if (any(pixel != t_prefix.Load(int3(chart_first_x, p.y, 0)))) changed |= 36u;
+        if (has_foreground) {
+            float4 foreground = t_foreground.Load(int3(p - chart_foreground_origin, 0));
+            if (x > 0 && any(foreground != t_foreground.Load(int3(p - int2(1,0) - chart_foreground_origin, 0)))) changed |= 1u;
+            if (any(foreground != t_foreground.Load(int3(int2(chart_first_x, p.y) - chart_foreground_origin, 0)))) changed |= 4u;
+        }
     }
     return float4(float(changed) / 255.0, 0, 0, 1);
 }
