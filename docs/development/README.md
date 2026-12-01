@@ -28,7 +28,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 | --- | --- |
 | `start.bat`、`start.bat dev` | 启动原生 GPUI 开发版，监听 Rust 与资源的变更 |
 | `start-website.bat` | 启动官网开发服务器，实时预览页面、组件、样式与开发版文档 |
-| `start.bat check` | 完整检查：文案、格式、生成代码、文档、脚本测试、Clippy 与 Rust 测试 |
+| `start.bat check` | 完整检查：文案、格式、文档、脚本测试、Clippy 与 Rust 测试 |
 | `pnpm verify [文件…]` | 只运行改动涉及的检查，见[按改动运行检查](#按改动运行检查) |
 | `pnpm docs:lint [文件…]` | 检查文档，见[文档规范](docs-style.md#检查工具) |
 | `start.bat build` | 构建原生程序 `target/release/argus.exe`，内含任务管理器辅助程序 |

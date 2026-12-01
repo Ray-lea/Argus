@@ -22,7 +22,7 @@
 
 - 提交信息的格式，仅在拉取请求中检查，包括拉取请求的标题
 - 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
-- Biome、文档检查（`pnpm docs:lint`）、文案检查、生成代码检查与脚本测试
+- Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
 - 第三方许可声明是否最新
 

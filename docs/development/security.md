@@ -21,6 +21,8 @@
 
 结束操作在同一个已核对身份的句柄上检查关键进程标志，使用 [`IsProcessCritical`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocesscritical)，不另外要求完整的查询权限。成功的否定结果、关键进程和检查失败分别处理；检查失败时拒绝执行，即使请求了强制结束。
 
+以其他账户运行新任务时，密码以按值传递的 `SecretString` 进入 `argus_app::tasks`，`TaskOptions` 的调试输出遮蔽命令与凭据，UTF-8 与 UTF-16 密码缓冲区在释放时清零。
+
 ### 特权服务
 
 特权服务根据调用账户和命令类型授权，内核传感器通过固定的 PawnIO 模块读取。权限边界见[特权服务](../architecture/privileged-service.md)。

@@ -34,7 +34,7 @@
 - `renderUs`：视图 `render` 调用的总耗时。
 - `reused`：重放的缓存视图数。
 - `rendered`：本帧重新渲染的视图。
-- `views`：各视图在各阶段自身的耗时。视图以不含模块路径的类型名记录，各区域为 `Region<Page>`、`Region<Vitals>`、`Region<Details>`、`Region<Toolbar>` 和 `Region<Navigation>`。
+- `views`：各视图在各阶段自身的耗时，以不含模块路径的类型名记录。通用区域为 `Region<Page>`、`Region<Details>`、`Region<Vitals>`、`Region<Toolbar>`、`Region<Navigation>` 与 `Region<Header>`。历史页另有 `Region<HistoryChart>` 和 `Region<HistoryTable>`。
 
 按 `atQpc` 可将这些记录与窗口捕获的呈现时刻对齐，区分慢在绘制的哪一阶段、哪个视图，还是绘制之外。
 
