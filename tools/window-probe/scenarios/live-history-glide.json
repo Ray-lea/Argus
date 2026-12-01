@@ -1,0 +1,30 @@
+[
+  {"name":"live-processes","seconds":10,"state":{"page":"processes","view":"apps","details":"closed","motion":"fluid"}},
+  {"name":"live-services-fast-scroll","seconds":10,"state":{"page":"services","motion":"off"},"repeat":[
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":-18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16},
+    {"app":{"wheel":{"x":400,"y":420,"lines":18},"passive":true},"waitMs":16}
+  ]},
+  {"name":"live-history-glide","seconds":12,"state":{"page":"history","historyRange":"5m","motion":"fluid"}}
+]
