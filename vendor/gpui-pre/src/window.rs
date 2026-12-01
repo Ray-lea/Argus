@@ -1284,6 +1284,7 @@ pub struct Window {
     pub(crate) next_tooltip_id: TooltipId,
     pub(crate) tooltip_bounds: Option<TooltipBounds>,
     pub(crate) next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>>,
+    pub(crate) next_frame_vblanks: Rc<Cell<u8>>,
     pub(crate) dirty_views: FxHashSet<EntityId>,
     /// Views notified (not merely animating, nor ancestors of dirty views)
     /// since the last draw. Rendering one renders the cached views inside it.
@@ -1766,6 +1767,7 @@ impl Window {
         let hovered = Rc::new(Cell::new(platform_window.is_hovered()));
         let needs_present = Rc::new(Cell::new(false));
         let next_frame_callbacks: Rc<RefCell<Vec<FrameCallback>>> = Default::default();
+        let next_frame_vblanks = Rc::new(Cell::new(0u8));
         let input_rate_tracker = Rc::new(RefCell::new(InputRateTracker::default()));
 
         platform_window
@@ -1931,6 +1933,7 @@ impl Window {
             let active = active.clone();
             let needs_present = needs_present.clone();
             let next_frame_callbacks = next_frame_callbacks.clone();
+            let next_frame_vblanks = next_frame_vblanks.clone();
             let input_rate_tracker = input_rate_tracker.clone();
             let mut deferred_force_render = false;
             let mut frame_pacer = FramePacer::default();
@@ -2055,6 +2058,7 @@ impl Window {
                 }
 
                 let pending_next_frame_callbacks = next_frame_callbacks.take();
+                next_frame_vblanks.set(0);
                 if !pending_next_frame_callbacks.is_empty() {
                     handle
                         .update(&mut cx, |_, window, cx| {
@@ -2111,10 +2115,15 @@ impl Window {
 
                 handle
                     .update(&mut cx, |_, window, _| {
-                        if window.invalidator.is_dirty()
-                            || !window.next_frame_callbacks.borrow().is_empty()
-                        {
+                        if window.invalidator.is_dirty() {
                             window.platform_window.schedule_frame();
+                        } else if !window.next_frame_callbacks.borrow().is_empty() {
+                            let vblanks = window.next_frame_vblanks.get().max(1);
+                            if vblanks > 1 {
+                                window.platform_window.schedule_frame_after_vblanks(vblanks);
+                            } else {
+                                window.platform_window.schedule_frame();
+                            }
                         }
                     })
                     .with_context(|| {
@@ -2132,8 +2141,9 @@ impl Window {
                 // high-rate input keeps frames presenting), re-arm the frame
                 // source explicitly.
                 if invalidator.is_dirty()
-                    || !next_frame_callbacks.borrow().is_empty()
                     || input_rate_tracker.borrow().is_high_rate()
+                    || (!next_frame_callbacks.borrow().is_empty()
+                        && next_frame_vblanks.get() <= 1)
                 {
                     invalidator.wake_platform();
                 }
@@ -2515,6 +2525,7 @@ impl Window {
             rendered_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame: Frame::new(DispatchTree::new(cx.keymap.clone(), cx.actions.clone())),
             next_frame_callbacks,
+            next_frame_vblanks,
             next_hitbox_id: HitboxId(0),
             next_tooltip_id: TooltipId::default(),
             tooltip_bounds: None,
@@ -3062,6 +3073,7 @@ impl Window {
 
     /// Schedule the given closure to be run directly after the current frame is rendered.
     pub fn on_next_frame(&self, callback: impl FnOnce(&mut Window, &mut App) + 'static) {
+        self.next_frame_vblanks.set(1);
         RefCell::borrow_mut(&self.next_frame_callbacks).push(Box::new(callback));
         self.platform_window.schedule_frame();
         // Next-frame callbacks create frame demand without dirtying the
@@ -3095,6 +3107,7 @@ impl Window {
     #[cfg(any(test, feature = "test-support"))]
     pub fn simulate_next_frame(&mut self, cx: &mut App) -> usize {
         let callbacks = self.next_frame_callbacks.take();
+        self.next_frame_vblanks.set(0);
         let count = callbacks.len();
         for callback in callbacks {
             callback(self, cx);

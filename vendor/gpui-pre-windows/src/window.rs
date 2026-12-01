@@ -1071,6 +1071,10 @@ impl PlatformWindow for WindowsWindow {
         self.state.frame_demand.request();
     }
 
+    fn schedule_frame_after_vblanks(&self, vblanks: u8) {
+        self.state.frame_demand.request_after_vblanks(vblanks);
+    }
+
     fn on_input(&self, callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>) {
         self.state.callbacks.input.set(Some(callback));
     }

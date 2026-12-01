@@ -20,7 +20,7 @@
 use std::{
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::Duration,
 };
@@ -67,8 +67,8 @@ impl FrameWake {
 /// What one window needs from the frame clock, shared by the window (UI
 /// thread) and the clock thread.
 pub(crate) struct FrameDemand {
-    /// GPUI asked for a frame; the next vblank invalidates the window.
-    requested: AtomicBool,
+    /// Remaining vblanks until the window should be invalidated (0 = none, 1 = next vblank).
+    vblanks: AtomicU8,
     /// The window is inside `draw_window`.
     painting: AtomicBool,
     clock: Arc<FrameWake>,
@@ -77,16 +77,38 @@ pub(crate) struct FrameDemand {
 impl FrameDemand {
     pub(crate) fn new(clock: Arc<FrameWake>) -> Self {
         Self {
-            requested: AtomicBool::new(false),
+            vblanks: AtomicU8::new(0),
             painting: AtomicBool::new(false),
             clock,
         }
     }
 
     /// Asks for an invalidation at the next vblank. Only a new request wakes
-    /// the clock, so GPUI may repeat it freely.
+    /// the clock, and any multi-vblank wait is upgraded to the next vblank.
     pub(crate) fn request(&self) {
-        if !self.requested.swap(true, Ordering::AcqRel) {
+        if self.vblanks.swap(1, Ordering::AcqRel) == 0 {
+            self.clock.wake();
+        }
+    }
+
+    /// Asks for an invalidation `count` vblanks from now without delaying an
+    /// earlier pending request.
+    pub(crate) fn request_after_vblanks(&self, count: u8) {
+        let target = count.max(1);
+        let mut woke = false;
+        let _ = self
+            .vblanks
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
+                if cur == 0 {
+                    woke = true;
+                    Some(target)
+                } else if cur > target {
+                    Some(target)
+                } else {
+                    None
+                }
+            });
+        if woke {
             self.clock.wake();
         }
     }
@@ -100,17 +122,30 @@ impl FrameDemand {
         Painting(self)
     }
 
-    /// Clock thread: whether this window needs the next vblank.
+    /// Clock thread: whether this window needs the frame clock to keep ticking.
     pub(crate) fn is_pending(&self) -> bool {
-        self.requested.load(Ordering::Acquire) || self.painting.load(Ordering::Acquire)
+        self.vblanks.load(Ordering::Acquire) > 0 || self.painting.load(Ordering::Acquire)
     }
 
-    /// Clock thread, at a vblank: whether to invalidate the window now. Takes
-    /// the request; a window still painting is invalidated whether or not it
-    /// asked, and its next `WM_PAINT` follows its paint at once.
+    /// Clock thread, at a vblank: whether to invalidate the window now. Counts
+    /// down multi-vblank requests; a window still painting is invalidated
+    /// whether or not it asked, and its next `WM_PAINT` follows its paint at once.
     pub(crate) fn take_at_vblank(&self) -> bool {
-        let requested = self.requested.swap(false, Ordering::AcqRel);
-        requested || self.painting.load(Ordering::Acquire)
+        let mut invalidate = false;
+        let _ = self
+            .vblanks
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |cur| match cur {
+                0 => None,
+                1 => {
+                    invalidate = true;
+                    Some(0)
+                }
+                n => {
+                    invalidate = false;
+                    Some(n - 1)
+                }
+            });
+        invalidate || self.painting.load(Ordering::Acquire)
     }
 }
 

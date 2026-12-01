@@ -77,6 +77,32 @@ impl Window {
             || self.needs_present.get()
     }
 
+    /// Argus patch: schedule `callback` after `vblanks` compositor vblanks when
+    /// no earlier frame demand is pending, avoiding intermediate UI-thread
+    /// `WM_PAINT` wakeups on high-refresh displays in sub-native modes.
+    pub fn on_next_frame_after_vblanks(
+        &self,
+        vblanks: u8,
+        callback: impl FnOnce(&mut Window, &mut App) + 'static,
+    ) {
+        let target = vblanks.max(1);
+        if target <= 1 || self.invalidator.is_dirty() {
+            self.on_next_frame(callback);
+            return;
+        }
+        let mut callbacks = RefCell::borrow_mut(&self.next_frame_callbacks);
+        let prev = self.next_frame_vblanks.get();
+        let next = if callbacks.is_empty() || prev == 0 {
+            target
+        } else {
+            prev.min(target)
+        };
+        self.next_frame_vblanks.set(next);
+        callbacks.push(Box::new(callback));
+        drop(callbacks);
+        self.platform_window.schedule_frame_after_vblanks(next);
+    }
+
     /// Argus patch: [`Self::request_animation_frame`] for an animation that
     /// changes nothing outside the nearest cached view around this view (the
     /// view itself if it is cached), such as a glide of a list it scrolls.

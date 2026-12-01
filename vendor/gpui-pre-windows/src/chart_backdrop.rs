@@ -198,6 +198,14 @@ pub(super) fn sheets(strips: &[Strip]) -> Vec<&[Strip]> {
     sheets
 }
 
+pub(super) struct ScanPool {
+    width: u32,
+    height: u32,
+    texture: ID3D11Texture2D,
+    rtv: Option<ID3D11RenderTargetView>,
+    readback: ID3D11Texture2D,
+}
+
 pub(super) struct Scan {
     pub key: FrameKey,
     pub regions: Vec<(usize, RECT)>,
@@ -205,6 +213,7 @@ pub(super) struct Scan {
 }
 
 impl Scan {
+    #[allow(clippy::too_many_arguments)]
     pub fn start(
         key: FrameKey,
         regions: Vec<(usize, RECT)>,
@@ -213,50 +222,72 @@ impl Scan {
         prefix: &ID3D11ShaderResourceView,
         foreground: Option<&ID3D11ShaderResourceView>,
         foreground_origin: POINT,
+        pool: &mut Option<ScanPool>,
     ) -> Result<Self> {
         let width = regions
             .iter()
             .map(|(_, r)| (r.right - r.left) as u32)
             .max()
             .context("empty chart scan")?;
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: width,
-            Height: regions.len() as u32,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: DXGI_FORMAT_R8_UNORM,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Usage: D3D11_USAGE_DEFAULT,
-            BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
-            ..Default::default()
-        };
+        let height = regions.len() as u32;
         let ctx = &devices.device_context;
         unsafe {
-            let mut texture = None;
-            devices
-                .device
-                .CreateTexture2D(&desc, None, Some(&mut texture))?;
-            let texture = texture.context("chart column flags")?;
-            let mut rtv = None;
-            devices
-                .device
-                .CreateRenderTargetView(&texture, None, Some(&mut rtv))?;
-            let mut readback = None;
-            devices.device.CreateTexture2D(
-                &D3D11_TEXTURE2D_DESC {
-                    Usage: D3D11_USAGE_STAGING,
-                    BindFlags: 0,
-                    CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
-                    ..desc
-                },
-                None,
-                Some(&mut readback),
-            )?;
-            let readback = readback.context("chart column readback")?;
-            ctx.OMSetRenderTargets(Some(&[rtv]), None);
+            let reuse = pool.as_ref().is_some_and(|p| {
+                p.width >= width
+                    && p.height >= height
+                    && p.width <= width.saturating_mul(2).max(256)
+                    && p.height <= height.saturating_mul(2).max(16)
+            });
+            if !reuse {
+                let alloc_w = width.next_multiple_of(64);
+                let alloc_h = height.max(8);
+                let desc = D3D11_TEXTURE2D_DESC {
+                    Width: alloc_w,
+                    Height: alloc_h,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: DXGI_FORMAT_R8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                    ..Default::default()
+                };
+                let mut texture = None;
+                devices
+                    .device
+                    .CreateTexture2D(&desc, None, Some(&mut texture))?;
+                let texture = texture.context("chart column flags")?;
+                let mut rtv = None;
+                devices
+                    .device
+                    .CreateRenderTargetView(&texture, None, Some(&mut rtv))?;
+                let mut readback = None;
+                devices.device.CreateTexture2D(
+                    &D3D11_TEXTURE2D_DESC {
+                        Usage: D3D11_USAGE_STAGING,
+                        BindFlags: 0,
+                        CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                        ..desc
+                    },
+                    None,
+                    Some(&mut readback),
+                )?;
+                let readback = readback.context("chart column readback")?;
+                *pool = Some(ScanPool {
+                    width: alloc_w,
+                    height: alloc_h,
+                    texture,
+                    rtv,
+                    readback,
+                });
+            }
+            let pooled = pool.as_ref().context("chart scan pool")?;
+            let texture = &pooled.texture;
+            let readback = pooled.readback.clone();
+            ctx.OMSetRenderTargets(Some(std::slice::from_ref(&pooled.rtv)), None);
             ctx.OMSetBlendState(None, None, u32::MAX);
             ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
             ctx.VSSetShader(&filter.vertex, None);
@@ -292,7 +323,15 @@ impl Scan {
             ctx.PSSetShaderResources(3, Some(&[None]));
             ctx.OMSetRenderTargets(None, None);
             draw?;
-            ctx.CopyResource(&readback, &texture);
+            let copy_box = D3D11_BOX {
+                left: 0,
+                top: 0,
+                front: 0,
+                right: width,
+                bottom: height,
+                back: 1,
+            };
+            ctx.CopySubresourceRegion(&readback, 0, 0, 0, 0, texture, 0, Some(&copy_box));
             Ok(Self {
                 key,
                 regions,

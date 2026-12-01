@@ -547,9 +547,7 @@ impl DirectXRenderer {
             }
 
             old.0 = self.direct_composition.take();
-            if keep_showing
-                && let Some(comp) = &mut old.0
-            {
+            if keep_showing && let Some(comp) = &mut old.0 {
                 comp.flat = None;
                 comp.charts.release_transient();
             }
@@ -593,12 +591,9 @@ impl DirectXRenderer {
         let chart_layers = match &direct_composition {
             Some(composition) => composition.charts.enabled(),
             // As the composition bound later will find.
-            None if self.retired.is_some() => devices
-                .dxgi_device
-                .as_ref()
-                .is_some_and(|dxgi| {
-                    chart_composition::ChartComposition::new(dxgi, self.hwnd).enabled()
-                }),
+            None if self.retired.is_some() => devices.dxgi_device.as_ref().is_some_and(|dxgi| {
+                chart_composition::ChartComposition::new(dxgi, self.hwnd).enabled()
+            }),
             None => false,
         };
 
@@ -735,10 +730,11 @@ impl DirectXRenderer {
                 comp.charts.invalidate_frame_cache();
             }
         }
+        let mut frame_stationary = None;
         let updated = if force {
             Ok(false)
         } else {
-            self.update_chart_tree(scene, background_appearance)
+            self.update_chart_tree_cached(scene, background_appearance, &mut frame_stationary)
         };
         match updated {
             Ok(true) => return Ok(()),
@@ -757,7 +753,9 @@ impl DirectXRenderer {
             .as_ref()
             .is_some_and(|c| c.charts.moving_tree());
         let backdrop_patch = (!force)
-            .then(|| self.plan_chart_backdrop(scene, background_appearance))
+            .then(|| {
+                self.plan_chart_backdrop_cached(scene, background_appearance, &mut frame_stationary)
+            })
             .flatten();
         let partial = !tree_was_moving || backdrop_patch.is_some();
         // The compositor shows the charts of a patched frame: only the
@@ -791,7 +789,7 @@ impl DirectXRenderer {
                 .charts_moved
                 .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(3));
         let installed = if moving {
-            self.install_chart_tree(scene, background_appearance)
+            self.install_chart_tree_cached(scene, background_appearance, &mut frame_stationary)
         } else {
             Ok(false)
         };

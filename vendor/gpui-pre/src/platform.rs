@@ -1349,6 +1349,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         false
     }
     fn schedule_frame(&self) {}
+    fn schedule_frame_after_vblanks(&self, _vblanks: u8) {
+        self.schedule_frame();
+    }
     fn trim_idle_resources(&self) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;

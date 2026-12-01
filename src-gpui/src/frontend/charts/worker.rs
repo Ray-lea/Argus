@@ -273,25 +273,15 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
         #[cfg(not(target_os = "windows"))]
         straight_bgra(pixels);
     };
-    let mut work = (0..threads).map(|_| Vec::new()).collect::<Vec<_>>();
-    for (index, band) in pixels.chunks_mut(rows * row).enumerate() {
-        work[index % threads].push((index * rows, band));
+    if threads <= 1 {
+        draw(0, &mut pixels);
+    } else {
+        let mut work = (0..threads).map(|_| Vec::new()).collect::<Vec<_>>();
+        for (index, band) in pixels.chunks_mut(rows * row).enumerate() {
+            work[index % threads].push((index * rows, band));
+        }
+        run_scoped_bands(work, &draw);
     }
-    std::thread::scope(|scope| {
-        let mut work = work.into_iter();
-        let here = work.next();
-        for bands in work {
-            let draw = &draw;
-            scope.spawn(move || {
-                for (first, band) in bands {
-                    draw(first, band);
-                }
-            });
-        }
-        for (first, band) in here.into_iter().flatten() {
-            draw(first, band);
-        }
-    });
     let buffer = image::RgbaImage::from_raw(pixel_width, pixel_height, pixels)?;
     if gpui_kit::gpui::profiler::phase_trace_enabled() {
         println!(
@@ -319,4 +309,154 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
         top,
         content: plot.content,
     })
+}
+
+const IDLE_WORKER_TTL: Duration = Duration::from_secs(5);
+
+struct BandPool {
+    state: std::sync::Mutex<BandPoolState>,
+    wake: std::sync::Condvar,
+}
+
+#[derive(Default)]
+struct BandPoolState {
+    queue: std::collections::VecDeque<Box<dyn FnOnce() + Send + 'static>>,
+    idle: usize,
+    live: usize,
+}
+
+impl BandPool {
+    fn global() -> &'static Self {
+        static POOL: std::sync::OnceLock<BandPool> = std::sync::OnceLock::new();
+        POOL.get_or_init(|| Self {
+            state: std::sync::Mutex::new(BandPoolState::default()),
+            wake: std::sync::Condvar::new(),
+        })
+    }
+
+    fn submit(&'static self, job: Box<dyn FnOnce() + Send + 'static>) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.queue.push_back(job);
+        if state.idle > 0 {
+            self.wake.notify_one();
+            return;
+        }
+        if state.live < MAX_THREADS.saturating_sub(1) {
+            state.live += 1;
+            drop(state);
+            if std::thread::Builder::new()
+                .name("argus-chart-band".into())
+                .spawn(move || self.worker_loop())
+                .is_err()
+            {
+                let mut fallback = Vec::new();
+                {
+                    let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.live = state.live.saturating_sub(1);
+                    if state.live == 0 {
+                        fallback.extend(state.queue.drain(..));
+                    } else {
+                        self.wake.notify_one();
+                    }
+                }
+                for job in fallback {
+                    job();
+                }
+            }
+        } else {
+            self.wake.notify_one();
+        }
+    }
+
+    fn worker_loop(&self) {
+        loop {
+            let job = {
+                let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                loop {
+                    if let Some(job) = state.queue.pop_front() {
+                        break Some(job);
+                    }
+                    state.idle += 1;
+                    let (mut next, timeout) = self
+                        .wake
+                        .wait_timeout(state, IDLE_WORKER_TTL)
+                        .unwrap_or_else(|e| e.into_inner());
+                    next.idle = next.idle.saturating_sub(1);
+                    state = next;
+                    if timeout.timed_out() && state.queue.is_empty() {
+                        state.live = state.live.saturating_sub(1);
+                        return;
+                    }
+                }
+            };
+            if let Some(job) = job {
+                job();
+            }
+        }
+    }
+}
+
+/// Executes disjoint horizontal pixel bands across warm worker threads without
+/// spawning and tearing down OS threads (`DLL_THREAD_ATTACH`) on every sample.
+fn run_scoped_bands<'scope, F>(work: Vec<Vec<(usize, &'scope mut [u8])>>, draw: &'scope F)
+where
+    F: Fn(usize, &mut [u8]) + Sync,
+{
+    struct Completion {
+        remaining: std::sync::Mutex<usize>,
+        done: std::sync::Condvar,
+    }
+    struct JobFinish(Arc<Completion>);
+    impl Drop for JobFinish {
+        fn drop(&mut self) {
+            let mut rem = self.0.remaining.lock().unwrap_or_else(|e| e.into_inner());
+            *rem -= 1;
+            if *rem == 0 {
+                self.0.done.notify_all();
+            }
+        }
+    }
+    struct ScopeGuard(Arc<Completion>);
+    impl Drop for ScopeGuard {
+        fn drop(&mut self) {
+            let mut rem = self.0.remaining.lock().unwrap_or_else(|e| e.into_inner());
+            while *rem > 0 {
+                rem = self.0.done.wait(rem).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+    }
+
+    let mut iter = work.into_iter();
+    let here = iter.next();
+    let remote: Vec<_> = iter.collect();
+    if remote.is_empty() {
+        for (first, band) in here.into_iter().flatten() {
+            draw(first, band);
+        }
+        return;
+    }
+    let completion = Arc::new(Completion {
+        remaining: std::sync::Mutex::new(remote.len()),
+        done: std::sync::Condvar::new(),
+    });
+    let _guard = ScopeGuard(completion.clone());
+    let pool = BandPool::global();
+    for bands in remote {
+        let finish = JobFinish(completion.clone());
+        let task: Box<dyn FnOnce() + Send + 'scope> = Box::new(move || {
+            let _finish = finish;
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                for (first, band) in bands {
+                    draw(first, band);
+                }
+            }));
+        });
+        // SAFETY: `_guard` blocks `run_scoped_bands` from returning (even on
+        // panic) until every submitted `task` has finished and dropped.
+        let erased: Box<dyn FnOnce() + Send + 'static> = unsafe { std::mem::transmute(task) };
+        pool.submit(erased);
+    }
+    for (first, band) in here.into_iter().flatten() {
+        draw(first, band);
+    }
 }

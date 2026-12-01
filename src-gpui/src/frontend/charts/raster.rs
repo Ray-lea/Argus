@@ -241,7 +241,10 @@ pub(super) fn prepare(
         let Some(layout) = extent(&input) else {
             // Missing readings leave the plot empty until the next data or layout
             // revision. It has no moving primitive and needs no raster worker.
-            if !cache.empty && std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some() {
+            static DIAGNOSTICS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+            if !cache.empty
+                && *DIAGNOSTICS.get_or_init(|| std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some())
+            {
                 println!(
                     "{}",
                     serde_json::json!({"event":"chart-empty","chart":plot.id.as_ref()})

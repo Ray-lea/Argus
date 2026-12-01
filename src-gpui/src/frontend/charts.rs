@@ -512,13 +512,15 @@ pub(in crate::frontend) fn hash_of(value: impl std::hash::Hash) -> u64 {
 }
 fn content(series: &[Series]) -> u64 {
     // A layer shown or hidden leaves the chart the same chart.
-    hash_of(
-        series
-            .iter()
-            .filter(|s| !s.layer)
-            .map(|s| s.source)
-            .collect::<Vec<_>>(),
-    )
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut count = 0usize;
+    for s in series.iter().filter(|s| !s.layer) {
+        s.source.hash(&mut hasher);
+        count += 1;
+    }
+    count.hash(&mut hasher);
+    hasher.finish()
 }
 /// How long a chart takes to ease to a new top.
 const RESCALE: Duration = Duration::from_millis(420);
@@ -674,6 +676,8 @@ pub(super) struct ChartLayer {
     motions: Rc<super::shift::LiveMotions>,
     last_end: f64,
     pixel_ends: HashMap<String, f64>,
+    pixel_timer: Option<(Instant, Task<()>)>,
+    last_balanced_at: Option<Instant>,
     pub(super) fast_frames: u64,
     pub(super) frozen_groups: HashSet<String>,
 }
@@ -716,17 +720,56 @@ impl ChartLayer {
             shift,
             last_end: f64::NAN,
             pixel_ends: HashMap::new(),
+            pixel_timer: None,
+            last_balanced_at: None,
             fast_frames: 0,
             frozen_groups: HashSet::new(),
         }
     }
+
+    /// Time until the earliest active non-frozen chart reaches its next pixel
+    /// step in `Mode::Pixel`, or `Duration::ZERO` when a step is already due.
+    fn next_pixel_delay(&self, clock: &motion::Clock, now_instant: Instant) -> Option<Duration> {
+        let now = clock.end(now_instant);
+        let ceiling = clock.end(now_instant + Duration::from_secs(3600));
+        let placements = self.placements.borrow();
+        let mut min_ms = f64::INFINITY;
+        for key in self.active.borrow().iter() {
+            if self.frozen_groups.contains(chart_group(key)) {
+                continue;
+            }
+            let Some(placement) = placements.get(key) else {
+                continue;
+            };
+            let plot = placement.plot.borrow();
+            let current = plot_end(&plot, clock, now);
+            if self.pixel_ends.get(key.as_str()) != Some(&current) {
+                return Some(Duration::ZERO);
+            }
+            let step = (plot.end - plot.start) / f64::from(plot.measured_width.get().max(1.));
+            if !step.is_finite() || step <= 0. {
+                return Some(Duration::ZERO);
+            }
+            let next = current + step;
+            if next <= ceiling {
+                min_ms = min_ms.min((next - now).max(0.));
+            } else if now < ceiling {
+                min_ms = min_ms.min((ceiling - now).max(0.));
+            }
+        }
+        min_ms
+            .is_finite()
+            .then(|| Duration::from_secs_f64(min_ms / 1000.))
+    }
+
     pub(super) fn advance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let clock = self.clock.borrow();
         let now = clock.end(Instant::now());
         let changed = if clock.mode == motion::Mode::Pixel {
             let placements = self.placements.borrow();
+            let active = self.active.borrow();
             let mut changed = false;
-            for key in self.active.borrow().iter() {
+            for key in active.iter() {
                 if self.frozen_groups.contains(chart_group(key)) {
                     continue;
                 }
@@ -735,7 +778,18 @@ impl ChartLayer {
                 };
                 let plot = placement.plot.borrow();
                 let end = plot_end(&plot, &clock, now);
-                changed |= self.pixel_ends.insert(key.clone(), end) != Some(end);
+                if let Some(prev) = self.pixel_ends.get_mut(key.as_str()) {
+                    if *prev != end {
+                        *prev = end;
+                        changed = true;
+                    }
+                } else {
+                    self.pixel_ends.insert(key.clone(), end);
+                    changed = true;
+                }
+            }
+            if self.pixel_ends.len() > 64 {
+                self.pixel_ends.retain(|k, _| active.contains(k));
             }
             changed
         } else {
@@ -1847,6 +1901,12 @@ impl Desktop {
         if self.options.fixture.is_some() && !self.fixture_samples {
             self.charts.clock.borrow_mut().set_paused(true);
         }
+        if let Some(layer) = &self.charts.layer {
+            layer.update(cx, |layer, _| {
+                layer.pixel_timer = None;
+                layer.last_balanced_at = None;
+            });
+        }
     }
     pub(in crate::frontend) fn schedule_chart_tick(
         &mut self,
@@ -1861,16 +1921,82 @@ impl Desktop {
             && self.host.get_window("main").is_some_and(|w| {
                 w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
             });
-        if self.charts.tick_queued
-            || !active
-            || !self.charts.clock.borrow().moving()
-            || self.charts.active.borrow().is_empty()
+        if !active || !self.charts.clock.borrow().moving() || self.charts.active.borrow().is_empty()
         {
+            if let Some(layer) = &self.charts.layer {
+                layer.update(cx, |layer, _| layer.pixel_timer = None);
+            }
             return;
         }
+        if self.charts.tick_queued {
+            return;
+        }
+        let mode = self.charts.clock.borrow().mode;
+        let refresh = motion::frame_period(motion::Mode::Fluid, window.refresh_interval(cx));
+        if mode == motion::Mode::Pixel
+            && let Some(layer) = self.charts.layer.clone()
+        {
+            let now_instant = Instant::now();
+            let delay = layer
+                .read(cx)
+                .next_pixel_delay(&self.charts.clock.borrow(), now_instant);
+            match delay {
+                None => {
+                    layer.update(cx, |layer, _| layer.pixel_timer = None);
+                    return;
+                }
+                Some(delay) if delay > refresh => {
+                    let due = now_instant + delay;
+                    if layer
+                        .read(cx)
+                        .pixel_timer
+                        .as_ref()
+                        .is_some_and(|(existing, _)| *existing <= due + Duration::from_millis(2))
+                    {
+                        return;
+                    }
+                    let task = cx.spawn_in(window, async move |this, cx| {
+                        cx.background_executor().timer(delay).await;
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            if let Some(layer) = &this.charts.layer {
+                                layer.update(cx, |layer, _| layer.pixel_timer = None);
+                            }
+                            this.schedule_chart_tick(window, cx);
+                        });
+                    });
+                    layer.update(cx, |layer, _| layer.pixel_timer = Some((due, task)));
+                    return;
+                }
+                Some(_) => {
+                    layer.update(cx, |layer, _| layer.pixel_timer = None);
+                }
+            }
+        } else if let Some(layer) = &self.charts.layer {
+            layer.update(cx, |layer, _| layer.pixel_timer = None);
+        }
+
+        let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
+            / refresh.as_secs_f64())
+        .round()
+        .clamp(1., 16.) as u8;
+        let vblanks = if every > 1 {
+            self.charts
+                .layer
+                .as_ref()
+                .and_then(|layer| layer.read(cx).last_balanced_at)
+                .map_or(1, |last| {
+                    let target = refresh * u32::from(every);
+                    let remaining = target.saturating_sub(last.elapsed());
+                    ((remaining.as_secs_f64() / refresh.as_secs_f64())
+                        .round()
+                        .clamp(1., f64::from(every))) as u8
+                })
+        } else {
+            1
+        };
         self.charts.tick_queued = true;
         let owner = cx.entity().downgrade();
-        window.on_next_frame(move |window, cx| {
+        window.on_next_frame_after_vblanks(vblanks, move |window, cx| {
             let _ = owner.update(cx, |this, cx| {
                 this.charts.tick_queued = false;
                 this.charts.frame = this.charts.frame.wrapping_add(1);
@@ -1880,8 +2006,26 @@ impl Desktop {
                 let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
                     / refresh.as_secs_f64())
                 .round()
-                .max(1.) as u64;
-                if this.charts.frame.is_multiple_of(every) {
+                .clamp(1., 16.) as u32;
+                let due = if every > 1 {
+                    let now = Instant::now();
+                    this.charts
+                        .layer
+                        .as_ref()
+                        .and_then(|layer| layer.read(cx).last_balanced_at)
+                        .is_none_or(|last| {
+                            now.saturating_duration_since(last) + refresh / 2 >= refresh * every
+                        })
+                } else {
+                    true
+                };
+                if due {
+                    if every > 1
+                        && let Some(layer) = &this.charts.layer
+                    {
+                        let now = Instant::now();
+                        layer.update(cx, |layer, _| layer.last_balanced_at = Some(now));
+                    }
                     this.animate_charts(window, cx);
                 }
                 this.schedule_chart_tick(window, cx);
