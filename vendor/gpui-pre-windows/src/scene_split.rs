@@ -104,12 +104,18 @@ pub(super) fn suffix_damage(
             }
             PrimitiveBatch::MonochromeSprites { range, .. } => {
                 for item in &scene.monochrome_sprites[range.clone()] {
-                    include(item.bounds, item.content_mask);
+                    include(
+                        scene_cache::glyph_bounds(item.bounds, item.transformation),
+                        item.content_mask,
+                    );
                 }
             }
             PrimitiveBatch::SubpixelSprites { range, .. } => {
                 for item in &scene.subpixel_sprites[range.clone()] {
-                    include(item.bounds, item.content_mask);
+                    include(
+                        scene_cache::glyph_bounds(item.bounds, item.transformation),
+                        item.content_mask,
+                    );
                 }
             }
             PrimitiveBatch::PolychromeSprites { range, .. } => {

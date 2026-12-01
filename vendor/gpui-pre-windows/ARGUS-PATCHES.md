@@ -1,5 +1,13 @@
 # Argus patches
 
+When stationary foreground ink lies apart from a moving chart band, the
+compositor copies that disjoint rectangle from the completed frame into the
+background during its existing surface update. Only foreground near the band
+needs a texture and an overlay. The bounds and order checks live in
+`src/chart_foreground.rs`; damage outside the retained clips continues to
+patch the completed background. The foreground and stale-suffix repair both
+use the transformed bounds of glyphs and SVG sprites before clipping them.
+
 Coverage images use DXGI R8_UNORM pages. Small tiles share pages of the same format and wide tiles follow the chart-strip allocation and recycling policy. The atlas scans the coverage channel for visible rows. The scene and DirectComposition samplers reconstruct premultiplied colour from the filtered coverage and the primitive's tint.
 
 During a Mica dialog scrim fade, the Windows renderer splits the scene at the full-window overlay marker. It draws the page into a premultiplied BGRA8 surface and the scrim and dialog into a second surface. Both surfaces enter the same DirectComposition commit. When the fade ends, the renderer presents the complete scene before restoring the usual visual. [DirectComposition visual tree](https://learn.microsoft.com/en-us/windows/win32/directcomp/visual-tree)

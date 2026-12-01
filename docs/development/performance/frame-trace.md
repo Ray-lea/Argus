@@ -91,6 +91,10 @@
 | `foregroundBytes` | 前景缓存空间 |
 | `foregroundGrouped` | 标识同组合成路径 |
 
+## 前景与表面回收
+
+`gpu-chart-static-island` 的 `rect` 是从完整帧复制到背景的静态前景矩形（客户区设备像素），`revision` 对应同帧的图层记录。
+
 硬件渲染比较两种前景布局时，`gpu-chart-foreground-cost` 记录条带内合成的整树估算 `inlineBytes`、单独前景图层的估算 `overlayBytes`、预算 `budget` 和选择 `preferOverlay`。在隔离测试实例上设置 `ARGUS_GPUI_TEST_MAX_CHART_BUDGET=1` 可用 256 MiB 预算复测两种布局均能容纳的场景。
 
 调整窗口大小时，`gpu-chart-surface-pool` 的 `create`、`release`、`submitted` 分别记录图表表面工厂的建立、应用引用释放和释放事务提交。`separate` 标明是否取得独立工厂，`oldFrameAttached` 记录释放工厂引用时旧画面是否仍挂在窗口上。`gpu-chart-detached` 记录切回交换链画面的提交。`gpu-scroll-texture` 记录整窗滚动备份的创建和空闲到期。将这些事件与窗口探针同一进程的本地显存驻留时间点对照，可观察资源归还的时序。

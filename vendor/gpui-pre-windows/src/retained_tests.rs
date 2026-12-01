@@ -209,6 +209,48 @@ fn damage_restores_the_mask_when_a_bar_shrinks_to_zero() {
 }
 
 #[test]
+fn suffix_damage_covers_a_transformed_glyph_at_its_painted_position() {
+    let mut scene = Scene::default();
+    let ink = sprite(0., 0., 12., 8.);
+    let mask = ContentMask {
+        bounds: sprite(60., 18., 23., 27.).bounds,
+    };
+    let transform = gpui::TransformationMatrix {
+        rotation_scale: [[0., -1.], [1., 0.]],
+        translation: [70., 22.],
+    };
+    scene.monochrome_sprites.push(gpui::MonochromeSprite {
+        order: 1,
+        is_glyph: 0,
+        tile: ink.tile,
+        bounds: ink.bounds,
+        content_mask: mask,
+        color: gpui::white(),
+        transformation: transform,
+    });
+    scene.subpixel_sprites.push(gpui::SubpixelSprite {
+        order: 2,
+        pad: 0,
+        tile: ink.tile,
+        bounds: ink.bounds,
+        content_mask: mask,
+        color: gpui::white(),
+        transformation: transform,
+    });
+    for batch in scene.batches() {
+        assert_eq!(
+            suffix_damage(&scene, &[batch], 100, 80),
+            Some(vec![RECT {
+                left: 61,
+                top: 21,
+                right: 71,
+                bottom: 35
+            }])
+        );
+    }
+}
+
+#[test]
 fn distant_damage_keeps_static_gap_out_of_present_and_copy() {
     let mut regions = Vec::new();
     merge_damage(

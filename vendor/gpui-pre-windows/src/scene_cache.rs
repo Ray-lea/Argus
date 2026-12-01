@@ -7,7 +7,7 @@ use super::*;
 pub(super) type FreshTiles = std::collections::HashSet<(AtlasTextureId, u32)>;
 
 /// The bounds of a glyph drawn through `transformation`.
-fn glyph_bounds(
+pub(super) fn glyph_bounds(
     bounds: Bounds<ScaledPixels>,
     transformation: TransformationMatrix,
 ) -> Bounds<ScaledPixels> {

@@ -5,8 +5,8 @@ import { dirname, resolve } from "node:path";
 
 const [mode, file, count] = process.argv.slice(2);
 const resizing = mode === "resize" || mode === "resize-cpu";
-assert(file && (resizing || ["pages", "idle", "churn"].includes(mode)),
-  "usage: node chart-memory.mjs resize|resize-cpu|pages|idle|churn OUTPUT.json [resize cycles]");
+assert(file && (resizing || ["restore", "pages", "idle", "churn"].includes(mode)),
+  "usage: node chart-memory.mjs resize|resize-cpu|restore|pages|idle|churn OUTPUT.json [resize cycles]");
 const cycles = Number(count ?? 10);
 assert(Number.isInteger(cycles) && cycles >= 1 && cycles <= 100 && (!count || resizing),
   "cycles must be an integer from 1 to 100 in resize mode");
@@ -46,6 +46,17 @@ function pages() {
       seconds: 8, repeat: [tick()] }));
 }
 
+function restore() {
+  const repeat = [
+    mark("before-hide"), { probe: "close", waitMs: 4000 }, inspect("tray-hidden"),
+    { probe: "show", waitMs: 1000 }, inspect("tray-restored"),
+    ...Array.from({ length: 11 }, (_, i) => ({ ...tick(), probe: `mark after-show-${i + 1}` })),
+    inspect("notice-expired"), { waitMs: 25000 },
+  ];
+  return [{ name: "active", state: processes, seconds: 8, repeat: [tick()] },
+    { name: "restore", state: processes, seconds: 22, repeat }];
+}
+
 function age() {
   // Live sampling and history writing continue on the normal clock. Both
   // cohorts return to the same list before recording their checkpoints.
@@ -66,4 +77,5 @@ function age() {
 
 const output = resolve(file);
 mkdirSync(dirname(output), { recursive: true });
-writeFileSync(output, JSON.stringify(resizing ? resize() : mode === "pages" ? pages() : age(), null, 2));
+const phases = resizing ? resize() : mode === "pages" ? pages() : mode === "restore" ? restore() : age();
+writeFileSync(output, JSON.stringify(phases, null, 2));

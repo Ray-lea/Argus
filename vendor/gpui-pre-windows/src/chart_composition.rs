@@ -13,6 +13,8 @@ mod backdrop;
 use backdrop::Strip;
 #[path = "chart_surface_pool.rs"]
 mod chart_surface_pool;
+#[path = "chart_foreground.rs"]
+mod foreground;
 use chart_surface_pool::{ChartSurfacePool, ChartSurfaces};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,81 +55,6 @@ pub(super) struct ChartComposition {
     grouped_foreground: bool,
     dynamic_budget: Option<FrameKey>,
     dynamic_pool: Vec<DynamicImage>,
-}
-
-pub(super) fn transformed_glyph_bounds(sprite: &gpui::MonochromeSprite) -> Bounds<ScaledPixels> {
-    let b = sprite.bounds;
-    let mut low = [f32::INFINITY; 2];
-    let mut high = [f32::NEG_INFINITY; 2];
-    for (x, y) in [
-        (b.left(), b.top()),
-        (b.right(), b.top()),
-        (b.left(), b.bottom()),
-        (b.right(), b.bottom()),
-    ] {
-        let p = sprite
-            .transformation
-            .apply(point(gpui::px(x.0), gpui::px(y.0)));
-        for (i, value) in [f32::from(p.x), f32::from(p.y)].into_iter().enumerate() {
-            low[i] = low[i].min(value);
-            high[i] = high[i].max(value);
-        }
-    }
-    Bounds::from_corners(
-        point(ScaledPixels(low[0]), ScaledPixels(low[1])),
-        point(ScaledPixels(high[0]), ScaledPixels(high[1])),
-    )
-}
-
-fn foreground_bounds(
-    scene: &Scene,
-    batches: &[PrimitiveBatch],
-    width: u32,
-    height: u32,
-) -> Option<RECT> {
-    let mut area: Option<RECT> = None;
-    let mut include = |bounds: Bounds<ScaledPixels>, mask: ContentMask<ScaledPixels>| {
-        let r = clip(bounds.intersect(&mask.bounds), width, height);
-        if r.left < r.right && r.top < r.bottom {
-            area = Some(area.map_or(r, |a| RECT {
-                left: a.left.min(r.left),
-                top: a.top.min(r.top),
-                right: a.right.max(r.right),
-                bottom: a.bottom.max(r.bottom),
-            }));
-        }
-    };
-    for batch in batches {
-        match batch {
-            PrimitiveBatch::Quads(range) => {
-                for item in &scene.quads[range.clone()] {
-                    if item.background.as_solid().is_none() {
-                        return None;
-                    }
-                    include(item.bounds, item.content_mask);
-                }
-            }
-            PrimitiveBatch::Underlines(range) => {
-                for item in &scene.underlines[range.clone()] {
-                    include(item.bounds, item.content_mask);
-                }
-            }
-            PrimitiveBatch::MonochromeSprites { range, .. } => {
-                for item in &scene.monochrome_sprites[range.clone()] {
-                    include(transformed_glyph_bounds(item), item.content_mask);
-                }
-            }
-            PrimitiveBatch::PolychromeSprites { range, .. } => {
-                for item in &scene.polychrome_sprites[range.clone()] {
-                    include(item.bounds, item.content_mask);
-                }
-            }
-            // Subpixel glyphs require their actual opaque destination. Paths,
-            // shadows and external surfaces keep the regular presentation path.
-            _ => return None,
-        }
-    }
-    area
 }
 
 pub(super) fn separate_foreground(
@@ -172,50 +99,6 @@ pub(super) fn separate_foreground(
         }
     }
     (moving, foreground)
-}
-
-fn foreground_is_above(
-    scene: &Scene,
-    moving: &[PrimitiveBatch],
-    foreground: &[PrimitiveBatch],
-) -> bool {
-    let mut regions = Vec::new();
-    for batch in moving {
-        match batch {
-            PrimitiveBatch::Quads(range) => regions.extend(
-                scene.quads[range.clone()]
-                    .iter()
-                    .map(|q| (q.order, q.content_mask.bounds)),
-            ),
-            PrimitiveBatch::PolychromeSprites { range, .. } => regions.extend(
-                scene.polychrome_sprites[range.clone()]
-                    .iter()
-                    .map(|s| (s.order, s.content_mask.bounds)),
-            ),
-            _ => return false,
-        }
-    }
-    let above = |order, bounds: Bounds<ScaledPixels>, mask: ContentMask<ScaledPixels>| {
-        let bounds = bounds.intersect(&mask.bounds);
-        regions
-            .iter()
-            .all(|(other, region)| order > *other || bounds.intersect(region).is_empty())
-    };
-    foreground.iter().all(|batch| match batch {
-        PrimitiveBatch::Quads(range) => scene.quads[range.clone()]
-            .iter()
-            .all(|q| above(q.order, q.bounds, q.content_mask)),
-        PrimitiveBatch::Underlines(range) => scene.underlines[range.clone()]
-            .iter()
-            .all(|u| above(u.order, u.bounds, u.content_mask)),
-        PrimitiveBatch::MonochromeSprites { range, .. } => scene.monochrome_sprites[range.clone()]
-            .iter()
-            .all(|s| above(s.order, transformed_glyph_bounds(s), s.content_mask)),
-        PrimitiveBatch::PolychromeSprites { range, .. } => scene.polychrome_sprites[range.clone()]
-            .iter()
-            .all(|s| above(s.order, s.bounds, s.content_mask)),
-        _ => false,
-    })
 }
 
 /// The graphics card the compositor moves retained charts on.
@@ -1834,33 +1717,24 @@ impl DirectXRenderer {
                 "{{\"event\":\"gpu-chart-foreground-plan\",\"kinds\":{kinds:?},\"orders\":{orders:?},\"movingOrders\":{moving:?}}}"
             );
         }
-        if !foreground_is_above(scene, &suffix, &foreground_batches) {
+        let Some(foreground) =
+            foreground::plan(scene, &suffix, &foreground_batches, self.width, self.height)
+        else {
             if diagnostics() {
                 println!(
                     "{{\"event\":\"gpu-chart-foreground-reject\",\"reason\":\"paint-order-or-type\"}}"
                 );
             }
             return Ok(false);
-        }
-        let foreground_rect = if foreground_batches.is_empty() {
+        };
+        let foreground_rect = foreground.near;
+        if foreground_rect.is_none() {
             comp.charts.foreground = None;
             comp.charts.foreground_overlay = None;
             comp.charts.grouped_foreground = false;
-            None
         } else {
             comp.charts.dynamic_pool.clear();
-            let Some(bounds) =
-                foreground_bounds(scene, &foreground_batches, self.width, self.height)
-            else {
-                if diagnostics() {
-                    println!(
-                        "{{\"event\":\"gpu-chart-foreground-reject\",\"reason\":\"foreground-bounds-or-fill\"}}"
-                    );
-                }
-                return Ok(false);
-            };
-            Some(bounds)
-        };
+        }
         let mut bar_keys = Vec::new();
         let mut dynamic_images = std::collections::BTreeSet::new();
         let mut dynamic_bytes = 0u64;
@@ -2596,7 +2470,22 @@ impl DirectXRenderer {
         for layer in &mut layers {
             layer.place(scene)?;
         }
-        copy_scene(&background, &devices, &prefix, None)?;
+        foreground.copy_background(
+            &background,
+            &devices,
+            &prefix,
+            self.resources
+                .as_ref()
+                .and_then(|r| r.render_target.as_ref()),
+        )?;
+        if diagnostics()
+            && let Some(rect) = foreground.detached
+        {
+            println!(
+                "{{\"event\":\"gpu-chart-static-island\",\"rect\":[{},{},{},{}],\"revision\":{}}}",
+                rect.left, rect.top, rect.right, rect.bottom, key.revision
+            );
+        }
         // The backdrop holds the foreground wherever its own layer does not.
         let (overlay, composed_foreground) = match (&foreground_split, foreground_rect) {
             (Some((inside, outside)), _) => (inside.clone(), outside.clone()),
@@ -2742,10 +2631,10 @@ mod tests {
         }
         let (moving, foreground) = super::separate_foreground(&scene, scene.batches().collect());
         assert_eq!(foreground.len(), 1);
-        assert!(super::foreground_is_above(&scene, &moving, &foreground));
+        assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_some());
         scene.quads[1].bounds = rect(150., 0., 10., 10.);
         scene.quads[1].content_mask.bounds = scene.quads[1].bounds;
-        assert!(!super::foreground_is_above(&scene, &moving, &foreground));
+        assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_none());
     }
 
     #[test]

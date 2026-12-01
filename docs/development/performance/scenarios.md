@@ -50,10 +50,13 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 | --- | --- |
 | `resize` | 进程页在小窗和 4K 之间切换十轮，记录还原后约 1、10、30 秒的驻留，最后进入托盘并恢复 |
 | `resize-cpu` | 在 CPU 总览执行同样的步骤，观察重建期间的私有提交和作业峰值 |
+| `restore` | 4K 进程页进入托盘四秒，恢复后逐秒观察通知存在和退出时的图层与显存 |
 | `pages` | 对照 4K 进程页、CPU 总览、多核和设置页的内存、显存及呈现节拍 |
 | `idle`、`churn` | 保持列表或定期打开多核与详情，约 6、30、120 分钟时回到列表读取进程内存和缓存 |
 
 固定快照流使用 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture`。两种缩窗场景加 `--width 1240 --height 800`，输出路径后可指定轮数。`pages` 加 `--width 3840 --height 2160`。按显示器的 Windows DPI 选择 `--ui-scale`，使窗口有效缩放达到 150%。内存与显存对照使用 `--no-capture`，呈现节拍另开窗口捕获测量。
+
+`restore` 采用与 `pages` 相同的 4K 尺寸，检查 `tray-restored` 时的提示和 `notice-expired` 时的列表。配合 `ARGUS_GPUI_DIAGNOSTICS=1` 可核对静态前景矩形及整树估算。
 
 `idle` 和 `churn` 使用实时采样、`--history --no-capture` 和相同客户区。比较时以标记的实际时间为准。
 
