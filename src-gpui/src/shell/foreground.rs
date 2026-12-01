@@ -190,7 +190,7 @@ fn watch_active_app() {
             .store(foreground.0 as isize, Ordering::Relaxed);
     }
     unsafe {
-        SetWinEventHook(
+        let hook = SetWinEventHook(
             EVENT_SYSTEM_FOREGROUND,
             EVENT_SYSTEM_FOREGROUND,
             None,
@@ -199,6 +199,35 @@ fn watch_active_app() {
             0,
             WINEVENT_OUTOFCONTEXT,
         );
+        if !hook.is_invalid() {
+            RUNTIME
+                .active_app_hook
+                .store(hook.0 as isize, Ordering::Relaxed);
+        }
+    }
+}
+
+pub(super) fn unhook_foreground() {
+    use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, UnhookWinEvent};
+    let hook = RUNTIME.active_app_hook.swap(0, Ordering::Relaxed);
+    if hook != 0 {
+        unsafe {
+            let _ = UnhookWinEvent(HWINEVENTHOOK(hook as _));
+        }
+    }
+    RUNTIME.watching_active_app.store(false, Ordering::Relaxed);
+    dismiss_on_foreground(None);
+}
+
+pub(super) fn dismiss_if_matching(flyout_hwnd: isize) {
+    use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, UnhookWinEvent};
+    let mut dismiss = RUNTIME.dismiss.lock().unwrap();
+    if dismiss.is_some_and(|(_, watched, _)| watched == flyout_hwnd)
+        && let Some((hook, ..)) = dismiss.take()
+    {
+        unsafe {
+            let _ = UnhookWinEvent(HWINEVENTHOOK(hook as _));
+        }
     }
 }
 
@@ -259,10 +288,11 @@ pub fn resync_visibility(hwnd: HWND) {
         }
     } else {
         *RUNTIME.away.lock().unwrap() = Some((next == WindowState::Hidden, Some(Instant::now())));
-        // In the tray, the tray's flyouts are the window: have theirs ready.
-        if next == WindowState::Hidden {
-            warm_flyouts(false);
-        }
+        // Coalesce and decommit freed heap segments immediately on hide/minimize;
+        // the flyout window is warmed only once the pointer approaches the tray
+        // icon or taskbar monitor (`warm_flyouts(true)`), avoiding a second
+        // SwapChain/DirectXRenderer/Atlas sitting in background tray sessions.
+        crate::memory_pressure::decommit_unused_heaps();
     }
 }
 

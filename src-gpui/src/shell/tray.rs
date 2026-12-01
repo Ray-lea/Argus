@@ -42,6 +42,8 @@ struct State {
     update: Update,
     revision: u64,
     runner_epoch: u64,
+    /// True once `write` accepted `revision` without a newer change queued.
+    synced: bool,
     done: bool,
 }
 
@@ -63,13 +65,14 @@ pub(super) struct Worker {
 impl Worker {
     pub fn spawn(
         initial: Update,
-        mut write: impl FnMut(Update) + Send + 'static,
+        mut write: impl FnMut(Update) -> bool + Send + 'static,
     ) -> std::io::Result<Self> {
         let shared = Arc::new((
             Mutex::new(State {
                 update: initial,
                 revision: 1,
                 runner_epoch: 1,
+                synced: false,
                 done: false,
             }),
             Condvar::new(),
@@ -98,6 +101,7 @@ impl Worker {
                             state.update.frame =
                                 (state.update.frame + 1) % super::tray_icon::FRAMES as u8;
                             state.revision = state.revision.wrapping_add(1);
+                            state.synced = false;
                             last_step = now;
                             break;
                         }
@@ -122,9 +126,13 @@ impl Worker {
                     let update = state.update.clone();
                     let closed = update.closed;
                     drop(state);
-                    write(update);
+                    let ok = write(update);
                     if closed {
                         break;
+                    }
+                    let mut state = worker.0.lock().unwrap();
+                    if state.revision == applied {
+                        state.synced = ok;
                     }
                 }
                 drop(write);
@@ -135,8 +143,11 @@ impl Worker {
     }
 
     pub fn title(&self, title: &str) {
-        self.update(|state, _| {
-            // An unchanged reading also retries an Explorer endpoint that recovered.
+        self.update(|state, _, synced| {
+            // An unchanged reading still retries an Explorer endpoint that had failed.
+            if state.title == title && synced {
+                return false;
+            }
             if state.title != title {
                 state.title = title.to_owned();
             }
@@ -145,23 +156,51 @@ impl Worker {
     }
 
     /// A new sample: the tooltip, the load a live icon shows, and the memory
-    /// use that colours the runner.
+    /// use that colours the runner. Skips waking the worker and calling
+    /// `Shell_NotifyIconW` when the shell has already accepted an identical
+    /// tooltip and visual icon state.
     pub fn reading(&self, title: &str, load: u8, memory: u8) {
-        self.update(|state, _| {
-            if state.title != title {
-                state.title = title.to_owned();
+        let mut state = self.shared.0.lock().unwrap();
+        if state.update.closed {
+            return;
+        }
+        let before_load = state.update.load;
+        let before_recent = state.update.recent;
+        let before_tier = super::tray_icon::memory_tier(state.update.memory);
+        let before_interval = frame_interval(&state.update);
+
+        let title_changed = state.update.title != title;
+        if title_changed {
+            state.update.title = title.to_owned();
+        }
+        state.update.load = Some(load);
+        state.update.memory = Some(memory);
+        state.update.recent.rotate_left(1);
+        *state.update.recent.last_mut().unwrap() = Some(load);
+
+        let icon_changed = match state.update.look {
+            crate::settings::TrayIcon::Logo => false,
+            crate::settings::TrayIcon::Load => state.update.recent != before_recent,
+            crate::settings::TrayIcon::Share | crate::settings::TrayIcon::Number => {
+                state.update.load != before_load
             }
-            state.load = Some(load);
-            state.memory = Some(memory);
-            state.recent.rotate_left(1);
-            *state.recent.last_mut().unwrap() = Some(load);
-            true
-        });
+            crate::settings::TrayIcon::Runner => {
+                super::tray_icon::memory_tier(state.update.memory) != before_tier
+            }
+        };
+        if title_changed || icon_changed || !state.synced {
+            state.synced = false;
+            state.revision = state.revision.wrapping_add(1);
+            self.shared.1.notify_one();
+        } else if frame_interval(&state.update) < before_interval {
+            // Shorten the runner's current wait without forcing an out-of-turn write.
+            self.shared.1.notify_one();
+        }
     }
 
     /// The icon's look and whether the system tooltip shows.
     pub fn style(&self, look: crate::settings::TrayIcon, tip: bool) {
-        self.update(|state, epoch| {
+        self.update(|state, epoch, _| {
             if state.look == look && state.tip == tip {
                 return false;
             }
@@ -180,7 +219,7 @@ impl Worker {
 
     /// The taskbar's theme, which a live icon's glyph follows.
     pub fn taskbar(&self, light: bool) {
-        self.update(|state, _| {
+        self.update(|state, _, _| {
             if state.light == light {
                 return false;
             }
@@ -191,7 +230,7 @@ impl Worker {
 
     /// Shows a Windows notification from the icon, once.
     pub fn notify(&self, title: &str, text: &str) {
-        self.update(|state, _| {
+        self.update(|state, _, _| {
             let number = state.notification.as_ref().map_or(0, |n| n.number) + 1;
             state.notification = Some(Notification {
                 number,
@@ -203,7 +242,7 @@ impl Worker {
     }
 
     pub fn badge(&self, badge: bool) {
-        self.update(|state, _| {
+        self.update(|state, _, _| {
             if state.badge == badge {
                 return false;
             }
@@ -213,25 +252,27 @@ impl Worker {
     }
 
     pub fn recreate(&self) {
-        self.update(|state, _| {
+        self.update(|state, _, _| {
             state.generation = state.generation.wrapping_add(1);
             true
         });
     }
 
-    fn update(&self, update: impl FnOnce(&mut Update, &mut u64) -> bool) {
+    fn update(&self, update: impl FnOnce(&mut Update, &mut u64, bool) -> bool) {
         let mut state = self.shared.0.lock().unwrap();
         if state.update.closed {
             return;
         }
+        let synced = state.synced;
         let State {
             update: current,
             runner_epoch,
             ..
         } = &mut *state;
-        if !update(current, runner_epoch) {
+        if !update(current, runner_epoch, synced) {
             return;
         }
+        state.synced = false;
         state.revision = state.revision.wrapping_add(1);
         self.shared.1.notify_one();
     }
@@ -288,6 +329,7 @@ mod tests {
                 let _ = gate.recv_timeout(Duration::from_secs(3));
             }
             seen.send(update).unwrap();
+            true
         })
         .unwrap();
         waiting.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -339,6 +381,7 @@ mod tests {
                 entered.send(()).unwrap();
                 let _ = gate.recv_timeout(Duration::from_secs(3));
             }
+            true
         })
         .unwrap();
         waiting.recv_timeout(Duration::from_secs(2)).unwrap();
@@ -400,6 +443,7 @@ mod tests {
                 if !update.closed {
                     let _ = seen.send(update.frame);
                 }
+                true
             },
         )
         .unwrap();
@@ -429,6 +473,7 @@ mod tests {
                 if !update.closed {
                     let _ = seen.send(update.frame);
                 }
+                true
             },
         )
         .unwrap();
@@ -463,12 +508,60 @@ mod tests {
                 if !update.closed {
                     let _ = seen.send(update.frame);
                 }
+                true
             },
         )
         .unwrap();
         frames.recv_timeout(Duration::from_secs(2)).unwrap();
         // Well past the runner's fastest frame: a still icon stays put.
         assert!(frames.recv_timeout(Duration::from_millis(200)).is_err());
+        worker.shutdown(Duration::from_secs(1));
+    }
+
+    #[test]
+    fn unchanged_background_readings_skip_shell_writes_unless_retrying_a_failure() {
+        let (seen, writes) = mpsc::channel();
+        let accept = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let shell_ok = accept.clone();
+        let worker = Worker::spawn(
+            Update {
+                title: "Argus\nCPU 2% · Mem 45%".into(),
+                look: TrayIcon::Logo,
+                ..Update::default()
+            },
+            move |update| {
+                if !update.closed {
+                    let _ = seen.send(update.title.clone());
+                }
+                shell_ok.load(std::sync::atomic::Ordering::Relaxed)
+            },
+        )
+        .unwrap();
+        // Initial write fails (`accept == false`), so an unchanged reading retries.
+        assert_eq!(
+            writes.recv_timeout(Duration::from_secs(2)).unwrap(),
+            "Argus\nCPU 2% · Mem 45%"
+        );
+        accept.store(true, std::sync::atomic::Ordering::Relaxed);
+        worker.reading("Argus\nCPU 2% · Mem 45%", 2, 45);
+        assert_eq!(
+            writes.recv_timeout(Duration::from_secs(2)).unwrap(),
+            "Argus\nCPU 2% · Mem 45%"
+        );
+        // Give the worker loop a moment to record `synced = true`, then verify
+        // identical Logo readings (even with varying CPU/memory) do not wake it.
+        std::thread::sleep(Duration::from_millis(20));
+        for (cpu, mem) in [(2, 45), (5, 46), (12, 47)] {
+            worker.reading("Argus\nCPU 2% · Mem 45%", cpu, mem);
+        }
+        worker.title("Argus\nCPU 2% · Mem 45%");
+        assert!(writes.recv_timeout(Duration::from_millis(120)).is_err());
+        // Changing the tooltip wakes it immediately.
+        worker.reading("Argus\nCPU 3% · Mem 45%", 3, 45);
+        assert_eq!(
+            writes.recv_timeout(Duration::from_secs(2)).unwrap(),
+            "Argus\nCPU 3% · Mem 45%"
+        );
         worker.shutdown(Duration::from_secs(1));
     }
 }

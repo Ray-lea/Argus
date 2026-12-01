@@ -15,8 +15,8 @@ use super::foreground::{
     hide_main, resync_visibility, show_main, toggle_main_by_click, warm_flyouts,
 };
 use super::{
-    Anchor, RUNTIME, TRAY_MESSAGE, apply_theme, taskbar, taskbar_light, taskbar_monitor_anchor,
-    tray_anchor, wide,
+    Anchor, RUNTIME, TRAY_MESSAGE, sync_system_theme, taskbar, taskbar_light,
+    taskbar_monitor_anchor, tray_anchor, wide,
 };
 use crate::{
     native_runtime::{Host, HostEvent},
@@ -46,9 +46,23 @@ fn card_due(app: &Host, hwnd: HWND) {
         let _ = KillTimer(Some(hwnd), CARD_TIMER);
     }
     if let Some(anchor) = RUNTIME.card_due.lock().unwrap().take() {
+        RUNTIME.card_open.store(true, Ordering::Relaxed);
         app.emit(HostEvent::TrayCard {
             open: true,
             anchor: Some(anchor),
+        });
+    }
+}
+
+/// Closes any open or pending hover card without waking GPUI when none was active.
+fn dismiss_card(app: &Host, hwnd: Option<HWND>) {
+    if let Some(hwnd) = hwnd {
+        cancel_card(hwnd);
+    }
+    if RUNTIME.card_open.swap(false, Ordering::Relaxed) {
+        app.emit(HostEvent::TrayCard {
+            open: false,
+            anchor: None,
         });
     }
 }
@@ -63,11 +77,7 @@ pub fn tray_hover(app: &Host, rest: bool) {
     if rest {
         delay_card(hwnd, sample_anchor());
     } else {
-        cancel_card(hwnd);
-        app.emit(HostEvent::TrayCard {
-            open: false,
-            anchor: None,
-        });
+        dismiss_card(app, Some(hwnd));
     }
 }
 
@@ -229,21 +239,16 @@ pub(super) fn anchor_around(icon: RECT) -> Anchor {
 /// panel this way.
 fn taskbar_action(app: &Host, action: taskbar::Action) {
     let test = std::env::args().any(|arg| arg == "--test");
-    let close_card = || {
-        app.emit(HostEvent::TrayCard {
-            open: false,
-            anchor: None,
-        });
-    };
+    let hwnd = app.get_window("main").and_then(|window| window.hwnd().ok());
     match action {
         taskbar::Action::Toggle => {
-            close_card();
+            dismiss_card(app, hwnd);
             if !test {
                 toggle_main_by_click(app);
             }
         }
         taskbar::Action::Context => {
-            close_card();
+            dismiss_card(app, hwnd);
             if !test && let Some(anchor) = taskbar_monitor_anchor() {
                 app.emit(HostEvent::TaskbarMonitor(anchor));
             }
@@ -335,13 +340,7 @@ fn tray_callback(app: &Host, hwnd: HWND, w: WPARAM, l: LPARAM) {
         let _ = unsafe { GetCursorPos(&mut point) };
         point
     };
-    let close_card = || {
-        cancel_card(hwnd);
-        app.emit(HostEvent::TrayCard {
-            open: false,
-            anchor: None,
-        });
-    };
+    let close_card = || dismiss_card(app, Some(hwnd));
     match action {
         TrayAction::Toggle => {
             close_card();
@@ -429,7 +428,7 @@ pub(super) unsafe extern "system" fn procedure(
             app.emit(HostEvent::Blur);
         }
         if message == WM_SETTINGCHANGE {
-            apply_theme(app, app.settings().get().theme);
+            sync_system_theme(app);
             // The taskbar's theme can change apart from the apps'.
             if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
                 worker.taskbar(taskbar_light());

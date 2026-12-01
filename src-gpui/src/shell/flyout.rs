@@ -4,12 +4,12 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetClientRect, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, LWA_ALPHA,
     MA_NOACTIVATE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
     SWP_SHOWWINDOW, SetForegroundWindow, SetLayeredWindowAttributes, SetWindowLongPtrW,
-    SetWindowPos, WM_MOUSEACTIVATE, WS_EX_LAYERED,
+    SetWindowPos, WM_MOUSEACTIVATE, WM_NCDESTROY, WS_EX_LAYERED,
 };
 
 /// The flyout shows without taking activation: a click in it leaves the
@@ -32,6 +32,15 @@ unsafe extern "system" fn flyout_procedure(
     }
     if message == WM_MOUSEACTIVATE && PASSIVE.load(Ordering::Relaxed) {
         return LRESULT(MA_NOACTIVATE as isize);
+    }
+    if message == WM_NCDESTROY {
+        super::foreground::dismiss_if_matching(hwnd.0 as isize);
+        unsafe {
+            let _ = RemoveWindowSubclass(hwnd, Some(flyout_procedure), 0x464C59);
+            let result = DefSubclassProc(hwnd, message, w, l);
+            crate::memory_pressure::decommit_unused_heaps();
+            return result;
+        }
     }
     unsafe { DefSubclassProc(hwnd, message, w, l) }
 }

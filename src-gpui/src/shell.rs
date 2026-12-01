@@ -39,12 +39,12 @@ pub use foreground::{
     started_hidden, toggle_main, window_state,
 };
 pub(crate) use foreground::{ignored_pointer, ignores_pointer};
-pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook};
+pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
 pub(crate) use tray_anchor::Anchor;
 
-use foreground::warm_flyouts;
+use foreground::unhook_foreground;
 use gdi_icon::NativeTray;
 use main_wndproc::{anchor_around, taskbar_created_message};
 
@@ -65,9 +65,12 @@ struct ShellRuntime {
     pub(super) key_select: Mutex<Option<Instant>>,
     pub(super) right_press: Mutex<Option<Instant>>,
     pub(super) card_due: Mutex<Option<Anchor>>,
+    pub(super) card_open: AtomicBool,
     pub(super) tray_delay: OnceLock<Option<Duration>>,
     pub(super) active_app: AtomicIsize,
+    pub(super) active_app_hook: AtomicIsize,
     pub(super) watching_active_app: AtomicBool,
+    pub(super) system_dark: AtomicU8,
     pub(super) warmed: Mutex<Option<Instant>>,
     pub(super) mica_supported: OnceLock<bool>,
     pub(super) os_build: OnceLock<Option<u32>>,
@@ -92,9 +95,12 @@ impl ShellRuntime {
             key_select: Mutex::new(None),
             right_press: Mutex::new(None),
             card_due: Mutex::new(None),
+            card_open: AtomicBool::new(false),
             tray_delay: OnceLock::new(),
             active_app: AtomicIsize::new(0),
+            active_app_hook: AtomicIsize::new(0),
             watching_active_app: AtomicBool::new(false),
+            system_dark: AtomicU8::new(0),
             warmed: Mutex::new(None),
             mica_supported: OnceLock::new(),
             os_build: OnceLock::new(),
@@ -295,7 +301,11 @@ pub fn dark(theme: Theme) -> bool {
 }
 
 pub fn apply_theme(app: &Host, theme: Theme) {
-    let dark = i32::from(dark(theme));
+    let is_dark = dark(theme);
+    RUNTIME
+        .system_dark
+        .store(if is_dark { 2 } else { 1 }, Ordering::Relaxed);
+    let dark = i32::from(is_dark);
     if let Some(window) = app.get_window("main")
         && let Ok(hwnd) = window.hwnd()
     {
@@ -308,7 +318,22 @@ pub fn apply_theme(app: &Host, theme: Theme) {
             );
         }
     }
-    app.emit(HostEvent::ThemeChanged { dark: dark != 0 });
+    app.emit(HostEvent::ThemeChanged { dark: is_dark });
+}
+
+/// Re-evaluates system theme on `WM_SETTINGCHANGE`, skipping GPUI wakeups when
+/// the app uses an explicit theme or `AppsUseLightTheme` did not change.
+pub(super) fn sync_system_theme(app: &Host) {
+    let theme = app.settings().get().theme;
+    if theme != Theme::System {
+        return;
+    }
+    let is_dark = dark(Theme::System);
+    let code = if is_dark { 2 } else { 1 };
+    if RUNTIME.system_dark.load(Ordering::Relaxed) == code {
+        return;
+    }
+    apply_theme(app, Theme::System);
 }
 
 pub fn apply_language(app: &Host) {
@@ -338,15 +363,7 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     }
     let guid = tray_identity::guid(&app.config().identifier, &std::env::current_exe()?);
     let _ = RUNTIME.tray_id.set(guid);
-    let mut native = NativeTray {
-        hwnd,
-        guid,
-        badge: None,
-        generation: None,
-        live: None,
-        runner: None,
-        notified: 0,
-    };
+    let mut native = NativeTray::new(hwnd, guid);
     let settings = app.settings().get();
     let initial = tray::Update {
         title: app_title(),
@@ -364,15 +381,12 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
         })?;
     worker.badge(RUNTIME.update.lock().unwrap().is_some());
     *slot = Some(Arc::new(worker));
-    drop(slot);
-    // Started in the tray: have the flyout window ready.
-    if !window.is_visible().unwrap_or(true) {
-        warm_flyouts(false);
-    }
     Ok(())
 }
 
 pub fn shutdown(_app: &Host) {
+    unhook_foreground();
+    clear_preview_painter();
     if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().take() {
         monitor.close(Duration::from_millis(200));
     }
@@ -474,6 +488,10 @@ pub fn set_flyout_open(open: bool) {
     RUNTIME.flyout.store(open, Ordering::Relaxed);
 }
 
+pub(crate) fn set_card_open(open: bool) {
+    RUNTIME.card_open.store(open, Ordering::Relaxed);
+}
+
 pub fn set_desktop_monitor_shown(shown: bool) {
     let before = RUNTIME.desktop_monitor.swap(shown, Ordering::Relaxed);
     // Shown while the window is away: a fresh sample at the faster pace.
@@ -510,6 +528,7 @@ pub fn apply_tray(settings: &Settings) {
         worker.style(settings.tray_icon, !settings.tray_card);
     }
     if !settings.tray_card
+        && RUNTIME.card_open.swap(false, Ordering::Relaxed)
         && let Some(app) = RUNTIME.host.get()
     {
         app.emit(HostEvent::TrayCard {

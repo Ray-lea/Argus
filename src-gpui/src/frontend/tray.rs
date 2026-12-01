@@ -101,9 +101,23 @@ pub(in crate::frontend) struct Busy {
     image: Option<Arc<Image>>,
 }
 
+impl PartialEq for Busy {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.cpu.to_bits() == other.cpu.to_bits()
+            && self.pid == other.pid
+            && self.create_time == other.create_time
+            && match (&self.image, &other.image) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
 /// A resource tile: its figure, a reading beside its name, and its recent
 /// curve on a 0–1 scale.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(in crate::frontend) struct Tile {
     figure: String,
     detail: String,
@@ -113,7 +127,7 @@ pub(in crate::frontend) struct Tile {
 }
 
 /// What a flyout shows, taken from the desktop with each sample.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(in crate::frontend) struct Readings {
     cpu: f64,
     memory: f64,
@@ -319,6 +333,7 @@ impl Flyout {
         self.requested = requested;
         self.priming = false;
         self.passive = kind == Kind::Card || anchor.overflow.is_some();
+        crate::shell::set_card_open(kind == Kind::Card);
         crate::shell::flyout::set_passive(self.passive);
         self.frames = 0;
         self.fade = crate::window_motion::enabled() && crate::shell::animations_enabled();
@@ -418,6 +433,7 @@ impl Flyout {
     /// Takes the window off screen, transparent for the next flyout.
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.phase = Phase::Hidden;
+        crate::shell::set_card_open(false);
         crate::shell::flyout::dismiss_on_foreground(None);
         crate::shell::flyout::set_alpha(self.hwnd, Some(0));
         let hwnd = self.hwnd;
@@ -425,6 +441,7 @@ impl Flyout {
         // click closes the card and opens the panel in the same window within
         // one frame. Hiding it then would leave the panel open but unseen.
         let this = cx.weak_entity();
+        let entity = this.clone();
         let reshown = move |cx: &App| {
             this.upgrade()
                 .is_some_and(|flyout| flyout.read(cx).phase != Phase::Hidden)
@@ -434,6 +451,20 @@ impl Flyout {
         window.defer(cx, move |window, cx| {
             if reshown(cx) {
                 return;
+            }
+            if let Some(flyout) = entity.upgrade() {
+                let previews = flyout.update(cx, |flyout, _| {
+                    flyout.readings = Readings::default();
+                    std::mem::take(&mut flyout.monitor).previews
+                });
+                let mut dropped = false;
+                for image in previews.into_iter().flatten() {
+                    let _ = window.drop_image(image);
+                    dropped = true;
+                }
+                if dropped {
+                    window.invalidate_render_cache();
+                }
             }
             crate::shell::flyout::hide(hwnd);
             window.bounds_changed(cx);
@@ -482,6 +513,9 @@ impl Flyout {
     }
 
     fn set_readings(&mut self, readings: Readings, cx: &mut Context<Self>) {
+        if self.readings == readings {
+            return;
+        }
         self.readings = readings;
         cx.notify();
     }
@@ -493,6 +527,7 @@ impl Flyout {
             return;
         }
         let old = std::mem::replace(&mut self.monitor, panel);
+        let mut dropped = false;
         for image in old.previews.into_iter().flatten() {
             let kept = self
                 .monitor
@@ -502,7 +537,11 @@ impl Flyout {
                 .any(|new| Arc::ptr_eq(new, &image));
             if !kept {
                 let _ = window.drop_image(image);
+                dropped = true;
             }
+        }
+        if dropped {
+            window.invalidate_render_cache();
         }
         cx.notify();
     }
@@ -615,21 +654,33 @@ impl Flyout {
             label("common.resource.network"),
         ];
         let size = theme::font(12.);
-        let name_width = names
-            .iter()
-            .map(|name| {
-                window
-                    .text_system()
-                    .layout_line(
-                        name,
-                        size,
-                        &[theme::text_run(name, FontWeight::NORMAL, cx)],
-                        None,
-                    )
-                    .width
-            })
-            .fold(px(40.), Pixels::max)
-            .ceil();
+        thread_local! {
+            static CARD_NAME_WIDTH: Cell<Option<(&'static str, u32, Pixels)>> =
+                const { Cell::new(None) };
+        }
+        let key = (argus_core::i18n::locale().tag(), f32::from(size).to_bits());
+        let name_width = CARD_NAME_WIDTH.with(|slot| match slot.get() {
+            Some((locale, bits, width)) if locale == key.0 && bits == key.1 => width,
+            _ => {
+                let width = names
+                    .iter()
+                    .map(|name| {
+                        window
+                            .text_system()
+                            .layout_line(
+                                name,
+                                size,
+                                &[theme::text_run(name, FontWeight::NORMAL, cx)],
+                                None,
+                            )
+                            .width
+                    })
+                    .fold(px(40.), Pixels::max)
+                    .ceil();
+                slot.set(Some((key.0, key.1, width)));
+                width
+            }
+        });
         let name = move |text: String| {
             div()
                 .w(name_width)
@@ -1129,33 +1180,25 @@ impl Desktop {
         })
     }
 
-    /// What the flyouts show now.
-    fn tray_readings(&self) -> Readings {
+    /// What the flyouts show now. `full_panel` adds the four 60-sample curves
+    /// and the three busiest processes that only the quick panel displays.
+    fn tray_readings(&self, full_panel: bool) -> Readings {
+        let menu = self.data["settings"]["trayMenu"].as_str() == Some("menu");
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Readings {
                 paused: self.paused,
-                version: format!("v{}", self.shown_version()),
-                menu: self.data["settings"]["trayMenu"].as_str() == Some("menu"),
+                version: if full_panel {
+                    format!("v{}", self.shown_version())
+                } else {
+                    String::new()
+                },
+                menu,
                 ..Default::default()
             };
         };
         let sys = &snapshot.system;
         let hw = &snapshot.hardware;
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
-        let history = |key: &model::SeriesKey| -> Vec<f64> {
-            self.charts
-                .timeline
-                .points(key)
-                .map(|samples| {
-                    let skip = samples.len().saturating_sub(HISTORY);
-                    samples
-                        .into_iter()
-                        .skip(skip)
-                        .map(|(_, value)| value.unwrap_or(0.))
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
         let mem_total = (sys.mem_total as f64).max(1.);
         let mem_used = sys.mem_used as f64;
         let gpu =
@@ -1174,6 +1217,41 @@ impl Desktop {
             } else {
                 theme::network(value, bits)
             }
+        };
+        let rx_text = rate(received);
+        let tx_text = rate(sent);
+        let update = self
+            .data
+            .get("updates")
+            .filter(|s| matches!(text(s, "state"), "ready" | "available"))
+            .and_then(|s| s["version"].as_str())
+            .map(str::to_owned);
+        if !full_panel {
+            return Readings {
+                cpu: f64::from(sys.cpu),
+                memory: mem_used / mem_total * 100.,
+                gpu: gpu.map(|g| f64::from(g.util)),
+                received: rx_text,
+                sent: tx_text,
+                update,
+                paused: self.paused,
+                menu,
+                ..Default::default()
+            };
+        }
+        let history = |key: &model::SeriesKey| -> Vec<f64> {
+            self.charts
+                .timeline
+                .points(key)
+                .map(|samples| {
+                    let skip = samples.len().saturating_sub(HISTORY);
+                    samples
+                        .into_iter()
+                        .skip(skip)
+                        .map(|(_, value)| value.unwrap_or(0.))
+                        .collect()
+                })
+                .unwrap_or_default()
         };
         let network = history(&model::SeriesKey::TotalsNetwork);
         let network_top = network.iter().copied().fold(1., f64::max);
@@ -1215,8 +1293,8 @@ impl Desktop {
                 device: gpu.map_or_else(|| "cpu".into(), |g| format!("gpu:{}", g.info.id)),
             },
             Tile {
-                figure: format!("↓ {}", rate(received)),
-                detail: format!("↑ {}", rate(sent)),
+                figure: format!("↓ {rx_text}"),
+                detail: format!("↑ {tx_text}"),
                 curve: network.iter().map(|v| v / network_top).collect(),
                 device: format!(
                     "nic:{}",
@@ -1227,15 +1305,19 @@ impl Desktop {
                 ),
             },
         ];
-        let mut processes = snapshot
-            .processes
-            .iter()
-            .filter(|p| p.pid > 0)
-            .collect::<Vec<_>>();
-        processes.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
-        let busiest = processes
+        let mut top: [Option<&argus_core::ProcessRow>; 3] = [None; 3];
+        for p in snapshot.processes.iter().filter(|p| p.pid > 0) {
+            for slot in 0..top.len() {
+                if top[slot].is_none_or(|cur| p.cpu.total_cmp(&cur.cpu).is_gt()) {
+                    top.copy_within(slot..2, slot + 1);
+                    top[slot] = Some(p);
+                    break;
+                }
+            }
+        }
+        let busiest = top
             .into_iter()
-            .take(3)
+            .flatten()
             .map(|p| Busy {
                 name: p
                     .description
@@ -1249,24 +1331,18 @@ impl Desktop {
                 image: p.icon.and_then(|id| self.process_image(id)),
             })
             .collect();
-        let update = self
-            .data
-            .get("updates")
-            .filter(|s| matches!(text(s, "state"), "ready" | "available"))
-            .and_then(|s| s["version"].as_str())
-            .map(str::to_owned);
         Readings {
             cpu: f64::from(sys.cpu),
             memory: mem_used / mem_total * 100.,
             gpu: gpu.map(|g| f64::from(g.util)),
-            received: rate(received),
-            sent: rate(sent),
+            received: rx_text,
+            sent: tx_text,
             tiles,
             busiest,
             update,
             paused: self.paused,
             version: format!("v{}", self.shown_version()),
-            menu: self.data["settings"]["trayMenu"].as_str() == Some("menu"),
+            menu,
         }
     }
 
@@ -1315,7 +1391,7 @@ impl Desktop {
                         json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
                     );
                 }
-                let readings = self.tray_readings();
+                let readings = self.tray_readings(true);
                 let _ = window.update(cx, |_, window, cx| {
                     flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
                 });
@@ -1383,7 +1459,11 @@ impl Desktop {
         let Some(Open { window, flyout }) = self.tray.open.clone() else {
             return;
         };
-        let readings = self.tray_readings();
+        let readings = match kind {
+            Kind::Card => self.tray_readings(false),
+            Kind::Panel => self.tray_readings(true),
+            Kind::Monitor => Readings::default(),
+        };
         let panel = (kind == Kind::Monitor).then(|| self.taskbar_panel(anchor.scale));
         let _ = window.update(cx, |_, window, cx| {
             flyout.update(cx, |flyout, cx| {
@@ -1471,9 +1551,16 @@ impl Desktop {
             .as_ref()
             .is_some_and(|open| open.flyout.read(cx).showing(None))
         {
+            let card_showing = self
+                .tray
+                .open
+                .as_ref()
+                .is_some_and(|open| open.flyout.read(cx).showing(Some(Kind::Card)));
+            crate::shell::set_card_open(card_showing);
             return;
         }
         let Some(anchor) = anchor else {
+            crate::shell::set_card_open(false);
             return;
         };
         self.open_tray(Kind::Card, anchor, window, cx);
@@ -1557,7 +1644,7 @@ impl Desktop {
             });
             return;
         }
-        let readings = self.tray_readings();
+        let readings = self.tray_readings(flyout.kind == Kind::Panel);
         open.flyout
             .update(cx, |flyout, cx| flyout.set_readings(readings, cx));
     }

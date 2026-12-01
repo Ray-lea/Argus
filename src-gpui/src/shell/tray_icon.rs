@@ -583,6 +583,91 @@ fn runner(canvas: &mut Canvas, spec: &Spec, colors: &Colors) {
     }
 }
 
+/// Exact quantized visual identity of a rendered live icon at `size` pixels.
+/// Two specs with the same `VisualKey` produce identical RGBA pixels, allowing
+/// `NativeTray` to skip rasterization and GDI icon creation without drawing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VisualKey {
+    Load {
+        size: u32,
+        light: bool,
+        badge: bool,
+        columns: [u8; RECENT],
+        newest_high: bool,
+    },
+    Share {
+        size: u32,
+        light: bool,
+        badge: bool,
+        lit: Option<(u8, bool)>,
+    },
+    Number {
+        size: u32,
+        light: bool,
+        badge: bool,
+        load: u8,
+    },
+    Runner {
+        size: u32,
+        light: bool,
+        badge: bool,
+        tier: u8,
+        frame: u8,
+    },
+}
+
+pub(crate) fn visual_key(spec: Spec, size: u32) -> VisualKey {
+    match (spec.look, spec.load) {
+        (Look::Share, _) => {
+            let sizes = HUNDREDS.map(|h| h.size);
+            let (index, _) = Place::fit(&sizes, size);
+            let total = HUNDREDS[index].side * HUNDREDS[index].side;
+            let lit = spec.load.map(|load| {
+                (
+                    (f32::from(load.min(100)) / 100. * total as f32).round() as u8,
+                    load >= HIGH,
+                )
+            });
+            VisualKey::Share {
+                size,
+                light: spec.light,
+                badge: spec.badge,
+                lit,
+            }
+        }
+        (Look::Runner, _) => VisualKey::Runner {
+            size,
+            light: spec.light,
+            badge: spec.badge,
+            tier: memory_tier(spec.memory),
+            frame: (usize::from(spec.frame) % FRAMES) as u8,
+        },
+        (Look::Load, _) | (Look::Number, None) => {
+            let sizes = WINDOWS.map(|w| w.size);
+            let (index, _) = Place::fit(&sizes, size);
+            let w = &WINDOWS[index];
+            let mut columns = [0u8; RECENT];
+            let start = RECENT - w.columns;
+            for (slot, sample) in columns[start..].iter_mut().zip(&spec.recent[start..]) {
+                *slot = sample.map_or(0, |load| lit(load, w.rows) as u8);
+            }
+            VisualKey::Load {
+                size,
+                light: spec.light,
+                badge: spec.badge,
+                columns,
+                newest_high: spec.recent[RECENT - 1].is_some_and(|load| load >= HIGH),
+            }
+        }
+        (Look::Number, Some(load)) => VisualKey::Number {
+            size,
+            light: spec.light,
+            badge: spec.badge,
+            load: load.min(100),
+        },
+    }
+}
+
 /// Sets a figure in `font` pixels inside a rectangle and returns its
 /// coverage, one byte per pixel of the icon, or none when it cannot.
 pub(crate) type Text<'a> = dyn Fn(&str, Rect, f32) -> Option<Vec<u8>> + 'a;
@@ -908,5 +993,24 @@ mod tests {
         // The badge sits in the accent where the figure's does.
         assert_eq!(pixel(&badged, size, 26, 6), [0x00, 0x67, 0xc0, 255]);
         assert_ne!(pixel(&plain, size, 26, 6), [0x00, 0x67, 0xc0, 255]);
+    }
+
+    #[test]
+    fn equal_visual_keys_always_draw_identical_pixels() {
+        for size in [16, 20, 24, 32] {
+            // Load: 2% and 4% both light 1 dot at every supported layout size.
+            let a = spec(Look::Load, Some(2), false);
+            let b = spec(Look::Load, Some(4), false);
+            assert_eq!(super::visual_key(a, size), super::visual_key(b, size));
+            assert_eq!(render(a, size, &none), render(b, size, &none));
+
+            // Share at 16 px (25 dots): 3% and 4% both light 1 dot.
+            if size <= 24 {
+                let s1 = spec(Look::Share, Some(3), true);
+                let s2 = spec(Look::Share, Some(4), true);
+                assert_eq!(super::visual_key(s1, size), super::visual_key(s2, size));
+                assert_eq!(render(s1, size, &none), render(s2, size, &none));
+            }
+        }
     }
 }

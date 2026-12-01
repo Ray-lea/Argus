@@ -78,19 +78,19 @@ fn job_headroom() -> usize {
             .saturating_sub(memory.PrivateUsage);
     }
     if flags.contains(JOB_OBJECT_LIMIT_JOB_MEMORY) {
-        let used = job_usage().unwrap_or(limits.PeakJobMemoryUsed);
+        let used = job_usage(memory.PrivateUsage).unwrap_or(limits.PeakJobMemoryUsed);
         available = available.min(limits.JobMemoryLimit.saturating_sub(used));
     }
     available
 }
 
-fn job_usage() -> Option<usize> {
+fn job_usage(self_private: usize) -> Option<usize> {
     use windows::Win32::{
         Foundation::CloseHandle,
         System::{
             JobObjects::*,
             ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX},
-            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+            Threading::{GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
         },
     };
     #[repr(C)]
@@ -114,8 +114,13 @@ fn job_usage() -> Option<usize> {
         )
     }
     .ok()?;
+    let self_pid = unsafe { GetCurrentProcessId() };
     let mut total = 0usize;
     for pid in members.pids.get(..members.count as usize)? {
+        if *pid as u32 == self_pid {
+            total = total.saturating_add(self_private);
+            continue;
+        }
         let process =
             unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, *pid as u32) }.ok()?;
         let mut memory = PROCESS_MEMORY_COUNTERS_EX::default();
@@ -135,21 +140,37 @@ fn job_usage() -> Option<usize> {
     Some(total)
 }
 
-/// Decommits unused LFH caches, then trims the resident working set once.
-/// Allocations still in use remain committed and return as they are touched.
-pub(crate) fn release_process_memory() {
-    use windows::Win32::System::{
-        Memory::{HeapOptimizeResources, HeapSetInformation},
-        SystemServices::{
-            HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
+/// Coalesces free blocks across process heaps and decommits unused heap and LFH
+/// pages without paging out live allocations.
+pub(crate) fn decommit_unused_heaps() {
+    use windows::Win32::{
+        Foundation::HANDLE,
+        System::{
+            Memory::{
+                GetProcessHeap, GetProcessHeaps, HeapCompact, HeapOptimizeResources,
+                HeapSetInformation,
+            },
+            SystemServices::{
+                HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
+            },
         },
-        Threading::{GetCurrentProcess, SetProcessWorkingSetSize},
-    };
-    let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
-        Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
-        Flags: 0,
     };
     unsafe {
+        let mut handles = [HANDLE::default(); 32];
+        let count = (GetProcessHeaps(&mut handles) as usize).min(handles.len());
+        if count > 0 {
+            for heap in &handles[..count] {
+                if !heap.is_invalid() {
+                    let _ = HeapCompact(*heap, windows::Win32::System::Memory::HEAP_FLAGS(0));
+                }
+            }
+        } else if let Ok(heap) = GetProcessHeap() {
+            let _ = HeapCompact(heap, windows::Win32::System::Memory::HEAP_FLAGS(0));
+        }
+        let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
+            Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+            Flags: 0,
+        };
         if let Err(error) = HeapSetInformation(
             None,
             HeapOptimizeResources,
@@ -158,6 +179,17 @@ pub(crate) fn release_process_memory() {
         ) {
             argus_core::diagnostics::windows_failure("hidden heap optimization", &error);
         }
+    }
+}
+
+/// Decommits unused LFH caches, releases cached DirectWrite preview state, then
+/// trims the resident working set once. Allocations still in use remain
+/// committed and return as they are touched.
+pub(crate) fn release_process_memory() {
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    crate::shell::clear_preview_painter();
+    decommit_unused_heaps();
+    unsafe {
         if let Err(error) = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) {
             argus_core::diagnostics::windows_failure("hidden working set trim", &error);
         }
