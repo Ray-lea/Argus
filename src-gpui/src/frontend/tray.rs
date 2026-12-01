@@ -1437,6 +1437,9 @@ impl Desktop {
     /// hidden long enough to return its memory (`memory.releaseHidden`).
     pub(in crate::frontend) fn release_tray(&mut self, cx: &mut Context<Self>) {
         self.release_monitor_caches(false, cx);
+        if !crate::shell::flyout_open() {
+            self.process.icons.borrow_mut().release_hidden(cx);
+        }
         let Some(Open { window, flyout }) = self.tray.open.clone() else {
             return;
         };

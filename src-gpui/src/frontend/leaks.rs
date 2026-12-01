@@ -37,16 +37,24 @@ pub(super) struct LeakAnnotations {
 
 impl LeakAnnotations {
     pub(super) fn compute(snapshot: &Snapshot, filter: &Filter) -> Self {
-        if !filter.enabled {
+        if !filter.enabled || snapshot.leaks.is_empty() {
             return Self::default();
         }
-        let alerts: Vec<Leak> = snapshot
-            .leaks
-            .iter()
-            .filter(|leak| !filter.ignored.contains(&program(leak)))
-            .cloned()
-            .collect();
-        let mut by_process: HashMap<(u32, ProcessBirthMs), LeakKind> = HashMap::new();
+        let alerts: Vec<Leak> = if filter.ignored.is_empty() {
+            snapshot.leaks.clone()
+        } else {
+            snapshot
+                .leaks
+                .iter()
+                .filter(|leak| !filter.ignored.contains(&program(leak)))
+                .cloned()
+                .collect()
+        };
+        if alerts.is_empty() {
+            return Self::default();
+        }
+        let mut by_process: HashMap<(u32, ProcessBirthMs), LeakKind> =
+            HashMap::with_capacity(alerts.len());
         for kind in KINDS {
             for leak in alerts.iter().filter(|leak| leak.kind == kind) {
                 if kind == LeakKind::Orphans {
@@ -173,8 +181,12 @@ fn brief(leak: &Leak) -> String {
 
 impl Desktop {
     pub(super) fn leak_filter(&self) -> Filter {
+        let enabled = self.prefs.get(ALERTS, true);
+        if !enabled {
+            return Filter::default();
+        }
         Filter {
-            enabled: self.prefs.get(ALERTS, true),
+            enabled,
             ignored: self.prefs.get(IGNORED, BTreeSet::new()),
         }
     }
@@ -261,7 +273,7 @@ impl Desktop {
     /// Stops showing `leak`'s program, with a notice that can take it back.
     pub(super) fn ignore_leak(&mut self, leak: &Leak, cx: &mut Context<Self>) {
         let program = program(leak);
-        let mut ignored = self.leak_filter().ignored;
+        let mut ignored: BTreeSet<String> = self.prefs.get(IGNORED, BTreeSet::new());
         if ignored.len() >= MAX_IGNORED {
             return;
         }
@@ -269,7 +281,7 @@ impl Desktop {
         let name = self.leak_title(leak);
         self.set_ignored_leaks(ignored, cx);
         let undo: Handler = Rc::new(move |this, _, cx| {
-            let mut ignored = this.leak_filter().ignored;
+            let mut ignored: BTreeSet<String> = this.prefs.get(IGNORED, BTreeSet::new());
             ignored.remove(&program);
             this.set_ignored_leaks(ignored, cx);
         });
@@ -322,11 +334,23 @@ impl Desktop {
         let leak = self.members_leak(members)?.clone();
         let kind = kind_str(leak.kind);
         let p = self.nav.palette;
-        let trend: Vec<Option<f64>> = leak.trend.iter().map(|&value| Some(value as f64)).collect();
-        let chart = (trend.iter().flatten().count() >= 2).then(|| {
-            let top = trend.iter().flatten().copied().fold(0., f64::max).max(1.);
-            let low = trend.iter().flatten().copied().fold(f64::MAX, f64::min);
-            let last = trend.iter().flatten().last().copied().unwrap_or(top);
+        let chart = (leak.trend.len() >= 2).then(|| {
+            let top = leak
+                .trend
+                .iter()
+                .copied()
+                .map(|v| v as f64)
+                .fold(0., f64::max)
+                .max(1.);
+            let low = leak
+                .trend
+                .iter()
+                .copied()
+                .map(|v| v as f64)
+                .fold(f64::MAX, f64::min);
+            let last = leak.trend.last().map_or(top, |&v| v as f64);
+            // Precomputed once per render rather than reallocated inside `canvas` paint.
+            let rise: Vec<Option<f64>> = leak.trend.iter().map(|&v| Some(v as f64 - low)).collect();
             let span = minutes(&leak);
             let caption = if leak.kind == LeakKind::Handles {
                 tr!("processes.leak.trend.handles", span = span)
@@ -362,9 +386,6 @@ impl Desktop {
                                 if size.0 == 0 || size.1 == 0 {
                                     return;
                                 }
-                                // From the lowest reading, so the rise fills the box.
-                                let rise: Vec<Option<f64>> =
-                                    trend.iter().map(|v| v.map(|v| v - low)).collect();
                                 if let Some(image) = charts::sparkline_image(
                                     &rise,
                                     (top - low).max(1.),
@@ -439,22 +460,23 @@ impl Desktop {
 
     /// The setting: whether to point leaks out, and the programs set aside.
     pub(super) fn leak_setting(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let filter = self.leak_filter();
+        let enabled = self.prefs.get(ALERTS, true);
+        let ignored: BTreeSet<String> = self.prefs.get(IGNORED, BTreeSet::new());
         let mut controls = vec![self.toggle(
             "leakAlerts",
             label("settings.leaks.title"),
-            filter.enabled,
+            enabled,
             false,
             |this, on, _, cx| this.set_leak_alerts(on, cx),
             window,
             cx,
         )];
-        if !filter.ignored.is_empty() {
+        if !ignored.is_empty() {
             controls.insert(
                 0,
                 self.btn_small(
                     "leak-restore",
-                    theme::counted("settings.leaks.restore", filter.ignored.len() as u64, &[]),
+                    theme::counted("settings.leaks.restore", ignored.len() as u64, &[]),
                     None,
                     Tone::Ghost,
                 )

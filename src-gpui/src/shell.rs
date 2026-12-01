@@ -488,6 +488,10 @@ pub fn set_flyout_open(open: bool) {
     RUNTIME.flyout.store(open, Ordering::Relaxed);
 }
 
+pub(crate) fn flyout_open() -> bool {
+    RUNTIME.flyout.load(Ordering::Relaxed)
+}
+
 pub(crate) fn set_card_open(open: bool) {
     RUNTIME.card_open.store(open, Ordering::Relaxed);
 }
