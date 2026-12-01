@@ -1894,18 +1894,29 @@ mod tests {
             .context("test image tile")
     }
 
-    /// Stands in for the swap chain: `BUFFER_COUNT` targets used in turn, as
-    /// a flip-model chain hands back the buffer it presented longest ago.
-    struct Flips {
+    /// Stands in for the swap chain: `count` distinct render-target textures
+    /// used in turn, as a flip-model chain hands back an older buffer.
+    struct FlipTargets {
         targets: Vec<(ID3D11Texture2D, Option<ID3D11RenderTargetView>)>,
         next: usize,
     }
 
-    impl Flips {
+    type Flips = FlipTargets;
+
+    impl FlipTargets {
         fn new(renderer: &mut DirectXRenderer, width: u32, height: u32) -> Result<Self> {
+            Self::with_count(renderer, width, height, BUFFER_COUNT)
+        }
+
+        fn with_count(
+            renderer: &mut DirectXRenderer,
+            width: u32,
+            height: u32,
+            count: usize,
+        ) -> Result<Self> {
             let device = renderer.devices.as_ref().context("devices")?.device.clone();
             let mut targets = Vec::new();
-            for _ in 0..BUFFER_COUNT {
+            for _ in 0..count {
                 let desc = D3D11_TEXTURE2D_DESC {
                     Width: width,
                     Height: height,
@@ -2464,67 +2475,108 @@ mod tests {
             s
         };
 
-        // Frame 1: initial full render + present rotation.
-        let s1 = make_scene(1, 20., 0., true);
-        tested
-            .renderer
-            .render(&s1, WindowBackgroundAppearance::Opaque, true, None)?;
-        tested.renderer.resources.as_mut().unwrap().frames.flipped();
+        let mut reference = hidden_renderer(&devices, 240, 220)?;
+        let expected_s1 = reference.renderer.render_to_image(
+            &make_scene(1, 20., 0., true),
+            WindowBackgroundAppearance::Opaque,
+        )?;
 
-        // Frame 2: second buffer initialized + scroll by -14 px (`render_scrolled` / `keep_scroll_copy`).
-        let s2 = make_scene(2, 20., -14., true);
-        tested
-            .renderer
-            .render(&s2, WindowBackgroundAppearance::Opaque, true, None)?;
-        assert!(
+        // Check both a 2-buffer flip pair (Frame 3 lands directly on Frame 1's
+        // physical texture with `Damage::Full`) and `BUFFER_COUNT` (3-buffer
+        // rotation where `Frames::stale()` reports `Damage::Rects` on `T0`).
+        for buffer_count in [2, BUFFER_COUNT] {
+            let mut flips = FlipTargets::with_count(&mut tested.renderer, 240, 220, buffer_count)?;
+
+            // Frame 1: initial full render into `T0`, then flip to `T1`.
+            let s1 = make_scene(1, 20., 0., true);
             tested
                 .renderer
-                .resources
-                .as_ref()
-                .unwrap()
-                .scroll_copy
-                .is_some()
-        );
-        tested.renderer.resources.as_mut().unwrap().frames.flipped();
+                .render(&s1, WindowBackgroundAppearance::Opaque, true, None)?;
+            flips.flip(&mut tested.renderer);
 
-        // Frame 3: chart pans (`chart_x = 36`), table replays (`report_region = false`, `scroll_regions` empty!).
-        let s3 = make_scene(3, 36., -14., false);
-        tested
-            .renderer
-            .render(&s3, WindowBackgroundAppearance::Opaque, true, None)?;
-        assert!(
+            // Advance through the remaining flip buffers with scrolled frames so
+            // the next flip hands back `T0` still holding Frame 1's pixels.
+            let mut rev = 2u64;
+            let mut scroll_y = 0.0f32;
+            for _ in 1..buffer_count {
+                scroll_y -= 14.;
+                let scrolled = make_scene(rev, 20., scroll_y, true);
+                tested.renderer.render(
+                    &scrolled,
+                    WindowBackgroundAppearance::Opaque,
+                    true,
+                    None,
+                )?;
+                assert!(
+                    tested
+                        .renderer
+                        .resources
+                        .as_ref()
+                        .unwrap()
+                        .scroll_copy
+                        .is_some()
+                );
+                flips.flip(&mut tested.renderer);
+                rev += 1;
+            }
+
+            // Prove the current back buffer physically holds stale Frame 1 pixels
+            // (`scroll_y = 0`) before the replayed sibling frame renders.
+            let stale_before = tested.renderer.read_render_target()?;
+            assert_eq!(
+                stale_before.as_raw(),
+                expected_s1.as_raw(),
+                "back buffer was not genuinely stale from Frame 1 (buffers={buffer_count})"
+            );
+
+            // Replayed sibling frame: chart pans (`chart_x = 36`), table replays
+            // (`report_region = false`, `scroll_regions` empty). `render_whole`
+            // must restore `stale \ change` from `scroll_copy` via `CopySubresourceRegion`.
+            let s_replay = make_scene(rev, 36., scroll_y, false);
             tested
                 .renderer
-                .resources
-                .as_ref()
-                .unwrap()
-                .scroll_copy
-                .is_some(),
-            "replayed sibling frame dropped active scroll_copy"
-        );
-        let actual_s3 = tested.renderer.read_render_target()?;
-        let expected_s3 = tested
-            .renderer
-            .render_to_image(&s3, WindowBackgroundAppearance::Opaque)?;
-        assert_eq!(actual_s3.as_raw(), expected_s3.as_raw());
+                .render(&s_replay, WindowBackgroundAppearance::Opaque, true, None)?;
+            assert!(
+                tested
+                    .renderer
+                    .resources
+                    .as_ref()
+                    .unwrap()
+                    .scroll_copy
+                    .is_some(),
+                "replayed sibling frame dropped active scroll_copy"
+            );
+            assert!(
+                tested.renderer.work.copies >= 2,
+                "expected CopySubresourceRegion restore + keep_scroll_copy (copies={})",
+                tested.renderer.work.copies
+            );
+            let actual_replay = tested.renderer.read_render_target()?;
+            reference.renderer.resources.as_mut().unwrap().forget();
+            let expected_replay = reference
+                .renderer
+                .render_to_image(&s_replay, WindowBackgroundAppearance::Opaque)?;
+            assert_eq!(actual_replay.as_raw(), expected_replay.as_raw());
+            flips.flip(&mut tested.renderer);
+            rev += 1;
 
-        // Re-establish Frame 3 state after `render_to_image` and verify Frame 4 table scroll hits `Last::Scrolled`.
-        tested
-            .renderer
-            .render(&s3, WindowBackgroundAppearance::Opaque, true, None)?;
-        let s4 = make_scene(4, 36., -28., true);
-        tested
-            .renderer
-            .render(&s4, WindowBackgroundAppearance::Opaque, true, None)?;
-        assert!(matches!(
-            tested.renderer.resources.as_ref().unwrap().last,
-            Some(Last::Scrolled { revision: 4, .. })
-        ));
-        let actual_s4 = tested.renderer.read_render_target()?;
-        let expected_s4 = tested
-            .renderer
-            .render_to_image(&s4, WindowBackgroundAppearance::Opaque)?;
-        assert_eq!(actual_s4.as_raw(), expected_s4.as_raw());
+            // Next table scroll frame on the rotated target hits `Last::Scrolled`.
+            scroll_y -= 14.;
+            let s_next = make_scene(rev, 36., scroll_y, true);
+            tested
+                .renderer
+                .render(&s_next, WindowBackgroundAppearance::Opaque, true, None)?;
+            assert!(matches!(
+                tested.renderer.resources.as_ref().unwrap().last,
+                Some(Last::Scrolled { revision, .. }) if revision == rev
+            ));
+            let actual_next = tested.renderer.read_render_target()?;
+            reference.renderer.resources.as_mut().unwrap().forget();
+            let expected_next = reference
+                .renderer
+                .render_to_image(&s_next, WindowBackgroundAppearance::Opaque)?;
+            assert_eq!(actual_next.as_raw(), expected_next.as_raw());
+        }
         Ok(())
     }
 
