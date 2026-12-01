@@ -1009,8 +1009,81 @@ impl ScrollPass<'_> {
     }
 }
 
+fn sort_key<T: Ink>(item: &T) -> (DrawOrder, u32) {
+    (item.order(), item.tile().map_or(0, |t| t.texture_id.index))
+}
+
+fn same_ink<T: Ink>(a: &T, b: &T, check: bool, fresh: &FreshTiles) -> bool {
+    a == b && !(check && is_fresh(a, fresh))
+}
+
+/// Compares one `(order, texture_id)` run in monotonic paint order: trims the
+/// unchanged prefix and suffix, then resyncs across local insertions/deletions
+/// so an unchanged sibling region never shifts into `damage`.
+fn diff_slice<T: Ink>(
+    now: &[T],
+    old: &[T],
+    check: bool,
+    fresh: &FreshTiles,
+    include: &mut impl FnMut(&T),
+) {
+    let mut prefix = 0;
+    let limit = now.len().min(old.len());
+    while prefix < limit && same_ink(&now[prefix], &old[prefix], check, fresh) {
+        prefix += 1;
+    }
+    let mut now_end = now.len();
+    let mut old_end = old.len();
+    while now_end > prefix
+        && old_end > prefix
+        && same_ink(&now[now_end - 1], &old[old_end - 1], check, fresh)
+    {
+        now_end -= 1;
+        old_end -= 1;
+    }
+    let now = &now[prefix..now_end];
+    let old = &old[prefix..old_end];
+    const LOOKAHEAD: usize = 32;
+    let mut i = 0;
+    let mut j = 0;
+    while i < now.len() && j < old.len() {
+        if same_ink(&now[i], &old[j], check, fresh) {
+            i += 1;
+            j += 1;
+            continue;
+        }
+        let old_hit = (1..=LOOKAHEAD.min(old.len() - 1 - j))
+            .find(|&k| same_ink(&now[i], &old[j + k], check, fresh));
+        let now_hit = (1..=LOOKAHEAD.min(now.len() - 1 - i))
+            .find(|&k| same_ink(&now[i + k], &old[j], check, fresh));
+        match (old_hit, now_hit) {
+            (Some(ko), Some(kn)) if ko <= kn => {
+                old[j..j + ko].iter().for_each(&mut *include);
+                j += ko;
+            }
+            (_, Some(kn)) => {
+                now[i..i + kn].iter().for_each(&mut *include);
+                i += kn;
+            }
+            (Some(ko), None) => {
+                old[j..j + ko].iter().for_each(&mut *include);
+                j += ko;
+            }
+            (None, None) => {
+                include(&now[i]);
+                include(&old[j]);
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    now[i..].iter().for_each(&mut *include);
+    old[j..].iter().for_each(&mut *include);
+}
+
 /// Adds to `damage` where `now` and `old` differ: both places of a changed
-/// primitive, and the primitives only one of them has.
+/// primitive, and the primitives only one of them has, partitioned by the
+/// scene's `(order, texture_id)` sort runs.
 fn diff<T: Ink>(
     now: &[T],
     old: &[T],
@@ -1029,16 +1102,53 @@ fn diff<T: Ink>(
             }));
         }
     };
-    let common = now.len().min(old.len());
     let check = !fresh.is_empty();
-    for (a, b) in now[..common].iter().zip(&old[..common]) {
-        if a != b || (check && is_fresh(a, fresh)) {
-            include(a);
-            include(b);
+    let is_sorted = |items: &[T]| items.windows(2).all(|w| sort_key(&w[0]) <= sort_key(&w[1]));
+    if !is_sorted(now) || !is_sorted(old) {
+        diff_slice(now, old, check, fresh, &mut include);
+        return;
+    }
+    let mut ni = 0;
+    let mut oi = 0;
+    while ni < now.len() && oi < old.len() {
+        let nk = sort_key(&now[ni]);
+        let ok = sort_key(&old[oi]);
+        if nk < ok {
+            let start = ni;
+            ni += 1;
+            while ni < now.len() && sort_key(&now[ni]) == nk {
+                ni += 1;
+            }
+            now[start..ni].iter().for_each(&mut include);
+        } else if ok < nk {
+            let start = oi;
+            oi += 1;
+            while oi < old.len() && sort_key(&old[oi]) == ok {
+                oi += 1;
+            }
+            old[start..oi].iter().for_each(&mut include);
+        } else {
+            let n_start = ni;
+            ni += 1;
+            while ni < now.len() && sort_key(&now[ni]) == nk {
+                ni += 1;
+            }
+            let o_start = oi;
+            oi += 1;
+            while oi < old.len() && sort_key(&old[oi]) == ok {
+                oi += 1;
+            }
+            diff_slice(
+                &now[n_start..ni],
+                &old[o_start..oi],
+                check,
+                fresh,
+                &mut include,
+            );
         }
     }
-    now[common..].iter().for_each(&mut include);
-    old[common..].iter().for_each(&mut include);
+    now[ni..].iter().for_each(&mut include);
+    old[oi..].iter().for_each(&mut include);
 }
 
 #[cfg(test)]
@@ -2182,5 +2292,225 @@ mod tests {
         )
         .unwrap();
         assert_eq!(masks, vec![0b01, 0b10]);
+    }
+
+    #[::core::prelude::v1::test]
+    fn inserted_primitives_in_an_earlier_region_leave_disjoint_suffix_out_of_damage() {
+        let none = FreshTiles::default();
+        let full_mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(1240.), ScaledPixels(800.)),
+            ),
+        };
+        let build = |extra_ticks: usize, status_delta: f32| {
+            let mut list = Vec::new();
+            // Header (`order = 1`) + chart (`order = 1..=3`, y = 160..420) + table (`order = 1..=3`, y = 530..780).
+            for order in 1..=3u32 {
+                // Prefix before chart.
+                list.push(Quad {
+                    order,
+                    bounds: Bounds::new(
+                        point(ScaledPixels(10.), ScaledPixels(10.)),
+                        size(ScaledPixels(100.), ScaledPixels(20.)),
+                    ),
+                    content_mask: full_mask,
+                    background: hsla(0.1, 0.4, 0.4, 1.).into(),
+                    ..Default::default()
+                });
+                // Chart ticks at y = 180..400 (inserts +extra_ticks items even > LOOKAHEAD when status unchanged).
+                for tick in 0..(12 + extra_ticks) {
+                    list.push(Quad {
+                        order,
+                        bounds: Bounds::new(
+                            point(ScaledPixels(40. + tick as f32 * 8.), ScaledPixels(180.)),
+                            size(ScaledPixels(2.), ScaledPixels(220.)),
+                        ),
+                        content_mask: full_mask,
+                        background: hsla(0.55, 0.5, 0.5, 1.).into(),
+                        ..Default::default()
+                    });
+                }
+                // Unchanged table rows at y = 530..770.
+                for row in 0..24 {
+                    list.push(Quad {
+                        order,
+                        bounds: Bounds::new(
+                            point(ScaledPixels(20.), ScaledPixels(530. + row as f32 * 10.)),
+                            size(ScaledPixels(1180.), ScaledPixels(8.)),
+                        ),
+                        content_mask: full_mask,
+                        background: hsla((row % 9) as f32 / 9., 0.3, 0.4, 1.).into(),
+                        ..Default::default()
+                    });
+                }
+                if status_delta != 0. && order == 2 {
+                    list.push(Quad {
+                        order,
+                        bounds: Bounds::new(
+                            point(ScaledPixels(100. + status_delta), ScaledPixels(430.)),
+                            size(ScaledPixels(20.), ScaledPixels(8.)),
+                        ),
+                        content_mask: full_mask,
+                        background: hsla(0.2, 0.5, 0.5, 1.).into(),
+                        ..Default::default()
+                    });
+                }
+            }
+            quads(list)
+        };
+
+        // +48 inserted chart quads across orders 1..=3: suffix trim skips all 72 table rows.
+        let before = build(0, 0.);
+        let after = build(48, 0.);
+        let Some(Repair::Region(r)) = after.repair(&before, 1240, 800, &none) else {
+            panic!("expected bounded chart repair instead of full-window redraw");
+        };
+        assert!(
+            r.top >= 180 && r.bottom <= 400,
+            "table rows leaked into damage: {r:?}"
+        );
+
+        // Simultaneous chart insertion (+6) and trailing badge insertion (+1) with unchanged table in between:
+        // lookahead resync keeps the 530..770 table rows out of `damage`.
+        let both = build(6, 4.);
+        let Some(Repair::Region(r2)) = both.repair(&before, 1240, 800, &none) else {
+            panic!("expected bounded repair across middle table");
+        };
+        assert!(
+            r2.bottom <= 438,
+            "middle table rows leaked into damage: {r2:?}"
+        );
+    }
+
+    #[::core::prelude::v1::test]
+    fn replayed_sibling_frames_preserve_scroll_copy_and_restore_stale_regions() -> Result<()> {
+        let devices = DirectXDevices::new().context("DirectX unavailable")?;
+        let mut tested = hidden_renderer(&devices, 240, 220)?;
+        let clip_bounds = Bounds::new(
+            point(ScaledPixels(10.), ScaledPixels(110.)),
+            size(ScaledPixels(220.), ScaledPixels(100.)),
+        );
+        let full_mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(240.), ScaledPixels(220.)),
+            ),
+        };
+        let make_scene = |rev: u64, chart_x: f32, scroll_y: f32, report_region: bool| {
+            let mut s = Scene::default();
+            s.paint_revision = rev;
+            if report_region {
+                s.scroll_regions.push(ScrollRegion {
+                    id: 99,
+                    clip: clip_bounds,
+                    offset: point(ScaledPixels(0.), ScaledPixels(scroll_y)),
+                });
+            }
+            // Background card under list (`order = 1`).
+            s.quads.push(Quad {
+                order: 1,
+                bounds: Bounds::new(
+                    point(ScaledPixels(0.), ScaledPixels(0.)),
+                    size(ScaledPixels(240.), ScaledPixels(220.)),
+                ),
+                content_mask: full_mask,
+                background: gpui::rgb(0x181a20).into(),
+                ..Default::default()
+            });
+            // Upper chart quad (`order = 2`, y = 20..70).
+            s.quads.push(Quad {
+                order: 2,
+                bounds: Bounds::new(
+                    point(ScaledPixels(chart_x), ScaledPixels(20.)),
+                    size(ScaledPixels(40.), ScaledPixels(50.)),
+                ),
+                content_mask: full_mask,
+                background: gpui::rgb(0x4090e0).into(),
+                ..Default::default()
+            });
+            // Lower table rows (`order = 2`, clipped to y = 110..210).
+            for row in 0..12 {
+                s.quads.push(Quad {
+                    order: 2,
+                    bounds: Bounds::new(
+                        point(
+                            ScaledPixels(14.),
+                            ScaledPixels(110. + scroll_y + row as f32 * 14.),
+                        ),
+                        size(ScaledPixels(200.), ScaledPixels(10.)),
+                    ),
+                    content_mask: ContentMask {
+                        bounds: clip_bounds,
+                    },
+                    background: hsla(row as f32 / 12., 0.55, 0.5, 1.).into(),
+                    ..Default::default()
+                });
+            }
+            s
+        };
+
+        // Frame 1: initial full render + present rotation.
+        let s1 = make_scene(1, 20., 0., true);
+        tested
+            .renderer
+            .render(&s1, WindowBackgroundAppearance::Opaque, true, None)?;
+        tested.renderer.resources.as_mut().unwrap().frames.flipped();
+
+        // Frame 2: second buffer initialized + scroll by -14 px (`render_scrolled` / `keep_scroll_copy`).
+        let s2 = make_scene(2, 20., -14., true);
+        tested
+            .renderer
+            .render(&s2, WindowBackgroundAppearance::Opaque, true, None)?;
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some()
+        );
+        tested.renderer.resources.as_mut().unwrap().frames.flipped();
+
+        // Frame 3: chart pans (`chart_x = 36`), table replays (`report_region = false`, `scroll_regions` empty!).
+        let s3 = make_scene(3, 36., -14., false);
+        tested
+            .renderer
+            .render(&s3, WindowBackgroundAppearance::Opaque, true, None)?;
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some(),
+            "replayed sibling frame dropped active scroll_copy"
+        );
+        let actual_s3 = tested.renderer.read_render_target()?;
+        let expected_s3 = tested
+            .renderer
+            .render_to_image(&s3, WindowBackgroundAppearance::Opaque)?;
+        assert_eq!(actual_s3.as_raw(), expected_s3.as_raw());
+
+        // Re-establish Frame 3 state after `render_to_image` and verify Frame 4 table scroll hits `Last::Scrolled`.
+        tested
+            .renderer
+            .render(&s3, WindowBackgroundAppearance::Opaque, true, None)?;
+        let s4 = make_scene(4, 36., -28., true);
+        tested
+            .renderer
+            .render(&s4, WindowBackgroundAppearance::Opaque, true, None)?;
+        assert!(matches!(
+            tested.renderer.resources.as_ref().unwrap().last,
+            Some(Last::Scrolled { revision: 4, .. })
+        ));
+        let actual_s4 = tested.renderer.read_render_target()?;
+        let expected_s4 = tested
+            .renderer
+            .render_to_image(&s4, WindowBackgroundAppearance::Opaque)?;
+        assert_eq!(actual_s4.as_raw(), expected_s4.as_raw());
+        Ok(())
     }
 }

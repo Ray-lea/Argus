@@ -117,8 +117,9 @@ pub(crate) struct DirectXRenderer {
     /// screen until the new device has presented a frame
     /// (`finish_device_change`).
     retired: Option<Retired>,
-    /// The scroll containers of earlier scenes, by id, as last prepainted.
-    scroll_seen: std::collections::HashMap<usize, ScrollRegion>,
+    /// The scroll containers of earlier scenes, by id, with the frame sequence last prepainted.
+    scroll_seen: std::collections::HashMap<usize, (ScrollRegion, u64)>,
+    scroll_seq: u64,
     scroll_moved: bool,
 }
 
@@ -327,6 +328,7 @@ impl DirectXRenderer {
             request: directx_devices.request,
             retired: None,
             scroll_seen: Default::default(),
+            scroll_seq: 0,
             scroll_moved: false,
         })
     }

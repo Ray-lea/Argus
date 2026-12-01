@@ -30,6 +30,10 @@ impl ScrollCopy {
     pub(super) fn matching_ink(&self, frame: u64, opaque: bool) -> Option<&scene_cache::Snapshot> {
         (self.frame == frame && self.opaque == opaque).then_some(&self.ink)
     }
+
+    pub(super) fn matching_canvas(&self, frame: u64, opaque: bool) -> Option<&ID3D11Texture2D> {
+        (self.frame == frame && self.opaque == opaque).then_some(&self.canvas)
+    }
 }
 
 /// What the scroll containers of a scene did since they were last seen.
@@ -99,10 +103,12 @@ fn join(rects: &mut Vec<RECT>, limit: usize) {
 impl DirectXRenderer {
     /// Compares the scroll containers of `scene` with those last seen.
     pub(super) fn note_scroll(&mut self, scene: &Scene) -> ScrollNote {
+        self.scroll_seq = self.scroll_seq.wrapping_add(1);
+        let seq = self.scroll_seq;
         let mut note = ScrollNote::default();
         let mut best = 0;
         for region in &scene.scroll_regions {
-            let Some(old) = self.scroll_seen.insert(region.id, *region) else {
+            let Some((old, _)) = self.scroll_seen.insert(region.id, (*region, seq)) else {
                 // Already moved where it first shows, as a page slides in:
                 // the next frame moves it again.
                 note.moved |= region.offset != Point::default();
@@ -138,9 +144,10 @@ impl DirectXRenderer {
             }
         }
         if self.scroll_seen.len() > 256 {
-            let present: std::collections::HashSet<usize> =
-                scene.scroll_regions.iter().map(|r| r.id).collect();
-            self.scroll_seen.retain(|id, _| present.contains(id));
+            // Replayed cached views omit non-moving scroll containers from
+            // `scene.scroll_regions`; retain recently seen ids across replays.
+            self.scroll_seen
+                .retain(|_, (_, last_seq)| seq.wrapping_sub(*last_seq) <= 512);
         }
         note
     }
@@ -371,9 +378,10 @@ impl DirectXRenderer {
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         let now = std::time::Instant::now();
         let previous = r.scroll_copy.take();
-        let active = if scene.scroll_regions.is_empty() {
-            None
-        } else if note.moved {
+        // Keep an active copy through `KEEP_AFTER_SCROLL` even when a sibling
+        // view redraws while the scroll container's cached view replays
+        // (`scene.scroll_regions` is empty on replayed frames).
+        let active = if note.moved {
             Some(now)
         } else {
             previous
@@ -438,11 +446,11 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    pub(super) fn release_expired_scroll_copy(&mut self, scene: &Scene) {
+    pub(super) fn release_expired_scroll_copy(&mut self) {
         if let Some(r) = self.resources.as_mut()
-            && r.scroll_copy.as_ref().is_some_and(|copy| {
-                scene.scroll_regions.is_empty() || copy.active.elapsed() >= KEEP_AFTER_SCROLL
-            })
+            && r.scroll_copy
+                .as_ref()
+                .is_some_and(|copy| copy.active.elapsed() >= KEEP_AFTER_SCROLL)
             && let Some(copy) = r.scroll_copy.take()
         {
             r.recycle(Some(copy.ink));

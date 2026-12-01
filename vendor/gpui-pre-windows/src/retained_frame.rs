@@ -171,12 +171,44 @@ impl DirectXRenderer {
             }
         };
         report.step("ink");
-        let mut needed = r.frames.stale();
-        needed.extend(&change);
-        // Without the cache every frame is drawn whole, for comparisons.
-        if !partial || !cache {
-            needed = Damage::Full;
-        }
+        let stale = r.frames.stale();
+        // When `scroll_copy` already holds the immediately preceding complete
+        // frame, restore stale back-buffer regions outside `change` directly
+        // by GPU/memcpy instead of re-rasterizing those unchanged primitives.
+        let copy_restore = if partial
+            && cache
+            && stale != Damage::NONE
+            && r.scroll_copy
+                .as_ref()
+                .and_then(|c| c.matching_canvas(r.frames.drawn, opaque))
+                .is_some()
+            && let Damage::Rects(change_rects) = &change
+        {
+            let mut restore = match &stale {
+                Damage::Full => vec![RECT {
+                    left: 0,
+                    top: 0,
+                    right: width as i32,
+                    bottom: height as i32,
+                }],
+                Damage::Rects(rects) => rects.clone(),
+            };
+            let mut within_limit = true;
+            for cover in change_rects {
+                let mut next = Vec::with_capacity(restore.len() + 4);
+                for piece in restore {
+                    next.extend(subtract_rect(piece, *cover));
+                }
+                restore = next;
+                if restore.len() > 32 {
+                    within_limit = false;
+                    break;
+                }
+            }
+            within_limit.then_some(restore)
+        } else {
+            None
+        };
         // A frame over the cached prefix that follows compares with this one
         // in full. Leaving an animated page also releases the full-window
         // prefix texture and its snapshot so static pages do not retain them.
@@ -190,23 +222,78 @@ impl DirectXRenderer {
         r.suffix_damage = None;
         r.suffix_snapshot = None;
         r.streak = false;
-        match &needed {
-            Damage::Full => {
-                self.pre_draw(&clear_color, Base::Clear)?;
-                self.timing_mark(1);
-                self.upload_scene_buffers(scene)?;
-                self.prepare_batches(batches)?;
-                self.timing_mark(2);
-                self.draw_batches(scene, batches, 0..batches.len())?;
+        if let Some(restore) = copy_restore {
+            report.reused = true;
+            self.pre_draw(&clear_color, Base::Keep)?;
+            self.timing_mark(1);
+            if !restore.is_empty() {
+                let devices = self.devices.as_ref().context("devices missing")?;
+                let r = self.resources.as_ref().context("resources missing")?;
+                let target = r.render_target.as_ref().context("render target missing")?;
+                let canvas = r
+                    .scroll_copy
+                    .as_ref()
+                    .and_then(|c| c.matching_canvas(r.frames.drawn, opaque))
+                    .context("scroll copy canvas missing")?;
+                let mut copied_pixels = 0u64;
+                for piece in &restore {
+                    unsafe {
+                        devices.device_context.CopySubresourceRegion(
+                            target,
+                            0,
+                            piece.left as u32,
+                            piece.top as u32,
+                            0,
+                            canvas,
+                            0,
+                            Some(&D3D11_BOX {
+                                left: piece.left as u32,
+                                top: piece.top as u32,
+                                front: 0,
+                                right: piece.right as u32,
+                                bottom: piece.bottom as u32,
+                                back: 1,
+                            }),
+                        );
+                    }
+                    copied_pixels += (piece.right - piece.left).max(0) as u64
+                        * (piece.bottom - piece.top).max(0) as u64;
+                }
+                self.work.copies += restore.len() as u64;
+                self.work.copy_pixels += copied_pixels;
             }
-            Damage::Rects(rects) => {
-                report.reused = true;
-                self.pre_draw(&clear_color, Base::Keep)?;
-                self.timing_mark(1);
-                if !rects.is_empty() {
-                    report.repaired_pixels = needed.pixels(width, height);
-                    report.local =
-                        self.draw_region(scene, batches, &passes(rects), &clear_color, report)?;
+            if let Damage::Rects(rects) = &change
+                && !rects.is_empty()
+            {
+                report.repaired_pixels = change.pixels(width, height);
+                report.local =
+                    self.draw_region(scene, batches, &passes(rects), &clear_color, report)?;
+            }
+        } else {
+            let mut needed = stale;
+            needed.extend(&change);
+            // Without the cache every frame is drawn whole, for comparisons.
+            if !partial || !cache {
+                needed = Damage::Full;
+            }
+            match &needed {
+                Damage::Full => {
+                    self.pre_draw(&clear_color, Base::Clear)?;
+                    self.timing_mark(1);
+                    self.upload_scene_buffers(scene)?;
+                    self.prepare_batches(batches)?;
+                    self.timing_mark(2);
+                    self.draw_batches(scene, batches, 0..batches.len())?;
+                }
+                Damage::Rects(rects) => {
+                    report.reused = true;
+                    self.pre_draw(&clear_color, Base::Keep)?;
+                    self.timing_mark(1);
+                    if !rects.is_empty() {
+                        report.repaired_pixels = needed.pixels(width, height);
+                        report.local =
+                            self.draw_region(scene, batches, &passes(rects), &clear_color, report)?;
+                    }
                 }
             }
         }

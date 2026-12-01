@@ -1474,6 +1474,7 @@ impl DirectXRenderer {
         self.local = Scene::default();
         self.local_batches = Vec::new();
         self.scroll_seen = Default::default();
+        self.scroll_seq = 0;
         self.fresh = Default::default();
         self.globals.batch_params.release_idle();
         if let Some(devices) = &self.devices {
@@ -1541,7 +1542,7 @@ impl DirectXRenderer {
         background: WindowBackgroundAppearance,
         cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
     ) -> Result<bool> {
-        self.release_expired_scroll_copy(scene);
+        self.release_expired_scroll_copy();
         let Some(mut comp) = self.direct_composition.take() else {
             return Ok(false);
         };
