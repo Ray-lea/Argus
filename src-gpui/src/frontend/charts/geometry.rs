@@ -61,6 +61,27 @@ impl Input {
             corner: plot.corner,
         }
     }
+
+    /// Coverage can represent overlapping strokes and fills only when they
+    /// share one straight colour. Opacity remains part of each drawing operation.
+    fn coverage_color(&self) -> Option<[u8; 3]> {
+        if !cfg!(target_os = "windows") {
+            return None;
+        }
+        let rgb = |color: Hsla| {
+            let Rgba { r, g, b, .. } = color.into();
+            [r, g, b]
+        };
+        let mut colors = self
+            .series
+            .iter()
+            .map(|s| rgb(s.color))
+            .chain(self.ticks.iter().map(|(_, c)| rgb(*c)));
+        let color = colors.next()?;
+        colors
+            .all(|other| other == color)
+            .then(|| color.map(|channel| (channel * 255.).round() as u8))
+    }
 }
 
 pub(super) fn geometry_key(runs: &[Vec<(f64, f64)>]) -> u64 {
@@ -540,7 +561,8 @@ pub(super) struct Extent {
     pub(super) width: u32,
     pub(super) first_row: u32,
     pub(super) rows: u32,
-    pub(super) rgba_bytes: usize,
+    pub(super) coverage_color: Option<[u8; 3]>,
+    pub(super) pixel_bytes: usize,
     pub(super) working_bytes: usize,
 }
 
@@ -628,6 +650,7 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
         return None;
     }
     let mut density = plot.density;
+    let coverage_color = plot.coverage_color();
     for _ in 0..16 {
         // Keep a timestamp on the same texel phase across revisions. The
         // vertical crop starts on a whole texel and leaves filter support.
@@ -644,7 +667,19 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
         }
         if w <= MAX_DIMENSION && rows <= MAX_DIMENSION {
             let area = (w as usize).checked_mul(rows as usize)?;
-            let working_bytes = area.checked_mul(5)?; // BGRA plus concurrent band masks.
+            let (pixel_bytes, working_bytes) = if coverage_color.is_some() {
+                let workers = super::worker::thread_count(w, rows);
+                let (band_rows, painters) = super::worker::band_layout(w, rows, workers, true);
+                let scratch_rows = (band_rows * painters).min(rows as usize);
+                // One R8 output; only the simultaneously executing bands have
+                // temporary tiny-skia RGBA targets and optional gradient masks.
+                (
+                    area,
+                    area.checked_add((w as usize).checked_mul(scratch_rows)?.checked_mul(5)?)?,
+                )
+            } else {
+                (area.checked_mul(4)?, area.checked_mul(5)?)
+            };
             if working_bytes <= MAX_BUILD_BYTES {
                 return Some(Extent {
                     time,
@@ -653,7 +688,8 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
                     width: w,
                     first_row,
                     rows,
-                    rgba_bytes: area.checked_mul(4)?,
+                    coverage_color,
+                    pixel_bytes,
                     working_bytes,
                 });
             }

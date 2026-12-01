@@ -1236,7 +1236,16 @@ struct PolychromeSprite {
     Bounds bounds;
     Bounds content_mask;
     Corners corner_radii;
+    uint coverage_tint;
 };
+
+// A chart with one ink stores its alpha in R8. Tint after filtering so that
+// all area samples, including the transparent border, have the same weights.
+float4 tint_coverage(float4 filtered, uint tint) {
+    if (tint == 0u) return filtered;
+    float3 rgb = float3((tint >> 16) & 255u, (tint >> 8) & 255u, tint & 255u) / 255.0;
+    return float4(rgb * filtered.r, filtered.r);
+}
 
 // Integrate the 2x chart raster on the target pixel rows. Quarter-pixel X
 // phases limit interpolation error when moving an scRGB surface over SDR UI.
@@ -1251,7 +1260,8 @@ cbuffer ChartFilterParams : register(b2) {
     int chart_screen_y;
     uint chart_precompose;
     int2 chart_foreground_origin;
-    uint2 chart_reserved;
+    uint chart_coverage_tint;
+    uint chart_reserved;
 };
 
 float4 chart_filter_vertex(uint id : SV_VertexID) : SV_Position {
@@ -1321,7 +1331,7 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
                 value += t_sprite.Load(int3(chart_tile_origin + texel, 0)) * (wx * weight);
         }
     }
-    float4 filtered = value * (0.5 / chart_y_scale);
+    float4 filtered = tint_coverage(value * (0.5 / chart_y_scale), chart_coverage_tint);
     // Match the normal sprite's antialiased rectangle at fractional image edges.
     float edge_x = 0.5 * min(center_x, float(chart_tile_size.x) - center_x);
     float edge_y = min(center_y, float(chart_tile_size.y) - center_y) / chart_y_scale;
@@ -1513,10 +1523,10 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     }
     float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
 
-    float4 color = sample;
+    float4 color = tint_coverage(sample, sprite.coverage_tint);
     if (sprite.grayscale != 0u) {
         float3 grayscale = dot(color.rgb, GRAYSCALE_FACTORS);
-        color = float4(grayscale, sample.a);
+        color = float4(grayscale, color.a);
     }
     color *= sprite.opacity * saturate(0.5 - distance);
     if (compose_prefix != 0u) {

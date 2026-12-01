@@ -17,9 +17,9 @@ use crate::{
     MonochromeSprite, MouseButton, MouseEvent, MouseMoveEvent, MouseUpEvent, Path, Pixels,
     PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
     PolychromeSprite, Priority, PromptButton, PromptLevel, Quad, Render, RenderGlyphParams,
-    RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR,
-    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size,
-    StretchReuse, StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
+    RenderImage, RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR, SUBPIXEL_VARIANTS_X,
+    SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size, StretchReuse,
+    StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
     SystemWindowTabController, TabStopMap, Task, TextInputConfiguration, TextInputStateChange,
     TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
     Underline, UnderlineStyle, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
@@ -2142,8 +2142,7 @@ impl Window {
                 // source explicitly.
                 if invalidator.is_dirty()
                     || input_rate_tracker.borrow().is_high_rate()
-                    || (!next_frame_callbacks.borrow().is_empty()
-                        && next_frame_vblanks.get() <= 1)
+                    || (!next_frame_callbacks.borrow().is_empty() && next_frame_vblanks.get() <= 1)
                 {
                     invalidator.wake_platform();
                 }
@@ -5428,6 +5427,8 @@ impl Window {
                 order: 0,
                 pad: 0,
                 grayscale: false.into(),
+                #[cfg(target_os = "windows")]
+                coverage_tint: 0,
                 bounds,
                 corner_radii: Default::default(),
                 content_mask,
@@ -5530,14 +5531,9 @@ impl Window {
             return Ok(());
         }
 
-        let params = RenderImageParams {
-            image_id: data.id,
-            frame_index,
-        };
-
         let tile = self
             .sprite_atlas
-            .get_or_insert_with(params.into(), &mut || {
+            .get_or_insert_with(data.atlas_key(frame_index), &mut || {
                 Ok(Some((
                     data.size(frame_index),
                     Cow::Borrowed(
@@ -5600,6 +5596,8 @@ impl Window {
             order: 0,
             pad: 0,
             grayscale: grayscale.into(),
+            #[cfg(target_os = "windows")]
+            coverage_tint: data.coverage_tint(),
             bounds: visible_bounds_snapped,
             content_mask,
             corner_radii,
@@ -5635,12 +5633,7 @@ impl Window {
     /// Removes an image from the sprite atlas.
     pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
         for frame_index in 0..data.frame_count() {
-            let params = RenderImageParams {
-                image_id: data.id,
-                frame_index,
-            };
-
-            self.sprite_atlas.remove(&params.clone().into());
+            self.sprite_atlas.remove(&data.atlas_key(frame_index));
         }
 
         Ok(())
@@ -5650,15 +5643,8 @@ impl Window {
     #[cfg(any(test, feature = "test-support"))]
     pub fn has_image_atlas_entry(&self, data: &RenderImage) -> bool {
         data.frame_count() > 0
-            && (0..data.frame_count()).all(|frame_index| {
-                self.sprite_atlas.contains(
-                    &RenderImageParams {
-                        image_id: data.id,
-                        frame_index,
-                    }
-                    .into(),
-                )
-            })
+            && (0..data.frame_count())
+                .all(|frame_index| self.sprite_atlas.contains(&data.atlas_key(frame_index)))
     }
 
     /// Add a node to the layout tree for the current frame. Takes the `Style` of the element for which

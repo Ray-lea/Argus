@@ -10,7 +10,7 @@ pub struct PaintedPrimitive {
     generation: u64,
     operation: usize,
     layer: Bounds<ScaledPixels>,
-    image: Option<(crate::ImageId, usize)>,
+    image: Option<(crate::ImageId, usize, bool)>,
     background: Option<Background>,
     // A fully clipped image has no scene primitive. Keep its effective device
     // mask so invisible translations can still complete without a new paint.
@@ -138,13 +138,9 @@ impl Window {
         filter: u32,
     ) -> Result<Option<PaintedPrimitive>> {
         self.invalidator.debug_assert_paint();
-        let params = RenderImageParams {
-            image_id: data.id,
-            frame_index,
-        };
         let tile = self
             .sprite_atlas
-            .get_or_insert_with(params.into(), &mut || {
+            .get_or_insert_with(data.atlas_key(frame_index), &mut || {
                 Ok(Some((
                     data.size(frame_index),
                     Cow::Borrowed(data.as_bytes(frame_index).expect("valid image frame")),
@@ -161,6 +157,8 @@ impl Window {
             corner_radii: Corners::default(),
             tile,
             opacity: self.element_opacity(),
+            #[cfg(target_os = "windows")]
+            coverage_tint: data.coverage_tint(),
         };
         // Reserve the full clip region so subsequent translations cannot change
         // this image's ordering relative to other primitives.
@@ -176,7 +174,7 @@ impl Window {
                 generation: window.paint_generation,
                 operation,
                 layer,
-                image: Some((data.id, frame_index)),
+                image: Some((data.id, frame_index, data.coverage_tint() != 0)),
                 background: None,
                 culled_mask,
             }
@@ -275,14 +273,10 @@ impl Window {
         {
             return false;
         }
-        let tile = if let Some((image_id, frame_index)) = handle.image {
-            let params = RenderImageParams {
-                image_id,
-                frame_index,
-            };
+        let tile = if let Some((image_id, frame_index, coverage)) = handle.image {
             let Ok(Some(tile)) = self
                 .sprite_atlas
-                .get_or_insert_with(params.into(), &mut || Ok(None))
+                .get_or_insert_with(image_id.atlas_key(frame_index, coverage), &mut || Ok(None))
             else {
                 return false;
             };

@@ -918,7 +918,7 @@ impl Filter {
                         mode as i32 | if foreground.is_some() { i32::MIN } else { 0 },
                         foreground_origin.x,
                         foreground_origin.y,
-                        0,
+                        sprite.coverage_tint as i32,
                         0,
                     ],
                 )?;

@@ -905,6 +905,9 @@ pub struct PolychromeSprite {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
+    /// Opaque packed sRGB (0xffRRGGBB) for an R8 coverage tile, zero for BGRA.
+    #[cfg(target_os = "windows")]
+    pub coverage_tint: u32,
 }
 
 impl From<PolychromeSprite> for Primitive {

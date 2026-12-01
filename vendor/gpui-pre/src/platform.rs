@@ -1782,6 +1782,8 @@ pub enum AtlasKey {
     Glyph(RenderGlyphParams),
     Svg(RenderSvgParams),
     Image(RenderImageParams),
+    #[cfg(target_os = "windows")]
+    Coverage(RenderImageParams),
 }
 
 impl AtlasKey {
@@ -1799,6 +1801,8 @@ impl AtlasKey {
             }
             AtlasKey::Svg(_) => AtlasTextureKind::Monochrome,
             AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
+            #[cfg(target_os = "windows")]
+            AtlasKey::Coverage(_) => AtlasTextureKind::Coverage,
         }
     }
 }
@@ -2042,6 +2046,8 @@ pub enum AtlasTextureKind {
     Monochrome = 0,
     Polychrome = 1,
     Subpixel = 2,
+    #[cfg(target_os = "windows")]
+    Coverage = 3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

@@ -1397,6 +1397,7 @@ mod tests {
             order: 1,
             pad: 0,
             grayscale: false.into(),
+            coverage_tint: 0,
             opacity: 1.,
             bounds: Bounds::new(
                 point(ScaledPixels(100.), ScaledPixels(5.)),
@@ -1678,6 +1679,7 @@ mod tests {
                 order: 3,
                 pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
                 grayscale: false.into(),
+                coverage_tint: 0,
                 opacity: 1.,
                 bounds: Bounds::new(
                     point(ScaledPixels(120.25), ScaledPixels(90. - height)),
@@ -1894,6 +1896,122 @@ mod tests {
             .context("test image tile")
     }
 
+    #[::core::prelude::v1::test]
+    fn coverage_tint_matches_bgra_through_every_sprite_filter() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create_for_request(gpui::WindowsGraphicsRequest::Software)?;
+        let mut tested = hidden_renderer(&devices, 40, 64)?;
+        let rgb = [217u8, 105, 38];
+        let alpha: Vec<u8> = (0..22 * 18)
+            .map(|index| {
+                let (x, y) = (index % 22, index / 22);
+                if (5..17).contains(&x) && (4..14).contains(&y) {
+                    255
+                } else {
+                    [0, 13, 64, 129, 213][(x + 2 * y) % 5]
+                }
+            })
+            .collect();
+        let upload = |key, bytes: &[u8]| {
+            tested
+                .renderer
+                .atlas
+                .get_or_insert_with(key, &mut || {
+                    Ok(Some((
+                        size(DevicePixels(22), DevicePixels(18)),
+                        std::borrow::Cow::Borrowed(bytes),
+                    )))
+                })?
+                .context("coverage comparison tile")
+        };
+        let params = |id| RenderImageParams {
+            image_id: ImageId(id),
+            frame_index: 0,
+        };
+        let mask = upload(AtlasKey::Coverage(params(1)), &alpha)?;
+        let bgra = |premultiply: bool| -> Vec<u8> {
+            alpha
+                .iter()
+                .flat_map(|&a| {
+                    let component = |c: u8| {
+                        if premultiply {
+                            ((u16::from(c) * u16::from(a) + 127) / 255) as u8
+                        } else {
+                            c
+                        }
+                    };
+                    [component(rgb[2]), component(rgb[1]), component(rgb[0]), a]
+                })
+                .collect()
+        };
+        let straight = upload(AtlasKey::Image(params(2)), &bgra(false))?;
+        let premul = upload(AtlasKey::Image(params(3)), &bgra(true))?;
+        let mut scene = Scene::default();
+        for (row, (filter, reference)) in [
+            (0, straight),
+            (PolychromeSprite::AREA_FILTER, straight),
+            (PolychromeSprite::PREMULTIPLIED_AREA_FILTER, premul),
+            (PolychromeSprite::IN_SCENE_AREA_FILTER, premul),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (column, (tile, tint)) in
+                [(mask, 0xffd96926), (reference, 0)].into_iter().enumerate()
+            {
+                let bounds = Bounds::new(
+                    point(
+                        ScaledPixels(2.25 + column as f32 * 20.),
+                        ScaledPixels(2.375 + row as f32 * 16.),
+                    ),
+                    size(ScaledPixels(11.), ScaledPixels(9.)),
+                );
+                scene.polychrome_sprites.push(PolychromeSprite {
+                    order: (row * 2 + column) as u32,
+                    pad: filter,
+                    tile,
+                    grayscale: false.into(),
+                    coverage_tint: tint,
+                    opacity: 1.,
+                    bounds,
+                    content_mask: ContentMask { bounds },
+                    corner_radii: Default::default(),
+                });
+            }
+        }
+        let actual = tested
+            .renderer
+            .render_to_image(&scene, WindowBackgroundAppearance::Transparent)?;
+        for y in 0..64 {
+            for x in 0..20 {
+                let coverage = actual.get_pixel(x, y).0;
+                let reference = actual.get_pixel(x + 20, y).0;
+                assert!(
+                    coverage
+                        .iter()
+                        .zip(reference)
+                        .all(|(a, b)| a.abs_diff(b) <= 2),
+                    "at ({x}, {y}): R8 {coverage:?}, BGRA {reference:?}"
+                );
+            }
+        }
+        for row in 0..4 {
+            assert_eq!(
+                actual.get_pixel(7, 7 + row * 16).0,
+                [rgb[0], rgb[1], rgb[2], 255]
+            );
+        }
+        Ok(())
+    }
+
     /// Stands in for the swap chain: `count` distinct render-target textures
     /// used in turn, as a flip-model chain hands back an older buffer.
     struct FlipTargets {
@@ -1997,6 +2115,7 @@ mod tests {
             order,
             pad: 0,
             grayscale: false.into(),
+            coverage_tint: 0,
             opacity: 1.,
             bounds,
             content_mask: ContentMask { bounds },

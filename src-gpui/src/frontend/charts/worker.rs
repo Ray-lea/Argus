@@ -9,6 +9,7 @@ use super::sprites::Texture;
 #[cfg(not(target_os = "windows"))]
 use super::sprites::straight_bgra;
 use super::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// A raster this large is drawn on several threads, one for at least this
 /// many pixels: a chart shown for the first time waits for its curve, and a
@@ -22,6 +23,30 @@ const MAX_THREADS: usize = 8;
 /// rows far more than the upper ones, and one band per thread left the lowest
 /// to do most of the work.
 const BANDS_PER_THREAD: usize = 2;
+// Keep tiny-skia's clip boundaries identical in both formats. Changing those
+// boundaries changes the subdivision and antialiasing of sloped curves.
+const COVERAGE_SCRATCH_BYTES: usize = 12 << 20;
+
+pub(super) fn band_layout(
+    width: u32,
+    height: u32,
+    threads: usize,
+    coverage: bool,
+) -> (usize, usize) {
+    let bands = if threads > 1 {
+        threads * BANDS_PER_THREAD
+    } else {
+        1
+    };
+    let rows = (height as usize).div_ceil(bands);
+    let painters = if coverage {
+        let bytes_per_band = width as usize * rows * 5;
+        (COVERAGE_SCRATCH_BYTES / bytes_per_band).clamp(1, threads)
+    } else {
+        threads
+    };
+    (rows, painters)
+}
 
 pub(super) fn thread_count(width: u32, height: u32) -> usize {
     static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
@@ -34,18 +59,31 @@ pub(super) fn thread_count(width: u32, height: u32) -> usize {
 #[cfg(test)]
 pub(super) fn rasterize(plot: &Input) -> Option<Texture> {
     let layout = extent(plot)?;
-    draw_raster(plot, layout, thread_count(layout.width, layout.rows))
+    draw_raster(
+        plot,
+        layout,
+        thread_count(layout.width, layout.rows),
+        &AtomicBool::new(false),
+    )
 }
 
 #[cfg(test)]
 pub(super) fn rasterize_in(plot: &Input, threads: usize) -> Option<Texture> {
-    draw_raster(plot, extent(plot)?, threads)
+    draw_raster(plot, extent(plot)?, threads, &AtomicBool::new(false))
 }
 
 /// Draws the plot on `threads` threads, each drawing some horizontal bands of
 /// one buffer. A band draws every shape moved up by its first row and clipped
 /// to its rows, as tiny-skia tiles a pixmap too large for it.
-pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Option<Texture> {
+pub(super) fn draw_raster(
+    plot: &Input,
+    layout: Extent,
+    threads: usize,
+    cancelled: &AtomicBool,
+) -> Option<Texture> {
+    if cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
     let started = Instant::now();
     let Extent {
         left,
@@ -81,8 +119,12 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
             }
         }
     }
-    let mut drawn_phases = plot.phases.lock().unwrap_or_else(|e| e.into_inner());
-    drawn_phases.resize_with(plot.series.len(), HashMap::new);
+    let drawn_phases = plot.phases.lock().unwrap_or_else(|e| e.into_inner());
+    if cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
+    let empty_phases = HashMap::new();
+    let mut updated_phases = Vec::new();
     for (index, series) in plot.series.iter().enumerate() {
         let color: Rgba = series.color.into();
         let solid = tiny_skia::Color::from_rgba(color.r, color.g, color.b, color.a)?;
@@ -136,7 +178,11 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
                     .map(|cubic| Measured::new(cubic, f64::from(density)))
                     .collect::<Vec<_>>();
                 let lengths = segments.iter().map(Measured::length).collect::<Vec<_>>();
-                let phases = run_phases(&times, &lengths, &drawn_phases[index]);
+                let phases = run_phases(
+                    &times,
+                    &lengths,
+                    drawn_phases.get(index).unwrap_or(&empty_phases),
+                );
                 next_phases.extend(
                     times
                         .iter()
@@ -182,38 +228,40 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
             } else {
                 0.
             };
-            drawn_phases[index] = next_phases
-                .into_iter()
-                .map(|(at, phase)| (at, phase - base))
-                .collect();
+            updated_phases.push((
+                index,
+                next_phases
+                    .into_iter()
+                    .map(|(at, phase)| (at, phase - base))
+                    .collect(),
+            ));
         }
     }
     drop(drawn_phases);
+    if cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
     let threads = threads.max(1);
-    let bands = if threads > 1 {
-        threads * BANDS_PER_THREAD
-    } else {
-        1
-    };
-    let row = pixel_width as usize * 4;
-    let rows = (pixel_height as usize).div_ceil(bands).max(1);
-    // Keep tiny-skia's premultiplied channels for the Windows area sampler.
-    // Channel conversion reuses the raster buffer.
+    let coverage = layout.coverage_color.is_some();
+    let row = pixel_width as usize * if coverage { 1 } else { 4 };
+    let (rows, painters) = band_layout(pixel_width, pixel_height, threads, coverage);
     let mut pixels = Vec::new();
-    pixels.try_reserve_exact(layout.rgba_bytes).ok()?;
-    pixels.resize(layout.rgba_bytes, 0);
-    let draw = |first: usize, pixels: &mut [u8]| {
+    pixels.try_reserve_exact(layout.pixel_bytes).ok()?;
+    pixels.resize(layout.pixel_bytes, 0);
+    let paint = |first: usize, pixels: &mut [u8], fade: &mut Option<tiny_skia::Mask>| {
         let first = first + first_row as usize;
-        let count = (pixels.len() / row) as u32;
+        let count = (pixels.len() / (pixel_width as usize * 4)) as u32;
         if let Some(mut pixmap) = tiny_skia::PixmapMut::from_bytes(pixels, pixel_width, count) {
             let transform = transform.post_translate(0., -(first as f32));
             // Areas fade from their opacity at the chart's top to nothing at its
             // bottom: a solid fill through this row mask, which costs a fraction
             // of a gradient shader's per-pixel work.
-            let fade = fill
-                .then(|| tiny_skia::Mask::new(pixel_width, count))
-                .flatten()
-                .map(|mut mask| {
+            if fill {
+                if fade.as_ref().is_none_or(|mask| mask.height() != count) {
+                    *fade = None;
+                    *fade = tiny_skia::Mask::new(pixel_width, count);
+                }
+                if let Some(mask) = fade.as_mut() {
                     for (index, line) in mask
                         .data_mut()
                         .chunks_exact_mut(pixel_width as usize)
@@ -227,8 +275,8 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
                         // the faintest rows stays invisible.
                         line.fill((level * 255. + 0.5) as u8);
                     }
-                    mask
-                });
+                }
+            }
             for shape in &shapes {
                 match shape {
                     Shape::Fill { path, color, faded } => {
@@ -266,33 +314,70 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
                 }
             }
         }
-        #[cfg(target_os = "windows")]
-        for pixel in pixels.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
-        }
-        #[cfg(not(target_os = "windows"))]
-        straight_bgra(pixels);
     };
-    if threads <= 1 {
-        draw(0, &mut pixels);
-    } else {
-        let mut work = (0..threads).map(|_| Vec::new()).collect::<Vec<_>>();
-        for (index, band) in pixels.chunks_mut(rows * row).enumerate() {
-            work[index % threads].push((index * rows, band));
+    let draw = |bands: Vec<(usize, &mut [u8])>| {
+        let mut scratch = Vec::new();
+        let mut fade = None;
+        for (first, output) in bands {
+            if cancelled.load(Ordering::Relaxed) {
+                return;
+            }
+            if coverage {
+                // Paint into the same reusable band for every assignment to
+                // this worker. Only the output alpha survives between jobs.
+                scratch.clear();
+                scratch.resize(output.len() * 4, 0);
+                paint(first, &mut scratch, &mut fade);
+                for (alpha, pixel) in output.iter_mut().zip(scratch.as_chunks::<4>().0) {
+                    *alpha = pixel[3];
+                }
+            } else {
+                paint(first, output, &mut fade);
+                #[cfg(target_os = "windows")]
+                for pixel in output.as_chunks_mut::<4>().0 {
+                    pixel.swap(0, 2);
+                }
+                #[cfg(not(target_os = "windows"))]
+                straight_bgra(output);
+            }
         }
-        run_scoped_bands(work, &draw);
+    };
+    let mut work = (0..painters).map(|_| Vec::new()).collect::<Vec<_>>();
+    for (index, band) in pixels.chunks_mut(rows * row).enumerate() {
+        work[index % painters].push((index * rows, band));
     }
-    let buffer = image::RgbaImage::from_raw(pixel_width, pixel_height, pixels)?;
+    run_scoped_bands(work, &draw);
+    if cancelled.load(Ordering::Relaxed) {
+        return None;
+    }
+    let image = match layout.coverage_color {
+        #[cfg(target_os = "windows")]
+        Some(color) => RenderImage::from_coverage(
+            image::GrayImage::from_raw(pixel_width, pixel_height, pixels)?,
+            color,
+        ),
+        _ => RenderImage::new(vec![image::Frame::new(image::RgbaImage::from_raw(
+            pixel_width,
+            pixel_height,
+            pixels,
+        )?)]),
+    };
+    if !updated_phases.is_empty()
+        && !publish_phases(&plot.phases, plot.series.len(), updated_phases, cancelled)
+    {
+        return None;
+    }
     if gpui_kit::gpui::profiler::phase_trace_enabled() {
         println!(
             "{}",
             serde_json::json!({"event":"chart-raster","width":pixel_width,"height":pixel_height,
-            "firstRow":first_row,"rgbaBytes":layout.rgba_bytes,"density":density,
-            "threads":threads,"us":started.elapsed().as_micros(),"atQpc":gpui_kit::gpui::profiler::trace_clock_100ns()})
+            "firstRow":first_row,"rgbaBytes":u64::from(pixel_width)*u64::from(pixel_height)*4,
+            "pixelBytes":layout.pixel_bytes,"workingBytes":layout.working_bytes,"density":density,
+            "threads":painters,"bandRows":rows,"us":started.elapsed().as_micros(),"atQpc":gpui_kit::gpui::profiler::trace_clock_100ns()})
         );
     }
     Some(Texture {
-        image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
+        image: Arc::new(image),
         series: plot.series.clone(),
         #[cfg(target_os = "windows")]
         has_fill: fill,
@@ -312,6 +397,48 @@ pub(super) fn draw_raster(plot: &Input, layout: Extent, threads: usize) -> Optio
 }
 
 const IDLE_WORKER_TTL: Duration = Duration::from_secs(5);
+
+fn publish_phases(
+    history: &super::geometry::DashPhases,
+    series: usize,
+    updates: Vec<(usize, HashMap<u64, f64>)>,
+    cancelled: &AtomicBool,
+) -> bool {
+    // A resize can start another worker for the same series. Its dash
+    // history must survive a superseded worker finishing out of order.
+    let mut phases = history.lock().unwrap_or_else(|e| e.into_inner());
+    if cancelled.load(Ordering::Relaxed) {
+        return false;
+    }
+    phases.resize_with(series, HashMap::new);
+    for (index, samples) in updates {
+        phases[index] = samples;
+    }
+    true
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::{AtomicBool, HashMap, publish_phases};
+    #[test]
+    fn superseded_raster_cannot_overwrite_newer_dash_phases() {
+        let history = Default::default();
+        let revision = |at| vec![(0, HashMap::from([(at, 3.)]))];
+        assert!(publish_phases(
+            &history,
+            1,
+            revision(10),
+            &AtomicBool::new(false)
+        ));
+        assert!(!publish_phases(
+            &history,
+            1,
+            revision(9),
+            &AtomicBool::new(true)
+        ));
+        assert_eq!(history.lock().unwrap()[0], HashMap::from([(10, 3.)]));
+    }
+}
 
 struct BandPool {
     state: std::sync::Mutex<BandPoolState>,
@@ -400,7 +527,7 @@ impl BandPool {
 /// spawning and tearing down OS threads (`DLL_THREAD_ATTACH`) on every sample.
 fn run_scoped_bands<'scope, F>(work: Vec<Vec<(usize, &'scope mut [u8])>>, draw: &'scope F)
 where
-    F: Fn(usize, &mut [u8]) + Sync,
+    F: Fn(Vec<(usize, &'scope mut [u8])>) + Sync,
 {
     struct Completion {
         remaining: std::sync::Mutex<usize>,
@@ -427,12 +554,10 @@ where
     }
 
     let mut iter = work.into_iter();
-    let here = iter.next();
+    let here = iter.next().expect("at least one chart painter");
     let remote: Vec<_> = iter.collect();
     if remote.is_empty() {
-        for (first, band) in here.into_iter().flatten() {
-            draw(first, band);
-        }
+        draw(here);
         return;
     }
     let completion = Arc::new(Completion {
@@ -446,9 +571,7 @@ where
         let task: Box<dyn FnOnce() + Send + 'scope> = Box::new(move || {
             let _finish = finish;
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                for (first, band) in bands {
-                    draw(first, band);
-                }
+                draw(bands);
             }));
         });
         // SAFETY: `_guard` blocks `run_scoped_bands` from returning (even on
@@ -456,7 +579,5 @@ where
         let erased: Box<dyn FnOnce() + Send + 'static> = unsafe { std::mem::transmute(task) };
         pool.submit(erased);
     }
-    for (first, band) in here.into_iter().flatten() {
-        draw(first, band);
-    }
+    draw(here);
 }

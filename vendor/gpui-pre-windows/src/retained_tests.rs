@@ -289,6 +289,7 @@ fn sprite(x: f32, y: f32, width: f32, height: f32) -> gpui::PolychromeSprite {
         order: 0,
         pad: 0,
         grayscale: false.into(),
+        coverage_tint: 0,
         opacity: 1.,
         bounds,
         content_mask: ContentMask { bounds },
