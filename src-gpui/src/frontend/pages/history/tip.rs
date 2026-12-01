@@ -2,6 +2,7 @@
 //! readings there, and what made them, by what the reading is made of
 //! (`TipList`): the processes busiest by the reading's share of each, the
 //! programs with the most processes for the process count, or nothing.
+use super::readings::Reading;
 use super::*;
 
 /// The processes the lanes' tooltip lists; it keeps their rows while fewer
@@ -28,6 +29,19 @@ pub(super) enum TipList {
     Nothing,
 }
 
+/// What a lane's tooltip lists. A per-device lane lists none: history records
+/// each process's GPU, disk and network use summed over every device, so
+/// ranking by that total would show another device's load under this one.
+fn tip_list(reading: Option<&Reading>) -> TipList {
+    match reading {
+        Some(reading) if reading.id == "processes" => TipList::Programs,
+        Some(reading) if reading.device.is_none() => {
+            reading.process.map_or(TipList::Nothing, TipList::Processes)
+        }
+        Some(_) | None => TipList::Nothing,
+    }
+}
+
 /// The sampling cadence a sample `span` after the one before it shows, to
 /// the half second, so that a sampler waking a little early or late reads
 /// as its cadence: 1 s, or a background one of 5 s.
@@ -52,11 +66,7 @@ impl Desktop {
     /// for readings no process adds to (a battery's charge, a temperature):
     /// ranked by CPU instead, they read as their cause.
     fn history_tip_list(&self, lane: &state::Lane) -> TipList {
-        match self.history_reading(&lane.reading) {
-            Some(reading) if reading.id == "processes" => TipList::Programs,
-            Some(reading) => reading.process.map_or(TipList::Nothing, TipList::Processes),
-            None => TipList::Nothing,
-        }
+        tip_list(self.history_reading(&lane.reading))
     }
 
     /// The five processes busiest by `key` at point `index`, by name, once
@@ -517,7 +527,36 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::cadence_ms;
+    use super::super::readings::{Channel, catalogue};
+    use super::{TipList, cadence_ms, tip_list};
+    use crate::frontend::theme::Palette;
+
+    #[test]
+    fn per_device_lanes_do_not_rank_processes_by_every_devices_total() {
+        let channels = vec![
+            Channel {
+                key: "gpu.aaaa.util".into(),
+                label: Some("GPU A".into()),
+                service: false,
+            },
+            Channel {
+                key: "gpu.bbbb.util".into(),
+                label: Some("GPU B".into()),
+                service: false,
+            },
+        ];
+        let readings = catalogue(&channels, &Palette::default());
+        let aggregate = readings.iter().find(|r| r.id == "gpu").unwrap();
+        assert_eq!(tip_list(Some(aggregate)), TipList::Processes("gpu"));
+        for id in ["gpu.aaaa.util", "gpu.bbbb.util"] {
+            let adapter = readings.iter().find(|r| r.id == id).unwrap();
+            assert_eq!(
+                tip_list(Some(adapter)),
+                TipList::Nothing,
+                "{id} must not list the total GPU's processes"
+            );
+        }
+    }
 
     #[test]
     fn a_sample_reads_as_its_cadence_however_early_or_late() {
