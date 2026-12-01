@@ -170,6 +170,75 @@ pub(in crate::frontend) struct Monitors {
     previews: Vec<(u64, Vec<Option<Arc<RenderImage>>>)>,
     /// The previews the components page last showed in the main window.
     page_previews: Vec<Option<Arc<RenderImage>>>,
+    /// The main window handle where `page_previews` were uploaded.
+    main_window: Option<AnyWindowHandle>,
+}
+
+fn quantized_fraction(value: Option<f64>) -> Option<u16> {
+    value.map(|v| (v.clamp(0., 1.) * 1024.).round() as u16)
+}
+
+/// Whether two gauge lists draw identically in `(layout, style)`.
+/// Sub-pixel `f64` drift in `fraction` (or in styles that never draw bars)
+/// must not schedule a full GPUI layout and paint pass every second.
+fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: DeskStyle) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let draws_bars = !matches!((layout, style), (DeskLayout::Panel, DeskStyle::Curves));
+    let group_starts = if draws_bars && (layout == DeskLayout::Strip || style == DeskStyle::Gauges)
+    {
+        desk::groups(a)
+    } else {
+        Vec::new()
+    };
+    for (index, (left, right)) in a.iter().zip(b).enumerate() {
+        if left.reading != right.reading
+            || left.name != right.name
+            || left.parts != right.parts
+            || left.bar != right.bar
+            || left.high != right.high
+            || left.trend.is_some() != right.trend.is_some()
+        {
+            return false;
+        }
+        if !draws_bars || !left.bar {
+            continue;
+        }
+        let visible_bar = match (layout, style) {
+            (DeskLayout::Strip, _) => group_starts.iter().any(|range| range.start == index),
+            (DeskLayout::Panel, DeskStyle::Gauges) => {
+                left.parts.len() != 2 && group_starts.iter().any(|range| range.start == index)
+            }
+            (DeskLayout::Panel, DeskStyle::List) => left.parts.len() == 1,
+            (DeskLayout::Panel, DeskStyle::Curves) => false,
+        };
+        if visible_bar && quantized_fraction(left.fraction) != quantized_fraction(right.fraction) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether two curve lists draw identically when `DeskStyle::Curves` is active.
+fn curves_visually_equal(a: &[Curve], b: &[Curve], layout: DeskLayout, style: DeskStyle) -> bool {
+    if !(layout == DeskLayout::Panel && style == DeskStyle::Curves) {
+        return true;
+    }
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).all(|(ca, cb)| {
+        ca.len() == cb.len()
+            && ca.iter().zip(cb).all(|(sa, sb)| {
+                sa.len() == sb.len()
+                    && sa.iter().zip(sb).all(|(va, vb)| {
+                        let qa = (va.clamp(0., 1.) * 512.).round() as u16;
+                        let qb = (vb.clamp(0., 1.) * 512.).round() as u16;
+                        qa == qb
+                    })
+            })
+    })
 }
 
 pub(in crate::frontend) struct DeskMonitor {
@@ -211,13 +280,18 @@ impl DeskMonitor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let restyled = settings != self.settings;
+        let window_attrs =
+            |s: &DesktopMonitor| (s.locked, s.opacity, s.click_through, s.topmost, s.position);
+        let restyled = window_attrs(&settings) != window_attrs(&self.settings);
         let look = |s: &DesktopMonitor| (s.layout, s.style, s.grouping);
         let relooked = look(&settings) != look(&self.settings);
+        let drawn_changed = relooked
+            || !gauges_visually_equal(&gauges, &self.gauges, settings.layout, settings.style)
+            || !curves_visually_equal(&curves, &self.curves, settings.layout, settings.style);
         self.settings = settings;
-        if relooked || gauges != self.gauges || curves != self.curves {
-            self.gauges = gauges;
-            self.curves = curves;
+        self.gauges = gauges;
+        self.curves = curves;
+        if drawn_changed {
             cx.notify();
         }
         if restyled && let Some((width, height, _)) = self.placed {
@@ -226,9 +300,20 @@ impl DeskMonitor {
     }
 
     fn set_gauges(&mut self, gauges: Vec<Gauge>, curves: Vec<Curve>, cx: &mut Context<Self>) {
-        if gauges != self.gauges || curves != self.curves {
-            self.gauges = gauges;
-            self.curves = curves;
+        let changed = !gauges_visually_equal(
+            &gauges,
+            &self.gauges,
+            self.settings.layout,
+            self.settings.style,
+        ) || !curves_visually_equal(
+            &curves,
+            &self.curves,
+            self.settings.layout,
+            self.settings.style,
+        );
+        self.gauges = gauges;
+        self.curves = curves;
+        if changed {
             cx.notify();
         }
     }
@@ -389,12 +474,39 @@ impl Render for DeskMonitor {
 }
 
 impl Desktop {
-    fn monitor_settings<T: serde::de::DeserializeOwned + Default>(&self, key: &str) -> T {
-        serde_json::from_value(self.data["settings"][key].clone()).unwrap_or_default()
+    fn monitor_settings<T: for<'de> serde::Deserialize<'de> + Default>(&self, key: &str) -> T {
+        T::deserialize(&self.data["settings"][key]).unwrap_or_default()
     }
 
     fn bits(&self) -> bool {
         self.prefs.get::<String>("netUnit", "bytes".into()) == "bits"
+    }
+
+    /// Releases cached taskbar preview bitmaps, DirectWrite preview state, and
+    /// uploaded main-window preview atlas tiles when no longer shown.
+    pub(in crate::frontend) fn release_monitor_caches(
+        &mut self,
+        keep_page_previews: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.monitors.previews.clear();
+        self.monitors.previews.shrink_to_fit();
+        crate::shell::clear_preview_painter();
+        if !keep_page_previews && !self.monitors.page_previews.is_empty() {
+            let old = std::mem::take(&mut self.monitors.page_previews);
+            if let Some(handle) = self.monitors.main_window {
+                let _ = handle.update(cx, |_, window, _| {
+                    let mut dropped = false;
+                    for image in old.into_iter().flatten() {
+                        let _ = window.drop_image(image);
+                        dropped = true;
+                    }
+                    if dropped {
+                        window.invalidate_render_cache();
+                    }
+                });
+            }
+        }
     }
 
     /// Shows, rearranges or closes the monitors as the settings now say.
@@ -404,6 +516,11 @@ impl Desktop {
         }
         self.sync_desk_monitor(cx);
         self.refresh_taskbar_monitor();
+        if self.data["settings"]["taskbarMonitor"]["enabled"].as_bool() != Some(true)
+            && self.nav.page != "components"
+        {
+            self.release_monitor_caches(false, cx);
+        }
         // The taskbar monitor's panel follows its settings.
         self.refresh_tray(cx);
     }
@@ -416,21 +533,30 @@ impl Desktop {
         }
         let desktop: DesktopMonitor = self.monitor_settings("desktopMonitor");
         let wanted = desktop.enabled && !desktop.metrics.is_empty();
+        if !wanted {
+            if let Some(Open { window, .. }) = self.monitors.desk.take() {
+                crate::shell::set_desktop_monitor_shown(false);
+                desk::clear_width_cache();
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+                cx.spawn(async move |_, cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(50))
+                        .await;
+                    crate::memory_pressure::decommit_unused_heaps();
+                })
+                .detach();
+            }
+            return;
+        }
         let gauges = gauges(self.snapshot.as_deref(), &desktop.metrics, self.bits());
         let curves = self.desk_curves(&desktop, &gauges);
-        match (wanted, self.monitors.desk.clone()) {
-            (true, Some(Open { window, view })) => {
+        match self.monitors.desk.clone() {
+            Some(Open { window, view }) => {
                 let _ = window.update(cx, |_, window, cx| {
                     view.update(cx, |view, cx| view.set(desktop, gauges, curves, window, cx))
                 });
             }
-            (true, None) => self.open_desk_monitor(desktop, gauges, curves, cx),
-            (false, Some(Open { window, .. })) => {
-                self.monitors.desk = None;
-                crate::shell::set_desktop_monitor_shown(false);
-                let _ = window.update(cx, |_, window, _| window.remove_window());
-            }
-            (false, None) => {}
+            None => self.open_desk_monitor(desktop, gauges, curves, cx),
         }
     }
 
@@ -501,15 +627,16 @@ impl Desktop {
     }
 
     fn refresh_taskbar_monitor(&self) {
-        let taskbar: TaskbarMonitor = self.monitor_settings("taskbarMonitor");
-        if taskbar.enabled {
-            // Only curves need the readings' recent values.
-            let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
-            crate::shell::set_taskbar_readings(taskbar_groups(
-                &gauges(self.snapshot.as_deref(), &taskbar.metrics, self.bits()),
-                timeline,
-            ));
+        if self.data["settings"]["taskbarMonitor"]["enabled"].as_bool() != Some(true) {
+            return;
         }
+        let taskbar: TaskbarMonitor = self.monitor_settings("taskbarMonitor");
+        // Only curves need the readings' recent values.
+        let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
+        crate::shell::set_taskbar_readings(taskbar_groups(
+            &gauges(self.snapshot.as_deref(), &taskbar.metrics, self.bits()),
+            timeline,
+        ));
     }
 
     /// A monitor's metrics chosen on the components page: shown at once,
@@ -634,6 +761,8 @@ impl Desktop {
     /// The theme or language changed: the desktop monitor draws again, and
     /// the taskbar monitor's names follow.
     pub(in crate::frontend) fn restyle_monitors(&mut self, cx: &mut Context<Self>) {
+        desk::clear_width_cache();
+        self.monitors.previews.clear();
         if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             view.update(cx, |_, cx| cx.notify());
         }
@@ -826,8 +955,10 @@ impl Desktop {
         &mut self,
         window: &mut Window,
     ) -> (Vec<Option<Arc<RenderImage>>>, Hsla) {
+        self.monitors.main_window = Some(window.window_handle());
         let (previews, ground) = self.taskbar_previews(window.scale_factor());
         let old = std::mem::replace(&mut self.monitors.page_previews, previews.clone());
+        let mut dropped = false;
         for image in old.into_iter().flatten() {
             if !previews
                 .iter()
@@ -835,7 +966,11 @@ impl Desktop {
                 .any(|new| Arc::ptr_eq(new, &image))
             {
                 let _ = window.drop_image(image);
+                dropped = true;
             }
+        }
+        if dropped {
+            window.invalidate_render_cache();
         }
         (previews, ground)
     }
@@ -1022,5 +1157,94 @@ impl Desktop {
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Gauge, Part, curves_visually_equal, gauges_visually_equal};
+    use crate::settings::{DeskLayout, DeskStyle, Reading};
+
+    fn sample_gauge(reading: &str, text: &str, fraction: Option<f64>) -> Gauge {
+        Gauge {
+            reading: Reading::parse(reading).unwrap(),
+            name: reading.to_uppercase(),
+            short: reading.to_uppercase(),
+            parts: vec![Part {
+                mark: String::new(),
+                text: text.into(),
+                widest: "100%".into(),
+            }],
+            fraction,
+            bar: fraction.is_some(),
+            high: false,
+            trend: None,
+            pair: None,
+        }
+    }
+
+    #[test]
+    fn subpixel_fraction_jitter_does_not_invalidate_desktop_monitor() {
+        let a = vec![
+            sample_gauge("cpu", "42%", Some(0.420_00)),
+            sample_gauge("cpuClock", "4.20 GHz", Some(0.700_00)),
+        ];
+        let b = vec![
+            sample_gauge("cpu", "42%", Some(0.420_18)),
+            sample_gauge("cpuClock", "4.20 GHz", Some(0.700_12)),
+        ];
+        assert!(gauges_visually_equal(
+            &a,
+            &b,
+            DeskLayout::Panel,
+            DeskStyle::List
+        ));
+        assert!(gauges_visually_equal(
+            &a,
+            &b,
+            DeskLayout::Panel,
+            DeskStyle::Gauges
+        ));
+        assert!(gauges_visually_equal(
+            &a,
+            &b,
+            DeskLayout::Strip,
+            DeskStyle::List
+        ));
+
+        // A real bar movement triggers a repaint in bar/ring styles, while
+        // `DeskStyle::Curves` ignores `fraction` unless text or curves changed.
+        let c = vec![
+            sample_gauge("cpu", "42%", Some(0.424_5)),
+            sample_gauge("cpuClock", "4.20 GHz", Some(0.700_0)),
+        ];
+        assert!(!gauges_visually_equal(
+            &a,
+            &c,
+            DeskLayout::Panel,
+            DeskStyle::List
+        ));
+        assert!(gauges_visually_equal(
+            &a,
+            &c,
+            DeskLayout::Panel,
+            DeskStyle::Curves
+        ));
+
+        let curve_a = vec![vec![vec![0.250_0, 0.500_0]]];
+        let curve_b = vec![vec![vec![0.250_3, 0.500_2]]];
+        let curve_c = vec![vec![vec![0.250_0, 0.512_0]]];
+        assert!(curves_visually_equal(
+            &curve_a,
+            &curve_b,
+            DeskLayout::Panel,
+            DeskStyle::Curves
+        ));
+        assert!(!curves_visually_equal(
+            &curve_a,
+            &curve_c,
+            DeskLayout::Panel,
+            DeskStyle::Curves
+        ));
     }
 }

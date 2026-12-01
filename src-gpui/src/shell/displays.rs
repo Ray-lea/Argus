@@ -68,6 +68,9 @@ pub fn forget() {
 /// system's again.
 pub fn set_test(displays: Option<Vec<Display>>) {
     *TEST.lock().unwrap() = displays;
+    if let Some(monitor) = super::RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.look();
+    }
 }
 
 /// Whether a test instance names displays of its own.

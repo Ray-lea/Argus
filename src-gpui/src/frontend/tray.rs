@@ -1436,6 +1436,7 @@ impl Desktop {
     /// Gives the flyout window back, unless a flyout shows: Argus has been
     /// hidden long enough to return its memory (`memory.releaseHidden`).
     pub(in crate::frontend) fn release_tray(&mut self, cx: &mut Context<Self>) {
+        self.release_monitor_caches(false, cx);
         let Some(Open { window, flyout }) = self.tray.open.clone() else {
             return;
         };

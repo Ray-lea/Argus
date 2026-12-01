@@ -61,6 +61,18 @@ const KEYED: Face = Face {
     display: false,
 };
 
+/// Bounded thread-local cache of measured text widths for the desktop monitor
+/// and its style previews, avoiding 40–70 DirectWrite `layout_line` calls per sample.
+const MAX_WIDTH_ENTRIES: usize = 512;
+
+thread_local! {
+    static WIDTH_CACHE: RefCell<HashMap<u64, (String, f32)>> = RefCell::new(HashMap::new());
+}
+
+pub(super) fn clear_width_cache() {
+    WIDTH_CACHE.with_borrow_mut(|cache| *cache = HashMap::new());
+}
+
 /// The width of `text` at `size`, in the display face when `display`.
 fn text_width(
     text: &str,
@@ -70,17 +82,44 @@ fn text_width(
     window: &Window,
     cx: &App,
 ) -> f32 {
+    if text.is_empty() {
+        return 0.;
+    }
+    let font_px = theme::font(size);
+    let key = super::super::charts::hash_of((
+        argus_core::i18n::locale().tag(),
+        f32::from(font_px).to_bits(),
+        window.scale_factor().to_bits(),
+        display,
+        weight.0.to_bits(),
+        text,
+    ));
+    if let Some(cached) = WIDTH_CACHE.with_borrow(|cache| {
+        cache
+            .get(&key)
+            .filter(|(saved, _)| saved == text)
+            .map(|(_, width)| *width)
+    }) {
+        return cached;
+    }
     let mut run = theme::text_run(text, weight, cx);
     if display {
         run.font.family = theme::display_font(cx);
     }
-    f32::from(
+    let width = f32::from(
         window
             .text_system()
-            .layout_line(text, theme::font(size), &[run], None)
+            .layout_line(text, font_px, &[run], None)
             .width,
     )
-    .ceil()
+    .ceil();
+    WIDTH_CACHE.with_borrow_mut(|cache| {
+        if cache.len() >= MAX_WIDTH_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(key, (text.to_owned(), width));
+    });
+    width
 }
 
 /// The room between pieces of a value: before a unit, and before a figure

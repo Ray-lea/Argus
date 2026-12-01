@@ -374,8 +374,12 @@ pub fn taskbar_preview(
     scale: f32,
 ) -> Option<(u32, u32, Vec<u8>)> {
     let font = taskbar_draw::font_size(scale * look.size.factor());
+    let locale = argus_core::i18n::locale().tag();
     PREVIEW_PAINTER.with_borrow_mut(|painter| {
-        if painter.as_ref().is_none_or(|painter| painter.font != font) {
+        if painter
+            .as_ref()
+            .is_none_or(|painter| painter.font != font || painter.locale_tag != locale)
+        {
             *painter = taskbar_draw::Painter::new(font);
         }
         let painter = painter.as_ref()?;

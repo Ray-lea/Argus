@@ -21,12 +21,14 @@ use windows::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
 /// The window cannot be dragged.
 static LOCKED: AtomicBool = AtomicBool::new(false);
+/// Last layered alpha applied to the desktop monitor window (`0` when unset).
+static APPLIED_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 /// A press on the window: where the pointer and the window's client area
 /// were (screen pixels), and whether it has moved the window yet.
 static PRESS: Mutex<Option<Press>> = Mutex::new(None);
@@ -72,6 +74,7 @@ fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
 /// Handles the pointer, rounded corners and activation of the monitor's window before GPUI.
 pub(crate) fn install(window: &gpui_kit::gpui::Window) -> super::WindowHandle {
     let hwnd = super::hwnd_of(window);
+    APPLIED_ALPHA.store(0, Ordering::Relaxed);
     super::round_corners(hwnd);
     unsafe {
         let _ = SetWindowSubclass(hwnd, Some(procedure), 0x44_534B, 0);
@@ -171,6 +174,32 @@ unsafe extern "system" fn procedure(
         WM_RBUTTONUP => {
             menu(hwnd);
             return LRESULT(0);
+        }
+        WM_DISPLAYCHANGE => {
+            super::displays::forget();
+            let origin = client_origin(hwnd);
+            if origin.x > -16_000 && origin.y > -16_000 {
+                let mut client = RECT::default();
+                let _ = unsafe { GetClientRect(hwnd, &mut client) };
+                if client.right > 0 && client.bottom > 0 {
+                    let work = work_area(origin.x + client.right / 2, origin.y);
+                    let (x, y) = inside(origin.x, origin.y, client.right, client.bottom, work);
+                    if (x, y) != (origin.x, origin.y) {
+                        move_client(hwnd, x, y);
+                    }
+                }
+            }
+        }
+        WM_NCDESTROY => {
+            *PRESS.lock().unwrap() = None;
+            *CLICKED.lock().unwrap() = None;
+            APPLIED_ALPHA.store(0, Ordering::Relaxed);
+            let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
+            unsafe {
+                let _ = RemoveWindowSubclass(hwnd, Some(procedure), 0x44_534B);
+            }
+            crate::memory_pressure::decommit_unused_heaps();
+            return result;
         }
         _ => {}
     }
@@ -418,19 +447,45 @@ pub(crate) fn show(
         } else {
             style & !through & !layered
         };
-        if wanted != style {
+        let style_changed = wanted != style;
+        if style_changed {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
         }
         if wanted & layered != 0 {
-            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+            let prev = APPLIED_ALPHA.swap(alpha, Ordering::Relaxed);
+            if style_changed || prev != alpha {
+                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+            }
+        } else {
+            APPLIED_ALPHA.store(0, Ordering::Relaxed);
         }
         let mut frame = RECT::default();
         let mut client = RECT::default();
         let _ = GetWindowRect(hwnd, &mut frame);
         let _ = GetClientRect(hwnd, &mut client);
         let origin = client_origin(hwnd);
+        let target_x = x - (origin.x - frame.left);
+        let target_y = y - (origin.y - frame.top);
+        let target_w = width + (frame.right - frame.left) - client.right;
+        let target_h = height + (frame.bottom - frame.top) - client.bottom;
         // A test instance's monitor stays beneath the desktop's windows.
         let test = std::env::args().any(|arg| arg == "--test");
+        let z_same = !test
+            && ((wanted & (WS_EX_TOPMOST.0 as isize)) != 0) == monitor.topmost
+            && IsWindowVisible(hwnd).as_bool();
+        if !style_changed
+            && z_same
+            && frame.left == target_x
+            && frame.top == target_y
+            && (frame.right - frame.left) == target_w
+            && (frame.bottom - frame.top) == target_h
+        {
+            return;
+        }
+        let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+        if style_changed {
+            flags |= SWP_FRAMECHANGED;
+        }
         let _ = SetWindowPos(
             hwnd,
             Some(if test {
@@ -440,11 +495,11 @@ pub(crate) fn show(
             } else {
                 HWND_NOTOPMOST
             }),
-            x - (origin.x - frame.left),
-            y - (origin.y - frame.top),
-            width + (frame.right - frame.left) - client.right,
-            height + (frame.bottom - frame.top) - client.bottom,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+            target_x,
+            target_y,
+            target_w,
+            target_h,
+            flags,
         );
     }
 }

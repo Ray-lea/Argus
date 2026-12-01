@@ -33,7 +33,9 @@
 //! activation (`--test`); for displays a test names (`displays::set_test`),
 //! one stand-in each, stacked in from the edge of the primary display that
 //! the test puts them on (`set_test_edge`, the bottom unless it says).
-use super::taskbar_draw::{Group, Layout, Look, Painter, Reserve, lay_out_column, lay_out_within};
+use super::taskbar_draw::{
+    Group, Layout, Look, PaintScratch, Painter, Reserve, lay_out_column, lay_out_within,
+};
 use super::tray_anchor::Edge;
 use crate::settings::TaskbarPlace;
 use std::cell::RefCell;
@@ -123,6 +125,7 @@ struct State {
     /// for the primary display.
     display: String,
     groups: Vec<Group>,
+    revision: u64,
     closed: bool,
 }
 
@@ -164,6 +167,7 @@ impl Monitor {
                 look,
                 display,
                 groups: Vec::new(),
+                revision: 1,
                 closed: false,
             }),
             control: AtomicIsize::new(0),
@@ -185,7 +189,11 @@ impl Monitor {
     }
 
     fn update(&self, change: impl FnOnce(&mut State)) {
-        change(&mut self.shared.state.lock().unwrap());
+        {
+            let mut state = self.shared.state.lock().unwrap();
+            change(&mut state);
+            state.revision = state.revision.wrapping_add(1);
+        }
         self.shared.post(CHANGED);
     }
 
@@ -200,16 +208,22 @@ impl Monitor {
     /// Has the monitor look at its taskbar now rather than at its next
     /// check.
     pub fn look(&self) {
-        self.shared.post(CHANGED);
+        self.update(|_| {});
     }
 
     /// New readings, as the monitor's metrics show them.
-    pub fn readings(&self, groups: Vec<Group>) {
+    pub fn readings(&self, mut groups: Vec<Group>) {
+        for group in &mut groups {
+            for value in &mut group.history {
+                *value = (value.clamp(0., 1.) * 256.).round() / 256.;
+            }
+        }
         let mut state = self.shared.state.lock().unwrap();
         if state.groups == groups {
             return;
         }
         state.groups = groups;
+        state.revision = state.revision.wrapping_add(1);
         drop(state);
         self.shared.post(CHANGED);
     }
@@ -256,6 +270,12 @@ struct Squeeze {
     left_at: i32,
 }
 
+#[derive(Clone, PartialEq)]
+struct ShownState {
+    rect: Option<[i32; 4]>,
+    on: Option<(String, bool)>,
+}
+
 struct Worker {
     shared: Arc<Shared>,
     main: HWND,
@@ -268,6 +288,9 @@ struct Worker {
     stand_in_edge: Edge,
     window: Option<HWND>,
     painter: Option<Painter>,
+    scratch: PaintScratch,
+    candidate: Vec<u8>,
+    surface: LayeredSurface,
     layout: Layout,
     /// The image last given to the window, and where (host client pixels).
     image: Vec<u8>,
@@ -278,6 +301,15 @@ struct Worker {
     squeeze: Option<Squeeze>,
     /// How wide the capsules' values have been lately.
     reserve: Reserve,
+    /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`.
+    shell_flags: Option<(bool, bool)>,
+    /// State revision and geometry of the last full layout pass.
+    applied_revision: Option<u64>,
+    distinct_revisions: u64,
+    reserve_dirty_until: Option<Instant>,
+    last_layout_at: Option<Instant>,
+    last_geometry: Option<Geometry>,
+    last_shown: Option<ShownState>,
     /// When the shell's taskbar was last looked for while missing.
     sought: Option<Instant>,
     failed: bool,
@@ -363,6 +395,9 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
             stand_in_edge: Edge::Bottom,
             window: None,
             painter: None,
+            scratch: PaintScratch::default(),
+            candidate: Vec::new(),
+            surface: LayeredSurface::default(),
             layout: Layout::default(),
             image: Vec::new(),
             placed: None,
@@ -371,13 +406,20 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
             tracking: false,
             squeeze: None,
             reserve: Reserve::default(),
+            shell_flags: None,
+            applied_revision: None,
+            distinct_revisions: 0,
+            reserve_dirty_until: None,
+            last_layout_at: None,
+            last_geometry: None,
+            last_shown: None,
             sought: None,
             failed: false,
         })
     });
     // Closed before the control window existed to hear it.
     if !shared.state.lock().unwrap().closed {
-        with_worker(|worker| worker.refresh());
+        with_worker(|worker| worker.refresh(false));
         let mut message = MSG::default();
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
             unsafe {
@@ -393,8 +435,20 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
     }
     shared.control.store(0, Ordering::Release);
     unsafe {
+        let _ = KillTimer(Some(control), TIMER);
         let _ = DestroyWindow(control);
+        let module = Some(instance());
+        for class in [
+            WINDOW_CLASS,
+            CONTROL_CLASS,
+            START_CLASS,
+            TRAY_CLASS,
+            STAND_IN_CLASS,
+        ] {
+            let _ = UnregisterClassW(class, module);
+        }
     }
+    crate::memory_pressure::decommit_unused_heaps();
 }
 
 unsafe extern "system" fn control_procedure(
@@ -405,7 +459,7 @@ unsafe extern "system" fn control_procedure(
 ) -> LRESULT {
     match message {
         CHANGED | WM_TIMER => {
-            with_worker(|worker| worker.refresh());
+            with_worker(|worker| worker.refresh(message == WM_TIMER));
             LRESULT(0)
         }
         CLOSE => {
@@ -419,9 +473,12 @@ unsafe extern "system" fn control_procedure(
             with_worker(|worker| {
                 // A display came or went: the taskbar chosen may have too.
                 worker.sought = None;
+                worker.shell_flags = None;
+                worker.applied_revision = None;
+                worker.last_geometry = None;
                 worker.light = super::taskbar_light();
                 worker.image.clear();
-                worker.refresh();
+                worker.refresh(false);
             });
             LRESULT(0)
         }
@@ -430,7 +487,7 @@ unsafe extern "system" fn control_procedure(
             with_worker(|worker| {
                 worker.detach();
                 worker.sought = None;
-                worker.refresh();
+                worker.refresh(false);
             });
             LRESULT(0)
         }
@@ -479,7 +536,10 @@ unsafe extern "system" fn window_procedure(
                 if worker.window == Some(hwnd) {
                     worker.window = None;
                     worker.placed = None;
+                    worker.surface.release();
                     worker.image.clear();
+                    worker.applied_revision = None;
+                    worker.last_geometry = None;
                     worker.shown(None);
                 }
             });
@@ -813,19 +873,34 @@ impl Worker {
                 let _ = DestroyWindow(window);
             }
         }
+        self.surface.release();
+        self.scratch.clear();
+        self.candidate = Vec::new();
+        self.image = Vec::new();
+        self.painter = None;
         self.placed = None;
-        self.image.clear();
+        self.applied_revision = None;
+        self.distinct_revisions = 0;
+        self.reserve_dirty_until = None;
+        self.last_layout_at = None;
+        self.last_geometry = None;
         self.hover = false;
         self.tracking = false;
         self.shown(None);
     }
 
-    fn shown(&self, rect: Option<[i32; 4]>) {
-        *SHOWN.lock().unwrap() = rect;
-        *ON.lock().unwrap() = rect.and_then(|_| {
+    fn shown(&mut self, rect: Option<[i32; 4]>) {
+        let on = rect.and_then(|_| {
             let host = self.host.as_ref()?;
             Some((host.wanted.clone(), host.fallback))
         });
+        let next = ShownState { rect, on };
+        if self.last_shown.as_ref() == Some(&next) {
+            return;
+        }
+        *SHOWN.lock().unwrap() = next.rect;
+        *ON.lock().unwrap() = next.on.clone();
+        self.last_shown = Some(next);
         let before = LIVE.swap(rect.is_some(), Ordering::Relaxed);
         // On the taskbar while the window is away: a fresh sample at the
         // faster pace.
@@ -837,9 +912,87 @@ impl Worker {
         }
     }
 
+    fn shell_flags(&mut self) -> (bool, bool) {
+        *self.shell_flags.get_or_insert_with(|| {
+            (
+                explorer_flag(w!("TaskbarAl")).unwrap_or(true),
+                widgets_shown(),
+            )
+        })
+    }
+
     /// Lays the monitor out, places it and draws it as the state, the
     /// taskbar and the pointer now are.
-    fn refresh(&mut self) {
+    fn refresh(&mut self, is_timer: bool) {
+        let now = Instant::now();
+        let locale_tag = argus_core::i18n::locale().tag();
+        if !is_timer {
+            self.sought = None;
+        }
+        if is_timer {
+            let state_guard = self.shared.state.lock().unwrap();
+            if state_guard.closed {
+                return;
+            }
+            let same_revision = self.applied_revision == Some(state_guard.revision)
+                && !state_guard.groups.is_empty();
+            drop(state_guard);
+            if same_revision && self.test {
+                self.stand_ins();
+            }
+            if same_revision
+                && let Some(window) = self.window.filter(|window| alive(*window))
+                && let Some((host_hwnd, stand_in, primary)) = self
+                    .host
+                    .as_ref()
+                    .filter(|host| !host.fallback && alive(host.window))
+                    .map(|host| (host.window, host.stand_in, host.primary))
+                && let Some(bar) = rect_of(host_hwnd)
+            {
+                let scale = unsafe { GetDpiForWindow(host_hwnd) }.max(96) as f32 / 96.;
+                let flags = self.shell_flags();
+                let geometry = Geometry::read(host_hwnd, bar, scale, stand_in, primary, flags);
+                let reserve_settled = match self.reserve_dirty_until {
+                    None => true,
+                    Some(until) => {
+                        now < until
+                            && self.last_layout_at.is_some_and(|at| {
+                                now.saturating_duration_since(at) < Duration::from_secs(2)
+                            })
+                    }
+                };
+                if (geometry.windows11 || geometry.stand_in)
+                    && reserve_settled
+                    && self.last_geometry == Some(geometry)
+                    && self
+                        .painter
+                        .as_ref()
+                        .is_some_and(|painter| painter.locale_tag == locale_tag)
+                    && !self.image.is_empty()
+                {
+                    let on_top = unsafe { GetWindow(host_hwnd, GW_CHILD) }.ok() == Some(window);
+                    if !on_top && let Some((x, y, width, height)) = self.placed {
+                        unsafe {
+                            let _ = SetWindowPos(
+                                window,
+                                Some(HWND_TOP),
+                                x,
+                                y,
+                                width,
+                                height,
+                                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                            );
+                        }
+                    }
+                    self.shown(rect_of(window));
+                    return;
+                }
+                if self.reserve_dirty_until.is_some_and(|until| now >= until) {
+                    self.reserve_dirty_until = None;
+                    self.distinct_revisions = 1;
+                }
+            }
+        }
         let state = self.shared.state.lock().unwrap().clone();
         if state.closed {
             return;
@@ -869,18 +1022,20 @@ impl Worker {
         if self
             .painter
             .as_ref()
-            .is_none_or(|painter| painter.font != font)
+            .is_none_or(|painter| painter.font != font || painter.locale_tag != locale_tag)
         {
             self.painter = Painter::new(font);
             self.image.clear();
+            self.distinct_revisions = 0;
+            self.reserve_dirty_until = None;
         }
+        let stand_in = self.host.as_ref().is_some_and(|host| host.stand_in);
+        let primary = self.host.as_ref().is_none_or(|host| host.primary);
+        let flags = self.shell_flags();
+        let geometry = Geometry::read(host, bar, scale, stand_in, primary, flags);
         let Some(painter) = &self.painter else {
             return;
         };
-        let stand_in = self.host.as_ref().is_some_and(|host| host.stand_in);
-        let primary = self.host.as_ref().is_none_or(|host| host.primary);
-        let geometry = Geometry::read(host, bar, scale, stand_in, primary);
-        let now = Instant::now();
         // The first room along the taskbar that holds a reading, with the
         // readings that fit it.
         let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
@@ -898,6 +1053,15 @@ impl Worker {
             self.detach();
             return;
         };
+        if self.applied_revision != Some(state.revision) {
+            self.applied_revision = Some(state.revision);
+            self.distinct_revisions = self.distinct_revisions.saturating_add(1);
+            if self.distinct_revisions >= 2 {
+                self.reserve_dirty_until = Some(now + Duration::from_secs(61));
+            }
+        }
+        self.last_layout_at = Some(now);
+        self.last_geometry = Some(geometry);
         let length = if vertical {
             layout.height
         } else {
@@ -935,15 +1099,22 @@ impl Worker {
         let Some(painter) = &self.painter else {
             return;
         };
-        let Some(image) = painter.paint(&self.layout, self.light, self.hover, scale) else {
+        if !painter.paint_into(
+            &self.layout,
+            self.light,
+            self.hover,
+            scale,
+            &mut self.scratch,
+            &mut self.candidate,
+        ) {
             return;
-        };
-        if image == self.image {
+        }
+        if self.candidate == self.image {
             return;
         }
         let (width, height) = (self.layout.width, self.layout.height);
-        if present(window, &image, width, height) {
-            self.image = image;
+        if self.surface.present(window, &self.candidate, width, height) {
+            std::mem::swap(&mut self.image, &mut self.candidate);
         } else if !std::mem::replace(&mut self.failed, true) {
             argus_core::diagnostics::warn("taskbar monitor drawing", "layered update failed");
         }
@@ -1091,61 +1262,131 @@ fn resize_along(tasks: HWND, strip: [i32; 4], buttons: [i32; 4], axis: usize, en
     }
 }
 
-/// Gives a layered window `image` (premultiplied BGRA) at its size.
-fn present(window: HWND, image: &[u8], width: i32, height: i32) -> bool {
-    unsafe {
-        let screen = GetDC(None);
-        let memory = CreateCompatibleDC(Some(screen));
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width,
-                biHeight: -height,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut bits = std::ptr::null_mut();
-        let mut shown = false;
-        if let Ok(bitmap) =
-            CreateDIBSection(Some(memory), &info, DIB_RGB_COLORS, &mut bits, None, 0)
-        {
-            if !bits.is_null() && image.len() == (width * height * 4) as usize {
-                std::ptr::copy_nonoverlapping(image.as_ptr(), bits.cast::<u8>(), image.len());
-                let old = SelectObject(memory, bitmap.into());
-                let size = SIZE {
-                    cx: width,
-                    cy: height,
-                };
-                let origin = POINT::default();
-                let blend = BLENDFUNCTION {
-                    BlendOp: AC_SRC_OVER as u8,
-                    BlendFlags: 0,
-                    SourceConstantAlpha: 255,
-                    AlphaFormat: AC_SRC_ALPHA as u8,
-                };
-                shown = UpdateLayeredWindow(
-                    window,
-                    Some(screen),
-                    None,
-                    Some(&size),
-                    Some(memory),
-                    Some(&origin),
-                    COLORREF(0),
-                    Some(&blend),
-                    ULW_ALPHA,
-                )
-                .is_ok();
-                SelectObject(memory, old);
-            }
-            let _ = DeleteObject(bitmap.into());
+/// Reusable memory DC and 32-bit DIB section for `UpdateLayeredWindow`,
+/// released immediately when the monitor detaches or shuts down.
+struct LayeredSurface {
+    dc: HDC,
+    bitmap: HBITMAP,
+    old: HGDIOBJ,
+    bits: *mut u8,
+    width: i32,
+    height: i32,
+}
+
+impl Default for LayeredSurface {
+    fn default() -> Self {
+        Self {
+            dc: HDC::default(),
+            bitmap: HBITMAP::default(),
+            old: HGDIOBJ::default(),
+            bits: std::ptr::null_mut(),
+            width: 0,
+            height: 0,
         }
-        let _ = DeleteDC(memory);
-        ReleaseDC(None, screen);
-        shown
+    }
+}
+
+impl Drop for LayeredSurface {
+    fn drop(&mut self) {
+        self.release();
+    }
+}
+
+impl LayeredSurface {
+    fn release(&mut self) {
+        unsafe {
+            if !self.dc.is_invalid() {
+                if !self.bitmap.is_invalid() {
+                    SelectObject(self.dc, self.old);
+                    let _ = DeleteObject(self.bitmap.into());
+                }
+                let _ = DeleteDC(self.dc);
+            }
+        }
+        self.dc = HDC::default();
+        self.bitmap = HBITMAP::default();
+        self.old = HGDIOBJ::default();
+        self.bits = std::ptr::null_mut();
+        self.width = 0;
+        self.height = 0;
+    }
+
+    /// Gives a layered window `image` (premultiplied BGRA) at its size.
+    fn present(&mut self, window: HWND, image: &[u8], width: i32, height: i32) -> bool {
+        if width <= 0 || height <= 0 || image.len() != (width * height * 4) as usize {
+            return false;
+        }
+        unsafe {
+            if self.dc.is_invalid()
+                || self.bits.is_null()
+                || self.width != width
+                || self.height != height
+            {
+                self.release();
+                let memory = CreateCompatibleDC(None);
+                if memory.is_invalid() {
+                    return false;
+                }
+                let info = BITMAPINFO {
+                    bmiHeader: BITMAPINFOHEADER {
+                        biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                        biWidth: width,
+                        biHeight: -height,
+                        biPlanes: 1,
+                        biBitCount: 32,
+                        biCompression: BI_RGB.0,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                };
+                let mut bits = std::ptr::null_mut();
+                let Ok(bitmap) =
+                    CreateDIBSection(Some(memory), &info, DIB_RGB_COLORS, &mut bits, None, 0)
+                else {
+                    let _ = DeleteDC(memory);
+                    return false;
+                };
+                if bits.is_null() {
+                    let _ = DeleteObject(bitmap.into());
+                    let _ = DeleteDC(memory);
+                    return false;
+                };
+                let old = SelectObject(memory, bitmap.into());
+                self.dc = memory;
+                self.bitmap = bitmap;
+                self.old = old;
+                self.bits = bits.cast::<u8>();
+                self.width = width;
+                self.height = height;
+            }
+            std::ptr::copy_nonoverlapping(image.as_ptr(), self.bits, image.len());
+            let size = SIZE {
+                cx: width,
+                cy: height,
+            };
+            let origin = POINT::default();
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+            let screen = GetDC(None);
+            let shown = UpdateLayeredWindow(
+                window,
+                Some(screen),
+                None,
+                Some(&size),
+                Some(self.dc),
+                Some(&origin),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            )
+            .is_ok();
+            ReleaseDC(None, screen);
+            shown
+        }
     }
 }
 
@@ -1171,7 +1412,14 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
-    fn read(host: HWND, bar: [i32; 4], scale: f32, stand_in: bool, primary: bool) -> Self {
+    fn read(
+        host: HWND,
+        bar: [i32; 4],
+        scale: f32,
+        stand_in: bool,
+        primary: bool,
+        (shell_centred, shell_widgets): (bool, bool),
+    ) -> Self {
         // The tray, and the start button, start within the taskbar along
         // it: right of its left end, or below its top on a vertical one.
         let vertical = bar[3] - bar[1] > bar[2] - bar[0];
@@ -1190,8 +1438,8 @@ impl Geometry {
             bar,
             tray,
             windows11: shell || stand_in,
-            centred: stand_in || (shell && explorer_flag(w!("TaskbarAl")).unwrap_or(true)),
-            widgets: shell && primary && widgets_shown(),
+            centred: stand_in || (shell && shell_centred),
+            widgets: shell && primary && shell_widgets,
             start: child(w!("Start")),
             scale,
             stand_in,

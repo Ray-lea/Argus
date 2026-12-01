@@ -15,8 +15,34 @@
 pub(crate) use argus_view_logic::taskbar_layout::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::{BOOL, HSTRING, IUnknown, Interface, Ref, implement};
+
+const MAX_PAINTER_WIDTHS: usize = 512;
+
+fn width_cache_key(size: i32, value: bool, text: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    (size, value, text).hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Reusable scratch buffers for `Painter::paint_into`, avoiding ~380 KiB of
+/// temporary `[f32; 4]` and alpha-texture allocations on every taskbar tick.
+#[derive(Default)]
+pub(crate) struct PaintScratch {
+    pixels: Vec<[f32; 4]>,
+    backdrop: Vec<[f32; 4]>,
+    samples: Vec<u8>,
+}
+
+impl PaintScratch {
+    pub(crate) fn clear(&mut self) {
+        self.pixels = Vec::new();
+        self.backdrop = Vec::new();
+        self.samples = Vec::new();
+    }
+}
 
 type Rgb = [f32; 3];
 
@@ -187,8 +213,11 @@ pub(crate) struct Painter {
     collection: IDWriteFontCollection1,
     family: HSTRING,
     locale: HSTRING,
+    pub locale_tag: &'static str,
     /// The formats made so far, by size and weight (a value's or a name's).
     formats: RefCell<HashMap<(i32, bool), IDWriteTextFormat>>,
+    /// Cached `Fonts::width` measurements keyed by `(size, value, text)` hash.
+    widths: RefCell<HashMap<u64, (i32, bool, String, i32)>>,
     typography: IDWriteTypography,
     /// The capitals' height per pixel of size.
     cap: f32,
@@ -247,12 +276,15 @@ impl Painter {
                 .ok()?;
             let mut metrics = DWRITE_FONT_METRICS::default();
             face.GetMetrics(&mut metrics);
+            let locale_tag = argus_core::i18n::locale().tag();
             Some(Self {
                 renderer: Renderer.into(),
                 collection,
                 family,
-                locale: HSTRING::from(argus_core::i18n::locale().tag()),
+                locale: HSTRING::from(locale_tag),
+                locale_tag,
                 formats: RefCell::new(HashMap::new()),
+                widths: RefCell::new(HashMap::new()),
                 typography,
                 cap: f32::from(metrics.capHeight) / f32::from(metrics.designUnitsPerEm.max(1)),
                 value_weight,
@@ -332,6 +364,7 @@ impl Painter {
     fn draw(
         &self,
         pixels: &mut [[f32; 4]],
+        samples: &mut Vec<u8>,
         width: i32,
         height: i32,
         text: &str,
@@ -347,6 +380,7 @@ impl Painter {
         let mut target = Target {
             painter: self,
             pixels,
+            samples,
             width,
             height,
             baseline: origin[1],
@@ -367,15 +401,32 @@ impl Painter {
     /// fill when `hover`. Every pixel keeps a trace of alpha so that the
     /// whole window answers the pointer, not only its glyphs.
     pub fn paint(&self, layout: &Layout, light: bool, hover: bool, scale: f32) -> Option<Vec<u8>> {
+        let mut scratch = PaintScratch::default();
+        let mut bytes = Vec::new();
+        self.paint_into(layout, light, hover, scale, &mut scratch, &mut bytes)
+            .then_some(bytes)
+    }
+
+    pub(crate) fn paint_into(
+        &self,
+        layout: &Layout,
+        light: bool,
+        hover: bool,
+        scale: f32,
+        scratch: &mut PaintScratch,
+        bytes: &mut Vec<u8>,
+    ) -> bool {
         let (width, height) = (layout.width, layout.height);
         if width <= 0 || height <= 0 {
-            return None;
+            return false;
         }
         let colors = colors(light);
-        let mut pixels = vec![[0f32; 4]; (width * height) as usize];
+        let len = (width * height) as usize;
+        scratch.pixels.clear();
+        scratch.pixels.resize(len, [0f32; 4]);
         for tile in &layout.tiles {
             fill(
-                &mut pixels,
+                &mut scratch.pixels,
                 width,
                 tile.rect.map(|v| v as f32),
                 6. * scale,
@@ -383,7 +434,7 @@ impl Painter {
                 colors.tile,
             );
             sparkline(
-                &mut pixels,
+                &mut scratch.pixels,
                 width,
                 tile.curve,
                 &tile.history,
@@ -394,7 +445,7 @@ impl Painter {
         for pill in &layout.pills {
             let [left, top, right, bottom] = pill.rect.map(|v| v as f32);
             fill(
-                &mut pixels,
+                &mut scratch.pixels,
                 width,
                 [left, top, right, bottom],
                 (bottom - top) / 2.,
@@ -403,7 +454,7 @@ impl Painter {
             );
             if let Some(([x, y], radius)) = pill.dot {
                 fill(
-                    &mut pixels,
+                    &mut scratch.pixels,
                     width,
                     [x - radius, y - radius, x + radius, y + radius],
                     radius,
@@ -414,7 +465,8 @@ impl Painter {
         }
         for run in &layout.runs {
             self.draw(
-                &mut pixels,
+                &mut scratch.pixels,
+                &mut scratch.samples,
                 width,
                 height,
                 &run.text,
@@ -430,7 +482,7 @@ impl Painter {
         // and every pixel keeps a trace of alpha for pointer hit-testing.
         let opacity = f32::from(layout.opacity.clamp(60, 100)) / 100.;
         if opacity < 1. {
-            for pixel in &mut pixels {
+            for pixel in &mut scratch.pixels {
                 for channel in pixel {
                     *channel *= opacity;
                 }
@@ -439,12 +491,13 @@ impl Painter {
         if hover {
             // Inset across the taskbar, as its buttons' fill, behind the
             // monitor's content.
-            let mut backdrop = vec![[0f32; 4]; (width * height) as usize];
+            scratch.backdrop.clear();
+            scratch.backdrop.resize(len, [0f32; 4]);
             let inset = (2. * scale).round();
             let (w, h) = (width as f32, height as f32);
             let (color, alpha) = colors.hover;
             fill(
-                &mut backdrop,
+                &mut scratch.backdrop,
                 width,
                 if layout.vertical {
                     [inset, 0., w - inset, h]
@@ -455,19 +508,22 @@ impl Painter {
                 color,
                 alpha,
             );
-            for (fg, bg) in pixels.iter_mut().zip(backdrop) {
+            for (fg, bg) in scratch.pixels.iter_mut().zip(&scratch.backdrop) {
                 let clear = 1. - fg[3];
                 for channel in 0..4 {
                     fg[channel] += bg[channel] * clear;
                 }
             }
+        } else if scratch.backdrop.capacity() > 0 {
+            scratch.backdrop = Vec::new();
         }
-        let mut bytes = Vec::with_capacity(pixels.len() * 4);
-        for [r, g, b, a] in pixels {
+        bytes.clear();
+        bytes.reserve(len * 4);
+        for &[r, g, b, a] in &scratch.pixels {
             let byte = |v: f32| (v.clamp(0., 1.) * 255. + 0.5) as u8;
             bytes.extend([byte(b), byte(g), byte(r), byte(a).max(1)]);
         }
-        Some(bytes)
+        true
     }
 }
 
@@ -476,12 +532,25 @@ impl Fonts for Painter {
         if text.is_empty() {
             return 0;
         }
+        let key = width_cache_key(size, value, text);
+        if let Some(cached) = self.widths.borrow().get(&key).and_then(|entry| {
+            (entry.0 == size && entry.1 == value && entry.2 == text).then_some(entry.3)
+        }) {
+            return cached;
+        }
         let mut metrics = DWRITE_TEXT_METRICS::default();
-        self.text(text, size, value)
+        let measured = self
+            .text(text, size, value)
             .and_then(|layout| unsafe { layout.GetMetrics(&mut metrics) }.ok())
             .map_or(0, |_| {
                 metrics.widthIncludingTrailingWhitespace.ceil() as i32
-            })
+            });
+        let mut widths = self.widths.borrow_mut();
+        if widths.len() >= MAX_PAINTER_WIDTHS {
+            widths.clear();
+        }
+        widths.insert(key, (size, value, text.to_owned(), measured));
+        measured
     }
 
     fn cap(&self, size: i32) -> f32 {
@@ -527,6 +596,7 @@ fn apply_alpha_correction(alpha: f32, brightness: f32, gamma_ratios: [f32; 4]) -
 struct Target<'a> {
     painter: &'a Painter,
     pixels: &'a mut [[f32; 4]],
+    samples: &'a mut Vec<u8>,
     width: i32,
     height: i32,
     /// The row's baseline, pixels from the image's top.
@@ -595,8 +665,9 @@ impl Target<'_> {
         if columns <= 0 || rows <= 0 {
             return Ok(());
         }
-        let mut samples = vec![0u8; (columns * rows) as usize * stride];
-        unsafe { analysis.CreateAlphaTexture(texture, &bounds, &mut samples)? };
+        self.samples.clear();
+        self.samples.resize((columns * rows) as usize * stride, 0);
+        unsafe { analysis.CreateAlphaTexture(texture, &bounds, self.samples)? };
         let [wr, wg, wb] = self.painter.weights;
         let brightness = color_brightness(self.color);
         let contrast = light_on_dark_contrast(self.painter.contrast, brightness);
@@ -612,14 +683,14 @@ impl Target<'_> {
                 }
                 let at = (row * columns + column) as usize * stride;
                 let coverage = if stride == 3 {
-                    ((wr * u16::from(samples[at])
-                        + wg * u16::from(samples[at + 1])
-                        + wb * u16::from(samples[at + 2])
+                    ((wr * u16::from(self.samples[at])
+                        + wg * u16::from(self.samples[at + 1])
+                        + wb * u16::from(self.samples[at + 2])
                         + 128)
                         >> 8) as f32
                         / 255.
                 } else {
-                    f32::from(samples[at]) / 255.
+                    f32::from(self.samples[at]) / 255.
                 };
                 if coverage <= 0. {
                     continue;
