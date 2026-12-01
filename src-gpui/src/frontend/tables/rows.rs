@@ -176,10 +176,23 @@ impl Desktop {
         // Rows picked together that no longer show drop out of the picks.
         self.follow_picks();
         self.configure_table(cx);
+        let mut detached_rows = Vec::new();
+        let active_page = self.nav.page.as_str();
+        for (table_page, (state, _)) in &self.table_chrome.tables {
+            if table_page != active_page {
+                let released = state.update(cx, |state, _| state.delegate_mut().release_detached());
+                if let Some(released) = released {
+                    detached_rows.push(released);
+                }
+            }
+        }
         // Retain old rows until delegates release them, then reclaim the value trees off-thread.
-        if !previous_rows.is_empty() {
+        if !previous_rows.is_empty() || !detached_rows.is_empty() {
             cx.background_executor()
-                .spawn(async move { drop(previous_rows) })
+                .spawn(async move {
+                    drop(previous_rows);
+                    drop(detached_rows);
+                })
                 .detach();
         }
     }

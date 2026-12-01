@@ -536,6 +536,21 @@ impl Desktop {
         let mut parts = self.overlay.dialog_parts.borrow_mut();
         parts.remove(&(id, 0));
         parts.remove(&(id, 1));
+        drop(parts);
+        let prefix = format!("modal-{id}-");
+        let mut focus = self.nav.widget_focus.borrow_mut();
+        focus.retain(|key, _| !key.as_ref().starts_with(&prefix));
+        let focus_len = focus.len();
+        if focus.capacity() > focus_len.saturating_mul(2).max(32) {
+            focus.shrink_to(focus_len.max(16));
+        }
+        drop(focus);
+        let mut anchors = self.nav.anchors.borrow_mut();
+        anchors.retain(|key, _| !key.as_ref().starts_with(&prefix));
+        let anchors_len = anchors.len();
+        if anchors.capacity() > anchors_len.saturating_mul(2).max(64) {
+            anchors.shrink_to(anchors_len.max(32));
+        }
     }
 
     pub(in crate::frontend) fn dialog_test_state(&self) -> Value {

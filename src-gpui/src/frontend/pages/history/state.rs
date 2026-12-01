@@ -593,6 +593,20 @@ impl Kinds {
     }
 }
 
+impl HistoryState {
+    /// Drops transient render caches and hover/glide scratch when leaving the history page.
+    pub(in crate::frontend) fn release_detached(&mut self) {
+        self.table_cache = None;
+        self.gliding = None;
+        self.glides.clear();
+        self.glides.shrink_to_fit();
+        self.tip = None;
+        self.tip_for = None;
+        self.picker = None;
+        self.chooser = None;
+    }
+}
+
 impl Default for HistoryState {
     fn default() -> Self {
         let table_scroll = gpui_kit::gpui::UniformListScrollHandle::new();

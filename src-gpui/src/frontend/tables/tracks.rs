@@ -51,6 +51,21 @@ impl WidthGlide {
     }
 }
 impl NativeTable {
+    /// Drops detached row slices, shaped cell caches, and group bands when a
+    /// table page is no longer active; column widths and scroll state remain.
+    pub(super) fn release_detached(&mut self) -> Option<Arc<Vec<Row>>> {
+        self.cell_values.release();
+        if !self.group_view.groups.is_empty() {
+            self.group_view.groups = Rc::new(Vec::new());
+        }
+        if !self.picked.is_empty() {
+            self.picked = Rc::new(HashSet::new());
+        }
+        self.echo.clear();
+        self.echo.shrink_to_fit();
+        (!self.rows.is_empty()).then(|| std::mem::replace(&mut self.rows, Arc::new(Vec::new())))
+    }
+
     /// The service, startup and connection tables size their fixed columns for
     /// Chinese and English; a longer header or state label in the current
     /// language widens its column instead of being cut off. Measured once per

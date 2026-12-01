@@ -17,6 +17,10 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.nav.page != "history" {
+            self.perf.history.release_detached();
+            self.perf.history_parked.release_detached();
+        }
         match self.nav.page.as_str() {
             "processes" => {
                 if self.snapshot.is_none() {

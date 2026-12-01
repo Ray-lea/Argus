@@ -3,10 +3,22 @@
 use super::*;
 use crate::frontend::plain::{Plain, PlainStyled as _, Prepainted, plain, plain_text};
 
+struct SavedNameLayouts {
+    title: SharedString,
+    detail: SharedString,
+    title_layout: cell_text::CachedTextLayout,
+    detail_layout: cell_text::CachedTextLayout,
+}
+
 /// A name's data-dependent marks, shared by every frame of the same row list.
 /// Page-specific visibility remains in `name_cell`; these facts have no theme
 /// or language dependencies and contain no process-image handles.
 pub(super) struct NameFacts {
+    pub key: String,
+    pub title: SharedString,
+    pub detail: SharedString,
+    pub title_layout: cell_text::CachedTextLayout,
+    pub detail_layout: cell_text::CachedTextLayout,
     /// Members in efficiency mode, including those hidden by a folded group.
     pub efficiency_count: usize,
     /// Every member is suspended. An empty list preserves `Iterator::all`.
@@ -34,6 +46,7 @@ impl NameFacts {
         row: &Row,
         leaks: &crate::frontend::leaks::LeakAnnotations,
         owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+        saved: Option<SavedNameLayouts>,
     ) -> Self {
         let mut efficiency_count = 0usize;
         let mut all_suspended = true;
@@ -49,7 +62,33 @@ impl NameFacts {
         };
         let primary = row.primary_process();
         let startup = row.startup_info();
+        let title: SharedString = row.title.clone().into();
+        let detail: SharedString = if row.detail.is_empty() {
+            SharedString::new_static("")
+        } else {
+            row.detail.clone().into()
+        };
+        let (title_layout, detail_layout) = match saved {
+            Some(prev) => (
+                if prev.title == title {
+                    prev.title_layout
+                } else {
+                    Default::default()
+                },
+                if prev.detail == detail {
+                    prev.detail_layout
+                } else {
+                    Default::default()
+                },
+            ),
+            None => Default::default(),
+        };
         Self {
+            key: row.key.clone(),
+            title,
+            detail,
+            title_layout,
+            detail_layout,
             efficiency_count,
             all_suspended,
             suspended: primary.is_some_and(|p| p.suspended),
@@ -137,7 +176,6 @@ pub(super) struct CellSpec {
     truncate: bool,
     end: bool,
     hint_area: HintArea,
-    shape: cell_text::ShapeSlot,
 }
 
 impl CellSpec {
@@ -159,7 +197,6 @@ impl CellSpec {
             truncate: false,
             end: field.end,
             hint_area: HintArea::None,
-            shape: cell_text::ShapeSlot::default(),
         };
         if row.section.is_some() {
             spec.color = Some(if row.expanded { p.faint } else { p.muted });
@@ -251,11 +288,10 @@ impl CellSpec {
         spec
     }
 
-    fn cell(&mut self) -> cell_text::CellText {
-        let cache = self.shape.handle();
+    fn cell(&self, pool: cell_text::ShapePoolHandle) -> cell_text::CellText {
         let mut cell = cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING))
             .end(self.end)
-            .with_cache(cache);
+            .with_pool(pool);
         if let Some(color) = self.color {
             cell = cell.color(color);
         }
@@ -274,29 +310,64 @@ impl CellSpec {
 
 struct ColumnCells {
     key: &'static str,
-    cells: Vec<Option<CellSpec>>,
+    cells: Vec<(u64, Option<CellSpec>)>,
 }
 
 /// Display values shared by drawing and automatic widths. Row identity owns
 /// the name facts; units, page, locale and style also invalidate cell specs.
-/// Indexed by column slot and row index so scroll frames never hash cell keys.
-#[derive(Default)]
+/// Indexed by column slot and row index with generation stamps so snapshots
+/// invalidate in O(1) while reusing shaped text across frames and snapshots.
 pub(super) struct CellValues {
     source: std::sync::Weak<Vec<Row>>,
     pub(super) leaks: Arc<crate::frontend::leaks::LeakAnnotations>,
     page: String,
     bits: bool,
     style: Option<CellStyle>,
+    pub(super) style_epoch: u64,
+    value_gen: u64,
+    name_gen: u64,
     row_count: usize,
     columns: Vec<ColumnCells>,
-    names: Vec<Option<NameFacts>>,
+    names: Vec<(u64, Option<NameFacts>)>,
+    prev_names_by_key: HashMap<String, SavedNameLayouts>,
+    pub(super) shape_pool: cell_text::ShapePoolHandle,
+}
+
+impl Default for CellValues {
+    fn default() -> Self {
+        Self {
+            source: std::sync::Weak::new(),
+            leaks: Arc::default(),
+            page: String::new(),
+            bits: false,
+            style: None,
+            style_epoch: 1,
+            value_gen: 1,
+            name_gen: 1,
+            row_count: 0,
+            columns: Vec::new(),
+            names: Vec::new(),
+            prev_names_by_key: HashMap::new(),
+            shape_pool: cell_text::ShapePoolHandle::default(),
+        }
+    }
 }
 
 impl CellValues {
+    fn bump_gen(stamp: &mut u64) {
+        *stamp = stamp.wrapping_add(1);
+        if *stamp == 0 {
+            *stamp = 1;
+        }
+    }
+
     fn clear_values(&mut self) {
+        Self::bump_gen(&mut self.value_gen);
         let cap_limit = self.row_count.saturating_mul(2).max(64);
         for column in &mut self.columns {
-            column.cells.clear();
+            if column.cells.len() > self.row_count {
+                column.cells.truncate(self.row_count);
+            }
             if column.cells.capacity() > cap_limit {
                 column.cells.shrink_to(self.row_count);
             }
@@ -304,14 +375,18 @@ impl CellValues {
     }
 
     /// Releases cached cell specs, shaped lines, and name facts back to the allocator.
-    #[cfg(test)]
     pub(super) fn release(&mut self) {
         self.source = std::sync::Weak::new();
         self.row_count = 0;
+        Self::bump_gen(&mut self.value_gen);
+        Self::bump_gen(&mut self.name_gen);
         self.columns.clear();
         self.columns.shrink_to_fit();
         self.names.clear();
         self.names.shrink_to_fit();
+        self.prev_names_by_key.clear();
+        self.prev_names_by_key.shrink_to_fit();
+        self.shape_pool.release();
     }
 
     pub(super) fn configure(
@@ -327,7 +402,32 @@ impl CellValues {
         {
             self.row_count = rows.len();
             self.clear_values();
-            self.names.clear();
+            let old_name_gen = self.name_gen;
+            self.prev_names_by_key.clear();
+            for (slot_gen, slot) in &mut self.names {
+                if *slot_gen == old_name_gen
+                    && let Some(facts) = slot.take()
+                {
+                    self.prev_names_by_key.insert(
+                        facts.key,
+                        SavedNameLayouts {
+                            title: facts.title,
+                            detail: facts.detail,
+                            title_layout: facts.title_layout,
+                            detail_layout: facts.detail_layout,
+                        },
+                    );
+                }
+            }
+            let prev_cap_limit = self.prev_names_by_key.len().saturating_mul(2).max(64);
+            if self.prev_names_by_key.capacity() > prev_cap_limit {
+                self.prev_names_by_key
+                    .shrink_to(self.prev_names_by_key.len().max(32));
+            }
+            Self::bump_gen(&mut self.name_gen);
+            if self.names.len() > self.row_count {
+                self.names.truncate(self.row_count);
+            }
             let cap_limit = self.row_count.saturating_mul(2).max(64);
             if self.names.capacity() > cap_limit {
                 self.names.shrink_to(self.row_count);
@@ -338,6 +438,7 @@ impl CellValues {
         if self.page != page || self.bits != bits {
             if self.page != page {
                 self.columns.clear();
+                self.prev_names_by_key.clear();
                 self.page.clear();
                 self.page.push_str(page);
             } else {
@@ -353,6 +454,8 @@ impl CellValues {
         let key = StyleKey::current(cx);
         if self.style.as_ref().is_none_or(|style| style.key != key) {
             self.clear_values();
+            self.style_epoch = self.style_epoch.wrapping_add(1);
+            self.shape_pool.clear();
             self.style = Some(CellStyle {
                 key,
                 palette: Palette::current(cx),
@@ -376,7 +479,7 @@ impl CellValues {
         index: usize,
         row: &Row,
         field: &Field,
-    ) -> &mut CellSpec {
+    ) -> &CellSpec {
         self.slot_mut(Some(column), index, row, field)
     }
 
@@ -386,7 +489,7 @@ impl CellValues {
         index: usize,
         row: &Row,
         field: &Field,
-    ) -> &mut CellSpec {
+    ) -> &CellSpec {
         let col_idx = column_hint
             .and_then(|hint| hint.checked_sub(1))
             .filter(|&slot| {
@@ -409,13 +512,19 @@ impl CellValues {
         let leaks = &self.leaks;
         let bits = self.bits;
         let processes = self.page == "processes";
+        let stamp = self.value_gen;
         let column = &mut self.columns[col_idx];
         if index >= column.cells.len() {
-            let len = (index + 1).max(self.row_count);
-            column.cells.resize_with(len, || None);
+            column.cells.resize_with(index + 1, || (0, None));
         }
-        column.cells[index]
-            .get_or_insert_with(|| CellSpec::of(row, field, bits, processes, style, leaks))
+        let slot = &mut column.cells[index];
+        if slot.0 != stamp || slot.1.is_none() {
+            *slot = (
+                stamp,
+                Some(CellSpec::of(row, field, bits, processes, style, leaks)),
+            );
+        }
+        slot.1.as_ref().expect("cell spec initialized")
     }
 
     /// Initialize after the row list is installed, once even for large groups.
@@ -426,24 +535,39 @@ impl CellValues {
         owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
     ) -> &NameFacts {
         if index >= self.names.len() {
-            let len = (index + 1).max(self.row_count);
-            self.names.resize_with(len, || None);
+            self.names.resize_with(index + 1, || (0, None));
         }
+        let stamp = self.name_gen;
         let leaks = &self.leaks;
-        self.names[index].get_or_insert_with(|| NameFacts::of(row, leaks, owners))
+        let slot = &mut self.names[index];
+        if slot.0 != stamp || slot.1.is_none() {
+            let saved = self.prev_names_by_key.remove(&row.key);
+            *slot = (stamp, Some(NameFacts::of(row, leaks, owners, saved)));
+        }
+        slot.1.as_ref().expect("name facts initialized")
     }
 
     #[cfg(test)]
     fn value_count(&self) -> usize {
+        let stamp = self.value_gen;
         self.columns
             .iter()
-            .map(|col| col.cells.iter().flatten().count())
+            .map(|col| {
+                col.cells
+                    .iter()
+                    .filter(|(slot_gen, spec)| *slot_gen == stamp && spec.is_some())
+                    .count()
+            })
             .sum()
     }
 
     #[cfg(test)]
     fn name_count(&self) -> usize {
-        self.names.iter().flatten().count()
+        let stamp = self.name_gen;
+        self.names
+            .iter()
+            .filter(|(slot_gen, facts)| *slot_gen == stamp && facts.is_some())
+            .count()
     }
 }
 
@@ -489,8 +613,9 @@ impl NativeTable {
                 | CellKind::Protocol
         );
         if column > 0 && (row.section.is_some() || !marked) {
+            let pool = self.cell_values.shape_pool.clone();
             let spec = self.cell_values.get_column(column, row_index, row, field);
-            let cell = spec.cell();
+            let cell = spec.cell(pool);
             let hint_area = spec.hint_area;
             return Content::Text(self.text_cell(row_index, row, field, cell, hint_area, cx));
         }
@@ -886,10 +1011,14 @@ impl NativeTable {
         self.name_facts(row_index, cx);
         let row = &self.rows[row_index];
         let facts = self.cell_values.names[row_index]
+            .1
             .as_ref()
             .expect("name facts prepared");
+        let style_epoch = self.cell_values.style_epoch;
         let p = &self.cell_values.style().palette;
         let owner = self.owner.clone();
+        let owner_entity = self.owner.upgrade();
+        let app = owner_entity.as_ref().map(|entity| entity.read(cx));
         let near = self.is_near(row_index);
         let fold = |expanded: bool, key: String, owner: WeakEntity<Desktop>| {
             let hover = p.hover;
@@ -929,10 +1058,7 @@ impl NativeTable {
             .tone(row_index)
             .map_or(p.accent, |tone| tone.color(p));
         if let Some(user) = row.user {
-            let locked = self
-                .owner
-                .upgrade()
-                .is_some_and(|owner| !owner.read(cx).process.query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
             return element
                 .pl(px(6.))
                 .gap_2()
@@ -964,27 +1090,32 @@ impl NativeTable {
                         ),
                 )
                 .child(
-                    plain_text(row.title.clone())
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .truncate()
-                        .text_size(theme::font(14.))
-                        .font_weight(theme::LABEL_WEIGHT)
-                        .text_color(p.ink),
+                    cell_text::cached_inline_text(
+                        facts.title.clone(),
+                        style_epoch,
+                        facts.title_layout.clone(),
+                    )
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme::font(14.))
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .text_color(p.ink),
                 )
                 // How many processes, and whether the user is disconnected.
                 .child(
-                    plain_text(row.detail.clone())
-                        .flex_shrink_0()
-                        .text_size(theme::font(12.))
-                        .text_color(p.faint),
+                    cell_text::cached_inline_text(
+                        facts.detail.clone(),
+                        style_epoch,
+                        facts.detail_layout.clone(),
+                    )
+                    .flex_shrink_0()
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint),
                 );
         }
         if let Some(section) = &row.section {
-            let locked = self
-                .owner
-                .upgrade()
-                .is_some_and(|owner| !owner.read(cx).process.query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
             let _ = section;
             return element
                 .pl(px(6. + inset))
@@ -1002,13 +1133,17 @@ impl NativeTable {
                         .bg(tone),
                 )
                 .child(
-                    plain_text(row.title.clone())
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .truncate()
-                        .text_size(theme::font(14.))
-                        .font_weight(theme::LABEL_WEIGHT)
-                        .text_color(p.ink),
+                    cell_text::cached_inline_text(
+                        facts.title.clone(),
+                        style_epoch,
+                        facts.title_layout.clone(),
+                    )
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme::font(14.))
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .text_color(p.ink),
                 )
                 .child(
                     plain()
@@ -1036,10 +1171,7 @@ impl NativeTable {
         let processes = self.page == "processes";
         // Connections gathered under their programs fold as process groups do.
         let grouped = self.page == "network"
-            && self
-                .owner
-                .upgrade()
-                .is_some_and(|owner| owner.read(cx).net_lists.connection_view == "apps");
+            && app.is_some_and(|desktop| desktop.net_lists.connection_view == "apps");
         let mut element = element.gap_2();
         if processes || grouped {
             element = element.pl(px(6. + inset + row.depth as f32 * 20.));
@@ -1054,7 +1186,7 @@ impl NativeTable {
         if self.page != "services" {
             let image = facts
                 .icon_id
-                .and_then(|id| self.owner.upgrade()?.read(cx).process_image(id));
+                .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));
             let kernel = processes && facts.kernel;
             // An image is the flex item itself, where the box around the
             // fallback icon gives that icon its place.
@@ -1071,13 +1203,17 @@ impl NativeTable {
         }
         let group = (processes || grouped) && facts.members > 1;
         let off = self.page == "startup" && facts.startup_disabled;
-        let name = plain_text(row.title.clone())
-            .min_w_0()
-            .flex_shrink(1.)
-            .truncate()
-            .when(group, |d| d.font_weight(theme::LABEL_WEIGHT))
-            .when(processes && facts.suspended, |d| d.text_color(p.muted))
-            .when(off, |d| d.text_color(p.muted));
+        let name = cell_text::cached_inline_text(
+            facts.title.clone(),
+            style_epoch,
+            facts.title_layout.clone(),
+        )
+        .min_w_0()
+        .flex_shrink(1.)
+        .truncate()
+        .when(group, |d| d.font_weight(theme::LABEL_WEIGHT))
+        .when(processes && facts.suspended, |d| d.text_color(p.muted))
+        .when(off, |d| d.text_color(p.muted));
         // The name and the marks after it carry their own `title`s.
         element = element.child(if near {
             self.hint_text(name, row, "name", self.name_hint(row, cx))
@@ -1133,13 +1269,17 @@ impl NativeTable {
         // The image name gives way first in a narrow column, cut short with
         // an ellipsis before the name is; it does not fill the column, so the
         // marks after it stay beside the text however wide the column is.
-        if processes && !row.detail.is_empty() {
+        if processes && !facts.detail.is_empty() {
             element = element.child(
-                plain_text(row.detail.clone())
-                    .flex_shrink(1000.)
-                    .min_w_0()
-                    .truncate()
-                    .text_color(p.faint),
+                cell_text::cached_inline_text(
+                    facts.detail.clone(),
+                    style_epoch,
+                    facts.detail_layout.clone(),
+                )
+                .flex_shrink(1000.)
+                .min_w_0()
+                .truncate()
+                .text_color(p.faint),
             );
         }
         if processes {
@@ -1265,7 +1405,6 @@ mod tests {
             let mut cache = CellValues::default();
             cache.configure(&rows, "processes", false, &leaks, cx);
             let original = cache.get(0, &rows[0], &field).clone();
-            assert!(!original.shape.has_handle());
             cache.prepare_name(0, &rows[0], None);
             cache.configure(&rows.clone(), "processes", false, &leaks, cx);
             assert_eq!(cache.value_count(), 1);
@@ -1273,8 +1412,8 @@ mod tests {
             // A hit must not consult the supplied row, even for tone or heat.
             let empty = Row::process(&snap, 1, "0:0".into(), String::new(), String::new());
             assert_eq!(cache.get(0, &empty, &field), &original);
-            let _ = cache.get_column(1, 0, &empty, &field).cell();
-            assert!(cache.get(0, &empty, &field).shape.has_handle());
+            let pool = cache.shape_pool.clone();
+            let _ = cache.get_column(1, 0, &empty, &field).cell(pool);
             assert_eq!(cache.get_column(1, 0, &empty, &field), &original);
 
             cache.configure(&rows, "processes", true, &leaks, cx);
@@ -1510,7 +1649,7 @@ mod tests {
             String::new(),
             String::new(),
         );
-        let facts = NameFacts::of(&row, &leaks, None);
+        let facts = NameFacts::of(&row, &leaks, None, None);
         assert_eq!(facts.icon_id, Some(11));
         assert_eq!(facts.efficiency_count, 1);
         assert!(facts.suspended && !facts.all_suspended && !facts.kernel);
@@ -1524,9 +1663,9 @@ mod tests {
             ..Default::default()
         });
         let single = Row::process(&single_snap, 0, "0:0".into(), String::new(), String::new());
-        assert_eq!(NameFacts::of(&single, &leaks, None).icon_id, Some(7));
-        assert!(NameFacts::of(&single, &leaks, None).kernel);
-        assert!(NameFacts::of(&single, &leaks, None).all_suspended);
+        assert_eq!(NameFacts::of(&single, &leaks, None, None).icon_id, Some(7));
+        assert!(NameFacts::of(&single, &leaks, None, None).kernel);
+        assert!(NameFacts::of(&single, &leaks, None, None).all_suspended);
 
         let mut pending = single_snap.processes[0].clone();
         pending.counters_pending = true;
@@ -1536,7 +1675,7 @@ mod tests {
         });
         let pending_row =
             Row::process(&pending_snap, 0, "0:0".into(), String::new(), String::new());
-        assert!(!NameFacts::of(&pending_row, &leaks, None).kernel);
+        assert!(!NameFacts::of(&pending_row, &leaks, None, None).kernel);
 
         let item = Row::startup(
             Arc::new(StartupItem {
@@ -1548,7 +1687,7 @@ mod tests {
             "item".into(),
             String::new(),
         );
-        let facts = NameFacts::of(&item, &leaks, None);
+        let facts = NameFacts::of(&item, &leaks, None, None);
         assert!(facts.startup_disabled && facts.startup_missing && facts.all_suspended);
         assert_eq!(facts.entry_count, "null");
     }

@@ -300,16 +300,24 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(picked) = self.details_pick(key) else {
-            return;
-        };
-        if let Some(p) = picked.process {
+        let target = self
+            .details_pick(key)
+            .and_then(|picked| picked.process)
+            .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
+        if let Some((pid, path)) = target {
+            let cache_key = format!("details:{key}");
+            let stale_count = self
+                .data
+                .keys()
+                .filter(|k| k.starts_with("details:"))
+                .count();
+            if stale_count > 8 {
+                self.data
+                    .retain(|k, _| !k.starts_with("details:") || k == &cache_key);
+            }
             self.request(
-                crate::app_command::AppCommand::ProcessDetails {
-                    pid: p.pid,
-                    path: p.path.as_deref().map(str::to_owned),
-                },
-                Some(&format!("details:{key}")),
+                crate::app_command::AppCommand::ProcessDetails { pid, path },
+                Some(&cache_key),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -742,11 +750,10 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> f32 {
+        type LabelStyleSig = (argus_core::i18n::Locale, u32, SharedString);
+        type LabelWidthCache = (Option<LabelStyleSig>, HashMap<String, f32>);
         thread_local! {
-            static LABEL_WIDTHS: RefCell<(
-                Option<(argus_core::i18n::Locale, u32, SharedString)>,
-                HashMap<String, f32>,
-            )> = RefCell::new((None, HashMap::new()));
+            static LABEL_WIDTHS: RefCell<LabelWidthCache> = RefCell::new((None, HashMap::new()));
         }
         let size = theme::font(13.);
         let style_key = (

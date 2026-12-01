@@ -276,6 +276,13 @@ impl Usage {
             self.cpu.pop_front();
             self.mem.pop_front();
         }
+        let cap_limit = keep.saturating_mul(2).max(16);
+        if self.cpu.capacity() > cap_limit {
+            self.cpu.shrink_to(keep.max(8));
+        }
+        if self.mem.capacity() > cap_limit {
+            self.mem.shrink_to(keep.max(8));
+        }
     }
 }
 
@@ -550,6 +557,8 @@ impl Timeline {
         }
 
         self.push_usage(snapshot, now, oldest);
+        let keep = self.times.len();
+        let sample_cap_limit = keep.saturating_mul(2).max(16);
         self.samples.retain(|_, list| {
             if list.back().map(|p| p.0) != Some(now) {
                 list.push_back((now, None));
@@ -557,8 +566,16 @@ impl Timeline {
                     list.pop_front();
                 }
             }
-            list.iter().any(|(_, v)| v.is_some())
+            let alive = list.iter().any(|(_, v)| v.is_some());
+            if alive && list.capacity() > sample_cap_limit {
+                list.shrink_to(list.len().max(8));
+            }
+            alive
         });
+        let map_cap_limit = self.samples.len().saturating_mul(2).max(64);
+        if self.samples.capacity() > map_cap_limit {
+            self.samples.shrink_to(self.samples.len().max(32));
+        }
     }
 
     /// Records every process and app, dropping exited ones.
@@ -569,6 +586,10 @@ impl Timeline {
             self.times.pop_front();
         }
         let keep = self.times.len();
+        let time_cap_limit = keep.saturating_mul(2).max(16);
+        if self.times.capacity() > time_cap_limit {
+            self.times.shrink_to(keep.max(8));
+        }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
         for p in &snapshot.processes {
@@ -607,6 +628,10 @@ impl Timeline {
             usage.push(cpu, mem, keep);
         }
         self.processes.retain(|_, usage| usage.tick == tick);
+        let proc_cap_limit = self.processes.len().saturating_mul(2).max(64);
+        if self.processes.capacity() > proc_cap_limit {
+            self.processes.shrink_to(self.processes.len().max(32));
+        }
         // Missing process readings also leave a gap in their app's aggregate.
         let latest = |values: &VecDeque<f64>| values.back().copied().unwrap_or(f64::NAN);
         // Each app's totals, the user group of its first member and whether
@@ -652,7 +677,14 @@ impl Timeline {
             }
         }
         self.groups.retain(|_, usage| usage.tick == tick);
+        let group_cap_limit = self.groups.len().saturating_mul(2).max(64);
+        if self.groups.capacity() > group_cap_limit {
+            self.groups.shrink_to(self.groups.len().max(32));
+        }
         if self.shared.is_empty() {
+            if self.shared.capacity() > 16 {
+                self.shared.shrink_to_fit();
+            }
             return;
         }
         let mut sums: HashMap<(&str, usize), (f64, f64)> = HashMap::new();
@@ -687,5 +719,56 @@ impl Timeline {
             list.retain(|(_, usage)| usage.tick == tick);
             !list.is_empty()
         });
+        let shared_cap_limit = self.shared.len().saturating_mul(2).max(16);
+        if self.shared.capacity() > shared_cap_limit {
+            self.shared.shrink_to(self.shared.len().max(8));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use argus_core::{ProcessBirthMs, ProcessRow};
+    use std::sync::Arc;
+
+    #[test]
+    fn burst_processes_and_slower_cadence_reclaim_excess_timeline_capacity() {
+        let mut timeline = Timeline::new();
+        let burst: Vec<ProcessRow> = (1..=300)
+            .map(|pid| ProcessRow {
+                pid,
+                create_time: ProcessBirthMs(1_000),
+                instance_key: Some(Arc::from(format!("{pid}:1000"))),
+                name: Arc::from(format!("worker-{pid}.exe")),
+                cpu: 1.5,
+                private_ws: 4096,
+                ..Default::default()
+            })
+            .collect();
+        for step in 0..64 {
+            let snap = Snapshot {
+                timestamp: 100_000 + step * 1_000,
+                processes: burst.clone(),
+                ..Default::default()
+            };
+            timeline.push(&snap, 1_000.0);
+        }
+        assert!(timeline.processes.capacity() >= 300);
+        assert!(timeline.times.capacity() >= 64);
+
+        let steady = vec![burst[0].clone()];
+        let snap = Snapshot {
+            timestamp: 500_000,
+            processes: steady,
+            ..Default::default()
+        };
+        timeline.push(&snap, 1_000.0);
+        assert!(timeline.processes.capacity() <= 64);
+        assert!(timeline.groups.capacity() <= 64);
+        assert!(timeline.times.capacity() <= 16);
+        let survivor = &timeline.processes["1:1000"];
+        assert!(survivor.cpu.capacity() <= 16);
+        assert!(survivor.mem.capacity() <= 16);
     }
 }

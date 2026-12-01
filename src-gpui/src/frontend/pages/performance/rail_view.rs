@@ -26,9 +26,9 @@ const SHORT_CARD: f32 = 640.;
 /// the rail is resized or the user changes the base font size.
 pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) -> Pixels {
     type StyleSig = (u32, u32, u32, SharedString);
+    type HeightCache = (Option<StyleSig>, HashMap<(String, u32), Pixels>);
     thread_local! {
-        static HEIGHTS: RefCell<(Option<StyleSig>, HashMap<(String, u32), Pixels>)> =
-            RefCell::new((None, HashMap::new()));
+        static HEIGHTS: RefCell<HeightCache> = RefCell::new((None, HashMap::new()));
     }
     let size = theme::font(13.);
     let sig = (
