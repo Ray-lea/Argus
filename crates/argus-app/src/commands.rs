@@ -912,14 +912,16 @@ pub enum HistoryCommandError {
 
 pub fn watch_process(
     sampler: &Sampler,
-    history_dir: PathBuf,
+    location: &HistoryLocation<'_>,
     action: argus_core::watch::WatchAction,
 ) -> Result<Option<argus_core::watch::WatchView>, WatchCommandError> {
+    let history_dir = location.read();
     let (tx, rx) = std::sync::mpsc::channel();
-    sampler.send(Control::Watch(history_dir, action, tx));
+    sampler.send(Control::Watch(history_dir.clone(), action, tx));
     let result = rx
         .recv_timeout(Duration::from_secs(5))
         .map_err(|_| WatchCommandError::Unavailable)?;
+    drop(history_dir);
     result.map_err(WatchCommandError::Watch)
 }
 
@@ -1010,10 +1012,14 @@ pub fn history_move(
         argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
         HistoryCommandError::Directory
     })?;
-    if location.recording_allowed {
-        StorageController::pause_history(sampler, &current, saved.history, saved.history_options())
-            .map_err(|_| HistoryCommandError::SamplerStalled)?;
-    }
+    StorageController::pause_history(
+        sampler,
+        &current,
+        location.recording_allowed,
+        saved.history,
+        saved.history_options(),
+    )
+    .map_err(|_| HistoryCommandError::SamplerStalled)?;
     let requested = requested.map(|_| destination.clone());
     let mut save_failed = false;
     let save = || {
@@ -1029,15 +1035,14 @@ pub fn history_move(
     if result.is_ok() {
         *current = destination;
     }
-    if location.recording_allowed {
-        StorageController::resume_history(
-            sampler,
-            &current,
-            saved.history,
-            saved.history_options(),
-            move_records || result.is_err(),
-        );
-    }
+    StorageController::resume_history(
+        sampler,
+        &current,
+        location.recording_allowed,
+        saved.history,
+        saved.history_options(),
+        move_records || result.is_err(),
+    );
     result.map_err(|e| {
         argus_core::diagnostics::file_failure("history move", &current, &e);
         if save_failed {
@@ -1605,5 +1610,384 @@ mod tests {
         // Nothing else, so a request cannot name an address of its own.
         assert_eq!(page(Locale::ZhCn, "https://example.com"), None);
         assert_eq!(page(Locale::ZhCn, ""), None);
+    }
+
+    #[cfg(windows)]
+    fn own_watch_start() -> argus_core::watch::WatchAction {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let handle =
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, std::process::id()) }
+                .unwrap();
+        let (mut created, mut exited, mut kernel, mut user) = Default::default();
+        unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+            .unwrap();
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        let ticks =
+            ((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)) as i64;
+        argus_core::watch::WatchAction::Start {
+            pid: std::process::id(),
+            create_time: ProcessBirthMs::from_raw(ticks / 10_000 - 11_644_473_600_000),
+            name: "watch-race-self.exe".into(),
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn start_watch_and_move_history_interleavings_never_write_to_old_directory() {
+        use crate::sampler::WatchSlot;
+        use argus_core::watch::{FILE_NAME, WatchAction};
+        use std::sync::{Arc, mpsc};
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-watch-move-race-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let default_dir = root.join("default-history");
+        let moved_dir_1 = root.join("moved-history-1");
+        let moved_dir_2 = root.join("moved-history-2");
+        history::prepare_directory(&default_dir, None).unwrap();
+
+        let store = Arc::new(SettingsStore::load(root.join("settings.json")));
+        let path_lock = Arc::new(RwLock::new(default_dir.clone()));
+
+        let (ctrl_tx, ctrl_rx) = mpsc::channel::<Control>();
+        let (watch_entered_tx, watch_entered_rx) = mpsc::channel::<()>();
+        let (watch_release_tx, watch_release_rx) = mpsc::channel::<()>();
+        let (pause_entered_tx, pause_entered_rx) = mpsc::channel::<()>();
+        let (pause_release_tx, pause_release_rx) = mpsc::channel::<()>();
+
+        let sampler_worker = std::thread::spawn(move || {
+            let mut slot = WatchSlot::default();
+            let mut gate_first_watch = true;
+            let mut gate_second_pause = false;
+            let mut pause_count = 0usize;
+            while let Ok(control) = ctrl_rx.recv() {
+                match control {
+                    Control::SetHistoryOptions(dir, _) => slot.set_active_dir(dir),
+                    Control::SetHistoryDir(Some(dir)) => slot.set_active_dir(dir),
+                    Control::SetHistoryDir(None) => {}
+                    Control::PauseHistory(reply) => {
+                        pause_count += 1;
+                        if pause_count == 2 {
+                            gate_second_pause = true;
+                        }
+                        slot.pause();
+                        if gate_second_pause {
+                            gate_second_pause = false;
+                            let _ = pause_entered_tx.send(());
+                            let _ = pause_release_rx.recv_timeout(Duration::from_secs(5));
+                        }
+                        let _ = reply.send(());
+                    }
+                    Control::ResumeWatch {
+                        dir,
+                        keep_observation,
+                    } => {
+                        slot.resume(dir, keep_observation);
+                    }
+                    Control::Watch(dir, action, reply) => {
+                        if gate_first_watch {
+                            gate_first_watch = false;
+                            let _ = watch_entered_tx.send(());
+                            let _ = watch_release_rx.recv_timeout(Duration::from_secs(5));
+                        }
+                        let _ = reply.send(slot.action(dir, action));
+                    }
+                    Control::Shutdown(reply) => {
+                        let _ = reply.send(());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+
+        let sampler = Arc::new(Sampler::from_sender(ctrl_tx));
+        sampler.send(Control::SetHistoryOptions(
+            default_dir.clone(),
+            Default::default(),
+        ));
+
+        // Interleaving A: `watch_process(Start)` enters first and waits for sampler
+        // confirmation while `history_move(..., move_records=true)` starts concurrently.
+        let watch_thread = {
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                watch_process(&sampler, &loc, own_watch_start())
+            })
+        };
+        watch_entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+
+        let (move_started_tx, move_started_rx) = mpsc::channel();
+        let move_thread = {
+            let store = Arc::clone(&store);
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            let target = moved_dir_1.to_string_lossy().into_owned();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                let _ = move_started_tx.send(());
+                history_move(&store, &sampler, &loc, target, true)
+            })
+        };
+        move_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        // Give `history_move` a moment to contend on `location.write()` while `watch_process` holds `read()`.
+        std::thread::sleep(Duration::from_millis(25));
+        let _ = watch_release_tx.send(());
+
+        let started_view = watch_thread.join().unwrap().unwrap().unwrap();
+        assert_eq!(started_view.pid, std::process::id());
+        move_thread.join().unwrap().unwrap();
+
+        assert_eq!(*path_lock.read().unwrap(), moved_dir_1);
+        assert!(
+            !default_dir.join(FILE_NAME).exists(),
+            "old directory must not retain or receive watch file after migration"
+        );
+        assert!(
+            moved_dir_1.join(FILE_NAME).exists(),
+            "migrated directory must hold the active watch file"
+        );
+
+        // Delete the first watch cleanly before testing the reverse interleaving.
+        {
+            let loc = HistoryLocation {
+                path: &path_lock,
+                default: &default_dir,
+                recording_allowed: true,
+            };
+            assert!(
+                watch_process(&sampler, &loc, WatchAction::Delete)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert!(!moved_dir_1.join(FILE_NAME).exists());
+
+        // Interleaving B: `history_move(..., move_records=false)` holds `location.write()`
+        // mid-migration while `watch_process(Start)` races concurrently.
+        let move_thread_2 = {
+            let store = Arc::clone(&store);
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            let target = moved_dir_2.to_string_lossy().into_owned();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                history_move(&store, &sampler, &loc, target, false)
+            })
+        };
+        pause_entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+
+        let (watch_started_tx, watch_started_rx) = mpsc::channel();
+        let watch_thread_2 = {
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                let _ = watch_started_tx.send(());
+                watch_process(&sampler, &loc, own_watch_start())
+            })
+        };
+        watch_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+        let _ = pause_release_tx.send(());
+
+        move_thread_2.join().unwrap().unwrap();
+        let started_view_2 = watch_thread_2.join().unwrap().unwrap().unwrap();
+        assert_eq!(started_view_2.pid, std::process::id());
+        assert_eq!(*path_lock.read().unwrap(), moved_dir_2);
+        assert!(
+            !moved_dir_1.join(FILE_NAME).exists(),
+            "superseded directory must not receive a concurrent StartWatch write"
+        );
+        assert!(
+            moved_dir_2.join(FILE_NAME).exists(),
+            "concurrent StartWatch must bind the newly migrated directory"
+        );
+
+        sampler.shutdown();
+        sampler_worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn watch_status_and_folder_move_stay_functional_when_background_recording_is_disallowed() {
+        use crate::sampler::WatchSlot;
+        use argus_core::watch::{FILE_NAME, WatchAction, WatchError};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        };
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-watch-no-bg-record-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let default_dir = root.join("default-history");
+        let moved_dir = root.join("moved-history");
+        history::prepare_directory(&default_dir, None).unwrap();
+
+        let store = SettingsStore::load(root.join("settings.json"));
+        let path_lock = RwLock::new(default_dir.clone());
+
+        // Fixture / inactive sampler: `watch_process` fails immediately with `Unavailable`
+        // and `history_move(..., recording_allowed=false)` succeeds without waiting on `_rx`.
+        let inactive = Sampler::inactive();
+        {
+            let loc = HistoryLocation {
+                path: &path_lock,
+                default: &default_dir,
+                recording_allowed: false,
+            };
+            assert!(matches!(
+                watch_process(&inactive, &loc, WatchAction::Status),
+                Err(WatchCommandError::Unavailable)
+            ));
+        }
+
+        // Live `--test` sampler (`recording_allowed == false`): `WatchAction::Status` returns
+        // `Ok(None)`, and `history_move` updates `WatchSlot::active_dir` via `ResumeWatch`
+        // without ever dispatching `SetHistoryOptions` or `SetHistoryDir`.
+        let (ctrl_tx, ctrl_rx) = mpsc::channel::<Control>();
+        let history_recorder_started = Arc::new(AtomicBool::new(false));
+        let started_flag = Arc::clone(&history_recorder_started);
+
+        let worker = std::thread::spawn(move || {
+            let mut slot = WatchSlot::default();
+            while let Ok(control) = ctrl_rx.recv() {
+                match control {
+                    Control::SetHistoryOptions(_, _) | Control::SetHistoryDir(_) => {
+                        started_flag.store(true, Ordering::SeqCst);
+                    }
+                    Control::PauseHistory(reply) => {
+                        slot.pause();
+                        let _ = reply.send(());
+                    }
+                    Control::ResumeWatch {
+                        dir,
+                        keep_observation,
+                    } => {
+                        slot.resume(dir, keep_observation);
+                    }
+                    Control::Watch(dir, action, reply) => {
+                        let _ = reply.send(slot.action(dir, action));
+                    }
+                    Control::Shutdown(reply) => {
+                        let _ = reply.send(());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+
+        let sampler = Sampler::from_sender(ctrl_tx);
+        let loc = HistoryLocation {
+            path: &path_lock,
+            default: &default_dir,
+            recording_allowed: false,
+        };
+
+        assert!(
+            watch_process(&sampler, &loc, WatchAction::Status)
+                .unwrap()
+                .is_none()
+        );
+
+        history_move(
+            &store,
+            &sampler,
+            &loc,
+            moved_dir.to_string_lossy().into_owned(),
+            true,
+        )
+        .unwrap();
+        assert!(!history_recorder_started.load(Ordering::SeqCst));
+        assert_eq!(*path_lock.read().unwrap(), moved_dir);
+
+        // Stale command against the superseded `default_dir` is rejected by `WatchSlot::active_dir`.
+        let (stale_tx, stale_rx) = mpsc::channel();
+        sampler.send(Control::Watch(
+            default_dir.clone(),
+            own_watch_start(),
+            stale_tx,
+        ));
+        assert!(matches!(
+            stale_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Err(WatchError::Storage)
+        ));
+        assert!(!default_dir.join(FILE_NAME).exists());
+
+        // Current migrated directory works for both Status and Start even with `recording_allowed == false`.
+        assert!(
+            watch_process(&sampler, &loc, WatchAction::Status)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            watch_process(&sampler, &loc, own_watch_start())
+                .unwrap()
+                .is_some()
+        );
+        assert!(moved_dir.join(FILE_NAME).exists());
+
+        clear_history(&store, &sampler, &loc).unwrap();
+        assert!(!history_recorder_started.load(Ordering::SeqCst));
+        assert!(!moved_dir.join(FILE_NAME).exists());
+
+        sampler.shutdown();
+        worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

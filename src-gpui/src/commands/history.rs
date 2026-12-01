@@ -96,8 +96,9 @@ pub fn watch_process(
     app: &Host,
     action: argus_core::watch::WatchAction,
 ) -> Result<Option<argus_core::watch::WatchView>, String> {
-    let dir = app.history_dir().read().clone();
-    app_commands::watch_process(&app.app().sampler, dir, action).map_err(watch_error_message)
+    let dir = app.history_dir();
+    app_commands::watch_process(&app.app().sampler, &history_location(dir), action)
+        .map_err(watch_error_message)
 }
 
 /// One observed run's readings over a window, reading directly from the active
