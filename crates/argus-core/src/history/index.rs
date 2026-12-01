@@ -289,12 +289,15 @@ pub(super) struct CachedIndex {
     cost: usize,
     /// When it was last read (`INDEX_USES`), to drop the least recently used first.
     used: u64,
+    accessed_at: std::time::Instant,
     idx: Arc<Index>,
 }
 /// What the day indexes kept between queries may cost. A day's index is about
 /// 0.6 MiB in the current format and 2.2 MiB in the older ones: a week of the
 /// older ones fits, so that a week's range read again is not read from disk.
 const INDEX_CACHE_BYTES: usize = 24 * 1024 * 1024;
+/// Unused day indexes are evicted once history queries have been idle this long.
+pub(super) const INDEX_IDLE_TTL: std::time::Duration = std::time::Duration::from_secs(45);
 static INDEX_USES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static CLEAR_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub(super) static INDEXES: LazyLock<Mutex<HashMap<PathBuf, CachedIndex>>> =
@@ -317,6 +320,7 @@ pub(super) fn index(path: &Path) -> Option<Arc<Index>> {
         && c.len == len
     {
         c.used = INDEX_USES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        c.accessed_at = std::time::Instant::now();
         return Some(c.idx.clone());
     }
     let mut idx = cache
@@ -408,15 +412,89 @@ pub(super) fn index(path: &Path) -> Option<Arc<Index>> {
                 created,
                 len,
                 used: INDEX_USES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                accessed_at: std::time::Instant::now(),
                 idx: idx.clone(),
             },
         );
     }
     Some(idx)
 }
+
+/// Drops cached day indexes that have not been queried for `INDEX_IDLE_TTL`.
+pub fn sweep_index_cache() {
+    sweep_index_cache_at(std::time::Instant::now());
+}
+
+pub(super) fn sweep_index_cache_at(now: std::time::Instant) {
+    let Ok(mut cache) = INDEXES.try_lock() else {
+        return;
+    };
+    cache.retain(|_, c| now.saturating_duration_since(c.accessed_at) <= INDEX_IDLE_TTL);
+    let reserve = cache.len() + 4;
+    if cache.capacity() > reserve * 2 {
+        cache.shrink_to(reserve);
+    }
+}
+
 pub(super) fn forget(dir: &Path) {
     CLEAR_GENERATION.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     if let Ok(mut cache) = INDEXES.try_lock() {
         cache.retain(|p, _| p.parent() != Some(dir));
+        let reserve = cache.len() + 4;
+        if cache.capacity() > reserve * 2 {
+            cache.shrink_to(reserve);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::tests::{proc, snapshot, temp_dir};
+
+    #[test]
+    fn thirty_days_idle_sweep_reclaims_cached_day_indexes() {
+        let dir = temp_dir("index-idle-sweep");
+        prepare_directory(&dir, None).unwrap();
+        let base = 20_700 * DAY_MS;
+        for day in 0..16 {
+            let mut rec = HistoryRecorder::new(dir.clone());
+            let day_start = base + day * DAY_MS;
+            rec.record(&snapshot(
+                day_start,
+                10.,
+                vec![proc(1, "app.exe", 5., 4096)],
+            ));
+            rec.record(&snapshot(day_start + FRAME_MS, 12., vec![]));
+            drop(rec);
+        }
+        let queried = series(
+            &dir,
+            base,
+            base + 15 * DAY_MS + FRAME_MS,
+            3_600_000,
+            0,
+            &["cpu".into()],
+        );
+        assert!(!queried.ts.is_empty());
+        let cached_before = INDEXES
+            .lock()
+            .unwrap()
+            .keys()
+            .filter(|p| p.parent() == Some(dir.as_path()))
+            .count();
+        assert!(cached_before >= 16);
+
+        sweep_index_cache_at(
+            std::time::Instant::now() + INDEX_IDLE_TTL + std::time::Duration::from_secs(1),
+        );
+        let guard = INDEXES.lock().unwrap();
+        let cached_after = guard
+            .keys()
+            .filter(|p| p.parent() == Some(dir.as_path()))
+            .count();
+        assert_eq!(cached_after, 0);
+        drop(guard);
+        let _ = fs::remove_dir_all(dir);
     }
 }

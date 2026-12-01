@@ -43,6 +43,7 @@ pub struct RuleEngine {
     by_name: HashMap<String, usize>,
     /// Process instances already checked.
     seen: HashSet<(u32, ProcessBirthMs)>,
+    scratch_seen: HashSet<(u32, ProcessBirthMs)>,
     stats: HashMap<String, RuleStats>,
     /// Check every process on the next call, not just new ones.
     recheck: bool,
@@ -99,15 +100,23 @@ impl RuleEngine {
         if self.by_name.is_empty() {
             // Nothing to do; adding a rule rechecks everything anyway.
             self.seen.clear();
+            if self.seen.capacity() > 64 {
+                self.seen.shrink_to_fit();
+            }
+            self.scratch_seen.clear();
+            if self.scratch_seen.capacity() > 64 {
+                self.scratch_seen.shrink_to_fit();
+            }
             self.recheck = false;
             return;
         }
         let processes = processes.into_iter();
-        let mut seen = HashSet::with_capacity(processes.size_hint().0);
+        self.scratch_seen.clear();
+        self.scratch_seen.reserve(processes.size_hint().0);
         let mut name = String::new();
         for (pid, created, process_name) in processes {
             let key = (pid, created);
-            seen.insert(key);
+            self.scratch_seen.insert(key);
             if !self.recheck && self.seen.contains(&key) {
                 continue;
             }
@@ -133,7 +142,15 @@ impl RuleEngine {
                 Err(_) => stats.failed += 1,
             }
         }
-        self.seen = seen;
+        std::mem::swap(&mut self.seen, &mut self.scratch_seen);
+        self.scratch_seen.clear();
+        let reserve = self.seen.len() + 32;
+        if self.seen.capacity() > reserve * 2 {
+            self.seen.shrink_to(reserve);
+        }
+        if self.scratch_seen.capacity() > reserve * 2 {
+            self.scratch_seen.shrink_to(reserve);
+        }
         self.recheck = false;
     }
 

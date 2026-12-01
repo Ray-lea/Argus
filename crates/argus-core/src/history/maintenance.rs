@@ -67,6 +67,7 @@ pub fn maintain_at(
     active: i64,
     cancelled: impl Fn() -> bool,
 ) -> io::Result<()> {
+    sweep_index_cache();
     let mut groups = BTreeMap::<i64, Vec<(PathBuf, u64)>>::new();
     let _lease = match directory_lease(dir) {
         Ok(lease) => lease,

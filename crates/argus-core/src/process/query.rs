@@ -55,10 +55,18 @@ pub(super) struct ProcessQuery {
 }
 impl ProcessQuery {
     pub fn new() -> Option<Self> {
-        Self::spawn(|buffer| {
-            diagnostics::sample_phase("process-query", || {
+        let mut last_returned = 0usize;
+        Self::spawn(move |buffer| {
+            if last_returned > 0 && buffer.len() > (last_returned * 4).max(2 * 1024 * 1024) {
+                buffer.reset_to((last_returned * 2).max(512 * 1024));
+            }
+            let result = diagnostics::sample_phase("process-query", || {
                 query_system_information(SystemProcessInformation, buffer)
-            })
+            });
+            if let Ok(returned) = result {
+                last_returned = returned;
+            }
+            result
         })
         .inspect_err(|error| diagnostics::warn("process query worker", diagnostics::io(error)))
         .ok()

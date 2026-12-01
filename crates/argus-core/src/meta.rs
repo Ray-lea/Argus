@@ -257,6 +257,17 @@ impl MetaStore {
             inner.icons.shrink_to(reserve);
             inner.icon_ids.shrink_to(reserve);
         }
+        let pending_reserve = inner.pending.len() + 32;
+        if inner.pending.capacity() > pending_reserve * 2 {
+            inner.pending.shrink_to(pending_reserve);
+        }
+        #[cfg(windows)]
+        {
+            let apps_pending_reserve = inner.apps_pending.len() + 16;
+            if inner.apps_pending.capacity() > apps_pending_reserve * 2 {
+                inner.apps_pending.shrink_to(apps_pending_reserve);
+            }
+        }
     }
 
     #[cfg(windows)]

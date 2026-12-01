@@ -137,8 +137,11 @@ fn formatted_array(
         return false;
     }
     // The items are followed by the instance name strings they point into.
-    if buf.len() < size as usize {
-        buf.grow_to(size as usize);
+    let needed = size as usize;
+    if buf.len() < needed {
+        buf.grow_to(needed);
+    } else if buf.len() > (needed * 4).max(256 * 1024) {
+        buf.reset_to((needed * 2).max(256 * 1024));
     }
     let items = buf.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
     if unsafe { PdhGetFormattedCounterArrayW(counter, format, &mut size, &mut count, Some(items)) }

@@ -159,6 +159,10 @@ impl PowerTracker {
         }
         let pass = self.pass;
         self.trends.retain(|_, trend| trend.seen == pass);
+        let reserve = self.trends.len() + 32;
+        if self.trends.capacity() > reserve * 2 {
+            self.trends.shrink_to(reserve);
+        }
     }
 }
 
@@ -255,5 +259,21 @@ mod tests {
         tracker.apply(&mut pending, 4, start + Duration::from_secs(22));
         assert_eq!((pending[0].power, pending[0].power_trend), (None, None));
         assert!(tracker.trends.is_empty());
+    }
+
+    #[test]
+    fn thirty_days_and_process_bursts_shrink_power_trends() {
+        let start = Instant::now();
+        let mut tracker = PowerTracker::default();
+        let mut burst: Vec<ProcessRow> = (1..=5_000).map(|pid| row(pid, 2.0)).collect();
+        tracker.apply(&mut burst, 16, start);
+        assert!(tracker.trends.capacity() >= 5_000);
+
+        let mut steady: Vec<ProcessRow> = (1..=64).map(|pid| row(pid, 5.0)).collect();
+        for hour in 1..=(30 * 24) {
+            tracker.apply(&mut steady, 16, start + Duration::from_secs(hour * 3_600));
+        }
+        assert_eq!(tracker.trends.len(), 64);
+        assert!(tracker.trends.capacity() <= 256);
     }
 }

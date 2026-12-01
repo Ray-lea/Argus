@@ -23,6 +23,10 @@ impl Series {
         {
             self.points.pop_front();
         }
+        let reserve = self.points.len() + 16;
+        if self.points.capacity() > reserve * 2 {
+            self.points.shrink_to(reserve);
+        }
         if let Some(first) = self.points.front() {
             // Rebase long-lived series before their millisecond offsets overflow.
             if now.abs_diff(self.origin) > u64::from(u32::MAX) {

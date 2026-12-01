@@ -365,6 +365,7 @@ impl Sampler {
                 let mut tray = BACKGROUND_INTERVAL;
                 let mut paused = false;
                 let mut schedule = Schedule::new(Instant::now(), interval);
+                let mut last_cache_sweep = Instant::now();
                 // Both immediately sampled and deferred actions need an
                 // accepted post-action process query before their refresh ends.
                 let mut owed = None;
@@ -527,6 +528,11 @@ impl Sampler {
                         recorder.record(&snapshot);
                     }
                     maintenance.tick(history_options, snapshot.timestamp, now, history.as_ref());
+                    if now.saturating_duration_since(last_cache_sweep) >= Duration::from_secs(15) {
+                        last_cache_sweep = now;
+                        history::sweep_index_cache();
+                        argus_core::services::sweep_caches();
+                    }
                     if let Some(recorder) = &mut watch
                         && recorder.record_at_interval(&snapshot, stale_after).is_err()
                     {

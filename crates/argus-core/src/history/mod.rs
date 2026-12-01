@@ -121,7 +121,7 @@ mod writer;
 
 pub use catalog::{HistoryChannel, channels};
 pub use files::clear;
-pub use index::Gap;
+pub use index::{Gap, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::HistoryRecorder;
 pub use series::{Column, HistorySeries, series};

@@ -68,6 +68,13 @@ impl AlignedBuf {
         }
     }
 
+    pub fn reset_to(&mut self, bytes: usize) {
+        let words = bytes.div_ceil(8);
+        self.data.clear();
+        self.data.shrink_to(words);
+        self.data.resize(words, 0);
+    }
+
     pub fn as_mut_ptr(&mut self) -> *mut core::ffi::c_void {
         self.data.as_mut_ptr().cast()
     }

@@ -168,6 +168,14 @@ impl LeakTracker {
             live.get(pid)
                 .is_some_and(|p| p.create_time == state.created)
         });
+        let reserve = self.instances.len() + 32;
+        if self.instances.capacity() > reserve * 2 {
+            self.instances.shrink_to(reserve);
+        }
+        let finding_reserve = self.findings.len() + 16;
+        if self.findings.capacity() > finding_reserve * 2 {
+            self.findings.shrink_to(finding_reserve);
+        }
         let previous_since: HashMap<_, _> = self
             .findings
             .drain(..)
@@ -950,5 +958,20 @@ mod tests {
             timings.iter().sum::<Duration>() / 1_000,
             tracker.findings().len()
         );
+    }
+
+    #[test]
+    fn thirty_days_of_process_bursts_shrink_leak_tracker_tables() {
+        let mut tracker = LeakTracker::new();
+        let burst: Vec<ProcessRow> = (1..=4_000).map(|pid| row(pid, START)).collect();
+        tracker.observe(time(0), &burst);
+        assert!(tracker.instances.capacity() >= 4_000);
+
+        let steady: Vec<ProcessRow> = (1..=48).map(|pid| row(pid, START)).collect();
+        for hour in 1..=(30 * 24) {
+            tracker.observe(START + hour * 3_600_000, &steady);
+        }
+        assert_eq!(tracker.instances.len(), 48);
+        assert!(tracker.instances.capacity() <= 256);
     }
 }

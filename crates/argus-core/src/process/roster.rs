@@ -149,13 +149,18 @@ struct Reader {
 impl Reader {
     fn new() -> Option<Self> {
         let mut buffer = AlignedBuf::with_capacity(128 * 1024);
+        let mut last_returned = 0usize;
         let mut seen = HashSet::new();
         let mut names = HashMap::new();
         let mut empty_name: Arc<str> = Arc::from("");
         Self::spawn(move || {
+            if last_returned > 0 && buffer.len() > (last_returned * 4).max(512 * 1024) {
+                buffer.reset_to((last_returned * 2).max(128 * 1024));
+            }
             let returned = crate::diagnostics::sample_phase("process-roster", || {
                 query_system_information(SYSTEM_BASIC_PROCESS_INFORMATION, &mut buffer)
             })?;
+            last_returned = returned;
             decode_with(&buffer, returned, &mut seen, &mut names, &mut empty_name)
                 .ok_or(NTSTATUS(0xc000_0004u32 as i32))
         })

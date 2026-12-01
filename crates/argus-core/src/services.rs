@@ -103,7 +103,7 @@ pub enum ServiceAction {
 #[cfg(windows)]
 mod native {
     use std::collections::HashMap;
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, LazyLock, Mutex, Weak};
     use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{
@@ -160,10 +160,50 @@ mod native {
         loaded_at: Option<Instant>,
     }
 
+    static CONFIG_CACHES: LazyLock<Mutex<Vec<Weak<Mutex<ConfigCache>>>>> =
+        LazyLock::new(Default::default);
+
     /// Service list with a cache for the per-service configuration.
-    #[derive(Default)]
     pub struct ServiceCatalog {
-        configs: Mutex<ConfigCache>,
+        configs: Arc<Mutex<ConfigCache>>,
+    }
+
+    impl Default for ServiceCatalog {
+        fn default() -> Self {
+            let configs = Arc::new(Mutex::new(ConfigCache::default()));
+            if let Ok(mut list) = CONFIG_CACHES.lock() {
+                list.retain(|weak| weak.strong_count() > 0);
+                list.push(Arc::downgrade(&configs));
+            }
+            Self { configs }
+        }
+    }
+
+    /// Drops expired service configuration caches so a one-off or startup
+    /// prefetch does not pin hundreds of service descriptions indefinitely.
+    pub fn sweep_caches() {
+        sweep_caches_at(Instant::now());
+    }
+
+    pub(super) fn sweep_caches_at(now: Instant) {
+        let Ok(mut list) = CONFIG_CACHES.try_lock() else {
+            return;
+        };
+        list.retain(|weak| {
+            let Some(cache) = weak.upgrade() else {
+                return false;
+            };
+            if let Ok(mut guard) = cache.try_lock()
+                && guard
+                    .loaded_at
+                    .is_some_and(|at| now.saturating_duration_since(at) > CONFIG_TTL)
+            {
+                guard.entries.clear();
+                guard.entries.shrink_to_fit();
+                guard.loaded_at = None;
+            }
+            true
+        });
     }
 
     /// Closes a service or SCM handle on drop.
@@ -287,7 +327,12 @@ mod native {
             {
                 let mut guard = self.configs.lock().unwrap();
                 if guard.loaded_at.is_none_or(|t| t.elapsed() > CONFIG_TTL) {
+                    let prev_len = guard.entries.len();
                     guard.entries.clear();
+                    let reserve = prev_len + 32;
+                    if prev_len > 0 && guard.entries.capacity() > reserve * 2 {
+                        guard.entries.shrink_to(reserve);
+                    }
                     guard.loaded_at = Some(Instant::now());
                 }
                 if let Some(c) = guard.entries.get(name) {
@@ -306,6 +351,16 @@ mod native {
         /// Forgets cached configuration, e.g. after changing a start type.
         pub fn invalidate(&self, name: &str) {
             self.configs.lock().unwrap().entries.remove(name);
+        }
+
+        #[cfg(test)]
+        pub(super) fn cached_stats(&self) -> (usize, usize, bool) {
+            let guard = self.configs.lock().unwrap();
+            (
+                guard.entries.len(),
+                guard.entries.capacity(),
+                guard.loaded_at.is_some(),
+            )
         }
 
         pub fn control(&self, name: &str, action: ServiceAction) -> Result<(), ActionError> {
@@ -729,7 +784,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub use native::{ServiceCatalog, remains};
+pub use native::{ServiceCatalog, remains, sweep_caches};
 #[cfg(not(windows))]
 #[derive(Default)]
 pub struct ServiceCatalog;
@@ -740,15 +795,20 @@ impl ServiceCatalog {
     }
     pub fn invalidate(&self, _name: &str) {}
 }
+#[cfg(not(windows))]
+pub fn sweep_caches() {}
 #[cfg(all(test, windows))]
 use native::{
     Handle, KEY_READ, open_registry_key, read_dword, registry_start_name, start_values,
-    write_registry_start_type,
+    sweep_caches_at, write_registry_start_type,
 };
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{Handle, ServiceCatalog, StartType, registry_start_name, remains, start_values};
+    use super::{
+        Handle, ServiceCatalog, StartType, registry_start_name, remains, start_values,
+        sweep_caches_at,
+    };
     use crate::actions::ActionError;
     use crate::util::wide;
     use windows::Win32::System::Services::{
@@ -875,5 +935,16 @@ mod tests {
         assert_eq!(registry_start_name(3, true), Some("manual"));
         assert_eq!(registry_start_name(4, true), Some("disabled"));
         assert_eq!(registry_start_name(7, false), None);
+    }
+
+    #[test]
+    fn thirty_days_idle_sweep_reclaims_service_config_cache() {
+        let catalog = ServiceCatalog::default();
+        let listed = catalog.list().unwrap();
+        assert!(!listed.is_empty());
+        assert!(catalog.cached_stats().0 > 0);
+
+        sweep_caches_at(std::time::Instant::now() + std::time::Duration::from_secs(61));
+        assert_eq!(catalog.cached_stats(), (0, 0, false));
     }
 }

@@ -280,6 +280,9 @@ impl DiskQuery {
         // extension is bounded again below before reading fixed numeric fields.
         let bytes = unsafe { std::slice::from_raw_parts(self.buf.as_ptr(), len) };
         let (counters, operations) = decode(bytes)?;
+        if self.buf.len() > (len * 4).max(4 * 1024 * 1024) {
+            self.buf.reset_to((len * 2).max(2 * 1024 * 1024));
+        }
         Ok(DiskSnapshot {
             sampled_at_ms,
             counters,
@@ -374,6 +377,10 @@ impl DiskRates {
             .is_none_or(|p| p.sampled_at_ms != frame.sampled_at_ms)
         {
             self.values.clear();
+            let reserve = frame.counters.len() + 32;
+            if self.values.capacity() > reserve * 2 {
+                self.values.shrink_to(reserve);
+            }
             let interval = self.previous.as_ref().and_then(|previous| {
                 let elapsed = frame.sampled_at_ms.checked_sub(previous.sampled_at_ms)?;
                 (1..=MAX_INTERVAL_MS).contains(&elapsed).then(|| {
