@@ -72,13 +72,25 @@ mod native {
     use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs};
     use crate::util::{OwnedHandle, filetime_ticks};
 
+    fn eq_ascii(wide: &[u16], ascii: &[u8]) -> bool {
+        wide.len() == ascii.len() && wide.iter().zip(ascii).all(|(&w, &b)| w == u16::from(b))
+    }
+
     /// Shell surfaces that are visible top-level windows but not apps.
-    const SHELL_CLASSES: [&str; 4] = [
-        "Progman",
-        "WorkerW",
-        "Shell_TrayWnd",
-        "Shell_SecondaryTrayWnd",
-    ];
+    fn is_shell_class(class: &[u16]) -> bool {
+        eq_ascii(class, b"Progman")
+            || eq_ascii(class, b"WorkerW")
+            || eq_ascii(class, b"Shell_TrayWnd")
+            || eq_ascii(class, b"Shell_SecondaryTrayWnd")
+    }
+
+    fn is_application_frame(class: &[u16]) -> bool {
+        eq_ascii(class, b"ApplicationFrameWindow")
+    }
+
+    fn is_core_window(class: &[u16]) -> bool {
+        eq_ascii(class, b"Windows.UI.Core.CoreWindow")
+    }
 
     /// IDs of the processes that own at least one window shown on the taskbar.
     pub fn owners() -> HashSet<u32> {
@@ -230,10 +242,9 @@ mod native {
         })
     }
 
-    fn class_name(hwnd: HWND) -> String {
-        let mut buf = [0u16; 64];
-        let len = unsafe { GetClassNameW(hwnd, &mut buf) } as usize;
-        String::from_utf16_lossy(&buf[..len])
+    fn class_name_wide(hwnd: HWND, buf: &mut [u16; 64]) -> &[u16] {
+        let len = (unsafe { GetClassNameW(hwnd, buf) } as usize).min(buf.len());
+        &buf[..len]
     }
 
     fn process_id(hwnd: HWND) -> u32 {
@@ -276,12 +287,13 @@ mod native {
                 return None;
             }
         }
-        let class = class_name(hwnd);
-        if SHELL_CLASSES.contains(&class.as_str()) {
+        let mut class_buf = [0u16; 64];
+        let class = class_name_wide(hwnd, &mut class_buf);
+        if is_shell_class(class) {
             return None;
         }
         let cloak = cloaked(hwnd);
-        if class == "ApplicationFrameWindow" {
+        if is_application_frame(class) {
             // A packaged app's frame belongs to ApplicationFrameHost; the app is
             // the process behind the core window inside it. A cloaked frame is a
             // suspended app that is no longer on screen.
@@ -299,7 +311,7 @@ mod native {
         // A packaged app's core window shows inside a frame, so one at the top
         // level that the shell cloaks is not on screen (a suspended Settings, the
         // input experience host).
-        if cloak != 0 && (cloak != DWM_CLOAKED_SHELL || class == "Windows.UI.Core.CoreWindow") {
+        if cloak != 0 && (cloak != DWM_CLOAKED_SHELL || is_core_window(class)) {
             return None;
         }
         let pid = process_id(hwnd);
@@ -431,7 +443,8 @@ mod native {
 
     fn resolve_picked_owner(hwnd: HWND) -> Option<u32> {
         let target = hung_window_from_ghost(hwnd).unwrap_or(hwnd);
-        if class_name(target) == "ApplicationFrameWindow"
+        let mut class_buf = [0u16; 64];
+        if is_application_frame(class_name_wide(target, &mut class_buf))
             && let Ok(core) =
                 unsafe { FindWindowExW(Some(target), None, w!("Windows.UI.Core.CoreWindow"), None) }
         {

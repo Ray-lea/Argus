@@ -184,7 +184,6 @@ impl CompressionStore {
 /// Queries the memory compression store; about 6 µs with standard rights.
 #[cfg(windows)]
 mod native {
-    use std::collections::BTreeMap;
     use std::mem::size_of;
 
     use windows::Wdk::System::SystemInformation::NtQuerySystemInformation;
@@ -263,9 +262,12 @@ mod native {
         precise: bool,
     }
 
+    #[derive(Default)]
     pub(crate) struct SystemTracker {
         pub(super) logical_cpus: u32,
-        pub(super) previous: BTreeMap<Address, CpuReading>,
+        pub(super) previous: Vec<(Address, CpuReading)>,
+        pub(super) scratch: Vec<(Address, CpuReading)>,
+        pub(super) readings: Readings,
         pub(super) precise_idle_fraction: Option<f64>,
     }
 
@@ -273,10 +275,13 @@ mod native {
         pub fn new() -> Self {
             let mut tracker = Self {
                 logical_cpus: unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }.max(1),
-                previous: BTreeMap::new(),
-                precise_idle_fraction: None,
+                ..Default::default()
             };
-            tracker.update_cpu(read_cores());
+            read_cores_into(&mut tracker.readings);
+            let mut initial = std::mem::take(&mut tracker.readings);
+            tracker.update_cpu_slice(&initial);
+            initial.clear();
+            tracker.readings = initial;
             tracker
         }
 
@@ -288,17 +293,37 @@ mod native {
             self.precise_idle_fraction
         }
 
+        #[cfg(test)]
         pub(super) fn update_cpu(&mut self, readings: Readings) -> SystemStats {
-            let mut stats = SystemStats::default();
-            let mut next = BTreeMap::new();
+            self.update_cpu_slice(&readings)
+        }
+
+        fn update_cpu_slice(&mut self, readings: &[(Address, Option<CpuReading>)]) -> SystemStats {
+            let mut stats = SystemStats {
+                cores: Vec::with_capacity(readings.len()),
+                core_kernel: Vec::with_capacity(readings.len()),
+                ..Default::default()
+            };
+            self.scratch.clear();
+            self.scratch.reserve(readings.len());
             let (mut idle, mut kernel, mut total) = (0_u128, 0_u128, 0_u128);
             let mut complete = !readings.is_empty();
             let mut precise = complete;
             self.precise_idle_fraction = None;
-            for (address, now) in readings {
-                let delta = now
-                    .zip(self.previous.get(&address))
-                    .and_then(|(n, p)| interval(n, *p));
+            let mut cursor = 0usize;
+            for &(address, now) in readings {
+                while cursor < self.previous.len() && self.previous[cursor].0 < address {
+                    cursor += 1;
+                }
+                let prev = if cursor < self.previous.len() && self.previous[cursor].0 == address {
+                    Some(self.previous[cursor].1)
+                } else {
+                    self.previous
+                        .binary_search_by_key(&address, |&(a, _)| a)
+                        .ok()
+                        .map(|idx| self.previous[idx].1)
+                };
+                let delta = now.zip(prev).and_then(|(n, p)| interval(n, p));
                 let core = delta.map(|d| usage(d.idle as u128, d.total as u128));
                 stats.cores.push(core);
                 stats.core_kernel.push(
@@ -315,8 +340,12 @@ mod native {
                     complete = false;
                 }
                 if let Some(now) = now {
-                    next.insert(address, now);
+                    self.scratch.push((address, now));
                 }
+            }
+            if !self.scratch.is_sorted_by_key(|&(a, _)| a) {
+                self.scratch.sort_unstable_by_key(|&(a, _)| a);
+                self.scratch.dedup_by_key(|&mut (a, _)| a);
             }
             if complete && total > 0 {
                 self.precise_idle_fraction =
@@ -328,7 +357,7 @@ mod native {
                 // as kernel work by subtracting the new idle value from KernelTime.
                 stats.cpu_kernel = kernel_share(kernel, total, stats.cpu);
             }
-            self.previous = next;
+            std::mem::swap(&mut self.previous, &mut self.scratch);
             self.logical_cpus = stats.cores.len() as u32;
             stats.logical_cpus = self.logical_cpus;
             stats
@@ -336,7 +365,11 @@ mod native {
 
         /// Samples CPU and memory. Process aggregates are filled in by the caller.
         pub fn sample(&mut self) -> SystemStats {
-            let mut s = self.update_cpu(read_cores());
+            read_cores_into(&mut self.readings);
+            let mut readings = std::mem::take(&mut self.readings);
+            let mut s = self.update_cpu_slice(&readings);
+            readings.clear();
+            self.readings = readings;
 
             unsafe {
                 let mut ms = MEMORYSTATUSEX {
@@ -374,9 +407,9 @@ mod native {
         }
     }
 
-    pub(super) fn read_group(group: u16, count: usize) -> Option<Vec<CpuReading>> {
+    fn read_group_stack(group: u16, count: usize, out: &mut [CpuReading; 64]) -> bool {
         if !(1..=64).contains(&count) {
-            return None;
+            return false;
         }
         let mut idle = [IdleTimes::default(); 64];
         let mut times = [Times::default(); 64];
@@ -384,30 +417,46 @@ mod native {
         // IdleTime can include short bursts of real work on supported Windows builds.
         let has_idle = unsafe { crate::cpu::read_group(PROCESSOR_IDLE, group, &mut idle[..count]) };
         if !unsafe { crate::cpu::read_group(SPPI_CLASS, group, &mut times[..count]) } {
-            return None;
+            return false;
         }
-        Some(
-            (0..count)
-                .map(|i| CpuReading {
-                    times: times[i],
-                    idle: has_idle.then_some(idle[i].idle),
-                })
-                .collect(),
-        )
+        for i in 0..count {
+            out[i] = CpuReading {
+                times: times[i],
+                idle: has_idle.then_some(idle[i].idle),
+            };
+        }
+        true
     }
 
-    pub(super) fn read_cores() -> Readings {
-        let mut readings = Vec::new();
+    #[cfg(test)]
+    pub(super) fn read_group(group: u16, count: usize) -> Option<Vec<CpuReading>> {
+        let mut buf = [CpuReading {
+            times: Times::default(),
+            idle: None,
+        }; 64];
+        read_group_stack(group, count, &mut buf).then(|| buf[..count].to_vec())
+    }
+
+    fn read_cores_into(readings: &mut Readings) {
+        readings.clear();
+        let mut group_buf = [CpuReading {
+            times: Times::default(),
+            idle: None,
+        }; 64];
         for group in 0..unsafe { GetActiveProcessorGroupCount() } {
             let count = unsafe { GetActiveProcessorCount(group) }.min(64) as usize;
-            let values = read_group(group, count);
-            for processor in 0..count {
-                readings.push((
-                    (group, processor as u8),
-                    values.as_ref().map(|v| v[processor]),
-                ));
+            let ok = read_group_stack(group, count, &mut group_buf);
+            readings.reserve(count);
+            for (processor, &reading) in group_buf[..count].iter().enumerate() {
+                readings.push(((group, processor as u8), ok.then_some(reading)));
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn read_cores() -> Readings {
+        let mut readings = Vec::new();
+        read_cores_into(&mut readings);
         readings
     }
 
@@ -465,7 +514,6 @@ pub(crate) use native::{SystemTracker, compression_store};
 mod tests {
     use super::native::*;
     use super::*;
-    use std::collections::BTreeMap;
     use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
 
     #[test]
@@ -598,8 +646,7 @@ mod tests {
     fn short_bursts_are_not_idle_and_are_not_invented_kernel_time() {
         let mut tracker = SystemTracker {
             logical_cpus: 4,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(
             (0..4)
@@ -626,8 +673,7 @@ mod tests {
         for frozen in [0, 123_456_789] {
             let mut tracker = SystemTracker {
                 logical_cpus: 16,
-                previous: BTreeMap::new(),
-                precise_idle_fraction: None,
+                ..Default::default()
             };
             let readings = |step: i64| {
                 (0..16)
@@ -659,8 +705,7 @@ mod tests {
     fn frozen_idle_fallback_is_per_processor_and_recovers_with_paired_readings() {
         let mut tracker = SystemTracker {
             logical_cpus: 2,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(precise(0, 0, 0, 1000))),
@@ -688,8 +733,7 @@ mod tests {
     fn zero_idle_delta_on_a_busy_processor_is_still_valid() {
         let mut tracker = SystemTracker {
             logical_cpus: 1,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![((0, 0), Some(precise(100, 200, 300, 1000)))]);
         let result = tracker.update_cpu(vec![((0, 0), Some(precise(100, 240, 360, 1000)))]);
@@ -704,8 +748,7 @@ mod tests {
     fn kernel_time_is_reported_per_processor_and_never_above_its_usage() {
         let mut tracker = SystemTracker {
             logical_cpus: 3,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(precise(0, 0, 0, 0))),
@@ -783,8 +826,7 @@ mod tests {
     fn idle_query_recovery_does_not_mix_counter_origins_and_resets_reprime() {
         let mut tracker = SystemTracker {
             logical_cpus: 1,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         let sample = |tracker: &mut SystemTracker, r| tracker.update_cpu(vec![((0, 0), Some(r))]);
         sample(&mut tracker, precise(100, 100, 0, 1000));
@@ -799,8 +841,7 @@ mod tests {
     fn quantized_total_is_clamped_per_core_but_summed_before_clamping() {
         let mut tracker = SystemTracker {
             logical_cpus: 2,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(precise(0, 0, 0, 0))),
@@ -819,8 +860,7 @@ mod tests {
     fn unequal_groups_are_dense_and_totals_are_time_weighted() {
         let mut tracker = SystemTracker {
             logical_cpus: 80,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         let addresses: Vec<_> = (0..48)
             .map(|p| (0, p))
@@ -859,8 +899,7 @@ mod tests {
     fn missing_group_and_counter_reset_do_not_shift_or_reuse_baselines() {
         let mut tracker = SystemTracker {
             logical_cpus: 2,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(times(0, 0, 0))),

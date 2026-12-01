@@ -24,12 +24,34 @@ struct Reply {
     result: Result<usize, NTSTATUS>,
     observation: Observation,
 }
+enum QueryState {
+    Idle,
+    /// A previous poll exceeded `WAIT_BUDGET`; check for completion without blocking.
+    Delayed,
+    /// Dispatched at `started`; `fallback` carries an accepted delayed reply if one
+    /// completed right before this fresh dispatch.
+    InFlight {
+        started: Instant,
+        fallback: Option<(usize, Observation)>,
+    },
+    /// A delayed reply was accepted during `prefetch`, and a replacement dispatch
+    /// could not be queued immediately.
+    Ready {
+        started: Instant,
+        reply: Option<(usize, Observation)>,
+    },
+    /// A previous delayed query was still running when `prefetch` checked at `started`.
+    DelayedAt {
+        started: Instant,
+    },
+}
+
 pub(super) struct ProcessQuery {
     request: SyncSender<(AlignedBuf, u32)>,
     response: Receiver<Reply>,
     current: AlignedBuf,
     spare: Option<AlignedBuf>,
-    pending: bool,
+    state: QueryState,
 }
 impl ProcessQuery {
     pub fn new() -> Option<Self> {
@@ -85,11 +107,10 @@ impl ProcessQuery {
             response,
             current: AlignedBuf::with_capacity(512 * 1024),
             spare: Some(AlignedBuf::with_capacity(512 * 1024)),
-            pending: false,
+            state: QueryState::Idle,
         })
     }
     fn accept(&mut self, reply: Reply) -> Option<(usize, Observation)> {
-        self.pending = false;
         match reply.result {
             Ok(returned) => {
                 self.spare = Some(std::mem::replace(&mut self.current, reply.buffer));
@@ -102,47 +123,101 @@ impl ProcessQuery {
             }
         }
     }
-    pub fn read(&mut self, logical_cpus: u32) -> Option<(&AlignedBuf, usize, Observation)> {
-        let mut latest = None;
-        if self.pending {
-            match self.response.try_recv() {
-                Ok(reply) => latest = self.accept(reply),
-                Err(TryRecvError::Empty) => return None,
+    fn dispatch(
+        &mut self,
+        logical_cpus: u32,
+        started: Instant,
+        fallback: Option<(usize, Observation)>,
+    ) -> QueryState {
+        let Some(buffer) = self.spare.take() else {
+            return QueryState::Ready {
+                started,
+                reply: fallback,
+            };
+        };
+        match self.request.try_send((buffer, logical_cpus)) {
+            Ok(()) => QueryState::InFlight { started, fallback },
+            Err(error) => {
+                let (buffer, _) = match error {
+                    mpsc::TrySendError::Full(request)
+                    | mpsc::TrySendError::Disconnected(request) => request,
+                };
+                self.spare = Some(buffer);
+                QueryState::Ready {
+                    started,
+                    reply: fallback,
+                }
+            }
+        }
+    }
+    /// Starts the next process query early so the worker overlaps independent
+    /// GPU and hardware queries on the sampler thread.
+    pub fn prefetch(&mut self, logical_cpus: u32) {
+        let started = Instant::now();
+        self.state = match std::mem::replace(&mut self.state, QueryState::Idle) {
+            QueryState::Idle => self.dispatch(logical_cpus, started, None),
+            QueryState::Delayed => match self.response.try_recv() {
+                Ok(reply) => {
+                    let fallback = self.accept(reply);
+                    self.dispatch(logical_cpus, started, fallback)
+                }
+                Err(TryRecvError::Empty) => QueryState::DelayedAt { started },
                 Err(TryRecvError::Disconnected) => {
                     diagnostics::warn("process query worker", "worker disconnected");
-                    return None;
+                    QueryState::Idle
                 }
-            }
+            },
+            active => active,
+        };
+    }
+    pub fn read_with_start(
+        &mut self,
+        logical_cpus: u32,
+    ) -> (Option<(&AlignedBuf, usize, Observation)>, Instant) {
+        if matches!(self.state, QueryState::Idle | QueryState::Delayed) {
+            self.prefetch(logical_cpus);
         }
-        if let Some(buffer) = self.spare.take() {
-            match self.request.try_send((buffer, logical_cpus)) {
-                Ok(()) => {
-                    self.pending = true;
-                    match self.response.recv_timeout(WAIT_BUDGET) {
-                        Ok(reply) => {
-                            if let Some(fresh) = self.accept(reply) {
-                                latest = Some(fresh);
-                            }
-                        }
-                        Err(mpsc::RecvTimeoutError::Timeout) => diagnostics::warn(
+        let (latest, started) = match std::mem::replace(&mut self.state, QueryState::Idle) {
+            QueryState::InFlight { started, fallback } => {
+                let wait = WAIT_BUDGET.saturating_sub(started.elapsed());
+                match self.response.recv_timeout(wait) {
+                    Ok(reply) => (self.accept(reply).or(fallback), started),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        self.state = QueryState::Delayed;
+                        diagnostics::warn(
                             "process query",
                             "exceeded 50 ms; retaining reply for next poll",
-                        ),
-                        Err(mpsc::RecvTimeoutError::Disconnected) => {
-                            diagnostics::warn("process query worker", "worker disconnected")
-                        }
+                        );
+                        (fallback, started)
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        diagnostics::warn("process query worker", "worker disconnected");
+                        (fallback, started)
                     }
                 }
-                Err(error) => {
-                    let (buffer, _) = match error {
-                        mpsc::TrySendError::Full(request)
-                        | mpsc::TrySendError::Disconnected(request) => request,
-                    };
-                    self.spare = Some(buffer);
-                }
             }
-        }
-        latest.map(|(returned, observed)| (&self.current, returned, observed))
+            QueryState::Ready { started, reply } => (reply, started),
+            QueryState::DelayedAt { started } => match self.response.try_recv() {
+                Ok(reply) => (self.accept(reply), started),
+                Err(TryRecvError::Empty) => {
+                    self.state = QueryState::Delayed;
+                    (None, started)
+                }
+                Err(TryRecvError::Disconnected) => {
+                    diagnostics::warn("process query worker", "worker disconnected");
+                    (None, started)
+                }
+            },
+            QueryState::Idle | QueryState::Delayed => (None, Instant::now()),
+        };
+        (
+            latest.map(|(returned, observed)| (&self.current, returned, observed)),
+            started,
+        )
+    }
+    #[cfg(test)]
+    pub fn read(&mut self, logical_cpus: u32) -> Option<(&AlignedBuf, usize, Observation)> {
+        self.read_with_start(logical_cpus).0
     }
 }
 

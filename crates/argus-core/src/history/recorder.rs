@@ -35,6 +35,7 @@ pub(super) struct Window {
     /// sample, and how many programs it had (`programs_of`).
     pub(super) programs: Vec<(Arc<str>, u32)>,
     pub(super) program_count: u32,
+    last_names: Vec<Arc<str>>,
     pub(super) values: Vec<Mean>,
     pub(super) present: Vec<bool>,
     pub(super) awake: i64,
@@ -51,6 +52,30 @@ impl Window {
     pub(super) fn span(&self) -> i64 {
         (self.last - self.start + self.interval)
             .clamp(1, FRAME_MS - self.start.rem_euclid(FRAME_MS))
+    }
+
+    fn reset(&mut self) {
+        let proc_reserve = self.procs.len() + 64;
+        self.procs.clear();
+        if self.procs.capacity() > proc_reserve * 2 {
+            self.procs.shrink_to(proc_reserve);
+        }
+        let name_reserve = self.last_names.len() + 64;
+        self.last_names.clear();
+        if self.last_names.capacity() > name_reserve * 2 {
+            self.last_names.shrink_to(name_reserve);
+        }
+        self.programs.clear();
+        self.program_count = 0;
+        self.values.clear();
+        self.present.clear();
+        self.awake = 0;
+        self.boot = 0;
+        self.last = 0;
+        self.interval = 0;
+        self.start = 0;
+        self.samples = 0;
+        self.cpu_peak = 0.0;
     }
 }
 
@@ -226,7 +251,9 @@ impl HistoryRecorder {
             w.present[i] |= v != f64::NEG_INFINITY;
         }
         w.cpu_peak = w.cpu_peak.max(s.system.cpu);
-        (w.programs, w.program_count) = programs_of(&s.processes);
+        w.last_names.clear();
+        w.last_names
+            .extend(s.processes.iter().map(|p| p.name.clone()));
         if self.live.catalog.as_ref() != &self.catalog.rows {
             self.live.catalog = Arc::new(self.catalog.rows.clone());
         }
@@ -247,6 +274,10 @@ impl HistoryRecorder {
             self.live.evicted = true;
             self.live.samples.pop_front();
         }
+        let sample_reserve = self.live.samples.len() + 64;
+        if self.live.samples.capacity() > sample_reserve * 2 {
+            self.live.samples.shrink_to(sample_reserve);
+        }
         while self.live.frames.len() > MAX_RECENT
             || self
                 .live
@@ -255,6 +286,10 @@ impl HistoryRecorder {
                 .is_some_and(|&ts| ts < s.timestamp.saturating_sub(RECENT_MS + FRAME_MS))
         {
             self.live.frames.pop_front();
+        }
+        let frame_reserve = self.live.frames.len() + 64;
+        if self.live.frames.capacity() > frame_reserve * 2 {
+            self.live.frames.shrink_to(frame_reserve);
         }
         while self.live.gaps.len() > MAX_RECENT
             || self
@@ -265,20 +300,35 @@ impl HistoryRecorder {
         {
             self.live.gaps.pop_front();
         }
+        let gap_reserve = self.live.gaps.len() + 16;
+        if self.live.gaps.capacity() > gap_reserve * 2 {
+            self.live.gaps.shrink_to(gap_reserve);
+        }
         self.shared.store(Arc::new(self.live.clone()));
+        let mut fallback_key = String::new();
         for p in &s.processes {
-            let key = p
-                .instance_key
-                .clone()
-                .unwrap_or_else(|| format!("{}:{}", p.pid, p.create_time).into());
-            if w.procs.len() >= MAX_INSTANCES && !w.procs.contains_key(&key) {
-                continue;
-            }
-            let acc = w.procs.entry(key).or_insert_with(|| ProcAcc {
-                name: p.name.clone(),
-                pid: p.pid,
-                ..Default::default()
-            });
+            let lookup: &str = match p.instance_key.as_deref() {
+                Some(key) => key,
+                None => {
+                    use std::fmt::Write;
+                    fallback_key.clear();
+                    let _ = write!(&mut fallback_key, "{}:{}", p.pid, p.create_time);
+                    &fallback_key
+                }
+            };
+            let acc = if let Some(acc) = w.procs.get_mut(lookup) {
+                acc
+            } else {
+                if w.procs.len() >= MAX_INSTANCES {
+                    continue;
+                }
+                let key = p.instance_key.clone().unwrap_or_else(|| Arc::from(lookup));
+                w.procs.entry(key).or_insert_with(|| ProcAcc {
+                    name: p.name.clone(),
+                    pid: p.pid,
+                    ..Default::default()
+                })
+            };
             if matches!(
                 p.create_time.birth(),
                 crate::identity::BirthTime::Verified(_)
@@ -349,7 +399,8 @@ impl HistoryRecorder {
         if self.window.samples == 0 {
             return;
         }
-        let w = std::mem::take(&mut self.window);
+        let mut w = std::mem::take(&mut self.window);
+        (w.programs, w.program_count) = programs_of(&w.last_names);
         match self.write(&w) {
             Ok(false) => (),
             Ok(true) => {
@@ -371,6 +422,8 @@ impl HistoryRecorder {
                 );
             }
         }
+        w.reset();
+        self.window = w;
     }
     pub fn stop(&mut self, disabled: bool) {
         if self.stopped {
@@ -465,13 +518,28 @@ impl Drop for HistoryRecorder {
 /// How many processes each program runs, a program being an executable name
 /// with case set aside (spelled as first seen): the most first, then by
 /// name, as many as `PROGRAMS_KEPT`; and how many programs there are.
-fn programs_of(processes: &[crate::process::ProcessRow]) -> (Vec<(Arc<str>, u32)>, u32) {
-    let mut by_name: HashMap<String, (Arc<str>, u32)> = HashMap::with_capacity(processes.len());
-    for p in processes {
-        by_name
-            .entry(p.name.to_lowercase())
-            .or_insert_with(|| (p.name.clone(), 0))
-            .1 += 1;
+fn programs_of(names: &[Arc<str>]) -> (Vec<(Arc<str>, u32)>, u32) {
+    let mut by_name: HashMap<String, (Arc<str>, u32)> =
+        HashMap::with_capacity(names.len().min(256));
+    let mut ascii_buf = [0u8; 128];
+    for name in names {
+        if name.is_ascii() && name.len() <= ascii_buf.len() {
+            let slot = &mut ascii_buf[..name.len()];
+            for (dst, src) in slot.iter_mut().zip(name.bytes()) {
+                *dst = src.to_ascii_lowercase();
+            }
+            let lower = std::str::from_utf8(slot).unwrap();
+            if let Some(entry) = by_name.get_mut(lower) {
+                entry.1 += 1;
+            } else {
+                by_name.insert(lower.to_owned(), (name.clone(), 1));
+            }
+        } else {
+            by_name
+                .entry(name.to_lowercase())
+                .or_insert_with(|| (name.clone(), 0))
+                .1 += 1;
+        }
     }
     let total = by_name.len() as u32;
     let mut list: Vec<(String, Arc<str>, u32)> = by_name

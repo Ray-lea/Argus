@@ -8,7 +8,15 @@ use super::rates::{Rates, Totals};
 use crate::identity::ProcessBirthMs;
 use crate::webview::WebViewInfo;
 
-#[derive(Debug, Clone, Default, Serialize)]
+fn clone_arc_opt<T: ?Sized>(dst: &mut Option<Arc<T>>, src: &Option<Arc<T>>) {
+    match (dst.as_ref(), src.as_ref()) {
+        (Some(a), Some(b)) if Arc::ptr_eq(a, b) => {}
+        (None, None) => {}
+        _ => dst.clone_from(src),
+    }
+}
+
+#[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessRow {
     /// This row's liveness was selected by the independent roster.
@@ -104,6 +112,122 @@ pub struct ProcessRow {
     /// sorts, shown or not.
     #[serde(flatten)]
     pub extra: Option<Box<ProcessExtra>>,
+}
+
+impl Clone for ProcessRow {
+    fn clone(&self) -> Self {
+        Self {
+            listed_by_roster: self.listed_by_roster,
+            counters_pending: self.counters_pending,
+            sequence_number: self.sequence_number,
+            instance_key: self.instance_key.clone(),
+            stale: self.stale,
+            sample_reused: self.sample_reused,
+            pid: self.pid,
+            ppid: self.ppid,
+            create_time: self.create_time,
+            name: self.name.clone(),
+            path: self.path.clone(),
+            description: self.description.clone(),
+            company: self.company.clone(),
+            version: self.version.clone(),
+            facts: self.facts.clone(),
+            icon: self.icon,
+            web_view: self.web_view.clone(),
+            cpu: self.cpu,
+            cpu_time: self.cpu_time,
+            counters: self.counters.clone(),
+            private_ws: self.private_ws,
+            working_set: self.working_set,
+            commit: self.commit,
+            io_read: self.io_read,
+            io_write: self.io_write,
+            io_other: self.io_other,
+            disk_read: self.disk_read,
+            disk_write: self.disk_write,
+            gpu: self.gpu,
+            gpu_engine: self.gpu_engine.clone(),
+            gpu_engines: self.gpu_engines.clone(),
+            gpu_dedicated: self.gpu_dedicated,
+            gpu_shared: self.gpu_shared,
+            net_sent: self.net_sent,
+            net_received: self.net_received,
+            power: self.power,
+            power_trend: self.power_trend,
+            threads: self.threads,
+            handles: self.handles,
+            session_id: self.session_id,
+            base_priority: self.base_priority,
+            suspended: self.suspended,
+            frozen: self.frozen,
+            efficiency: self.efficiency,
+            io_priority: self.io_priority,
+            memory_priority: self.memory_priority,
+            app_window: self.app_window,
+            windows_process: self.windows_process,
+            extra: self.extra.clone(),
+        }
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.listed_by_roster = source.listed_by_roster;
+        self.counters_pending = source.counters_pending;
+        self.sequence_number = source.sequence_number;
+        clone_arc_opt(&mut self.instance_key, &source.instance_key);
+        self.stale = source.stale;
+        self.sample_reused = source.sample_reused;
+        self.pid = source.pid;
+        self.ppid = source.ppid;
+        self.create_time = source.create_time;
+        if !Arc::ptr_eq(&self.name, &source.name) {
+            self.name = source.name.clone();
+        }
+        clone_arc_opt(&mut self.path, &source.path);
+        clone_arc_opt(&mut self.description, &source.description);
+        clone_arc_opt(&mut self.company, &source.company);
+        clone_arc_opt(&mut self.version, &source.version);
+        clone_arc_opt(&mut self.facts.command_line, &source.facts.command_line);
+        self.facts.architecture = source.facts.architecture;
+        self.facts.elevated = source.facts.elevated;
+        self.icon = source.icon;
+        clone_arc_opt(&mut self.web_view, &source.web_view);
+        self.cpu = source.cpu;
+        self.cpu_time = source.cpu_time;
+        self.counters.clone_from(&source.counters);
+        self.private_ws = source.private_ws;
+        self.working_set = source.working_set;
+        self.commit = source.commit;
+        self.io_read = source.io_read;
+        self.io_write = source.io_write;
+        self.io_other = source.io_other;
+        self.disk_read = source.disk_read;
+        self.disk_write = source.disk_write;
+        self.gpu = source.gpu;
+        clone_arc_opt(&mut self.gpu_engine, &source.gpu_engine);
+        self.gpu_engines.clone_from(&source.gpu_engines);
+        self.gpu_dedicated = source.gpu_dedicated;
+        self.gpu_shared = source.gpu_shared;
+        self.net_sent = source.net_sent;
+        self.net_received = source.net_received;
+        self.power = source.power;
+        self.power_trend = source.power_trend;
+        self.threads = source.threads;
+        self.handles = source.handles;
+        self.session_id = source.session_id;
+        self.base_priority = source.base_priority;
+        self.suspended = source.suspended;
+        self.frozen = source.frozen;
+        self.efficiency = source.efficiency;
+        self.io_priority = source.io_priority;
+        self.memory_priority = source.memory_priority;
+        self.app_window = source.app_window;
+        self.windows_process = source.windows_process;
+        match (&mut self.extra, &source.extra) {
+            (Some(dst), Some(src)) => **dst = (**src).clone(),
+            (None, None) => {}
+            (dst, src) => *dst = src.clone(),
+        }
+    }
 }
 
 /// Deserialization wire struct for [`ProcessRow`] that keeps `extra = None`

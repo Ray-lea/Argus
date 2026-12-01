@@ -51,29 +51,67 @@ pub(crate) fn array(counter: PDH_HCOUNTER, buf: &mut AlignedBuf) -> Vec<(String,
 }
 
 /// CPU boost performance may legitimately exceed 100 percent.
+#[cfg(test)]
 pub(crate) fn array_uncapped(counter: PDH_HCOUNTER, buf: &mut AlignedBuf) -> Vec<(String, f64)> {
     let mut out = Vec::new();
+    each_uncapped(counter, buf, |name, v| out.push((name.to_owned(), v)));
+    out
+}
+
+/// CPU boost performance may legitimately exceed 100 percent.
+pub(crate) fn each_uncapped(
+    counter: PDH_HCOUNTER,
+    buf: &mut AlignedBuf,
+    mut f: impl FnMut(&str, f64),
+) {
     formatted_array(
         counter,
         buf,
         PDH_FMT(PDH_FMT_DOUBLE.0 | PDH_FMT_NOCAP100.0),
+        |v| v.is_some(),
         |name, value| {
             if let Some(value) = value {
-                out.push((name.to_owned(), value));
+                f(name, value);
             }
         },
     );
-    out
 }
 
 /// Calls `f` with every instance of a wildcard counter, without allocating per
 /// instance (the name is only valid during the call).
 pub(crate) fn each(counter: PDH_HCOUNTER, buf: &mut AlignedBuf, mut f: impl FnMut(&str, f64)) {
-    each_value(counter, buf, |name, value| {
-        if let Some(value) = value {
-            f(name, value);
-        }
-    });
+    formatted_array(
+        counter,
+        buf,
+        PDH_FMT_DOUBLE,
+        |v| v.is_some(),
+        |name, value| {
+            if let Some(value) = value {
+                f(name, value);
+            }
+        },
+    );
+}
+
+/// Calls `f` only for instances whose value passes `keep`, skipping UTF-16
+/// instance-name scanning and decoding for filtered-out entries.
+pub(crate) fn each_where(
+    counter: PDH_HCOUNTER,
+    buf: &mut AlignedBuf,
+    mut keep: impl FnMut(f64) -> bool,
+    mut f: impl FnMut(&str, f64),
+) {
+    formatted_array(
+        counter,
+        buf,
+        PDH_FMT_DOUBLE,
+        |value| value.is_some_and(&mut keep),
+        |name, value| {
+            if let Some(value) = value {
+                f(name, value);
+            }
+        },
+    );
 }
 
 /// Includes unavailable instances so consumers can distinguish missing values from zero.
@@ -82,13 +120,14 @@ pub(crate) fn each_value(
     buf: &mut AlignedBuf,
     f: impl FnMut(&str, Option<f64>),
 ) -> bool {
-    formatted_array(counter, buf, PDH_FMT_DOUBLE, f)
+    formatted_array(counter, buf, PDH_FMT_DOUBLE, |_| true, f)
 }
 
 fn formatted_array(
     counter: PDH_HCOUNTER,
     buf: &mut AlignedBuf,
     format: PDH_FMT,
+    mut keep: impl FnMut(Option<f64>) -> bool,
     mut f: impl FnMut(&str, Option<f64>),
 ) -> bool {
     let (mut size, mut count) = (0u32, 0u32);
@@ -107,18 +146,25 @@ fn formatted_array(
     {
         return false;
     }
-    let mut name = String::new();
+    let mut name = String::with_capacity(64);
     for i in 0..count as usize {
         let item = unsafe { &*items.add(i) };
-        name.clear();
-        let wide = unsafe { item.szName.as_wide() };
-        name.extend(char::decode_utf16(wide.iter().copied()).map(|c| c.unwrap_or('\u{FFFD}')));
         // 0 and 1 are valid/new data; other states retain the instance as unavailable.
         let value = if item.FmtValue.CStatus <= 1 {
             Some(unsafe { item.FmtValue.Anonymous.doubleValue })
         } else {
             None
         };
+        if !keep(value) {
+            continue;
+        }
+        name.clear();
+        let wide = unsafe { item.szName.as_wide() };
+        if wide.iter().all(|&c| c < 0x80) {
+            name.extend(wide.iter().map(|&c| c as u8 as char));
+        } else {
+            name.extend(char::decode_utf16(wide.iter().copied()).map(|c| c.unwrap_or('\u{FFFD}')));
+        }
         f(&name, value);
     }
     true

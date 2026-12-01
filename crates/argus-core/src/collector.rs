@@ -45,6 +45,7 @@ pub trait SystemSource {
 pub trait ProcessSource {
     fn sample_started(&self) -> Option<Instant>;
     fn set_extra_counters(&mut self, rows: crate::ExtraCounters);
+    fn prefetch(&mut self, _logical_cpus: u32) {}
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
     fn app_window_owners(&self) -> HashSet<u32>;
@@ -120,6 +121,10 @@ impl ProcessSource for ProcessTracker {
 
     fn set_extra_counters(&mut self, rows: crate::ExtraCounters) {
         ProcessTracker::set_extra_counters(self, rows);
+    }
+
+    fn prefetch(&mut self, logical_cpus: u32) {
+        ProcessTracker::prefetch(self, logical_cpus);
     }
 
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow> {
@@ -227,6 +232,8 @@ pub struct CollectorWith<S, P, G, H> {
     /// `GPU 0 - 3D` labels by adapter LUID and engine, shared by every process.
     engine_labels: HashMap<(u64, Arc<str>), Arc<str>>,
     engine_ids: HashMap<(u64, u32, u32), Arc<str>>,
+    gpu_index: Vec<(u64, usize)>,
+    gpu_totals: HashMap<(u64, u32, u32), f32>,
     seq: u64,
 }
 
@@ -277,6 +284,8 @@ where
             network: None,
             engine_labels: HashMap::new(),
             engine_ids: HashMap::new(),
+            gpu_index: Vec::new(),
+            gpu_totals: HashMap::new(),
             seq: 0,
         }
     }
@@ -299,12 +308,9 @@ where
 
     pub fn sample_unsealed(&mut self) -> SnapshotBuilder {
         let mut system = self.system.sample();
-        let mut processes = sample_phase("processes", || {
-            self.processes.sample(
-                self.system.logical_cpus(),
-                self.system.precise_idle_fraction(),
-            )
-        });
+        let logical_cpus = self.system.logical_cpus();
+        let precise_idle = self.system.precise_idle_fraction();
+        self.processes.prefetch(logical_cpus);
         let gpu_usage = sample_phase("gpu-processes", || {
             self.gpu_processes
                 .as_mut()
@@ -315,6 +321,9 @@ where
             .map(|(usage, _)| busy_gpu_luids(usage))
             .unwrap_or_default();
         let mut hardware = self.hardware.sample(&busy_gpus);
+        let mut processes = sample_phase("processes", || {
+            self.processes.sample(logical_cpus, precise_idle)
+        });
         if let Some((usage, available)) = gpu_usage {
             self.attach_gpu_usage(usage, available, &mut processes, &mut hardware);
         }
@@ -415,23 +424,29 @@ where
             return;
         }
         // Adapters are numbered as on the performance page.
-        let index: HashMap<u64, usize> = hardware
-            .gpus
-            .iter()
-            .enumerate()
-            .filter_map(|(i, g)| g.info.id.parse().ok().map(|id| (id, i)))
-            .collect();
+        self.gpu_index.clear();
+        self.gpu_index.extend(
+            hardware
+                .gpus
+                .iter()
+                .enumerate()
+                .filter_map(|(i, g)| g.info.id.parse().ok().map(|id| (id, i))),
+        );
+        let lookup_adapter = |index: &[(u64, usize)], luid: u64| {
+            index.iter().find(|&&(id, _)| id == luid).map(|&(_, i)| i)
+        };
         // Aggregate the same query window by physical node. Taking the maximum
         // of already-reduced process percentages would lose secondary engines.
-        let mut totals: HashMap<(u64, u32, u32), f32> = HashMap::new();
+        self.gpu_totals.clear();
         for engine in usage.values().flat_map(|g| &g.engines) {
-            let total = totals
+            let total = self
+                .gpu_totals
                 .entry((engine.luid, engine.physical, engine.node))
                 .or_default();
             *total = (*total + engine.util).min(100.0);
         }
-        for ((luid, physical, node), util) in totals {
-            if let Some(&i) = index.get(&luid) {
+        for (&(luid, physical, node), &util) in &self.gpu_totals {
+            if let Some(i) = lookup_adapter(&self.gpu_index, luid) {
                 let engine = if physical == 0 {
                     self.hardware.gpu_node_engine(luid, node)
                 } else {
@@ -439,6 +454,10 @@ where
                 };
                 hardware.gpus[i].include_process_engine(engine, util);
             }
+        }
+        let reserve = self.gpu_totals.len() + 16;
+        if self.gpu_totals.capacity() > reserve * 2 {
+            self.gpu_totals.shrink_to(reserve);
         }
         for p in processes {
             p.gpu_dedicated = available[0].then_some(0);
@@ -452,14 +471,14 @@ where
             p.gpu_engine = g.engine.as_ref().map(|(luid, name)| {
                 self.engine_labels
                     .entry((*luid, name.clone()))
-                    .or_insert_with(|| match index.get(luid) {
+                    .or_insert_with(|| match lookup_adapter(&self.gpu_index, *luid) {
                         Some(i) => format!("GPU {i} - {name}").into(),
                         None => name.clone(),
                     })
                     .clone()
             });
             for engine in g.engines {
-                let adapter_index = index.get(&engine.luid).copied();
+                let adapter_index = lookup_adapter(&self.gpu_index, engine.luid);
                 let name = self
                     .engine_labels
                     .entry((engine.luid, engine.name.clone()))

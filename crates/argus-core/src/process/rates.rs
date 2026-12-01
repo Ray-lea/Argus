@@ -170,6 +170,7 @@ pub(super) fn kernel_process(pid: u32, parent: u32, name: &str, has_path: bool) 
 #[cfg(windows)]
 pub(super) struct Tracked {
     sequence_number: Option<u64>,
+    instance_key: Option<Arc<str>>,
     seen: bool,
     parent: u32,
     session: u32,
@@ -219,6 +220,8 @@ pub struct ProcessTracker {
     pub(super) tracked: HashMap<(u32, NtBirthTicks), Tracked>,
     by_pid: HashMap<u32, NtBirthTicks>,
     webviews: Vec<(usize, Instance)>,
+    cycle_deltas: Vec<Option<u64>>,
+    kernel_shares: Vec<f32>,
     generation: bool,
     paths: PathResolver,
     meta: Arc<MetaStore>,
@@ -247,6 +250,8 @@ impl ProcessTracker {
             tracked: HashMap::new(),
             by_pid: HashMap::new(),
             webviews: Vec::new(),
+            cycle_deltas: Vec::new(),
+            kernel_shares: Vec::new(),
             generation: false,
             paths: PathResolver::new(),
             meta,
@@ -277,6 +282,14 @@ impl ProcessTracker {
     /// When the latest accepted native counter query started.
     pub fn sample_started(&self) -> Option<Instant> {
         self.counted.map(|(started, _)| started)
+    }
+
+    /// Starts the next process counter query early so independent hardware
+    /// queries can run concurrently on the sampler thread.
+    pub fn prefetch(&mut self, logical_cpus: u32) {
+        if let Some(query) = &mut self.query {
+            query.prefetch(logical_cpus);
+        }
     }
 
     pub fn sample(
@@ -317,7 +330,6 @@ impl ProcessTracker {
         logical_cpus: u32,
         precise_idle_fraction: Option<f64>,
     ) -> Vec<ProcessRow> {
-        let poll_started = Instant::now();
         self.cycle_usage = None;
         if let Some(reader) = &self.facts {
             for (key, facts) in reader.answers() {
@@ -327,11 +339,11 @@ impl ProcessTracker {
                 }
             }
         }
-        let Some((buf, returned, observed)) = self
-            .query
-            .as_mut()
-            .and_then(|query| query.read(logical_cpus))
-        else {
+        let (queried, poll_started) = match self.query.as_mut() {
+            Some(query) => query.read_with_start(logical_cpus),
+            None => (None, Instant::now()),
+        };
+        let Some((buf, returned, observed)) = queried else {
             // Keep both counter baselines until another real observation arrives.
             self.last_aligned = false;
             let stale = cache_expired(self.last_instant, poll_started);
@@ -358,7 +370,7 @@ impl ProcessTracker {
         let clock = self.cycle_clock.sample(logical_cpus, &observed.clock);
         // The system's idle fraction spans one tick, whereas the recovered
         // process rates span the whole gap since their last successful query.
-        let aligned = now >= poll_started;
+        let aligned = now >= poll_started && observed.started >= poll_started;
         let precise_idle_fraction = (aligned && self.last_aligned)
             .then_some(precise_idle_fraction)
             .flatten();
@@ -384,8 +396,8 @@ impl ProcessTracker {
         let capacity_ticks = elapsed.map(|s| s * 1e7 * logical_cpus as f64);
         self.generation = !self.generation;
         let mut rows = Vec::with_capacity(self.tracked.len() + 32);
-        let mut cycle_deltas = Vec::with_capacity(self.tracked.len() + 32);
-        let mut kernel_shares = Vec::with_capacity(self.tracked.len() + 32);
+        self.cycle_deltas.clear();
+        self.kernel_shares.clear();
         self.webviews.clear();
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
@@ -431,11 +443,15 @@ impl ProcessTracker {
                                 since: now,
                             })
                         });
+                    let sequence_number = handle
+                        .as_ref()
+                        .and_then(|handle| roster::sequence(handle.0));
+                    let instance_key =
+                        sequence_number.map(|sequence| format!("{pid}:seq:{sequence}").into());
                     (
                         slot.insert(Tracked {
-                            sequence_number: handle
-                                .as_ref()
-                                .and_then(|handle| roster::sequence(handle.0)),
+                            sequence_number,
+                            instance_key,
                             seen: self.generation,
                             parent: p.inherited_from_unique_process_id.0 as usize as u32,
                             session: p.session_id,
@@ -509,8 +525,8 @@ impl ProcessTracker {
                 .and_then(|previous| p.cycle_time.checked_sub(previous.cycles))
                 .filter(|_| p.cycle_time != 0 || totals.cpu_ticks == 0);
             budget.add(delta);
-            cycle_deltas.push(delta);
-            kernel_shares.push(totals.kernel_share(prev.as_ref()));
+            self.cycle_deltas.push(delta);
+            self.kernel_shares.push(totals.kernel_share(prev.as_ref()));
             entry.totals = totals;
             let disk_rates = crate::disk_process::interval_rates(
                 prev.and_then(|previous| previous.disk),
@@ -525,9 +541,7 @@ impl ProcessTracker {
                 listed_by_roster: false,
                 counters_pending: false,
                 sequence_number: entry.sequence_number,
-                instance_key: entry
-                    .sequence_number
-                    .map(|sequence| format!("{pid}:seq:{sequence}").into()),
+                instance_key: entry.instance_key.clone(),
                 stale,
                 sample_reused: false,
                 pid,
@@ -668,7 +682,7 @@ impl ProcessTracker {
             system_delta.map(|d| d.idle),
             precise_idle_fraction,
         ) {
-            for (row, delta) in rows.iter_mut().zip(cycle_deltas) {
+            for (row, &delta) in rows.iter_mut().zip(&self.cycle_deltas) {
                 if let Some(delta) = delta
                     && delta as f64 <= capacity * 1.03
                 {
@@ -679,13 +693,22 @@ impl ProcessTracker {
                 .as_deref()
                 .and_then(|idle| cycle_usage(capacity, idle));
         }
-        for (row, kernel) in rows.iter_mut().zip(kernel_shares) {
+        for (row, &kernel) in rows.iter_mut().zip(&self.kernel_shares) {
             if let Some(extra) = row.extra.as_mut() {
                 extra.cpu_kernel = row.cpu * kernel;
                 extra.cpu_user = row.cpu - extra.cpu_kernel;
             }
         }
+        if self.cycle_deltas.capacity() > reserve * 2 {
+            self.cycle_deltas.shrink_to(reserve);
+        }
+        if self.kernel_shares.capacity() > reserve * 2 {
+            self.kernel_shares.shrink_to(reserve);
+        }
         self.last_rows.clone_from(&rows);
+        if self.last_rows.capacity() > reserve * 2 {
+            self.last_rows.shrink_to(reserve);
+        }
         rows
     }
 }

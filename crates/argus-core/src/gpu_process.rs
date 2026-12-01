@@ -98,6 +98,7 @@ mod native {
         names: HashMap<String, Arc<str>>,
         memory_available: [bool; 2],
         memory: [MemoryReadings; 3],
+        last_active: usize,
     }
 
     // PDH handles are process-wide; the sampler uses them from one thread at a time.
@@ -136,12 +137,14 @@ mod native {
                 names: HashMap::new(),
                 memory_available: [false; 2],
                 memory: Default::default(),
+                last_active: 0,
             })
         }
 
         /// GPU usage of every process that has any, by PID.
         pub fn sample(&mut self) -> HashMap<u32, ProcessGpu> {
-            let mut out: HashMap<u32, ProcessGpu> = HashMap::new();
+            let mut out: HashMap<u32, ProcessGpu> =
+                HashMap::with_capacity(self.last_active.max(16));
             self.memory_available = [false; 2];
             self.unknown.clear();
             if !self.query.collect() {
@@ -156,43 +159,48 @@ mod native {
             if let Some(c) = self.engines {
                 // One instance per process and engine node; the busiest node wins,
                 // as for the adapter-wide figures.
-                pdh::each(c, buf, |instance, value| {
-                    let Some(util) = utilization(value) else {
-                        return;
-                    };
-                    let Some(i) = listed(instance, adapters, unknown) else {
-                        return;
-                    };
-                    let entry = out.entry(i.pid).or_default();
-                    let Some(node) = i.node else { return };
-                    let name = match names.get(i.engine) {
-                        Some(n) => n.clone(),
-                        None => {
-                            let n: Arc<str> = pretty_engine(i.engine).into();
-                            names.insert(i.engine.to_owned(), n.clone());
-                            n
+                pdh::each_where(
+                    c,
+                    buf,
+                    |value| utilization(value).is_some(),
+                    |instance, value| {
+                        let Some(util) = utilization(value) else {
+                            return;
+                        };
+                        let Some(i) = listed(instance, adapters, unknown) else {
+                            return;
+                        };
+                        let entry = out.entry(i.pid).or_default();
+                        let Some(node) = i.node else { return };
+                        let name = match names.get(i.engine) {
+                            Some(n) => n.clone(),
+                            None => {
+                                let n: Arc<str> = pretty_engine(i.engine).into();
+                                names.insert(i.engine.to_owned(), n.clone());
+                                n
+                            }
+                        };
+                        if let Some(existing) = entry
+                            .engines
+                            .iter_mut()
+                            .find(|e| (e.luid, e.physical, e.node) == (i.luid, i.physical, node))
+                        {
+                            existing.util = existing.util.max(util);
+                        } else {
+                            entry.engines.push(ProcessGpuEngine {
+                                luid: i.luid,
+                                physical: i.physical,
+                                node,
+                                name: name.clone(),
+                                util,
+                            });
                         }
-                    };
-                    if let Some(existing) = entry
-                        .engines
-                        .iter_mut()
-                        .find(|e| (e.luid, e.physical, e.node) == (i.luid, i.physical, node))
-                    {
-                        existing.util = existing.util.max(util);
-                    } else {
-                        entry.engines.push(ProcessGpuEngine {
-                            luid: i.luid,
-                            physical: i.physical,
-                            node,
-                            name: name.clone(),
-                            util,
-                        });
-                    }
-                    if util > entry.util {
-                        entry.util = util;
-                        entry.engine = Some((i.luid, name));
-                    }
-                });
+                        if util > entry.util {
+                            entry.util = util;
+                            entry.engine = Some((i.luid, name));
+                        }
+                    },
+                );
             }
             // Retain distinct physical adapters, but count duplicate instances once.
             let mut read = [false; 3];
@@ -202,7 +210,12 @@ mod native {
                 .zip(&mut self.memory)
                 .zip(&mut read)
             {
+                let prev_len = values.len();
                 values.clear();
+                let reserve = prev_len + 32;
+                if values.capacity() > reserve * 2 {
+                    values.shrink_to(reserve);
+                }
                 if let Some(c) = counter {
                     *read = pdh::each_value(c, buf, |instance, value| {
                         record_memory(values, adapters, unknown, instance, value);
@@ -245,6 +258,7 @@ mod native {
                     .map(|(a, b)| a.saturating_add(b));
                 entry.shared = entry.shared.zip(shared).map(|(a, b)| a.saturating_add(b));
             }
+            self.last_active = out.len();
             out
         }
 
