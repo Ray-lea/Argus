@@ -11,6 +11,9 @@ use windows_numerics::Matrix3x2;
 #[path = "chart_backdrop.rs"]
 mod backdrop;
 use backdrop::Strip;
+#[path = "chart_surface_pool.rs"]
+mod chart_surface_pool;
+use chart_surface_pool::{ChartSurfacePool, ChartSurfaces};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FrameKey {
@@ -29,6 +32,8 @@ const MAX_FOREGROUND_PIECES: usize = 64;
 
 #[derive(Default)]
 pub(super) struct ChartComposition {
+    surface_pool: Option<ChartSurfacePool>,
+    pool_release_pending: bool,
     tree: Option<Tree>,
     output: Option<ChartOutput>,
     skipped: Option<FrameKey>,
@@ -759,7 +764,7 @@ fn filtered_rows(
 }
 
 fn surface(
-    comp: &IDCompositionDevice,
+    factory: &ChartSurfaces,
     devices: &DirectXRendererDevices,
     width: u32,
     height: u32,
@@ -767,7 +772,7 @@ fn surface(
     alpha_mode: DXGI_ALPHA_MODE,
     paint: impl FnOnce(&ID3D11Texture2D, POINT) -> Result<()>,
 ) -> Result<IDCompositionSurface> {
-    let surface = unsafe { comp.CreateSurface(width, height, format, alpha_mode)? };
+    let surface = factory.surface(width, height, format, alpha_mode)?;
     draw_surface(&surface, devices, None, paint)?;
     Ok(surface)
 }
@@ -858,7 +863,7 @@ impl Filter {
 
     fn image(
         &self,
-        comp: &IDCompositionDevice,
+        factory: &ChartSurfaces,
         devices: &DirectXRendererDevices,
         atlas: &DirectXAtlas,
         sprite: &PolychromeSprite,
@@ -946,10 +951,7 @@ impl Filter {
             let width = ((span.right - span.left) as u32)
                 .checked_mul(stride)
                 .context("sparse chart width overflow")?;
-            let bitmap: IDCompositionSurface = unsafe {
-                comp.CreateVirtualSurface(width, h, RENDER_TARGET_FORMAT, DXGI_ALPHA_MODE_IGNORE)?
-            }
-            .cast()?;
+            let bitmap = factory.virtual_surface(width, h)?;
             for strip in strips {
                 let left = (strip.clip.left - span.left) * stride as i32;
                 let update = RECT {
@@ -965,7 +967,7 @@ impl Filter {
             Ok(bitmap)
         } else {
             surface(
-                comp,
+                factory,
                 devices,
                 w,
                 h,
@@ -1032,7 +1034,7 @@ impl Filter {
 /// Each cell is painted by the same quad shader as the swap chain. A moving
 /// leading edge selects a cell, to within 1/256 of a physical pixel.
 fn bar_sheet(
-    comp: &IDCompositionDevice,
+    factory: &ChartSurfaces,
     devices: &DirectXRendererDevices,
     globals: &mut DirectXGlobalElements,
     pipeline: &mut PipelineState<Quad>,
@@ -1042,7 +1044,7 @@ fn bar_sheet(
     let w = key.width * BAR_PHASES;
     let h = key.height * (key.height + 1);
     surface(
-        comp,
+        factory,
         devices,
         w,
         h,
@@ -1591,13 +1593,11 @@ impl DirectXRenderer {
         }
         comp.overlay = None;
         comp.charts.deactivate();
+        comp.charts.release_surface_pool("hidden");
         comp.charts.bars = Vec::new();
         comp.charts.dynamic_pool = Vec::new();
-        if need_force_render {
-            unsafe {
-                comp.comp_device.Commit()?;
-            }
-        }
+        comp.charts
+            .commit_surface_releases(&comp.comp_device, need_force_render)?;
         comp.charts.used_since_hide = false;
         Ok(need_force_render)
     }
@@ -1617,7 +1617,7 @@ impl DirectXRenderer {
         background: WindowBackgroundAppearance,
         cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
     ) -> Result<bool> {
-        self.release_expired_scroll_copy();
+        self.release_expired_scroll_copy(std::time::Instant::now());
         let Some(mut comp) = self.direct_composition.take() else {
             return Ok(false);
         };
@@ -2042,6 +2042,15 @@ impl DirectXRenderer {
         if common_bytes + placement.bytes() > budget {
             return Ok(false);
         }
+        let factory = comp.charts.surface_factory(
+            &comp.comp_device,
+            devices
+                .dxgi_device
+                .as_ref()
+                .context("missing chart DXGI device")?,
+            self.width,
+            self.height,
+        );
         if foreground_rect.is_some()
             && !comp
                 .charts
@@ -2084,7 +2093,7 @@ impl DirectXRenderer {
                 back: 1,
             };
             let bitmap = surface(
-                &comp.comp_device,
+                &factory,
                 &devices,
                 source.right,
                 source.bottom,
@@ -2308,9 +2317,7 @@ impl DirectXRenderer {
         });
         let background = match previous {
             Some(frame) => frame.bitmap.clone(),
-            None => unsafe {
-                dev.CreateSurface(self.width, self.height, RENDER_TARGET_FORMAT, alpha)?
-            },
+            None => factory.surface(self.width, self.height, RENDER_TARGET_FORMAT, alpha)?,
         };
         let output = if opaque_strips == 0 && dynamic_images.is_empty() {
             None
@@ -2394,14 +2401,12 @@ impl DirectXRenderer {
                             )?;
                             let bitmap = match prior_bitmap {
                                 Some(bitmap) => bitmap,
-                                None => unsafe {
-                                    dev.CreateSurface(
-                                        (mask.right - mask.left) as u32,
-                                        (mask.bottom - mask.top) as u32,
-                                        RENDER_TARGET_FORMAT,
-                                        DXGI_ALPHA_MODE_PREMULTIPLIED,
-                                    )?
-                                },
+                                None => factory.surface(
+                                    (mask.right - mask.left) as u32,
+                                    (mask.bottom - mask.top) as u32,
+                                    RENDER_TARGET_FORMAT,
+                                    DXGI_ALPHA_MODE_PREMULTIPLIED,
+                                )?,
                             };
                             copy_dynamic_surface(&bitmap, &devices, &scratch, mask)?;
                             let visual = child(dev, &group, mask, &bitmap)?;
@@ -2460,7 +2465,7 @@ impl DirectXRenderer {
                             };
                         for sheet in backdrop::sheets(&strips) {
                             let bitmap = filter.image(
-                                dev,
+                                &factory,
                                 &devices,
                                 &self.atlas,
                                 s,
@@ -2501,7 +2506,7 @@ impl DirectXRenderer {
                             let motion =
                                 phases.as_ref().context("missing sparse chart transform")?;
                             let bitmap = match filter.image(
-                                dev,
+                                &factory,
                                 &devices,
                                 &self.atlas,
                                 s,
@@ -2551,7 +2556,7 @@ impl DirectXRenderer {
                         if !charts.bars.iter().any(|(key, _)| *key == k) {
                             self.pipelines.uploaded_revision = None;
                             let bitmap = bar_sheet(
-                                dev,
+                                &factory,
                                 &devices,
                                 &mut self.globals,
                                 &mut self.pipelines.quad_pipeline,
@@ -2663,6 +2668,7 @@ impl DirectXRenderer {
                 .filter(|_| grouped_foreground && foreground_split.is_none()),
         });
         charts.used_since_hide = true;
+        charts.commit_surface_releases(dev, false)?;
         Ok(true)
     }
 }
@@ -2895,6 +2901,9 @@ impl ChartComposition {
         self.grouped_foreground = false;
         self.unavailable = true;
         self.bars.clear();
+        // The last committed tree still owns its displayed surfaces until
+        // the flat frame takes over. Disabled charts will never use its pool.
+        self.release_surface_pool("disabled");
     }
     pub(super) fn release_transient(&mut self) {
         self.backdrop_scan = None;

@@ -1824,6 +1824,22 @@ mod tests {
                 );
             }
         }
+        // Keep the existing chart image attached through both resizes. Small
+        // adjustments reuse the pool; a major shrink retires the large one.
+        let charts = |r: &DirectXRenderer| {
+            let c = &r.direct_composition.as_ref().unwrap().charts;
+            let (allocated, release_pending) = c.surface_pool_state();
+            (c.active(), allocated, release_pending)
+        };
+        assert_eq!(charts(&renderer), (true, true, false));
+        renderer.resize(size(DevicePixels(180), DevicePixels(95)))?;
+        assert_eq!(charts(&renderer), (true, true, false));
+        renderer.resize(size(DevicePixels(90), DevicePixels(45)))?;
+        assert_eq!(charts(&renderer), (true, false, true));
+        let mut page = Scene::default();
+        page.paint_revision = 100;
+        renderer.draw(&page, WindowBackgroundAppearance::Transparent)?;
+        assert_eq!(charts(&renderer), (false, false, false));
         Ok(())
     }
 
@@ -2320,6 +2336,32 @@ mod tests {
         assert!(tested.renderer.resources.as_ref().unwrap().prefix.is_none());
         tested.renderer.render(
             &static_scroll(3, -10.),
+            WindowBackgroundAppearance::Transparent,
+            true,
+            None,
+        )?;
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some()
+        );
+
+        let frame = tested.renderer.resources.as_ref().unwrap().frames.drawn;
+        tested.renderer.on_scroll_copy_timer(
+            std::time::Instant::now() + super::super::scroll_copy::KEEP_AFTER_SCROLL,
+        );
+        let r = tested.renderer.resources.as_ref().unwrap();
+        assert!(r.scroll_copy.is_none());
+        assert_eq!(
+            r.frames.drawn, frame,
+            "expiry must not repaint a static page"
+        );
+        tested.renderer.render(
+            &static_scroll(4, -20.),
             WindowBackgroundAppearance::Transparent,
             true,
             None,

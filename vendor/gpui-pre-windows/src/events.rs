@@ -35,6 +35,7 @@ pub(crate) const WM_GPUI_TRIM_IDLE_DEVICE: u32 = WM_USER + 11;
 pub(crate) const WM_GPUI_VISIBILITY_CHANGED: u32 = WM_USER + 12;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+pub(crate) const SCROLL_COPY_TIMER_ID: usize = 2;
 
 #[cfg(test)]
 mod paint_tests;
@@ -352,7 +353,14 @@ impl WindowsWindowInner {
     }
 
     fn handle_timer_msg(&self, handle: HWND, wparam: WPARAM) -> Option<isize> {
-        if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
+        if wparam.0 == SCROLL_COPY_TIMER_ID {
+            // A COM call during a frame can pump messages. Leave the timer
+            // armed for its next delivery if the renderer is already in use.
+            if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
+                renderer.on_scroll_copy_timer(std::time::Instant::now());
+            }
+            Some(0)
+        } else if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
             let mut runnables = self.main_receiver.clone().try_iter();
             while let Some(Ok(runnable)) = runnables.next() {
                 WindowsDispatcher::execute_runnable(runnable);

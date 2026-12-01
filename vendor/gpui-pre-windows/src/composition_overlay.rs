@@ -95,6 +95,8 @@ impl DirectXRenderer {
         if attaching {
             comp.charts.deactivate();
             comp.overlay = Some(layers);
+            comp.charts
+                .commit_surface_releases(&comp.comp_device, false)?;
             if chart_composition::diagnostics() {
                 println!(
                     "{{\"event\":\"gpu-composition-overlay\",\"active\":true,\"baseBatches\":{cut},\"batches\":{}}}",

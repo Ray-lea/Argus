@@ -7,6 +7,7 @@
 //! `Snapshot::scrolled` matches every primitive with the last frame's to find
 //! that; the result equals a complete paint of the scene.
 use super::*;
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 /// How long after a list last scrolled the last frame is still kept.
 pub(super) const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
@@ -429,7 +430,16 @@ impl DirectXRenderer {
                 devices
                     .device
                     .CreateTexture2D(&desc, None, Some(&mut canvas))?;
-                canvas.context("scroll copy texture")?
+                let canvas = canvas.context("scroll copy texture")?;
+                // A static page can stop requesting frames before the deadline.
+                arm_scroll_copy_timer(self.hwnd, KEEP_AFTER_SCROLL);
+                if chart_composition::diagnostics() {
+                    let bytes = u64::from(desc.Width) * u64::from(desc.Height) * 4;
+                    println!(
+                        "{{\"event\":\"gpu-scroll-texture\",\"action\":\"create\",\"bytes\":{bytes}}}"
+                    );
+                }
+                canvas
             },
         };
         let target = r.render_target.as_ref().context("render target missing")?;
@@ -446,14 +456,36 @@ impl DirectXRenderer {
         Ok(())
     }
 
-    pub(super) fn release_expired_scroll_copy(&mut self) {
+    pub(super) fn release_expired_scroll_copy(&mut self, now: std::time::Instant) {
         if let Some(r) = self.resources.as_mut()
             && r.scroll_copy
                 .as_ref()
-                .is_some_and(|copy| copy.active.elapsed() >= KEEP_AFTER_SCROLL)
+                .is_some_and(|copy| now.duration_since(copy.active) >= KEEP_AFTER_SCROLL)
             && let Some(copy) = r.scroll_copy.take()
         {
             r.recycle(Some(copy.ink));
+            if chart_composition::diagnostics() {
+                println!("{{\"event\":\"gpu-scroll-texture\",\"action\":\"expire\"}}");
+            }
         }
     }
+
+    pub(crate) fn on_scroll_copy_timer(&mut self, now: std::time::Instant) {
+        self.release_expired_scroll_copy(now);
+        if let Some(copy) = self.resources.as_ref().and_then(|r| r.scroll_copy.as_ref()) {
+            let remaining = KEEP_AFTER_SCROLL.saturating_sub(now.duration_since(copy.active));
+            arm_scroll_copy_timer(self.hwnd, remaining);
+        } else {
+            // A hidden, resized or redrawn window may already have released
+            // the copy. In every case this timer stops without painting a frame.
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), crate::SCROLL_COPY_TIMER_ID);
+            }
+        }
+    }
+}
+
+fn arm_scroll_copy_timer(hwnd: HWND, delay: std::time::Duration) {
+    let millis = delay.as_millis().clamp(1, u128::from(u32::MAX)) as u32;
+    unsafe { SetTimer(Some(hwnd), crate::SCROLL_COPY_TIMER_ID, millis, None) };
 }

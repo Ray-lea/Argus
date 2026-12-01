@@ -93,6 +93,8 @@
 
 硬件渲染比较两种前景布局时，`gpu-chart-foreground-cost` 记录条带内合成的整树估算 `inlineBytes`、单独前景图层的估算 `overlayBytes`、预算 `budget` 和选择 `preferOverlay`。在隔离测试实例上设置 `ARGUS_GPUI_TEST_MAX_CHART_BUDGET=1` 可用 256 MiB 预算复测两种布局均能容纳的场景。
 
+调整窗口大小时，`gpu-chart-surface-pool` 的 `create`、`release`、`submitted` 分别记录图表表面工厂的建立、应用引用释放和释放事务提交。`separate` 标明是否取得独立工厂，`oldFrameAttached` 记录释放工厂引用时旧画面是否仍挂在窗口上。`gpu-chart-detached` 记录切回交换链画面的提交。`gpu-scroll-texture` 记录整窗滚动备份的创建和空闲到期。将这些事件与窗口探针同一进程的本地显存驻留时间点对照，可观察资源归还的时序。
+
 设置 `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE=1` 可对照填充曲线在窗口内逐帧合成的开销。对照时使用同一发行程序，分别以默认模式和 `--opaque-window` 启动。资源对照关闭窗口捕获和跟踪，实际帧率另外通过窗口捕获测量。单独开启 `ARGUS_GPUI_FRAME_TRACE=1` 可比较同一场景的绘制次数与 Present1 次数。
 
 ## 曲线合成的诊断开关

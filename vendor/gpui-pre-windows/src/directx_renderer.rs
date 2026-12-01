@@ -868,6 +868,17 @@ impl DirectXRenderer {
                 comp.comp_device.Commit()?;
             }
             comp.charts.deactivate();
+            if chart_composition::diagnostics() {
+                println!(
+                    "{{\"event\":\"gpu-chart-detached\",\"width\":{},\"height\":{}}}",
+                    self.width, self.height
+                );
+            }
+        }
+        if let Some(comp) = &mut self.direct_composition {
+            comp.charts.release_unused_surfaces(scene);
+            comp.charts
+                .commit_surface_releases(&comp.comp_device, false)?;
         }
         Ok(())
     }
@@ -1117,7 +1128,7 @@ impl DirectXRenderer {
         self.atlas.finish_page_updates(false);
         self.release_path_targets();
         if let Some(comp) = &mut self.direct_composition {
-            comp.charts.release_transient();
+            comp.charts.resize_surfaces(width, height);
         }
         self.width = width;
         self.height = height;
