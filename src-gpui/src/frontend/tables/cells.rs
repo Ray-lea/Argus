@@ -46,7 +46,7 @@ impl NameFacts {
         row: &Row,
         leaks: &crate::frontend::leaks::LeakAnnotations,
         owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
-        saved: Option<SavedNameLayouts>,
+        saved: Option<(String, SavedNameLayouts)>,
     ) -> Self {
         let mut efficiency_count = 0usize;
         let mut all_suspended = true;
@@ -62,29 +62,44 @@ impl NameFacts {
         };
         let primary = row.primary_process();
         let startup = row.startup_info();
-        let title: SharedString = row.title.clone().into();
-        let detail: SharedString = if row.detail.is_empty() {
-            SharedString::new_static("")
-        } else {
-            row.detail.clone().into()
-        };
-        let (title_layout, detail_layout) = match saved {
-            Some(prev) => (
-                if prev.title == title {
-                    prev.title_layout
+        let (key, title, detail, title_layout, detail_layout) = match saved {
+            Some((prev_key, prev)) => {
+                let key = if prev_key == row.key {
+                    prev_key
                 } else {
-                    Default::default()
-                },
-                if prev.detail == detail {
-                    prev.detail_layout
+                    row.key.clone()
+                };
+                let (title, title_layout) = if prev.title.as_ref() == row.title.as_str() {
+                    (prev.title, prev.title_layout)
                 } else {
-                    Default::default()
+                    (row.title.clone().into(), Default::default())
+                };
+                let (detail, detail_layout) = if prev.detail.as_ref() == row.detail.as_str() {
+                    (prev.detail, prev.detail_layout)
+                } else {
+                    let detail = if row.detail.is_empty() {
+                        SharedString::new_static("")
+                    } else {
+                        row.detail.clone().into()
+                    };
+                    (detail, Default::default())
+                };
+                (key, title, detail, title_layout, detail_layout)
+            }
+            None => (
+                row.key.clone(),
+                row.title.clone().into(),
+                if row.detail.is_empty() {
+                    SharedString::new_static("")
+                } else {
+                    row.detail.clone().into()
                 },
+                Default::default(),
+                Default::default(),
             ),
-            None => Default::default(),
         };
         Self {
-            key: row.key.clone(),
+            key,
             title,
             detail,
             title_layout,
@@ -404,19 +419,29 @@ impl CellValues {
             self.clear_values();
             let old_name_gen = self.name_gen;
             self.prev_names_by_key.clear();
-            for (slot_gen, slot) in &mut self.names {
-                if *slot_gen == old_name_gen
-                    && let Some(facts) = slot.take()
-                {
-                    self.prev_names_by_key.insert(
-                        facts.key,
-                        SavedNameLayouts {
-                            title: facts.title,
-                            detail: facts.detail,
-                            title_layout: facts.title_layout,
-                            detail_layout: facts.detail_layout,
-                        },
-                    );
+            for (idx, (slot_gen, slot)) in self.names.iter_mut().enumerate() {
+                if *slot_gen == old_name_gen {
+                    let stationary = rows
+                        .get(idx)
+                        .is_some_and(|row| slot.as_ref().is_some_and(|facts| facts.key == row.key));
+                    if stationary {
+                        // Stationary row keeps its `NameFacts` in place at `idx` so
+                        // `prepare_name` reuses its `String`, `SharedString`s, and
+                        // `CachedTextLayout`s without touching `prev_names_by_key`.
+                        *slot_gen = 0;
+                    } else if let Some(facts) = slot.take() {
+                        self.prev_names_by_key.insert(
+                            facts.key,
+                            SavedNameLayouts {
+                                title: facts.title,
+                                detail: facts.detail,
+                                title_layout: facts.title_layout,
+                                detail_layout: facts.detail_layout,
+                            },
+                        );
+                    }
+                } else {
+                    *slot = None;
                 }
             }
             let prev_cap_limit = self.prev_names_by_key.len().saturating_mul(2).max(64);
@@ -541,7 +566,28 @@ impl CellValues {
         let leaks = &self.leaks;
         let slot = &mut self.names[index];
         if slot.0 != stamp || slot.1.is_none() {
-            let saved = self.prev_names_by_key.remove(&row.key);
+            let saved = slot
+                .1
+                .take()
+                .filter(|facts| facts.key == row.key)
+                .map(|facts| {
+                    (
+                        facts.key,
+                        SavedNameLayouts {
+                            title: facts.title,
+                            detail: facts.detail,
+                            title_layout: facts.title_layout,
+                            detail_layout: facts.detail_layout,
+                        },
+                    )
+                })
+                .or_else(|| {
+                    if self.prev_names_by_key.is_empty() {
+                        None
+                    } else {
+                        self.prev_names_by_key.remove_entry(&row.key)
+                    }
+                });
             *slot = (stamp, Some(NameFacts::of(row, leaks, owners, saved)));
         }
         slot.1.as_ref().expect("name facts initialized")
@@ -1690,5 +1736,95 @@ mod tests {
         let facts = NameFacts::of(&item, &leaks, None, None);
         assert!(facts.startup_disabled && facts.startup_missing && facts.all_suspended);
         assert_eq!(facts.entry_count, "null");
+    }
+
+    #[test]
+    fn stationary_and_reordered_rows_reuse_name_strings_without_rebuilding_hashmap() {
+        let cx = TestAppContext::single();
+        cx.update(|cx| {
+            cx.set_global(Theme::default());
+            let leaks = Arc::new(LeakAnnotations::default());
+            let snap_a = Arc::new(Snapshot {
+                processes: vec![
+                    ProcessRow {
+                        pid: 10,
+                        create_time: ProcessBirthMs(1),
+                        efficiency: false,
+                        ..Default::default()
+                    },
+                    ProcessRow {
+                        pid: 20,
+                        create_time: ProcessBirthMs(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            });
+            let title_0 = "Contoso Diagnostic Host Service Process";
+            let title_1 = "Contoso Telemetry Aggregation Worker";
+            let detail_0 = "C:\\Program Files\\Contoso\\AlphaServiceHost.exe";
+            let detail_1 = "C:\\Program Files\\Contoso\\BetaTelemetryWorker.exe";
+            let rows_a = Arc::new(vec![
+                Row::process(&snap_a, 0, "10:1".into(), title_0.into(), detail_0.into()),
+                Row::process(&snap_a, 1, "20:2".into(), title_1.into(), detail_1.into()),
+            ]);
+            let mut cache = CellValues::default();
+            cache.configure(&rows_a, "processes", false, &leaks, cx);
+            let (title_ptr_0, detail_ptr_0, layout_0) = {
+                let f = cache.prepare_name(0, &rows_a[0], None);
+                (f.title.as_ptr(), f.detail.as_ptr(), f.title_layout.clone())
+            };
+            let (title_ptr_1, layout_1) = {
+                let f = cache.prepare_name(1, &rows_a[1], None);
+                (f.title.as_ptr(), f.title_layout.clone())
+            };
+
+            // Next stationary sample at identical indices: `prev_names_by_key` stays
+            // empty while `SharedString` allocations and layouts are reused in place,
+            // and scalar facts (`efficiency_count`) refresh from the new snapshot.
+            let snap_b = Arc::new(Snapshot {
+                processes: vec![
+                    ProcessRow {
+                        pid: 10,
+                        create_time: ProcessBirthMs(1),
+                        efficiency: true,
+                        ..Default::default()
+                    },
+                    ProcessRow {
+                        pid: 20,
+                        create_time: ProcessBirthMs(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            });
+            let rows_b = Arc::new(vec![
+                Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
+                Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
+            ]);
+            cache.configure(&rows_b, "processes", false, &leaks, cx);
+            assert!(cache.prev_names_by_key.is_empty());
+            let refreshed = cache.prepare_name(0, &rows_b[0], None);
+            assert_eq!(refreshed.title.as_ptr(), title_ptr_0);
+            assert_eq!(refreshed.detail.as_ptr(), detail_ptr_0);
+            assert!(refreshed.title_layout.ptr_eq(&layout_0));
+            assert_eq!(refreshed.efficiency_count, 1);
+            let _ = cache.prepare_name(1, &rows_b[1], None);
+
+            // Reordered rows fall back to `prev_names_by_key` and still reuse allocations.
+            let rows_swapped = Arc::new(vec![
+                Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
+                Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
+            ]);
+            cache.configure(&rows_swapped, "processes", false, &leaks, cx);
+            assert_eq!(cache.prev_names_by_key.len(), 2);
+            let swapped_0 = cache.prepare_name(0, &rows_swapped[0], None);
+            assert_eq!(swapped_0.title.as_ptr(), title_ptr_1);
+            assert!(swapped_0.title_layout.ptr_eq(&layout_1));
+            let swapped_1 = cache.prepare_name(1, &rows_swapped[1], None);
+            assert_eq!(swapped_1.title.as_ptr(), title_ptr_0);
+            assert!(swapped_1.title_layout.ptr_eq(&layout_0));
+            assert!(cache.prev_names_by_key.is_empty());
+        });
     }
 }

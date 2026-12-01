@@ -170,6 +170,13 @@ impl Default for CachedTextLayout {
     }
 }
 
+#[cfg(test)]
+impl CachedTextLayout {
+    pub(super) fn ptr_eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 type InlineReport = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App)>;
 
 pub(super) struct CachedInlineText {
