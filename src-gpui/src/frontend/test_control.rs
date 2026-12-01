@@ -219,7 +219,7 @@ impl Desktop {
                     .ok()
                     .filter(|displays| !displays.is_empty());
             crate::shell::displays::set_test(displays);
-            self.sync_monitors(cx);
+            self.sync_monitors(Some(window), cx);
         }
         // The edge of the primary display the stand-in taskbars are on
         // ("bottom", "top", "left", "right"): a vertical one on the left or

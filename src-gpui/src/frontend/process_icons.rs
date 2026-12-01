@@ -213,12 +213,19 @@ impl ProcessIcons {
 
     /// Drops all remaining decoded `Image` and `RenderImage` buffers once the
     /// window has stayed hidden past `memory.releaseHidden` (`PNG` sources remain
-    /// pinned for exited-free restore).
-    pub fn release_hidden(&mut self, cx: &mut App) {
+    /// pinned for exited-free restore). Uses `window` directly when already
+    /// executing inside `main_window`'s update callback.
+    pub fn release_hidden(&mut self, window: Option<&mut Window>, cx: &mut App) {
         let handle = self.inner.borrow().main_window;
         let Some(handle) = handle else {
             return;
         };
+        if let Some(window) = window.filter(|window| window.window_handle() == handle) {
+            if let Ok(mut inner) = self.inner.try_borrow_mut() {
+                inner.enforce_budget(0, true, window, cx);
+            }
+            return;
+        }
         let shared = self.inner.clone();
         let _ = handle.update(cx, |_, window, cx| {
             if let Ok(mut inner) = shared.try_borrow_mut() {
@@ -425,9 +432,87 @@ mod tests {
         cx.update(|cx| assert!(newest.is_asset_cached(cx)));
 
         // Full hidden reclamation drops the remaining MRU assets too, while keeping PNGs.
-        cx.update(|cx| icons.release_hidden(cx));
+        cx.update(|cx| icons.release_hidden(None, cx));
         cx.update(|cx| assert!(!newest.is_asset_cached(cx)));
         assert_eq!(icons.len(), total as usize);
         assert!(icons.get(total).is_some());
+    }
+
+    #[test]
+    fn hidden_reclamation_inside_main_window_update_drops_all_retained_decoded_icons() {
+        let mut cx = TestAppContext::single();
+        let mut icons = ProcessIcons::default();
+        let total = (MAX_DECODED_HIDDEN + 8) as u32;
+        let ids: HashSet<u32> = (1..=total).collect();
+        let seed = unique_png(0);
+        let window = cx.add_window(|_, _| {
+            Picture(Arc::new(Image::from_bytes(
+                gpui_test::ImageFormat::Png,
+                seed.to_vec(),
+            )))
+        });
+        cx.update_window(window.into(), |_, window, cx| {
+            icons.synchronize(ids.clone(), |id| Some(unique_png(id)), window, cx)
+        })
+        .unwrap();
+
+        let retained: Vec<Arc<Image>> = (1..=total).map(|id| icons.get(id).unwrap()).collect();
+        for image in &retained {
+            window
+                .update(&mut cx, |view, _, _| view.0 = image.clone())
+                .unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+        }
+        cx.run_until_parked();
+        for image in &retained {
+            window
+                .update(&mut cx, |view, _, _| view.0 = image.clone())
+                .unwrap();
+            cx.update_window(window.into(), |_, window, cx| {
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+        }
+
+        // First transition to hidden retains `MAX_DECODED_HIDDEN` (24) decoded icons in RAM.
+        cx.update_window(window.into(), |_, window, cx| {
+            icons
+                .inner
+                .borrow_mut()
+                .on_visibility(WindowVisibility::Hidden, window, cx);
+        })
+        .unwrap();
+        let hidden_decoded = icons
+            .inner
+            .borrow()
+            .entries
+            .values()
+            .filter(|e| e.image.is_some())
+            .count();
+        assert_eq!(hidden_decoded, MAX_DECODED_HIDDEN);
+
+        // Calling `release_hidden(Some(window), cx)` from INSIDE `main_window`'s
+        // update callback must evict all 24 remaining decoded icons without hitting
+        // a re-entrant `window not found` failure.
+        cx.update_window(window.into(), |_, window, cx| {
+            assert!(window.window_handle().update(cx, |_, _, _| ()).is_err());
+            icons.release_hidden(Some(window), cx);
+            for image in &retained {
+                assert!(!image.is_asset_cached(cx));
+            }
+        })
+        .unwrap();
+        let after_reclaim = icons
+            .inner
+            .borrow()
+            .entries
+            .values()
+            .filter(|e| e.image.is_some())
+            .count();
+        assert_eq!(after_reclaim, 0);
+        assert_eq!(icons.len(), total as usize);
     }
 }

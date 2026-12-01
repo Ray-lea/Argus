@@ -473,6 +473,45 @@ impl Render for DeskMonitor {
     }
 }
 
+fn drop_page_previews_from_window(
+    previews: &mut Vec<Option<Arc<RenderImage>>>,
+    window: &mut Window,
+) {
+    let old = std::mem::take(previews);
+    previews.shrink_to_fit();
+    let mut dropped = false;
+    for image in old.into_iter().flatten() {
+        let _ = window.drop_image(image);
+        dropped = true;
+    }
+    if dropped {
+        window.invalidate_render_cache();
+    }
+}
+
+fn release_page_previews(
+    previews: &mut Vec<Option<Arc<RenderImage>>>,
+    main_window: Option<AnyWindowHandle>,
+    window: Option<&mut Window>,
+    cx: &mut App,
+) {
+    if previews.is_empty() {
+        return;
+    }
+    let Some(handle) = main_window else {
+        previews.clear();
+        previews.shrink_to_fit();
+        return;
+    };
+    if let Some(window) = window.filter(|window| window.window_handle() == handle) {
+        drop_page_previews_from_window(previews, window);
+        return;
+    }
+    let _ = handle.update(cx, |_, window, _| {
+        drop_page_previews_from_window(previews, window);
+    });
+}
+
 impl Desktop {
     fn monitor_settings<T: for<'de> serde::Deserialize<'de> + Default>(&self, key: &str) -> T {
         T::deserialize(&self.data["settings"][key]).unwrap_or_default()
@@ -487,30 +526,28 @@ impl Desktop {
     pub(in crate::frontend) fn release_monitor_caches(
         &mut self,
         keep_page_previews: bool,
+        window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
         self.monitors.previews.clear();
         self.monitors.previews.shrink_to_fit();
         crate::shell::clear_preview_painter();
-        if !keep_page_previews && !self.monitors.page_previews.is_empty() {
-            let old = std::mem::take(&mut self.monitors.page_previews);
-            if let Some(handle) = self.monitors.main_window {
-                let _ = handle.update(cx, |_, window, _| {
-                    let mut dropped = false;
-                    for image in old.into_iter().flatten() {
-                        let _ = window.drop_image(image);
-                        dropped = true;
-                    }
-                    if dropped {
-                        window.invalidate_render_cache();
-                    }
-                });
-            }
+        if !keep_page_previews {
+            release_page_previews(
+                &mut self.monitors.page_previews,
+                self.monitors.main_window,
+                window,
+                cx,
+            );
         }
     }
 
     /// Shows, rearranges or closes the monitors as the settings now say.
-    pub(in crate::frontend) fn sync_monitors(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn sync_monitors(
+        &mut self,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
         if !self.data.contains_key("settings") {
             return;
         }
@@ -519,7 +556,7 @@ impl Desktop {
         if self.data["settings"]["taskbarMonitor"]["enabled"].as_bool() != Some(true)
             && self.nav.page != "components"
         {
-            self.release_monitor_caches(false, cx);
+            self.release_monitor_caches(false, window, cx);
         }
         // The taskbar monitor's panel follows its settings.
         self.refresh_tray(cx);
@@ -725,7 +762,7 @@ impl Desktop {
                 cx,
             );
         }
-        self.sync_monitors(cx);
+        self.sync_monitors(Some(window), cx);
         cx.notify();
     }
 
@@ -1162,8 +1199,18 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{Gauge, Part, curves_visually_equal, gauges_visually_equal};
+    use super::{Gauge, Part, curves_visually_equal, gauges_visually_equal, release_page_previews};
     use crate::settings::{DeskLayout, DeskStyle, Reading};
+    use gpui_kit::gpui::{RenderImage, Styled, px};
+    use gpui_test::{AppContext, Context, IntoElement, Render, TestAppContext, Window, img};
+    use std::sync::Arc;
+
+    struct PreviewTile(Arc<RenderImage>);
+    impl Render for PreviewTile {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            img(self.0.clone()).w(px(8.)).h(px(8.))
+        }
+    }
 
     fn sample_gauge(reading: &str, text: &str, fraction: Option<f64>) -> Gauge {
         Gauge {
@@ -1246,5 +1293,35 @@ mod tests {
             DeskLayout::Panel,
             DeskStyle::Curves
         ));
+    }
+
+    #[test]
+    fn releasing_page_previews_inside_main_window_update_drops_atlas_tiles() {
+        let mut cx = TestAppContext::single();
+        let buffer = image::RgbaImage::from_pixel(4, 4, image::Rgba([64, 128, 192, 255]));
+        let tile = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+        let window = cx.add_window(|_, _| PreviewTile(tile.clone()));
+        cx.update_window(window.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(window.has_image_atlas_entry(&tile));
+        })
+        .unwrap();
+
+        let mut page_previews = vec![Some(tile.clone())];
+        cx.update_window(window.into(), |_, window, cx| {
+            let handle = window.window_handle();
+            // Without `&mut Window`, a leased main window cannot be updated via handle;
+            // `page_previews` must NOT be taken prematurely and orphaned in the atlas.
+            release_page_previews(&mut page_previews, Some(handle), None, cx);
+            assert_eq!(page_previews.len(), 1);
+            assert!(window.has_image_atlas_entry(&tile));
+
+            // Passing `Some(window)` inside the main window callback drops the atlas tile
+            // and clears `page_previews`.
+            release_page_previews(&mut page_previews, Some(handle), Some(window), cx);
+            assert!(page_previews.is_empty());
+            assert!(!window.has_image_atlas_entry(&tile));
+        })
+        .unwrap();
     }
 }

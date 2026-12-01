@@ -185,7 +185,7 @@ impl Desktop {
                 // with changes made meanwhile still shown and sent next.
                 if settings {
                     self.send_queued_monitor_changes(window, cx);
-                    self.sync_monitors(cx);
+                    self.sync_monitors(Some(window), cx);
                 }
                 self.command_completed(&pending.command, &pending.meta, &reply, window, cx);
                 if self.nav.page == "network" {
@@ -631,7 +631,7 @@ impl Desktop {
         self.hidden_since = Some((since, true));
         charts::release_textures(window, cx);
         // The pointer reaching the tray icon makes it again before a click.
-        self.release_tray(cx);
+        self.release_tray(Some(window), cx);
         crate::memory_pressure::release_process_memory();
     }
     /// The chosen `memory.releaseHidden`; a hand edit to a value on offer
