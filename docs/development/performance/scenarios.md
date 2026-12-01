@@ -44,6 +44,21 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 ## 曲线尺寸与图集
 
+`node tools/window-probe/scenarios/chart-memory.mjs <模式> <输出.json>` 生成供 `perf-native.mjs --scenario` 读取的场景。对照两个程序时复用同一文件。
+
+| 模式 | 测量内容 |
+| --- | --- |
+| `resize` | 进程页在小窗和 4K 之间切换十轮，记录还原后约 1、10、30 秒的驻留，最后进入托盘并恢复 |
+| `resize-cpu` | 在 CPU 总览执行同样的步骤，观察重建期间的私有提交和作业峰值 |
+| `pages` | 对照 4K 进程页、CPU 总览、多核和设置页的内存、显存及呈现节拍 |
+| `idle`、`churn` | 保持列表或定期打开多核与详情，约 6、30、120 分钟时回到列表读取进程内存和缓存 |
+
+固定快照流使用 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture`。两种缩窗场景加 `--width 1240 --height 800`，输出路径后可指定轮数。`pages` 加 `--width 3840 --height 2160`。按显示器的 Windows DPI 选择 `--ui-scale`，使窗口有效缩放达到 150%。内存与显存对照使用 `--no-capture`，呈现节拍另开窗口捕获测量。
+
+`idle` 和 `churn` 使用实时采样、`--history --no-capture` 和相同客户区。比较时以标记的实际时间为准。
+
+`ui-chart-work.memory` 按图像 ID 去重，`displayedBytes` 包含当前曲线缓存和画面仍引用的旧图，`readyBytes` 是已完成、等待 UI 接收的其他源像素。两者均为 CPU 端字节。`reservedBytes` 是此刻全局在途构建预留，包含已作废而工作线程仍在退出的任务；`peakRasterBuildBytes` 是该预留的进程历史峰值。进程内存与图集驻留独立读取。
+
 `scripts/ui-smoke.mjs <标签> --chart-gap` 在受限作业内回放相隔八天多的采样，检查 CPU 总图、多核图及进程概览的曲线尺寸与并行构建峰值。`ui-chart-work.peakRasterBuildBytes` 是位图及遮罩的预留峰值。
 
 `ARGUS_GPUI_DIAGNOSTICS=1` 下的 `gpu-atlas-page` 事件记录各类图集页的实际创建、释放、尺寸和字节数。同尺寸的空页在上传阶段复用时，单独记录 `gpu-atlas-reuse`。

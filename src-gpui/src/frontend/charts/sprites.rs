@@ -22,6 +22,10 @@ pub(super) fn peak_in_flight() -> usize {
     IN_FLIGHT.peak.load(Ordering::Relaxed)
 }
 
+pub(super) fn reserved_bytes() -> usize {
+    IN_FLIGHT.used.load(Ordering::Relaxed)
+}
+
 pub(super) struct Reservation<'a> {
     used: &'a AtomicUsize,
     bytes: usize,

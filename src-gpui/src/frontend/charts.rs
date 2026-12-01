@@ -6,7 +6,7 @@ mod rate;
 mod sprites;
 mod worker;
 pub(in crate::frontend) use raster::{
-    paint_fade, release_all as release_textures, sparkline_image,
+    memory_snapshot, paint_fade, release_all as release_textures, sparkline_image,
 };
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,

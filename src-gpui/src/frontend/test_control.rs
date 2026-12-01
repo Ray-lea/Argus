@@ -910,7 +910,7 @@ impl Desktop {
             let (builds, micros, peak_bytes) = charts::raster_metrics();
             println!(
                 "{}",
-                json!({"event":"ui-chart-work","label":label,"rasterBuilds":builds,"rasterMicros":micros,"peakRasterBuildBytes":peak_bytes})
+                json!({"event":"ui-chart-work","label":label,"rasterBuilds":builds,"rasterMicros":micros,"peakRasterBuildBytes":peak_bytes,"memory":charts::memory_snapshot(cx)})
             );
             self.inspect_memory(label, cx);
             let frames = window.frame_duration_snapshot();

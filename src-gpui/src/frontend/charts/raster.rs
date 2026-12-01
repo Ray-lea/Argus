@@ -144,6 +144,50 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
+/// CPU pixel ownership at an explicit test inspection. One image can be held
+/// both by its cache and by the surface still on screen during a handoff.
+pub(in crate::frontend) fn memory_snapshot(cx: &App) -> Value {
+    let mut displayed = HashMap::new();
+    let mut ready = HashMap::new();
+    let mut pending_count = 0;
+    let bytes = |image: &RenderImage| image.as_bytes(0).map_or(0, <[u8]>::len);
+    CACHES.with_borrow(|entries| {
+        for (cache, surface) in entries {
+            if let Some(cache) = cache.upgrade() {
+                let cache = cache.read(cx);
+                if let Some(texture) = &cache.texture {
+                    displayed.insert(texture.image.id, bytes(&texture.image));
+                }
+                if let Some(pending) = &cache.pending {
+                    pending_count += 1;
+                    let result = pending
+                        .slot
+                        .result
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    if let Some(Some(texture)) = result.as_ref() {
+                        ready.insert(texture.image.id, bytes(&texture.image));
+                    }
+                }
+            }
+            if let Some(surface) = surface.upgrade()
+                && let Some(image) = &surface.borrow().image
+            {
+                displayed.insert(image._image.id, bytes(&image._image));
+            }
+        }
+    });
+    ready.retain(|id, _| !displayed.contains_key(id));
+    serde_json::json!({
+        "displayedImages": displayed.len(),
+        "displayedBytes": displayed.values().sum::<usize>(),
+        "pendingTasks": pending_count,
+        "readyImages": ready.len(),
+        "readyBytes": ready.values().sum::<usize>(),
+        "reservedBytes": super::sprites::reserved_bytes(),
+    })
+}
+
 /// Drops every chart texture and its atlas tile, for a window hidden long
 /// enough to give its memory back. The next frame shown rasters them again.
 pub(in crate::frontend) fn release_all(window: &mut Window, cx: &mut App) {

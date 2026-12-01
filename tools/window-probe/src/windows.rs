@@ -876,8 +876,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let timeout = if let Some(option) = args.windows(2).find(|pair| pair[0] == "--stop-after") {
         let seconds: f64 = option[1].parse().context("invalid owned test duration")?;
         anyhow::ensure!(
-            seconds.is_finite() && seconds > 0. && seconds <= 3570.,
-            "owned test duration must fit within one hour"
+            seconds.is_finite() && seconds > 0. && seconds <= 3. * 3600. - 30.,
+            "owned test duration must fit within three hours"
         );
         Duration::from_secs_f64(seconds + 30.)
     } else {
