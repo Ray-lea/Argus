@@ -1913,7 +1913,15 @@ impl DirectXRenderer {
         let common_bytes =
             bar_bytes + u64::from(self.width) * u64::from(self.height) * 4 + dynamic_bytes;
         let budget = comp.charts.tree_budget;
-        if common_bytes + placement.bytes() > budget {
+        let available = budget.saturating_sub(common_bytes + image_bytes);
+        let inline_admission = if comp.charts.software_device {
+            None
+        } else {
+            foreground.inline_admission(chart_bounds, has_group, available)
+        };
+        if common_bytes + placement.bytes() > budget
+            || inline_admission.is_some_and(|area| grouped_foreground || area.bytes() > available)
+        {
             return Ok(false);
         }
         let factory = comp.charts.surface_factory(
@@ -2065,7 +2073,14 @@ impl DirectXRenderer {
                     budget.saturating_sub(base + area.bytes()),
                 )
             };
-            let mut selected = pack(placement, false);
+            let mut selected = pack(inline_admission.unwrap_or(placement), false);
+            if inline_admission.is_some_and(|area| {
+                selected
+                    .as_ref()
+                    .is_none_or(|p| area.bytes() + p.bytes > available)
+            }) {
+                return Ok(false);
+            }
             // The bare prefix can only help where the foreground added column
             // boundaries. Its fixed allocations give a lower bound before packing.
             let inline = selected

@@ -22,6 +22,22 @@ fn pixels(rect: RECT) -> u64 {
 }
 
 impl Foreground {
+    /// Separating a distant rectangle can make a hardware visual tree fit
+    /// where the flat path previously used less process-local video memory.
+    /// If a whole overlay already exceeds the available budget, admit the
+    /// tree only when the original inline strips would also have fit. The
+    /// distant ink is outside their clips, so the same scan serves both.
+    pub(super) fn inline_admission(
+        &self,
+        charts: RECT,
+        has_group: bool,
+        available: u64,
+    ) -> Option<ChartArea> {
+        let whole = Some(union(self.near?, self.detached?));
+        (ChartArea::new(charts, whole, true, false, has_group).bytes() > available)
+            .then(|| ChartArea::new(charts, whole, false, false, has_group))
+    }
+
     pub(super) fn copy_background(
         &self,
         bitmap: &IDCompositionSurface,
@@ -214,6 +230,18 @@ mod tests {
         let grouped = grouped.finish(charts);
         assert_eq!(grouped.near, Some(face));
         assert_eq!(grouped.detached, Some(toast));
+        // Budget available after the 4K backdrop. Only the tighter adapter
+        // has to qualify the inline strips before promoting the window.
+        let backdrop = 3840 * 2160 * 4;
+        assert!(
+            grouped
+                .inline_admission(charts, true, (250 << 20) - backdrop)
+                .is_none()
+        );
+        let inline = grouped
+            .inline_admission(charts, true, (125 << 20) - backdrop)
+            .unwrap();
+        assert!(inline.foreground_bytes > 28 << 20);
         // Two disconnected groups on either side of the charts can enclose
         // moving ink in their union. A rectangular copy would leave a ghost.
         let spans_charts = rect(300, 10, 400, 1000);

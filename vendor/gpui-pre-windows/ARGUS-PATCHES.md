@@ -7,6 +7,9 @@ needs a texture and an overlay. The bounds and order checks live in
 `src/chart_foreground.rs`; damage outside the retained clips continues to
 patch the completed background. The foreground and stale-suffix repair both
 use the transformed bounds of glyphs and SVG sprites before clipping them.
+On hardware, if a whole overlay's fixed surfaces alone exceed the budget,
+the original inline strips must fit before window promotion. The same
+clipped scan checks them without allocating the distant empty span.
 
 Coverage images use DXGI R8_UNORM pages. Small tiles share pages of the same format and wide tiles follow the chart-strip allocation and recycling policy. The atlas scans the coverage channel for visible rows. The scene and DirectComposition samplers reconstruct premultiplied colour from the filtered coverage and the primitive's tint.
 
