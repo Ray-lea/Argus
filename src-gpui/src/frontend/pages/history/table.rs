@@ -1456,11 +1456,7 @@ impl Desktop {
                 .flex_1()
                 .min_h(px(ROW * 3.))
                 .size_full()
-                .child(gpui_kit::base::ScrollBounce::new(
-                    "history-processes-bounce",
-                    &list_scroll,
-                    list,
-                ))
+                .child(list)
                 .child(
                     scrollbar::scrollbar("history-processes-scrollbar", &base_scroll, p.dark)
                         .view(window.current_view()),
