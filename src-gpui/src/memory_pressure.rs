@@ -140,32 +140,23 @@ fn job_usage(self_private: usize) -> Option<usize> {
     Some(total)
 }
 
-/// Coalesces free blocks across process heaps and decommits unused heap and LFH
-/// pages without paging out live allocations.
+/// Coalesces free blocks in the default process heap and decommits unused heap
+/// and LFH pages across the process without touching private heap handles owned
+/// by other components.
 pub(crate) fn decommit_unused_heaps() {
-    use windows::Win32::{
-        Foundation::HANDLE,
-        System::{
-            Memory::{
-                GetProcessHeap, GetProcessHeaps, HeapCompact, HeapOptimizeResources,
-                HeapSetInformation,
-            },
-            SystemServices::{
-                HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
-            },
+    use windows::Win32::System::{
+        Memory::{
+            GetProcessHeap, HEAP_FLAGS, HeapCompact, HeapOptimizeResources, HeapSetInformation,
+        },
+        SystemServices::{
+            HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
         },
     };
     unsafe {
-        let mut handles = [HANDLE::default(); 32];
-        let count = (GetProcessHeaps(&mut handles) as usize).min(handles.len());
-        if count > 0 {
-            for heap in &handles[..count] {
-                if !heap.is_invalid() {
-                    let _ = HeapCompact(*heap, windows::Win32::System::Memory::HEAP_FLAGS(0));
-                }
-            }
-        } else if let Ok(heap) = GetProcessHeap() {
-            let _ = HeapCompact(heap, windows::Win32::System::Memory::HEAP_FLAGS(0));
+        if let Ok(heap) = GetProcessHeap()
+            && !heap.is_invalid()
+        {
+            let _ = HeapCompact(heap, HEAP_FLAGS(0));
         }
         let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
             Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
@@ -202,7 +193,7 @@ pub(crate) fn reduced(headroom: usize, was_reduced: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::reduced;
+    use super::{decommit_unused_heaps, reduced};
 
     #[test]
     fn recovery_keeps_a_margin_to_avoid_rebuilding_under_pressure() {
@@ -210,6 +201,48 @@ mod tests {
         assert!(reduced(48 << 20, true));
         assert!(!reduced(48 << 20, false));
         assert!(!reduced(64 << 20, true));
+    }
+
+    #[test]
+    fn decommitting_unused_heaps_compacts_default_heap_while_private_heaps_churn() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        use windows::Win32::System::Memory::{HEAP_FLAGS, HeapAlloc, HeapCreate, HeapDestroy};
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let workers: Vec<_> = (0..4)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        unsafe {
+                            if let Ok(heap) = HeapCreate(HEAP_FLAGS(0), 4096, 0) {
+                                let ptr = HeapAlloc(heap, HEAP_FLAGS(0), 1024);
+                                if !ptr.is_null() {
+                                    std::ptr::write_bytes(ptr.cast::<u8>(), 0xA5, 1024);
+                                }
+                                let _ = HeapDestroy(heap);
+                            }
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        // Allocate and drop default-heap blocks while private heaps are created
+        // and destroyed concurrently on worker threads.
+        for _ in 0..64 {
+            let transient = vec![0x5Au8; 64 * 1024];
+            std::hint::black_box(&transient);
+            drop(transient);
+            decommit_unused_heaps();
+        }
+        stop.store(true, Ordering::Relaxed);
+        for worker in workers {
+            worker.join().unwrap();
+        }
     }
 
     #[test]
