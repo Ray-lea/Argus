@@ -254,7 +254,7 @@ Family 10h–16h 使用对应模块的 PCI / SMU 温度接口与 COFVID。旧式
 
 Family 17h–1Ah 使用 SMN 温度、每核及封装能量、APERF／MPERF 与 SMU 表。Zen 4／Zen 5 的供电电压从 SVI3 遥测字段读取。
 
-Granite Ridge 的 `0x00620205`（双 CCD，16 个核心槽位）与 `0x00620105`（单 CCD，8 个槽位）使用各自的布局。任意核心数量的型号均读取 PPT／TDC 当前值、PPT／TDC／EDC 上限、频率与供电电压。每核温度／电压与 C0／C1／CC6 仅在每个核心都映射到已校验的 SMU 槽位时读取。
+Granite Ridge 的 `0x00620205`（双 CCD，16 个核心槽位）、`0x00620105`（单 CCD，8 个槽位）与单 CCD Raphael 的 `0x00540104`（8 个槽位）使用各自的布局。任意核心数量的型号均读取 PPT／TDC 当前值、PPT／TDC／EDC 上限、频率与供电电压。每核温度／电压与 C0／C1／CC6 仅在每个核心都映射到已校验的 SMU 槽位时读取。
 
 `0x00380905` 为 6 核 Vermeer 提供每核温度、电压和驻留比例。
 
@@ -262,15 +262,15 @@ AMD `0x00620205` 的 SoC 设定电压明确标注为设定值，不代替 SVI3 �
 
 #### 禁用核心的映射
 
-6 核 Vermeer 及 CCD 内有禁用核心的 Granite Ridge（如 12 核的 Ryzen 9 9900X3D），通过现有 PawnIO 模块读取固定的 CCD／核心禁用位图。Argus 逐个 CCD 校验核心数量与 CoreId 后映射 SMU 槽位，跳过禁用核心。位图缺失或不一致时，每核字段保留未知并重试，封装级读数照常显示。
+6 核 Vermeer 及 CCD 内有禁用核心的 Raphael、Granite Ridge（如 Ryzen 5 7500F 或 12 核的 Ryzen 9 9900X3D），通过现有 PawnIO 模块读取固定的 CCD／核心禁用位图。Argus 逐个 CCD 校验核心数量与 CoreId 后映射 SMU 槽位，跳过禁用核心。位图缺失或不一致时，每核字段保留未知并重试，封装级读数照常显示。
 
-Vermeer 与 Granite Ridge 的 CCD／核心禁用位图采用 [ZenStates-Core 的固定寄存器布局](https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Cpu.cs#L251)，通过已有签名模块仅读取。
+Vermeer、Raphael 与 Granite Ridge 的 CCD／核心禁用位图采用 [ZenStates-Core 的固定寄存器布局](https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Cpu.cs#L251)，通过已有签名模块仅读取。
 
 CoreId 在每个 CCD 内可以连续，SMU 表仍按 CCD 保留禁用槽位；禁用槽位的零电压和 100% CC6 不计作真实核心读数。CCD 内 8 个核心全部启用时 CoreId 即为槽位，无需读取位图。
 
 #### SMU 布局表
 
-SMU 布局表收录 72 个明确版本，定义来自固定提交的 ZenStates-Core、LibreHardwareMonitor、GNR-SMU 与 RyzenAdj；排除未有明确身份的候选字段。APU 在 SMU 暂态拒绝更新表时短暂等待后重试一次。
+SMU 布局表收录 73 个明确版本，定义来自固定提交的 ZenStates-Core、SMUDebugTool、LibreHardwareMonitor、GNR-SMU、RyzenAdj 与 TuxTimings；排除未有明确身份的候选字段。APU 在 SMU 暂态拒绝更新表时短暂等待后重试一次。
 
 `0x00620205` 不套用 `0x00621202` 的头部与供电布局，不将 FIT 字段当作实时频率，也不显示未经确认的 EDC 实时值和 VRM／L3 候选。
 
