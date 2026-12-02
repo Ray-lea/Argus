@@ -7,6 +7,16 @@ const TEST_ENV = { ARGUS_LOCALE: "en-US" };
 const RUST_TARGET = ["--target-dir", "target/rust-analyzer"];
 
 /**
+ * The packages held to compile off Windows (docs/development/build.md): the
+ * domain model, the interface's logic outside GPUI and the use cases. A
+ * change to any of them lints all three for a macOS target, since the later
+ * ones depend on the first (`pnpm check:portable`, a step of check.yml).
+ */
+export const PORTABLE_PACKAGES = ["argus-core", "argus-view-logic", "argus-app"];
+const PORTABLE_TARGET = "aarch64-apple-darwin";
+const PORTABLE_CLIPPY = ["clippy", "--locked", "--target", PORTABLE_TARGET, ...PORTABLE_PACKAGES.flatMap((p) => ["-p", p]), ...RUST_TARGET, "--", "-D", "warnings"];
+
+/**
  * Step files (tools/window-probe/steps) to run when a source file changes,
  * by path. A frontend file no rule names falls back to `localization`, which
  * passes every page. Every step file is named by at least one rule
@@ -147,15 +157,20 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   const own = [...changed].filter((name) => name !== "*").sort();
   const allRust = [...reasons.values()].flat();
   const ownFiles = files.filter((f) => isRust(f) && packageOf(f));
+  // What a change to a portable package could break off Windows: its own
+  // files, or the manifests that say what it depends on there.
+  const portable = everything ? allRust : PORTABLE_PACKAGES.flatMap((p) => reasons.get(p) ?? []);
   if (everything) {
     add("rustfmt", "cargo", ["fmt", "--all", "--check"], allRust);
     add("clippy", "cargo", ["clippy", "--locked", "--workspace", "--all-targets", ...RUST_TARGET, "--", "-D", "warnings"], allRust);
+    add("portable clippy", "cargo", PORTABLE_CLIPPY, portable);
     add("rust tests", "cargo", ["test", "--locked", "--workspace", ...RUST_TARGET], allRust, { env: TEST_ENV });
   } else if (own.length) {
     const formatted = [...new Set(ownFiles.map((f) => packageOf(f)))].sort();
     add("rustfmt", "cargo", ["fmt", "--check", ...formatted.flatMap((p) => ["-p", p])], ownFiles);
     const linted = [...new Set([...own, ...own.flatMap((p) => dependents[p] ?? [])])].sort();
     add("clippy", "cargo", ["clippy", "--locked", "--all-targets", ...linted.flatMap((p) => ["-p", p]), ...RUST_TARGET, "--", "-D", "warnings"], allRust);
+    add("portable clippy", "cargo", PORTABLE_CLIPPY, portable);
     add("rust tests", "cargo", ["test", "--locked", ...own.flatMap((p) => ["-p", p]), ...RUST_TARGET], allRust, { env: TEST_ENV });
   }
   const windowsVendor = why((f) => /^vendor\/gpui-pre-windows\/.*\.rs$/.test(f));

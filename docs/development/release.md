@@ -24,6 +24,7 @@
 - 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
+- `argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
 - 第三方许可声明是否最新
 
 ### package
@@ -368,7 +369,7 @@ git push --atomic origin main vX.Y.Z
 
 推送标签后，`release.yml` 先运行 `check.yml`。此时失败，需要修复后覆盖标签重新发布，见[发布工作流失败时](#发布工作流失败时)。
 
-`start.bat check` 不含依赖安全审计、ARM64 的 Clippy、许可声明检查和发行构建，也不在 CI 的环境里运行：CI 使用英文 Windows、管理员账户和当时最新的 stable Rust，Clippy 与测试带 `--locked`。因此，运行 `pnpm release` 之前，先在 CI 上检查 `main`：
+`start.bat check` 不含依赖安全审计、ARM64 与 macOS 目标的 Clippy、许可声明检查和发行构建，也不在 CI 的环境里运行。CI 使用英文 Windows、管理员账户和当时最新的 stable Rust，Clippy 与测试带 `--locked`。因此，运行 `pnpm release` 之前，先在 CI 上检查 `main`：
 
 1. 推送 `main`：
 

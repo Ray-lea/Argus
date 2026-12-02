@@ -47,7 +47,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 
 - 文案：Biome 与译文检查。
 - 脚本：语法检查与脚本测试。
-- Rust：格式检查、Clippy 与测试。Clippy 连同依赖改动包的包一起检查；测试使用与 CI 相同的英文环境。
+- Rust：格式检查、Clippy 与测试。Clippy 连同依赖改动包的包一起检查；测试使用与 CI 相同的英文环境。`argus-core`、`argus-view-logic` 或 `argus-app` 有改动时，另以 macOS 目标运行 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)。
 - 界面：受影响的界面步骤文件。
 - 文档：文档检查。
 

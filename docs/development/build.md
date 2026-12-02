@@ -8,11 +8,14 @@ Windows 构建使用 `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-wind
 
 发行配置启用 LTO，静态链接 VC 运行库，使用系统的 Universal CRT。`build-support/windows-runtime.rs` 按目标架构（x64 或 ARM64）为应用、服务和测试配置运行库。
 
-`argus-core`、`argus-view-logic` 与 `argus-app` 将跨平台数据模型、接口与 `#[cfg(windows)]` 实现分离。以下命令在非 Windows 目标上核对平台边界：
+`argus-core`、`argus-view-logic` 与 `argus-app` 将跨平台数据模型、接口与 `#[cfg(windows)]` 实现分离。以下命令以 macOS 目标对这三个包运行 Clippy，核对平台边界：
 
 ```powershell
-cargo check --target aarch64-apple-darwin -p argus-core -p argus-view-logic -p argus-app
+rustup target add aarch64-apple-darwin   # 仅首次需要
+pnpm check:portable
 ```
+
+CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改动时运行它。
 
 ## 构建脚本
 

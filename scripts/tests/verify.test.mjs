@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { RUST_PACKAGE_PATHS, STEP_RULES, changedPaths, dependentsOf, plan, stepFilesFor } from "../lib/verify.mjs";
+import { PORTABLE_PACKAGES, RUST_PACKAGE_PATHS, STEP_RULES, changedPaths, dependentsOf, plan, stepFilesFor } from "../lib/verify.mjs";
 
 const root = join(import.meta.dirname, "..", "..");
 const stepFiles = readdirSync(join(root, "tools/window-probe/steps"))
@@ -46,13 +46,34 @@ test("a script or scenario gets a syntax check and the script tests", () => {
 test("a Rust change formats and tests its package and lints what depends on it", () => {
   const dependents = { "argus-core": ["argus", "argus-app", "argus-service"] };
   const result = plan(["crates/argus-core/src/util.rs"], { dependents });
-  assert.deepEqual(names(result), ["rustfmt", "clippy", "rust tests"]);
+  assert.deepEqual(names(result), ["rustfmt", "clippy", "portable clippy", "rust tests"]);
   assert.deepEqual(find(result, "rustfmt").args, ["fmt", "--check", "-p", "argus-core"]);
   const clippy = find(result, "clippy").args;
   for (const p of ["argus-core", "argus", "argus-app", "argus-service"]) assert(clippy.includes(p), p);
   const tests = find(result, "rust tests");
   assert.deepEqual(tests.args.slice(0, 4), ["test", "--locked", "-p", "argus-core"]);
   assert.equal(tests.env.ARGUS_LOCALE, "en-US", "as on CI's English Windows");
+});
+
+test("a change to a package held to compile off Windows lints all of them for a macOS target", () => {
+  const args = ["clippy", "--locked", "--target", "aarch64-apple-darwin", ...PORTABLE_PACKAGES.flatMap((p) => ["-p", p])];
+  for (const file of ["crates/argus-core/src/units.rs", "crates/argus-view-logic/src/model.rs", "crates/argus-app/src/commands.rs", "crates/argus-app/Cargo.toml"]) {
+    const check = find(plan([file], { ui: false }), "portable clippy");
+    assert.deepEqual(check.args.slice(0, args.length), args, file);
+    assert.deepEqual(check.args.slice(-2), ["-D", "warnings"], file);
+    assert.deepEqual(check.why, [file]);
+  }
+  // The host, the service and the tools are Windows code throughout.
+  for (const file of ["src-gpui/src/shell.rs", "crates/argus-service/src/pipe.rs", "tools/window-probe/src/main.rs"])
+    assert(!names(plan([file], { ui: false })).includes("portable clippy"), file);
+  // `pnpm check:portable` and the workflow's step lint the same packages for the same target.
+  const script = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["check:portable"];
+  const workflow = readFileSync(join(root, ".github/workflows/check.yml"), "utf8");
+  const step = /^ +run: (cargo clippy --target aarch64-apple-darwin .*)$/m.exec(workflow)?.[1];
+  assert(step, "check.yml has no step for the macOS target");
+  for (const command of [script, step])
+    for (const part of ["--target aarch64-apple-darwin", "-- -D warnings", ...PORTABLE_PACKAGES.map((p) => `-p ${p}`)]) assert(command.includes(part), `${part}: ${command}`);
+  assert.match(workflow, /--target aarch64-pc-windows-msvc,aarch64-apple-darwin/, "the runner installs the target");
 });
 
 test("vendored GPUI is checked through Argus and the step files that cover it", () => {
@@ -127,7 +148,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
 
 test("the lock file checks the whole workspace and the notices", () => {
   const result = plan(["Cargo.lock"]);
-  assert.deepEqual(names(result), ["rustfmt", "clippy", "rust tests", "third-party notices"]);
+  assert.deepEqual(names(result), ["rustfmt", "clippy", "portable clippy", "rust tests", "third-party notices"]);
   assert(find(result, "clippy").args.includes("--workspace"));
   assert(names(plan(["resources/tray/runner/manifest.json"])).includes("third-party notices"));
 });
