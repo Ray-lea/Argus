@@ -36,6 +36,7 @@
 | `leaks.rs` | 识别句柄泄漏、子进程累积与长期空闲的实例 | [泄漏检测](core/process.md#泄漏检测) |
 | `leaks/series.rs` | 泄漏检测的计数序列：保留最近一小时，按分段最低值判断增长 | [泄漏检测](core/process.md#泄漏检测) |
 | `actions.rs` | 结构化 `ActionError`，以及 `InstancePolicy` 核对实例后的进程控制 | [进程操作](core/operations.md#进程操作) |
+| `memory_cleanup.rs` | 显式调用的工作集与低优先级待机页维护，结构化结果、进程内并发锁与冷却；不接入服务或自动策略 | [按需内存清理后端](core/memory-cleanup.md) |
 | `dump.rs` | `#[cfg(windows)]` 写出与系统任务管理器相同的完整内存转储 | [内存转储](core/operations.md#内存转储) |
 | `debugger.rs` | `#[cfg(windows)]` 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
 | `rules.rs` | 规则引擎：按程序名匹配，新进程出现时套用一次 | [自动规则](core/operations.md#自动规则) |
