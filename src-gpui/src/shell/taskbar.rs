@@ -34,11 +34,16 @@
 //! activation (`--test`); for displays a test names (`displays::set_test`),
 //! one stand-in each, stacked in from the edge of the primary display that
 //! the test puts them on (`set_test_edge`, the bottom unless it says).
+mod classic;
+#[cfg(test)]
+mod classic_tests;
+
 use super::taskbar_draw::{
     Group, Layout, Look, PaintScratch, Painter, Reserve, lay_out_column, lay_out_within,
 };
 use super::tray_anchor::Edge;
 use crate::settings::TaskbarPlace;
+use classic::ClassicSpace;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -261,16 +266,6 @@ struct Found {
     primary: bool,
 }
 
-/// The classic task buttons shortened for the monitor: their window, the
-/// axis along the taskbar (0 across the screen, 1 down it), and their end
-/// along it before and the one they were left with (screen pixels).
-struct Squeeze {
-    tasks: HWND,
-    axis: usize,
-    end: i32,
-    left_at: i32,
-}
-
 #[derive(Clone, PartialEq)]
 struct ShownState {
     rect: Option<[i32; 4]>,
@@ -299,7 +294,7 @@ struct Worker {
     light: bool,
     hover: bool,
     tracking: bool,
-    squeeze: Option<Squeeze>,
+    classic: ClassicSpace,
     /// How wide the capsules' values have been lately.
     reserve: Reserve,
     /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`.
@@ -386,38 +381,7 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
     }
     shared.control.store(control.0 as isize, Ordering::Release);
-    WORKER.with(|worker| {
-        *worker.borrow_mut() = Some(Worker {
-            shared: shared.clone(),
-            main,
-            test,
-            host: None,
-            stand_ins: Vec::new(),
-            stand_in_edge: Edge::Bottom,
-            window: None,
-            painter: None,
-            scratch: PaintScratch::default(),
-            candidate: Vec::new(),
-            surface: LayeredSurface::default(),
-            layout: Layout::default(),
-            image: Vec::new(),
-            placed: None,
-            light: super::taskbar_light(),
-            hover: false,
-            tracking: false,
-            squeeze: None,
-            reserve: Reserve::default(),
-            shell_flags: None,
-            applied_revision: None,
-            distinct_revisions: 0,
-            reserve_dirty_until: None,
-            last_layout_at: None,
-            last_geometry: None,
-            last_shown: None,
-            sought: None,
-            failed: false,
-        })
-    });
+    WORKER.with(|worker| *worker.borrow_mut() = Some(Worker::new(shared.clone(), main, test)));
     // Closed before the control window existed to hear it.
     if !shared.state.lock().unwrap().closed {
         with_worker(|worker| worker.refresh(false));
@@ -475,6 +439,7 @@ unsafe extern "system" fn control_procedure(
                 // A display came or went: the taskbar chosen may have too.
                 worker.sought = None;
                 worker.shell_flags = None;
+                worker.classic.settings_changed();
                 worker.applied_revision = None;
                 worker.last_geometry = None;
                 worker.light = super::taskbar_light();
@@ -593,6 +558,39 @@ fn alive(window: HWND) -> bool {
 }
 
 impl Worker {
+    fn new(shared: Arc<Shared>, main: HWND, test: bool) -> Self {
+        Self {
+            shared,
+            main,
+            test,
+            host: None,
+            stand_ins: Vec::new(),
+            stand_in_edge: Edge::Bottom,
+            window: None,
+            painter: None,
+            scratch: PaintScratch::default(),
+            candidate: Vec::new(),
+            surface: LayeredSurface::default(),
+            layout: Layout::default(),
+            image: Vec::new(),
+            placed: None,
+            light: super::taskbar_light(),
+            hover: false,
+            tracking: false,
+            classic: ClassicSpace::default(),
+            reserve: Reserve::default(),
+            shell_flags: None,
+            applied_revision: None,
+            distinct_revisions: 0,
+            reserve_dirty_until: None,
+            last_layout_at: None,
+            last_geometry: None,
+            last_shown: None,
+            sought: None,
+            failed: false,
+        }
+    }
+
     /// The test stand-ins: taskbar-sized strips along the edge of the
     /// primary display a test chose (`set_test_edge`), one for each display
     /// a test names (else one for the primary display), the primary
@@ -868,7 +866,15 @@ impl Worker {
     /// Takes the monitor's window off the taskbar and gives the task buttons
     /// back their width.
     fn detach(&mut self) {
-        self.release_squeeze();
+        self.hide();
+        self.classic = ClassicSpace::default();
+        self.painter = None;
+    }
+
+    /// Hide the monitor while the current taskbar has no room. Its painter
+    /// still measures the next layout when the readings or available space change.
+    fn hide(&mut self) {
+        self.classic.restore();
         if let Some(window) = self.window.take() {
             unsafe {
                 let _ = DestroyWindow(window);
@@ -878,7 +884,6 @@ impl Worker {
         self.scratch.clear();
         self.candidate = Vec::new();
         self.image = Vec::new();
-        self.painter = None;
         self.placed = None;
         self.applied_revision = None;
         self.distinct_revisions = 0;
@@ -962,7 +967,7 @@ impl Worker {
                             })
                     }
                 };
-                if (geometry.windows11 || geometry.stand_in)
+                if geometry.windows11
                     && reserve_settled
                     && self.last_geometry == Some(geometry)
                     && self
@@ -1002,6 +1007,10 @@ impl Worker {
             self.detach();
             return;
         };
+        self.refresh_on(host, &state, now, locale_tag);
+    }
+
+    fn refresh_on(&mut self, host: HWND, state: &State, now: Instant, locale_tag: &str) {
         let Some(bar) = rect_of(host) else {
             return;
         };
@@ -1012,9 +1021,6 @@ impl Worker {
         }
         // Down a vertical taskbar, the readings stack across its width.
         let vertical = height > width;
-        let Some(window) = self.attach(host) else {
-            return;
-        };
         let scale = unsafe { GetDpiForWindow(host) }.max(96) as f32 / 96.;
         let across = if vertical { width } else { height };
         let font = super::taskbar_draw::font_size(
@@ -1039,19 +1045,38 @@ impl Worker {
         };
         // The first room along the taskbar that holds a reading, with the
         // readings that fit it.
-        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+        let mut fit = |length| {
+            if length <= 0 {
+                return None;
+            }
             let (groups, look) = (&state.groups, state.look);
             let reserve = Some((&mut self.reserve, now));
-            let length = room.end - room.start;
             let layout = if vertical {
                 lay_out_column(groups, width, scale, look, painter, reserve, length)
             } else {
                 lay_out_within(groups, height, scale, look, painter, reserve, length)
             };
-            (layout.width > 0 && layout.height > 0).then_some((layout, room))
+            (layout.width > 0 && layout.height > 0).then_some(layout)
+        };
+        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+            if let Some(buttons) = geometry.classic_buttons {
+                return self.classic.place(buttons, &geometry, room, &mut fit);
+            }
+            self.classic.clear();
+            let layout = fit(room.end - room.start)?;
+            let at = room.at(if vertical {
+                layout.height
+            } else {
+                layout.width
+            });
+            Some((layout, at))
         });
-        let Some((layout, room)) = found else {
-            self.detach();
+        let Some((layout, at)) = found else {
+            self.hide();
+            return;
+        };
+        let Some(window) = self.attach(host) else {
+            self.classic.restore();
             return;
         };
         if self.applied_revision != Some(state.revision) {
@@ -1063,21 +1088,6 @@ impl Worker {
         }
         self.last_layout_at = Some(now);
         self.last_geometry = Some(geometry);
-        let length = if vertical {
-            layout.height
-        } else {
-            layout.width
-        };
-        let at = if geometry.classic_buttons.is_some() {
-            let Some(at) = self.squeeze_for(&geometry, length) else {
-                self.detach();
-                return;
-            };
-            at
-        } else {
-            self.release_squeeze();
-            room.at(length)
-        };
         let (x, y) = if vertical { (0, at) } else { (at, 0) };
         let placed = (x, y, layout.width, layout.height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
@@ -1171,90 +1181,6 @@ impl Worker {
         unsafe {
             let _ = PostMessageW(Some(self.main), MESSAGE, WPARAM(action as usize), LPARAM(0));
         }
-    }
-
-    /// On classic taskbars, shortens the task buttons to make room beside the
-    /// tray (before it along a horizontal taskbar, above it down a vertical
-    /// one) for a monitor `length` long, wherever the monitor was asked to
-    /// go: the monitor's place along the taskbar, or none if the buttons
-    /// cannot leave enough room.
-    fn squeeze_for(&mut self, geometry: &Geometry, length: i32) -> Option<i32> {
-        let (rebar, tasks) = geometry.classic_buttons?;
-        let axis = usize::from(geometry.vertical());
-        // The taskbar went to another edge: the shell laid its buttons out
-        // anew, and the length they had no longer applies.
-        if self
-            .squeeze
-            .as_ref()
-            .is_some_and(|squeeze| squeeze.axis != axis)
-        {
-            self.squeeze = None;
-        }
-        let (strip, buttons) = (rect_of(rebar)?, rect_of(tasks)?);
-        let gap = (4. * geometry.scale).round() as i32;
-        // The shell keeps the strip clear of the tray; the monitor keeps
-        // the same space from it as on Windows 11.
-        let limit = geometry.tray.map_or(strip[axis + 2], |tray| {
-            strip[axis + 2].min(tray[axis] - gap)
-        });
-        let kept = self
-            .squeeze
-            .as_ref()
-            .filter(|squeeze| squeeze.tasks == tasks)
-            .map(|squeeze| (squeeze.end, squeeze.left_at));
-        let end = unsqueezed(kept, buttons[axis + 2], strip[axis + 2]);
-        let edge = end.min(limit) - length - gap;
-        if edge <= buttons[axis] {
-            return None;
-        }
-        if buttons[axis + 2] != edge {
-            resize_along(tasks, strip, buttons, axis, edge);
-        }
-        // Where the buttons took it, should they keep a length of their own.
-        let left_at = rect_of(tasks)?[axis + 2];
-        self.squeeze = (left_at < end).then_some(Squeeze {
-            tasks,
-            axis,
-            end,
-            left_at,
-        });
-        (left_at <= edge).then_some(edge + gap - geometry.bar[axis])
-    }
-
-    fn release_squeeze(&mut self) {
-        let Some(squeeze) = self.squeeze.take() else {
-            return;
-        };
-        let axis = squeeze.axis;
-        let rebar = unsafe { GetParent(squeeze.tasks) }.ok();
-        if let (Some(rebar), Some(buttons)) = (rebar, rect_of(squeeze.tasks))
-            && let Some(strip) = rect_of(rebar)
-            && buttons[axis + 2] == squeeze.left_at
-        {
-            let end = squeeze.end.min(strip[axis + 2]);
-            if end > squeeze.left_at {
-                resize_along(squeeze.tasks, strip, buttons, axis, end);
-            }
-        }
-    }
-}
-
-/// Has the task buttons (`buttons`, in the strip at `strip`, screen pixels)
-/// end at `end` along `axis` (0 across the screen, 1 down it), where they
-/// are.
-fn resize_along(tasks: HWND, strip: [i32; 4], buttons: [i32; 4], axis: usize, end: i32) {
-    let mut size = [buttons[2] - buttons[0], buttons[3] - buttons[1]];
-    size[axis] = end - buttons[axis];
-    unsafe {
-        let _ = SetWindowPos(
-            tasks,
-            None,
-            buttons[0] - strip[0],
-            buttons[1] - strip[1],
-            size[0],
-            size[1],
-            SWP_NOZORDER | SWP_NOACTIVATE,
-        );
     }
 }
 
@@ -1506,7 +1432,7 @@ impl Room {
 /// buttons lie about the taskbar's middle as far as the tray lets them, as
 /// long a space after them as before them from the start button on, none
 /// once the tray pushes them. Otherwise by the tray, past the start button
-/// (classic task buttons make room of their own: `squeeze_for`).
+/// (classic task buttons are narrowed within this room).
 /// Without the start button known, a room reaches the tray, or the
 /// taskbar's start.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
@@ -1557,20 +1483,6 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     } else {
         vec![after, before]
     }
-}
-
-/// Where the Windows 10 task buttons end along the taskbar when not
-/// shortened for the monitor, screen pixels, as they end `now`: the end
-/// remembered from before while they still end where the monitor left them
-/// (`kept`: that end, and where they were left), else where they end now,
-/// the shell having laid them out again as the tray grew or shrank. Never
-/// past `limit`.
-fn unsqueezed(kept: Option<(i32, i32)>, now: i32, limit: i32) -> i32 {
-    match kept {
-        Some((right, left_at)) if now == left_at => right,
-        _ => now,
-    }
-    .min(limit)
 }
 
 /// The shell's taskbar on the display `wanted` names (the primary
@@ -1694,7 +1606,7 @@ fn widgets_shown() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Geometry, Room, rooms, unsqueezed, widgets_allowed};
+    use super::{Geometry, Room, rooms, widgets_allowed};
     use crate::settings::TaskbarPlace;
 
     #[test]
@@ -1709,26 +1621,6 @@ mod tests {
         assert!(widgets_allowed(None, Some(1)));
         assert!(!widgets_allowed(Some(false), Some(1)));
         assert!(!widgets_allowed(Some(false), None));
-    }
-
-    #[test]
-    fn narrowed_task_buttons_follow_the_tray_as_it_grows() {
-        // First seen: the buttons end where the shell laid them out.
-        assert_eq!(unsqueezed(None, 1800, 1830), 1800);
-        // Narrowed to 1500 for the monitor, they still end there: the edge
-        // from before holds.
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1500, 1830), 1800);
-        // A tray icon came and the shell laid them out again, 24 pixels
-        // short of before: the monitor must not reach into the tray.
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1776, 1806), 1776);
-        // One went, and they reach further.
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1824, 1854), 1824);
-        // Buttons that kept more width than asked do not walk the edge
-        // back on every look.
-        assert_eq!(unsqueezed(Some((1800, 1530)), 1530, 1830), 1800);
-        // Never past the strip or into the tray.
-        assert_eq!(unsqueezed(None, 1800, 1790), 1790);
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1500, 1790), 1790);
     }
 
     fn geometry() -> Geometry {
