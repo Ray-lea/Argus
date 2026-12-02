@@ -10,7 +10,7 @@ pub(super) use super::sprites::paint_dot;
 use super::sprites::{IN_FLIGHT, MAX_IN_FLIGHT_BYTES, Reservation, Texture, release_sparks};
 #[cfg(test)]
 use super::sprites::{MAX_BUILD_BYTES, MAX_DIMENSION, RasterBudget, straight_bgra};
-pub(in crate::frontend) use super::sprites::{Surface, paint_fade, sparkline_image};
+pub(in crate::frontend) use super::sprites::{Surface, sparkline_image};
 use super::worker::{draw_raster, thread_count};
 #[cfg(test)]
 use super::worker::{rasterize, rasterize_in};
@@ -541,6 +541,7 @@ mod tests {
             interactive: false,
             grid: false,
             fill: false,
+            curve_fade: None,
             background_separate: false,
             smooth: true,
             ticks: None,
@@ -852,6 +853,26 @@ mod tests {
             "{differ} of {inked} inked texels differ"
         );
     }
+    #[test]
+    fn leading_fade_uses_plot_coordinates_on_an_overscanned_curve() {
+        let mut p = plot(vec![(-20., Some(50.)), (110., Some(50.))]);
+        p.fill = true;
+        p.curve_fade = Some((0.3, 0.7));
+        let texture = rasterize(&Input::new(&p, size(px(100.), px(40.)), 2.)).unwrap();
+        assert!(texture.offset.x < px(-10.));
+        let width = texture.image.size(0).width.0 as usize;
+        let bytes = bgra(&texture.image);
+        let column = |x: f32| {
+            let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;
+            bytes.chunks_exact(width * 4).map(move |row| row[x * 4 + 3])
+        };
+        assert!(column(25.).all(|a| a == 0));
+        assert!(column(80.).max().unwrap() > 240);
+        for (middle, full) in column(50.).zip(column(80.)) {
+            assert!(middle.abs_diff(full / 2) <= 3);
+        }
+    }
+
     #[test]
     fn raster_keeps_unknown_spans_transparent() {
         let p = plot(vec![

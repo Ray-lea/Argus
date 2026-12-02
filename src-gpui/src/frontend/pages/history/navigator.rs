@@ -362,6 +362,7 @@ impl Desktop {
             grid: false,
             fill: true,
             background_separate: false,
+            curve_fade: None,
             smooth: false,
             ticks: None,
             geometry_start: drawn.0,

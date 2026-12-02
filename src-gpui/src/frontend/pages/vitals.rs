@@ -3,13 +3,12 @@
 //!
 //! The curve fills its card under a headroom that holds the top of its scale,
 //! and fades out to the left under the card's text. The chart layer draws
-//! curves over the page, so it also draws that text and the scrim that fades
-//! the curve out under it (`charts::Overlay`); the page lays the same text out
-//! with transparent ink, for its tooltips and test anchors.
+//! curves over the page, so it also draws the text above them (`charts::Overlay`).
+//! The page lays the same text out with transparent ink for its tooltips and test anchors.
 use super::*;
 use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
 use charts::{Line, Look, Overlay, Scale};
-use gpui_kit::gpui::transparent_black;
+use gpui_kit::gpui::{linear_color_stop, linear_gradient, transparent_black};
 
 /// Where a card's tooltip wraps, as the table's own tips do: a sentence
 /// or two stays inside a window that isn't maximized.
@@ -172,9 +171,8 @@ impl Desktop {
     }
 }
 
-/// Across the card, where the scrim over the curve begins to fade and where
-/// it has faded out.
-const SCRIM: (f32, f32) = (0.22, 0.66);
+/// Fractions of the card where the curve and scale rule start and finish fading in.
+const CURVE_FADE: (f32, f32) = (0.22, 0.66);
 /// The plot's bottom over the card's: the band's rounded bottom corners
 /// leave the window's backdrop showing, where curves would stand out of the
 /// band and Windows would draw them again with every frame. The curves meet
@@ -213,8 +211,6 @@ enum Readings {
 /// A vital card's text, laid out alike by the page and by the chart layer.
 struct Face {
     index: usize,
-    first: bool,
-    last: bool,
     name: String,
     color: Hsla,
     figure: String,
@@ -363,7 +359,11 @@ impl Face {
                     .left_0()
                     .right_0()
                     .h(px(1.))
-                    .bg(self.color.opacity(SCALE_LINE)),
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(self.color.opacity(0.), CURVE_FADE.0),
+                        linear_color_stop(self.color.opacity(SCALE_LINE), CURVE_FADE.1),
+                    )),
             )
             .child(
                 div()
@@ -378,52 +378,6 @@ impl Face {
                     .whitespace_nowrap()
                     .child(self.scale.clone()),
             )
-    }
-    /// What the chart layer draws over the curve: the scrim that fades the
-    /// curve out under the text (only as far as it is not yet clear), the
-    /// card's hover and press tints, and the text.
-    fn overlay(&self) -> AnyElement {
-        let p = self.palette;
-        let group = SharedString::from(format!("vital-face-{}", self.index));
-        let (first, last) = (self.first, self.last);
-        let round = move |on: bool| if on { px(CORNER) } else { px(0.) };
-        let scrim = canvas(
-            |_, _, _| {},
-            move |card, _, window, _| {
-                let piece = Bounds::new(
-                    card.origin,
-                    size(card.size.width * SCRIM.1, card.size.height),
-                );
-                let corners = Corners {
-                    top_left: round(first),
-                    bottom_left: round(first),
-                    ..Corners::default()
-                };
-                charts::paint_fade(window, card, piece, corners, p.chart_surface, SCRIM);
-            },
-        )
-        .absolute()
-        .inset_0();
-        div()
-            .id(group.clone())
-            .group(group.clone())
-            .relative()
-            .size_full()
-            .child(scrim)
-            // Over the curve and the scrim alike, so that the whole card takes
-            // one tint (the page leaves its own out).
-            .child(
-                div()
-                    .id("vital-tint")
-                    .absolute()
-                    .inset_0()
-                    .when(first, |d| d.rounded_l(px(CORNER)))
-                    .when(last, |d| d.rounded_r(px(CORNER)))
-                    .group_hover(group.clone(), move |s| s.bg(p.hover))
-                    .group_active(group, move |s| s.bg(p.press)),
-            )
-            .child(self.body(None))
-            .into_any_element()
     }
 }
 impl Desktop {
@@ -674,6 +628,9 @@ impl Desktop {
             / f64::from(f32::from(height - headroom).max(1.));
         let family = cx.theme().font_family.clone();
         let display = theme::display_font(cx);
+        // Paint interaction colors on the opaque card, in both full and composited frames.
+        let hover = p.chart_surface.blend(p.hover);
+        let press = p.chart_surface.blend(p.press);
         let mut band = div()
             .flex()
             .flex_shrink_0()
@@ -719,8 +676,6 @@ impl Desktop {
             };
             let face = Rc::new(Face {
                 index,
-                first: index == 0,
-                last: index + 1 == count,
                 name: name.clone(),
                 color,
                 figure,
@@ -740,10 +695,10 @@ impl Desktop {
                     bottom: px(BASELINE),
                     ..Edges::default()
                 },
-                covers: SCRIM.0,
+                curve_fade: CURVE_FADE,
                 build: Box::new({
                     let face = face.clone();
-                    move || face.overlay()
+                    move || face.body(None).into_any_element()
                 }),
             });
             let plot = self.chart_view(
@@ -765,6 +720,8 @@ impl Desktop {
                     .when(id == "cpu", |b| b.flex_grow(1.3))
                     .min_w_0()
                     .h_full()
+                    .hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(press))
                     .when(index == 0, |b| b.rounded_l(px(CORNER)))
                     .when(index + 1 == count, |b| b.rounded_r(px(CORNER)))
                     .when(index > 0, |d| d.border_l_1().border_color(p.stroke))

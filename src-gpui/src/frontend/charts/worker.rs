@@ -248,6 +248,28 @@ pub(super) fn draw_raster(
     let mut pixels = Vec::new();
     pixels.try_reserve_exact(layout.pixel_bytes).ok()?;
     pixels.resize(layout.pixel_bytes, 0);
+    // Fade the curve's premultiplied ink under a vitals readout. A translucent
+    // image over the whole card also quantizes its otherwise uniform background.
+    let curve_fade = plot.curve_fade.and_then(|(start, end)| {
+        let x = |fraction| (f32::from(size.width) * fraction - left) * density;
+        let shader = tiny_skia::LinearGradient::new(
+            tiny_skia::Point::from_xy(x(start), 0.),
+            tiny_skia::Point::from_xy(x(end), 0.),
+            vec![
+                tiny_skia::GradientStop::new(0., tiny_skia::Color::TRANSPARENT),
+                tiny_skia::GradientStop::new(1., tiny_skia::Color::WHITE),
+            ],
+            tiny_skia::SpreadMode::Pad,
+            tiny_skia::Transform::identity(),
+        )?;
+        let paint = tiny_skia::Paint {
+            shader,
+            blend_mode: tiny_skia::BlendMode::DestinationIn,
+            anti_alias: false,
+            ..Default::default()
+        };
+        Some((x(end).ceil().min(pixel_width as f32), paint))
+    });
     let paint = |first: usize, pixels: &mut [u8], fade: &mut Option<tiny_skia::Mask>| {
         let first = first + first_row as usize;
         let count = (pixels.len() / (pixel_width as usize * 4)) as u32;
@@ -312,6 +334,11 @@ pub(super) fn draw_raster(
                         None,
                     ),
                 }
+            }
+            if let Some((width, paint)) = &curve_fade
+                && let Some(rect) = tiny_skia::Rect::from_xywh(0., 0., *width, count as f32)
+            {
+                pixmap.fill_rect(rect, paint, tiny_skia::Transform::identity(), None);
             }
         }
     };

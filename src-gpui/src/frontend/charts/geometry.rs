@@ -32,6 +32,7 @@ pub(super) struct Input {
     pub(super) min: f64,
     pub(super) max: f64,
     pub(super) fill: bool,
+    pub(super) curve_fade: Option<(f32, f32)>,
     pub(super) size: Size<Pixels>,
     pub(super) density: f32,
     pub(super) stroke: f32,
@@ -51,6 +52,7 @@ impl Input {
             min: plot.min,
             max: plot.max,
             fill: plot.fill,
+            curve_fade: plot.curve_fade,
             size,
             density,
             stroke: f32::from(theme::dimension("chartStrokeWidth")),
@@ -115,6 +117,9 @@ pub(super) fn key(plot: &TimePlot, size: Size<Pixels>, density: f32) -> u64 {
         value.to_bits().hash(&mut key);
     }
     plot.fill.hash(&mut key);
+    plot.curve_fade
+        .map(|(start, end)| (start.to_bits(), end.to_bits()))
+        .hash(&mut key);
     plot.smooth.hash(&mut key);
     plot.corner.to_bits().hash(&mut key);
     plot.content().hash(&mut key);

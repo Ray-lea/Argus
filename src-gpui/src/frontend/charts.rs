@@ -6,7 +6,7 @@ mod rate;
 mod sprites;
 mod worker;
 pub(in crate::frontend) use raster::{
-    memory_snapshot, paint_fade, release_all as release_textures, sparkline_image,
+    memory_snapshot, release_all as release_textures, sparkline_image,
 };
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,
@@ -157,9 +157,8 @@ pub(in crate::frontend) struct Look {
 pub(in crate::frontend) struct Overlay {
     /// Where the plot's edges sit inside the box.
     pub inset: Edges<Pixels>,
-    /// How far across the box the overlay hides the curve: the curve is
-    /// clipped there, so that Windows composes only what shows of it.
-    pub covers: f32,
+    /// Fractions of the plot where ink starts to appear and reaches full opacity.
+    pub curve_fade: (f32, f32),
     pub build: Box<dyn Fn() -> AnyElement>,
 }
 impl Look {
@@ -401,6 +400,7 @@ pub struct TimePlot {
     /// Grid lines in the first series' color.
     pub grid: bool,
     pub fill: bool,
+    pub(in crate::frontend) curve_fade: Option<(f32, f32)>,
     pub(in crate::frontend) background_separate: bool,
     /// Smooth monotone curves; history charts join their points with straight lines.
     pub smooth: bool,
@@ -928,7 +928,7 @@ impl Render for ChartLayer {
                             let left = plot_bounds.left() - overlay.inset.left;
                             let width =
                                 plot_bounds.size.width + overlay.inset.left + overlay.inset.right;
-                            let hidden = (left + width * overlay.covers).min(clip.right());
+                            let hidden = (left + width * overlay.curve_fade.0).min(clip.right());
                             if hidden > clip.left() {
                                 clip = Bounds::from_corners(
                                     point(hidden, clip.top()),
@@ -944,6 +944,8 @@ impl Render for ChartLayer {
                         let translation = plot_bounds.origin - placement.bounds.origin;
                         let mut plot = placement.plot.borrow().clone();
                         plot.captions = placement.captions.clone();
+                        plot.curve_fade =
+                            placement.overlay.as_ref().map(|overlay| overlay.curve_fade);
                         let span = plot.end - plot.start;
                         plot.end = plot_end(&plot, &clock, now);
                         plot.start = plot.end - span;
@@ -1832,6 +1834,7 @@ impl Desktop {
             interactive: look.tooltip,
             grid: look.frame,
             fill: true,
+            curve_fade: None,
             background_separate: false,
             smooth: true,
             ticks: None,
@@ -2237,6 +2240,7 @@ mod tests {
             interactive: true,
             grid: false,
             fill: false,
+            curve_fade: None,
             background_separate: false,
             smooth: true,
             ticks: None,

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
-import { compareChartPixels } from "./lib/capture-pixels.mjs";
+import { compareChartPixels, pixels } from "./lib/capture-pixels.mjs";
 import { windowProbe } from "./lib/window-probe.mjs";
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -217,6 +217,23 @@ const compareCompositedCaptures = (left, right, layoutLabel) => {
   assert.equal(scoped.changedPixels, native.changedPixels, "pixel count disagrees with native probe");
   return scoped;
 };
+
+// Sample the empty band above the scale rule, across the curve's fade.
+// A whole-frame tolerance of a few code values would accept flickering stripes here.
+function vitalBackground(picture, layoutLabel, chart) {
+  const state = events.findLast(e => e.event === "ui-chart-states" && e.label === layoutLabel);
+  const { dpiScale } = events.findLast(e => e.event === "ui-conditions" && e.label === layoutLabel);
+  const [left, top, width] = state.charts.find(c => c.chart === chart).clip;
+  const shot = pixels(resolve(output, `${picture}.png`));
+  // Window captures include a one-pixel border around client coordinates.
+  const y = 1 + Math.round((top + 4) * dpiScale);
+  const first = 1 + Math.ceil((left + width * 0.25) * dpiScale);
+  const last = 1 + Math.floor((left + width * 0.7) * dpiScale);
+  const rgb = x => shot.data.readUIntBE((y * shot.width + x) * shot.channels, 3);
+  const reference = rgb(last);
+  for (let x = first; x < last; x++) assert.equal(rgb(x), reference, `${picture}: stripe at (${x}, ${y})`);
+  return reference;
+}
 try {
   for (let i = 0; i < 600 && !shown && !exited; i++) await sleep(50);
   if (!shown) throw Error(`Window unavailable: ${error}`);
@@ -681,16 +698,11 @@ try {
       ["overall-light", { page: "performance", device: "cpu", cpuMode: "overall" }],
       ["logical-light", { page: "performance", device: "cpu", cpuMode: "logical" }],
     ];
-    // A hovered card's tint lies over its curve together with the scrim and
-    // the text. A full paint rounds the window to 8 bits after each layer; a
-    // composed frame blends one 8-bit image of them over the curve and lets the
-    // compositor interpolate between 8-bit scroll phases. Where a steep curve
-    // edge meets all of them, single pixels differ by three code values.
     const hoverCases = ["dark", "light"].flatMap(theme => [
-      [`vital-tooltip-${theme}`, { page: "processes", theme, details: true }, { hoverChart: "vital-cpu" }, 3],
+      [`vital-tooltip-${theme}`, { page: "processes", theme, details: true }, { hoverChart: "vital-cpu" }],
       [`column-tooltip-${theme}`, { page: "processes", theme }, { hoverHeader: "name" }],
     ]);
-    for (const [name, state, hover, chartRounding = 2] of hoverRetained ? hoverCases : cases) {
+    for (const [name, state, hover] of hoverRetained ? hoverCases : cases) {
       send({ ...state, uiMotion: "off", pointerOutside: true });
       await sleep(1500);
       send({ pointerOutside: true });
@@ -700,6 +712,7 @@ try {
         await sleep(1400);
       }
       const settled = events.length;
+      let background;
       for (const [index, offset] of [50, 200, 700].entries()) {
         // Give the asynchronous backdrop scan its own presentation before measuring.
         send({ chartTime: fixture.snapshot.timestamp + offset - 2 });
@@ -719,18 +732,21 @@ try {
         send({ fullPaint: true });
         await sleep(250);
         await capture(after, false, false);
+        if (hover?.hoverChart) {
+          for (const picture of [animated, before, after]) {
+            const color = vitalBackground(picture, `${before}-reuse`, hover.hoverChart);
+            background ??= color;
+            assert.equal(color, background, `${picture}: the hovered card's background flickered`);
+          }
+        }
         for (const picture of [animated, before]) {
-        const scoped = compareCompositedCaptures(picture, after, `${before}-reuse`);
-        events.push({ event: "pixel-comparison", label: picture, ...scoped });
-        // An unchanged parent can keep the composited charts. Their floating
-        // blend allows `chartRounding` code values (two, three under a hover
-        // tint); static ink outside their clips allows one. On the software
-        // rasterizer, a foreground composed from its own 8-bit image differs
-        // from one drawn straight into the frame by two at antialiased edges
-        // (a tooltip corner over a tinted cell).
-        const inkRounding = softwareRendering ? 2 : 1;
-        assert(scoped.maxChannelDelta <= Math.max(chartRounding, inkRounding) && scoped.maxOutsideCharts <= inkRounding,
-          `${picture}: retained rendering differs from a full paint: ${JSON.stringify(scoped)}`);
+          const scoped = compareCompositedCaptures(picture, after, `${before}-reuse`);
+          events.push({ event: "pixel-comparison", label: picture, ...scoped });
+          // The compositor interpolates 8-bit scroll phases. WARP can also
+          // differ by two code values at antialiased edges in the foreground.
+          const inkRounding = softwareRendering ? 2 : 1;
+          assert(scoped.maxChannelDelta <= 2 && scoped.maxOutsideCharts <= inkRounding,
+            `${picture}: retained rendering differs from a full paint: ${JSON.stringify(scoped)}`);
         }
       }
       if (process.argv.includes("--require-chart-layers")) {
