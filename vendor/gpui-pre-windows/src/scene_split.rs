@@ -86,10 +86,16 @@ pub(super) fn suffix_damage(
             // Shadows can extend beyond primitive bounds; use full presentation.
             PrimitiveBatch::Shadows(_) | PrimitiveBatch::Surfaces(_) => return None,
             PrimitiveBatch::Quads(range) => {
-                for item in &scene.quads[range.clone()] {
-                    // Animated bars can shrink, including to zero. Restore the
-                    // whole mask so pixels from previous frames are erased.
-                    include(item.content_mask.bounds, item.content_mask);
+                for i in range.clone() {
+                    let item = &scene.quads[i];
+                    // A retained bar can shrink to zero between paints. A
+                    // stationary quad only covers its actual clipped ink.
+                    let bounds = if scene.retained_bars.contains_key(&i) {
+                        item.content_mask.bounds
+                    } else {
+                        item.bounds
+                    };
+                    include(bounds, item.content_mask);
                 }
             }
             PrimitiveBatch::Paths(range) => {
@@ -120,6 +126,8 @@ pub(super) fn suffix_damage(
             }
             PrimitiveBatch::PolychromeSprites { range, .. } => {
                 for item in &scene.polychrome_sprites[range.clone()] {
+                    // A composed sprite may restore its entire mask in the
+                    // shader, even outside its own bounds.
                     include(item.content_mask.bounds, item.content_mask);
                 }
             }

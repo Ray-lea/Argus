@@ -24,6 +24,7 @@ const DASH_STRETCH: f64 = 0.25;
 // Include the clock's display lag and a few neighbouring samples. Geometry
 // beyond this margin cannot enter the plot before the next revision.
 const OVERSCAN: f64 = 0.125;
+pub(super) const LARGE_PLOT_PIXELS: f32 = 1024. * 1024.;
 
 pub(super) struct Input {
     pub(super) series: Arc<Vec<Series>>,
@@ -152,6 +153,24 @@ pub(super) fn density(window: &Window) -> f32 {
         * theme::design()["layout"]["chartRasterScale"]
             .as_f64()
             .expect("chart raster scale") as f32
+}
+
+/// Tiny-skia antialiases the stroke at either density. Keep supersampling for
+/// small charts and avoid a fourfold pixel buffer for a large device viewport.
+pub(super) fn plot_density(
+    size: Size<Pixels>,
+    device_scale: f32,
+    preferred: f32,
+    large_layer: bool,
+) -> f32 {
+    let device_pixels = f32::from(size.width) * f32::from(size.height) * device_scale.powi(2);
+    if cfg!(target_os = "windows")
+        && (device_pixels >= LARGE_PLOT_PIXELS || (large_layer && device_pixels >= 256. * 256.))
+    {
+        preferred.min(device_scale)
+    } else {
+        preferred
+    }
 }
 
 pub(super) fn reduced_density(size: Size<Pixels>, scale: f32) -> f32 {
@@ -616,7 +635,13 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
     let y = |value: f64| {
         (height as f64 - (value - plot.min) / scale * (height - plot.stroke / 2.) as f64) as f32
     };
-    let (mut first, mut last) = (0f32, width);
+    // Keep small atlas allocations stable as a newly opened plot fills.
+    // For a large raster, omit wide stretches with no recorded samples.
+    let (mut first, mut last) = if width * height * plot.density.powi(2) >= LARGE_PLOT_PIXELS {
+        (f32::INFINITY, f32::NEG_INFINITY)
+    } else {
+        (0., width)
+    };
     let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
     for series in plot.series.iter() {
         // A band's lower edge takes rows too.

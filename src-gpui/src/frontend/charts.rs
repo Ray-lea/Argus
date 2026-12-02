@@ -402,6 +402,8 @@ pub struct TimePlot {
     pub fill: bool,
     pub(in crate::frontend) curve_fade: Option<(f32, f32)>,
     pub(in crate::frontend) background_separate: bool,
+    /// The visible charts in the layer together cover a large device area.
+    pub(in crate::frontend) large_chart_layer: bool,
     /// Smooth monotone curves; history charts join their points with straight lines.
     pub smooth: bool,
     /// Vertical lines at these times, in this colour, drawn into the curve's
@@ -900,7 +902,20 @@ impl Render for ChartLayer {
                     let clock = clock.borrow();
                     let now = clock.end(Instant::now());
                     let mut elements = Vec::new();
-                    for key in active.borrow().iter() {
+                    let active = active.borrow();
+                    let large_chart_layer = cfg!(target_os = "windows") && {
+                        let area: f32 = active
+                            .iter()
+                            .filter_map(|key| placements.get(key))
+                            .map(|p| {
+                                let visible = p.bounds.intersect(&p.mask).intersect(&bounds);
+                                f32::from(visible.size.width).max(0.)
+                                    * f32::from(visible.size.height).max(0.)
+                            })
+                            .sum();
+                        area * window.scale_factor().powi(2) >= geometry::LARGE_PLOT_PIXELS
+                    };
+                    for key in active.iter() {
                         let Some(placement) = placements.get(key) else {
                             continue;
                         };
@@ -950,6 +965,7 @@ impl Render for ChartLayer {
                         plot.end = plot_end(&plot, &clock, now);
                         plot.start = plot.end - span;
                         plot.background_separate = true;
+                        plot.large_chart_layer = large_chart_layer;
                         let background = plot.clone();
                         let mut element = div()
                             .size_full()
@@ -1836,6 +1852,7 @@ impl Desktop {
             fill: true,
             curve_fade: None,
             background_separate: false,
+            large_chart_layer: false,
             smooth: true,
             ticks: None,
             geometry_start: start,
@@ -2242,6 +2259,7 @@ mod tests {
             fill: false,
             curve_fade: None,
             background_separate: false,
+            large_chart_layer: false,
             smooth: true,
             ticks: None,
             geometry_start: 0.,

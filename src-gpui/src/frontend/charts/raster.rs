@@ -264,7 +264,12 @@ pub(super) fn prepare(
     let density = if reduced {
         reduced_density(bounds.size, window.scale_factor())
     } else {
-        density(window)
+        super::geometry::plot_density(
+            bounds.size,
+            window.scale_factor(),
+            density(window),
+            plot.large_chart_layer,
+        )
     };
     let revision = key(plot, bounds.size, density);
     let alone = plot.redraw_alone.then(|| window.current_view());
@@ -543,6 +548,7 @@ mod tests {
             fill: false,
             curve_fade: None,
             background_separate: false,
+            large_chart_layer: false,
             smooth: true,
             ticks: None,
             geometry_start: 0.,
@@ -616,6 +622,29 @@ mod tests {
         )]
         .into();
         assert_ne!(before, key(&p, size, 2.));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn large_plot_uses_device_pixels_and_short_runs_only_allocate_their_ink() {
+        use super::super::geometry::plot_density;
+        let p = plot(vec![(80., Some(75.)), (85., Some(40.))]);
+        let scale = 1.5;
+        let large = size(px(1600.), px(600.));
+        assert_eq!(plot_density(large, scale, 3., false), scale);
+        let tile = size(px(600.), px(200.));
+        assert_eq!(plot_density(tile, scale, 3., false), 3.);
+        assert_eq!(plot_density(tile, scale, 3., true), scale);
+        assert_eq!(plot_density(size(px(110.), px(57.)), scale, 3., true), 3.);
+        let input = Input::new(&p, large, scale);
+        let layout = super::extent(&input).unwrap();
+        // The five percent of recorded time stays in its original position,
+        // with enough texels for the stroke on both ends.
+        assert!(layout.left > 1270. && layout.left < 1280.);
+        assert!((121..135).contains(&layout.width));
+        let texture = rasterize(&input).unwrap();
+        assert_eq!(texture.plot_size, large);
+        assert!(texture.image.as_bytes(0).unwrap().iter().any(|&b| b != 0));
     }
     #[test]
     fn large_charts_fit_the_reduced_working_budget() {

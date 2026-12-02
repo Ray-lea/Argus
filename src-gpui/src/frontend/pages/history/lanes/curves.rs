@@ -23,6 +23,7 @@ pub(super) fn history_curve(
         grid: false,
         fill: true,
         background_separate: false,
+        large_chart_layer: false,
         curve_fade: None,
         smooth: false,
         ticks,

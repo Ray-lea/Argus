@@ -38,6 +38,8 @@ pub(super) struct ChartComposition {
     pool_release_pending: bool,
     tree: Option<Tree>,
     output: Option<ChartOutput>,
+    /// How long complete frames have occupied the old tree's backing surface.
+    flat_since: Option<std::time::Instant>,
     skipped: Option<FrameKey>,
     unavailable: bool,
     /// The software rasterizer draws the layers (`compositing_adapter`).
@@ -505,17 +507,21 @@ fn split_by_clips(bounds: RECT, clips: &[RECT], limit: usize) -> Option<(Vec<REC
 }
 
 fn supported_image(s: &PolychromeSprite) -> bool {
+    let in_scene = s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER;
+    let at_density = |scale: f32| {
+        (s.bounds.size.width.0 * scale - s.tile.bounds.size.width.0 as f32).abs() < 0.01
+            && (s.bounds.size.height.0 * scale - s.tile.bounds.size.height.0 as f32).abs() < 0.01
+    };
     matches!(
         s.pad,
         PolychromeSprite::PREMULTIPLIED_AREA_FILTER | PolychromeSprite::IN_SCENE_AREA_FILTER
     ) && s.tile.bounds.size.width.0 > 0
-        && s.tile.bounds.size.width.0 < 8192
+        && (in_scene || s.tile.bounds.size.width.0 < 8192)
         && (s.bounds.bottom().0 - 0.5).ceil() > (s.bounds.top().0 - 0.5).ceil()
         && s.opacity == 1.
         && s.grayscale == false.into()
         && s.corner_radii == Corners::default()
-        && (s.bounds.size.width.0 * 2. - s.tile.bounds.size.width.0 as f32).abs() < 0.01
-        && (s.bounds.size.height.0 * 2. - s.tile.bounds.size.height.0 as f32).abs() < 0.01
+        && (at_density(2.) || (in_scene && at_density(1.)))
 }
 
 // The first sampled pixel changes at a half-pixel boundary, including when
@@ -604,7 +610,10 @@ impl Layer {
                         M32: y,
                         ..Default::default()
                     };
-                    transform.SetMatrix(&matrix(1. / samples, x - 0.5 / samples))?;
+                    // A native sheet stores texel centres directly. The finer
+                    // phase sheets store their first sample at the origin.
+                    let origin = if *samples == 1. { x } else { x - 0.5 / samples };
+                    transform.SetMatrix(&matrix(1. / samples, origin))?;
                     if let Some(phases) = phases {
                         phases.transform.SetMatrix(&matrix(
                             1. / phases.stride,
@@ -786,7 +795,7 @@ impl Filter {
             ctx.PSSetShaderResources(2, Some(&[opaque.then(|| prefix.clone())]));
             ctx.PSSetShaderResources(3, Some(&[foreground.cloned()]));
             let mut x = offset.x;
-            let mut draw = |width: u32, first: i32, column: i32, mode: u32| -> Result<()> {
+            let mut draw = |width, first, column, mode, samples| -> Result<()> {
                 ctx.RSSetViewports(Some(&[viewport(x as f32, offset.y as f32, width, h)]));
                 update_buffer(
                     ctx,
@@ -807,7 +816,7 @@ impl Filter {
                         foreground_origin.x,
                         foreground_origin.y,
                         sprite.coverage_tint as i32,
-                        0,
+                        samples as i32,
                     ],
                 )?;
                 ctx.Draw(4, 0);
@@ -817,9 +826,9 @@ impl Filter {
             let result = if opaque {
                 pieces
                     .iter()
-                    .try_for_each(|s| draw(s.width, s.first, s.column, s.stride.max(s.samples / 4)))
+                    .try_for_each(|s| draw(s.width, s.first, s.column, s.stride.max(1), s.samples))
             } else {
-                draw(w, 0, 0, 0)
+                draw(w, 0, 0, 0, 4)
             };
             ctx.PSSetShaderResources(0, Some(&[None]));
             ctx.PSSetShaderResources(2, Some(&[None]));
@@ -1325,6 +1334,7 @@ impl DirectXRenderer {
             return Ok(false);
         };
         if comp.charts.unavailable
+            || comp.charts.flat_output_expired()
             || comp.charts.standard_sdr != Some(true)
             || output.size != (self.width, self.height)
             || !scene.surfaces.is_empty()
@@ -1374,6 +1384,7 @@ impl DirectXRenderer {
             comp.comp_device.Commit()?;
         }
         if let Some(tree) = comp.charts.tree.take() {
+            comp.charts.flat_since = Some(std::time::Instant::now());
             comp.charts.dynamic_pool = tree
                 .layers
                 .into_iter()
@@ -1894,7 +1905,18 @@ impl DirectXRenderer {
         let foreground_split = foreground_rect
             .filter(|_| grouped_foreground && comp.charts.software_device)
             .and_then(|f| split_by_clips(f, &masks, MAX_FOREGROUND_PIECES));
-        let has_group = comp.swap_visual.is_some();
+        // The backdrop scan below rejects any non-opaque pixel under these
+        // sheets. With no translucent bars or foreground to blend, their
+        // final BGRA colours can be placed directly over the root bitmap.
+        let opaque_sheets = !comp.charts.software_device
+            && foreground_rect.is_none()
+            && bar_keys.is_empty()
+            && dynamic_images.is_empty()
+            && images == scan_regions.len()
+            && i64::from(chart_bounds.right - chart_bounds.left)
+                * i64::from(chart_bounds.bottom - chart_bounds.top)
+                >= 1024 * 1024;
+        let has_group = comp.swap_visual.is_some() && !opaque_sheets;
         let inline_area = ChartArea::new(chart_bounds, foreground_rect, false, false, has_group);
         let overlay_area = ChartArea::new(
             chart_bounds,
@@ -2227,7 +2249,7 @@ impl DirectXRenderer {
             right: self.width as i32,
             bottom: self.height as i32,
         };
-        let group = if comp.swap_visual.is_none() {
+        let group = if !has_group {
             unsafe {
                 root.SetContent(&background)?;
             }
@@ -2562,6 +2584,7 @@ impl DirectXRenderer {
             .take()
             .unwrap_or_else(|| scene_cache::Snapshot::stationary(scene));
         charts.output = output;
+        charts.flat_since = None;
         charts.tree = Some(Tree {
             key,
             layers,
@@ -2789,6 +2812,10 @@ impl ChartComposition {
     pub(super) fn active(&self) -> bool {
         self.tree.is_some() || self.output.is_some()
     }
+    fn flat_output_expired(&self) -> bool {
+        self.flat_since
+            .is_some_and(|since| since.elapsed() >= std::time::Duration::from_secs(2))
+    }
     pub(super) fn moving_tree(&self) -> bool {
         self.tree.is_some()
     }
@@ -2817,6 +2844,11 @@ impl ChartComposition {
         self.dynamic_pool = Vec::new();
     }
     pub(super) fn deactivate(&mut self) {
+        // A swap-chain frame has taken over. Give back the previous page's
+        // surface pool when the flat handoff outlasted a normal tree rebuild.
+        if self.flat_output_expired() {
+            self.release_surface_pool("flat-timeout");
+        }
         self.dynamic_budget = None;
         self.dynamic_pool.clear();
         self.dynamic_pool.shrink_to(8);
@@ -2828,6 +2860,7 @@ impl ChartComposition {
         self.bars.clear();
         self.bars.shrink_to(16);
         self.output = None;
+        self.flat_since = None;
         self.tree = None;
         self.skipped = None;
     }

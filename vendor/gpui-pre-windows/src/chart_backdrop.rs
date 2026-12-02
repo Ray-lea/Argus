@@ -80,19 +80,50 @@ impl ImagePlans {
                 ((b.bottom().0 - 0.5).ceil() - (b.top().0 - 0.5).ceil()) as u64,
             )
         };
+        // With two source texels per screen pixel the box filter is piecewise
+        // linear between half-pixel phases. A native-density chart has its
+        // knots at texel centres, one per pixel. Bound the sheets of large plots
+        // and grids together; the thin stroke and dense-column paths stay finer.
+        let large = columns()
+            .map(|(_, c)| {
+                u64::from((c.rect.right - c.rect.left) as u32)
+                    * u64::from((c.rect.bottom - c.rect.top) as u32)
+            })
+            .sum::<u64>()
+            >= 1024 * 1024;
         for (i, columns) in columns() {
-            let b = scene.polychrome_sprites[i].bounds;
+            let sprite = &scene.polychrome_sprites[i];
+            let b = sprite.bounds;
             let (h, full_h) = heights(i, columns);
+            let samples = if !large {
+                4
+            } else if (b.size.width.0 - sprite.tile.bounds.size.width.0 as f32).abs() < 0.01 {
+                1
+            } else {
+                2
+            };
             // Thin strokes get eight horizontal phases when the sheets fit.
             let strips = if h <= 16 {
-                pack(&columns.runs, b, 8).or_else(|| pack(&columns.runs, b, 4))?
+                pack(&columns.runs, b, 8).or_else(|| pack(&columns.runs, b, 4))
             } else {
-                pack(&columns.runs, b, 4)?
+                pack(&columns.runs, b, samples)
             };
-            let plan = Plan {
+            let mut plan = strips.map(|strips| Plan {
                 strips,
                 corrections: Vec::new(),
-            };
+            });
+            // Vertical grid rules separate many stretches of exactly the same
+            // backdrop. Share their scrolling sheet instead of repeating the
+            // travel margin on both ends of each stretch.
+            if large
+                && h > 16
+                && columns.runs.len() >= 5
+                && let Some(shared) = columns.shared(b, samples)
+                && plan.as_ref().is_none_or(|p| shared.bytes(h) < p.bytes(h))
+            {
+                plan = Some(shared);
+            }
+            let plan = plan?;
             result.bytes += plan.bytes(h);
             result.untrimmed += plan.bytes(full_h);
             result.clips += plan.clips();
@@ -115,7 +146,7 @@ impl ImagePlans {
                 };
                 let (h, full_h) = heights(i, columns);
                 let next = result.bytes - plan.bytes(h) + sparse.bytes(h);
-                if next > result.bytes && next > available_bytes {
+                if next > result.bytes && (large || next > available_bytes) {
                     continue;
                 }
                 result.bytes = next;
@@ -148,14 +179,24 @@ pub(super) struct Strip {
 
 impl Strip {
     pub fn new(clip: RECT, bounds: Bounds<ScaledPixels>, samples: u32) -> Option<Self> {
-        let left = bounds.left().0;
         // Leave room for about two samples of a 60-sample chart. Larger moves
         // use the normal scene until the next cache is ready.
         let guard = samples as i32 * (bounds.size.width.0 / 32.).ceil().clamp(8., 128.) as i32 + 2;
+        Self::with_margins(clip, bounds, samples, guard, guard)
+    }
+
+    fn with_margins(
+        clip: RECT,
+        bounds: Bounds<ScaledPixels>,
+        samples: u32,
+        before: i32,
+        after: i32,
+    ) -> Option<Self> {
+        let left = bounds.left().0;
         let first =
-            (((clip.left as f32 - left) * samples as f32).floor() as i32).checked_sub(guard)?;
+            (((clip.left as f32 - left) * samples as f32).floor() as i32).checked_sub(before)?;
         let end =
-            (((clip.right as f32 - left) * samples as f32).ceil() as i32).checked_add(guard)?;
+            (((clip.right as f32 - left) * samples as f32).ceil() as i32).checked_add(after)?;
         let width = u32::try_from(end.checked_sub(first)?).ok()?;
         (width > 0 && width <= MAX_SHEET_WIDTH).then_some(Self {
             clip,
@@ -250,6 +291,35 @@ pub(super) fn pack(
 }
 
 impl Columns {
+    /// Draw the reference column's sheet across the chart, then cover each
+    /// differing run with its own opaque strip. The scan verified that every
+    /// column of a run has identical pixels, including foreground ink.
+    fn shared(&self, bounds: Bounds<ScaledPixels>, samples: u32) -> Option<Plan> {
+        let mut base = Strip::new(self.rect, bounds, samples)?;
+        base.column = reference_x(self.rect);
+        let mut strips = vec![base];
+        // A live chart advances to the right in source coordinates. Keep a
+        // sample interval ahead of each narrow rule, as the phase lanes do,
+        // and a couple of screen pixels behind for fractional positioning.
+        // fits() sends larger jumps in either direction through a full paint.
+        let before = 2 * samples as i32 + 2;
+        let after = (bounds.size.width.0 / 48.).ceil().clamp(2., 128.) as i32 * samples as i32 + 2;
+        for exception in &self.exceptions {
+            let first = self.runs.partition_point(|r| r.right <= exception.left);
+            let end = self.runs.partition_point(|r| r.left < exception.right);
+            if strips.len() + end - first > MAX_STRIPS {
+                return None;
+            }
+            for &run in &self.runs[first..end] {
+                strips.push(Strip::with_margins(run, bounds, samples, before, after)?);
+            }
+        }
+        Some(Plan {
+            strips,
+            corrections: Vec::new(),
+        })
+    }
+
     /// One moving opaque chart covers the common background. A virtual
     /// surface stores only the fixed columns whose actual pixels differ.
     pub fn sparse(&self, bounds: Bounds<ScaledPixels>, samples: u32) -> Option<Plan> {
@@ -747,6 +817,21 @@ mod tests {
             flags[x] = f;
         }
         let profile = classify(rect, &flags).unwrap();
+        let shared = profile.shared(bounds, 2).unwrap();
+        assert_eq!(shared.strips[0].clip, rect);
+        assert_eq!(shared.strips[0].column, reference_x(rect));
+        assert_eq!(
+            shared.strips[1..]
+                .iter()
+                .map(|s| (s.clip.left, s.clip.right, s.column))
+                .collect::<Vec<_>>(),
+            [(22, 23, 22), (23, 24, 23), (114, 115, 114)]
+        );
+        let mut moved = bounds;
+        moved.origin.x.0 -= bounds.size.width.0 / 60.;
+        assert!(shared.strips.iter().all(|strip| strip.fits(moved)));
+        moved.origin.x.0 = bounds.origin.x.0 + 8.;
+        assert!(!shared.strips[1].fits(moved));
         let plan = profile.sparse(bounds, 4).unwrap();
         assert_eq!(plan.clips(), 2);
         assert!(plan.bytes(20) <= plan.bytes(80));

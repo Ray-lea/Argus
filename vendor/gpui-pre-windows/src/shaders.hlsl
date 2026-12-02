@@ -1261,7 +1261,7 @@ cbuffer ChartFilterParams : register(b2) {
     uint chart_precompose;
     int2 chart_foreground_origin;
     uint chart_coverage_tint;
-    uint chart_reserved;
+    uint chart_samples_per_pixel;
 };
 
 float4 chart_filter_vertex(uint id : SV_VertexID) : SV_Position {
@@ -1305,35 +1305,37 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     int2 pixel = int2(position.xy) - chart_update_offset;
     int column = 0;
     float center_x;
-    if (precompose > 2u) {
+    float x_scale = round(chart_y_scale);
+    if (precompose > 1u) {
         // Consecutive texels within a lane cover eighth-pixel scroll phases
         // for one stationary screen column. The visual samples all lanes at
         // the same phase as the curve moves.
         int stride = int(precompose);
         column = pixel.x / stride;
-        center_x = 0.25 * float(chart_first_x + 8 * column + pixel.x % stride);
+        center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + pixel.x % stride);
     } else {
-        center_x = (precompose == 2u ? 0.25 : 0.5) * float(chart_first_x + pixel.x);
+        float phase = chart_samples_per_pixel == 1u ? 0.5 : 0.0;
+        center_x = (x_scale / float(chart_samples_per_pixel)) * (float(chart_first_x + pixel.x) + phase);
     }
     float center_y = chart_first_y + float(pixel.y) * chart_y_scale;
     float low = center_y - 0.5 * chart_y_scale;
     int first = int(floor(low));
-    float left = center_x - 1.0;
+    float left = center_x - 0.5 * x_scale;
     float4 value = 0.0;
     [unroll] for (int dy = 0; dy < 4; ++dy) {
         int y = first + dy;
         float weight = max(0.0, min(low + chart_y_scale, float(y + 1)) - max(low, float(y)));
         [unroll] for (int dx = 0; dx < 3; ++dx) {
             int x = int(floor(left)) + dx;
-            float wx = saturate(min(left + 2.0, float(x + 1)) - max(left, float(x)));
+            float wx = saturate(min(left + x_scale, float(x + 1)) - max(left, float(x)));
             int2 texel = int2(x, y);
             if (all(texel >= 0) && all(texel < chart_tile_size))
                 value += t_sprite.Load(int3(chart_tile_origin + texel, 0)) * (wx * weight);
         }
     }
-    float4 filtered = tint_coverage(value * (0.5 / chart_y_scale), chart_coverage_tint);
+    float4 filtered = tint_coverage(value / (x_scale * chart_y_scale), chart_coverage_tint);
     // Match the normal sprite's antialiased rectangle at fractional image edges.
-    float edge_x = 0.5 * min(center_x, float(chart_tile_size.x) - center_x);
+    float edge_x = min(center_x, float(chart_tile_size.x) - center_x) / x_scale;
     float edge_y = min(center_y, float(chart_tile_size.y) - center_y) / chart_y_scale;
     filtered *= saturate(0.5 + min(edge_x, edge_y));
     if (precompose != 0u) {
@@ -1463,6 +1465,11 @@ float4 sample_area_linear(float2 position, Bounds bounds, AtlasTile tile, float2
     float2 tile_lo = float2(tile.bounds.origin);
     float2 tile_hi = tile_lo + float2(tile.bounds.size);
     float2 center = tile_lo + (position - bounds.origin) * texels;
+    // A one-texel box inside the tile is exactly a hardware bilinear sample.
+    [branch] if (all(abs(texels - 1.0) < 0.00001)
+        && all(center - 0.5 >= tile_lo) && all(center + 0.5 <= tile_hi)) {
+        return t_sprite.SampleLevel(s_sprite, center / atlas_size, 0);
+    }
     // Steady chart textures have exactly two texels per device pixel. Their
     // box filter is four equally weighted bilinear samples; the general
     // pairing is reserved for scaled transitions and partially covered edges.

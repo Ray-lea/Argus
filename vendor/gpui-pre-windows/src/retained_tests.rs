@@ -199,12 +199,25 @@ fn damage_restores_the_mask_when_a_bar_shrinks_to_zero() {
         },
         ..Default::default()
     });
+    mark_bar(&mut scene, 0);
     let rects = suffix_damage(&scene, &[PrimitiveBatch::Quads(0..1)], 100, 80).unwrap();
     assert_eq!(rects.len(), 1);
     let rect = rects[0];
     assert_eq!(
         (rect.left, rect.top, rect.right, rect.bottom),
         (9, 14, 91, 76)
+    );
+}
+
+fn mark_bar(scene: &mut Scene, index: usize) {
+    let q = &scene.quads[index];
+    scene.retained_bars.insert(
+        index,
+        gpui::RetainedBar {
+            bounds: q.bounds,
+            ceiling: q.content_mask.bounds.top(),
+            color: gpui::white(),
+        },
     );
 }
 
@@ -407,6 +420,7 @@ fn later_bars_reuse_the_background_restored_by_an_enclosing_image() {
         },
         ..Default::default()
     });
+    mark_bar(&mut scene, 0);
     let plan =
         independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
     assert!(plan.restore.is_empty());
@@ -435,6 +449,11 @@ fn a_later_bar_copies_only_background_outside_the_chart() {
         },
         ..Default::default()
     });
+    // Without bar motion only the ink above the image needs restoring.
+    let fixed =
+        independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
+    assert_eq!(fixed.restore[0].top, 4);
+    mark_bar(&mut scene, 0);
     let plan =
         independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
     assert_eq!(
