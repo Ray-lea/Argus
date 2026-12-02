@@ -66,7 +66,7 @@
 
 逐秒的 GPU 波动可用[场景文件](../performance.md#场景文件)中的 `probe: "mark tick"` 与一秒等待取样，再按相邻的 QPC 时间和累计引擎时间计算；同时保留显卡频率和 DWM 计数。
 
-`gpu-window-surface` 记录实际创建的交换链类型、格式和 Alpha 模式。
+`gpu-window-surface` 记录实际创建的交换链类型、格式和 Alpha 模式。窗口尺寸变化后，`gpu-flip-buffers` 记录客户区的设备像素宽高和交换链的实际缓冲区数。
 
 ## 图表合成图层
 
@@ -92,6 +92,10 @@
 | `foregroundGrouped` | 标识同组合成路径 |
 
 ## 前景与表面回收
+
+`ARGUS_GPUI_CHART_DECISIONS=1` 和完整渲染器诊断均输出 `gpu-chart-admission`。状态变化时，`reason` 给出运动检测、滚动、前缀准备、背景扫描、预算拒绝或成功安装等结果。`installed` 和 `tree-budget` 附整树估算与设备预算（字节）。`gpu-chart-charge` 按阶段记录适配器节点 0 上本进程的 DXGI 本地与非本地用量（字节）。
+
+完整诊断中的 `gpu-chart-scan-rows` 给出复杂背景行的纵向范围与水平列变化数。`gpu-chart-row-bands` 给出实际采用的分带数量和图面字节数。`gpu-chart-window-copy` 的 `stage` 区分换入图层与交还完整帧，`full` 标记整窗复制，`pixels` 为背景更新像素数。
 
 `gpu-chart-static-island` 的 `rect` 是从完整帧复制到背景的静态前景矩形（客户区设备像素），`revision` 对应同帧的图层记录。
 

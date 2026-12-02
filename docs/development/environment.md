@@ -20,6 +20,7 @@
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_GPUI_DIAGNOSTICS` | 设置即开启 | 向标准输出逐行输出渲染器的 JSON 诊断事件 |
+| `ARGUS_GPUI_CHART_DECISIONS` | 设置即开启 | 记录图表合成决策的变化，以及建立新背景时进程的本地和非本地显存用量 |
 | `ARGUS_GPUI_FRAME_TRACE` | 设置即开启 | 输出帧跟踪与界面工作的事件 |
 | `ARGUS_GPUI_VIEW_TRACE` | 设置即开启 | 仅测试实例：每次桌面渲染输出 `ui-render-cost` |
 | `ARGUS_GPUI_GPU_TIMING` | 设置即开启 | 启用 D3D11 GPU 时间戳抽样，输出 `gpu-timing` |

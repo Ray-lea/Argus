@@ -1021,6 +1021,13 @@ impl DirectXRenderer {
             self.work.copies += 1;
         }
         resources.prefix_key = Some(key);
+        if let Some(rect) = dirty {
+            if let Some(damage) = &mut resources.backdrop_damage {
+                damage.add(rect);
+            }
+        } else {
+            resources.backdrop_damage = None;
+        }
         resources.prefix_generation = resources.prefix_generation.wrapping_add(1);
         Ok(())
     }

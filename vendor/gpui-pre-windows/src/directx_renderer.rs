@@ -43,7 +43,10 @@ mod scroll_copy;
 
 #[path = "frame_damage.rs"]
 mod frame_damage;
-use frame_damage::{Damage, Frames, merge_damage, overlaps, passes, present_regions};
+use frame_damage::{
+    Damage, Frames, flip_buffer_count, large_window, merge_damage, overlaps, passes,
+    present_regions,
+};
 #[path = "scene_split.rs"]
 mod scene_split;
 use scene_split::{
@@ -154,6 +157,9 @@ struct DirectXResources {
     prefix_key: Option<(u64, ChartBoundary, bool)>,
     /// Changes only when pixels are written to the prefix texture.
     prefix_generation: u64,
+    /// Where the current chart output bitmap can differ from the cached prefix.
+    /// Unknown until that bitmap and the prefix have been synchronized.
+    backdrop_damage: Option<Damage>,
     /// The prefix ink of the last frame drawn over a cached prefix.
     prefix_snapshot: Option<scene_cache::Snapshot>,
     prefix_scissor: ID3D11RasterizerState,
@@ -824,6 +830,17 @@ impl DirectXRenderer {
         // backdrop scan and painted the foreground only to discard them on the
         // following frame.
         let moving = !self.scroll_blocks_charts && self.chart_motion.recent();
+        if !moving && let Some(c) = &mut self.direct_composition {
+            c.charts.admission(
+                if self.scroll_blocks_charts {
+                    "scrolling"
+                } else {
+                    "no-recent-motion"
+                },
+                0,
+                0,
+            );
+        }
         let installed = if moving {
             self.install_chart_tree_cached(scene, background_appearance, &mut frame_stationary)
         } else {
@@ -1171,7 +1188,7 @@ impl DirectXRenderer {
             resources
                 .swap_chain
                 .ResizeBuffers(
-                    BUFFER_COUNT as u32,
+                    flip_buffer_count(width, height) as u32,
                     width,
                     height,
                     RENDER_TARGET_FORMAT,
@@ -1181,6 +1198,14 @@ impl DirectXRenderer {
         }
 
         resources.recreate_resources(devices, width, height)?;
+        if chart_composition::diagnostics()
+            && let Ok(desc) = unsafe { resources.swap_chain.GetDesc1() }
+        {
+            println!(
+                "{{\"event\":\"gpu-flip-buffers\",\"width\":{width},\"height\":{height},\"count\":{}}}",
+                desc.BufferCount
+            );
+        }
 
         unsafe {
             devices
@@ -1598,6 +1623,7 @@ impl DirectXResources {
             compose_prefix: false,
             prefix_key: None,
             prefix_generation: 0,
+            backdrop_damage: None,
             prefix_snapshot: None,
             prefix_scissor,
             rasterizer,
@@ -1606,7 +1632,7 @@ impl DirectXResources {
             spare: Vec::new(),
             last: None,
             streak: false,
-            frames: Frames::new(),
+            frames: Frames::new(flip_buffer_count(width, height)),
             present_dirty: None,
             render_target: Some(render_target),
             render_target_view,
@@ -1629,7 +1655,7 @@ impl DirectXResources {
         self.prefix_view = None;
         self.compose_prefix = false;
         self.forget();
-        self.frames = Frames::new();
+        self.frames = Frames::new(flip_buffer_count(width, height));
         self.present_dirty = None;
         let (render_target, render_target_view, viewport) =
             create_resources(devices, &self.swap_chain, width, height)?;
@@ -1644,6 +1670,7 @@ impl DirectXResources {
     /// Nothing drawn before can be trusted: neither the render target's
     /// buffers nor the cached prefix.
     fn forget(&mut self) {
+        self.backdrop_damage = None;
         self.prefix_key = None;
         self.prefix_snapshot = None;
         self.scroll_copy = None;
@@ -2220,7 +2247,7 @@ fn create_swap_chain_for_composition(
             Quality: 0,
         },
         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-        BufferCount: BUFFER_COUNT as u32,
+        BufferCount: flip_buffer_count(width, height) as u32,
         // Composition SwapChains only support the DXGI_SCALING_STRETCH Scaling.
         Scaling: DXGI_SCALING_STRETCH,
         SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
@@ -2249,7 +2276,7 @@ fn create_swap_chain(
             Quality: 0,
         },
         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-        BufferCount: BUFFER_COUNT as u32,
+        BufferCount: flip_buffer_count(width, height) as u32,
         Scaling: DXGI_SCALING_NONE,
         SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
         AlphaMode: DXGI_ALPHA_MODE_IGNORE,
@@ -2587,8 +2614,6 @@ fn report_live_objects(device: &ID3D11Device) -> Result<()> {
     }
     Ok(())
 }
-
-const BUFFER_COUNT: usize = 3;
 
 pub(crate) mod shader_resources {
     use anyhow::Result;

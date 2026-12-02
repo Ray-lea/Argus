@@ -2,6 +2,8 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::task::Poll;
+#[path = "chart_backdrop_rows.rs"]
+mod rows;
 
 const MAX_STRIPS: usize = 48;
 const MAX_SHEET_WIDTH: u32 = 16384;
@@ -11,6 +13,7 @@ pub(super) struct Columns {
     pub rect: RECT,
     pub runs: Vec<RECT>,
     exceptions: Vec<RECT>,
+    bands: Vec<Vec<RECT>>,
 }
 
 #[derive(Default)]
@@ -27,6 +30,18 @@ impl Plan {
     pub fn bytes(&self, height: u64) -> u64 {
         let packed: u64 = self.strips.iter().map(|s| u64::from(s.width)).sum();
         let mut bytes = packed * height * 4;
+        if let Some(first) = self.strips.first()
+            && let Some(last) = self.strips.last()
+            && first.clip.top != last.clip.top
+        {
+            let stored_height = (last.clip.bottom - first.clip.top) as u64;
+            bytes = self
+                .strips
+                .iter()
+                .map(|s| u64::from(s.width) * (s.clip.bottom - s.clip.top) as u64 * 4)
+                .sum::<u64>()
+                + packed * height.saturating_sub(stored_height) * 4;
+        }
         if let Some(base) = self.strips.first() {
             // Reserve padded updates, including tiles straddled by a column.
             for s in &self.corrections {
@@ -349,7 +364,10 @@ pub(super) fn sheets(strips: &[Strip]) -> Vec<&[Strip]> {
     let mut first = 0;
     let mut width = 0;
     for (i, strip) in strips.iter().enumerate() {
-        if width + strip.width > MAX_SHEET_WIDTH {
+        if width + strip.width > MAX_SHEET_WIDTH
+            || strip.clip.top != strips[first].clip.top
+            || strip.clip.bottom != strips[first].clip.bottom
+        {
             sheets.push(&strips[first..i]);
             first = i;
             width = 0;
@@ -555,7 +573,11 @@ impl Scan {
         }
     }
 
-    pub fn poll(&self, ctx: &ID3D11DeviceContext) -> Result<Poll<Option<ColumnRuns>>> {
+    pub fn poll(
+        &self,
+        ctx: &ID3D11DeviceContext,
+        retain_bands: bool,
+    ) -> Result<Poll<Option<ColumnRuns>>> {
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         unsafe {
             match ctx.Map(
@@ -584,7 +606,17 @@ impl Scan {
                     );
                     first_row += bands;
                     let flags = column_flags(data, pitch, width, &mut scratch);
-                    Some((index, placements(r, flags, self.with_foreground)?))
+                    let (mut inline, mut bare) = placements(r, flags, self.with_foreground)?;
+                    if retain_bands {
+                        // Each bare-prefix change also sets the inline change bit in
+                        // the shader. If their full column runs match, inline bands
+                        // are conservative for a later prefix-only scan reuse.
+                        rows::scan(&mut inline, data, pitch, self.band_height, 0);
+                        if let Some(prefix) = &mut bare {
+                            rows::scan(prefix, data, pitch, self.band_height, 3);
+                        }
+                    }
+                    Some((index, (inline, bare)))
                 })
                 .collect();
             ctx.Unmap(&self.readback, 0);
@@ -626,6 +658,7 @@ fn classify(rect: RECT, flags: &[u8]) -> Option<Columns> {
         rect,
         runs,
         exceptions,
+        bands: Vec::new(),
     })
 }
 

@@ -2182,7 +2182,7 @@ mod tests {
 
     impl FlipTargets {
         fn new(renderer: &mut DirectXRenderer, width: u32, height: u32) -> Result<Self> {
-            Self::with_count(renderer, width, height, BUFFER_COUNT)
+            Self::with_count(renderer, width, height, flip_buffer_count(width, height))
         }
 
         fn with_count(
@@ -2216,6 +2216,7 @@ mod tests {
                     targets.push((texture, view));
                 }
             }
+            renderer.resources.as_mut().context("resources")?.frames = Frames::new(count);
             let mut flips = Self { targets, next: 0 };
             flips.flip(renderer);
             renderer.resources.as_mut().context("resources")?.forget();
@@ -2785,10 +2786,8 @@ mod tests {
             WindowBackgroundAppearance::Opaque,
         )?;
 
-        // Check both a 2-buffer flip pair (Frame 3 lands directly on Frame 1's
-        // physical texture with `Damage::Full`) and `BUFFER_COUNT` (3-buffer
-        // rotation where `Frames::stale()` reports `Damage::Rects` on `T0`).
-        for buffer_count in [2, BUFFER_COUNT] {
+        // The first physical target must be current again after either rotation.
+        for buffer_count in [2, 3] {
             let mut flips = FlipTargets::with_count(&mut tested.renderer, 240, 220, buffer_count)?;
 
             // Frame 1: initial full render into `T0`, then flip to `T1`.
@@ -3123,9 +3122,8 @@ mod tests {
             "first present after restore must bind DirectComposition swap visual"
         );
         // `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` rotates `GetBuffer(0)` on each
-        // `Present1`; presenting the remaining buffers brings all `BUFFER_COUNT`
-        // swap-chain surfaces up to date.
-        for _ in 1..BUFFER_COUNT {
+        // `Present1`; present once to each remaining physical surface.
+        for _ in 1..flip_buffer_count(tested.renderer.width, tested.renderer.height) {
             tested
                 .renderer
                 .draw(&scene, WindowBackgroundAppearance::Transparent)?;

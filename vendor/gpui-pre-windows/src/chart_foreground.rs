@@ -271,49 +271,29 @@ impl Foreground {
 
     pub(super) fn copy_background(
         &self,
-        bitmap: &IDCompositionSurface,
+        bitmap: &WindowBitmap,
         devices: &DirectXRendererDevices,
         prefix: &ID3D11Texture2D,
         completed: Option<&ID3D11Texture2D>,
+        mut damage: Option<Damage>,
     ) -> Result<()> {
-        let Some(r) = self.detached else {
-            return copy_scene(bitmap, devices, prefix, None);
+        let island = match self.detached {
+            Some(rect) => Some((rect, completed.context("completed chart frame")?)),
+            None => None,
         };
-        let completed = completed.context("completed chart frame")?;
-        let region = D3D11_BOX {
-            left: r.left as u32,
-            top: r.top as u32,
-            front: 0,
-            right: r.right as u32,
-            bottom: r.bottom as u32,
-            back: 1,
-        };
-        // A tree installs after the complete frame was rendered. Start with
-        // its clean prefix, then copy static pixels outside the chart band
-        // from the complete target in the same BeginDraw transaction.
-        draw_surface(bitmap, devices, None, |target, at| unsafe {
-            devices.device_context.CopySubresourceRegion(
-                target,
-                0,
-                at.x as u32,
-                at.y as u32,
-                0,
-                prefix,
-                0,
-                None,
-            );
-            devices.device_context.CopySubresourceRegion(
-                target,
-                0,
-                (at.x + r.left) as u32,
-                (at.y + r.top) as u32,
-                0,
-                completed,
-                0,
-                Some(&region),
-            );
+        if let (Some(d), Some((rect, _))) = (&mut damage, island) {
+            d.add(rect);
+        }
+        let rects = bitmap.partial(damage.as_ref());
+        bitmap.trace_copy("tree", rects);
+        if let Some(rects) = rects {
+            for &rect in rects {
+                bitmap.copy(devices, prefix, Some(rect), island)?;
+            }
             Ok(())
-        })
+        } else {
+            bitmap.copy(devices, prefix, None, island)
+        }
     }
 
     fn include(&mut self, ink: RECT, motion: RECT) {

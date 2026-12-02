@@ -27,6 +27,22 @@ Subsequent scrolling frames present their dirty rectangles on the flip chain.
 Stationary viewports resume chart composition at their settled offset.
 When the optional scroll texture runs out of memory, the completed frame is
 presented and a later scroll retries the allocation.
+
+When a BGRA flip buffer reaches 16 MiB (4,194,304 pixels), both kinds of flip chain
+use two buffers. Smaller clients use three. Damage history follows the same physical
+rotation after creation and resize.
+
+Large chart outputs track where the backing bitmap can differ from the clean
+prefix. Prefix writes, baked foreground ink and the complete suffix participate
+in a handoff. Unknown pixels and large changes take the full copy. The bitmap
+is initialized in full before it can receive partial updates (`src/chart_output.rs`).
+
+The column scanner can retain separate horizontal bands for an admitted
+hardware sheet whose detailed columns are confined to a few scan rows.
+Each compact sheet samples those source rows and is clipped at the same device
+rows on screen. The original whole-height plan is checked against the adapter
+budget before compaction (`src/chart_backdrop_rows.rs`). Transition-only
+admission diagnostics and DXGI memory samples are in `src/chart_decisions.rs`.
 A copy keeps the uniform interior of a stationary pane when both source and
 destination lie inside it. Borders and corners are redrawn, as is a translucent
 fill above the moving rows.
