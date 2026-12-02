@@ -971,13 +971,114 @@ pub fn ticks(from: i64, to: i64, step: i64) -> Vec<i64> {
     crate::regional::clock_ticks(from, to, step)
 }
 
+/// A running process's reading for a column of the page's process table
+/// (`key`), by the process table's rule for the same quantity
+/// (`ProcessColumn::process_metric`): nothing while the process's counters
+/// are pending, where a zero would read as a measurement. `disk` adds both
+/// directions and is absent when neither is measured.
+pub fn live_process_value(process: &argus_core::ProcessRow, key: &str) -> Option<f64> {
+    use crate::columns::ProcessColumn as Column;
+    let column = match key {
+        "disk" => {
+            let read = Column::DiskRead.process_metric(process);
+            let write = Column::DiskWrite.process_metric(process);
+            return match (read, write) {
+                (None, None) => None,
+                (read, write) => Some(read.unwrap_or(0.) + write.unwrap_or(0.)),
+            };
+        }
+        "cpu" => Column::Cpu,
+        "mem" => Column::Mem,
+        "diskRead" => Column::DiskRead,
+        "diskWrite" => Column::DiskWrite,
+        "io" => Column::Io,
+        "net" => Column::Net,
+        "gpu" => Column::Gpu,
+        "gpuMem" => Column::GpuDedicated,
+        "power" => Column::Power,
+        "threads" => Column::Threads,
+        "handles" => Column::Handles,
+        _ => return None,
+    };
+    column.process_metric(process)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        DAY, FRAME, GapReason, HOUR, MINUTE, Part, Points, SECOND, bucket_for, min_span, nice_top,
-        rows_for, tick_step, zoom_between,
+        DAY, FRAME, GapReason, HOUR, MINUTE, Part, Points, SECOND, bucket_for, live_process_value,
+        min_span, nice_top, rows_for, tick_step, zoom_between,
     };
+    use argus_core::{ProcessBirthMs, ProcessRow};
     use serde_json::json;
+
+    #[test]
+    fn a_running_process_reads_as_in_the_process_table() {
+        let process = ProcessRow {
+            create_time: ProcessBirthMs(1),
+            cpu: 12.5,
+            private_ws: 4096,
+            io_read: 1,
+            io_write: 2,
+            io_other: 3,
+            disk_read: Some(5),
+            gpu: 7.0,
+            gpu_dedicated: Some(9),
+            net_sent: 10,
+            net_received: 20,
+            power: Some(0.5),
+            threads: 11,
+            handles: 12,
+            ..ProcessRow::default()
+        };
+        for (key, expected) in [
+            ("cpu", 12.5),
+            ("mem", 4096.),
+            ("io", 6.),
+            ("disk", 5.),
+            ("diskRead", 5.),
+            ("net", 30.),
+            ("gpu", 7.),
+            ("gpuMem", 9.),
+            ("power", 0.5),
+            ("threads", 11.),
+            ("handles", 12.),
+        ] {
+            assert_eq!(live_process_value(&process, key), Some(expected), "{key}");
+        }
+        // One direction unmeasured leaves the other; neither leaves nothing.
+        assert_eq!(live_process_value(&process, "diskWrite"), None);
+        let unmeasured = ProcessRow {
+            disk_read: None,
+            ..process.clone()
+        };
+        assert_eq!(live_process_value(&unmeasured, "disk"), None);
+        // A column of a range has no reading of the moment.
+        assert_eq!(live_process_value(&process, "cpuMax"), None);
+    }
+
+    #[test]
+    fn a_process_whose_counters_are_pending_reads_as_nothing() {
+        let pending = ProcessRow {
+            counters_pending: true,
+            create_time: ProcessBirthMs::PENDING,
+            ..ProcessRow::default()
+        };
+        for key in [
+            "cpu",
+            "mem",
+            "io",
+            "disk",
+            "diskRead",
+            "diskWrite",
+            "net",
+            "power",
+            "threads",
+            "handles",
+        ] {
+            assert_eq!(live_process_value(&pending, key), None, "{key}");
+        }
+    }
 
     fn args(from: i64, to: i64, bucket: i64) -> serde_json::Value {
         json!({"from": from, "to": to, "bucket": bucket, "origin": 0, "keys": ["cpu"]})

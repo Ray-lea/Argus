@@ -201,24 +201,8 @@ impl<'a> ProcRef<'a> {
 
     fn value(self, key: &str) -> Option<f64> {
         match self {
-            Self::Live(p) => match key {
-                "cpu" => Some(f64::from(p.cpu)),
-                "mem" => Some(p.private_ws as f64),
-                "io" => Some((p.io_read + p.io_write + p.io_other) as f64),
-                "gpu" => Some(f64::from(p.gpu)),
-                "net" => Some((p.net_sent + p.net_received) as f64),
-                "disk" => match (p.disk_read, p.disk_write) {
-                    (None, None) => None,
-                    (a, b) => Some(a.unwrap_or(0) as f64 + b.unwrap_or(0) as f64),
-                },
-                "diskRead" => p.disk_read.map(|v| v as f64),
-                "diskWrite" => p.disk_write.map(|v| v as f64),
-                "gpuMem" => p.gpu_dedicated.map(|v| v as f64),
-                "power" => p.power.map(f64::from),
-                "threads" => Some(f64::from(p.threads)),
-                "handles" => Some(f64::from(p.handles)),
-                _ => None,
-            },
+            // The process table's reading of the same quantity.
+            Self::Live(p) => series::live_process_value(p, key),
             Self::Recorded(v) => value_of(v, key),
         }
     }
