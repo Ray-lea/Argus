@@ -68,6 +68,21 @@ pub struct GpuEngineUsage {
     pub util: f32,
 }
 
+/// `VideoDecode` -> `Video Decode`; numbered duplicates like `Copy_1` stay distinct.
+#[cfg(any(windows, test))]
+pub(crate) fn pretty_engine(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 4);
+    let mut prev_lower = false;
+    for c in raw.chars() {
+        if c.is_ascii_uppercase() && prev_lower {
+            out.push(' ');
+        }
+        prev_lower = c.is_ascii_lowercase();
+        out.push(c);
+    }
+    if out.is_empty() { "Engine".into() } else { out }
+}
+
 #[cfg(windows)]
 mod native {
     use std::collections::{HashMap, HashSet};
@@ -76,8 +91,9 @@ mod native {
     use windows::Win32::System::Performance::PDH_HCOUNTER;
     use windows::core::w;
 
-    use super::{GpuAdapters, GpuMemoryLayout, ProcessGpu, ProcessGpuEngine, utilization};
-    use crate::hardware::pretty_engine;
+    use super::{
+        GpuAdapters, GpuMemoryLayout, ProcessGpu, ProcessGpuEngine, pretty_engine, utilization,
+    };
     use crate::pdh::{self, Query};
     use crate::util::AlignedBuf;
 

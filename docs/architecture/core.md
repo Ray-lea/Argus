@@ -20,6 +20,9 @@
 | `process/query.rs` | 在独立线程执行有时限的完整进程查询，两个缓冲区交替使用 | [查询线程与等待](core/process.md#查询线程与等待) |
 | `process/roster.rs` | 轻量名单：只含 PID、父 PID、实例序号与名称的身份快照 | [轻量名单](core/process.md#轻量名单) |
 | `process/facts.rs` | 在采样线程之外读取可选列所需的命令行、架构与提升状态 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
+| `process/priority.rs` | `IoPriority` 与 `MemoryPriority` 值类型，以及经查询句柄读取两者；进程操作以 `actions::IoPriority` 等名称引用 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
+| `process/disk.rs` | `#[cfg(windows)]` 把磁盘计数写入进程行（`fill` 与 `DiskRates`） | [磁盘读写](core/process.md#磁盘读写) |
+| `cycles.rs` | `CycleUsage`：按周期计数得出的 CPU 占用，系统统计、周期读取与进程采集共用 | [CPU 占用](core/process.md#cpu-占用) |
 | `cpu.rs` | `#[cfg(windows)]` 读取空闲计数与周期计数，校验处理器时钟 | [CPU 占用](core/process.md#cpu-占用) |
 | `system.rs` | 整机与各逻辑处理器的 CPU（均含内核时间）、内存、提交与缓存 | [CPU 占用](core/process.md#cpu-占用)、[内存](core/process.md#内存) |
 | `paths.rs` | `#[cfg(windows)]` 取得进程的映像路径并映射为 DOS 路径 | [映像路径](core/process.md#映像路径) |
@@ -35,7 +38,8 @@
 | `power.rs` | 估算每个进程的电源使用情况 | [电源使用情况](core/process.md#电源使用情况) |
 | `leaks.rs` | 识别句柄泄漏、子进程累积与长期空闲的实例 | [泄漏检测](core/process.md#泄漏检测) |
 | `leaks/series.rs` | 泄漏检测的计数序列：保留最近一小时，按分段最低值判断增长 | [泄漏检测](core/process.md#泄漏检测) |
-| `actions.rs` | 结构化 `ActionError`，以及 `InstancePolicy` 核对实例后的进程控制 | [进程操作](core/operations.md#进程操作) |
+| `actions.rs` | `InstancePolicy` 核对实例后的进程控制 | [进程操作](core/operations.md#进程操作) |
+| `error.rs` | 结构化的 `ActionError` 与 `HandleScanIssue`，由 `actions` 与 `handles` 重导出 | [进程操作](core/operations.md#进程操作) |
 | `dump.rs` | `#[cfg(windows)]` 写出与系统任务管理器相同的完整内存转储 | [内存转储](core/operations.md#内存转储) |
 | `debugger.rs` | `#[cfg(windows)]` 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
 | `rules.rs` | 规则引擎：按程序名匹配，新进程出现时套用一次 | [自动规则](core/operations.md#自动规则) |

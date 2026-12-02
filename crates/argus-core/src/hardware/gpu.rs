@@ -43,7 +43,7 @@ use super::vendor_gpu::{Pci, VendorGpu};
 #[cfg(windows)]
 use crate::diagnostics::{startup_native, startup_phase};
 #[cfg(windows)]
-use crate::gpu_process::{GpuAdapters, GpuMemoryLayout};
+use crate::gpu_process::{GpuAdapters, GpuMemoryLayout, pretty_engine};
 #[cfg(windows)]
 use crate::util::from_wide;
 mod metadata;
@@ -904,21 +904,6 @@ fn engine_type_name(kind: DXGK_ENGINE_TYPE) -> &'static str {
         DXGK_ENGINE_TYPE_CRYPTO => "Crypto",
         _ => "Other",
     }
-}
-
-/// `VideoDecode` -> `Video Decode`; numbered duplicates like `Copy_1` stay distinct.
-#[cfg(any(windows, test))]
-pub(crate) fn pretty_engine(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len() + 4);
-    let mut prev_lower = false;
-    for c in raw.chars() {
-        if c.is_ascii_uppercase() && prev_lower {
-            out.push(' ');
-        }
-        prev_lower = c.is_ascii_lowercase();
-        out.push(c);
-    }
-    if out.is_empty() { "Engine".into() } else { out }
 }
 
 #[cfg(test)]

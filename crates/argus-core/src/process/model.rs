@@ -99,8 +99,8 @@ pub struct ProcessRow {
     /// Efficiency mode (EcoQoS) is on, set by the app itself or by a user.
     pub efficiency: bool,
     /// None when the process can't be queried.
-    pub io_priority: Option<crate::actions::IoPriority>,
-    pub memory_priority: Option<crate::actions::MemoryPriority>,
+    pub io_priority: Option<super::priority::IoPriority>,
+    pub memory_priority: Option<super::priority::MemoryPriority>,
     /// Owns a taskbar window, which puts it under "Apps" (see `app_windows`).
     pub app_window: bool,
     /// Windows component identity for display grouping, not an action safety check.
@@ -355,8 +355,8 @@ struct ProcessRowWire {
     suspended: bool,
     frozen: bool,
     efficiency: bool,
-    io_priority: Option<crate::actions::IoPriority>,
-    memory_priority: Option<crate::actions::MemoryPriority>,
+    io_priority: Option<super::priority::IoPriority>,
+    memory_priority: Option<super::priority::MemoryPriority>,
     app_window: bool,
     windows_process: bool,
     // 27 ProcessExtra fields:
@@ -685,9 +685,9 @@ mod tests {
     use std::sync::Arc;
 
     use super::{Facts, ProcessCounters, ProcessExtra, ProcessRow};
-    use crate::actions::{IoPriority, MemoryPriority};
     use crate::gpu_process::GpuEngineUsage;
     use crate::identity::ProcessBirthMs;
+    use crate::process::{IoPriority, MemoryPriority};
     use crate::webview::WebViewInfo;
 
     /// A row with no field at its default. Written out in full, so that a

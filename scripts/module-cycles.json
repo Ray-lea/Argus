@@ -1,18 +1,5 @@
 {
-  "crates/argus-core/src": [
-    [
-      "actions",
-      "cpu",
-      "disk_process",
-      "handles",
-      "process",
-      "system"
-    ],
-    [
-      "gpu_process",
-      "hardware"
-    ]
-  ],
+  "crates/argus-core/src": [],
   "crates/argus-service/src": [
     [
       "cleanup",

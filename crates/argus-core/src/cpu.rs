@@ -137,7 +137,7 @@ impl SystemCycles {
     }
 }
 
-pub(crate) use crate::system::CycleUsage;
+pub(crate) use crate::cycles::CycleUsage;
 
 /// The share of the processors' clock cycles their idle threads did not use:
 /// counted cycle by cycle, so short bursts between clock ticks are busy (the

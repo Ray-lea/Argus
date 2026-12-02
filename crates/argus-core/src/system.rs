@@ -2,12 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// CPU usage from idle cycles, total and per logical processor, in percent.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CycleUsage {
-    pub total: f32,
-    pub cores: Vec<f32>,
-}
+pub use crate::cycles::CycleUsage;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

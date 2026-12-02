@@ -6,7 +6,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use argus_core::Snapshot;
-use argus_core::disk_process::{DiskFailure, DiskQuery, DiskRates, DiskSnapshot};
+use argus_core::disk_process::{DiskFailure, DiskQuery, DiskSnapshot};
+use argus_core::process::disk::DiskRates;
 
 use crate::poller::HostSnapshotPoller;
 
@@ -199,7 +200,7 @@ impl DiskClient {
         } else {
             self.rates = DiskRates::default();
             for process in &mut snapshot.processes {
-                argus_core::disk_process::fill(process, None, None);
+                argus_core::process::disk::fill(process, None, None);
             }
         }
     }
