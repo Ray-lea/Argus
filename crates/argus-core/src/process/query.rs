@@ -1,5 +1,5 @@
 //! Bounded native queries. Slow successful replies keep their original clock
-//! readings. A second buffer lets a new query run while the last reply is consumed.
+//! readings. An overlapping refresh gets a second buffer while its fallback is in use.
 use crate::cpu::{CycleStamp, SystemCycles};
 use crate::diagnostics;
 use crate::nt::query_system_information;
@@ -11,6 +11,8 @@ use windows::Win32::Foundation::NTSTATUS;
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 
 const WAIT_BUDGET: Duration = Duration::from_millis(50);
+const INITIAL_BYTES: usize = 512 * 1024;
+const KEEP_SPARE: Duration = Duration::from_secs(60);
 
 pub(super) struct Observation {
     pub started: Instant,
@@ -51,6 +53,7 @@ pub(super) struct ProcessQuery {
     response: Receiver<Reply>,
     current: AlignedBuf,
     spare: Option<AlignedBuf>,
+    last_overlap: Option<Instant>,
     state: QueryState,
 }
 impl ProcessQuery {
@@ -113,8 +116,9 @@ impl ProcessQuery {
         Ok(Self {
             request,
             response,
-            current: AlignedBuf::with_capacity(512 * 1024),
-            spare: Some(AlignedBuf::with_capacity(512 * 1024)),
+            current: AlignedBuf::with_capacity(0),
+            spare: Some(AlignedBuf::with_capacity(INITIAL_BYTES)),
+            last_overlap: None,
             state: QueryState::Idle,
         })
     }
@@ -137,12 +141,32 @@ impl ProcessQuery {
         started: Instant,
         fallback: Option<(usize, Observation)>,
     ) -> QueryState {
-        let Some(buffer) = self.spare.take() else {
+        let Some(mut buffer) = self.spare.take() else {
             return QueryState::Ready {
                 started,
                 reply: fallback,
             };
         };
+        if fallback.is_some() {
+            // The caller may still need this reply if the new query fails or times out.
+            self.last_overlap = Some(started);
+            if buffer.len() == 0 {
+                buffer.grow_to(self.current.len().max(INITIAL_BYTES));
+            }
+        } else {
+            // The previous borrow ended before prefetch. Send the larger allocation
+            // back to the worker and release the smaller one once overlaps subside.
+            if self.current.len() > buffer.len() {
+                std::mem::swap(&mut buffer, &mut self.current);
+            }
+            if self
+                .last_overlap
+                .is_some_and(|at| started.duration_since(at) >= KEEP_SPARE)
+            {
+                self.current = AlignedBuf::with_capacity(0);
+                self.last_overlap = None;
+            }
+        }
         match self.request.try_send((buffer, logical_cpus)) {
             Ok(()) => QueryState::InFlight { started, fallback },
             Err(error) => {
@@ -231,7 +255,7 @@ impl ProcessQuery {
 
 #[cfg(test)]
 mod tests {
-    use super::ProcessQuery;
+    use super::{INITIAL_BYTES, KEEP_SPARE, ProcessQuery, QueryState};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -239,6 +263,41 @@ mod tests {
     };
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::NTSTATUS;
+
+    #[test]
+    fn buffer_reuse_preserves_a_fallback_and_releases_the_spare_after_quiet_polls() {
+        let mut query = ProcessQuery::spawn(|buffer| {
+            buffer.grow_to(INITIAL_BYTES * 2);
+            Ok(buffer.len())
+        })
+        .unwrap();
+        let complete = |query: &mut ProcessQuery, at, fallback| {
+            assert!(matches!(
+                query.dispatch(1, at, fallback),
+                QueryState::InFlight { .. }
+            ));
+            let reply = query.response.recv_timeout(Duration::from_secs(5)).unwrap();
+            query.accept(reply).unwrap()
+        };
+        let start = Instant::now();
+        complete(&mut query, start, None);
+        let primary = query.current.as_ptr();
+        let first = complete(&mut query, start, None);
+        assert_eq!(query.current.as_ptr(), primary);
+        assert_eq!(query.spare.as_ref().unwrap().len(), 0);
+
+        let second = complete(&mut query, start, Some(first));
+        let secondary = query.current.as_ptr();
+        assert_ne!(primary, secondary);
+        assert_eq!(query.spare.as_ref().unwrap().as_ptr(), primary);
+        complete(&mut query, start, Some(second));
+        assert_eq!(query.current.as_ptr(), primary);
+        assert_eq!(query.spare.as_ref().unwrap().as_ptr(), secondary);
+
+        complete(&mut query, start + KEEP_SPARE, None);
+        assert_eq!(query.current.len(), INITIAL_BYTES * 2);
+        assert_eq!(query.spare.as_ref().unwrap().len(), 0);
+    }
 
     #[test]
     fn successful_slow_reads_are_delivered() {
