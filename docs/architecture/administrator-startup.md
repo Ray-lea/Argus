@@ -14,6 +14,8 @@
 
 界面程序的文件名固定，计划任务的动作因此不随更新改变。更新时界面程序若正在运行，原文件以 `argus-admin.old.exe` 让位，退出后由下一次维护删除。
 
+启动器、图标与两份记录先写成临时文件，再改名到位。改名遇到访问被拒或共享冲突时在一秒内重试，与特权服务[运行中程序的替换](privileged-service.md#运行中程序的替换)相同。
+
 ### 计划任务
 
 计划任务绑定当前账户，以 `InteractiveToken` 和 `HighestAvailable` 运行，见[任务安全上下文](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks)。启动器通过 `RunEx` 指定交互会话，见[RunEx 的会话与参数](https://learn.microsoft.com/en-us/windows/win32/api/taskschd/nf-taskschd-iregisteredtask-runex)。

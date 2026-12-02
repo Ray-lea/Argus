@@ -733,18 +733,11 @@ fn sweep(dir: &Path, keep: Option<&str>) {
         }
     }
 }
+/// Puts the file just written at `from` in place of `to`. Security software
+/// that opened either a moment ago refuses the rename for as long as it
+/// reads: `layout::rename` waits that out, as for the files of the service.
 fn replace(from: &Path, to: &Path) -> Result<()> {
-    use windows::Win32::Storage::FileSystem::{
-        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
-    };
-    unsafe {
-        MoveFileExW(
-            PCWSTR(wide(&from.to_string_lossy()).as_ptr()),
-            PCWSTR(wide(&to.to_string_lossy()).as_ptr()),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    }
-    .map_err(win)
+    crate::layout::rename(from, to)
 }
 fn guid() -> Result<String> {
     Ok(format!("{:?}", unsafe { CoCreateGuid() }.map_err(win)?)
