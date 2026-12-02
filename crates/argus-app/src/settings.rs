@@ -461,15 +461,11 @@ fn lenient_hotkey<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
     #[test]
     fn failed_save_does_not_enable_kernel_sensors_in_memory() {
         let directory = scratch();
-        let store = SettingsStore {
-            path: directory.clone(),
-            current: Mutex::new(Settings::default()),
-        };
+        let store = SettingsStore::holding(directory.clone(), Settings::default());
         assert!(
             store
                 .update(|settings| settings.kernel_sensors = true)
@@ -477,6 +473,68 @@ mod tests {
         );
         assert!(!store.get().kernel_sensors);
         std::fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
+    fn a_read_does_not_wait_for_a_save_in_progress() {
+        use std::sync::{Arc, mpsc};
+        let directory = scratch();
+        let store = Arc::new(SettingsStore::load(directory.join("settings.json")));
+        let (entered, has_entered) = mpsc::channel();
+        let (release, gate) = mpsc::channel::<()>();
+        // Stands for the time the file takes to reach the disk.
+        let saver = std::thread::spawn({
+            let store = store.clone();
+            move || {
+                store.update(|settings| {
+                    settings.onboarding = 7;
+                    entered.send(()).unwrap();
+                    gate.recv().unwrap();
+                })
+            }
+        });
+        has_entered.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        let (read, seen) = mpsc::channel();
+        std::thread::spawn({
+            let store = store.clone();
+            move || read.send(store.get().onboarding).unwrap()
+        });
+        // What was saved last, at once: the change shows when it is on disk.
+        assert_eq!(seen.recv_timeout(Duration::from_secs(5)), Ok(0));
+
+        release.send(()).unwrap();
+        assert_eq!(saver.join().unwrap().unwrap().onboarding, 7);
+        assert_eq!(store.get().onboarding, 7);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn changes_made_at_once_all_last() {
+        use std::sync::Arc;
+        let directory = scratch();
+        let path = directory.join("settings.json");
+        let store = Arc::new(SettingsStore::load(path.clone()));
+        let changes: Vec<_> = (0..8)
+            .map(|n| {
+                let store = store.clone();
+                std::thread::spawn(move || {
+                    if n % 2 == 0 {
+                        store.update(|settings| settings.onboarding += 1).unwrap();
+                    } else {
+                        store.amend(|settings| settings.onboarding += 1);
+                    }
+                })
+            })
+            .collect();
+        for change in changes {
+            change.join().unwrap();
+        }
+        assert_eq!(store.get().onboarding, 8);
+        // What was only changed in memory reaches the file with the next save.
+        store.update(|settings| settings.whats_new = false).unwrap();
+        assert_eq!(SettingsStore::load(path).get().onboarding, 8);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

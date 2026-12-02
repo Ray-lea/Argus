@@ -490,7 +490,7 @@ pub fn init(app: &Host, window: &NativeWindow) {
     // A hand-written value reads the same from now on; it is written back
     // with the next change.
     if let Ok(a) = parse(&saved) {
-        store.current.lock().unwrap().hotkey = a.canonical();
+        store.amend(|settings| settings.hotkey = a.canonical());
     }
     let state = app.hotkey();
     let mut hotkey = state.0.lock().unwrap();

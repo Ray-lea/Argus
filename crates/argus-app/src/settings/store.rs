@@ -44,16 +44,29 @@ pub struct SettingsStore {
     pub(super) path: PathBuf,
     #[cfg(not(test))]
     path: PathBuf,
-    pub current: Mutex<Settings>,
+    /// Locked only to copy the settings out or to put new ones in, never
+    /// while the file is written: a reader does not wait for a save to reach
+    /// the disk, which takes longer than a frame. The window procedure and
+    /// the interface read the settings on the main thread.
+    current: Mutex<Settings>,
+    /// Held by a change from reading the settings to putting the changed
+    /// ones in their place, so that one change does not undo another's.
+    saving: Mutex<()>,
 }
 
 impl SettingsStore {
     pub fn load(path: PathBuf) -> Self {
         let mut current = read(&path).unwrap_or_default();
         current.migrate();
+        Self::holding(path, current)
+    }
+
+    /// A store of `current` that saves to `path`.
+    pub(super) fn holding(path: PathBuf, current: Settings) -> Self {
         Self {
             path,
             current: Mutex::new(current),
+            saving: Mutex::new(()),
         }
     }
 
@@ -61,13 +74,22 @@ impl SettingsStore {
         self.current.lock().unwrap().clone()
     }
 
+    /// Saves the settings as `f` changes them, and only then lets readers see
+    /// the change: a failed save leaves them as they were.
     pub fn update(&self, f: impl FnOnce(&mut Settings)) -> std::io::Result<Settings> {
-        let mut s = self.current.lock().unwrap();
-        let mut next = s.clone();
+        let _saving = self.saving.lock().unwrap();
+        let mut next = self.get();
         f(&mut next);
         write(&self.path, &saved(&next)?)?;
-        *s = next;
-        Ok(s.clone())
+        *self.current.lock().unwrap() = next.clone();
+        Ok(next)
+    }
+
+    /// Changes the settings in memory without saving them: the change
+    /// reaches the file with the next `update`.
+    pub fn amend(&self, f: impl FnOnce(&mut Settings)) {
+        let _saving = self.saving.lock().unwrap();
+        f(&mut self.current.lock().unwrap());
     }
 }
 
