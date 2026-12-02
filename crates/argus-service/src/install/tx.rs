@@ -377,12 +377,21 @@ pub(super) fn prepare_task_manager_update(
     Ok(())
 }
 
+/// Logs why the task manager replacement kept the service from changing. The
+/// code handed on in its place tells only whether another program holds the
+/// entry, and the replacement's own steps log nothing.
+pub(super) fn replacement_failure(stage: &'static str, error: &crate::taskmgr::Error) {
+    argus_core::diagnostics::warn(stage, error.diagnostic());
+}
+
 /// Restores the system task manager before the service changes, then deletes
 /// the interface copies nothing names any more (older versions left them).
 /// The caller holds install.lock.
 pub(super) fn restore_task_manager(dir: &Path) -> Result<()> {
-    crate::taskmgr::restore_for_maintenance(dir)
-        .map_err(|_| crate::taskmgr::maintenance_error(dir))?;
+    crate::taskmgr::restore_for_maintenance(dir).map_err(|error| {
+        replacement_failure("service change: task manager restore", &error);
+        crate::taskmgr::maintenance_error(dir)
+    })?;
     crate::taskmgr::sweep(dir);
     Ok(())
 }
@@ -392,8 +401,10 @@ pub(super) fn restore_task_manager(dir: &Path) -> Result<()> {
 /// from taskmgr.exe's entry is the whole restore. The caller holds install.lock.
 pub(super) fn restore_for_removal(dir: &Path) -> Result<()> {
     if restore_task_manager(dir).is_err() {
-        crate::taskmgr::restore_registration(dir)
-            .map_err(|_| crate::taskmgr::maintenance_error(dir))?;
+        crate::taskmgr::restore_registration(dir).map_err(|error| {
+            replacement_failure("service removal: task manager entry restore", &error);
+            crate::taskmgr::maintenance_error(dir)
+        })?;
     }
     Ok(())
 }

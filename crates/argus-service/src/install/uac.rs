@@ -12,8 +12,8 @@ use windows::core::PCWSTR;
 use super::health::{Health, OwnerStore, Record, ServiceStatus, directory, examine, status};
 use super::scm::{Machine, ScmControl, binary, open, scm, unless_orphaned};
 use super::tx::{
-    clean, install_or_update, prepare_task_manager_update, restore_for_removal,
-    restore_task_manager, unregister,
+    clean, install_or_update, prepare_task_manager_update, replacement_failure,
+    restore_for_removal, restore_task_manager, unregister,
 };
 use crate::security;
 use crate::util::{
@@ -151,7 +151,12 @@ pub(crate) fn run_helper(action: &str, sid: &str) -> Result<()> {
             prepare_task_manager_update(
                 action,
                 &dir,
-                |d| crate::taskmgr::follow_update(d).map_err(|_| TASK_MANAGER_FOLLOW),
+                |d| {
+                    crate::taskmgr::follow_update(d).map_err(|error| {
+                        replacement_failure("service update: task manager follow", &error);
+                        TASK_MANAGER_FOLLOW
+                    })
+                },
                 restore_task_manager,
             )?;
         }
@@ -210,7 +215,10 @@ fn uninstall() -> Result<()> {
     if lock.is_some() {
         restore_for_removal(&dir)?;
     } else {
-        crate::taskmgr::restore().map_err(|_| crate::taskmgr::maintenance_error(&dir))?;
+        crate::taskmgr::restore().map_err(|error| {
+            replacement_failure("service removal: task manager restore", &error);
+            crate::taskmgr::maintenance_error(&dir)
+        })?;
     }
     let mut machine = Machine {
         manager: &manager,
