@@ -1,26 +1,6 @@
 {
   "crates/argus-core/src": [],
-  "crates/argus-service/src": [
-    [
-      "cleanup",
-      "diagnostics",
-      "disk",
-      "driver",
-      "handles",
-      "install",
-      "layout",
-      "pe_version",
-      "pipe",
-      "poller",
-      "protocol",
-      "security",
-      "sensors",
-      "taskmgr",
-      "uac",
-      "util",
-      "verified"
-    ]
-  ],
+  "crates/argus-service/src": [],
   "crates/argus-app/src": [],
   "crates/argus-view-logic/src": [],
   "src-gpui/src": [

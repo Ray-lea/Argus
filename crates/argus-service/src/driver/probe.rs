@@ -104,10 +104,7 @@ impl Inspection {
 }
 
 pub(super) fn program_files() -> Result<PathBuf> {
-    Ok(crate::install::directory()?
-        .parent()
-        .ok_or(87u32)?
-        .to_owned())
+    Ok(crate::layout::root()?.parent().ok_or(87u32)?.to_owned())
 }
 
 fn windows_dir() -> Result<PathBuf> {
@@ -394,7 +391,7 @@ pub(super) fn inspect_current_with_trace(
 /// GUI cannot open the admin-only device. Older services omit this optional
 /// Ping field, so they retain the existing protected-image preflight.
 pub(super) fn service_device_version() -> Result<Option<u32>> {
-    match crate::verified::global().call(
+    match crate::service().call(
         crate::PIPE_NAME,
         crate::protocol::PingOp,
         crate::pipe::REQUEST_TIMEOUT,

@@ -141,11 +141,8 @@ impl DiskClient {
             if let Some(query) = &mut local {
                 return query.read().map_err(|e| Some(DiskUnavailable::Local(e)));
             }
-            match crate::verified::global().call(
-                crate::PIPE_NAME,
-                crate::protocol::DiskSnapshotOp,
-                TIMEOUT,
-            ) {
+            match crate::service().call(crate::PIPE_NAME, crate::protocol::DiskSnapshotOp, TIMEOUT)
+            {
                 Ok(Some(reply)) => from_service(Ok(reply)),
                 Ok(None) => Err(None),
                 Err(code) => from_service(Err(code)),
@@ -347,9 +344,9 @@ mod tests {
     #[test]
     fn service_replies_map_to_snapshots_or_reasons() {
         let failure = DiskFailure::Query(0xC000_0022_u32 as i32);
-        let reply = crate::protocol::execute(
+        let reply = crate::operations::execute(
             crate::Operation::DiskSnapshot {},
-            &crate::protocol::Context::testing(),
+            &crate::operations::Context::testing(),
             1,
         );
         assert_eq!(

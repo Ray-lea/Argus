@@ -1,16 +1,9 @@
 use std::fs;
-use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
-
-use windows::Win32::Storage::FileSystem::{
-    CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_READ,
-};
-use windows::core::PCWSTR;
 
 use super::health::{OWNER_FILE, OwnerStore, Record, image_missing};
 use super::scm::{Machine, ScmControl};
-use crate::security;
-use crate::util::{DAMAGED, OTHER_OWNER, Result, TASK_MANAGER_CONFLICT, io, wide, win};
+use crate::util::{DAMAGED, OTHER_OWNER, Result, TASK_MANAGER_CONFLICT, io};
 
 /// The service's executable, which the registration names. Argus 0.5 and
 /// earlier gave every copy a name of its own (`legacy_image_name`).
@@ -107,32 +100,7 @@ fn write_binary_inner(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn new_protected_file(path: &Path) -> Result<fs::File> {
-    let sd = security::directory_descriptor()?;
-    let h = unsafe {
-        CreateFileW(
-            PCWSTR(wide(&path.to_string_lossy()).as_ptr()),
-            FILE_GENERIC_WRITE.0,
-            FILE_SHARE_READ,
-            Some(&sd.attributes()),
-            CREATE_NEW,
-            FILE_ATTRIBUTE_NORMAL,
-            None,
-        )
-    }
-    .map_err(win)
-    .inspect_err(|code| {
-        argus_core::diagnostics::warn(
-            "protected file CreateFileW",
-            format!(
-                "{}; path={}",
-                argus_core::diagnostics::code(*code),
-                argus_core::diagnostics::path(path)
-            ),
-        )
-    })?;
-    Ok(unsafe { fs::File::from_raw_handle(h.0) })
-}
+pub(crate) use crate::layout::new_protected_file;
 
 /// The service's executables in its folder: `IMAGE`, a new one on its way
 /// there (`STAGED`), the one it replaced (`argus-service.old.exe`, see

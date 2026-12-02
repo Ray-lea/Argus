@@ -484,7 +484,7 @@ fn flush_tasks() -> bool {
 /// Writes this build's launcher into `dir` in place of the one there.
 fn put_launcher(dir: &Path, bytes: &[u8]) -> Result<()> {
     let pending = dir.join(format!("launcher-{}.exe", guid()?));
-    let mut file = crate::install::new_protected_file(&pending)?;
+    let mut file = crate::layout::new_protected_file(&pending)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     let result = written
@@ -641,7 +641,7 @@ fn revoke(dir: &Path, mut remove_task: impl FnMut() -> Result<()>) -> Result<()>
 }
 fn write_launch(dir: &Path, record: &Grant) -> Result<()> {
     let path = dir.join(format!("launch-{}.json", guid()?));
-    let mut file = crate::install::new_protected_file(&path)?;
+    let mut file = crate::layout::new_protected_file(&path)?;
     file.write_all(&serde_json::to_vec(record).map_err(|_| 13u32)?)
         .map_err(io)?;
     file.sync_all().map_err(io)?;

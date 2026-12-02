@@ -15,11 +15,15 @@
 //! names a whole file throughout; after a crash, the old one or the new one.
 
 use std::fs;
+use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
 
 use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+    CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE,
+    FILE_SHARE_READ, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
 };
+use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 use windows::core::PCWSTR;
 
 use crate::security;
@@ -29,16 +33,55 @@ use crate::util::{Handle, Result, io, wide, win};
 pub(crate) const RUNTIME: &str = "runtime";
 /// The sensor driver's setup: its staging, lock and helper reports.
 pub(crate) const SETUP: &str = "setup";
-/// Where Argus 0.5 and earlier kept administrator startup, beside the
-/// service's folder in Program Files.
-pub(crate) const LEGACY_RUNTIME: &str = "Argus Runtime";
+pub(crate) use crate::util::LEGACY_RUNTIME;
 /// Where Argus 0.5 and earlier kept the sensor driver's setup.
 pub(crate) const LEGACY_SETUP: &str = "Argus Sensor Setup";
 /// How many replaced programs of one name may still be running.
 const ASIDE_LIMIT: u32 = 9;
 
+/// The folder itself: `Argus Privileged` in Program Files, or `Argus
+/// Privileged Dev` for a development build.
 pub(crate) fn root() -> Result<PathBuf> {
-    crate::install::directory()
+    let raw = unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None) }
+        .map_err(win)?;
+    let base = unsafe { raw.to_string() }.map_err(|_| 87u32);
+    unsafe {
+        CoTaskMemFree(Some(raw.0.cast()));
+    }
+    Ok(PathBuf::from(base?).join(if cfg!(debug_assertions) {
+        "Argus Privileged Dev"
+    } else {
+        "Argus Privileged"
+    }))
+}
+
+/// A new file at `path` that only administrators and SYSTEM can change; an
+/// existing file is an error.
+pub(crate) fn new_protected_file(path: &Path) -> Result<fs::File> {
+    let sd = security::directory_descriptor()?;
+    let h = unsafe {
+        CreateFileW(
+            PCWSTR(wide(&path.to_string_lossy()).as_ptr()),
+            FILE_GENERIC_WRITE.0,
+            FILE_SHARE_READ,
+            Some(&sd.attributes()),
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+    }
+    .map_err(win)
+    .inspect_err(|code| {
+        argus_core::diagnostics::warn(
+            "protected file CreateFileW",
+            format!(
+                "{}; path={}",
+                argus_core::diagnostics::code(*code),
+                argus_core::diagnostics::path(path)
+            ),
+        )
+    })?;
+    Ok(unsafe { fs::File::from_raw_handle(h.0) })
 }
 
 pub(crate) fn runtime() -> Result<PathBuf> {

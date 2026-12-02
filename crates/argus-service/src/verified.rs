@@ -2,7 +2,7 @@
 //! `PROCESS_SYNCHRONIZE` handle so periodic pollers avoid repeating SCM,
 //! binary, and ownership checks or reopening the process handle every cycle.
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::WAIT_TIMEOUT;
@@ -11,7 +11,8 @@ use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitFo
 use crate::protocol::{Operation, Reply, RpcOperation};
 use crate::util::{Handle, INCOMPATIBLE, Result, win};
 
-const TTL: Duration = Duration::from_secs(5);
+/// How long a verified service stays pinned before it is verified again.
+pub(crate) const TTL: Duration = Duration::from_secs(5);
 
 fn alive(process: &Handle) -> bool {
     unsafe { WaitForSingleObject(process.0, 0) == WAIT_TIMEOUT }
@@ -50,18 +51,15 @@ pub(crate) struct VerifiedService {
 }
 
 impl VerifiedService {
-    const fn new(ttl: Duration, resolve_pid: fn() -> Result<Option<u32>>) -> Self {
+    /// A cache that finds the running service with `resolve_pid`: the caller
+    /// gives the check that tells whose service it is.
+    pub(crate) const fn new(ttl: Duration, resolve_pid: fn() -> Result<Option<u32>>) -> Self {
         Self {
             cached: Mutex::new(None),
             probed: Mutex::new(None),
             ttl,
             resolve_pid,
         }
-    }
-
-    pub(crate) fn global() -> &'static Self {
-        static GLOBAL: OnceLock<VerifiedService> = OnceLock::new();
-        GLOBAL.get_or_init(|| Self::new(TTL, crate::install::running_pid))
     }
 
     /// Forgets the pinned process and what it answered: after an install or
@@ -210,10 +208,6 @@ impl VerifiedService {
     }
 }
 
-pub(crate) fn global() -> &'static VerifiedService {
-    VerifiedService::global()
-}
-
 pub(crate) fn should_invalidate(code: u32) -> bool {
     matches!(code, 2 | 5 | 109 | 232 | 233)
 }
@@ -289,10 +283,10 @@ mod tests {
         use crate::protocol::{DiskSnapshotOp, NetworkSnapshotOp, PingOp};
         let verified = VerifiedService::new(Duration::from_secs(60), resolve_for_old_service);
         let service = std::process::id();
-        let pipe = crate::pipe::tests::name();
+        let pipe = crate::pipe_server::tests::name();
         // Serves the dropped read, the Ping that explains it and the Ping at
         // the end: a request sent in between would find no listener.
-        let server = crate::pipe::tests::dropping_server(&pipe, crate::PROTOCOL - 1, 3);
+        let server = crate::pipe_server::tests::dropping_server(&pipe, crate::PROTOCOL - 1, 3);
 
         assert!(matches!(
             verified.call(&pipe, DiskSnapshotOp, READ_TIMEOUT),
@@ -340,8 +334,8 @@ mod tests {
     fn a_current_service_that_drops_a_read_is_probed_once_and_verified_again() {
         use crate::protocol::{DiskSnapshotOp, NetworkSnapshotOp};
         let verified = VerifiedService::new(Duration::from_secs(60), resolve_for_failed_read);
-        let pipe = crate::pipe::tests::name();
-        let server = crate::pipe::tests::dropping_server(&pipe, crate::PROTOCOL, 3);
+        let pipe = crate::pipe_server::tests::name();
+        let server = crate::pipe_server::tests::dropping_server(&pipe, crate::PROTOCOL, 3);
 
         assert!(matches!(
             verified.call(&pipe, NetworkSnapshotOp, READ_TIMEOUT),

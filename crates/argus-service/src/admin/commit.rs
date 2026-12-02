@@ -113,7 +113,7 @@ impl Steps for Runtime<'_> {
         let pending = self.dir.join(format!("image-{}.exe", guid()?));
         let copied = (|| {
             let mut input = fs::File::open(&self.current).map_err(io)?;
-            let mut output = crate::install::new_protected_file(&pending)?;
+            let mut output = crate::layout::new_protected_file(&pending)?;
             std::io::copy(&mut input, &mut output).map_err(io)?;
             output.sync_all().map_err(io)?;
             drop(output);
@@ -145,7 +145,7 @@ impl Steps for Runtime<'_> {
         if let Some(bytes) = crate::taskmgr::launcher_asset() {
             put_launcher(&self.dir, bytes)?;
             let icon = self.dir.join(format!("icon-{}.ico", guid()?));
-            let mut file = crate::install::new_protected_file(&icon)?;
+            let mut file = crate::layout::new_protected_file(&icon)?;
             file.write_all(include_bytes!("../../../../resources/icons/icon.ico"))
                 .map_err(io)?;
             file.sync_all().map_err(io)?;
@@ -153,7 +153,7 @@ impl Steps for Runtime<'_> {
             replace(&icon, &self.dir.join(ICON))?;
         }
         // Prepare the complete replacement before changing the authoritative task.
-        let mut output = crate::install::new_protected_file(&self.pending)?;
+        let mut output = crate::layout::new_protected_file(&self.pending)?;
         output
             .write_all(&serde_json::to_vec(&self.record).map_err(|_| 13u32)?)
             .map_err(io)?;
@@ -163,7 +163,7 @@ impl Steps for Runtime<'_> {
     fn follow(&mut self) -> Result<()> {
         // An older replacement copy must also learn the new startup policy.
         if self.id == "dev.argus.taskmanager" {
-            let service = crate::install::directory()?;
+            let service = crate::layout::root()?;
             if service.exists() {
                 let _guard = security::protect_directory(&service, &service)?;
                 crate::taskmgr::follow_update(&service).map_err(|error| {

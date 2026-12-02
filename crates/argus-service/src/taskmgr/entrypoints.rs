@@ -96,7 +96,7 @@ fn enable(
     if !argus_core::privilege::is_elevated() {
         return Err(check(TaskmgrError::EnableNeedsAdmin));
     }
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     security::validate_sid(owner)
         .map_err(|code| TaskmgrError::service_code(code, install_dir.as_deref()))
         .map_err(check)?;
@@ -108,7 +108,7 @@ fn enable(
     let _dir = security::protect_directory(&machine.dir, &machine.dir)
         .map_err(map_code)
         .map_err(check)?;
-    if crate::install::owner(&machine.dir)
+    if crate::owner::owner(&machine.dir)
         .map_err(map_code)
         .map_err(check)?
         != owner
@@ -227,7 +227,7 @@ fn launch_native() -> Result<()> {
 
 pub fn manage(action: ManageTaskmgrAction) -> std::result::Result<Status, Box<Failure>> {
     let check = |error| Box::new(Failure::new(Step::Check, error));
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     match action {
         ManageTaskmgrAction::Restore => {
             if let Ok(Some(crate::Reply::Done)) =
@@ -294,7 +294,7 @@ pub(super) fn read_failure(path: &Path, since: SystemTime) -> Option<Failure> {
 
 fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>> {
     let helper = |error| Box::new(Failure::new(Step::Helper, error));
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     let started = SystemTime::now();
     let params = args
         .iter()

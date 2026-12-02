@@ -91,7 +91,7 @@ pub fn probe_as_caller(
         return Err(super::errors::TaskmgrError::CallerExited);
     }
     let token = process_token(process.0, TOKEN_QUERY)?;
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     if token_user(token.0)
         .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))?
         != owner
@@ -149,7 +149,7 @@ fn shell() -> Result<Handle> {
     let process = open_parent(pid)?;
     let token = process_token(process.0, TOKEN_QUERY)?;
     let own = own_token(TOKEN_QUERY)?;
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     if token_user(token.0)
         .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))?
         != token_user(own.0).map_err(|code| {

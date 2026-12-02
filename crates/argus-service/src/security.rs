@@ -377,7 +377,7 @@ impl PathError {
 fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
     let legacy = install_dir
         .parent()
-        .map(|parent| parent.join(crate::layout::LEGACY_RUNTIME));
+        .map(|parent| parent.join(crate::util::LEGACY_RUNTIME));
     classify_protected_path_in(path, install_dir, legacy.as_deref())
 }
 
@@ -872,7 +872,7 @@ mod tests {
             );
         }
 
-        let real_root = crate::install::directory().unwrap();
+        let real_root = crate::layout::root().unwrap();
         let programs = real_root.parent().unwrap();
         assert_eq!(
             crate::util::decode_unsafe_path(PathError::Writable.code_for(programs, &real_root)),
@@ -963,13 +963,13 @@ mod tests {
     }
     #[test]
     fn refuses_user_writable_service_directory() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         assert!(protect_directory(&std::env::temp_dir(), &dir).is_err());
     }
 
     #[test]
     fn system_program_files_is_a_trusted_parent() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         protect_directory(dir.parent().unwrap(), &dir).unwrap();
     }
 

@@ -12,10 +12,14 @@ mod handles;
 mod install;
 mod layout;
 mod network;
+mod operations;
+mod owner;
 mod pe_version;
 mod pipe;
+mod pipe_server;
 mod poller;
 mod protocol;
+mod registration;
 mod security;
 mod sensors;
 mod server;
@@ -136,12 +140,20 @@ fn remove_for_uninstall() -> i32 {
     }
 }
 
+/// The running service this host talks to, verified and pinned for as long
+/// as the cache keeps it (`verified`). Wired here, so that the cache does
+/// not name the installation whose check it runs.
+pub(crate) fn service() -> &'static verified::VerifiedService {
+    static SERVICE: std::sync::OnceLock<verified::VerifiedService> = std::sync::OnceLock::new();
+    SERVICE.get_or_init(|| verified::VerifiedService::new(verified::TTL, install::running_pid))
+}
+
 /// Handle queries are read-only, so a failed service query can safely fall
 /// back to the current account. Keep its failure visible with partial results.
 pub fn find_handle_lockers(paths: Vec<String>) -> argus_core::handles::HandleReport {
     use argus_core::actions::ActionError;
     use argus_core::handles::HandleFailure;
-    let service = verified::global().request(
+    let service = service().request(
         PIPE_NAME,
         Operation::FindHandles {
             paths: paths.clone(),
@@ -251,7 +263,7 @@ pub fn request(operation: Operation) -> Result<Option<Reply>, ServiceIssue> {
     let install_dir = install::directory().ok();
     util::stage(
         "privileged operation service request",
-        verified::global().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT),
+        service().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT),
     )
     .map_err(|code| util::issue(code, install_dir.as_deref()))
 }
@@ -271,7 +283,7 @@ pub enum Routed {
 /// error after which the host may still act itself is `Outdated`.
 pub fn route(operation: Operation) -> Result<Routed, ServiceIssue> {
     let install_dir = install::directory().ok();
-    match verified::global().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT) {
+    match service().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT) {
         Ok(None) => Ok(Routed::Absent),
         Ok(Some(reply)) => Ok(Routed::Replied(Box::new(reply))),
         Err(util::INCOMPATIBLE) => Ok(Routed::Outdated),

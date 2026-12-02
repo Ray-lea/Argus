@@ -1,4 +1,5 @@
-//! Refresh sensor IPC independently of slow process/device collection.
+//! The loop of a poller that reads at a period its owner sets, independently
+//! of slow process and device collection. The sensor client runs on it.
 use std::{
     sync::mpsc,
     time::{Duration, Instant},

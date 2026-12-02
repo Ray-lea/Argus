@@ -359,7 +359,7 @@ pub fn status() -> Result<Status> {
                     TaskmgrDetail::Service {
                         issue: crate::util::issue(error, Some(&machine.dir)),
                     }
-                } else if crate::install::is_registered() {
+                } else if crate::registration::is_registered() {
                     // Registered, its folder gone: not a service to install.
                     TaskmgrDetail::ServiceDamaged
                 } else {
@@ -372,7 +372,7 @@ pub fn status() -> Result<Status> {
     status.leftovers = machine.dir.join(probe::RECORD).exists();
     let installed = machine.dir.join("owner.sid").exists();
     let authorized = if installed {
-        match crate::install::owner(&machine.dir) {
+        match crate::owner::owner(&machine.dir) {
             Ok(owner) => {
                 owner
                     == security::current_sid()
@@ -437,7 +437,7 @@ pub fn status() -> Result<Status> {
         // and damaged, which the service's own state says. The folder may
         // also be there for administrator startup or the sensor driver's
         // setup alone, holding nothing of a replacement.
-        status.detail = if crate::install::is_registered() {
+        status.detail = if crate::registration::is_registered() {
             TaskmgrDetail::ServiceDamaged
         } else if journal.is_some() || machine.dir.join(LAUNCHER).exists() {
             TaskmgrDetail::ServiceRemoved

@@ -3,12 +3,11 @@ mod scm;
 mod tx;
 mod uac;
 
+pub(crate) use crate::registration::flush_key;
 pub use health::{Damage, RepairAction, ServiceState, ServiceStatus, status};
-pub(crate) use health::{directory, is_registered, owner, running_pid};
-pub(crate) use scm::flush_key;
+pub(crate) use health::{directory, owner, running_pid};
 #[cfg(test)]
 pub(crate) use tx::IMAGE;
-pub(crate) use tx::new_protected_file;
 pub use uac::{ManageServiceAction, manage};
 pub(crate) use uac::{refresh, run_helper};
 
@@ -30,15 +29,14 @@ mod tests {
     use super::health::{
         Finding, Health, OWNER_FILE, OwnerStore, Record, describe, examine, note_ping, record,
     };
-    use super::scm::{
-        RegKey, ScmControl, StoppedFailure, marked_for_deletion, retry_denied, runs_image_in, scm,
-    };
+    use super::scm::{ScmControl, retry_denied, runs_image_in};
     use super::tx::{
         ImageStore, STAGED, clean, image_name, install_or_update, prepare_task_manager_update,
         unregister,
     };
     use super::uac::LOCK_FILE;
     use super::*;
+    use crate::registration::{RegKey, StoppedFailure, is_registered, marked_for_deletion, scm};
     use crate::security;
     use crate::util::{
         DAMAGED, Handle, INCOMPATIBLE, OTHER_OWNER, Result, START_DENIED, ServiceIssue,
@@ -335,9 +333,10 @@ mod tests {
     #[ignore = "read-only: needs this build's service installed for this account and running"]
     fn the_installed_service_is_examined_in_its_protected_folder() {
         let manager = scm(SC_MANAGER_CONNECT).unwrap();
-        let service = super::scm::open(&manager, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG)
-            .unwrap()
-            .expect("the service is installed");
+        let service =
+            crate::registration::open(&manager, SERVICE_QUERY_STATUS | SERVICE_QUERY_CONFIG)
+                .unwrap()
+                .expect("the service is installed");
         let dir = directory().unwrap();
         let image = super::scm::binary(&service, &dir).unwrap();
         let account = security::current_sid().unwrap();

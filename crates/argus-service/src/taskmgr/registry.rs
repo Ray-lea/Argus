@@ -577,7 +577,7 @@ fn stage(install_dir: &Path, destination: &Path, bytes: &[u8]) -> Result<std::pa
     }
     let temporary = dir.join(format!("taskmgr-stage-{}.tmp", super::id()?));
     let result = (|| -> Result<()> {
-        let mut file = crate::install::new_protected_file(&temporary)
+        let mut file = crate::layout::new_protected_file(&temporary)
             .map_err(|code| TaskmgrError::service_code(code, Some(install_dir)))?;
         file.write_all(bytes)?;
         file.sync_all()?;

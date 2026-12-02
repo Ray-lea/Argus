@@ -1,19 +1,18 @@
 use std::fmt;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Services::*;
-use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
-use super::scm::{Machine, binary, marked_for_deletion, open, orphaned, query, registration, scm};
+use super::scm::{Machine, binary, query};
 use super::tx::{new_protected_file, remove_file};
+pub(crate) use crate::owner::owner;
+pub(super) use crate::owner::{OWNER_FILE, read_owner};
+use crate::registration::{marked_for_deletion, open, registration, scm};
 use crate::security;
-use crate::util::{Handle, ORPHANED, Result, ServiceIssue, io, issue, win};
-
-pub(super) const OWNER_FILE: &str = "owner.sid";
+use crate::util::{Handle, ORPHANED, Result, ServiceIssue, io, issue};
 
 /// Authorization record operations required by service installation and updates.
 pub(super) trait OwnerStore {
@@ -182,34 +181,8 @@ impl Damage {
     }
 }
 
-pub(crate) fn directory() -> Result<PathBuf> {
-    let raw = unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None) }
-        .map_err(win)?;
-    let base = unsafe { raw.to_string() }.map_err(|_| 87u32);
-    unsafe {
-        CoTaskMemFree(Some(raw.0.cast()));
-    }
-    Ok(PathBuf::from(base?).join(if cfg!(debug_assertions) {
-        "Argus Privileged Dev"
-    } else {
-        "Argus Privileged"
-    }))
-}
-
-pub(crate) fn owner(dir: &Path) -> Result<String> {
-    let path = dir.join(OWNER_FILE);
-    let _guard = security::protect_directory(&path, dir)?;
-    read_owner(&path)
-}
-
-fn read_owner(path: &Path) -> Result<String> {
-    if fs::metadata(path).map_err(io)?.len() > 184 {
-        return Err(87);
-    }
-    let sid = fs::read_to_string(path).map_err(io)?;
-    security::validate_sid(&sid)?;
-    Ok(sid)
-}
+/// The protected folder, where the service's program and records are.
+pub(crate) use crate::layout::root as directory;
 
 /// Opens a path of the installation for a check, as
 /// `security::protect_present` does. The tests examine folders of their own,
@@ -317,17 +290,6 @@ pub fn status() -> std::result::Result<ServiceStatus, ServiceIssue> {
     let dir = directory().ok();
     crate::util::stage("privileged service status", inspect())
         .map_err(|code| issue(code, dir.as_deref()))
-}
-
-/// Whether a service of this name is registered and stays so, whatever it
-/// has left of its files: one marked for deletion is on its way out, and so
-/// is one whose registration another program deleted (`orphaned`).
-pub(crate) fn is_registered() -> bool {
-    scm(SC_MANAGER_CONNECT)
-        .and_then(|manager| open(&manager, SERVICE_QUERY_STATUS))
-        .is_ok_and(|service| service.is_some())
-        && !orphaned()
-        && !marked_for_deletion(HKEY_LOCAL_MACHINE, &registration())
 }
 
 pub(super) fn inspect() -> Result<ServiceStatus> {

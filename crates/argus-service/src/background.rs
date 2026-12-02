@@ -45,10 +45,10 @@ impl Executor for ServiceExecutor {
         self.route = if self.elevated {
             Ok(None)
         } else {
-            crate::verified::global().pinned()
+            crate::service().pinned()
         };
         // Known from this executor's own refusal, or from another client's.
-        if matches!(&self.route, Ok(Some((pid, _))) if self.outdated == Some(*pid) || crate::verified::global().outdated(*pid))
+        if matches!(&self.route, Ok(Some((pid, _))) if self.outdated == Some(*pid) || crate::service().outdated(*pid))
         {
             self.route = Ok(None);
         }
@@ -90,13 +90,13 @@ impl Executor for ServiceExecutor {
             // engine checks every process again.
             Err(crate::util::INCOMPATIBLE) => {
                 self.outdated = Some(server);
-                crate::verified::global().mark_outdated(server, handle);
+                crate::service().mark_outdated(server, handle);
                 self.route = Ok(None);
                 rules::apply_rule(rule, pid, created)
             }
             Err(e) => {
                 if crate::verified::should_invalidate(e) {
-                    crate::verified::global().invalidate_pid(server);
+                    crate::service().invalidate_pid(server);
                 }
                 self.route = Err(e);
                 Err(ActionError::Os(argus_core::diagnostics::code(e)))
@@ -381,11 +381,11 @@ pub struct NetworkClient {
 
 impl NetworkClient {
     pub fn spawn() -> Self {
-        let mut diagnostics = crate::diagnostics::Probe::default();
+        let mut diagnostics = crate::pipe::Probe::default();
         Self::with_reader(move || {
             let (pid, frame) = crate::util::stage(
                 "network snapshot request",
-                crate::verified::global().call_with_pid(
+                crate::service().call_with_pid(
                     crate::PIPE_NAME,
                     crate::protocol::NetworkSnapshotOp,
                     TIMEOUT,
@@ -465,10 +465,10 @@ mod tests {
     #[test]
     fn rules_run_here_while_the_service_is_outdated() {
         use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
-        let name = crate::pipe::tests::name();
+        let name = crate::pipe_server::tests::name();
         // Answers the rule's request (dropped) and the Ping after it; a third
         // request would find no listener and fail.
-        let server = crate::pipe::tests::dropping_server(&name, crate::PROTOCOL - 1, 2);
+        let server = crate::pipe_server::tests::dropping_server(&name, crate::PROTOCOL - 1, 2);
         let service = std::process::id();
         let handle = Arc::new(Handle(
             unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, service) }.unwrap(),

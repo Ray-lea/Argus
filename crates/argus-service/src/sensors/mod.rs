@@ -2,7 +2,6 @@
 //! IPC accepts only a snapshot request, never an address, module, or write.
 
 mod cpu;
-pub(crate) mod poll;
 
 use crate::poller::HostSnapshotPoller;
 use argus_core::hardware::{CpuSensors, SensorState};
@@ -229,12 +228,12 @@ pub struct SensorClient {
 
 impl SensorClient {
     pub fn spawn() -> Self {
-        let mut diagnostics = crate::diagnostics::Probe::default();
+        let mut diagnostics = crate::pipe::Probe::default();
         let mut driver_report = DriverReport::default();
         Self::with_reader(move || {
             let reply = crate::util::stage(
                 "sensor snapshot request",
-                crate::verified::global().call_with_pid(
+                crate::service().call_with_pid(
                     crate::PIPE_NAME,
                     crate::protocol::SensorSnapshotOp,
                     Duration::from_secs(2),

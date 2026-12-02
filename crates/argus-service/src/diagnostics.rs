@@ -94,30 +94,6 @@ pub(crate) fn import(report: &ServiceDiagnostics, expected_pid: u32) {
     }
 }
 
-/// Only failing background reads request a diagnostic Ping, at most once per
-/// minute. Normal sampling never makes an extra round trip.
-#[derive(Default)]
-pub(crate) struct Probe {
-    last: Option<(u32, Instant)>,
-}
-
-impl Probe {
-    pub fn collect(&mut self, pid: u32) {
-        if self.last.is_some_and(|(previous, at)| {
-            previous == pid && at.elapsed() < std::time::Duration::from_secs(60)
-        }) {
-            return;
-        }
-        self.last = Some((pid, Instant::now()));
-        let _ = crate::pipe::request_with_timeout(
-            crate::PIPE_NAME,
-            pid,
-            crate::Operation::Ping,
-            std::time::Duration::from_secs(2),
-        );
-    }
-}
-
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Report {
@@ -212,7 +188,7 @@ fn save(report: &Report) -> Result<()> {
         return Err(13);
     }
     let path = root.join(filename(report.pid, report.created));
-    let mut file = crate::install::new_protected_file(&path)?;
+    let mut file = crate::layout::new_protected_file(&path)?;
     file.write_all(&bytes)
         .and_then(|_| file.sync_all())
         .map_err(io)

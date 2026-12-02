@@ -72,7 +72,7 @@ pub fn is_interface_name(name: &str) -> bool {
 /// build's protected folder. An Argus opened by the replacement runs one, and
 /// the uninstaller's Restart Manager check knows only the installed argus.exe.
 pub fn is_interface_copy(path: &Path) -> bool {
-    let Ok(dir) = crate::install::directory() else {
+    let Ok(dir) = crate::layout::root() else {
         return false;
     };
     path.file_name()
@@ -94,7 +94,7 @@ fn replacement(dir: &Path) -> Value {
 
 fn machine() -> Result<registry::Machine> {
     Ok(registry::Machine::new(
-        crate::install::directory().map_err(|code| TaskmgrError::service_code(code, None))?,
+        crate::layout::root().map_err(|code| TaskmgrError::service_code(code, None))?,
     ))
 }
 
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn interface_copies_are_named_ones_in_the_protected_folder() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         let legacy = format!("argus-taskmgr-ui-{}.exe", id().unwrap());
         for copy in [
             INTERFACE,
