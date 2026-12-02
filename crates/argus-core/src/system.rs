@@ -119,7 +119,7 @@ pub struct MemoryLists {
 
 #[cfg(windows)]
 impl MemoryLists {
-    fn from_native(
+    pub(crate) fn from_native(
         lists: &crate::nt::SystemMemoryListInformation,
         page: u64,
         total: u64,
