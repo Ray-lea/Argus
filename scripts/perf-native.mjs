@@ -288,7 +288,7 @@ try {
     }
     if (next === "show") app(phase.state);
     const tag = `${index}-${phase.name}`;
-    app({ pointerOutside: true, inspectLayout: `${tag}-begin` });
+    await dispatchControl({ app: { pointerOutside: true, inspectLayout: `${tag}-begin` } });
     // Inspection invalidates the test UI. Let it settle before the timing mark.
     await sleep(2500);
     {
