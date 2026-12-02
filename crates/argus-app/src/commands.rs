@@ -198,7 +198,7 @@ pub fn sign_out_user(
     #[cfg(not(windows))]
     let raw = {
         let _ = (user, domain, sessions);
-        Err(ActionError::Os("unsupported".into()))
+        unsupported()
     };
     let result = action_result("sign out user", "local", raw.map_err(AppActionError::from));
     sampler.send(Control::Refresh);
@@ -323,9 +323,11 @@ pub fn privileged<T>(
     action_result(name, source, guarded(service && with_rights, result))
 }
 
+/// What an action answers where nothing carries it out: never a success,
+/// and the variant the interface can tell from a failed attempt.
 #[cfg(not(windows))]
 fn unsupported<T>() -> Result<T, ActionError> {
-    Err(ActionError::Os("unsupported".into()))
+    Err(ActionError::UnsupportedPlatform)
 }
 
 fn terminate(

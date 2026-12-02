@@ -78,6 +78,9 @@ pub fn current() -> Option<Identity> {
     None
 }
 
+/// No process is the Windows desktop shell here, so none is held back by
+/// this check; ending one is refused where it would be carried out
+/// (`commands::terminate`).
 #[cfg(not(windows))]
 pub fn check_termination(_pid: u32) -> Result<(), argus_core::actions::ActionError> {
     Ok(())
