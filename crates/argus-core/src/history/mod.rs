@@ -117,6 +117,10 @@ mod series;
 mod summaries;
 mod table;
 mod usage;
+/// The observation of chosen programs. Its file lives in the history folder
+/// and falls under that folder's lease, retention and moves, so it is kept
+/// here; other code names it as `crate::watch`.
+pub mod watch;
 mod writer;
 
 pub use catalog::{HistoryChannel, channels};

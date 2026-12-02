@@ -410,7 +410,7 @@ impl<T, const CHUNK: usize> DoubleEndedIterator for RingIter<'_, T, CHUNK> {
 #[cfg(test)]
 mod tests {
     use super::{ChunkedRing, CompactPoint};
-    use crate::watch::{WatchPoint, WatchState};
+    use crate::history::watch::{WatchPoint, WatchState};
 
     #[test]
     fn compact_point_roundtrips_all_metrics_and_markers() {

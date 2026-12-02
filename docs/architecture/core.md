@@ -47,7 +47,7 @@
 | `filelock.rs` | 经 Restart Manager 查找打开文件或加载 DLL 的进程 | [文件占用](core/operations.md#文件占用) |
 | `handles.rs` | 按需枚举 File 句柄，返回结构化 `HandleScanIssue` 与 `HandleFailure` | [文件占用](core/operations.md#文件占用) |
 | `history/` | 历史记录的录制、保存、维护、索引空闲回收与查询 | [历史记录](core/history.md#历史记录) |
-| `watch.rs`、`watch/` | 进程观察：`WatchRecorder` 经 `ArcSwap` 目录表与按块共享快照解耦只读查询 | [进程观察](core/history.md#进程观察) |
+| `history/watch.rs`、`history/watch/` | 进程观察：`WatchRecorder` 经 `ArcSwap` 目录表与按块共享快照解耦只读查询；`watch.rs` 以原路径重导出 | [进程观察](core/history.md#进程观察) |
 | `diagnostics.rs` | 诊断日志：原始错误码、错误类别与失败的路径 | [诊断与文案](#诊断与文案) |
 | `diagnostics/startup.rs` | 启动跟踪：记录各初始化阶段与设备查询的首次调用 | [诊断与文案](#诊断与文案) |
 | `i18n.rs` | 内嵌原生文案表，向宿主与界面层提供 `tr!` 查找宏 | [诊断与文案](#诊断与文案) |

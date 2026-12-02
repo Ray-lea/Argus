@@ -71,7 +71,7 @@
 
 ## 进程观察
 
-`watch.rs` 与 `watch/` 实现[观察进程](../../guide/history.md#观察进程)：持续记录用户选定的程序及其之后启动的实例，不受历史排行榜的限制。观察在采样线程上随采样记录，磁盘文件固定为历史目录下的 `program-watch.v1.bin`（`ARGWCH01` 第 1 版格式）。
+`history/watch.rs` 与 `history/watch/` 实现[观察进程](../../guide/history.md#观察进程)：持续记录用户选定的程序及其之后启动的实例，不受历史排行榜的限制。观察文件与历史记录共用目录的租约、保留策略与迁移，因此是历史模块的子模块；其他代码经 `argus_core::watch` 引用。观察在采样线程上随采样记录，磁盘文件固定为历史目录下的 `program-watch.v1.bin`（`ARGWCH01` 第 1 版格式）。
 
 `WatchRecorder` 将活动目录登记到 `ArcSwap` 表，并按代次向共享 `RwLock` 发布基于 `ChunkedRing` 的观察快照。`WatchRecorder::query_series` 克隆按块引用计数的快照句柄即可完成只读曲线查询，不阻塞采样线程；观察未在采样线程打开时回退到只读文件读取。
 
@@ -79,9 +79,9 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `watch.rs` | 观察的操作（开始、选择实例、翻页、停止与删除）、代次快照发布与返回界面的视图 |
-| `watch/chunks.rs` | `CompactPoint` 位掩码紧凑采样点与 `ChunkedRing` 按块引用计数环形容器，消除整环复制 |
-| `watch/identity.rs` | 由已校验的进程句柄读取本机映像路径，认定观察的程序 |
-| `watch/program.rs` | 观察中的程序：每个运行实例保留一个已校验句柄，仅在尾部小分块更新近期读数 |
-| `watch/series.rs` | 按历史页曲线结构在共享分块与近期样本上整理一次运行的读数 |
-| `watch/store.rs` | 观察文件：定长记录循环写入，最多保留 7 天、131,072 个记录点，跨块边界均摊淘汰旧记录 |
+| `history/watch.rs` | 观察的操作（开始、选择实例、翻页、停止与删除）、代次快照发布与返回界面的视图 |
+| `history/watch/chunks.rs` | `CompactPoint` 位掩码紧凑采样点与 `ChunkedRing` 按块引用计数环形容器，消除整环复制 |
+| `history/watch/identity.rs` | 由已校验的进程句柄读取本机映像路径，认定观察的程序 |
+| `history/watch/program.rs` | 观察中的程序：每个运行实例保留一个已校验句柄，仅在尾部小分块更新近期读数 |
+| `history/watch/series.rs` | 按历史页曲线结构在共享分块与近期样本上整理一次运行的读数 |
+| `history/watch/store.rs` | 观察文件：定长记录循环写入，最多保留 7 天、131,072 个记录点，跨块边界均摊淘汰旧记录 |

@@ -134,7 +134,7 @@ pub fn usage_with(dir: &Path, options: HistoryOptions) -> HistoryUsage {
             / measurement.recording.fallback_frame_bytes() as f64
     };
     u.estimate.bytes_per_day = (frame_bytes * 17_280.).round() as u64;
-    u.breakdown.watch = crate::watch::WatchRecorder::storage_bytes(dir);
+    u.breakdown.watch = super::watch::WatchRecorder::storage_bytes(dir);
     u.bytes = u
         .breakdown
         .system

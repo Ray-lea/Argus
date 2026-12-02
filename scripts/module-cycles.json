@@ -11,10 +11,6 @@
     [
       "gpu_process",
       "hardware"
-    ],
-    [
-      "history",
-      "watch"
     ]
   ],
   "crates/argus-service/src": [
