@@ -162,6 +162,13 @@ impl HostActionError {
         if let Value::String(message) = value {
             return Self::Message(message);
         }
+        // The host's own variants, which `to_value` writes and no wire type
+        // of the service or the collection layer holds.
+        match value["kind"].as_str() {
+            Some("serviceOutdated") => return Self::ServiceOutdated,
+            Some("accessDeniedPrivileged") => return Self::AccessDeniedPrivileged,
+            _ => {}
+        }
         match command {
             "run_task" | "open_user_accounts" => serde_json::from_value::<TaskError>(value.clone())
                 .map(Self::Task)
@@ -929,6 +936,19 @@ impl AppReply {
                     .map(Self::PrivilegedServiceStatus)
                     .map_err(|_| decode_err())
             }
+            "administrator_status" | "set_administrator_mode" => serde_json::from_value(value)
+                .map(Self::AdministratorStatus)
+                .map_err(|_| decode_err()),
+            "task_manager_status" | "manage_task_manager" => serde_json::from_value(value)
+                .map(Self::TaskManagerStatus)
+                .map_err(|_| decode_err()),
+            "history_range" => serde_json::from_value(value)
+                .map(Self::HistoryRange)
+                .map_err(|_| decode_err()),
+            "history_channels" => serde_json::from_value(value)
+                .map(Self::HistoryChannels)
+                .map_err(|_| decode_err()),
+            "history_frame" if value.is_null() => Ok(Self::HistoryFrame(None)),
             "watch_process" => serde_json::from_value(value)
                 .map(Self::WatchProcess)
                 .map_err(|_| decode_err()),
@@ -951,7 +971,21 @@ impl AppReply {
                 .map(Self::Connections)
                 .map_err(|_| decode_err()),
             "batch" => BatchReply::from_resolve(value).map(Self::Batch),
-            _ => Ok(Self::Unit),
+            // Replies whose types only serialize: there is nothing to read
+            // one back with. Refused, where the payload would be dropped and
+            // the command complete as if it had answered nothing.
+            "app_info" | "process_details" | "rule_stats" | "history_points" | "watch_points"
+            | "history_events" | "history_frame" | "history_table" | "history_usage" => {
+                log::warn!("resolve: the reply of {command} cannot be read from JSON");
+                Err(decode_err())
+            }
+            // A command that answers nothing. One given a payload is either
+            // misnamed in the step file or missing above.
+            _ if value.is_null() => Ok(Self::Unit),
+            _ => {
+                log::warn!("resolve: {command} takes no payload");
+                Err(decode_err())
+            }
         }
     }
 }
@@ -2296,8 +2330,25 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
 
 #[cfg(test)]
 mod tests {
-    use super::AppReply;
+    use super::{AppReply, HostActionError};
     use serde_json::{Value, json};
+
+    #[test]
+    fn a_replayed_failure_reads_back_the_host_s_own_errors() {
+        for error in [
+            HostActionError::ServiceOutdated,
+            HostActionError::AccessDeniedPrivileged,
+        ] {
+            let read = HostActionError::from_resolve("delete_service", error.to_value());
+            assert_eq!(read.kind(), error.kind());
+            assert!(!matches!(read, HostActionError::Message(_)));
+        }
+        // Errors of the collection layer still come through as themselves.
+        assert!(matches!(
+            HostActionError::from_resolve("delete_service", json!({"kind": "accessDenied"})),
+            HostActionError::Action(argus_core::actions::ActionError::AccessDenied)
+        ));
+    }
 
     #[test]
     fn optional_text_replies_populate_cache_for_some_and_none() {
@@ -2311,5 +2362,69 @@ mod tests {
         let absent =
             AppReply::from_resolve("registered_debugger", Value::Null).expect("null debugger");
         assert_eq!(absent.cache_value(), Some(Value::Null));
+    }
+
+    #[test]
+    fn a_replayed_reply_is_decoded_or_refused_never_dropped() {
+        let administrator = serde_json::to_value(argus_service::admin::Status::default()).unwrap();
+        for command in ["administrator_status", "set_administrator_mode"] {
+            assert!(matches!(
+                AppReply::from_resolve(command, administrator.clone()),
+                Ok(AppReply::AdministratorStatus(_))
+            ));
+        }
+        let task_manager = serde_json::to_value(argus_service::taskmgr::Status::default()).unwrap();
+        for command in ["task_manager_status", "manage_task_manager"] {
+            assert!(matches!(
+                AppReply::from_resolve(command, task_manager.clone()),
+                Ok(AppReply::TaskManagerStatus(_))
+            ));
+        }
+        assert!(matches!(
+            AppReply::from_resolve("history_range", json!([1, 2])),
+            Ok(AppReply::HistoryRange(Some((1, 2))))
+        ));
+        assert!(matches!(
+            AppReply::from_resolve("history_range", Value::Null),
+            Ok(AppReply::HistoryRange(None))
+        ));
+        assert!(matches!(
+            AppReply::from_resolve("history_channels", json!([])),
+            Ok(AppReply::HistoryChannels(channels)) if channels.is_empty()
+        ));
+        assert!(matches!(
+            AppReply::from_resolve("history_frame", Value::Null),
+            Ok(AppReply::HistoryFrame(None))
+        ));
+
+        // A reply that cannot be read back, with a payload or without.
+        for command in [
+            "app_info",
+            "process_details",
+            "rule_stats",
+            "history_points",
+            "watch_points",
+            "history_events",
+            "history_table",
+            "history_usage",
+        ] {
+            assert!(
+                AppReply::from_resolve(command, json!({})).is_err(),
+                "{command}"
+            );
+            assert!(
+                AppReply::from_resolve(command, Value::Null).is_err(),
+                "{command}"
+            );
+        }
+        assert!(AppReply::from_resolve("history_frame", json!({})).is_err());
+
+        // A command that answers nothing takes no payload.
+        assert!(matches!(
+            AppReply::from_resolve("kill_process", Value::Null),
+            Ok(AppReply::Unit)
+        ));
+        assert!(AppReply::from_resolve("kill_process", json!(true)).is_err());
+        assert!(AppReply::from_resolve("not_a_command", json!({"x": 1})).is_err());
     }
 }
