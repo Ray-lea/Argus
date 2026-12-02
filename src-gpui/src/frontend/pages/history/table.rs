@@ -1046,6 +1046,9 @@ impl Desktop {
                         let Some(entry) = table_data.rows.get(index) else {
                             continue;
                         };
+                        // Each virtual row is a layout root. Fill the list width so
+                        // its flexible name column gets the same space as the header's.
+                        let row = div().w_full().h(px(ROW)).flex().items_center().px(px(6.));
                         match entry {
                             PreparedRow::Heading {
                                 section,
@@ -1059,13 +1062,8 @@ impl Desktop {
                                     Section::Background => p.group_background,
                                     Section::Windows => p.group_windows,
                                 };
-                                let mut line = div()
+                                let mut line = row
                                     .id(SharedString::from(format!("history-section-{key}")))
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
                                     .bg(tone.opacity(tables::HEADING_TINT))
                                     .when(!searching, |d| d.cursor_pointer())
                                     .child(
@@ -1198,13 +1196,8 @@ impl Desktop {
                                     );
                                 let expand_owner = desktop.clone();
                                 let toggle_key = name.clone();
-                                let mut line = div()
+                                let mut line = row
                                     .id(SharedString::from(format!("history-row-{name}")))
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
                                     .when(selected, |d| d.bg(p.control))
                                     .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
                                     .child(
@@ -1369,15 +1362,8 @@ impl Desktop {
                                 trend,
                                 cells,
                             } => {
-                                let mut line = div()
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
-                                    .text_color(p.muted)
-                                    .hover(move |s| s.bg(p.hover))
-                                    .child(
+                                let mut line =
+                                    row.text_color(p.muted).hover(move |s| s.bg(p.hover)).child(
                                         div()
                                             .flex_1()
                                             .min_w(px(200.))
@@ -1413,22 +1399,15 @@ impl Desktop {
                                 );
                             }
                             PreparedRow::Rest { label, cells } => {
-                                let mut line = div()
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
-                                    .text_color(p.faint)
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(200.))
-                                            .pl(px(56.))
-                                            .pr(px(8.))
-                                            .truncate()
-                                            .child(label.clone()),
-                                    );
+                                let mut line = row.text_color(p.faint).child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(200.))
+                                        .pl(px(56.))
+                                        .pr(px(8.))
+                                        .truncate()
+                                        .child(label.clone()),
+                                );
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
