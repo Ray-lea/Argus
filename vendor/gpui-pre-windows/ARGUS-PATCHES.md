@@ -97,6 +97,10 @@ The opaque window mode presents ordinary frames through a BGRA HWND swap chain. 
 
 Large chart regions cache the texel centres of native-density charts or the half-pixel box-filter phases of double-density charts over uniform columns. Thin strokes and dense text can retain finer phases. A shared scrolling backdrop with opaque correction strips avoids repeating travel margins between identical grid columns. Large hardware trees consisting entirely of verified opaque sheets with no bars or foreground place those sheets directly over the root bitmap, saving the group's offscreen allocation. The area-filter shader uses a single bilinear read for a unit footprint wholly inside the atlas tile. Static suffix quads restore their clipped bounds and retained bars restore their entire motion masks. After two seconds of flat handoff frames, a successful swap-chain presentation retires the old chart output and its surface pool.
 
+An individual native-density chart with a clip of at least 65,536 device pixels
+also uses texel-centre phases on uniform columns. This covers the large overview
+cards even when their shallow strip occupies less than a million pixels.
+
 Source: crates.io `gpui-pre-windows` 0.3.12, Zed revision `d2a4fb6ded7c470be25d1541281da3882495b65b`. The upstream Apache-2.0 license and package metadata are retained.
 
 The package-local lockfile and unnormalized manifest are omitted; dependency resolution uses the workspace lockfile.

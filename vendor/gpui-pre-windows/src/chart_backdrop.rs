@@ -95,12 +95,14 @@ impl ImagePlans {
             let sprite = &scene.polychrome_sprites[i];
             let b = sprite.bounds;
             let (h, full_h) = heights(i, columns);
-            let samples = if !large {
-                4
-            } else if (b.size.width.0 - sprite.tile.bounds.size.width.0 as f32).abs() < 0.01 {
+            let native = (b.size.width.0 - sprite.tile.bounds.size.width.0 as f32).abs() < 0.01;
+            let clip = sprite.content_mask.bounds.size;
+            let samples = if native && (large || clip.width.0 * clip.height.0 >= 256. * 256.) {
                 1
-            } else {
+            } else if large {
                 2
+            } else {
+                4
             };
             // Thin strokes get eight horizontal phases when the sheets fit.
             let strips = if h <= 16 {
