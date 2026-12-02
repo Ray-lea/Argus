@@ -197,15 +197,7 @@ pub(crate) fn request_with_timeout_pinned(
     operation: Operation,
     timeout: Duration,
 ) -> Result<Reply> {
-    // Periodic reads fail quietly; probing each would double their traffic
-    // for as long as an old service runs.
-    let probe = !matches!(
-        operation,
-        Operation::Ping
-            | Operation::NetworkSnapshot
-            | Operation::SensorSnapshot {}
-            | Operation::DiskSnapshot {}
-    );
+    let probe = probed(&operation);
     match exchange(name, process, expected_pid, operation, timeout) {
         // A service of another protocol closes the pipe without a reply, and
         // so may one that failed after running the request. Since the first
@@ -220,6 +212,30 @@ pub(crate) fn request_with_timeout_pinned(
         }
         result => result,
     }
+}
+
+/// Whether a request left without a reply is followed here by the Ping that
+/// tells an old service from a failed one. The periodic reads are not:
+/// probing each would double their traffic for as long as an old service
+/// runs. `VerifiedService` asks once for them and remembers the answer.
+pub(crate) fn probed(operation: &Operation) -> bool {
+    !matches!(
+        operation,
+        Operation::Ping
+            | Operation::NetworkSnapshot
+            | Operation::SensorSnapshot {}
+            | Operation::DiskSnapshot {}
+    )
+}
+
+/// Whether the service behind `process` answers a Ping in the version-one
+/// envelope with another protocol than this build's: such a service runs
+/// nothing but Ping for it.
+pub(crate) fn speaks_another_protocol(name: &str, process: &Handle, expected_pid: u32) -> bool {
+    matches!(
+        exchange(name, process, expected_pid, Operation::Ping, PROBE_TIMEOUT),
+        Err(INCOMPATIBLE)
+    )
 }
 
 pub(crate) fn call_pinned<O: RpcOperation>(

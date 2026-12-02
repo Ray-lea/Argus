@@ -47,7 +47,9 @@ impl Executor for ServiceExecutor {
         } else {
             crate::verified::global().pinned()
         };
-        if matches!(&self.route, Ok(Some((pid, _))) if self.outdated == Some(*pid)) {
+        // Known from this executor's own refusal, or from another client's.
+        if matches!(&self.route, Ok(Some((pid, _))) if self.outdated == Some(*pid) || crate::verified::global().outdated(*pid))
+        {
             self.route = Ok(None);
         }
         match &self.route {
@@ -88,6 +90,7 @@ impl Executor for ServiceExecutor {
             // engine checks every process again.
             Err(crate::util::INCOMPATIBLE) => {
                 self.outdated = Some(server);
+                crate::verified::global().mark_outdated(server, handle);
                 self.route = Ok(None);
                 rules::apply_rule(rule, pid, created)
             }
