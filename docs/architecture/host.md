@@ -4,13 +4,15 @@
 
 ## 启动与运行时
 
-`src-gpui/src/lib.rs` 负责应用启动：先处理安装、任务启动、服务和任务管理器辅助模式，再加载设置、诊断日志、单实例通信、采样器与 GPUI 窗口；退出或更新重启前通过 `shutdown_all` 依次关闭采样器、外壳线程与单实例通信。
+`src-gpui/src/lib.rs` 负责应用启动：先处理安装、任务启动、服务和任务管理器辅助模式，再加载设置、诊断日志、单实例通信、采样器与 GPUI 窗口；退出或更新重启前通过 `shutdown_all` 依次关闭采样器、外壳线程与单实例通信。更新安装程序启动后，`exit_now` 做完与正常退出相同的收尾（写入窗口位置与界面偏好、结束磁盘读取标记、调用 `shutdown_all`），再立即结束进程。
 
 `admin.rs` 在创建窗口前处理管理员启动和权限交接。设置页立即应用切换，引导在结束时应用，详见[管理员启动](administrator-startup.md)。安装和卸载前，`argus.exe --argus-close-copies` 结束管理员启动和任务管理器替换目录中的界面副本，释放单实例锁和待替换的文件。
 
-`native_runtime.rs` 提供静态类型的 `HostServices`（`Host`）、合并的 `HostEvent` 队列及主线程调度，不使用动态服务定位器。`app_command.rs` 定义强类型的 `AppCommand`、`AppReply` 与 `HostActionError`，在 `cx.background_executor` 上直接调度后台命令，密码凭据以 `SecretString` 按值传递。`AppReply::OptionalText` 将可选文本缓存为字符串或 JSON `null`，供系统调试器查询等轮询命令去重复用。
+`native_runtime.rs` 提供静态类型的 `HostServices`（`Host`）、合并的 `HostEvent` 队列及主线程调度，不使用动态服务定位器。`Host` 持有的状态定义在不引用它的模块中：快捷键的规则与状态机在 `hotkey.rs`，更新的状态在 `update_state.rs`，托盘锚点的几何在 `tray_anchor.rs`。
 
-`commands.rs` 与 `commands/`（`history`、`process`、`services`、`settings`、`updates`）通过端口适配器连接应用层用例。`errors.rs` 在宿主与界面边界将各类结构化错误译为界面文案，`autostart.rs` 管理登录启动项。平台职责见 [GPUI 开发](../development/gpui.md#平台边界)。
+`app_command.rs` 定义强类型的 `AppCommand`、`AppReply` 与 `HostActionError`，`commands/dispatch.rs` 的 `execute` 把每条命令交给对应的用例。后台命令在 `cx.background_executor` 上直接调度，密码凭据以 `SecretString` 按值传递。`AppReply::OptionalText` 将可选文本缓存为字符串或 JSON `null`，供系统调试器查询等轮询命令去重复用。
+
+`commands.rs` 与 `commands/`（`dispatch`、`history`、`process`、`services`、`settings`、`updates`）通过端口适配器连接应用层用例。`errors.rs` 在宿主与界面边界将各类结构化错误译为界面文案，`autostart.rs` 管理登录启动项。平台职责见 [GPUI 开发](../development/gpui.md#平台边界)。
 
 `crates/argus-app` 作为不依赖界面的应用层，通过 `ports.rs` 定义 `PrivilegeRouter`、`ShellPort`、`GraphicsPort` 与 `DialogPromptPort` 端口。`commands.rs` 返回 `AppActionError`，设置模块拆分为 `settings/{store,monitors,graphics}.rs`，界面偏好由 `preferences.rs` 的 `FilePreferenceStore` 持久化。
 
@@ -30,7 +32,7 @@
 
 ## 窗口与快捷键
 
-平台宿主管理窗口、托盘和全局快捷键。
+平台宿主管理窗口、托盘和全局快捷键。快捷键在主窗口上的注册与 `WM_HOTKEY` 的处理在 `shell/hotkey.rs`，经 `hotkey.rs` 的 `Registrar` 接入状态机。
 
 ### 显示与隐藏的判断
 
@@ -123,7 +125,7 @@ GPUI 上下文正在更新时，窗口将显示器变更通知合并并延后处
 
 ### 定位与淡入
 
-宿主以 `Shell_NotifyIconGetRect` 和所在显示器的工作区计算锚点（`shell/tray_anchor.rs`）。弹出窗口按以下顺序显示：
+宿主以 `Shell_NotifyIconGetRect` 和所在显示器的工作区计算锚点（`tray_anchor.rs`）。弹出窗口按以下顺序显示：
 
 1. 以上次的高度完全透明显示，并完成布局。
 2. 高度不同时，按内容高度与客户区（不含不可见边框）重新定位到托盘图标旁、离任务栏 12 px 处。

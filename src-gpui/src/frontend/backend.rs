@@ -632,6 +632,8 @@ impl Desktop {
         charts::release_textures(window, cx);
         // The pointer reaching the tray icon makes it again before a click.
         self.release_tray(Some(window), cx);
+        // The taskbar preview's DirectWrite state, cached on this thread.
+        crate::shell::clear_preview_painter();
         crate::memory_pressure::release_process_memory();
     }
     /// The chosen `memory.releaseHidden`; a hand edit to a value on offer

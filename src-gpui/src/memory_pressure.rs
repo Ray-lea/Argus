@@ -173,12 +173,11 @@ pub(crate) fn decommit_unused_heaps() {
     }
 }
 
-/// Decommits unused LFH caches, releases cached DirectWrite preview state, then
-/// trims the resident working set once. Allocations still in use remain
-/// committed and return as they are touched.
+/// Decommits unused LFH caches, then trims the resident working set once.
+/// Allocations still in use remain committed and return as they are touched,
+/// so the caller first drops what it caches and can make again.
 pub(crate) fn release_process_memory() {
     use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
-    crate::shell::clear_preview_painter();
     decommit_unused_heaps();
     unsafe {
         if let Err(error) = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) {

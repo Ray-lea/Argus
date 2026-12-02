@@ -6,7 +6,7 @@
 
 Windows 宿主在主窗口上调用 `RegisterHotKey` 注册显示或隐藏窗口的组合，通过 `WM_HOTKEY` 接收通知。宿主和设置页共用[键位与保留组合表](../../resources/hotkey-table.json)和[校验用例](../../src-gpui/tests/hotkey-cases.json)。
 
-[`hotkey.rs`](../../src-gpui/src/hotkey.rs) 把共享键表中的主键转换为 Windows 虚拟键码，以 `MOD_NOREPEAT` 注册。更改组合时，先注册新组合，写入设置成功后再释放旧组合；写入失败则撤销新注册。启动时从设置恢复已保存的组合。
+[`hotkey.rs`](../../src-gpui/src/hotkey.rs) 把共享键表中的主键转换为 Windows 虚拟键码，并决定何时注册与释放；[`shell/hotkey.rs`](../../src-gpui/src/shell/hotkey.rs) 在主窗口上以 `MOD_NOREPEAT` 注册。更改组合时，先注册新组合，写入设置成功后再释放旧组合；写入失败则撤销新注册。启动时从设置恢复已保存的组合。
 
 设置页将 GPUI 的按键名称、当前布局字符和修饰键交给 [`Recording`](../../src-gpui/src/frontend/recorder.rs)，映射为共享键表中的主键。左右修饰键共用标记。修饰键先于主键按下，松开主键时提交组合。
 

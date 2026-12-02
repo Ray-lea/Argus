@@ -22,8 +22,8 @@ fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
     let store = app.settings();
     SettingsView {
         settings: store.get(),
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
-        hotkey_error: crate::hotkey::error(app),
+        autostart: autostart::enabled(&app.package_info().name),
+        hotkey_error: crate::shell::hotkey::error(app),
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
         graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
     }
@@ -177,39 +177,39 @@ pub fn set_background_intervals(
 /// Replaces the show/hide hotkey and turns it on. On failure the old one
 /// stays.
 pub fn set_hotkey(app: &Host, hotkey: String) -> Result<SettingsView, HotkeyError> {
-    crate::hotkey::set(app, &hotkey)?;
+    crate::shell::hotkey::set(app, &hotkey)?;
     Ok(settings_view(app))
 }
 
 /// Turns the hotkey on or off, keeping the combination.
 pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<SettingsView, HotkeyError> {
-    crate::hotkey::set_enabled(app, enabled)?;
+    crate::shell::hotkey::set_enabled(app, enabled)?;
     Ok(settings_view(app))
 }
 
 /// Frees the hotkey while the settings page records a new one.
 pub fn suspend_hotkey(app: &Host) {
-    crate::hotkey::suspend(app);
+    crate::shell::hotkey::suspend(app);
 }
 
 /// Registers the saved hotkey again: after recording, or to retry one that
 /// another program held.
 pub fn resume_hotkey(app: &Host) -> SettingsView {
-    crate::hotkey::resume(app);
+    crate::shell::hotkey::resume(app);
     settings_view(app)
 }
 
 pub fn set_autostart(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    let launcher = app.autolaunch();
+    let product = &app.package_info().name;
     if !enabled {
-        launcher.disable().map_err(|e| e.to_string())?;
+        autostart::disable(product)?;
     } else if let Some(path) = argus_service::admin::launcher(&app.config().identifier) {
         autostart::enable_admin(app, &path)?;
     } else if autostart::running_as_copy() {
         // Enabling as usual would name this copy of the task manager replacement.
-        autostart::enable_installed(&app.package_info().name)?;
+        autostart::enable_installed(product)?;
     } else {
-        launcher.enable().map_err(|e| e.to_string())?;
+        autostart::enable_current(product)?;
     }
     Ok(settings_view(app))
 }

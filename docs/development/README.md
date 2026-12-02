@@ -63,10 +63,13 @@ rustup override set stable-x86_64-pc-windows-msvc
 
 ## 模块依赖环
 
-`node scripts/module-cycles.mjs` 列出各 crate 顶层模块之间的依赖环，以及构成每个环的引用所在的文件与行。现存的环记录在 `scripts/module-cycles.json`，脚本测试据此检查，`pnpm verify` 在这些 crate 的源文件有改动时运行该脚本。检查的两种结果：
+`node scripts/module-cycles.mjs` 列出各 crate 顶层模块之间的依赖环，以及构成每个环的引用所在的文件与行。各 crate 目前均无依赖环，基线 `scripts/module-cycles.json` 为空。脚本测试据此检查，`pnpm verify` 在这些 crate 的源文件有改动时运行该脚本。
 
-- 有模块新进入依赖环时，检查失败并列出相关的引用。解开其中一个方向的引用，不更新基线。
-- 环减少后，运行 `node scripts/module-cycles.mjs --update` 更新基线。
+有模块进入依赖环时，检查失败并列出相关的引用。解开其中一个方向的引用，不把环写进基线，常用的办法有三种：
+
+- 两个模块共用的类型移到二者都依赖的模块，原路径保留重导出，如 `argus-core` 的 `error.rs`。
+- 下层模块需要通知上层时，由上层在安装时传入回调（如 `window_motion::install`）；跨多个模块的流程放在 crate 根，如宿主的 `exit_now`。
+- 持有全部状态的对象只引用不依赖它的状态类型：宿主的 `Host` 引用 `hotkey.rs` 与 `update_state.rs`，用到 `Host` 的系统接入放在 `shell/hotkey.rs` 与 `updater.rs`。
 
 脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。经 `use super::*` 引入后直接使用的名称不计入，结果是实际依赖的下限。
 

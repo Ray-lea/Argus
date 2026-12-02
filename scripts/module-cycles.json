@@ -3,25 +3,5 @@
   "crates/argus-service/src": [],
   "crates/argus-app/src": [],
   "crates/argus-view-logic/src": [],
-  "src-gpui/src": [
-    [
-      "admin",
-      "app_command",
-      "autostart",
-      "commands",
-      "frontend",
-      "hotkey",
-      "instance",
-      "memory_pressure",
-      "native_runtime",
-      "platform",
-      "settings",
-      "shell",
-      "update_transport",
-      "updater",
-      "window_motion",
-      "window_picker",
-      "window_state"
-    ]
-  ]
+  "src-gpui/src": []
 }

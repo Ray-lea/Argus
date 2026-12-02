@@ -3,7 +3,7 @@ use crate::{
     AppState, HistoryDir, Latest,
     hotkey::HotkeyState,
     settings::SettingsStore,
-    updater::{UpdateStatus, Updates},
+    update_state::{UpdateStatus, Updates},
 };
 use argus_app::settings::DeskStyle;
 use std::{
@@ -111,17 +111,17 @@ pub enum HostEvent {
     Restored(RestoredInfo),
     HotkeyChanged,
     ShowUpdate,
-    TrayPanel(crate::shell::Anchor),
+    TrayPanel(crate::tray_anchor::Anchor),
     TrayCard {
         open: bool,
-        anchor: Option<crate::shell::Anchor>,
+        anchor: Option<crate::tray_anchor::Anchor>,
     },
     TrayDismiss,
     TrayWarm {
         soon: bool,
     },
     DesktopMonitor(DesktopMonitorEvent),
-    TaskbarMonitor(crate::shell::Anchor),
+    TaskbarMonitor(crate::tray_anchor::Anchor),
     FilesDropped(Vec<String>),
     TaskManagerReady,
     WindowPicked(WindowPickOutcome),
@@ -339,11 +339,6 @@ impl HostServices {
         let code = self.0.exit.load(Ordering::Acquire);
         (code != i32::MIN).then_some(code)
     }
-    pub fn autolaunch(&self) -> AutoLaunch {
-        AutoLaunch {
-            product: self.package_info().name.clone(),
-        }
-    }
 }
 #[derive(Clone)]
 pub struct NativeWindow {
@@ -400,21 +395,6 @@ impl NativeWindow {
         Ok(())
     }
 }
-pub struct AutoLaunch {
-    product: String,
-}
-impl AutoLaunch {
-    pub fn is_enabled(&self) -> Result<bool> {
-        Ok(crate::autostart::enabled(&self.product))
-    }
-    pub fn enable(&self) -> Result<()> {
-        crate::autostart::enable_current(&self.product).map_err(anyhow::Error::msg)
-    }
-    pub fn disable(&self) -> Result<()> {
-        crate::autostart::disable(&self.product).map_err(anyhow::Error::msg)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Paths;

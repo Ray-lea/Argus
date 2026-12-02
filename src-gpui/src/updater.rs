@@ -17,14 +17,15 @@
 //! its version is installed.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::native_runtime::{Host, HostEvent, Url};
-use crate::update_transport::{Error, Update};
+use crate::update_state::{Inner, Ready};
+pub use crate::update_state::{InstallError, ReleaseEntry, UpdatePhase, UpdateStatus, Updates};
+use crate::update_transport::{Error, SIGNATURE, Update, verify_signed};
 use argus_core::tr;
 use serde::{Deserialize, Serialize};
 
@@ -57,59 +58,6 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const MAX_NOTES_BYTES: usize = 512 * 1024;
 const MAX_RELEASES: usize = 50;
 
-/// One changelog entry, as changelog/zh-CN.md has it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReleaseEntry {
-    pub version: String,
-    /// `YYYY-MM-DD`.
-    pub date: String,
-    /// The entry's Markdown.
-    pub notes: String,
-    /// The entry in other languages, by locale (`de-DE`: changelog/de-DE.md).
-    /// Notes signed before 0.3 have none, those up to 0.4.0 English only.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub translations: BTreeMap<String, String>,
-}
-
-/// Lifecycle phase of the background updater.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum UpdatePhase {
-    Disabled,
-    #[default]
-    Idle,
-    Checking,
-    UpToDate,
-    Available,
-    Downloading,
-    Ready,
-    Installing,
-    Error,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct UpdateStatus {
-    pub state: UpdatePhase,
-    pub version: Option<String>,
-    /// Signed changelog entries of `version` and the releases before it,
-    /// newest first.
-    pub releases: Option<Vec<ReleaseEntry>>,
-    /// Release date, Unix ms.
-    pub date: Option<i64>,
-    pub received: u64,
-    /// The installer's size once known.
-    pub total: Option<u64>,
-    /// Why the last check failed, or why updates are disabled.
-    pub error: Option<String>,
-    /// Last finished check, Unix ms.
-    pub checked_at: Option<i64>,
-    /// Where the last answer came from: "GitHub" or the proxy's host.
-    pub source: Option<String>,
-    /// Not an installation (the standalone exe): updates are downloaded by hand.
-    pub portable: bool,
-}
-
 /// Release notes as a manifest carries them (`argus` in latest.json): the
 /// exact text that was signed, and its signature.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -137,137 +85,6 @@ struct Pending {
     date: Option<i64>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
-}
-
-/// The verified installer of `version`, on disk.
-#[derive(Clone)]
-struct Ready {
-    version: String,
-    path: PathBuf,
-    signature: String,
-}
-
-struct Inner {
-    status: UpdateStatus,
-    ready: Option<Ready>,
-    next_check: i64,
-    /// A check is running (`check`); there is never more than one.
-    checking: bool,
-    /// Bumped by `reset`: what a running check finds after that belongs to
-    /// the channel before, so it drops it and looks again.
-    generation: u64,
-}
-
-impl Inner {
-    fn new(status: UpdateStatus) -> Self {
-        Self {
-            status,
-            ready: None,
-            next_check: 0,
-            checking: false,
-            generation: 0,
-        }
-    }
-
-    /// Forgets the downloaded update (another channel), unless an installer
-    /// is starting. A check under way looks again once it ends, so meanwhile
-    /// the state says checking. Returns whether it forgot.
-    fn reset(&mut self) -> bool {
-        if matches!(
-            self.status.state,
-            UpdatePhase::Disabled | UpdatePhase::Installing
-        ) {
-            return false;
-        }
-        self.generation += 1;
-        self.ready = None;
-        self.next_check = 0;
-        self.status = UpdateStatus {
-            state: if self.checking {
-                UpdatePhase::Checking
-            } else {
-                UpdatePhase::Idle
-            },
-            portable: self.status.portable,
-            ..Default::default()
-        };
-        true
-    }
-
-    /// Starts a check unless one is running: its generation.
-    fn begin_check(&mut self) -> Option<u64> {
-        if self.checking {
-            return None;
-        }
-        self.checking = true;
-        Some(self.generation)
-    }
-
-    /// Ends a check of `generation`, or returns the generation to check again
-    /// for when a reset came meanwhile. Under the same lock as `reset`, so a
-    /// reset either reaches this check or finds none running and the caller
-    /// starts one.
-    fn end_check(&mut self, generation: u64) -> Option<u64> {
-        if self.generation != generation {
-            return Some(self.generation);
-        }
-        self.checking = false;
-        None
-    }
-
-    /// Whether what a check of `generation` found still applies: not after a
-    /// reset, and never while an installer is starting, whose state only the
-    /// install itself ends.
-    fn current(&self, generation: u64) -> bool {
-        self.generation == generation && self.status.state != UpdatePhase::Installing
-    }
-
-    /// Hands out the ready installer to run, now installing.
-    fn start_install(&mut self) -> Option<Ready> {
-        let ready = self
-            .ready
-            .clone()
-            .filter(|_| self.status.state == UpdatePhase::Ready)?;
-        self.status.state = UpdatePhase::Installing;
-        self.status.error = None;
-        Some(ready)
-    }
-
-    /// The installer did not start: offered again, with `error` unless the
-    /// administrator prompt was declined; or, `changed` on disk, dropped.
-    fn install_failed(&mut self, changed: bool, error: Option<String>) {
-        if self.status.state != UpdatePhase::Installing {
-            return;
-        }
-        if changed {
-            self.ready = None;
-            self.next_check = 0;
-            self.status.state = UpdatePhase::Error;
-        } else {
-            self.status.state = UpdatePhase::Ready;
-        }
-        self.status.error = error;
-    }
-}
-
-pub struct Updates(Mutex<Inner>);
-
-/// Why an update was not installed. `cancelled`: the administrator prompt
-/// was declined, which is no failure.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct InstallError {
-    pub cancelled: bool,
-    pub message: String,
-}
-
-impl InstallError {
-    fn failed(message: String) -> Self {
-        Self {
-            cancelled: false,
-            message,
-        }
-    }
 }
 
 fn now_ms() -> i64 {
@@ -546,9 +363,6 @@ fn describe(e: &Error) -> String {
     }
 }
 
-/// What the diagnostic log records for a failed signature check.
-const SIGNATURE: &str = "signature or certificate validation failed";
-
 /// What the log records about an updater error: fixed English words, never
 /// the interface text from `describe` (in Chinese it classifies as nothing
 /// but "operation failed").
@@ -603,40 +417,6 @@ fn join(failures: &[String]) -> String {
 
 fn signature_error(e: &Error) -> bool {
     matches!(e, Error::Minisign | Error::MissingSignedVersion)
-}
-
-/// Checks a minisign signature and the version it was signed for (the
-/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
-/// for the log only.
-pub(crate) fn verify_signed(
-    data: &[u8],
-    signature: &str,
-    pubkey: &str,
-    version: &str,
-) -> Result<(), &'static str> {
-    use base64::Engine;
-    use minisign_verify::{PublicKey, Signature};
-    let failed = || SIGNATURE;
-    // Tauri stores both as base64 of the minisign text files.
-    let text = |base64: &str| {
-        base64::engine::general_purpose::STANDARD
-            .decode(base64.trim())
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(failed)
-    };
-    let key = PublicKey::decode(&text(pubkey)?).map_err(|_| failed())?;
-    let signature = Signature::decode(&text(signature)?).map_err(|_| failed())?;
-    key.verify(data, &signature, true).map_err(|_| failed())?;
-    // Only now is the trusted comment, and the version in it, known to be signed.
-    let signed = signature
-        .trusted_comment()
-        .split('\t')
-        .find_map(|field| field.strip_prefix("version:"));
-    match signed {
-        Some(v) if v.trim_start_matches('v') == version.trim_start_matches('v') => Ok(()),
-        _ => Err(failed()),
-    }
 }
 
 /// The signed release notes a manifest carries, if any.
@@ -1281,14 +1061,7 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
         };
     }
     drop(file);
-    // std::process::exit skips RunEvent::Exit.
-    crate::window_state::flush();
-    crate::disk_reads::finish();
-    crate::shutdown_all(app);
-    crate::stop_network_session();
-    crate::frontend::flush_preferences();
-    log::logger().flush();
-    std::process::exit(0);
+    crate::exit_now(app)
 }
 
 /// Whether the app was relaunched by an update started from the tray; clears the marker.

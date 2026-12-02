@@ -40,7 +40,7 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
             crate::hotkey::install_key_context(hwnd);
             file_drop::install(host, hwnd);
             argus_service::admin::window_relaunch(&host.config().identifier, hwnd);
-            crate::window_motion::install(hwnd);
+            crate::window_motion::install(hwnd, crate::shell::resync_visibility);
             crate::activation::install(hwnd);
             if !options.test {
                 crate::window_picker::install(host, hwnd);
@@ -55,7 +55,7 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
                 crate::shell::sampling_state(windows::Win32::Foundation::HWND(hwnd as _))
             })));
         if !options.test {
-            crate::hotkey::init(host, &native);
+            crate::shell::hotkey::init(host, &native);
         }
         if !options.test || crate::shell::test_tray_delay().is_some() {
             let _ = crate::shell::build_tray(host);

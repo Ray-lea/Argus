@@ -127,6 +127,8 @@ struct Motion {
     /// Whether DWM transitions are currently suppressed for this window.
     suppressed: Cell<bool>,
     ticker: RefCell<Option<Arc<Ticker>>>,
+    /// Told once a change of visibility made here has ended.
+    changed: fn(HWND),
 }
 
 impl Motion {
@@ -164,7 +166,7 @@ impl Motion {
         drop(guard);
         if !changing_visibility() {
             self.shown.set(shown(hwnd));
-            crate::shell::resync_visibility(hwnd);
+            (self.changed)(hwnd);
         }
     }
 
@@ -311,7 +313,9 @@ fn apply(hwnd: HWND, target: Target) {
 }
 
 /// Installed on the window's thread before it can be minimized or restored.
-pub fn install(hwnd: HWND) {
+/// `changed` hears of each change of visibility made here once it has ended:
+/// the window's own messages are not acted on while one is under way.
+pub fn install(hwnd: HWND, changed: fn(HWND)) {
     unsafe {
         let motion = Box::into_raw(Box::new(Motion {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
@@ -323,6 +327,7 @@ pub fn install(hwnd: HWND) {
             shown: Cell::new(shown(hwnd)),
             suppressed: Cell::new(false),
             ticker: RefCell::new(None),
+            changed,
         }));
         if !SetWindowSubclass(hwnd, Some(procedure), SUBCLASS, motion as usize).as_bool() {
             drop(Box::from_raw(motion));

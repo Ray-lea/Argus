@@ -1,4 +1,5 @@
-//! Signed update transport. Application lifecycle and installation stay in updater.rs.
+//! Signed update transport: the manifest, the download and the check of a
+//! signature. Application lifecycle and installation stay in updater.rs.
 use futures_util::StreamExt;
 use serde_json::Value;
 use std::{fmt, time::Duration};
@@ -127,10 +128,47 @@ impl Update {
             bytes.extend_from_slice(&chunk);
             progress(chunk.len(), total);
         }
-        crate::updater::verify_signed(&bytes, &self.signature, &self.pubkey, &self.version)
+        verify_signed(&bytes, &self.signature, &self.pubkey, &self.version)
             .map_err(|_| Error::Minisign)?;
         finished();
         Ok(bytes)
+    }
+}
+
+/// What the diagnostic log records for a failed signature check.
+pub(crate) const SIGNATURE: &str = "signature or certificate validation failed";
+
+/// Checks a minisign signature and the version it was signed for (the
+/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
+/// for the log only.
+pub(crate) fn verify_signed(
+    data: &[u8],
+    signature: &str,
+    pubkey: &str,
+    version: &str,
+) -> Result<(), &'static str> {
+    use base64::Engine;
+    use minisign_verify::{PublicKey, Signature};
+    let failed = || SIGNATURE;
+    // Tauri stores both as base64 of the minisign text files.
+    let text = |base64: &str| {
+        base64::engine::general_purpose::STANDARD
+            .decode(base64.trim())
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .ok_or_else(failed)
+    };
+    let key = PublicKey::decode(&text(pubkey)?).map_err(|_| failed())?;
+    let signature = Signature::decode(&text(signature)?).map_err(|_| failed())?;
+    key.verify(data, &signature, true).map_err(|_| failed())?;
+    // Only now is the trusted comment, and the version in it, known to be signed.
+    let signed = signature
+        .trusted_comment()
+        .split('\t')
+        .find_map(|field| field.strip_prefix("version:"));
+    match signed {
+        Some(v) if v.trim_start_matches('v') == version.trim_start_matches('v') => Ok(()),
+        _ => Err(failed()),
     }
 }
 

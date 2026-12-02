@@ -5,11 +5,11 @@ pub(crate) mod displays;
 pub(crate) mod flyout;
 mod foreground;
 mod gdi_icon;
+pub(crate) mod hotkey;
 mod main_wndproc;
 mod taskbar;
 mod taskbar_draw;
 mod tray;
-mod tray_anchor;
 mod tray_icon;
 mod tray_identity;
 
@@ -34,6 +34,7 @@ use crate::{
     settings::{Settings, TaskbarMonitor, Theme},
 };
 
+use crate::tray_anchor;
 pub use foreground::{
     dismiss_on_foreground, follow_visibility, open_url, resync_visibility, show_main,
     started_hidden, toggle_main, window_state,

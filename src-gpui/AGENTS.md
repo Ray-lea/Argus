@@ -34,7 +34,7 @@
 
 **宿主**
 - 打开页面即发往存储或显卡驱动的新按需查询：照 `commands::disk_details`（`commands/process.rs`）放在标记文件之间（`disk_reads`，机制见 `docs/architecture/host.md`），标记的读写不放到界面线程，界面只读 `disk_reads::held`。等待请求的画面用 `data` 控制的 `diskReadsHeld` 核对（`disk-details-held.json`，模拟快照不读取磁盘）。
-- 宿主命令与错误翻译：前端经 `app_command::AppCommand` / `AppReply` 与 `frontend/command_backend.rs` 强类型分发（无动态字符串桥接；轮询的可选文本命令将 `None` 缓存为 `Value::Null` 以防未配置时逐拍重查），业务用例在 `argus_app::commands`，`commands/{history,process,services,settings,updates}.rs` 与 `shell/{desk,displays,flyout,foreground,gdi_icon,main_wndproc,taskbar,taskbar_draw,tray,tray_anchor,tray_icon,tray_identity}.rs` 负责宿主与 Win32 适配；`argus-core` 和 `argus-service` 的结构化错误统一在 `src-gpui/src/errors.rs` 译为界面文案。
+- 宿主命令与错误翻译：前端经 `app_command::AppCommand` / `AppReply` 与 `frontend/command_backend.rs` 强类型分发（无动态字符串桥接；轮询的可选文本命令将 `None` 缓存为 `Value::Null` 以防未配置时逐拍重查），业务用例在 `argus_app::commands`，`commands/dispatch.rs` 的 `execute` 把命令交给 `commands/{history,process,services,settings,updates}.rs`，它们与 `shell/{desk,displays,flyout,foreground,gdi_icon,hotkey,main_wndproc,taskbar,taskbar_draw,tray,tray_icon,tray_identity}.rs` 负责宿主与 Win32 适配；`argus-core` 和 `argus-service` 的结构化错误统一在 `src-gpui/src/errors.rs` 译为界面文案。
 - 隐藏至托盘的资源回收（`process_icons.rs`、`memory_pressure.rs`）：窗口相关的隐藏图标与预览图集在主窗口回调内直接释放；后台堆压缩只对 `GetProcessHeap()` 调用 `HeapCompact` 与 `HeapOptimizeResources`，不要枚举和压缩进程内的私有堆（避免与后台线程销毁私有堆竞态）。
 
 ## 约束

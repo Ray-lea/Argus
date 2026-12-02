@@ -2,6 +2,7 @@
 //! (`HostShellPort`, `ServicePrivilegeRouter`, `HostGraphicsPort`) and keeps
 //! host-only operations (hotkeys, autostart, updater, admin/taskmgr bridges).
 
+mod dispatch;
 mod history;
 mod process;
 mod services;
@@ -14,7 +15,6 @@ use crate::native_runtime::Host;
 use crate::settings::{Settings, TaskbarMonitor, Theme};
 
 use argus_app::commands as app_commands;
-pub use argus_app::commands::{AppInfo, HistoryUsageView, ServiceDeletion};
 use argus_app::ports::{
     PrivilegeRouter, PrivilegedOperation, PrivilegedReply, PrivilegedRoute, ShellPort,
 };
@@ -23,6 +23,7 @@ use argus_core::handles::HandleReport;
 use argus_core::tr;
 use argus_service::{Operation, Reply, Routed};
 
+pub use dispatch::execute;
 pub use history::{
     clear_history, history_channels, history_events, history_frame, history_move, history_open_dir,
     history_points, history_range, history_reset_dir, history_table, history_usage,
@@ -297,7 +298,7 @@ pub fn pick_path(_app: &Host, folder: bool, task: Option<bool>) -> Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_command::{AppCommand, AppReply, HostActionError, execute};
+    use crate::app_command::{AppCommand, AppReply, HostActionError};
     use crate::native_runtime::Host;
     use crate::settings::SettingsView;
     use crate::{AppState, updater};

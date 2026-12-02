@@ -422,7 +422,7 @@ pub(super) unsafe extern "system" fn procedure(
         }
         if message == WM_SETFOCUS {
             app.app().sampler.send(Control::Refresh);
-            crate::hotkey::retry_failed(app);
+            super::hotkey::retry_failed(app);
         }
         if message == WM_KILLFOCUS {
             app.emit(HostEvent::Blur);

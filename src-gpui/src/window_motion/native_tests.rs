@@ -100,7 +100,7 @@ fn with_window(test: impl FnOnce(HWND) + Send + 'static) {
 #[ignore = "creates windows on an inactive desktop"]
 fn disabling_window_motion_releases_native_commands_and_cleans_an_active_fade() {
     with_window(|hwnd| unsafe {
-        install(hwnd);
+        install(hwnd, crate::shell::resync_visibility);
         perform(hwnd, Op::Enable(false));
         SetWindowPos(
             hwnd,
@@ -252,7 +252,7 @@ fn window_placement_survives_hiding_and_reopening() {
                 .unwrap();
             }
             window_state::install(hwnd, file.clone());
-            install(hwnd);
+            install(hwnd, crate::shell::resync_visibility);
             perform(hwnd, Op::Enable(false));
             assert_eq!(IsWindowVisible(hwnd).as_bool(), visible_start);
             window_state::prepare_show(hwnd);

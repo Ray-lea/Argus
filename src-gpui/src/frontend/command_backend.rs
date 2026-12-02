@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use gpui_kit::gpui::{App, Task};
 use serde_json::{Value, json};
 
-use crate::app_command::{AppCommand, AppReply, HostActionError, RequestMeta, execute};
+use crate::app_command::{AppCommand, AppReply, HostActionError, RequestMeta};
+use crate::commands::execute;
 use crate::native_runtime::Host;
 
 pub(in crate::frontend) enum DispatchOutcome {
