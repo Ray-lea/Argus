@@ -22,7 +22,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
     unsafe { DefWindowProcW(hwnd, msg, w, l) }
 }
 
+/// Whether a change of visibility is under way, and the placement to save,
+/// are the process's, as is the name of the desktop: one window at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn with_window(test: impl FnOnce(HWND) + Send + 'static) {
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let name: Vec<u16> = format!("ArgusWindowMotion-{}", std::process::id())
         .encode_utf16()
         .chain(Some(0))
