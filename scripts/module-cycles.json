@@ -1,0 +1,64 @@
+{
+  "crates/argus-core/src": [
+    [
+      "actions",
+      "cpu",
+      "disk_process",
+      "handles",
+      "process",
+      "system"
+    ],
+    [
+      "gpu_process",
+      "hardware"
+    ],
+    [
+      "history",
+      "watch"
+    ]
+  ],
+  "crates/argus-service/src": [
+    [
+      "cleanup",
+      "diagnostics",
+      "disk",
+      "driver",
+      "handles",
+      "install",
+      "layout",
+      "pe_version",
+      "pipe",
+      "poller",
+      "protocol",
+      "security",
+      "sensors",
+      "taskmgr",
+      "uac",
+      "util",
+      "verified"
+    ]
+  ],
+  "crates/argus-app/src": [],
+  "crates/argus-view-logic/src": [],
+  "src-gpui/src": [
+    [
+      "admin",
+      "app_command",
+      "autostart",
+      "commands",
+      "frontend",
+      "hotkey",
+      "instance",
+      "memory_pressure",
+      "native_runtime",
+      "platform",
+      "settings",
+      "shell",
+      "update_transport",
+      "updater",
+      "window_motion",
+      "window_picker",
+      "window_state"
+    ]
+  ]
+}

@@ -46,7 +46,7 @@ test("a script or scenario gets a syntax check and the script tests", () => {
 test("a Rust change formats and tests its package and lints what depends on it", () => {
   const dependents = { "argus-core": ["argus", "argus-app", "argus-service"] };
   const result = plan(["crates/argus-core/src/util.rs"], { dependents });
-  assert.deepEqual(names(result), ["rustfmt", "clippy", "portable clippy", "rust tests"]);
+  assert.deepEqual(names(result), ["module cycles", "rustfmt", "clippy", "portable clippy", "rust tests"]);
   assert.deepEqual(find(result, "rustfmt").args, ["fmt", "--check", "-p", "argus-core"]);
   const clippy = find(result, "clippy").args;
   for (const p of ["argus-core", "argus", "argus-app", "argus-service"]) assert(clippy.includes(p), p);
@@ -74,6 +74,19 @@ test("a change to a package held to compile off Windows lints all of them for a 
   for (const command of [script, step])
     for (const part of ["--target aarch64-apple-darwin", "-- -D warnings", ...PORTABLE_PACKAGES.map((p) => `-p ${p}`)]) assert(command.includes(part), `${part}: ${command}`);
   assert.match(workflow, /--target aarch64-pc-windows-msvc,aarch64-apple-darwin/, "the runner installs the target");
+});
+
+test("a source file of a crate held to the cycle baseline runs the cycle check first", () => {
+  for (const file of ["crates/argus-service/src/pipe.rs", "src-gpui/src/shell.rs", "crates/argus-view-logic/src/model.rs"]) {
+    const result = plan([file], { ui: false });
+    assert.equal(names(result)[0], "module cycles", file);
+    assert.deepEqual(find(result, "module cycles").args, ["scripts/module-cycles.mjs"]);
+  }
+  for (const file of ["tools/window-probe/src/main.rs", "vendor/gpui-pre/src/window.rs", "crates/argus-core/examples/dump.rs", "Cargo.lock"])
+    assert(!names(plan([file], { ui: false })).includes("module cycles"), file);
+  // The baseline and the script are checked by the script tests, which hold the repository to it.
+  assert.deepEqual(names(plan(["scripts/module-cycles.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["scripts/module-cycles.mjs"])), ["syntax scripts/module-cycles.mjs", "script tests"]);
 });
 
 test("vendored GPUI is checked through Argus and the step files that cover it", () => {

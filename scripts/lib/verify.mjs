@@ -1,6 +1,7 @@
 // Which checks a set of changed files calls for (scripts/verify.mjs): the
 // "验证范围与频率" table of AGENTS.md as rules from paths to commands. Pure,
 // so that the plan for given files can be tested.
+import { CRATES } from "./module-cycles.mjs";
 
 /** Locale-tagged environment of Rust tests, as CI runs them (English Windows). */
 const TEST_ENV = { ARGUS_LOCALE: "en-US" };
@@ -137,10 +138,14 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   if (docsLint.length) add("docs lint", "pnpm", ["docs:lint"], [...docsLint, ...documents]);
   else add("docs lint", "pnpm", ["docs:lint", ...documents], documents);
   add("translations", "pnpm", ["i18n"], why((f) => /^locales\//.test(f) || f === "scripts/i18n.mjs" || f === "resources/locales.json"));
-  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
+  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || f === "scripts/module-cycles.json" || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
   for (const file of scripts.filter((f) => /\.mjs$/.test(f))) add(`syntax ${file}`, "node", ["--check", file], [file]);
   add("script tests", "pnpm", ["test"], scripts);
   add("website", "pnpm", ["site:check"], why((f) => /^website\//.test(f)));
+
+  // A reference added between two modules can close a dependency cycle
+  // (scripts/module-cycles.mjs): read from the sources, in well under a second.
+  add("module cycles", "node", ["scripts/module-cycles.mjs"], why((f) => /\.rs$/.test(f) && CRATES.some((crate) => f.startsWith(`${crate}/src/`))));
 
   // Rust: format the changed packages, Clippy them with what depends on them,
   // test the changed ones. Vendored GPUI is checked through Argus.

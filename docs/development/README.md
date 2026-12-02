@@ -61,6 +61,15 @@ rustup override set stable-x86_64-pc-windows-msvc
 
 路径与检查的对应关系在 `scripts/lib/verify.mjs` 中定义。
 
+## 模块依赖环
+
+`node scripts/module-cycles.mjs` 列出各 crate 顶层模块之间的依赖环，以及构成每个环的引用所在的文件与行。现存的环记录在 `scripts/module-cycles.json`，脚本测试据此检查，`pnpm verify` 在这些 crate 的源文件有改动时运行该脚本。检查的两种结果：
+
+- 有模块新进入依赖环时，检查失败并列出相关的引用。解开其中一个方向的引用，不更新基线。
+- 环减少后，运行 `node scripts/module-cycles.mjs --update` 更新基线。
+
+脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。经 `use super::*` 引入后直接使用的名称不计入，结果是实际依赖的下限。
+
 ## 开发版
 
 开发版由 `start.bat` 启动。开发脚本在编译成功后，把 EXE 复制到独立的目录，再请求上一个开发实例退出；编译失败时，正在运行的版本继续可用。不同的工作区使用各自的设置与单实例锁。
