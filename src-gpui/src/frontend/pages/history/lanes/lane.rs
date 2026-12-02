@@ -64,7 +64,7 @@ impl Desktop {
             clock_lines,
             read_index,
         } = draw;
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = lane.id;
         let span = (to - from).max(1.);
         let reading = self.history_reading(&lane.reading).cloned();
@@ -88,7 +88,7 @@ impl Desktop {
         let bits = self.history_bits();
         let header =
             self.history_lane_header(lane, presence, multi, &eased.axes, read_index, window, cx);
-        let geometry = self.history.geometry.clone();
+        let geometry = self.perf.history.geometry.clone();
         let lane_id = lane.id;
         // The plot: its grid, the curves, the gaps and the marks.
         let mut plot = div()
@@ -147,7 +147,7 @@ impl Desktop {
             }
         }
         // Marks placed by time glide with the curves (`Nudge`).
-        let nudge = self.history.flow_windows.map(|_| Nudge {
+        let nudge = self.perf.history.flow_windows.map(|_| Nudge {
             width: plot_width,
             scale: window.scale_factor(),
         });
@@ -199,7 +199,7 @@ impl Desktop {
             }
         }
         let recorded = reading.as_ref().is_some_and(|r| r.recorded);
-        let generation = self.history.drawn_generation();
+        let generation = self.perf.history.drawn_generation();
         if let (Some((old, leaving, _)), Some(_)) = (fade, &reading) {
             // The window's curves before the switch, as drawn for it, fading out.
             let series = self.history_lane_series(
@@ -233,7 +233,7 @@ impl Desktop {
                 axes,
                 bucket,
             );
-            let (view_from, view_to) = self.history.view;
+            let (view_from, view_to) = self.perf.history.view;
             let curve = history_curve(
                 format!("history-lane-{id}-{generation}"),
                 series,
@@ -246,6 +246,7 @@ impl Desktop {
                     // for the newest reading's window, moved under the window on
                     // screen.
                     None => self
+                        .perf
                         .history
                         .flow_windows
                         .map_or((from, None), |(lanes, _)| lanes.raster()),
@@ -254,10 +255,10 @@ impl Desktop {
             );
             if let Some((_, _, alpha)) = fade {
                 plot = plot.child(div().absolute().inset_0().opacity(alpha).child(curve));
-            } else if let Some((lanes, _)) = self.history.flow_windows {
+            } else if let Some((lanes, _)) = self.perf.history.flow_windows {
                 // The plot fills the box: its bounds are the box's.
                 let bounds = Rc::new(Cell::new(Bounds::default()));
-                self.history.glides.push(Glide {
+                self.perf.history.glides.push(Glide {
                     plot: curve.clone(),
                     bounds: bounds.clone(),
                     start: lanes.start,
@@ -280,7 +281,7 @@ impl Desktop {
             plot = plot.child(self.history_sensors_notice(reading, down, cx));
         }
         // The selection, the pinned moment and the pointer.
-        if let Some((a, b)) = self.history.selection {
+        if let Some((a, b)) = self.perf.history.selection {
             let fa = ((a as f64 - from) / span).clamp(0., 1.) as f32;
             let fb = ((b as f64 - from) / span).clamp(0., 1.) as f32;
             if fb > fa {
@@ -307,13 +308,13 @@ impl Desktop {
                 ));
             }
         }
-        let first = self.history.live_lanes().next().map(|l| l.id) == Some(id);
+        let first = self.perf.history.live_lanes().next().map(|l| l.id) == Some(id);
         // The pinned moment in the lane it was pinned in (else the first).
-        let pinned_here = match self.history.pin_lane {
-            Some(lane) if self.history.live_lanes().any(|l| l.id == lane) => lane == id,
+        let pinned_here = match self.perf.history.pin_lane {
+            Some(lane) if self.perf.history.live_lanes().any(|l| l.id == lane) => lane == id,
             _ => first,
         };
-        if let Some(pin) = self.history.pin.filter(|_| pinned_here) {
+        if let Some(pin) = self.perf.history.pin.filter(|_| pinned_here) {
             let f = ((pin as f64 - from) / span) as f32;
             if (0. ..=1.).contains(&f) {
                 plot = plot.child(place(
@@ -365,8 +366,8 @@ impl Desktop {
         }
         // Over the first lane, what to do with a selection: zoom to it, or let it go.
         if first
-            && self.history.drag.is_none()
-            && let Some((a, b)) = self.history.selection
+            && self.perf.history.drag.is_none()
+            && let Some((a, b)) = self.perf.history.selection
         {
             let middle = (((a + b) as f64 / 2. - from) / span) as f32;
             if (0. ..=1.).contains(&middle) {
@@ -433,6 +434,7 @@ impl Desktop {
         // device pixel while the curves glide under it, its dots taking the
         // values that pass.
         let cursor = self
+            .perf
             .history
             .hover
             .filter(|hover| hover.lane == id)
@@ -503,7 +505,7 @@ impl Desktop {
             target: Some(Drop::Overlay(target)),
             moved: true,
             ..
-        }) = &self.history.drag
+        }) = &self.perf.history.drag
             && *target == id
         {
             plot = plot.child(
@@ -539,7 +541,7 @@ impl Desktop {
             .cursor_crosshair()
             .on_mouse_move(
                 cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
-                    if this.history.drag.is_some() {
+                    if this.perf.history.drag.is_some() {
                         return;
                     }
                     let hover = this
@@ -549,40 +551,41 @@ impl Desktop {
                             lane: lane_id,
                             at,
                         });
-                    if this.history.hover != hover {
-                        this.history.hover = hover;
+                    if this.perf.history.hover != hover {
+                        this.perf.history.hover = hover;
                         this.history_ask_tip(window, cx);
-                        this.history_redraw(window, cx);
+                        this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                     }
                 }),
             )
-            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+            .on_hover(cx.listener(move |this, hovered: &bool, window, _cx| {
                 // Only its own: leaving for the next lane can come after that
                 // lane took the pointer.
                 if !*hovered
                     && this
+                        .perf
                         .history
                         .hover
                         .is_some_and(|hover| hover.lane == lane_id)
-                    && this.history.drag.is_none()
+                    && this.perf.history.drag.is_none()
                 {
-                    this.history.hover = None;
-                    this.history_redraw(window, cx);
+                    this.perf.history.hover = None;
+                    this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                 }
             }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                    this.history.active = lane_id;
+                    this.perf.history.active = lane_id;
                     if event.click_count >= 2 {
-                        this.history.reset_zoom();
-                        this.history.drag = None;
+                        this.perf.history.reset_zoom();
+                        this.perf.history.drag = None;
                         this.load_history(window, cx);
                         cx.notify();
                         return;
                     }
                     if let Some(at) = this.history_time_at(event.position.x, false) {
-                        this.history.drag = Some(Drag::Select {
+                        this.perf.history.drag = Some(Drag::Select {
                             start: at,
                             moved: false,
                             x: f32::from(event.position.x),
@@ -606,25 +609,43 @@ impl Desktop {
                 }
                 // Over the plots the wheel zooms, and with Shift pans.
                 cx.stop_propagation();
+                let was_following = this.perf.history.follow;
+                let before_moment = this.history_moment();
                 if event.modifiers.shift {
-                    let span = this.history.span();
+                    let span = this.perf.history.span();
                     let step = if dx != 0. { dx } else { dy };
-                    this.history
+                    this.perf
+                        .history
                         .pan(-(span as f64 * f64::from(step) / 600.) as i64, state::FAST);
                 } else if let Some(at) = this.history_time_at(event.position.x, true) {
                     // About the pointer, following or not: the window holds
                     // still there (the live button resumes following).
-                    let following = this.history.follow;
                     if this
+                        .perf
                         .history
                         .zoom_at(1.0018f64.powf(-f64::from(dy)), at, state::FAST)
-                        && following
+                        && was_following
                     {
                         this.history_toast("history.toast.paused");
                     }
                 }
                 this.load_history(window, cx);
-                cx.notify();
+                if was_following == this.perf.history.follow
+                    && this.has_region(regions::RegionKind::Page)
+                {
+                    // When already paused, toolbar/navigation and moment-mode
+                    // table rows stay unchanged until query answers arrive.
+                    this.redraw_region(regions::RegionKind::Page, window);
+                    this.refresh_region(regions::RegionKind::HistoryChart, cx);
+                    if this.perf.history.mode == state::TableMode::Range
+                        || this.history_moment() != before_moment
+                    {
+                        this.refresh_region(regions::RegionKind::HistoryTable, cx);
+                    }
+                    window.request_view_redraw(cx.entity_id());
+                } else {
+                    cx.notify();
+                }
             }));
         // The axes' labels either side.
         let label_column = |marks: &[Mark], reading: Option<&Reading>, color: Hsla, right: bool| {
@@ -700,7 +721,8 @@ impl Desktop {
             // Where it is, for a drag arranging the lanes.
             .child(
                 canvas(
-                    self.history
+                    self.perf
+                        .history
                         .lanes_order
                         .recorder(state::LANES, "", &id.to_string()),
                     |_, _, _, _| {},
@@ -740,8 +762,8 @@ impl Desktop {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
-                    if this.history.active != lane_id {
-                        this.history.active = lane_id;
+                    if this.perf.history.active != lane_id {
+                        this.perf.history.active = lane_id;
                         cx.notify();
                     }
                 }),
@@ -779,7 +801,7 @@ impl Desktop {
         points: &Points,
         (from, to): (f64, f64),
     ) -> Option<SensorsDown> {
-        if !reading.service || self.history.source != Source::System {
+        if !reading.service || self.perf.history.source != Source::System {
             return None;
         }
         let key = &reading.keys[0];
@@ -797,7 +819,9 @@ impl Desktop {
         sensors_down(
             self.kernel_sensors_supported(),
             boolean(&self.data["settings"], "kernelSensors"),
-            self.snapshot["hardware"]["cpuSensors"]["state"].as_str(),
+            self.snapshot
+                .as_ref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
         )
     }
 
@@ -835,7 +859,7 @@ impl Desktop {
         button: Option<String>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .absolute()
             .inset_0()
@@ -872,11 +896,11 @@ impl Desktop {
                     self.btn_small("history-service", button, None, widgets::Tone::Plain)
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.act(
-                                Action::Preference("settingsSection".into(), json!("permissions")),
+                                FrontendAction::SettingsSection("permissions".into()),
                                 window,
                                 cx,
                             );
-                            this.act(Action::Page("settings".into()), window, cx);
+                            this.act(FrontendAction::Page("settings".into()), window, cx);
                         })),
                 )
             })

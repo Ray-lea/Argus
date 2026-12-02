@@ -2,7 +2,95 @@
 //! drive the pointer and keyboard through the normal dispatch path, and print
 //! what the interface laid out. Never reachable outside test mode.
 use super::*;
+mod memory;
 impl Desktop {
+    /// Routes JSON test-control preference commands onto typed `FrontendAction`
+    /// variants when they represent UI actions rather than saved preferences.
+    fn dispatch_test_preference(
+        &mut self,
+        key: &str,
+        value: Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let action = match key {
+            "fitProcessColumn" => {
+                let Some(col) = value.as_str() else { return };
+                FrontendAction::FitProcessColumn(col.to_owned())
+            }
+            "processColumnsReset" => FrontendAction::ProcessColumnsReset,
+            "processSort" => {
+                let Some(col) = value["key"].as_str() else {
+                    return;
+                };
+                FrontendAction::ProcessSort {
+                    key: col.to_owned(),
+                    desc: value["desc"].as_bool().unwrap_or(false),
+                }
+            }
+            "toggleProcessColumn" => {
+                let Some(col) = value.as_str() else { return };
+                FrontendAction::ToggleProcessColumn(col.to_owned())
+            }
+            "columnsCategory" => {
+                FrontendAction::ColumnsCategory(value.as_str().unwrap_or("all").to_owned())
+            }
+            "finishOnboarding" => FrontendAction::FinishOnboarding,
+            "configurePrivilege" => FrontendAction::ConfigurePrivilege,
+            "refreshDiskDetails" => {
+                let Some(index) = value.as_u64() else { return };
+                FrontendAction::RefreshDiskDetails(index)
+            }
+            "watchProcess" => FrontendAction::WatchProcess(value),
+            "goToService" => {
+                let Some(name) = value.as_str() else { return };
+                FrontendAction::GoToService(name.to_owned())
+            }
+            "clearSearch" => FrontendAction::ClearSearch,
+            "revealProcess" => FrontendAction::RevealProcess(value),
+            "ruleToggle" => FrontendAction::RuleToggle(value),
+            "ruleDelete" => FrontendAction::RuleDelete(value),
+            "openDetails" => FrontendAction::OpenDetails(value.as_str().map(str::to_owned)),
+            "deleteNote" => {
+                let Some(id) = value.as_str() else { return };
+                FrontendAction::DeleteNote(id.to_owned())
+            }
+            "pin" => FrontendAction::Pin(value.as_str().map(str::to_owned)),
+            "settingsSection" => {
+                FrontendAction::SettingsSection(value.as_str().unwrap_or_default().to_owned())
+            }
+            "historyPage" => {
+                FrontendAction::HistoryPage(value.as_str().unwrap_or("system").to_owned())
+            }
+            pages::performance::rail::HIDE => FrontendAction::SetDeviceHidden(value),
+            pages::performance::rail::RESTORE => FrontendAction::RestoreDevices,
+            pages::performance::rail::DISK_ORDER => FrontendAction::SetDiskOrder(
+                pages::performance::rail::DiskOrder::parse(value.as_str().unwrap_or_default()),
+            ),
+            pages::performance::rail::RESET_ORDER => FrontendAction::ResetDeviceOrder,
+            _ if key.starts_with("filter.") => {
+                self.set_filter(&key[7..], value.as_str().unwrap_or("all"), cx);
+                cx.notify();
+                return;
+            }
+            _ if key.starts_with("dialog.") => {
+                if let Some(modal) = &mut self.overlay.modal {
+                    if !modal.args.is_object() {
+                        modal.args = json!({});
+                    }
+                    modal.args[&key[7..]] = value;
+                }
+                cx.notify();
+                return;
+            }
+            _ => {
+                self.preference(key, value, window, cx);
+                return;
+            }
+        };
+        self.act(action, window, cx);
+    }
+
     /// Prints `ui-settled` once the instance has nothing left to do: no
     /// command awaiting its answer and no shown window with a frame to draw
     /// or present, at three checks in a row 16 ms apart; or after `within` ms
@@ -67,9 +155,10 @@ impl Desktop {
             // A dialog's fields, or the page's own boxes (`historyReadingSearch`).
             for (key, value) in fields {
                 let input = self
+                    .overlay
                     .forms
                     .get(key)
-                    .or_else(|| self.ui.inputs.get(key))
+                    .or_else(|| self.overlay.inputs.get(key))
                     .cloned();
                 if let (Some(input), Some(value)) = (input, value.as_str()) {
                     input.update(cx, |state, cx| state.set_value(value, window, cx));
@@ -93,23 +182,30 @@ impl Desktop {
             let anchor = json!(crate::shell::sample_anchor());
             match flyout.as_str() {
                 Some("card") => {
-                    self.tray_card(&json!({"open": true, "anchor": anchor}), window, cx)
+                    self.tray_card(true, serde_json::from_value(anchor).ok(), window, cx)
                 }
-                Some("panel") => self.tray_flyout(super::tray::Kind::Panel, &anchor, window, cx),
+                Some("panel") => {
+                    if let Ok(anchor) = serde_json::from_value::<crate::shell::Anchor>(anchor) {
+                        self.tray_flyout(super::tray::Kind::Panel, anchor, window, cx);
+                    }
+                }
                 Some("warm") => self.warm_tray(window, cx),
                 _ => {
-                    self.tray_card(&json!({"open": false}), window, cx);
+                    self.tray_card(false, None, window, cx);
                     self.close_tray_panel(cx);
                 }
             }
         }
         // The monitors' settings, through the commands the components page
         // sends; a test instance's taskbar monitor sits on its stand-in.
-        if let Some(change) = control.get("desktopMonitor") {
+        if let Some(change) = control.get("desktopMonitor")
+            && let Ok(patch) =
+                serde_json::from_value::<crate::settings::DesktopMonitorPatch>(change.clone())
+        {
             self.request(
-                "set_desktop_monitor",
-                change.clone(),
+                crate::app_command::AppCommand::SetDesktopMonitor(patch),
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -124,7 +220,7 @@ impl Desktop {
                     .ok()
                     .filter(|displays| !displays.is_empty());
             crate::shell::displays::set_test(displays);
-            self.sync_monitors(cx);
+            self.sync_monitors(Some(window), cx);
         }
         // The edge of the primary display the stand-in taskbars are on
         // ("bottom", "top", "left", "right"): a vertical one on the left or
@@ -136,21 +232,37 @@ impl Desktop {
                 "no taskbar edge {edge}"
             );
         }
-        if let Some(change) = control.get("taskbarMonitor") {
+        if let Some(change) = control.get("taskbarMonitor")
+            && let Ok(patch) =
+                serde_json::from_value::<crate::settings::TaskbarMonitorPatch>(change.clone())
+        {
             self.request(
-                "set_taskbar_monitor",
-                change.clone(),
+                crate::app_command::AppCommand::SetTaskbarMonitor(patch),
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
         }
         // An item of the desktop monitor's menu, as if chosen: the ones
         // that change its settings.
-        if let Some(item) = control["desktopMonitorMenu"].as_str().filter(|item| {
-            matches!(*item, "topmost" | "locked" | "hide") || item.starts_with("look:")
-        }) {
-            self.desktop_monitor_event(&json!({ "menu": item }), window, cx);
+        if let Some(item) = control["desktopMonitorMenu"].as_str() {
+            use crate::native_runtime::{DeskMenuAction, DesktopMonitorEvent};
+            let action = match item {
+                "topmost" => Some(DeskMenuAction::Topmost),
+                "locked" => Some(DeskMenuAction::Locked),
+                "hide" => Some(DeskMenuAction::Hide),
+                "look:strip" => Some(DeskMenuAction::LookStrip),
+                look if look.starts_with("look:") => {
+                    serde_json::from_value::<crate::settings::DeskStyle>(json!(&look[5..]))
+                        .ok()
+                        .map(DeskMenuAction::LookPanel)
+                }
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.desktop_monitor_event(&DesktopMonitorEvent::Menu(action), window, cx);
+            }
         }
         // The taskbar monitor's panel, opened over the monitor on its
         // stand-in but never activated ("open"), closed ("close"), or one of
@@ -159,7 +271,7 @@ impl Desktop {
         match control["taskbarPanel"].as_str() {
             Some("open") => {
                 let anchor = crate::shell::taskbar_monitor_anchor().expect("taskbar monitor shown");
-                self.tray_flyout(super::tray::Kind::Monitor, &json!(anchor), window, cx);
+                self.tray_flyout(super::tray::Kind::Monitor, anchor, window, cx);
             }
             Some("close") => self.close_tray_panel(cx),
             Some(item) => assert!(
@@ -185,8 +297,11 @@ impl Desktop {
         }
         if self.options.fixture.is_some()
             && let Some(restored) = control.get("restored")
+            && let Ok(info) =
+                serde_json::from_value::<crate::native_runtime::RestoredInfo>(restored.clone())
         {
-            let _ = self.host.emit("argus-restored", restored.clone());
+            self.host
+                .emit(crate::native_runtime::HostEvent::Restored(info));
         }
         if self.options.fixture.is_some()
             && let Some(saved) = control.get("restoreWindow")
@@ -240,25 +355,61 @@ impl Desktop {
             let delayed = argus_core::process::testing::counter_reply_delayed();
             #[cfg(not(debug_assertions))]
             let delayed = false;
-            let requested = values(&control["pids"]);
-            let processes = values(&self.snapshot["processes"]);
-            let selected: Vec<_> = processes.iter().filter(|p| requested.contains(&p["pid"])).map(|p| {
-                let row = model::Row::process(p.clone(),0);
-                json!({"pid":p["pid"],"created":p["createTime"],"key":model::identity(p),"sequence":p["sequenceNumber"],
-                    "pending":p["countersPending"],"reused":p["sampleReused"],"cpu":row.metric("cpu"),"memory":row.metric("mem")})
-            }).collect();
+            let requested: Vec<u32> = values(&control["pids"])
+                .iter()
+                .filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()))
+                .collect();
+            let processes = self
+                .snapshot
+                .as_deref()
+                .map(|s| s.processes.as_slice())
+                .unwrap_or_default();
+            let selected: Vec<_> = self
+                .snapshot
+                .as_ref()
+                .map(|snap| {
+                    snap.processes
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| requested.contains(&p.pid))
+                        .map(|(idx, p)| {
+                            let row = model::Row::process_row(Arc::clone(snap), idx as u32, 0);
+                            json!({
+                                "pid": p.pid,
+                                "created": p.create_time,
+                                "key": model::identity(p),
+                                "sequence": p.sequence_number,
+                                "pending": p.counters_pending,
+                                "reused": p.sample_reused,
+                                "cpu": row.metric(columns::ProcessColumn::Cpu),
+                                "memory": row.metric(columns::ProcessColumn::Mem),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             println!(
                 "{}",
-                json!({"event":"process-sampling","label":label,"seq":self.sequence,"timestamp":self.snapshot["timestamp"],
-                "delayed":delayed,"delaySupported":cfg!(debug_assertions),"cpuPoints":self.timeline.points("system.cpu").map_or(0,|p|p.len()),
-                "selected":self.selected.get("processes"),
-                "count":processes.len(),"roster":processes.iter().filter(|p|boolean(p,"listedByRoster")).count(),
-                "reused":processes.iter().filter(|p|boolean(p,"sampleReused")).count(),"pending":processes.iter().filter(|p|boolean(p,"countersPending")).count(),"targets":selected})
+                json!({
+                    "event": "process-sampling",
+                    "label": label,
+                    "seq": self.sequence,
+                    "timestamp": self.snapshot.as_deref().map(|s| s.timestamp),
+                    "delayed": delayed,
+                    "delaySupported": cfg!(debug_assertions),
+                    "cpuPoints": self.charts.timeline.points(&model::SeriesKey::SystemCpu).map_or(0, |p| p.len()),
+                    "selected": self.process.selected.get("processes"),
+                    "count": processes.len(),
+                    "roster": processes.iter().filter(|p| p.listed_by_roster).count(),
+                    "reused": processes.iter().filter(|p| p.sample_reused).count(),
+                    "pending": processes.iter().filter(|p| p.counters_pending).count(),
+                    "targets": selected,
+                })
             );
         }
         if let Some(label) = control["inspectVitals"].as_str() {
             let bounds = self
-                .ui
+                .nav
                 .anchors
                 .borrow()
                 .iter()
@@ -300,14 +451,14 @@ impl Desktop {
         }
         if self.options.fixture.is_some()
             && let Some(value) = control["columnSearch"].as_str()
-            && let Some(input) = self.forms.get("columnsSearch").cloned()
+            && let Some(input) = self.overlay.forms.get("columnsSearch").cloned()
         {
             input.update(cx, |state, cx| {
                 state.replace_all(value.to_owned(), window, cx)
             });
         }
         if let Some(groups) = control["freezeChartGroups"].as_array()
-            && let Some(layer) = self.chart_layer.clone()
+            && let Some(layer) = self.charts.layer.clone()
         {
             layer.update(cx, |layer, _| {
                 layer.frozen_groups = groups
@@ -322,8 +473,8 @@ impl Desktop {
                 .as_f64()
                 .filter(|time| time.is_finite())
         {
-            self.chart_clock.borrow_mut().pause_at(time);
-            if let Some(layer) = self.chart_layer.clone() {
+            self.charts.clock.borrow_mut().pause_at(time);
+            if let Some(layer) = self.charts.layer.clone() {
                 window.on_next_frame(move |window, cx| {
                     layer.update(cx, |layer, cx| {
                         let before = layer.fast_frames;
@@ -424,7 +575,7 @@ impl Desktop {
             .or_else(|| {
                 control["hoverHeader"]
                     .as_str()
-                    .and_then(|id| self.header_bounds.borrow().get(id).copied())
+                    .and_then(|id| self.table_chrome.header_bounds.borrow().get(id).copied())
             })
         {
             let fraction = |index| {
@@ -453,7 +604,7 @@ impl Desktop {
         // middle, click it, or drag it to a fraction of another's height.
         let anchor = |name: &Value| {
             name.as_str().and_then(|name| {
-                self.ui
+                self.nav
                     .anchors
                     .borrow()
                     .get(&SharedString::from(name.to_owned()))
@@ -522,11 +673,11 @@ impl Desktop {
             .as_str()
             .and_then(|name| {
                 if let Some(key) = name.strip_prefix("header:") {
-                    self.header_bounds.borrow().get(key).copied()
+                    self.table_chrome.header_bounds.borrow().get(key).copied()
                 } else if let Some(index) = name.strip_prefix("row:") {
                     self.row_bounds(index.parse().ok()?, cx)
                 } else if name == "about-scroll" {
-                    Some(self.about_scroll.bounds())
+                    Some(self.nav.about_scroll.bounds())
                 } else {
                     anchor(&step["at"])
                 }
@@ -548,10 +699,10 @@ impl Desktop {
                 ))
             });
         if target.is_some() {
-            self.ui.gesture_origin.set(target);
+            self.nav.gesture_origin.set(target);
         }
         if step.is_object()
-            && let Some(origin) = target.or(self.ui.gesture_origin.get())
+            && let Some(origin) = target.or(self.nav.gesture_origin.get())
         {
             let at = origin
                 + point(
@@ -721,17 +872,32 @@ impl Desktop {
             }
             println!(
                 "{}",
-                json!({"event":"ui-conditions","label":label,"processes":self.snapshot["system"]["processCount"],"intervalMs":self.interval,"dpiScale":window.scale_factor(),"gpus":values(&self.snapshot["hardware"]["gpus"]).iter().map(|gpu|json!({"id":gpu["info"]["id"],"clockMhz":gpu["clockMhz"],"clockMaxMhz":gpu["clockMaxMhz"],"boardPowerWatts":gpu["boardPower"]})).collect::<Vec<_>>()})
+                json!({
+                    "event": "ui-conditions",
+                    "label": label,
+                    "processes": self.snapshot.as_deref().map_or(0, |s| s.system.process_count),
+                    "intervalMs": self.interval,
+                    "dpiScale": window.scale_factor(),
+                    "gpus": self.snapshot.as_deref().map(|s| {
+                        s.hardware.gpus.iter().map(|gpu| json!({
+                            "id": gpu.info.id,
+                            "clockMhz": gpu.clock_mhz,
+                            "clockMaxMhz": gpu.clock_max_mhz,
+                            "boardPowerWatts": gpu.board_power,
+                        })).collect::<Vec<_>>()
+                    }).unwrap_or_default(),
+                })
             );
             let fast_frames = self
-                .chart_layer
+                .charts
+                .layer
                 .as_ref()
                 .map_or(0, |layer| layer.read(cx).fast_frames);
             println!(
                 "{}",
                 json!({"event":"ui-retained-frames","label":label,"fastFrames":fast_frames})
             );
-            if let Some(layer) = &self.chart_layer {
+            if let Some(layer) = &self.charts.layer {
                 println!(
                     "{}",
                     json!({"event":"ui-chart-states","label":label,"charts":layer.read(cx).diagnostics(window)})
@@ -744,8 +910,9 @@ impl Desktop {
             let (builds, micros, peak_bytes) = charts::raster_metrics();
             println!(
                 "{}",
-                json!({"event":"ui-chart-work","label":label,"rasterBuilds":builds,"rasterMicros":micros,"peakRasterBuildBytes":peak_bytes})
+                json!({"event":"ui-chart-work","label":label,"rasterBuilds":builds,"rasterMicros":micros,"peakRasterBuildBytes":peak_bytes,"memory":charts::memory_snapshot(cx)})
             );
+            self.inspect_memory(label, cx);
             let frames = window.frame_duration_snapshot();
             let controls = window.window_control_regions();
             let control_matches = |area| {
@@ -772,10 +939,10 @@ impl Desktop {
                 .sum::<usize>();
             // The search box (on pages that have one) and the page bar's end
             // controls take the pointer; the bar's stretch drags the window.
-            let bar = *self.bar_regions.borrow();
+            let bar = *self.nav.bar_regions.borrow();
             let actions_are_client = (!self.has_search()
                 || window
-                    .window_control_area_at(self.toolbar_regions.borrow()[1].center())
+                    .window_control_area_at(self.nav.toolbar_regions.borrow()[1].center())
                     .is_none())
                 && window.window_control_area_at(bar[0].center()).is_none();
             let stretch_drags =
@@ -783,7 +950,7 @@ impl Desktop {
             // Keeping on top is the client's own button; the title row's
             // height under the caption buttons drags the window.
             let keep_on_top_is_client = self
-                .ui
+                .nav
                 .anchors
                 .borrow()
                 .get(caption::KEEP_ON_TOP_BUTTON)
@@ -807,11 +974,12 @@ impl Desktop {
                 "drawMaxMs":frames.draw_duration_histogram.max() as f64/1e6})
             );
             let temperature = self
+                .charts
                 .timeline
-                .points(model::CPU_TEMPERATURE_SERIES)
+                .points(&model::SeriesKey::CpuTemperature)
                 .unwrap_or_default();
-            let about_max = f32::from(self.about_scroll.max_offset().y);
-            let about_offset = f32::from(self.about_scroll.offset().y).abs();
+            let about_max = f32::from(self.nav.about_scroll.max_offset().y);
+            let about_offset = f32::from(self.nav.about_scroll.offset().y).abs();
             let native_window = self.host.get_window("main").and_then(|native| {
                 use windows::Win32::{Foundation::RECT, UI::WindowsAndMessaging::*};
                 let hwnd = native.hwnd().ok()?;
@@ -829,13 +997,13 @@ impl Desktop {
                         && (f32::from(viewport.height) - client.bottom as f32).abs() < 1.
                 }))
             });
-            let mut layout = json!({"event":"ui-layout","label":label,"page":self.page,"device":self.device,
+            let mut layout = json!({"event":"ui-layout","label":label,"page":self.nav.page,"device":self.perf.device,
                 "vitals":self.vitals_band_state(),
-                "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(&self.page),false),
-                    "pids":self.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| if row.members.is_empty(){std::slice::from_ref(&row.raw)}else{row.members.as_slice()}).filter_map(|p|p["pid"].as_u64()).collect::<std::collections::BTreeSet<_>>()},
-                "processTree":{"view":self.view,"visibleRows":self.rows.len(),"visibleChildren":self.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":!self.query.trim().is_empty(),"titles":self.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.held_order},
-                "selectedRow":self.rows.iter().find(|row|self.selected.get(&self.page)==Some(&row.key)).map(|row|row.title.as_str()),
-                "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.chart_clock.borrow().mode)},
+                "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(&self.nav.page),false),
+                    "pids":self.process.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| row.members().map(|p| p.pid)).collect::<std::collections::BTreeSet<_>>()},
+                "processTree":{"view":self.process.view,"visibleRows":self.process.rows.len(),"visibleChildren":self.process.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.process.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":!self.process.query.trim().is_empty(),"titles":self.process.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.table_chrome.held_order},
+                "selectedRow":self.process.rows.iter().find(|row|self.process.selected.get(&self.nav.page)==Some(&row.key)).map(|row|row.title.as_str()),
+                "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
                 "cpuTemperatureHistory":{"recentSamples":temperature.len().min(60),"recentMissing":temperature.iter().rev().take(60).filter(|(_,value)|value.is_none()).count(),"last":temperature.last().and_then(|(_,value)|*value)},
                 "systemBackdrop":crate::platform::supports_backdrop(),"backgroundAlpha":theme::Palette::current(cx).background.a,
                 "graphics":{"softwareRequested":gpui_kit::gpui::windows_software_rendering_requested(),
@@ -857,28 +1025,28 @@ impl Desktop {
                         "pci": target.pci,
                     }))},
                 "userGroups":{"mode":self.user_grouping().key(),"grouped":self.user_groups().is_some(),
-                    "users":model::UserGroups::new(values(&self.snapshot["sessions"])).users(),
-                    "headings":self.rows.iter().filter(|row|row.user.is_some()).map(|row|json!({"key":row.key,"title":row.title,"count":row.raw["entryCount"],"expanded":row.expanded})).collect::<Vec<_>>()},
+                    "users":model::UserGroups::new(self.snapshot.as_deref().map(|s| s.sessions.as_slice()).unwrap_or_default()).users(),
+                    "headings":self.process.rows.iter().filter(|row|row.user.is_some()).map(|row|json!({"key":row.key,"title":row.title,"count":row.entry_count(),"expanded":row.expanded})).collect::<Vec<_>>()},
                 "dialog":self.dialog_test_state(),
                 "tray":self.tray_test_state(cx),
                 "monitors":self.monitors_test_state(cx),
-                "toasts":self.ui.toasts.iter().filter(|toast| toast.leaving.is_none()).map(|toast| toast.text.as_str()).collect::<Vec<_>>(),
+                "toasts":self.overlay.toasts.iter().filter(|toast| toast.leaving.is_none()).map(|toast| toast.text.as_str()).collect::<Vec<_>>(),
                 "diagnosticCopy":if self.options.fixture.is_some() { self.data.get("diagnosticCopy") } else { None },
                 "diagnosticCopyReady":self.options.fixture.is_some() && self.data.contains_key("diagnosticCopy"),
                 "skippedRequest":self.data.get("skippedRequest"),
                 "performance":self.performance_test_state(),
                 "star":self.star_test_state(),
                 "history":self.history_inspect(cx),
-                "sequence":self.sequence,"timestamp":self.snapshot["timestamp"],"processIcons":self.ui.icons.borrow().len(),
+                "sequence":self.sequence,"timestamp":self.snapshot.as_deref().map(|s| s.timestamp),"processIcons":self.process.icons.borrow().len(),
                 "allocationHeadroomBytes":crate::memory_pressure::available_memory(),
                 "nativeWindow":native_window,
                 "width":f32::from(window.viewport_size().width),"height":f32::from(window.viewport_size().height),"scaleFactor":window.scale_factor(),"remSize":f32::from(window.rem_size()),
                 "cpuPlot":self.chart_bounds("cpu-overall-plot").map(|b|[f32::from(b.left()),f32::from(b.top()),f32::from(b.size.width),f32::from(b.size.height)]),
-                "performanceScrollY":f32::from(self.device_scroll.max_offset().y),
-                "performanceCardHeight":self.perf_card_chrome.get().map(|chrome| f32::from(window.viewport_size().height - chrome)),
+                "performanceScrollY":f32::from(self.perf.device_scroll.max_offset().y),
+                "performanceCardHeight":self.perf.card_chrome.get().map(|chrome| f32::from(window.viewport_size().height - chrome)),
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
-                "settingsScrollY":f32::from(self.settings_rail.scroll.max_offset().y),"settingsTop":self.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+                "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(
                 self.picked_rows()
@@ -904,7 +1072,7 @@ impl Desktop {
                 json!(self.options.fixture.as_ref().and(self.data.get("tableCsv")));
             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
             let (level, tab_icons) = self.bar_state();
-            let anchors = self.ui.anchors.borrow();
+            let anchors = self.nav.anchors.borrow();
             let pick_left_of_more = anchors
                 .get(layout::PICK_WINDOW)
                 .zip(anchors.get(layout::MORE))
@@ -916,14 +1084,14 @@ impl Desktop {
             layout["pageBar"] = json!({
                 "level": level,
                 "tabIcons": tab_icons,
-                "pickingWindow": self.picking_window,
+                "pickingWindow": self.process.picking_window,
                 "pickWindowLeftOfMore": pick_left_of_more,
             });
             println!("{layout}");
         }
         if self.options.fixture.is_some()
             && let Some(key) = control["clickHeader"].as_str()
-            && let Some(bounds) = self.header_bounds.borrow().get(key).copied()
+            && let Some(bounds) = self.table_chrome.header_bounds.borrow().get(key).copied()
         {
             // Exercise the real hit target, away from the text and sort indicator.
             let position = point(
@@ -971,7 +1139,7 @@ impl Desktop {
             for (key, value) in data {
                 self.data.insert(key.clone(), value.clone());
             }
-            self.take_connections();
+            self.take_list_data();
         }
         // A sample made up from the current one (fixture only), accepted as a
         // collected one: taken `at` ms from now on the wall clock, with `set`
@@ -986,23 +1154,29 @@ impl Desktop {
                 .unwrap_or_default()
                 .as_secs_f64()
                 * 1000.;
-            let mut snapshot = self.snapshot.clone();
-            snapshot["timestamp"] = json!((wall + number(sample, "at")).round());
-            snapshot["seq"] = json!(self.sequence + 1);
+            let mut raw = self.fixture_raw.clone().unwrap_or_else(|| json!({}));
+            raw["timestamp"] = json!((wall + number(sample, "at")).round());
+            raw["seq"] = json!(self.sequence + 1);
             if let Some(set) = sample["set"].as_object() {
                 for (pointer, value) in set {
-                    if let Some(slot) = snapshot.pointer_mut(pointer) {
+                    if let Some(slot) = raw.pointer_mut(pointer) {
                         *slot = value.clone();
                     }
                 }
             }
-            let full = self.snapshot.is_null()
-                || self.snapshot["hardware"]["cpuSensors"]["state"]
-                    != snapshot["hardware"]["cpuSensors"]["state"];
-            self.accept_snapshot(snapshot, window, cx);
+            self.fixture_raw = Some(raw.clone());
+            let snap: argus_core::Snapshot =
+                serde_json::from_value(raw).expect("valid fixture sample");
+            let prev_state = self
+                .snapshot
+                .as_deref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state));
+            let next_state = snap.hardware.cpu_sensors.as_ref().map(|c| c.state);
+            let full = self.snapshot.is_none() || prev_state != next_state;
+            self.accept_snapshot(Arc::new(snap), window, cx);
             if !self.fixture_samples {
                 self.fixture_samples = true;
-                self.chart_clock.borrow_mut().set_paused(false);
+                self.charts.clock.borrow_mut().set_paused(false);
             }
             if control.as_object().is_some_and(|object| object.len() == 1) {
                 self.notify_snapshot(full, window, cx);
@@ -1014,14 +1188,16 @@ impl Desktop {
         // view shows what it shows while waiting, until `resolve` answers it.
         if self.options.fixture.is_some()
             && let Some(command) = control["hold"]["command"].as_str()
+            && let Ok((cmd, meta)) =
+                crate::app_command::AppCommand::from_test_control(command, &control["hold"]["args"])
         {
             self.next_request += 1;
             self.pending.insert(
                 self.next_request,
                 Pending {
-                    command: command.to_owned(),
+                    command: cmd.pending(),
                     cache: control["hold"]["cache"].as_str().map(str::to_owned),
-                    args: control["hold"]["args"].clone(),
+                    meta,
                 },
             );
         }
@@ -1034,27 +1210,36 @@ impl Desktop {
             let held = self
                 .pending
                 .iter()
-                .find(|(_, pending)| pending.command == command)
+                .find(|(_, pending)| pending.command.command_name() == command)
                 .map(|(id, _)| *id);
-            let id = held.unwrap_or_else(|| {
-                self.next_request += 1;
-                self.pending.insert(
-                    self.next_request,
-                    Pending {
-                        command: command.to_owned(),
-                        cache: answer["cache"].as_str().map(str::to_owned),
-                        args: answer["args"].clone(),
-                    },
-                );
-                self.next_request
-            });
-            let value = answer["value"].clone();
-            let result = if boolean(answer, "ok") {
-                Ok(value)
-            } else {
-                Err(value)
+            let id = match held {
+                Some(id) => Some(id),
+                None => crate::app_command::AppCommand::from_test_control(command, &answer["args"])
+                    .ok()
+                    .map(|(cmd, meta)| {
+                        self.next_request += 1;
+                        self.pending.insert(
+                            self.next_request,
+                            Pending {
+                                command: cmd.pending(),
+                                cache: answer["cache"].as_str().map(str::to_owned),
+                                meta,
+                            },
+                        );
+                        self.next_request
+                    }),
             };
-            self.complete(id, result, window, cx);
+            if let Some(id) = id {
+                let value = answer["value"].clone();
+                let result = if boolean(answer, "ok") {
+                    crate::app_command::AppReply::from_resolve(command, value)
+                } else {
+                    Err(crate::app_command::HostActionError::from_resolve(
+                        command, value,
+                    ))
+                };
+                self.complete(id, result, window, cx);
+            }
         }
         if let Some(text) = control["toast"].as_str() {
             self.notify_toast(widgets::ToastKind::Info, text.to_owned());
@@ -1108,7 +1293,7 @@ impl Desktop {
         }
         if self.options.fixture.is_some()
             && let Some(id) = control["clickSelect"].as_str()
-            && let Some(bounds) = self.ui.anchors.borrow().get(id).copied()
+            && let Some(bounds) = self.nav.anchors.borrow().get(id).copied()
         {
             let position = bounds.center();
             window.defer(cx, move |window, cx| {
@@ -1135,7 +1320,7 @@ impl Desktop {
             });
         }
         if let Some(section) = control["settingsSection"].as_str() {
-            self.preference("settingsSection", json!(section), window, cx);
+            self.set_settings_section(section, window, cx);
         }
         if let (Some(section), Some(item)) = (
             control["locate"]["section"].as_str(),
@@ -1147,41 +1332,52 @@ impl Desktop {
         if let Some(label) = control["inspectLayout"].as_str() {
             println!(
                 "{}",
-                json!({"event":"ui-render-counts","label":label,"desktop":self.render_count,"chartTicks":self.chart_frame,"sort":self.sort,"descending":self.descending})
+                json!({"event":"ui-render-counts","label":label,"desktop":self.nav.render_count.get(),"chartTicks":self.charts.frame,"sort":self.process.sort,"descending":self.process.descending})
             );
         }
         // The page's rows as built, to inspect titles and ordering.
         if let Some(label) = control["dumpRows"].as_str() {
             let rows: Vec<Value> = self
+                .process
                 .rows
                 .iter()
                 .map(|row| {
-                    let count = if row.section.is_some() {
-                        row.raw["entryCount"].clone()
-                    } else if self.page == "network" && row.expandable {
-                        row.raw["connectionCount"].clone()
+                    let count = if row.section.is_some()
+                        || (self.nav.page == "network" && row.expandable)
+                    {
+                        json!(row.entry_count())
                     } else {
-                        json!(row.members.len())
+                        json!(row.member_count())
                     };
-                    json!({"key":row.key,"title":row.title,"detail":row.detail,"depth":row.depth,"count":count,"section":row.section,"nested":row.nested,"cpu":row.metric("cpu"),"gpu":row.metric("gpu")})
+                    json!({
+                        "key": row.key,
+                        "title": row.title,
+                        "detail": row.detail,
+                        "depth": row.depth,
+                        "count": count,
+                        "section": row.section,
+                        "nested": row.nested,
+                        "cpu": row.metric(columns::ProcessColumn::Cpu),
+                        "gpu": row.metric(columns::ProcessColumn::Gpu),
+                    })
                 })
                 .collect();
             println!(
                 "{}",
-                json!({"event":"rows","label":label,"page":self.page,"view":self.view,"sort":self.sort,"descending":self.descending,"rows":rows})
+                json!({"event":"rows","label":label,"page":self.nav.page,"view":self.process.view,"sort":self.process.sort,"descending":self.process.descending,"rows":rows})
             );
         }
         if let Some(key) = control["sort"].as_str() {
-            self.act(Action::Sort(key.into()), window, cx);
+            self.act(FrontendAction::Sort(key.into()), window, cx);
         }
         if let Some(index) = control["foldRow"].as_u64()
-            && let Some(row) = self.rows.get(index as usize)
+            && let Some(row) = self.process.rows.get(index as usize)
         {
-            self.act(Action::Fold(row.key.clone()), window, cx);
+            self.act(FrontendAction::Fold(row.key.clone()), window, cx);
         }
         // The details pane's width, as dragging its edge sets it (test only).
         if let Some(width) = control["detailsWidth"].as_f64() {
-            self.details_width = Self::clamp_details_width(width as f32, window);
+            self.process.details_width = Self::clamp_details_width(width as f32, window);
         }
         for key in [
             "navPosition",
@@ -1197,45 +1393,49 @@ impl Desktop {
             "uiScale",
         ] {
             if let Some(value) = control.get(key) {
-                self.preference(key, value.clone(), window, cx);
+                self.dispatch_test_preference(key, value.clone(), window, cx);
             }
         }
         // Any preference, through the same path as the interface's own
         // controls: `{"preference": {"diskPage": "details"}}`.
         if let Some(preferences) = control["preference"].as_object() {
             for (key, value) in preferences {
-                self.preference(key, value.clone(), window, cx);
+                self.dispatch_test_preference(key, value.clone(), window, cx);
             }
         }
         if let Some(mode) = control["motion"].as_str() {
             self.preference("motion.chartMode", json!(mode), window, cx);
         }
-        if let Some(language) = control["language"].as_str() {
+        if let Some(language) = control["language"].as_str()
+            && let Ok(language) = serde_json::from_value(json!(language))
+        {
             self.request(
-                "set_language",
-                json!({"language":language}),
+                crate::app_command::AppCommand::SetLanguage { language },
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
         }
         if let Some(page) = control["page"].as_str() {
-            self.act(Action::Page(page.into()), window, cx);
+            self.act(FrontendAction::Page(page.into()), window, cx);
         }
         if let Some(query) = control["query"].as_str() {
-            self.query = query.into();
-            self.search
+            self.process.query = query.into();
+            self.process
+                .search
                 .update(cx, |s, cx| s.set_value(query.to_owned(), window, cx));
             self.rebuild_rows(false, cx);
         }
         if let Some(index) = control["selectRow"].as_u64()
-            && let Some(row) = self.rows.get(index as usize)
+            && let Some(row) = self.process.rows.get(index as usize)
         {
-            self.act(Action::Select(row.key.clone()), window, cx);
+            self.act(FrontendAction::Select(row.key.clone()), window, cx);
         }
         if let Some(key) = control["headerMenu"].as_str() {
             // As a right press at the start of that column's header would.
             let at = self
+                .table_chrome
                 .header_bounds
                 .borrow()
                 .get(key)
@@ -1247,52 +1447,55 @@ impl Desktop {
             self.open_row_menu(index as usize, window, cx);
         }
         if control["dismiss"].as_bool() == Some(true) {
-            self.act(Action::CloseOverlay, window, cx);
+            self.act(FrontendAction::CloseOverlay, window, cx);
         }
         if let Some(view) = control["view"].as_str() {
-            self.act(Action::View(view.into()), window, cx);
+            self.act(FrontendAction::View(view.into()), window, cx);
         }
         if let Some(view) = control["connectionView"].as_str() {
-            self.act(Action::ConnectionView(view.into()), window, cx);
+            self.act(FrontendAction::ConnectionView(view.into()), window, cx);
         }
         if let Some(device) = control["device"].as_str() {
-            self.act(Action::Device(device.into()), window, cx);
+            self.act(FrontendAction::Device(device.into()), window, cx);
         }
         if let Some(kind) = control["deviceKind"].as_str() {
+            let hw = self.snapshot.as_deref().map(|s| &s.hardware);
             let device = match kind {
                 "cpu" | "memory" => Some(kind.to_owned()),
-                "gpu" => self.snapshot["hardware"]["gpus"][0]["info"]["id"]
-                    .as_str()
-                    .map(|id| format!("gpu:{id}")),
-                "npu" => self.snapshot["hardware"]["npus"][0]["id"]
-                    .as_str()
-                    .map(|id| format!("npu:{id}")),
-                "disk" => self.snapshot["hardware"]["disks"][0]["info"]["index"]
-                    .as_u64()
-                    .map(|id| format!("disk:{id}")),
-                "network" => self.snapshot["hardware"]["nics"][0]["info"]["id"]
-                    .as_str()
-                    .map(|id| format!("nic:{id}")),
+                "gpu" => hw
+                    .and_then(|h| h.gpus.first())
+                    .map(|g| format!("gpu:{}", g.info.id)),
+                "npu" => hw
+                    .and_then(|h| h.npus.first())
+                    .map(|n| format!("npu:{}", n.id)),
+                "disk" => hw
+                    .and_then(|h| h.disks.first())
+                    .map(|d| format!("disk:{}", d.info.index)),
+                "network" => hw
+                    .and_then(|h| h.nics.first())
+                    .map(|n| format!("nic:{}", n.info.id)),
                 _ => None,
             };
             if let Some(device) = device {
-                self.act(Action::Device(device), window, cx);
+                self.act(FrontendAction::Device(device), window, cx);
             }
         }
         if let Some(mode) = control["cpuMode"].as_str() {
-            self.act(Action::CpuMode(mode.into()), window, cx);
+            self.act(FrontendAction::CpuMode(mode.into()), window, cx);
         }
         if !control["details"].is_null() {
-            self.details_mode = DetailsMode::parse(&control["details"]);
+            self.process.details_mode = DetailsMode::parse(&control["details"]);
         }
         if let Some(dialog) = control["dialog"].as_str() {
             self.open_dialog(dialog, control["args"].clone(), window, cx);
         }
-        if let Some(theme) = control["theme"].as_str() {
+        if let Some(theme) = control["theme"].as_str()
+            && let Ok(theme) = serde_json::from_value(json!(theme))
+        {
             self.request(
-                "set_theme",
-                json!({"theme":theme}),
+                crate::app_command::AppCommand::SetTheme { theme },
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -1306,14 +1509,17 @@ impl Desktop {
                 Value::String(s) if s == "start" => self.begin_window_pick(cx),
                 Value::String(s) if s == "cancel" => self.cancel_window_pick(cx),
                 Value::String(s) if s == "clicked" => {
-                    self.window_picked(&json!({ "state": "clicked" }), window, cx);
+                    self.window_picked(
+                        &crate::native_runtime::WindowPickOutcome::Clicked,
+                        window,
+                        cx,
+                    );
                 }
                 Value::Object(_) => self.window_picked(
-                    &json!({
-                        "state": "picked",
-                        "pid": pick["pid"],
-                        "createTime": pick["createTime"],
-                    }),
+                    &crate::native_runtime::WindowPickOutcome::Picked {
+                        pid: pick["pid"].as_u64().unwrap_or(0),
+                        create_time: pick["createTime"].as_i64(),
+                    },
                     window,
                     cx,
                 ),

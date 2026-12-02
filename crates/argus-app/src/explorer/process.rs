@@ -17,10 +17,9 @@ use windows::Win32::System::SystemServices::{
 };
 use windows::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
-    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
-    GetCurrentThreadId, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
-    OpenProcess, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, PROCESS_CREATE_PROCESS, PROCESS_INFORMATION,
-    ResumeThread, STARTUPINFOEXW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+    EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetCurrentThreadId, OpenProcess,
+    PROCESS_CREATE_PROCESS, PROCESS_INFORMATION, ResumeThread, STARTUPINFOEXW, TerminateProcess,
+    WaitForSingleObject,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -28,50 +27,7 @@ use super::{
     ErrorKind, RestartError, Shell, Stage, token, token_data, verify_replacement_token,
     verify_shell_token,
 };
-use crate::tasks::{Environment, Handle, quote, wide};
-
-/// An attribute list that makes `parent` the new process's parent: the child
-/// takes that process's token, logon session and job instead of the creator's.
-pub(crate) struct ParentAttribute {
-    list: Vec<usize>,
-    parent: Box<HANDLE>,
-}
-
-impl ParentAttribute {
-    pub(crate) fn new(parent: HANDLE) -> windows::core::Result<Self> {
-        let mut bytes = 0;
-        let _ = unsafe { InitializeProcThreadAttributeList(None, 1, None, &mut bytes) };
-        let mut list = vec![0; bytes.div_ceil(size_of::<usize>())];
-        let pointer = LPPROC_THREAD_ATTRIBUTE_LIST(list.as_mut_ptr().cast());
-        unsafe { InitializeProcThreadAttributeList(Some(pointer), 1, None, &mut bytes) }?;
-        let mut value = Self {
-            list,
-            parent: Box::new(parent),
-        };
-        unsafe {
-            UpdateProcThreadAttribute(
-                value.pointer(),
-                0,
-                PROC_THREAD_ATTRIBUTE_PARENT_PROCESS as usize,
-                Some((&raw const *value.parent).cast()),
-                size_of::<HANDLE>(),
-                None,
-                None,
-            )
-        }?;
-        Ok(value)
-    }
-
-    pub(crate) fn pointer(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
-        LPPROC_THREAD_ATTRIBUTE_LIST(self.list.as_mut_ptr().cast())
-    }
-}
-
-impl Drop for ParentAttribute {
-    fn drop(&mut self) {
-        unsafe { DeleteProcThreadAttributeList(self.pointer()) };
-    }
-}
+use crate::tasks::{Environment, Handle, ParentAttribute, quote, wide};
 
 fn desktop() -> windows::core::Result<Vec<u16>> {
     fn name(handle: HANDLE) -> windows::core::Result<String> {
@@ -238,7 +194,7 @@ mod tests {
         let shell = Shell {
             identity: super::super::Identity {
                 pid: unsafe { GetCurrentProcessId() },
-                create_time: 0,
+                create_time: argus_core::ProcessBirthMs::KERNEL_BOOT,
             },
             process: Handle(
                 unsafe {

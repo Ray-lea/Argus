@@ -1,13 +1,16 @@
 //! Application services and local notifications, independent of a browser runtime.
-use serde::Serialize;
+use crate::{
+    AppState, HistoryDir, Latest,
+    hotkey::HotkeyState,
+    settings::SettingsStore,
+    updater::{UpdateStatus, Updates},
+};
+use argus_app::settings::DeskStyle;
 use std::{
-    any::{Any, TypeId},
-    collections::{HashMap, VecDeque},
-    marker::PhantomData,
-    ops::Deref,
+    collections::VecDeque,
     path::PathBuf,
     sync::{
-        Arc, Mutex, RwLock,
+        Arc, Mutex,
         atomic::{AtomicI32, AtomicIsize, Ordering},
     },
 };
@@ -16,13 +19,6 @@ use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
 
 pub type Result<T> = anyhow::Result<T>;
 pub use argus_app::channel::Channel;
-pub struct State<'a, T: Send + Sync + 'static>(Arc<T>, PhantomData<&'a T>);
-impl<T: Send + Sync + 'static> Deref for State<'_, T> {
-    type Target = T;
-    fn deref(&self) -> &T {
-        &self.0
-    }
-}
 pub struct Config {
     pub identifier: String,
 }
@@ -32,6 +28,11 @@ pub struct Package {
 #[derive(Clone)]
 pub struct Paths {
     id: String,
+}
+impl Paths {
+    pub(crate) fn new(identifier: String) -> Self {
+        Self { id: identifier }
+    }
 }
 /// Test identities may keep their folders below a root of their own, so that a
 /// sandbox without access to the real application-data folders can run them.
@@ -68,27 +69,132 @@ impl Paths {
         Ok(self.app_local_data_dir()?.join("logs"))
     }
 }
-#[derive(Clone, Debug)]
-pub struct Event {
-    pub name: String,
-    pub value: serde_json::Value,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeskMenuAction {
+    Topmost,
+    Locked,
+    Hide,
+    Settings,
+    LookStrip,
+    LookPanel(DeskStyle),
 }
+
+#[derive(Clone, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RestoredInfo {
+    pub from: String,
+    pub away_ms: u64,
+    pub first_show: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+pub enum DesktopMonitorEvent {
+    Moved([i32; 2]),
+    Menu(DeskMenuAction),
+}
+
+#[derive(Clone, Debug)]
+pub enum WindowPickOutcome {
+    Clicked,
+    Cancelled,
+    Picked { pid: u64, create_time: Option<i64> },
+}
+
+#[derive(Clone, Debug)]
+pub enum HostEvent {
+    UpdateStatus(UpdateStatus),
+    ThemeChanged {
+        dark: bool,
+    },
+    LanguageChanged,
+    Blur,
+    Restored(RestoredInfo),
+    HotkeyChanged,
+    ShowUpdate,
+    TrayPanel(crate::shell::Anchor),
+    TrayCard {
+        open: bool,
+        anchor: Option<crate::shell::Anchor>,
+    },
+    TrayDismiss,
+    TrayWarm {
+        soon: bool,
+    },
+    DesktopMonitor(DesktopMonitorEvent),
+    TaskbarMonitor(crate::shell::Anchor),
+    FilesDropped(Vec<String>),
+    TaskManagerReady,
+    WindowPicked(WindowPickOutcome),
+    TestControl(serde_json::Value),
+}
+
+impl HostEvent {
+    pub fn trace_name(&self) -> &'static str {
+        match self {
+            Self::UpdateStatus(_) => "update-status",
+            Self::ThemeChanged { .. } => "argus-theme",
+            Self::LanguageChanged => "argus-language",
+            Self::Blur => "argus-blur",
+            Self::Restored(_) => "argus-restored",
+            Self::HotkeyChanged => "argus-hotkey-changed",
+            Self::ShowUpdate => "argus-show-update",
+            Self::TrayPanel(_) => "argus-tray-panel",
+            Self::TrayCard { .. } => "argus-tray-card",
+            Self::TrayDismiss => "argus-tray-dismiss",
+            Self::TrayWarm { .. } => "argus-tray-warm",
+            Self::DesktopMonitor(_) => "argus-desktop-monitor",
+            Self::TaskbarMonitor(_) => "argus-taskbar-monitor",
+            Self::FilesDropped(_) => "argus-files-dropped",
+            Self::TaskManagerReady => "argus-taskmgr-ready",
+            Self::WindowPicked(_) => "argus-window-picked",
+            Self::TestControl(_) => "test-control",
+        }
+    }
+
+    fn dedup_matches(&self, other: &Self) -> bool {
+        matches!(
+            (self, other),
+            (Self::UpdateStatus(_), Self::UpdateStatus(_))
+                | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
+                | (Self::LanguageChanged, Self::LanguageChanged)
+        )
+    }
+}
+
 type MainTask = Box<dyn FnOnce() + Send>;
 struct Shared {
     config: Config,
     package: Package,
-    states: RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>,
+    app: AppState,
+    settings: SettingsStore,
+    hotkey: HotkeyState,
+    latest: Latest,
+    history_dir: HistoryDir,
+    updates: Updates,
+    instance_hwnd: AtomicIsize,
     hwnd: AtomicIsize,
-    events: Mutex<VecDeque<Event>>,
+    events: Mutex<VecDeque<HostEvent>>,
     main: Mutex<VecDeque<MainTask>>,
     wake: smol::channel::Sender<()>,
     receiver: smol::channel::Receiver<()>,
     exit: AtomicI32,
 }
+
+pub type Host = HostServices;
+
 #[derive(Clone)]
-pub struct Host(Arc<Shared>);
-impl Host {
-    pub fn new(identifier: String) -> Self {
+pub struct HostServices(Arc<Shared>);
+
+impl HostServices {
+    pub fn new(
+        identifier: String,
+        app: AppState,
+        settings: SettingsStore,
+        hotkey: HotkeyState,
+        latest: Latest,
+        history_dir: HistoryDir,
+        updates: Updates,
+    ) -> Self {
         let (wake, receiver) = smol::channel::bounded(1);
         let name = if identifier == argus_app::config::identifier() {
             argus_app::config::product_name().to_owned()
@@ -98,7 +204,13 @@ impl Host {
         Self(Arc::new(Shared {
             config: Config { identifier },
             package: Package { name },
-            states: RwLock::default(),
+            app,
+            settings,
+            hotkey,
+            latest,
+            history_dir,
+            updates,
+            instance_hwnd: AtomicIsize::new(0),
             hwnd: AtomicIsize::new(0),
             events: Mutex::default(),
             main: Mutex::default(),
@@ -107,6 +219,48 @@ impl Host {
             exit: AtomicI32::new(i32::MIN),
         }))
     }
+
+    #[cfg(test)]
+    pub fn for_test(identifier: impl Into<String>, root: &std::path::Path) -> Self {
+        let app = AppState {
+            sampler: crate::sampler::Sampler::inactive(),
+            elevated: false,
+            task_manager_start: false,
+            meta: argus_core::meta::MetaStore::inactive(),
+            services: argus_core::services::ServiceCatalog::default(),
+            rules: Arc::new(argus_service::RuleRunner::inactive()),
+        };
+        Self::for_test_with(identifier, &root.join("settings.json"), root, true, app)
+    }
+
+    #[cfg(test)]
+    pub fn for_test_with(
+        identifier: impl Into<String>,
+        settings_path: &std::path::Path,
+        history_path: &std::path::Path,
+        recording_allowed: bool,
+        app: AppState,
+    ) -> Self {
+        let identifier = identifier.into();
+        let settings = SettingsStore::load(settings_path.to_path_buf());
+        let default = history_path.to_path_buf();
+        let history_dir = HistoryDir {
+            path: std::sync::RwLock::new(default.clone()),
+            default,
+            recording_allowed,
+        };
+        let (updates, _) = crate::updater::init_updates(&identifier);
+        Self::new(
+            identifier,
+            app,
+            settings,
+            HotkeyState::default(),
+            Latest::default(),
+            history_dir,
+            updates,
+        )
+    }
+
     pub fn config(&self) -> &Config {
         &self.0.config
     }
@@ -114,51 +268,50 @@ impl Host {
         &self.0.package
     }
     pub fn path(&self) -> Paths {
-        Paths {
-            id: self.0.config.identifier.clone(),
-        }
+        Paths::new(self.0.config.identifier.clone())
     }
-    pub fn manage<T: Send + Sync + 'static>(&self, value: T) {
-        self.0
-            .states
-            .write()
-            .unwrap()
-            .insert(TypeId::of::<T>(), Arc::new(value));
+    pub fn app(&self) -> &AppState {
+        &self.0.app
     }
-    pub fn try_state<T: Send + Sync + 'static>(&self) -> Option<State<'_, T>> {
-        self.0
-            .states
-            .read()
-            .unwrap()
-            .get(&TypeId::of::<T>())
-            .cloned()?
-            .downcast()
-            .ok()
-            .map(|v| State(v, PhantomData))
+    pub fn settings(&self) -> &SettingsStore {
+        &self.0.settings
     }
-    pub fn state<T: Send + Sync + 'static>(&self) -> State<'_, T> {
-        self.try_state().expect("registered application state")
+    pub fn hotkey(&self) -> &HotkeyState {
+        &self.0.hotkey
+    }
+    pub fn latest(&self) -> &Latest {
+        &self.0.latest
+    }
+    pub fn history_dir(&self) -> &HistoryDir {
+        &self.0.history_dir
+    }
+    pub fn updates(&self) -> &Updates {
+        &self.0.updates
+    }
+    pub fn set_instance_hwnd(&self, hwnd: isize) {
+        self.0.instance_hwnd.store(hwnd, Ordering::Release);
+    }
+    pub fn take_instance_hwnd(&self) -> Option<HWND> {
+        let value = self.0.instance_hwnd.swap(0, Ordering::AcqRel);
+        (value != 0).then_some(HWND(value as _))
     }
     pub fn bind_window(&self, hwnd: HWND) {
         self.0.hwnd.store(hwnd.0 as isize, Ordering::Release);
+    }
+    pub fn hwnd(&self) -> Option<HWND> {
+        let value = self.0.hwnd.load(Ordering::Acquire);
+        (value != 0).then_some(HWND(value as _))
     }
     pub fn get_window(&self, label: &str) -> Option<NativeWindow> {
         (label == "main" && self.0.hwnd.load(Ordering::Acquire) != 0)
             .then(|| NativeWindow { host: self.clone() })
     }
-    pub fn emit(&self, name: &str, value: impl Serialize) -> Result<()> {
-        let value = serde_json::to_value(value)?;
+    pub fn emit(&self, event: HostEvent) {
         let mut queue = self.0.events.lock().unwrap();
-        if matches!(name, "update-status" | "argus-theme" | "argus-language") {
-            queue.retain(|event| event.name != name);
-        }
-        queue.push_back(Event {
-            name: name.into(),
-            value,
-        });
+        queue.retain(|queued| !event.dedup_matches(queued));
+        queue.push_back(event);
         drop(queue);
         self.wake();
-        Ok(())
     }
     pub fn wake(&self) {
         let _ = self.0.wake.try_send(());
@@ -166,7 +319,7 @@ impl Host {
     pub fn notifications(&self) -> smol::channel::Receiver<()> {
         self.0.receiver.clone()
     }
-    pub fn drain(&self) -> Vec<Event> {
+    pub fn drain(&self) -> Vec<HostEvent> {
         let tasks: Vec<_> = self.0.main.lock().unwrap().drain(..).collect();
         for task in tasks {
             task();
@@ -252,13 +405,13 @@ pub struct AutoLaunch {
 }
 impl AutoLaunch {
     pub fn is_enabled(&self) -> Result<bool> {
-        Ok(crate::commands::autostart::enabled(&self.product))
+        Ok(crate::autostart::enabled(&self.product))
     }
     pub fn enable(&self) -> Result<()> {
-        crate::commands::autostart::enable_current(&self.product).map_err(anyhow::Error::msg)
+        crate::autostart::enable_current(&self.product).map_err(anyhow::Error::msg)
     }
     pub fn disable(&self) -> Result<()> {
-        crate::commands::autostart::disable(&self.product).map_err(anyhow::Error::msg)
+        crate::autostart::disable(&self.product).map_err(anyhow::Error::msg)
     }
 }
 

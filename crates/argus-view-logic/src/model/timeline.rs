@@ -1,0 +1,799 @@
+use std::collections::{HashMap, VecDeque};
+
+use argus_core::Snapshot;
+use argus_core::hardware::Hardware;
+
+use super::process_rows::split_scope;
+use super::user_groups::UserGroups;
+use super::{application_key, disk_rate, identity};
+
+pub const CPU_TEMPERATURE_SERIES: &str = "derived.cpuTemperature";
+
+/// Match the live figure for each sample, before the available source changes.
+pub fn cpu_temperature(hw: &Hardware) -> Option<f64> {
+    let sensors = hw.cpu_sensors.as_ref()?;
+    sensors
+        .package_celsius
+        .map(f64::from)
+        .filter(|v| v.is_finite())
+        .or_else(|| {
+            sensors
+                .core_temperatures
+                .iter()
+                .map(|core| f64::from(core.celsius))
+                .filter(|v| v.is_finite())
+                .reduce(f64::max)
+        })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum SeriesKey {
+    SystemCpu,
+    SystemCpuKernel,
+    CoreCpu(usize),
+    CoreKernel(usize),
+    SystemMemUsed,
+    TotalsDisk,
+    TotalsNetwork,
+    TotalsGpu,
+    CpuTemperature,
+    CpuMhz,
+    PowerPackage,
+    PowerCores,
+    PowerGraphics,
+    PowerMemory,
+    DiskActive(u32),
+    DiskRead(u32),
+    DiskWrite(u32),
+    DiskResponseMs(u32),
+    DiskTemperature(u32),
+    NicRx(String),
+    NicTx(String),
+    GpuUtil(String),
+    GpuEngine(String, usize),
+    GpuDedicatedUsed(String),
+    GpuSharedUsed(String),
+    GpuTemperature(String),
+    GpuFanRpm(String),
+    GpuPower(String),
+    GpuBoardPower(String),
+    GpuClockMhz(String),
+    GpuMemoryClockMhz(String),
+    NpuUtil(String),
+    BatteryPercent(String),
+    BatteryRate(String),
+    BatteryCapacity(String),
+    BatteryVoltage(String),
+    BatteryTemperature(String),
+    ProcessCpu(String),
+    ProcessMem(String),
+    GroupCpu(String),
+    GroupMem(String),
+}
+
+impl SeriesKey {
+    /// Resolves a legacy dotted path against `snapshot`, mapping array slots
+    /// on disks/nics/gpus/npus/batteries to their stable device identities.
+    pub fn from_path(snapshot: &Snapshot, path: &str) -> Option<Self> {
+        if let Some(rest) = path.strip_prefix("hardware.") {
+            let mut parts = rest.split('.');
+            let collection = parts.next()?;
+            if matches!(collection, "disks" | "nics" | "gpus" | "npus" | "batteries") {
+                let slot = parts.next()?;
+                let remainder: Vec<_> = parts.collect();
+                let tail = remainder.join(".");
+                if let Ok(index) = slot.parse::<usize>() {
+                    return match collection {
+                        "disks" => {
+                            let disk = snapshot.hardware.disks.get(index)?;
+                            Self::disk_field(disk.info.index, &tail)
+                        }
+                        "nics" => {
+                            let nic = snapshot.hardware.nics.get(index)?;
+                            Self::nic_field(&nic.info.id, &tail)
+                        }
+                        "gpus" => {
+                            let gpu = snapshot.hardware.gpus.get(index)?;
+                            Self::gpu_field(&gpu.info.id, &tail)
+                        }
+                        "npus" => {
+                            let npu = snapshot.hardware.npus.get(index)?;
+                            (tail == "util").then(|| Self::NpuUtil(npu.id.clone()))
+                        }
+                        "batteries" => {
+                            let bat = snapshot.hardware.batteries.get(index)?;
+                            Self::battery_field(&bat.info.id, &tail)
+                        }
+                        _ => None,
+                    };
+                }
+            }
+        }
+        Self::parse(path)
+    }
+
+    /// Parses an already-stable key (such as `"system.cpu"`, `"process.<id>.cpu"`,
+    /// or `"hardware.disks.<index>.active"`).
+    pub fn parse(key: &str) -> Option<Self> {
+        match key {
+            "system.cpu" => Some(Self::SystemCpu),
+            "system.cpuKernel" => Some(Self::SystemCpuKernel),
+            "system.memUsed" => Some(Self::SystemMemUsed),
+            "totals.disk" => Some(Self::TotalsDisk),
+            "totals.network" => Some(Self::TotalsNetwork),
+            "totals.gpu" => Some(Self::TotalsGpu),
+            "derived.cpuTemperature" => Some(Self::CpuTemperature),
+            "hardware.cpuMhz" => Some(Self::CpuMhz),
+            "hardware.power.package" => Some(Self::PowerPackage),
+            "hardware.power.cores" => Some(Self::PowerCores),
+            "hardware.power.graphics" => Some(Self::PowerGraphics),
+            "hardware.power.memory" => Some(Self::PowerMemory),
+            _ => {
+                if let Some(rest) = key.strip_prefix("system.cores.") {
+                    return rest.parse::<usize>().ok().map(Self::CoreCpu);
+                }
+                if let Some(rest) = key.strip_prefix("system.coreKernel.") {
+                    return rest.parse::<usize>().ok().map(Self::CoreKernel);
+                }
+                if let Some(rest) = key.strip_prefix("process.") {
+                    let (id, metric) = rest.rsplit_once('.')?;
+                    return match metric {
+                        "cpu" => Some(Self::ProcessCpu(id.to_owned())),
+                        "mem" => Some(Self::ProcessMem(id.to_owned())),
+                        _ => None,
+                    };
+                }
+                if let Some(rest) = key.strip_prefix("group.") {
+                    let (id, metric) = rest.rsplit_once('.')?;
+                    return match metric {
+                        "cpu" => Some(Self::GroupCpu(id.to_owned())),
+                        "mem" => Some(Self::GroupMem(id.to_owned())),
+                        _ => None,
+                    };
+                }
+                if let Some(rest) = key.strip_prefix("hardware.disks.") {
+                    let (id, field) = rest.split_once('.')?;
+                    return Self::disk_field(id.parse::<u32>().ok()?, field);
+                }
+                if let Some(rest) = key.strip_prefix("hardware.nics.") {
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return Self::nic_field(id, field);
+                }
+                if let Some(rest) = key.strip_prefix("hardware.gpus.") {
+                    if let Some((id, engine)) = rest.rsplit_once(".engines.") {
+                        return Some(Self::GpuEngine(
+                            id.to_owned(),
+                            engine.parse::<usize>().ok()?,
+                        ));
+                    }
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return Self::gpu_field(id, field);
+                }
+                if let Some(rest) = key.strip_prefix("hardware.npus.") {
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return (field == "util").then(|| Self::NpuUtil(id.to_owned()));
+                }
+                if let Some(rest) = key.strip_prefix("hardware.batteries.") {
+                    let (id, field) = rest.rsplit_once('.')?;
+                    return Self::battery_field(id, field);
+                }
+                None
+            }
+        }
+    }
+
+    fn disk_field(index: u32, field: &str) -> Option<Self> {
+        match field {
+            "active" => Some(Self::DiskActive(index)),
+            "read" => Some(Self::DiskRead(index)),
+            "write" => Some(Self::DiskWrite(index)),
+            "responseMs" => Some(Self::DiskResponseMs(index)),
+            "temperature" => Some(Self::DiskTemperature(index)),
+            _ => None,
+        }
+    }
+
+    fn nic_field(id: &str, field: &str) -> Option<Self> {
+        match field {
+            "rx" => Some(Self::NicRx(id.to_owned())),
+            "tx" => Some(Self::NicTx(id.to_owned())),
+            _ => None,
+        }
+    }
+
+    fn gpu_field(id: &str, field: &str) -> Option<Self> {
+        if let Some(engine) = field.strip_prefix("engines.") {
+            return Some(Self::GpuEngine(
+                id.to_owned(),
+                engine.parse::<usize>().ok()?,
+            ));
+        }
+        match field {
+            "util" => Some(Self::GpuUtil(id.to_owned())),
+            "dedicatedUsed" => Some(Self::GpuDedicatedUsed(id.to_owned())),
+            "sharedUsed" => Some(Self::GpuSharedUsed(id.to_owned())),
+            "temperature" => Some(Self::GpuTemperature(id.to_owned())),
+            "fanRpm" => Some(Self::GpuFanRpm(id.to_owned())),
+            "power" => Some(Self::GpuPower(id.to_owned())),
+            "boardPower" => Some(Self::GpuBoardPower(id.to_owned())),
+            "clockMhz" => Some(Self::GpuClockMhz(id.to_owned())),
+            "memoryClockMhz" => Some(Self::GpuMemoryClockMhz(id.to_owned())),
+            _ => None,
+        }
+    }
+
+    fn battery_field(id: &str, field: &str) -> Option<Self> {
+        match field {
+            "percent" => Some(Self::BatteryPercent(id.to_owned())),
+            "rate" => Some(Self::BatteryRate(id.to_owned())),
+            "capacity" => Some(Self::BatteryCapacity(id.to_owned())),
+            "voltage" => Some(Self::BatteryVoltage(id.to_owned())),
+            "temperature" => Some(Self::BatteryTemperature(id.to_owned())),
+            _ => None,
+        }
+    }
+}
+
+pub struct Timeline {
+    pub samples: HashMap<SeriesKey, VecDeque<(f64, Option<f64>)>>,
+    /// Sample times of the process and app histories, oldest first.
+    times: VecDeque<f64>,
+    /// CPU and private working set keyed by a stable process lifetime identity.
+    processes: HashMap<String, Usage>,
+    /// The same per app (group key): totals of whichever members ran at the time.
+    groups: HashMap<String, Usage>,
+    /// An app that runs for several users at once keeps a history for each of
+    /// them too, by `UserGroup::id`, as long as it runs; an app of one user
+    /// has its history in `groups`.
+    pub(super) shared: HashMap<String, Vec<(String, Usage)>>,
+    /// Counts pushes; usage not updated in the latest one belongs to an exited process.
+    tick: u64,
+}
+
+/// Rolling CPU and memory of one process or app, aligned with the end of `Timeline::times`.
+#[derive(Default)]
+pub(super) struct Usage {
+    /// Newest last; NaN marks an unknown sample.
+    cpu: VecDeque<f64>,
+    mem: VecDeque<f64>,
+    /// The app a process belongs to, when it can share an app row with others.
+    /// A process without one is checked again in case its path or WebView
+    /// details arrive later.
+    app: Option<String>,
+    origin: (usize, bool),
+    tick: u64,
+    /// A process's session, which it keeps for life.
+    session: Option<u32>,
+    /// An app's usage: the user group its members last all belonged to.
+    owner: String,
+}
+
+impl Usage {
+    fn push(&mut self, cpu: f64, mem: f64, keep: usize) {
+        self.cpu.push_back(cpu);
+        self.mem.push_back(mem);
+        while self.cpu.len() > keep {
+            self.cpu.pop_front();
+            self.mem.pop_front();
+        }
+        let cap_limit = keep.saturating_mul(2).max(16);
+        if self.cpu.capacity() > cap_limit {
+            self.cpu.shrink_to(keep.max(8));
+        }
+        if self.mem.capacity() > cap_limit {
+            self.mem.shrink_to(keep.max(8));
+        }
+    }
+}
+
+impl Default for Timeline {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Timeline {
+    /// Capacity of the sample deques, independent of hash-table buckets and strings.
+    pub fn memory_snapshot(&self) -> serde_json::Value {
+        let shared_groups: usize = self.shared.values().map(Vec::len).sum();
+        let histories = self.processes.values().chain(self.groups.values()).chain(
+            self.shared
+                .values()
+                .flat_map(|groups| groups.iter().map(|(_, usage)| usage)),
+        );
+        let (mut usage_values, mut usage_capacity) = (0, 0);
+        for usage in histories {
+            usage_values += usage.cpu.len() + usage.mem.len();
+            usage_capacity += usage.cpu.capacity() + usage.mem.capacity();
+        }
+        let metric_points: usize = self.samples.values().map(VecDeque::len).sum();
+        let metric_capacity: usize = self.samples.values().map(VecDeque::capacity).sum();
+        let capacity_bytes = (usage_capacity + self.times.capacity()) * size_of::<f64>()
+            + metric_capacity * size_of::<(f64, Option<f64>)>();
+        serde_json::json!({
+            "metricSeries":self.samples.len(), "metricPoints":metric_points, "metricCapacity":metric_capacity,
+            "processHistories":self.processes.len(), "groupHistories":self.groups.len(), "sharedGroupHistories":shared_groups,
+            "usageValues":usage_values, "usageCapacity":usage_capacity, "timestamps":self.times.len(),
+            "timestampCapacity":self.times.capacity(), "sampleCapacityBytes":capacity_bytes
+        })
+    }
+
+    pub fn new() -> Self {
+        Self {
+            samples: HashMap::new(),
+            times: VecDeque::new(),
+            processes: HashMap::new(),
+            groups: HashMap::new(),
+            shared: HashMap::new(),
+            tick: 0,
+        }
+    }
+
+    /// A series by key: device metrics, or `ProcessCpu`/`ProcessMem` and
+    /// `GroupCpu`/`GroupMem`, which every live process and app keeps from
+    /// its first sample, so a newly selected row's charts are already full.
+    pub fn points(&self, key: &SeriesKey) -> Option<Vec<(f64, Option<f64>)>> {
+        let points = |usage: &Usage, mem: bool| {
+            let values = if mem { &usage.mem } else { &usage.cpu };
+            let skip = self.times.len().saturating_sub(values.len());
+            Some(
+                self.times
+                    .iter()
+                    .skip(skip)
+                    .zip(values)
+                    .map(|(&at, &value)| (at, (!value.is_nan()).then_some(value)))
+                    .collect(),
+            )
+        };
+        match key {
+            SeriesKey::ProcessCpu(id) => points(self.processes.get(id)?, false),
+            SeriesKey::ProcessMem(id) => points(self.processes.get(id)?, true),
+            SeriesKey::GroupCpu(id) | SeriesKey::GroupMem(id) => {
+                let mem = matches!(key, SeriesKey::GroupMem(_));
+                let (app, user) = split_scope(id);
+                if let Some(user) = user
+                    && let Some(users) = self.shared.get(app)
+                {
+                    return points(&users.iter().find(|(id, _)| id == user)?.1, mem);
+                }
+                // An app of one user: all of it is that user's.
+                points(self.groups.get(app)?, mem)
+            }
+            _ => self
+                .samples
+                .get(key)
+                .map(|list| list.iter().copied().collect()),
+        }
+    }
+
+    /// Maximum finite reading in `key`'s current rolling window without
+    /// allocating a points vector.
+    pub fn max_value(&self, key: &SeriesKey) -> f64 {
+        let max_usage = |usage: &Usage, mem: bool| {
+            let values = if mem { &usage.mem } else { &usage.cpu };
+            values
+                .iter()
+                .copied()
+                .filter(|v| !v.is_nan())
+                .fold(0., f64::max)
+        };
+        match key {
+            SeriesKey::ProcessCpu(id) => self.processes.get(id).map_or(0., |u| max_usage(u, false)),
+            SeriesKey::ProcessMem(id) => self.processes.get(id).map_or(0., |u| max_usage(u, true)),
+            SeriesKey::GroupCpu(id) | SeriesKey::GroupMem(id) => {
+                let mem = matches!(key, SeriesKey::GroupMem(_));
+                let (app, user) = split_scope(id);
+                if let Some(user) = user
+                    && let Some(users) = self.shared.get(app)
+                {
+                    return users
+                        .iter()
+                        .find(|(uid, _)| uid == user)
+                        .map_or(0., |(_, u)| max_usage(u, mem));
+                }
+                self.groups.get(app).map_or(0., |u| max_usage(u, mem))
+            }
+            _ => self.samples.get(key).map_or(0., |list| {
+                list.iter().filter_map(|(_, v)| *v).fold(0., f64::max)
+            }),
+        }
+    }
+
+    pub fn push(&mut self, snapshot: &Snapshot, interval: f64) {
+        let now = snapshot.timestamp as f64;
+        if !now.is_finite() {
+            return;
+        }
+        let last = self
+            .samples
+            .values()
+            .find_map(|v| v.back().map(|p| p.0))
+            .or_else(|| self.times.back().copied());
+        if last == Some(now) {
+            return;
+        }
+        if last.is_some_and(|previous| now < previous) {
+            self.samples.clear();
+            self.times.clear();
+            self.processes.clear();
+            self.groups.clear();
+            self.shared.clear();
+        }
+        let oldest = now - interval * 64. - 250.;
+        // Samples further apart than the interval (the slower cadence while the
+        // window is minimized or in the tray, a pause, a missed sample) join up,
+        // while only an unknown reading breaks a curve. Existing series that
+        // report `None` on this sample receive `(now, None)` in `retain` below,
+        // so `record_lazy` skips `String` cloning when `value` is `None`.
+        let finite = |v: f32| {
+            let v = f64::from(v);
+            v.is_finite().then_some(v)
+        };
+        let finite_opt = |v: Option<f32>| v.and_then(finite);
+        let samples = &mut self.samples;
+        let mut push_some = |key: SeriesKey, value: f64| {
+            let list = samples.entry(key).or_default();
+            if list.back().map(|p| p.0) == Some(now) {
+                if let Some(back) = list.back_mut() {
+                    back.1 = Some(value);
+                }
+                return;
+            }
+            list.push_back((now, Some(value)));
+            while list.len() > 2 && list[1].0 < oldest {
+                list.pop_front();
+            }
+        };
+
+        let sys = &snapshot.system;
+        if let Some(v) = finite(sys.cpu) {
+            push_some(SeriesKey::SystemCpu, v);
+        }
+        if let Some(v) = finite(sys.cpu_kernel) {
+            push_some(SeriesKey::SystemCpuKernel, v);
+        }
+        for (i, &val) in sys.cores.iter().enumerate() {
+            if let Some(v) = finite_opt(val) {
+                push_some(SeriesKey::CoreCpu(i), v);
+            }
+        }
+        for (i, &val) in sys.core_kernel.iter().enumerate() {
+            if let Some(v) = finite_opt(val) {
+                push_some(SeriesKey::CoreKernel(i), v);
+            }
+        }
+        push_some(SeriesKey::SystemMemUsed, sys.mem_used as f64);
+
+        let hw = &snapshot.hardware;
+        if let Some(v) = hw.cpu_mhz.map(f64::from) {
+            push_some(SeriesKey::CpuMhz, v);
+        }
+        if let Some(v) = finite_opt(hw.power.package) {
+            push_some(SeriesKey::PowerPackage, v);
+        }
+        if let Some(v) = finite_opt(hw.power.cores) {
+            push_some(SeriesKey::PowerCores, v);
+        }
+        if let Some(v) = finite_opt(hw.power.graphics) {
+            push_some(SeriesKey::PowerGraphics, v);
+        }
+        if let Some(v) = finite_opt(hw.power.memory) {
+            push_some(SeriesKey::PowerMemory, v);
+        }
+
+        for disk in &hw.disks {
+            let idx = disk.info.index;
+            if let Some(v) = finite_opt(disk.active) {
+                push_some(SeriesKey::DiskActive(idx), v);
+            }
+            if let Some(v) = disk.read.map(|v| v as f64) {
+                push_some(SeriesKey::DiskRead(idx), v);
+            }
+            if let Some(v) = disk.write.map(|v| v as f64) {
+                push_some(SeriesKey::DiskWrite(idx), v);
+            }
+            if let Some(v) = finite_opt(disk.response_ms) {
+                push_some(SeriesKey::DiskResponseMs(idx), v);
+            }
+            if let Some(v) = finite_opt(disk.temperature) {
+                push_some(SeriesKey::DiskTemperature(idx), v);
+            }
+        }
+        for nic in &hw.nics {
+            let id = &nic.info.id;
+            push_some(SeriesKey::NicRx(id.clone()), nic.rx as f64);
+            push_some(SeriesKey::NicTx(id.clone()), nic.tx as f64);
+        }
+        for gpu in &hw.gpus {
+            let id = &gpu.info.id;
+            if let Some(v) = finite(gpu.util) {
+                push_some(SeriesKey::GpuUtil(id.clone()), v);
+            }
+            push_some(
+                SeriesKey::GpuDedicatedUsed(id.clone()),
+                gpu.dedicated_used as f64,
+            );
+            push_some(SeriesKey::GpuSharedUsed(id.clone()), gpu.shared_used as f64);
+            if let Some(v) = finite_opt(gpu.temperature) {
+                push_some(SeriesKey::GpuTemperature(id.clone()), v);
+            }
+            if let Some(v) = gpu.fan_rpm.map(f64::from) {
+                push_some(SeriesKey::GpuFanRpm(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.power) {
+                push_some(SeriesKey::GpuPower(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.board_power) {
+                push_some(SeriesKey::GpuBoardPower(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.clock_mhz) {
+                push_some(SeriesKey::GpuClockMhz(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(gpu.memory_clock_mhz) {
+                push_some(SeriesKey::GpuMemoryClockMhz(id.clone()), v);
+            }
+            for (ei, &val) in gpu.engines.iter().enumerate() {
+                if let Some(v) = finite(val) {
+                    push_some(SeriesKey::GpuEngine(id.clone(), ei), v);
+                }
+            }
+        }
+        for npu in &hw.npus {
+            if let Some(v) = finite_opt(npu.util) {
+                push_some(SeriesKey::NpuUtil(npu.id.clone()), v);
+            }
+        }
+        for bat in &hw.batteries {
+            let id = &bat.info.id;
+            if let Some(v) = finite(bat.percent) {
+                push_some(SeriesKey::BatteryPercent(id.clone()), v);
+            }
+            if let Some(v) = bat.rate.map(f64::from) {
+                push_some(SeriesKey::BatteryRate(id.clone()), v);
+            }
+            if let Some(v) = bat.capacity.map(f64::from) {
+                push_some(SeriesKey::BatteryCapacity(id.clone()), v);
+            }
+            if let Some(v) = bat.voltage.map(f64::from) {
+                push_some(SeriesKey::BatteryVoltage(id.clone()), v);
+            }
+            if let Some(v) = finite_opt(bat.temperature) {
+                push_some(SeriesKey::BatteryTemperature(id.clone()), v);
+            }
+        }
+
+        if let Some(v) = cpu_temperature(hw) {
+            push_some(SeriesKey::CpuTemperature, v);
+        }
+        if let Some(v) = disk_rate(&hw.disks) {
+            push_some(SeriesKey::TotalsDisk, v);
+        }
+        push_some(
+            SeriesKey::TotalsNetwork,
+            hw.nics.iter().map(|n| (n.rx + n.tx) as f64).sum(),
+        );
+        if let Some(v) = hw
+            .gpus
+            .iter()
+            .filter_map(|g| finite(g.util))
+            .reduce(f64::max)
+        {
+            push_some(SeriesKey::TotalsGpu, v);
+        }
+
+        self.push_usage(snapshot, now, oldest);
+        let keep = self.times.len();
+        let sample_cap_limit = keep.saturating_mul(2).max(16);
+        self.samples.retain(|_, list| {
+            if list.back().map(|p| p.0) != Some(now) {
+                list.push_back((now, None));
+                while list.len() > 2 && list[1].0 < oldest {
+                    list.pop_front();
+                }
+            }
+            let alive = list.iter().any(|(_, v)| v.is_some());
+            if alive && list.capacity() > sample_cap_limit {
+                list.shrink_to(list.len().max(8));
+            }
+            alive
+        });
+        let map_cap_limit = self.samples.len().saturating_mul(2).max(64);
+        if self.samples.capacity() > map_cap_limit {
+            self.samples.shrink_to(self.samples.len().max(32));
+        }
+    }
+
+    /// Records every process and app, dropping exited ones.
+    fn push_usage(&mut self, snapshot: &Snapshot, now: f64, oldest: f64) {
+        // Sparse samples join up here too (see `push`).
+        self.times.push_back(now);
+        while self.times.len() > 2 && self.times[1] < oldest {
+            self.times.pop_front();
+        }
+        let keep = self.times.len();
+        let time_cap_limit = keep.saturating_mul(2).max(16);
+        if self.times.capacity() > time_cap_limit {
+            self.times.shrink_to(keep.max(8));
+        }
+        self.tick = self.tick.wrapping_add(1);
+        let tick = self.tick;
+        for p in &snapshot.processes {
+            let usage = if let Some(key) = p.instance_key.as_deref()
+                && self.processes.contains_key(key)
+            {
+                self.processes.get_mut(key).expect("checked process key")
+            } else {
+                self.processes.entry(identity(p)).or_default()
+            };
+            if usage.tick == tick {
+                continue;
+            }
+            usage.tick = tick;
+            let fresh = usage.cpu.is_empty();
+            if fresh {
+                usage.session = Some(p.session_id);
+            }
+            if fresh || usage.app.is_none() {
+                let origin = (p.path.as_deref().map_or(0, str::len), p.web_view.is_none());
+                if fresh || usage.origin != origin {
+                    let app = application_key(p);
+                    usage.app = (!app.starts_with("g:instance:")).then_some(app);
+                    usage.origin = origin;
+                }
+            }
+            let (cpu, mem) = if p.stale || p.sample_reused || p.counters_pending {
+                (f64::NAN, f64::NAN)
+            } else {
+                let cpu = f64::from(p.cpu);
+                (
+                    if cpu.is_finite() { cpu } else { f64::NAN },
+                    p.private_ws as f64,
+                )
+            };
+            usage.push(cpu, mem, keep);
+        }
+        self.processes.retain(|_, usage| usage.tick == tick);
+        let proc_cap_limit = self.processes.len().saturating_mul(2).max(64);
+        if self.processes.capacity() > proc_cap_limit {
+            self.processes.shrink_to(self.processes.len().max(32));
+        }
+        // Missing process readings also leave a gap in their app's aggregate.
+        let latest = |values: &VecDeque<f64>| values.back().copied().unwrap_or(f64::NAN);
+        // Each app's totals, the user group of its first member and whether
+        // another member belongs to another group.
+        let users = UserGroups::new(&snapshot.sessions);
+        let mut totals: HashMap<&str, (f64, f64, usize, bool)> = HashMap::new();
+        for usage in self.processes.values() {
+            if let Some(app) = &usage.app {
+                let group = users.group_of_session(usage.session);
+                let sum = totals.entry(app).or_insert((0., 0., group, false));
+                sum.0 += latest(&usage.cpu);
+                sum.1 += latest(&usage.mem);
+                sum.3 |= sum.2 != group;
+            }
+        }
+        for (app, (cpu, mem, group, several)) in totals {
+            if !self.groups.contains_key(app) {
+                self.groups.insert(app.to_owned(), Usage::default());
+            }
+            if let Some(usage) = self.groups.get_mut(app) {
+                if several {
+                    // Another user started the app: its history so far is
+                    // that of the user who ran it alone.
+                    if !self.shared.contains_key(app) {
+                        let alone = (!usage.owner.is_empty()).then(|| {
+                            (
+                                usage.owner.clone(),
+                                Usage {
+                                    cpu: usage.cpu.clone(),
+                                    mem: usage.mem.clone(),
+                                    ..Default::default()
+                                },
+                            )
+                        });
+                        self.shared
+                            .insert(app.to_owned(), alone.into_iter().collect());
+                    }
+                } else if usage.owner != users.groups[group].id {
+                    usage.owner.clone_from(&users.groups[group].id);
+                }
+                usage.tick = tick;
+                usage.push(cpu, mem, keep);
+            }
+        }
+        self.groups.retain(|_, usage| usage.tick == tick);
+        let group_cap_limit = self.groups.len().saturating_mul(2).max(64);
+        if self.groups.capacity() > group_cap_limit {
+            self.groups.shrink_to(self.groups.len().max(32));
+        }
+        if self.shared.is_empty() {
+            if self.shared.capacity() > 16 {
+                self.shared.shrink_to_fit();
+            }
+            return;
+        }
+        let mut sums: HashMap<(&str, usize), (f64, f64)> = HashMap::new();
+        for usage in self.processes.values() {
+            if let Some(app) = usage.app.as_deref()
+                && self.shared.contains_key(app)
+            {
+                let sum = sums
+                    .entry((app, users.group_of_session(usage.session)))
+                    .or_default();
+                sum.0 += latest(&usage.cpu);
+                sum.1 += latest(&usage.mem);
+            }
+        }
+        for ((app, group), (cpu, mem)) in sums {
+            let Some(list) = self.shared.get_mut(app) else {
+                continue;
+            };
+            let id = &users.groups[group].id;
+            let index = list
+                .iter()
+                .position(|(user, _)| user == id)
+                .unwrap_or_else(|| {
+                    list.push((id.clone(), Usage::default()));
+                    list.len() - 1
+                });
+            let usage = &mut list[index].1;
+            usage.tick = tick;
+            usage.push(cpu, mem, keep);
+        }
+        self.shared.retain(|_, list| {
+            list.retain(|(_, usage)| usage.tick == tick);
+            !list.is_empty()
+        });
+        let shared_cap_limit = self.shared.len().saturating_mul(2).max(16);
+        if self.shared.capacity() > shared_cap_limit {
+            self.shared.shrink_to(self.shared.len().max(8));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use argus_core::{ProcessBirthMs, ProcessRow};
+    use std::sync::Arc;
+
+    #[test]
+    fn burst_processes_and_slower_cadence_reclaim_excess_timeline_capacity() {
+        let mut timeline = Timeline::new();
+        let burst: Vec<ProcessRow> = (1..=300)
+            .map(|pid| ProcessRow {
+                pid,
+                create_time: ProcessBirthMs(1_000),
+                instance_key: Some(Arc::from(format!("{pid}:1000"))),
+                name: Arc::from(format!("worker-{pid}.exe")),
+                cpu: 1.5,
+                private_ws: 4096,
+                ..Default::default()
+            })
+            .collect();
+        for step in 0..64 {
+            let snap = Snapshot {
+                timestamp: 100_000 + step * 1_000,
+                processes: burst.clone(),
+                ..Default::default()
+            };
+            timeline.push(&snap, 1_000.0);
+        }
+        assert!(timeline.processes.capacity() >= 300);
+        assert!(timeline.times.capacity() >= 64);
+
+        let steady = vec![burst[0].clone()];
+        let snap = Snapshot {
+            timestamp: 500_000,
+            processes: steady,
+            ..Default::default()
+        };
+        timeline.push(&snap, 1_000.0);
+        assert!(timeline.processes.capacity() <= 64);
+        assert!(timeline.groups.capacity() <= 64);
+        assert!(timeline.times.capacity() <= 16);
+        let survivor = &timeline.processes["1:1000"];
+        assert!(survivor.cpu.capacity() <= 16);
+        assert!(survivor.mem.capacity() <= 16);
+    }
+}

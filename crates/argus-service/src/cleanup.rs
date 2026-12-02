@@ -159,7 +159,8 @@ pub(crate) mod tests {
         fs::write(&source, b"unchanged").unwrap();
         fs::hard_link(&source, dir.join("grant.json")).unwrap();
         fs::write(dir.join("keep.txt"), b"unrelated").unwrap();
-        assert!(crate::security::protect_directory(&dir).is_err());
+        let install_dir = crate::layout::root().unwrap();
+        assert!(crate::security::protect_directory(&dir, &install_dir).is_err());
         let pinned = Directory::open(&dir).unwrap().unwrap();
         assert!(fs::rename(&root, root.with_extension("moved")).is_err());
         // Changing reparse data requires a write handle, which the pin denies.

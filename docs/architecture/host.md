@@ -4,13 +4,19 @@
 
 ## 启动与运行时
 
-`src-gpui/src/lib.rs` 负责应用启动：先处理安装、任务启动、服务和任务管理器辅助模式，再加载设置、诊断日志、单实例通信、采样器与 GPUI 窗口。
+`src-gpui/src/lib.rs` 负责应用启动：先处理安装、任务启动、服务和任务管理器辅助模式，再加载设置、诊断日志、单实例通信、采样器与 GPUI 窗口；退出或更新重启前通过 `shutdown_all` 依次关闭采样器、外壳线程与单实例通信。
 
-`admin.rs` 在创建窗口前处理管理员启动和权限交接。设置页立即应用切换，引导在结束时应用，详见[管理员启动](administrator-startup.md)。登录启动项使用受保护的管理员启动器或应用程序本身。
+`admin.rs` 在创建窗口前处理管理员启动和权限交接。设置页立即应用切换，引导在结束时应用，详见[管理员启动](administrator-startup.md)。安装和卸载前，`argus.exe --argus-close-copies` 结束管理员启动和任务管理器替换目录中的界面副本，释放单实例锁和待替换的文件。
 
-安装和卸载前，`argus.exe --argus-close-copies` 结束管理员启动和任务管理器替换目录中的界面副本，释放单实例锁和待替换的文件。
+`native_runtime.rs` 提供静态类型的 `HostServices`（`Host`）、合并的 `HostEvent` 队列及主线程调度，不使用动态服务定位器。`app_command.rs` 定义强类型的 `AppCommand`、`AppReply` 与 `HostActionError`，在 `cx.background_executor` 上直接调度后台命令，密码凭据以 `SecretString` 按值传递。`AppReply::OptionalText` 将可选文本缓存为字符串或 JSON `null`，供系统调试器查询等轮询命令去重复用。
 
-`native_runtime.rs` 管理进程内状态、合并通知并调度主线程。`commands.rs` 将界面请求分派给应用服务，耗时操作在工作线程完成。平台职责见 [GPUI 开发](../development/gpui.md#平台边界)。
+`commands.rs` 与 `commands/`（`history`、`process`、`services`、`settings`、`updates`）通过端口适配器连接应用层用例。`errors.rs` 在宿主与界面边界将各类结构化错误译为界面文案，`autostart.rs` 管理登录启动项。平台职责见 [GPUI 开发](../development/gpui.md#平台边界)。
+
+`crates/argus-app` 作为不依赖界面的应用层，通过 `ports.rs` 定义 `PrivilegeRouter`、`ShellPort`、`GraphicsPort` 与 `DialogPromptPort` 端口。`commands.rs` 返回 `AppActionError`，设置模块拆分为 `settings/{store,monitors,graphics}.rs`，界面偏好由 `preferences.rs` 的 `FilePreferenceStore` 持久化。
+
+`crates/argus-service` 使用第 13 版协议（`PROTOCOL = 13`）与 `Reply::ProtocolMismatch`。`VerifiedService` 缓存已校验的服务 PID 与同步句柄（5 秒 TTL），`HostSnapshotPoller<T>` 为网络、磁盘和传感器客户端提供非阻塞工作线程与双缓冲缓存。
+
+服务与驱动维护由 `ServiceState`、`ManageServiceAction`、`install/{scm,health,tx,uac}.rs`、`driver/{probe,plan}.rs`、`pe_version.rs` 与 `uac.rs` 负责。它们向宿主返回结构化的 `ServiceIssue`、`DriverError`、`AdminError` 与 `HandleFailure`。
 
 ## 采样调度
 
@@ -18,7 +24,7 @@
 
 任务管理器替换仍在首份快照进入界面后确认就绪并显示窗口。
 
-窗口最小化或隐藏时，曲线暂停绘制，采样按相应的后台间隔继续。恢复窗口时请求新快照，按采样时间显示这段间隔。
+窗口最小化或隐藏时，曲线暂停绘制，采样按相应的后台间隔继续，并通过 `Collector::set_background` 复用各运行实例已缓存的优先级与效率模式属性；周期采样同时定时触发历史日索引与服务配置的过期回收。恢复窗口时请求新快照，按采样时间显示这段间隔。
 
 托盘弹出窗口打开期间，以及桌面监控或任务栏监控显示期间，采样器的窗口探针按窗口显示的状态计算间隔，读数随前台刷新频率更新。
 
@@ -42,7 +48,7 @@
 
 ### 恢复后的页面
 
-宿主的 `argus-restored` 事件区分托盘隐藏、最小化和本进程首次显示。界面按 `trayPage` 偏好处理后续托盘恢复：默认保留当前页，选择 `default` 时打开 `startPage` 指定的默认页；未关闭的对话框保留原上下文。
+宿主的 `HostEvent::Restored` 事件（跟踪名为 `argus-restored`）区分托盘隐藏、最小化和本进程首次显示。界面按 `trayPage` 偏好处理后续托盘恢复：默认保留当前页，选择 `default` 时打开 `startPage` 指定的默认页；未关闭的对话框保留原上下文。
 
 首次显示沿用启动页选择，因此更新重启仍回到更新前的页面。
 
@@ -72,7 +78,7 @@ GPUI 上下文正在更新时，窗口将显示器变更通知合并并延后处
 
 ## 托盘
 
-托盘的创建、提示与图标更新由独立线程调用 Windows Shell，采样线程和界面只提交最新状态。Explorer 卡顿期间不累积旧提示，恢复后应用最新状态；`TaskbarCreated` 通知与后续更新负责重建托盘图标。
+`shell.rs` 以静态 `ShellRuntime` 集中管理外壳状态，并与 `shell/{gdi_icon,foreground,main_wndproc,flyout}.rs` 分工处理窗口过程、前台跟踪、GDI 图标绘制和弹出层行为。托盘的创建、提示与图标更新由 `shell/tray.rs` 在独立线程调用 Windows Shell，采样线程和界面只提交最新状态。Explorer 卡顿期间不累积旧提示，恢复后应用最新状态；`TaskbarCreated` 通知与后续更新负责重建托盘图标。
 
 退出时给予删除请求最多 100 ms 的等待时间，托盘故障不会阻止窗口退出。
 
@@ -88,10 +94,10 @@ GPUI 上下文正在更新时，窗口将显示器变更通知合并并延后处
 
 - 走势与占比的点阵在 16、20、24、32 px 各有整像素布局；其他尺寸取能按整数倍放大、余量最小的布局并居中，点始终落在整像素上。
 - 托盘线程保留最近 6 次读数，供走势逐列显示。
-- 数字由 GDI 灰度抗锯齿文字取覆盖率。
+- 数字由 `shell/gdi_icon.rs` 的 GDI 灰度抗锯齿文字取覆盖率，启用数字样式期间复用单份 GDI DC、DIB 与字体句柄，切换样式或销毁托盘时立即释放。
 - 字形颜色读取 `SystemUsesLightTheme`，在 `WM_SETTINGCHANGE` 时更新。
 
-新样本画出的像素与当前图标相同时，沿用原图标，不调用 Shell。
+提交更新前先比较量化的视觉键（`VisualKey`）与提示文字同步状态，可见状态未变时直接跳过后台线程唤醒、画布光栅化及 `Shell_NotifyIconW` 调用。
 
 ### 托盘回调
 
@@ -105,15 +111,15 @@ GPUI 上下文正在更新时，窗口将显示器变更通知合并并延后处
 
 ## 托盘弹出窗口
 
-悬停卡片、快捷面板与任务栏监控的面板（`frontend/tray.rs`）共用一个 GPUI 弹出窗口（`WindowKind::PopUp`）。窗口提前创建，在两次使用之间隐藏。
+悬停卡片、快捷面板与任务栏监控的面板（`frontend/tray.rs`）共用一个 GPUI 弹出窗口（`WindowKind::PopUp`），按需创建并在两次使用之间隐藏。
 
 ### 预先创建
 
 新建窗口要建立渲染器、交换链和字形图集，开发构建还要现场编译着色器。在 i5-13500HX 上，新建窗口在发布构建中约 30 ms，在开发构建中约 0.6 s；而显示已有窗口到开始淡入约 10–20 ms。
 
-托盘图标或任务栏监控收到指针移动（`WM_MOUSEMOVE`）时，弹出窗口立即创建；窗口隐藏到托盘或以托盘方式启动后，弹出窗口在 1.5 s 后创建。创建后在屏幕外以完全透明排一次快捷面板，预先完成文字排版、字形栅格化并记下高度。
+托盘图标或任务栏监控收到指针移动（`WM_MOUSEMOVE`）时，弹出窗口按需提前创建，并在屏幕外以完全透明排一次快捷面板，预先完成文字排版、字形栅格化并记下高度。隐藏到托盘或以后台模式启动时不主动创建弹出窗口，避免额外建立第二个 GPUI 窗口、交换链与字形图集。
 
-隐藏的窗口约占 13 MB 私有内存，随**隐藏时释放内存**一并释放，之后由指针移到托盘图标时重新创建。
+弹出窗口收起后立即释放缓存的曲线、进程列表与任务栏预览纹理并刷新渲染缓存。主窗口隐藏或最小化时，`memory_pressure.rs` 仅压缩生命周期恒定的 `GetProcessHeap` 默认堆（避免触及工作线程并发销毁的私有堆），并经 `HeapOptimizeResources` 释放未用段与低碎片堆缓存。达到**隐藏时释放内存**时限后，宿主销毁隐藏的弹出窗口、清理 DirectWrite 预览状态与剩余图标解码缓冲，并修剪工作集。
 
 ### 定位与淡入
 
@@ -151,13 +157,15 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 界面只绘制读数，绘制在 `frontend/monitors/desk.rs`：面板的列表、曲线与仪表样式和横条共用同一套分组与数值排版，组件页的样式预览调用同一函数。曲线取主窗口的时间线，磁盘与网络的两项速率按同一刻度归一化。
 
+`frontend/monitors.rs` 以视觉等价判定与有界字宽缓存过滤亚像素浮点抖动，避免逐拍重复完整布局和无样式变更的 `SWP_FRAMECHANGED` 调用。关闭监控或显示器变更时，一并清理子类化钩子、预览图集纹理与空闲堆页。
+
 ### 窗口行为
 
 宿主的 `shell/desk.rs` 子类过程处理窗口在系统一侧的行为：
 
 - `WM_MOUSEACTIVATE` 答为 `MA_NOACTIVATE`。
 - 左键按下后由宿主捕获指针，按指针在屏幕上的位移移动窗口，并限制在指针所在显示器的工作区内。越过系统拖动阈值才算拖动。
-- 松开后以 `argus-desktop-monitor` 事件交给界面，保存客户区左上角的物理坐标。
+- 松开后以 `HostEvent::DesktopMonitor` 事件交给界面，保存客户区左上角的物理坐标。
 - 双击显示主窗口。
 - 右键单击的原生菜单在子类过程中运行，与托盘菜单一样，不在 GPUI 的事件处理中嵌套消息循环。
 
@@ -244,7 +252,9 @@ Windows 11 原生任务栏按钮由 XAML 内容绘制，监控覆盖在托盘区
 
 ### 跟踪任务栏
 
-线程每 500 ms 检查任务栏与托盘区（`TrayNotifyWnd`）的位置、DPI 和子窗口层次，必要时重新定位并移回子窗口顶层。Explorer 重启后，监控经 `TaskbarCreated` 或任务栏窗口失效重新附着；任务栏缺失，或主显示器的任务栏暂代所选显示器的任务栏时，每 2 s 查找一次。
+线程每 500 ms 检查任务栏与托盘区（`TrayNotifyWnd`）的位置、DPI 和子窗口层次，必要时重新定位并移回子窗口顶层。读数、几何与预留宽度均未变时跳过排版和绘制，并复用分层窗口的 `LayeredSurface`（GDI DC、DIB 与像素缓冲）。
+
+Explorer 重启后，监控经 `TaskbarCreated` 或任务栏窗口失效重新附着；任务栏缺失，或主显示器的任务栏暂代所选显示器的任务栏时，每 2 s 查找一次。关闭任务栏监控时释放定时器、注销窗口类、移除主窗口预览纹理（回调内直接借用 `&mut Window`），并释放 DirectWrite 绘制器与空闲堆页。
 
 ### 单击与面板
 
@@ -270,15 +280,15 @@ Windows 11 原生任务栏按钮由 XAML 内容绘制，监控覆盖在托盘区
 
 ## 设置与界面偏好
 
-`settings.json` 只保存与默认值不同的设置，桌面监控、任务栏监控与历史记录内容等分组内同样只保存改动过的项。未保存的设置按读取它的版本的默认值处理，调整默认值时无需迁移。
+`crates/argus-app/src/settings.rs` 与 `settings/{store,monitors,graphics}.rs` 管理 `settings.json`。其中仅保存与默认值不同的设置，桌面监控、任务栏监控与历史记录内容等分组内同样只保存改动过的项。未保存的设置按读取它的版本的默认值处理，调整默认值时无需迁移。
 
 v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本首次启动、记录已处理的版本（`seenVersion`）时即保存一次。
 
 ### 界面偏好
 
-`crates/argus-app/src/preferences.rs` 将界面偏好与窗口位置原子保存到配置目录的 `preferences.json`，同一配置目录下的启动入口共享偏好。界面偏好只在选择时写入。
+`crates/argus-app/src/preferences.rs` 的 `FilePreferenceStore` 实现 `PreferenceStore` 端口。界面偏好与窗口位置原子保存到配置目录的 `preferences.json`，同一配置目录下的启动入口共享偏好。界面偏好只在选择时写入。
 
-文件沿用 v0.3.3／v0.3.4 的布局：偏好保存在 `values`，窗口位置保存在 `window`，更新时保留其他配置。从 v0.3.2 及更早版本直接升级时，旧 WebView2 缓存中的界面偏好恢复默认值，详见[旧版升级与数据](../guide/settings/updates.md#旧版升级与数据)。
+偏好保存在 `values`，窗口位置保存在 `window`，更新时保留其他配置，详见[旧版升级与数据](../guide/settings/updates.md#旧版升级与数据)。
 
 ### 偏好迁移
 
@@ -294,7 +304,9 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 ## 历史记录
 
-所有构建的默认历史目录均为应用本地数据目录下的 `history`。
+所有构建的默认历史目录均为应用本地数据目录下的 `history`。`crates/argus-app/src/sampler.rs` 中的 `StorageController` 统一协调采样线程上的历史与进程观察存储操作（`pause_history`、`resume_history` 与 `clear_history`）。
+
+`WatchRecorder` 将活动目录登记到 `ArcSwap` 表并发布按块共享的观察快照，`WatchRecorder::query_series` 可在不阻塞采样线程的情况下完成只读查询。执行进程观察命令时，`commands::watch_process` 将历史目录读锁保持至采样线程完成确认。采样线程的 `WatchSlot` 记录活动历史目录与暂停状态，拒绝暂停期或指向已取代目录的请求；未启用自动后台录制的测试实例同样同步观察目录，但不启动后台历史写入。
 
 ### 切换历史目录
 
@@ -343,14 +355,6 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 每个故障独立限频：新错误立即报告，同一故障静默 1 分钟后重置间隔。服务未运行时的查询与传感器状态合并报告，新注册服务的 1077（尚未启动）按正常停止状态处理。
 
-## 旧版 WebView2 数据的清理
-
-0.1.0–0.3.4 用 WebView2 显示界面，在本地数据目录留下浏览器数据 `EBWebView`；0.3.x 以其他管理员账户运行时，改在桌面账户的本地数据目录下写入 `WebView2\elevated-*`。
-
-`leftovers.rs` 每次启动时检查当前标识下的这两个目录，存在时由后台线程删除，不推迟窗口显示。遇到链接只移除链接本身，不删除其目标。仍在退出的 WebView2 进程占用文件时，其余部分留待下次启动，失败阶段与错误码写入 `argus.log`。
-
-以其他管理员账户运行时只检查该账户的目录，桌面账户下的 `WebView2` 在该账户自己启动 Argus 时删除。
-
 ## 重新启动资源管理器
 
 `crates/argus-app/src/explorer.rs` 重新启动资源管理器时，先准备好替代的 Explorer，再关闭旧桌面。
@@ -376,7 +380,7 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 ## 以普通权限启动程序
 
-`crates/argus-app/src/tasks.rs` 处理**运行新任务**和安装后的启动。
+`crates/argus-app/src/tasks.rs` 及其子模块 `tasks/{command_line,credentials,options,tokens,uac_pipe}.rs` 处理**运行新任务**和安装后的启动。工作线程仅对独占的用户主动启动持有 `RUNNING` 原子锁及 RAII 守卫，避免安装后或更新后的自动重启受阻塞。
 
 ### 经桌面外壳启动
 
@@ -400,12 +404,12 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 ### 多身份启动与一次性提权助手
 
-`crates/argus-app/src/tasks/identities.rs` 处理**运行新任务**的多身份选项与**启用全部特权**：
+`tasks/tokens.rs`、`tasks/credentials.rs` 与 `tasks/uac_pipe.rs` 处理**运行新任务**的多身份选项与**启用全部特权**：
 
-- **其他用户（标准权限）**：通过 `CreateProcessWithLogonW` 在交互桌面直接启动，工作目录固定为系统目录。
-- **SYSTEM 与 TrustedInstaller**：在管理员工作线程中复制 `winlogon.exe` 的 SYSTEM 令牌并临时模拟。选择 TrustedInstaller 时按需启动该服务并校验固定服务 SID，复制主令牌后设置交互会话 ID 与对应环境块。
+- **其他用户（标准权限）**：通过 `CreateProcessWithLogonW` 在交互桌面直接启动，工作目录固定为系统目录，密码缓冲区由 `WideSecret` 在释放时清零。
+- **SYSTEM 与 TrustedInstaller**：在管理员工作线程中复制 `winlogon.exe` 的 SYSTEM 令牌并用 `ImpersonationScope` RAII 守卫管理临时模拟（离开作用域自动 `RevertToSelf`）。选择 TrustedInstaller 时按需启动该服务并校验固定服务 SID，复制主令牌后设置交互会话 ID 与对应环境块。
 - **其他用户（管理员）与启用全部特权**：通过 `LogonUserW` 与 `TokenLinkedToken` 取得提升令牌，由 Secondary Logon 配置窗口站与桌面访问控制。勾选**启用全部特权**时，通过 `AdjustTokenPrivileges` 启用目标主令牌中的全部特权。
-- **一次性 UAC 助手**：常驻特权服务 `ArgusPrivileged` 不开放任意程序启动接口。标准权限下需要管理员能力时，宿主创建单实例本机命名管道，以 `runas` 拉起 `argus.exe --argus-run-task-elevated` 并核对子进程 PID。命令行与诊断日志均不写入命令、用户名或密码，密码缓冲区用后清零。
+- **一次性 UAC 助手**：常驻特权服务 `ArgusPrivileged` 不开放任意程序启动接口。标准权限下需要管理员能力时，宿主创建单实例本机命名管道，以 `runas` 拉起 `argus.exe --argus-run-task-elevated` 并核对子进程 PID。命令行与诊断日志均不写入命令、用户名或密码，由 `tasks/command_line.rs` 负责环境展开与命令行构造。
 
 ## 更新
 

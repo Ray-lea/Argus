@@ -8,6 +8,7 @@ use argus_core::hardware::{CpuMetricKind as Kind, CpuSensorSource as Source, Cpu
 pub(super) fn eligible(version: u32, id: Identity) -> bool {
     let profile = match version {
         0x620205 | 0x620105 => Some((0x1a, 0x40..=0x4f)),
+        0x540104 => Some((0x19, 0x60..=0x6f)),
         _ => None,
     };
     profile.is_none_or(|(family, models)| {
@@ -20,7 +21,7 @@ pub(super) fn eligible(version: u32, id: Identity) -> bool {
 fn lanes_mapped(version: u32, cores: &[CoreSampler]) -> bool {
     let lanes = match version {
         0x620205 => 16,
-        0x620105 => 8,
+        0x620105 | 0x540104 => 8,
         _ => return true,
     };
     !cores.is_empty() && cores.iter().all(|c| c.smu_slot.is_some_and(|s| s < lanes))
@@ -81,6 +82,7 @@ pub(super) fn decode(version: u32, data: &[f32], frame: &mut CpuSensors, cores: 
     let profile = match version {
         0x620205 => (333, 317, 381, 397, 413, None),
         0x620105 => (317, 309, 341, 349, 357, Some(325)),
+        0x540104 => (309, 301, 333, 341, 349, Some(317)),
         0x380905 => (188, 180, 228, 236, 244, Some(212)),
         _ => return,
     };
@@ -285,6 +287,15 @@ mod tests {
         assert!(eligible(0x620205, id));
         assert!(!eligible(0x620205, Identity { family: 0x19, ..id }));
         assert!(!eligible(0x620105, Identity { intel: true, ..id }));
+        assert!(eligible(
+            0x540104,
+            Identity {
+                family: 0x19,
+                model: 0x61,
+                ..id
+            }
+        ));
+        assert!(!eligible(0x540104, id));
     }
 
     #[test]

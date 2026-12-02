@@ -41,7 +41,7 @@ impl BatchConstants {
         } else {
             None
         };
-        if std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some() {
+        if chart_composition::diagnostics() {
             println!(
                 "{{\"event\":\"gpu-batch-constants\",\"offsetting\":{}}}",
                 context.is_some()
@@ -56,6 +56,12 @@ impl BatchConstants {
             active: 0,
         })
     }
+    pub(super) fn release_idle(&mut self) {
+        self.buffers = Vec::new();
+        self.indices = Vec::new();
+        self.staging = Vec::new();
+        self.active = 0;
+    }
     pub(super) fn prepare(
         &mut self,
         device: &ID3D11Device,
@@ -65,43 +71,73 @@ impl BatchConstants {
         if self.context.is_none() {
             return Ok(());
         }
-        let indices = batches
-            .iter()
-            .map(|batch| match batch {
-                PrimitiveBatch::Shadows(range)
-                | PrimitiveBatch::Quads(range)
-                | PrimitiveBatch::Underlines(range) => range.start as u32,
-                PrimitiveBatch::MonochromeSprites { range, .. }
-                | PrimitiveBatch::SubpixelSprites { range, .. }
-                | PrimitiveBatch::PolychromeSprites { range, .. } => range.start as u32,
-                PrimitiveBatch::Paths(_) | PrimitiveBatch::Surfaces(_) => 0,
-            })
-            .collect::<Vec<_>>();
-        if self.indices == indices {
+        self.prepare_with(
+            batches,
+            |_| create_constant_buffer::<[BatchSlot; BATCHES_PER_BUFFER]>(device),
+            |buffer, slots| {
+                update_buffer(
+                    context,
+                    buffer.as_ref().context("batch constant buffer missing")?,
+                    slots,
+                )
+            },
+        )
+    }
+
+    fn prepare_with(
+        &mut self,
+        batches: &[PrimitiveBatch],
+        mut alloc_buffer: impl FnMut(usize) -> Result<Option<ID3D11Buffer>>,
+        mut upload_slots: impl FnMut(&Option<ID3D11Buffer>, &[BatchSlot]) -> Result<()>,
+    ) -> Result<()> {
+        let batch_start = |batch: &PrimitiveBatch| match batch {
+            PrimitiveBatch::Shadows(range)
+            | PrimitiveBatch::Quads(range)
+            | PrimitiveBatch::Underlines(range) => range.start as u32,
+            PrimitiveBatch::MonochromeSprites { range, .. }
+            | PrimitiveBatch::SubpixelSprites { range, .. }
+            | PrimitiveBatch::PolychromeSprites { range, .. } => range.start as u32,
+            PrimitiveBatch::Paths(_) | PrimitiveBatch::Surfaces(_) => 0,
+        };
+        let pages_needed = batches.len().div_ceil(BATCHES_PER_BUFFER);
+        if !batches.is_empty()
+            && self.indices.len() == batches.len()
+            && self.buffers.len() >= pages_needed
+            && self.buffers[..pages_needed].iter().all(Option::is_some)
+            && self
+                .indices
+                .iter()
+                .copied()
+                .eq(batches.iter().map(batch_start))
+        {
+            return Ok(());
+        }
+        // Clear cached indices before touching GPU pages so any partial page
+        // allocation or upload failure forces a full upload on retry.
+        self.indices.clear();
+        if batches.is_empty() {
+            self.staging.clear();
             return Ok(());
         }
         self.staging.clear();
-        self.staging
-            .extend(indices.iter().map(|&start_index| BatchSlot {
-                start_index,
-                padding: [0; CONSTANTS_PER_BATCH * 4 - 1],
-            }));
+        self.staging.extend(batches.iter().map(|batch| BatchSlot {
+            start_index: batch_start(batch),
+            padding: [0; CONSTANTS_PER_BATCH * 4 - 1],
+        }));
         for (index, slots) in self.staging.chunks(BATCHES_PER_BUFFER).enumerate() {
             if self.buffers.len() <= index {
-                self.buffers
-                    .push(create_constant_buffer::<[BatchSlot; BATCHES_PER_BUFFER]>(
-                        device,
-                    )?);
+                let created = alloc_buffer(index)?;
+                anyhow::ensure!(created.is_some(), "batch constant buffer missing");
+                self.buffers.push(created);
+            } else if self.buffers[index].is_none() {
+                let created = alloc_buffer(index)?;
+                anyhow::ensure!(created.is_some(), "batch constant buffer missing");
+                self.buffers[index] = created;
             }
-            update_buffer(
-                context,
-                self.buffers[index]
-                    .as_ref()
-                    .context("batch constant buffer missing")?,
-                slots,
-            )?;
+            upload_slots(&self.buffers[index], slots)?;
         }
-        self.indices = indices;
+        self.indices
+            .extend(self.staging.iter().map(|slot| slot.start_index));
         Ok(())
     }
     pub(super) fn bind(&self, context: &ID3D11DeviceContext, first_instance: u32) -> Result<()> {
@@ -110,7 +146,11 @@ impl BatchConstants {
                 self.indices.get(self.active) == Some(&first_instance),
                 "batch constant index mismatch"
             );
-            let buffer = &self.buffers[self.active / BATCHES_PER_BUFFER];
+            let buffer = self
+                .buffers
+                .get(self.active / BATCHES_PER_BUFFER)
+                .filter(|b| b.is_some())
+                .context("batch constant buffer missing")?;
             let first = ((self.active % BATCHES_PER_BUFFER) * CONSTANTS_PER_BATCH) as u32;
             let count = CONSTANTS_PER_BATCH as u32;
             unsafe {
@@ -132,5 +172,123 @@ impl BatchConstants {
                 first_instance,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        BATCHES_PER_BUFFER, BatchConstants, BatchSlot, create_constant_buffer, update_buffer,
+    };
+    use crate::DirectXDevices;
+    use anyhow::Context;
+    use gpui::PrimitiveBatch;
+
+    #[test]
+    fn failed_allocation_or_upload_never_poisons_cached_indices_on_retry() -> anyhow::Result<()> {
+        let devices = DirectXDevices::create(true).context("WARP device unavailable")?;
+        let mut constants = BatchConstants::new(&devices.device)?;
+        anyhow::ensure!(
+            constants.context.is_some(),
+            "WARP device should support D3D11.1 constant buffer offsetting"
+        );
+
+        let two_batches = vec![PrimitiveBatch::Quads(0..4), PrimitiveBatch::Quads(4..12)];
+        constants.prepare(&devices.device, &devices.device_context, &two_batches)?;
+        assert_eq!(constants.indices, vec![0, 4]);
+        assert_eq!(constants.buffers.len(), 1);
+
+        // Multi-page layout (`BATCHES_PER_BUFFER + 3` batches): page 0 uploads new
+        // offsets, then page 1 allocation fails transiently.
+        let multi_page: Vec<_> = (0..BATCHES_PER_BUFFER + 3)
+            .map(|i| PrimitiveBatch::Quads((i * 2)..(i * 2 + 2)))
+            .collect();
+        let mut uploaded_pages = Vec::new();
+        let err = constants.prepare_with(
+            &multi_page,
+            |page| {
+                if page == 1 {
+                    anyhow::bail!("simulated transient OOM on page 1");
+                }
+                create_constant_buffer::<[BatchSlot; BATCHES_PER_BUFFER]>(&devices.device)
+            },
+            |buffer, slots| {
+                uploaded_pages.push(slots[0].start_index);
+                update_buffer(
+                    &devices.device_context,
+                    buffer.as_ref().context("missing page")?,
+                    slots,
+                )
+            },
+        );
+        assert!(err.is_err());
+        assert_eq!(uploaded_pages, vec![0]);
+        assert!(
+            constants.indices.is_empty(),
+            "failed prepare left poisoned cached indices"
+        );
+        constants.active = BATCHES_PER_BUFFER;
+        assert!(
+            constants
+                .bind(&devices.device_context, (BATCHES_PER_BUFFER * 2) as u32)
+                .is_err(),
+            "bind must reject uncreated page after failed prepare"
+        );
+
+        // Retrying the exact same multi-page layout must NOT falsely hit the cache;
+        // it must allocate page 1, re-upload both pages, and bind cleanly.
+        let mut retry_uploads = 0usize;
+        constants.prepare_with(
+            &multi_page,
+            |_| create_constant_buffer::<[BatchSlot; BATCHES_PER_BUFFER]>(&devices.device),
+            |buffer, slots| {
+                retry_uploads += 1;
+                update_buffer(
+                    &devices.device_context,
+                    buffer.as_ref().context("missing page")?,
+                    slots,
+                )
+            },
+        )?;
+        assert_eq!(retry_uploads, 2);
+        assert_eq!(constants.buffers.len(), 2);
+        assert_eq!(constants.indices.len(), multi_page.len());
+        constants.active = BATCHES_PER_BUFFER + 2;
+        constants.bind(
+            &devices.device_context,
+            ((BATCHES_PER_BUFFER + 2) * 2) as u32,
+        )?;
+
+        // Simulated transient Map/upload failure on an already-allocated page also
+        // invalidates `indices`, so retrying the same layout uploads fresh data.
+        let shifted = vec![PrimitiveBatch::Quads(8..16), PrimitiveBatch::Quads(16..24)];
+        assert!(
+            constants
+                .prepare_with(
+                    &shifted,
+                    |_| create_constant_buffer::<[BatchSlot; BATCHES_PER_BUFFER]>(&devices.device),
+                    |_, _| anyhow::bail!("simulated transient Map failure"),
+                )
+                .is_err()
+        );
+        assert!(constants.indices.is_empty());
+
+        let mut recovered_slots = Vec::new();
+        constants.prepare_with(
+            &shifted,
+            |_| create_constant_buffer::<[BatchSlot; BATCHES_PER_BUFFER]>(&devices.device),
+            |buffer, slots| {
+                recovered_slots.extend(slots.iter().map(|s| s.start_index));
+                update_buffer(
+                    &devices.device_context,
+                    buffer.as_ref().context("missing page")?,
+                    slots,
+                )
+            },
+        )?;
+        assert_eq!(recovered_slots, vec![8, 16]);
+        constants.active = 1;
+        constants.bind(&devices.device_context, 16)?;
+        Ok(())
     }
 }

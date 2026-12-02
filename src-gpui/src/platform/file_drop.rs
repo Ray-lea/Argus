@@ -1,5 +1,5 @@
 //! Windows' file-message transport remains available across integrity levels.
-use crate::native_runtime::Host;
+use crate::native_runtime::{Host, HostEvent};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
     System::Ole::RevokeDragDrop,
@@ -101,7 +101,7 @@ unsafe extern "system" fn window_proc(
         match result {
             Ok(paths) if !paths.is_empty() => {
                 let host = unsafe { &*(data as *const Host) };
-                let _ = host.emit("argus-files-dropped", paths);
+                host.emit(HostEvent::FilesDropped(paths));
             }
             Err(reason) => {
                 argus_core::diagnostics::warn("file drop rejected", format!("reason={reason:?}"))

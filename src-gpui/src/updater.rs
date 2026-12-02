@@ -23,12 +23,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::native_runtime::{Host, Url};
+use crate::native_runtime::{Host, HostEvent, Url};
 use crate::update_transport::{Error, Update};
 use argus_core::tr;
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{SettingsStore, UpdateChannel, UpdateRoute};
+use crate::settings::{UpdateChannel, UpdateRoute};
 
 /// The upstream repository and its official release distribution hosts.
 pub(crate) const REPO: &str = "https://github.com/Ray-lea/Argus";
@@ -71,19 +71,30 @@ pub struct ReleaseEntry {
     pub translations: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
+/// Lifecycle phase of the background updater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum UpdatePhase {
+    Disabled,
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Ready,
+    Installing,
+    Error,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct UpdateStatus {
-    /// `disabled`, `idle`, `checking`, `upToDate`, `available` (only for the
-    /// standalone exe), `downloading`, `ready`, `installing` or `error`.
-    pub state: &'static str,
+    pub state: UpdatePhase,
     pub version: Option<String>,
     /// Signed changelog entries of `version` and the releases before it,
     /// newest first.
     pub releases: Option<Vec<ReleaseEntry>>,
-    /// Plain-text notes of a manifest without signed ones (releases before
-    /// 0.2). Not signed; not set when signed notes failed the check.
-    pub notes: Option<String>,
     /// Release date, Unix ms.
     pub date: Option<i64>,
     pub received: u64,
@@ -124,7 +135,6 @@ struct Pending {
     file: String,
     signature: String,
     date: Option<i64>,
-    notes: Option<String>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
 }
@@ -163,14 +173,21 @@ impl Inner {
     /// is starting. A check under way looks again once it ends, so meanwhile
     /// the state says checking. Returns whether it forgot.
     fn reset(&mut self) -> bool {
-        if matches!(self.status.state, "disabled" | "installing") {
+        if matches!(
+            self.status.state,
+            UpdatePhase::Disabled | UpdatePhase::Installing
+        ) {
             return false;
         }
         self.generation += 1;
         self.ready = None;
         self.next_check = 0;
         self.status = UpdateStatus {
-            state: if self.checking { "checking" } else { "idle" },
+            state: if self.checking {
+                UpdatePhase::Checking
+            } else {
+                UpdatePhase::Idle
+            },
             portable: self.status.portable,
             ..Default::default()
         };
@@ -202,7 +219,7 @@ impl Inner {
     /// reset, and never while an installer is starting, whose state only the
     /// install itself ends.
     fn current(&self, generation: u64) -> bool {
-        self.generation == generation && self.status.state != "installing"
+        self.generation == generation && self.status.state != UpdatePhase::Installing
     }
 
     /// Hands out the ready installer to run, now installing.
@@ -210,8 +227,8 @@ impl Inner {
         let ready = self
             .ready
             .clone()
-            .filter(|_| self.status.state == "ready")?;
-        self.status.state = "installing";
+            .filter(|_| self.status.state == UpdatePhase::Ready)?;
+        self.status.state = UpdatePhase::Installing;
         self.status.error = None;
         Some(ready)
     }
@@ -219,15 +236,15 @@ impl Inner {
     /// The installer did not start: offered again, with `error` unless the
     /// administrator prompt was declined; or, `changed` on disk, dropped.
     fn install_failed(&mut self, changed: bool, error: Option<String>) {
-        if self.status.state != "installing" {
+        if self.status.state != UpdatePhase::Installing {
             return;
         }
         if changed {
             self.ready = None;
             self.next_check = 0;
-            self.status.state = "error";
+            self.status.state = UpdatePhase::Error;
         } else {
-            self.status.state = "ready";
+            self.status.state = UpdatePhase::Ready;
         }
         self.status.error = error;
     }
@@ -237,11 +254,11 @@ pub struct Updates(Mutex<Inner>);
 
 /// Why an update was not installed. `cancelled`: the administrator prompt
 /// was declined, which is no failure.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct InstallError {
-    cancelled: bool,
-    message: String,
+    pub cancelled: bool,
+    pub message: String,
 }
 
 impl InstallError {
@@ -275,7 +292,7 @@ fn is_portable(id: &str) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return true;
     };
-    let installed = crate::commands::autostart::installed(argus_app::config::product_name());
+    let installed = crate::autostart::installed(argus_app::config::product_name());
     let admin_source = argus_service::admin::is_copy(&exe, id)
         .then(|| argus_service::admin::source(id))
         .flatten();
@@ -323,29 +340,34 @@ pub fn run_mode() -> Option<i32> {
         })
 }
 
-pub fn init(app: &Host) {
-    let portable = is_portable(&app.config().identifier);
+pub fn init_updates(identifier: &str) -> (Updates, bool) {
+    let portable = is_portable(identifier);
+    let key_empty = argus_app::config::manifest()["updater"]["pubkey"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty();
     let disabled = if cfg!(debug_assertions) {
         Some(tr!("updater.devBuild"))
-    } else if pubkey(app).is_empty() {
+    } else if key_empty {
         Some(tr!("updater.noPublicKey"))
     } else {
         None
     };
     let status = UpdateStatus {
         state: if disabled.is_some() {
-            "disabled"
+            UpdatePhase::Disabled
         } else {
-            "idle"
+            UpdatePhase::Idle
         },
         error: disabled.clone(),
         portable,
         ..Default::default()
     };
-    app.manage(Updates(Mutex::new(Inner::new(status))));
-    if disabled.is_some() {
-        return;
-    }
+    (Updates(Mutex::new(Inner::new(status))), disabled.is_none())
+}
+
+pub fn start(app: &Host) {
+    let portable = app.updates().0.lock().unwrap().status.portable;
     let app = app.clone();
     let _ = std::thread::Builder::new()
         .name("argus-updates".into())
@@ -355,8 +377,8 @@ pub fn init(app: &Host) {
             }
             std::thread::sleep(FIRST_CHECK);
             loop {
-                let due = app.state::<SettingsStore>().get().update_check
-                    && now_ms() >= app.state::<Updates>().0.lock().unwrap().next_check;
+                let due = app.settings().get().update_check
+                    && now_ms() >= app.updates().0.lock().unwrap().next_check;
                 if due {
                     crate::async_runtime::block_on(check(&app));
                 }
@@ -366,20 +388,20 @@ pub fn init(app: &Host) {
 }
 
 pub fn status(app: &Host) -> UpdateStatus {
-    app.state::<Updates>().0.lock().unwrap().status.clone()
+    app.updates().0.lock().unwrap().status.clone()
 }
 
 fn publish(app: &Host, status: &UpdateStatus) {
-    let _ = app.emit("update-status", status);
+    app.emit(HostEvent::UpdateStatus(status.clone()));
     let offered = status
         .version
         .as_deref()
-        .filter(|_| matches!(status.state, "ready" | "available"));
+        .filter(|_| matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available));
     crate::shell::set_tray_update(app, offered);
 }
 
 fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
-    let updates = app.state::<Updates>();
+    let updates = app.updates();
     let status = {
         let mut inner = updates.0.lock().unwrap();
         f(&mut inner);
@@ -391,7 +413,7 @@ fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
 /// Applies what a check of `generation` found, unless that no longer applies
 /// (`Inner::current`). Returns whether it did.
 fn update_found(app: &Host, generation: u64, f: impl FnOnce(&mut Inner)) -> bool {
-    let updates = app.state::<Updates>();
+    let updates = app.updates();
     let status = {
         let mut inner = updates.0.lock().unwrap();
         if !inner.current(generation) {
@@ -649,24 +671,20 @@ fn open_notes(
     Ok(releases)
 }
 
-/// What the dialog may show about `version`: the signed entries, or plain
-/// notes from a manifest that has none. Notes that fail the signature are
-/// dropped along with the plain ones beside them.
+/// What the dialog may show about `version`: the signed entries, once they
+/// pass the signature.
 fn notes_for(
     signed: Option<&SignedNotes>,
-    plain: Option<String>,
     pubkey: &str,
     version: &str,
-) -> (Option<Vec<ReleaseEntry>>, Option<String>) {
-    match signed {
-        None => (None, plain),
-        Some(signed) => match open_notes(signed, pubkey, version) {
-            Ok(releases) => (Some(releases), plain),
-            Err(e) => {
-                log::warn!("release notes rejected: {e}");
-                (None, None)
-            }
-        },
+) -> Option<Vec<ReleaseEntry>> {
+    let signed = signed?;
+    match open_notes(signed, pubkey, version) {
+        Ok(releases) => Some(releases),
+        Err(e) => {
+            log::warn!("release notes rejected: {e}");
+            None
+        }
     }
 }
 
@@ -693,17 +711,12 @@ pub async fn check(app: &Host) {
     // A quiet check leaves the state as it is, so the state alone cannot keep
     // two checks from running at once. Release builds abort on a panic, so
     // `checking` needs no guard against unwinding.
-    let Some(mut generation) = app.state::<Updates>().0.lock().unwrap().begin_check() else {
+    let Some(mut generation) = app.updates().0.lock().unwrap().begin_check() else {
         return;
     };
     loop {
         check_once(app, generation).await;
-        let again = app
-            .state::<Updates>()
-            .0
-            .lock()
-            .unwrap()
-            .end_check(generation);
+        let again = app.updates().0.lock().unwrap().end_check(generation);
         match again {
             Some(next) => generation = next,
             None => break,
@@ -717,11 +730,14 @@ async fn check_once(app: &Host, generation: u64) {
     update_status(app, |inner| {
         // `checking` (a reset during the last pass) and `downloading` are this
         // check's own: `begin_check` lets only one run.
-        busy = matches!(inner.status.state, "disabled" | "installing");
+        busy = matches!(
+            inner.status.state,
+            UpdatePhase::Disabled | UpdatePhase::Installing
+        );
         quiet = inner.ready.is_some();
         if !busy && !quiet {
             inner.status = UpdateStatus {
-                state: "checking",
+                state: UpdatePhase::Checking,
                 portable: inner.status.portable,
                 checked_at: inner.status.checked_at,
                 ..Default::default()
@@ -732,7 +748,7 @@ async fn check_once(app: &Host, generation: u64) {
         return;
     }
 
-    let settings = app.state::<SettingsStore>().get();
+    let settings = app.settings().get();
     let sources = sources(settings.update_route, &settings.update_proxy);
     // What each source said: for the dialog, and (`causes`) for the log.
     let mut failures = Vec::new();
@@ -762,7 +778,7 @@ async fn check_once(app: &Host, generation: u64) {
             inner.next_check = now + RETRY_AFTER_MS;
             // A downloaded update can still be installed.
             if inner.ready.is_none() {
-                inner.status.state = "error";
+                inner.status.state = UpdatePhase::Error;
                 inner.status.error = Some(join(&failures));
                 inner.status.checked_at = Some(now);
             }
@@ -778,7 +794,7 @@ async fn check_once(app: &Host, generation: u64) {
             had = inner.ready.take().is_some();
             inner.next_check = now + CHECK_EVERY_MS;
             inner.status = UpdateStatus {
-                state: "upToDate",
+                state: UpdatePhase::UpToDate,
                 checked_at: Some(now),
                 source: Some(source),
                 portable: inner.status.portable,
@@ -794,7 +810,7 @@ async fn check_once(app: &Host, generation: u64) {
     log::info!("update available");
     let key = pubkey(app);
     let signed = signed_notes(&update.raw_json);
-    let (releases, notes) = notes_for(signed.as_ref(), update.body.clone(), &key, &update.version);
+    let releases = notes_for(signed.as_ref(), &key, &update.version);
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
     let mut already = false;
     let mut portable = false;
@@ -807,21 +823,20 @@ async fn check_once(app: &Host, generation: u64) {
             .ready
             .as_ref()
             .is_some_and(|r| r.version == update.version && r.signature == update.signature);
-        if inner.ready.is_some() && !already && inner.status.state == "ready" {
+        if inner.ready.is_some() && !already && inner.status.state == UpdatePhase::Ready {
             previous = Some(inner.status.clone());
         }
         let size = if already { inner.status.total } else { None };
         inner.status = UpdateStatus {
             state: if already {
-                "ready"
+                UpdatePhase::Ready
             } else if inner.status.portable {
-                "available"
+                UpdatePhase::Available
             } else {
-                "downloading"
+                UpdatePhase::Downloading
             },
             version: Some(update.version.clone()),
             releases: releases.clone(),
-            notes: notes.clone(),
             date,
             received: size.unwrap_or_default(),
             total: size,
@@ -883,7 +898,6 @@ async fn check_once(app: &Host, generation: u64) {
                     file: String::new(),
                     signature: update.signature.clone(),
                     date,
-                    notes: notes.clone(),
                     signed_notes: signed.clone().filter(|_| releases.is_some()),
                     source: Some(host.clone()),
                 };
@@ -891,15 +905,14 @@ async fn check_once(app: &Host, generation: u64) {
                     Ok(ready) => {
                         let kept = update_found(app, generation, |inner| {
                             inner.ready = Some(ready);
-                            inner.status.state = "ready";
+                            inner.status.state = UpdatePhase::Ready;
                             inner.status.received = bytes.len() as u64;
                             inner.status.total = Some(bytes.len() as u64);
                             inner.status.source = Some(host);
                         });
                         if kept {
                             log::info!("update downloaded");
-                        } else if app.state::<Updates>().0.lock().unwrap().generation != generation
-                        {
+                        } else if app.updates().0.lock().unwrap().generation != generation {
                             // Of the channel before a reset, which removed
                             // the folder already; only this check wrote it
                             // since, and it runs again (`check`).
@@ -938,7 +951,7 @@ async fn check_once(app: &Host, generation: u64) {
         match previous.take().filter(|_| inner.ready.is_some()) {
             Some(offer) => inner.status = offer,
             None => {
-                inner.status.state = "error";
+                inner.status.state = UpdatePhase::Error;
                 inner.status.error = Some(tr!("updater.downloadFailed", error = join(&failures)));
             }
         }
@@ -1045,14 +1058,14 @@ fn newer(version: &str, than: &str) -> bool {
 /// chosen channel.
 fn restore(app: &Host) {
     let Some(dir) = updates_dir(app) else { return };
-    let generation = app.state::<Updates>().0.lock().unwrap().generation;
+    let generation = app.updates().0.lock().unwrap().generation;
     let Ok(text) = fs::read_to_string(dir.join(PENDING)) else {
         if dir.exists() {
             discard(app);
         }
         return;
     };
-    let channel = app.state::<SettingsStore>().get().update_channel;
+    let channel = app.settings().get().update_channel;
     let kept = serde_json::from_str::<Pending>(&text).ok().filter(|p| {
         p.channel == channel
             && newer(&p.version, env!("CARGO_PKG_VERSION"))
@@ -1081,16 +1094,11 @@ fn restore(app: &Host) {
             return;
         }
     };
-    let (releases, notes) = notes_for(
-        pending.signed_notes.as_ref(),
-        pending.notes.clone(),
-        &key,
-        &pending.version,
-    );
+    let releases = notes_for(pending.signed_notes.as_ref(), &key, &pending.version);
     update_status(app, |inner| {
         // A check that already got further wins, and a reset (another
         // channel) meanwhile removed the installer.
-        if inner.status.state != "idle" || inner.generation != generation {
+        if inner.status.state != UpdatePhase::Idle || inner.generation != generation {
             return;
         }
         inner.ready = Some(Ready {
@@ -1099,10 +1107,9 @@ fn restore(app: &Host) {
             signature: pending.signature.clone(),
         });
         inner.status = UpdateStatus {
-            state: "ready",
+            state: UpdatePhase::Ready,
             version: Some(pending.version),
             releases,
-            notes,
             date: pending.date,
             received: size,
             total: Some(size),
@@ -1116,7 +1123,7 @@ fn restore(app: &Host) {
 /// Starts the downloaded installer, which exits Argus and relaunches it.
 /// Returns only when it did not start. Must not run on the main thread.
 pub fn install(app: &Host) -> Result<(), InstallError> {
-    let updates = app.state::<Updates>();
+    let updates = app.updates();
     let ready = {
         let mut inner = updates.0.lock().unwrap();
         let ready = inner
@@ -1277,7 +1284,7 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
     // std::process::exit skips RunEvent::Exit.
     crate::window_state::flush();
     crate::disk_reads::finish();
-    app.state::<crate::AppState>().sampler.shutdown();
+    crate::shutdown_all(app);
     crate::stop_network_session();
     crate::frontend::flush_preferences();
     log::logger().flush();
@@ -1487,15 +1494,9 @@ mod tests {
             signature: NOTES_SIG.into(),
         };
         assert!(open_notes(&altered, TEST_KEY, "1.2.3").is_err());
-        // Altered notes take the unsigned text beside them down too.
-        assert_eq!(
-            notes_for(Some(&altered), Some("plain".into()), TEST_KEY, "1.2.3"),
-            (None, None)
-        );
-        assert_eq!(
-            notes_for(None, Some("plain".into()), TEST_KEY, "1.2.3"),
-            (None, Some("plain".into()))
-        );
+        assert!(notes_for(Some(&signed), TEST_KEY, "1.2.3").is_some());
+        assert!(notes_for(Some(&altered), TEST_KEY, "1.2.3").is_none());
+        assert!(notes_for(None, TEST_KEY, "1.2.3").is_none());
 
         let manifest = serde_json::json!({
             "version": "1.2.3",
@@ -1564,7 +1565,7 @@ mod tests {
 
     fn ready(version: &str) -> Inner {
         let mut inner = Inner::new(UpdateStatus {
-            state: "ready",
+            state: UpdatePhase::Ready,
             version: Some(version.into()),
             ..Default::default()
         });
@@ -1585,7 +1586,7 @@ mod tests {
         // check's result for the old channel no longer applies.
         assert!(inner.reset());
         assert!(inner.ready.is_none());
-        assert_eq!(inner.status.state, "checking");
+        assert_eq!(inner.status.state, UpdatePhase::Checking);
         assert!(!inner.current(first));
         // It runs again for the new channel, then ends.
         let second = inner.end_check(first).unwrap();
@@ -1595,7 +1596,7 @@ mod tests {
         assert_eq!(inner.end_check(second), None);
         // With no check running, a reset just goes idle.
         assert!(inner.reset());
-        assert_eq!(inner.status.state, "idle");
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
     }
 
     #[test]
@@ -1604,7 +1605,7 @@ mod tests {
         let generation = inner.begin_check().unwrap();
         let installing = inner.start_install().unwrap();
         assert_eq!(installing.version, "0.2.0");
-        assert_eq!(inner.status.state, "installing");
+        assert_eq!(inner.status.state, UpdatePhase::Installing);
         assert!(inner.start_install().is_none(), "installing already");
         // A newer release found by the quiet check meanwhile is not applied,
         // nor taken as the offer to fall back to.
@@ -1613,15 +1614,15 @@ mod tests {
         assert_eq!(inner.end_check(generation), None);
         // The administrator prompt declined: the same update offered again.
         inner.install_failed(false, None);
-        assert_eq!(inner.status.state, "ready");
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
         assert_eq!(inner.status.version.as_deref(), Some("0.2.0"));
         assert_eq!(inner.ready.as_ref().unwrap().version, "0.2.0");
         // Only an installing state is ended by the install.
         inner.install_failed(true, Some("changed".into()));
-        assert_eq!(inner.status.state, "ready");
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
         inner.start_install().unwrap();
         inner.install_failed(true, Some("changed".into()));
-        assert_eq!(inner.status.state, "error");
+        assert_eq!(inner.status.state, UpdatePhase::Error);
         assert!(inner.ready.is_none());
     }
 

@@ -61,8 +61,8 @@ impl Desktop {
         if paths.is_empty() {
             return;
         }
-        match self.modal.as_ref().map(|modal| modal.kind.as_str()) {
-            Some("filelock") => self.search_lockers(paths, window, cx),
+        match self.overlay.modal.as_ref().map(|modal| modal.kind) {
+            Some(ModalKind::FileLock) => self.search_lockers(paths, window, cx),
             None => self.open_dialog("filelock", json!({"paths":paths}), window, cx),
             _ => {}
         }
@@ -78,32 +78,39 @@ impl Desktop {
         if paths.is_empty() {
             return;
         }
-        if let Some(modal) = &mut self.modal
-            && modal.kind == "filelock"
+        if let Some(modal) = &mut self.overlay.modal
+            && modal.kind == ModalKind::FileLock
         {
             modal.args["paths"] = json!(paths);
             modal.error = None;
         }
-        self.ui.lock_searches += 1;
+        self.overlay.lock_searches += 1;
         self.data.remove("lockers");
         self.request(
-            "find_lockers",
-            json!({"paths":paths}),
+            crate::app_command::AppCommand::FindLockers { paths },
             Some("lockers"),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
         // The desktop's own Explorer is offered a restart instead of an end.
-        self.request("desktop_shell", json!({}), Some("desktopShell"), window, cx);
+        self.request(
+            crate::app_command::AppCommand::DesktopShell,
+            Some("desktopShell"),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
         window.refresh();
     }
 
     /// Checks the file-lock dialog's paths again, while it is open.
     pub(super) fn recheck_lockers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(paths) = self
+            .overlay
             .modal
             .as_ref()
-            .filter(|m| m.kind == "filelock")
+            .filter(|m| m.kind == ModalKind::FileLock)
             .map(|m| m.args["paths"].clone())
         {
             let paths = values(&paths)
@@ -124,7 +131,7 @@ impl Desktop {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = modal.id;
         let paths = values(&modal.args["paths"])
             .iter()
@@ -311,7 +318,7 @@ impl Desktop {
     /// A finished search (`.lock-report`): how many processes use the paths,
     /// a card for each, and a boxed note per remark on what was checked.
     pub(super) fn lock_report(&self, report: &Value, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let lockers = values(&report["lockers"]);
         let mut column = div()
             .relative()
@@ -324,8 +331,8 @@ impl Desktop {
             }));
         if !lockers.is_empty() {
             let shell = self.data.get("desktopShell");
-            let restarting = self.ui.busy.contains("explorer");
-            let scroll = scrollbar::fresh_handle("lockers", self.ui.lock_searches);
+            let restarting = self.overlay.busy.contains("explorer");
+            let scroll = scrollbar::fresh_handle("lockers", self.overlay.lock_searches);
             // `.locker-list`: scrolls past 260 px and keeps its gutter.
             column = column.child(
                 div()
@@ -391,19 +398,27 @@ impl Desktop {
                     }
                 )));
             }
+            let failure = serde_json::from_value::<Option<argus_core::handles::HandleFailure>>(
+                handles["error"].clone(),
+            )
+            .ok()
+            .flatten();
+            let service_asked = boolean(handles, "serviceAsked")
+                || failure
+                    .as_ref()
+                    .is_some_and(argus_core::handles::HandleFailure::involves_service);
             // When the service was asked and failed, the error below names it.
-            if !boolean(handles, "viaService")
-                && !boolean(handles, "serviceAsked")
-                && !boolean(handles, "elevated")
-            {
+            if !boolean(handles, "viaService") && !service_asked && !boolean(handles, "elevated") {
                 column = column.child(note(label("fileLock.serviceHint")));
             }
-            if let Some(error) = handles["error"].as_str() {
-                column = column.child(note(error.to_owned()));
+            if let Some(error) = crate::errors::format_handle_failure_value(&handles["error"]) {
+                column = column.child(note(error));
             }
         }
-        if let Some(error) = report["restartError"].as_str() {
-            column = column.child(note(error.to_owned()));
+        if let Some(error) =
+            crate::errors::format_restart_manager_error_value(&report["restartError"])
+        {
+            column = column.child(note(error));
         }
         if number(report, "unchecked") > 0. {
             column = column.child(note(theme::counted(
@@ -425,7 +440,7 @@ impl Desktop {
         } else {
             column
                 .with_animation(
-                    ("lock-report", self.ui.lock_searches),
+                    ("lock-report", self.overlay.lock_searches),
                     Animation::new(Duration::from_millis(250)).with_easing(theme::ease_out),
                     |column, delta| column.opacity(delta).top(px((1. - delta) * 6.)),
                 )
@@ -444,23 +459,25 @@ impl Desktop {
         restarting: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let p = self.palette;
-        let process = values(&self.snapshot["processes"])
-            .iter()
-            .find(|q| q["pid"] == locker["pid"] && q["createTime"] == locker["createTime"])
-            .cloned();
+        let p = self.nav.palette;
+        let process = self.snapshot.as_ref().and_then(|s| {
+            let pid = locker["pid"].as_u64()? as u32;
+            let create = locker["createTime"].as_i64()?;
+            s.processes
+                .iter()
+                .find(|q| q.pid == pid && q.create_time.0 == create)
+        });
         let action = locker_action(locker, shell, restarting);
         let kind = text(locker, "kind");
         let handles = number(locker, "handleCount");
         let app = text(locker, "appName").to_owned();
         let description = process
-            .as_ref()
-            .map(|q| text(q, "description").to_owned())
+            .and_then(|q| q.description.as_deref())
             .filter(|d| !d.is_empty())
+            .map(str::to_owned)
             .unwrap_or_else(|| app.clone());
         let exe = process
-            .as_ref()
-            .map(|q| text(q, "name").to_owned())
+            .map(|q| q.name.to_string())
             .unwrap_or_else(|| app.clone());
         let service = text(locker, "service");
         // The interface's source has an ideographic space here, but its JSX
@@ -472,10 +489,10 @@ impl Desktop {
         }
         // ProcIcon: its own icon, else the app glyph, or the kernel one when
         // there is no path (a process the snapshot does not know has none).
-        let glyph = match process.as_ref().filter(|q| q["icon"].as_u64().is_some()) {
+        let glyph = match process.as_ref().filter(|q| q.icon.is_some()) {
             Some(process) => self.process_icon(Some(process), 16., cx),
             None => icon(
-                if process.as_ref().is_none_or(|q| q["path"].is_null()) {
+                if process.as_ref().is_none_or(|q| q.path.is_none()) {
                     "KernelIcon"
                 } else {
                     "AppIcon"
@@ -561,7 +578,7 @@ impl Desktop {
                 .tooltip(|window, cx| widgets::tooltip(label("fileLock.showProcess"), window, cx))
                 .inert(process.is_none())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.preference("revealProcess", reveal.clone(), window, cx);
+                    this.reveal_process_payload(reveal.clone(), window, cx);
                 })),
             )
             .child(
@@ -599,7 +616,13 @@ impl Desktop {
         if self.options.fixture.is_some() {
             return;
         }
-        self.request("pick_path", json!({"folder":folder}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::PickPath { folder, task: None },
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     /// Ends a locker after asking, then checks again.
@@ -609,16 +632,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let process = values(&self.snapshot["processes"])
-            .iter()
-            .find(|q| q["pid"] == locker["pid"] && q["createTime"] == locker["createTime"])
-            .cloned();
+        let process = self.snapshot.as_ref().and_then(|s| {
+            let pid = locker["pid"].as_u64()? as u32;
+            let create = locker["createTime"].as_i64()?;
+            s.processes
+                .iter()
+                .find(|q| q.pid == pid && q.create_time.0 == create)
+        });
         let name = process
-            .as_ref()
-            .map(|q| text(q, "name").to_owned())
+            .map(|q| q.name.to_string())
             .unwrap_or_else(|| text(&locker, "appName").to_owned());
-        let pid = locker["pid"].clone();
-        let create = locker["createTime"].clone();
+        let pid = locker["pid"].as_u64().unwrap_or(0) as u32;
+        let create = locker["createTime"].as_i64().unwrap_or(0);
         let label_name = name.clone();
         self.ask(
             tr!("actions.end.title", name = name),
@@ -626,18 +651,24 @@ impl Desktop {
             label("common.endProcess"),
             true,
             move |this, window, cx| {
-                this.ui
-                    .errors
-                    .insert("lockerEnd".into(), label_name.clone());
+                this.overlay.locker_end_name = Some(label_name.clone());
                 // A fixture never ends anything; a test control (`resolve`)
                 // answers in its place.
                 if this.options.fixture.is_some() {
                     return;
                 }
                 this.request(
-                    "kill_process",
-                    json!({"pid":pid,"createTime":create,"force":false,"locker":true}),
+                    crate::app_command::AppCommand::KillProcess {
+                        pid,
+                        create_time: create,
+                        force: false,
+                    },
                     None,
+                    crate::app_command::RequestMeta {
+                        target_name: Some(label_name.clone()),
+                        locker: true,
+                        ..Default::default()
+                    },
                     window,
                     cx,
                 );

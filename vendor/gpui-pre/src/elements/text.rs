@@ -1,9 +1,12 @@
+mod argus_text;
+pub use argus_text::*;
+
 use crate::{
     ActiveTooltip, AnyView, App, Bounds, DispatchPhase, Element, ElementId, GlobalElementId,
     HighlightStyle, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, TextOverflow,
-    TextRun, TextStyle, TooltipId, TruncateFrom, WhiteSpace, Window, WrappedLine,
-    WrappedLineLayout, register_tooltip_mouse_handlers, set_tooltip_on_window,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Size, Style,
+    TextRun, TextStyle, TooltipId, Window, WrappedLine, WrappedLineLayout,
+    register_tooltip_mouse_handlers, set_tooltip_on_window,
 };
 use anyhow::Context as _;
 use gpui_util::ResultExt;
@@ -612,7 +615,7 @@ impl IntoElement for StyledText {
 
 /// The Layout for TextElement. This can be used to map indices to pixels and vice versa.
 #[derive(Default, Clone)]
-pub struct TextLayout(Rc<RefCell<Option<TextLayoutInner>>>);
+pub struct TextLayout(pub(super) Rc<RefCell<Option<TextLayoutInner>>>);
 
 #[derive(Clone, Copy)]
 enum TextPaintPass {
@@ -621,63 +624,16 @@ enum TextPaintPass {
     Foreground,
 }
 
-struct TextLayoutInner {
-    len: usize,
-    lines: SmallVec<[WrappedLine; 1]>,
-    line_height: Pixels,
-    wrap_width: Option<Pixels>,
-    truncate_width: Option<Pixels>,
-    size: Option<Size<Pixels>>,
+pub(super) struct TextLayoutInner {
+    pub(super) len: usize,
+    pub(super) lines: SmallVec<[WrappedLine; 1]>,
+    pub(super) line_height: Pixels,
+    pub(super) wrap_width: Option<Pixels>,
+    pub(super) truncate_width: Option<Pixels>,
+    pub(super) size: Option<Size<Pixels>>,
     /// How far the first line's baseline lies below the top.
-    baseline: Option<Pixels>,
-    bounds: Option<Bounds<Pixels>>,
-}
-
-impl TextLayoutInner {
-    fn cached_size(
-        &self,
-        wrap_width: Option<Pixels>,
-        truncate_width: Option<Pixels>,
-        line_clamp: Option<usize>,
-    ) -> Option<Size<Pixels>> {
-        let size = self.size?;
-        let same_constraints =
-            wrap_width == self.wrap_width && truncate_width == self.truncate_width;
-        let fits_unwrapped = line_clamp.is_none()
-            && self.truncate_width.is_none()
-            && self
-                .lines
-                .iter()
-                .all(|line| line.wrap_boundaries.is_empty())
-            && wrap_width.is_none_or(|width| width >= size.width)
-            && truncate_width.is_none_or(|width| width >= size.width);
-        (same_constraints || fits_unwrapped).then_some(size)
-    }
-}
-
-/// How far the first line's baseline lies below the top, where `paint_line`
-/// draws it: the glyphs' ascent and descent centred in the line height. An
-/// empty line has no glyphs to measure and takes the font's, as the strut of
-/// a CSS line box does, so that an empty text aligns as a line of that font.
-fn first_baseline(
-    lines: &[WrappedLine],
-    line_height: Pixels,
-    font: &crate::Font,
-    font_size: Pixels,
-    window: &Window,
-) -> Option<Pixels> {
-    let layout = &lines.first()?.layout.unwrapped_layout;
-    let (ascent, descent) = if layout.ascent > Pixels::ZERO || layout.descent > Pixels::ZERO {
-        (layout.ascent, layout.descent)
-    } else {
-        let text_system = window.text_system();
-        let font_id = text_system.resolve_font(font);
-        (
-            text_system.ascent(font_id, font_size),
-            text_system.descent(font_id, font_size).abs(),
-        )
-    };
-    Some((line_height - ascent - descent) / 2. + ascent)
+    pub(super) baseline: Option<Pixels>,
+    pub(super) bounds: Option<Bounds<Pixels>>,
 }
 
 impl TextLayout {
@@ -686,157 +642,9 @@ impl TextLayout {
         text: SharedString,
         runs: Option<Vec<TextRun>>,
         window: &mut Window,
-        _: &mut App,
+        cx: &mut App,
     ) -> LayoutId {
-        let text_style = window.text_style();
-        let font_size = text_style.font_size.to_pixels(window.rem_size());
-        let line_height = window.pixel_snap(
-            text_style
-                .line_height
-                .to_pixels(font_size.into(), window.rem_size()),
-        );
-
-        let runs = if let Some(runs) = runs {
-            runs
-        } else {
-            vec![text_style.to_run(text.len())]
-        };
-        // Text reports its first baseline, so that containers aligning their
-        // items to baselines line up the text rather than the boxes.
-        window.request_measured_layout_with_baseline(Default::default(), {
-            let element_state = self.clone();
-
-            move |known_dimensions, available_space, window, cx| {
-                let wrap_width = if text_style.white_space == WhiteSpace::Normal {
-                    known_dimensions.width.or(match available_space.width {
-                        crate::AvailableSpace::Definite(x) => Some(x),
-                        _ => None,
-                    })
-                } else {
-                    None
-                };
-
-                let (truncate_width, truncation_affix, truncate_from) =
-                    if let Some(text_overflow) = text_style.text_overflow.clone() {
-                        let width = known_dimensions.width.or(match available_space.width {
-                            crate::AvailableSpace::Definite(x) => match text_style.line_clamp {
-                                Some(max_lines) => Some(x * max_lines),
-                                None => Some(x),
-                            },
-                            _ => None,
-                        });
-
-                        match text_overflow {
-                            TextOverflow::Truncate(s) => (width, s, TruncateFrom::End),
-                            TextOverflow::TruncateStart(s) => (width, s, TruncateFrom::Start),
-                            TextOverflow::TruncateMiddle(s) => (width, s, TruncateFrom::Middle),
-                        }
-                    } else {
-                        (None, "".into(), TruncateFrom::End)
-                    };
-
-                // Include truncation in the cache key. Repeated constrained probes
-                // do not need to shape the same ellipsis again. An honest unwrapped
-                // measurement also fits wider constraints without any reshaping.
-                if let Some(text_layout) = element_state.0.borrow().as_ref()
-                    && let Some(size) =
-                        text_layout.cached_size(wrap_width, truncate_width, text_style.line_clamp)
-                {
-                    return (size, text_layout.baseline);
-                }
-
-                let (text, runs) = if let Some(truncate_width) = truncate_width {
-                    if let Some(max_lines) = text_style.line_clamp
-                        && let Some(wrap_width) = wrap_width
-                    {
-                        cx.text_system()
-                            .line_wrapper(text_style.font(), font_size)
-                            .truncate_wrapped_line(
-                                text.clone(),
-                                wrap_width,
-                                max_lines,
-                                &truncation_affix,
-                                &runs,
-                                truncate_from,
-                            )
-                    } else if let Some(unclipped) = window
-                        .text_system()
-                        .shape_text(text.clone(), font_size, &runs, None, None)
-                        .log_err()
-                        && unclipped
-                            .iter()
-                            .all(|line| line.size(line_height).width <= truncate_width)
-                    {
-                        // The truncation decision below sums per-character advances,
-                        // which overestimates the shaped width (no kerning), truncating
-                        // text that fits exactly in its measured width. Skip truncation
-                        // whenever the honestly-shaped text fits; the shaping result
-                        // comes from the line layout cache when the same text was
-                        // already measured untruncated this frame.
-                        (text.clone(), Cow::Borrowed(&*runs))
-                    } else {
-                        cx.text_system()
-                            .line_wrapper(text_style.font(), font_size)
-                            .truncate_line(
-                                text.clone(),
-                                truncate_width,
-                                &truncation_affix,
-                                &runs,
-                                truncate_from,
-                            )
-                    }
-                } else {
-                    (text.clone(), Cow::Borrowed(&*runs))
-                };
-                let len = text.len();
-
-                let Some(lines) = window
-                    .text_system()
-                    .shape_text(
-                        text,
-                        font_size,
-                        &runs,
-                        wrap_width,            // Wrap if we know the width.
-                        text_style.line_clamp, // Limit the number of lines if line_clamp is set.
-                    )
-                    .log_err()
-                else {
-                    element_state.0.borrow_mut().replace(TextLayoutInner {
-                        lines: Default::default(),
-                        len: 0,
-                        line_height,
-                        wrap_width,
-                        truncate_width,
-                        size: Some(Size::default()),
-                        baseline: None,
-                        bounds: None,
-                    });
-                    return (Size::default(), None);
-                };
-
-                let mut size: Size<Pixels> = Size::default();
-                for line in &lines {
-                    let line_size = line.size(line_height);
-                    size.height += line_size.height;
-                    size.width = size.width.max(line_size.width).ceil();
-                }
-                let baseline =
-                    first_baseline(&lines, line_height, &text_style.font(), font_size, window);
-
-                element_state.0.borrow_mut().replace(TextLayoutInner {
-                    lines,
-                    len,
-                    line_height,
-                    wrap_width,
-                    truncate_width,
-                    size: Some(size),
-                    baseline,
-                    bounds: None,
-                });
-
-                (size, baseline)
-            }
-        })
+        self.layout_with_style(Style::default(), text, runs, window, cx)
     }
 
     fn prepaint(&self, bounds: Bounds<Pixels>, text: &str) {
@@ -882,13 +690,13 @@ impl TextLayout {
 
         let line_height = element_state.line_height;
         let mut line_origin = bounds.origin;
-        let text_style = window.text_style();
+        let text_align = window.text_align();
         for line in &element_state.lines {
             if matches!(pass, TextPaintPass::All | TextPaintPass::Background) {
                 line.paint_background(
                     line_origin,
                     line_height,
-                    text_style.text_align,
+                    text_align,
                     Some(bounds),
                     window,
                     cx,
@@ -899,7 +707,7 @@ impl TextLayout {
                 line.paint(
                     line_origin,
                     line_height,
-                    text_style.text_align,
+                    text_align,
                     Some(bounds),
                     window,
                     cx,

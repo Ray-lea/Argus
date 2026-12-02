@@ -358,8 +358,6 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) pin: Option<i64>,
     /// The lane the moment was pinned in: its line and mark are drawn there.
     pub(super) pin_lane: Option<u64>,
-    /// What the tooltip asked for lists (`TipList`).
-    pub(super) tip_kind: super::tip::TipList,
     /// Each lane's overlay as last drawn, and those coming in or going.
     pub(super) overlays_seen: std::collections::HashMap<u64, Option<String>>,
     pub(super) overlay_fades: std::collections::HashMap<u64, OverlayFade>,
@@ -398,8 +396,8 @@ pub(in crate::frontend) struct HistoryState {
     /// Whether an axis was easing in the last draw.
     pub(super) axes_moving: bool,
     /// The table's processes: of a moment (`history_frame`), or of a range (`history_table`).
-    pub(super) frame: Option<Value>,
-    pub(super) table: Option<Value>,
+    pub(super) frame: Option<Rc<Value>>,
+    pub(super) table: Option<Rc<Value>>,
     /// The earliest record, for "All".
     pub(super) first: Option<i64>,
     /// A short note over the lanes ("Back to the latest"), and when it shows until.
@@ -443,13 +441,23 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) lanes_order: crate::frontend::reorder::Reorder,
     /// The lanes that do not fit the card scroll there.
     pub(super) lanes_scroll: gpui_kit::gpui::ScrollHandle,
+    /// Scroll handle of the virtualized history process table.
+    pub(super) table_scroll: gpui_kit::gpui::UniformListScrollHandle,
+    /// Memoized grouped/sorted rows of the history process table.
+    pub(super) table_cache: Option<super::table::CachedHistoryTable>,
+    /// Last fixture payloads parsed into `points`, avoiding repeated JSON walks on pan/zoom.
+    pub(super) fixture_points: Option<Rc<Value>>,
+    pub(super) fixture_watch: Option<Rc<Value>>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
     pub(super) tip: Option<((i64, i64), Value)>,
     pub(super) tip_for: Option<(i64, i64)>,
+    tip_kind: super::tip::TipList,
+    /// Distinguishes different process lists requested at the same time.
+    pub(super) tip_generation: u64,
     /// Each process's trend over the window, for the table in moment mode.
-    pub(super) trends: Option<Value>,
+    pub(super) trends: Option<Rc<Value>>,
     /// The process drawn on the lanes as a dashed curve, by name, and its
     /// readings over the window by trend key.
     pub(super) curve: Option<String>,
@@ -505,6 +513,7 @@ pub(super) struct Kinds {
     apps: std::collections::HashSet<String>,
     windows: std::collections::HashSet<String>,
     pub(super) loaded: bool,
+    pub(super) version: u64,
 }
 
 impl Kinds {
@@ -526,6 +535,7 @@ impl Kinds {
             apps: names("apps"),
             windows: names("windows"),
             loaded: true,
+            version: 1,
         }
     }
 
@@ -538,39 +548,85 @@ impl Kinds {
         json!({"apps": sorted(&self.apps), "windows": sorted(&self.windows)})
     }
 
+    fn folded_name(name: &str) -> std::borrow::Cow<'_, str> {
+        if name.is_ascii() && !name.bytes().any(|b| b.is_ascii_uppercase()) {
+            std::borrow::Cow::Borrowed(name)
+        } else {
+            std::borrow::Cow::Owned(name.to_lowercase())
+        }
+    }
+
     /// Notes what the instances of `name` running now are. True when that
     /// changed what the name is.
     pub(super) fn note(&mut self, name: &str, app: bool, windows: bool) -> bool {
-        let name = name.to_lowercase();
+        let name = Self::folded_name(name);
         let mut changed = false;
-        if app && !self.apps.contains(&name) && self.apps.len() < Self::MOST {
-            self.apps.insert(name.clone());
+        if app && !self.apps.contains(name.as_ref()) && self.apps.len() < Self::MOST {
+            self.apps.insert(name.clone().into_owned());
             changed = true;
         }
         if windows {
-            if !self.windows.contains(&name) && self.windows.len() < Self::MOST {
-                self.windows.insert(name);
+            if !self.windows.contains(name.as_ref()) && self.windows.len() < Self::MOST {
+                self.windows.insert(name.into_owned());
                 changed = true;
             }
         } else {
-            changed |= self.windows.remove(&name);
+            changed |= self.windows.remove(name.as_ref());
+        }
+        if changed {
+            self.version = self.version.wrapping_add(1);
         }
         changed
     }
 
     pub(super) fn section(&self, name: &str) -> Section {
-        let name = name.to_lowercase();
-        Section::of(self.apps.contains(&name), self.windows.contains(&name))
+        let name = Self::folded_name(name);
+        Section::of(
+            self.apps.contains(name.as_ref()),
+            self.windows.contains(name.as_ref()),
+        )
     }
 
     pub(super) fn clear(&mut self) {
         self.apps.clear();
         self.windows.clear();
+        self.version = self.version.wrapping_add(1);
+    }
+}
+
+impl HistoryState {
+    pub(super) fn request_tip(
+        &mut self,
+        point: (i64, i64),
+        kind: super::tip::TipList,
+    ) -> Option<u64> {
+        if self.tip_for == Some(point) && self.tip_kind == kind {
+            return None;
+        }
+        self.tip_for = Some(point);
+        self.tip_kind = kind;
+        self.tip_generation = self.tip_generation.wrapping_add(1);
+        Some(self.tip_generation)
+    }
+
+    /// Drops transient render caches and hover/glide scratch when leaving the history page.
+    pub(in crate::frontend) fn release_detached(&mut self) {
+        self.table_cache = None;
+        self.gliding = None;
+        self.glides.clear();
+        self.glides.shrink_to_fit();
+        self.hover = None;
+        self.tip = None;
+        self.tip_for = None;
+        self.picker = None;
+        self.chooser = None;
     }
 }
 
 impl Default for HistoryState {
     fn default() -> Self {
+        let table_scroll = gpui_kit::gpui::UniformListScrollHandle::new();
+        table_scroll.0.borrow().base_handle.isolate_glides();
         Self {
             source: Source::System,
             run: None,
@@ -588,7 +644,6 @@ impl Default for HistoryState {
             next_lane: 2,
             pin: None,
             pin_lane: None,
-            tip_kind: super::tip::TipList::Nothing,
             overlays_seen: Default::default(),
             overlay_fades: Default::default(),
             selection: None,
@@ -633,9 +688,15 @@ impl Default for HistoryState {
             folded: Default::default(),
             lanes_order: Default::default(),
             lanes_scroll: gpui_kit::gpui::ScrollHandle::new(),
+            table_scroll,
+            table_cache: None,
+            fixture_points: None,
+            fixture_watch: None,
             selected: None,
             tip: None,
             tip_for: None,
+            tip_kind: super::tip::TipList::Nothing,
+            tip_generation: 0,
             trends: None,
             curve: None,
             curves: Default::default(),
@@ -1269,6 +1330,29 @@ mod tests {
     use std::time::Duration;
 
     const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn changing_lanes_at_the_same_time_supersedes_the_pending_tooltip() {
+        use super::super::tip::TipList;
+        let point = (NOW, MINUTE);
+        let mut state = HistoryState::default();
+        state.hover = Some(super::Hover {
+            position: Default::default(),
+            lane: 1,
+            at: NOW,
+        });
+        let cpu = state.request_tip(point, TipList::Processes("cpu")).unwrap();
+        assert_eq!(state.request_tip(point, TipList::Processes("cpu")), None);
+        let programs = state.request_tip(point, TipList::Programs).unwrap();
+        assert_ne!(cpu, programs);
+        state.release_detached();
+        assert!(state.hover.is_none());
+        assert!(state.tip_for.is_none());
+        assert_ne!(
+            state.request_tip(point, TipList::Programs).unwrap(),
+            programs
+        );
+    }
 
     #[test]
     fn names_keep_the_category_they_were_seen_in() {

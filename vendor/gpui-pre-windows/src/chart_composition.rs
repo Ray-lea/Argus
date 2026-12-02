@@ -11,11 +11,18 @@ use windows_numerics::Matrix3x2;
 #[path = "chart_backdrop.rs"]
 mod backdrop;
 use backdrop::Strip;
+#[path = "chart_surface_pool.rs"]
+mod chart_surface_pool;
+#[path = "chart_foreground.rs"]
+mod foreground;
+#[path = "chart_readout.rs"]
+mod readout;
+use chart_surface_pool::{ChartSurfacePool, ChartSurfaces};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FrameKey {
     revision: u64,
-    order: DrawOrder,
+    boundary: ChartBoundary,
     size: (u32, u32),
     opaque: bool,
 }
@@ -28,9 +35,61 @@ const UNKNOWN_TREE_BYTES: u64 = 48 * 1024 * 1024;
 const MAX_FOREGROUND_PIECES: usize = 64;
 
 #[derive(Default)]
+pub(super) struct ChartMotion {
+    revision: u64,
+    last_move: Option<std::time::Instant>,
+    positions: Vec<(AtlasTile, Bounds<ScaledPixels>, Bounds<ScaledPixels>)>,
+}
+
+impl ChartMotion {
+    pub(super) fn observe(&mut self, scene: &Scene) {
+        if scene.paint_revision != 0 && scene.paint_revision == self.revision {
+            self.last_move = Some(std::time::Instant::now());
+            return;
+        }
+        self.revision = scene.paint_revision;
+        // A hovered plot paints its dot on the curve every frame. The same
+        // raster sliding in the same clip is still a compositor candidate.
+        let mut count = 0;
+        let mut moved = false;
+        for s in scene.polychrome_sprites.iter().filter(|s| {
+            s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER
+                || (scene.animated_order.is_some() && s.has_retained_bounds())
+        }) {
+            let current = (s.tile, s.content_mask.bounds, s.bounds);
+            if let Some(previous) = self.positions.get_mut(count) {
+                let (tile, clip, bounds) = *previous;
+                moved |= tile == s.tile
+                    && clip == s.content_mask.bounds
+                    && bounds.size == s.bounds.size
+                    && bounds.origin.y == s.bounds.origin.y
+                    && bounds.origin.x != s.bounds.origin.x;
+                *previous = current;
+            } else {
+                self.positions.push(current);
+            }
+            count += 1;
+        }
+        self.positions.truncate(count);
+        if moved {
+            self.last_move = Some(std::time::Instant::now());
+        }
+    }
+
+    pub(super) fn recent(&self) -> bool {
+        self.last_move
+            .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(3))
+    }
+}
+
+#[derive(Default)]
 pub(super) struct ChartComposition {
+    surface_pool: Option<ChartSurfacePool>,
+    pool_release_pending: bool,
     tree: Option<Tree>,
     output: Option<ChartOutput>,
+    /// How long complete frames have occupied the old tree's backing surface.
+    flat_since: Option<std::time::Instant>,
     skipped: Option<FrameKey>,
     unavailable: bool,
     /// The software rasterizer draws the layers (`compositing_adapter`).
@@ -40,88 +99,15 @@ pub(super) struct ChartComposition {
     used_since_hide: bool,
     filter: Option<Filter>,
     backdrop_scan: Option<backdrop::Scan>,
+    scan_pool: Option<backdrop::ScanPool>,
     sparse_unavailable: bool,
+    readouts_unavailable: bool,
     bars: Vec<(BarKey, IDCompositionSurface)>,
     foreground: Option<(FrameKey, ForegroundTexture)>,
     foreground_overlay: Option<(FrameKey, IDCompositionSurface)>,
-    grouped_foreground: Option<FrameKey>,
+    grouped_foreground: bool,
     dynamic_budget: Option<FrameKey>,
     dynamic_pool: Vec<DynamicImage>,
-}
-
-pub(super) fn transformed_glyph_bounds(sprite: &gpui::MonochromeSprite) -> Bounds<ScaledPixels> {
-    let b = sprite.bounds;
-    let mut low = [f32::INFINITY; 2];
-    let mut high = [f32::NEG_INFINITY; 2];
-    for (x, y) in [
-        (b.left(), b.top()),
-        (b.right(), b.top()),
-        (b.left(), b.bottom()),
-        (b.right(), b.bottom()),
-    ] {
-        let p = sprite
-            .transformation
-            .apply(point(gpui::px(x.0), gpui::px(y.0)));
-        for (i, value) in [f32::from(p.x), f32::from(p.y)].into_iter().enumerate() {
-            low[i] = low[i].min(value);
-            high[i] = high[i].max(value);
-        }
-    }
-    Bounds::from_corners(
-        point(ScaledPixels(low[0]), ScaledPixels(low[1])),
-        point(ScaledPixels(high[0]), ScaledPixels(high[1])),
-    )
-}
-
-fn foreground_bounds(
-    scene: &Scene,
-    batches: &[PrimitiveBatch],
-    width: u32,
-    height: u32,
-) -> Option<RECT> {
-    let mut area: Option<RECT> = None;
-    let mut include = |bounds: Bounds<ScaledPixels>, mask: ContentMask<ScaledPixels>| {
-        let r = clip(bounds.intersect(&mask.bounds), width, height);
-        if r.left < r.right && r.top < r.bottom {
-            area = Some(area.map_or(r, |a| RECT {
-                left: a.left.min(r.left),
-                top: a.top.min(r.top),
-                right: a.right.max(r.right),
-                bottom: a.bottom.max(r.bottom),
-            }));
-        }
-    };
-    for batch in batches {
-        match batch {
-            PrimitiveBatch::Quads(range) => {
-                for item in &scene.quads[range.clone()] {
-                    if item.background.as_solid().is_none() {
-                        return None;
-                    }
-                    include(item.bounds, item.content_mask);
-                }
-            }
-            PrimitiveBatch::Underlines(range) => {
-                for item in &scene.underlines[range.clone()] {
-                    include(item.bounds, item.content_mask);
-                }
-            }
-            PrimitiveBatch::MonochromeSprites { range, .. } => {
-                for item in &scene.monochrome_sprites[range.clone()] {
-                    include(transformed_glyph_bounds(item), item.content_mask);
-                }
-            }
-            PrimitiveBatch::PolychromeSprites { range, .. } => {
-                for item in &scene.polychrome_sprites[range.clone()] {
-                    include(item.bounds, item.content_mask);
-                }
-            }
-            // Subpixel glyphs require their actual opaque destination. Paths,
-            // shadows and external surfaces keep the regular presentation path.
-            _ => return None,
-        }
-    }
-    area
 }
 
 pub(super) fn separate_foreground(
@@ -158,7 +144,7 @@ pub(super) fn separate_foreground(
             PrimitiveBatch::PolychromeSprites { texture_id, range } => {
                 split!(
                     range,
-                    |i: usize| scene.polychrome_sprites[i].pad != 0,
+                    |i: usize| scene.polychrome_sprites[i].has_retained_bounds(),
                     |range| { PrimitiveBatch::PolychromeSprites { texture_id, range } }
                 )
             }
@@ -166,50 +152,6 @@ pub(super) fn separate_foreground(
         }
     }
     (moving, foreground)
-}
-
-fn foreground_is_above(
-    scene: &Scene,
-    moving: &[PrimitiveBatch],
-    foreground: &[PrimitiveBatch],
-) -> bool {
-    let mut regions = Vec::new();
-    for batch in moving {
-        match batch {
-            PrimitiveBatch::Quads(range) => regions.extend(
-                scene.quads[range.clone()]
-                    .iter()
-                    .map(|q| (q.order, q.content_mask.bounds)),
-            ),
-            PrimitiveBatch::PolychromeSprites { range, .. } => regions.extend(
-                scene.polychrome_sprites[range.clone()]
-                    .iter()
-                    .map(|s| (s.order, s.content_mask.bounds)),
-            ),
-            _ => return false,
-        }
-    }
-    let above = |order, bounds: Bounds<ScaledPixels>, mask: ContentMask<ScaledPixels>| {
-        let bounds = bounds.intersect(&mask.bounds);
-        regions
-            .iter()
-            .all(|(other, region)| order > *other || bounds.intersect(region).is_empty())
-    };
-    foreground.iter().all(|batch| match batch {
-        PrimitiveBatch::Quads(range) => scene.quads[range.clone()]
-            .iter()
-            .all(|q| above(q.order, q.bounds, q.content_mask)),
-        PrimitiveBatch::Underlines(range) => scene.underlines[range.clone()]
-            .iter()
-            .all(|u| above(u.order, u.bounds, u.content_mask)),
-        PrimitiveBatch::MonochromeSprites { range, .. } => scene.monochrome_sprites[range.clone()]
-            .iter()
-            .all(|s| above(s.order, transformed_glyph_bounds(s), s.content_mask)),
-        PrimitiveBatch::PolychromeSprites { range, .. } => scene.polychrome_sprites[range.clone()]
-            .iter()
-            .all(|s| above(s.order, s.bounds, s.content_mask)),
-        _ => false,
-    })
 }
 
 /// The graphics card the compositor moves retained charts on.
@@ -226,7 +168,8 @@ struct CompositingAdapter {
 /// device draws them only when their content changes. `None` without such an
 /// adapter.
 fn compositing_adapter(device: &IDXGIDevice, hwnd: HWND) -> Option<CompositingAdapter> {
-    let software = |desc: &DXGI_ADAPTER_DESC1| desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
+    let software =
+        |desc: &DXGI_ADAPTER_DESC1| desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0;
     let found = |desc: DXGI_ADAPTER_DESC1, software_device| CompositingAdapter {
         luid: desc.AdapterLuid,
         dedicated_memory: desc.DedicatedVideoMemory as u64,
@@ -331,21 +274,44 @@ struct Tree {
     stationary: Option<scene_cache::Snapshot>,
     bar_count: usize,
     clips: Vec<RECT>,
-    /// The layer of a grouped foreground shows it outside the chart clips
-    /// too, over a backdrop without it: a backdrop patch would draw it twice.
-    overlay_covers_backdrop: bool,
+    /// Additional coverage of an unsplit foreground above the backdrop.
+    overlay_bounds: Option<RECT>,
+    overlay: Option<foreground::Overlay>,
+}
+
+fn backdrop_patch_clear(dirty: RECT, clips: &[RECT], overlay: Option<RECT>) -> bool {
+    clips.iter().chain(overlay.as_ref()).all(|r| {
+        dirty.left >= r.right
+            || r.left >= dirty.right
+            || dirty.top >= r.bottom
+            || r.top >= dirty.bottom
+    })
 }
 
 pub(super) struct BackdropPatch {
     key: FrameKey,
     stationary: scene_cache::Snapshot,
     rect: RECT,
+    overlay: Option<foreground::OverlayPatch>,
 }
 
 impl BackdropPatch {
-    /// The only part of the rendered frame the patch shows.
-    pub(super) fn rect(&self) -> RECT {
-        self.rect
+    pub(super) fn take_prefix_repair(&mut self) -> Option<(scene_cache::Snapshot, RECT)> {
+        let overlay = self.overlay.as_mut()?;
+        Some((overlay.prefix.take()?, overlay.backdrop?))
+    }
+
+    /// The part sourced from the complete frame. An overlay uses the clean prefix.
+    pub(super) fn frame_rect(&self) -> RECT {
+        if self.overlay.is_some() {
+            RECT::default()
+        } else {
+            self.rect
+        }
+    }
+
+    pub(super) fn foreground_only(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|p| p.backdrop.is_none())
     }
 }
 
@@ -482,10 +448,9 @@ fn key(
     height: u32,
     background: WindowBackgroundAppearance,
 ) -> Option<FrameKey> {
-    let order = scene.animated_order?;
     Some(FrameKey {
         revision: scene.paint_revision,
-        order,
+        boundary: ChartBoundary::for_scene(scene)?,
         size: (width, height),
         opaque: matches!(background, WindowBackgroundAppearance::Opaque),
     })
@@ -500,6 +465,76 @@ fn clip(bounds: Bounds<ScaledPixels>, width: u32, height: u32) -> RECT {
         right: pixel(bounds.right(), width),
         bottom: pixel(bounds.bottom(), height),
     }
+}
+
+#[derive(Clone, Copy)]
+struct ChartArea {
+    bounds: RECT,
+    group_bytes: u64,
+    foreground_bytes: u64,
+}
+
+impl ChartArea {
+    fn new(
+        mut bounds: RECT,
+        foreground: Option<RECT>,
+        overlay: bool,
+        split: bool,
+        has_group: bool,
+    ) -> Self {
+        let mut foreground_bytes = 0;
+        if let Some(f) = foreground {
+            let (w, h) = ((f.right - f.left) as u64, (f.bottom - f.top) as u64);
+            foreground_bytes = w.next_multiple_of(16) * h.next_multiple_of(16) * 4;
+            if overlay {
+                foreground_bytes += w * h * 4;
+                if !split {
+                    bounds = RECT {
+                        left: bounds.left.min(f.left),
+                        top: bounds.top.min(f.top),
+                        right: bounds.right.max(f.right),
+                        bottom: bounds.bottom.max(f.bottom),
+                    };
+                }
+            }
+        }
+        let group_bytes = if has_group {
+            (bounds.right - bounds.left) as u64 * (bounds.bottom - bounds.top) as u64 * 8
+        } else {
+            0
+        };
+        Self {
+            bounds,
+            group_bytes,
+            foreground_bytes,
+        }
+    }
+
+    fn bytes(self) -> u64 {
+        self.group_bytes + self.foreground_bytes
+    }
+}
+
+/// Cover the extra DComp visual and keep near-equal layouts stable as chart
+/// rows change between samples. Retain a feasible inline plan on a tie.
+fn prefer_overlay(
+    inline: Option<u64>,
+    overlay: u64,
+    budget: u64,
+    previously_grouped: bool,
+) -> bool {
+    if overlay > budget {
+        return false;
+    }
+    let Some(inline) = inline.filter(|bytes| *bytes <= budget) else {
+        return true;
+    };
+    let margin = if previously_grouped {
+        (inline / 16).max(2 << 20)
+    } else {
+        (inline / 8).max(4 << 20)
+    };
+    inline.saturating_sub(overlay) >= margin
 }
 
 /// Splits `bounds` into disjoint rectangles inside `clips` and outside all of
@@ -537,17 +572,21 @@ fn split_by_clips(bounds: RECT, clips: &[RECT], limit: usize) -> Option<(Vec<REC
 }
 
 fn supported_image(s: &PolychromeSprite) -> bool {
+    let in_scene = s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER;
+    let at_density = |scale: f32| {
+        (s.bounds.size.width.0 * scale - s.tile.bounds.size.width.0 as f32).abs() < 0.01
+            && (s.bounds.size.height.0 * scale - s.tile.bounds.size.height.0 as f32).abs() < 0.01
+    };
     matches!(
         s.pad,
         PolychromeSprite::PREMULTIPLIED_AREA_FILTER | PolychromeSprite::IN_SCENE_AREA_FILTER
     ) && s.tile.bounds.size.width.0 > 0
-        && s.tile.bounds.size.width.0 < 8192
+        && (in_scene || s.tile.bounds.size.width.0 < 8192)
         && (s.bounds.bottom().0 - 0.5).ceil() > (s.bounds.top().0 - 0.5).ceil()
         && s.opacity == 1.
         && s.grayscale == false.into()
         && s.corner_radii == Corners::default()
-        && (s.bounds.size.width.0 * 2. - s.tile.bounds.size.width.0 as f32).abs() < 0.01
-        && (s.bounds.size.height.0 * 2. - s.tile.bounds.size.height.0 as f32).abs() < 0.01
+        && (at_density(2.) || (in_scene && at_density(1.)))
 }
 
 // The first sampled pixel changes at a half-pixel boundary, including when
@@ -636,7 +675,10 @@ impl Layer {
                         M32: y,
                         ..Default::default()
                     };
-                    transform.SetMatrix(&matrix(1. / samples, x - 0.5 / samples))?;
+                    // A native sheet stores texel centres directly. The finer
+                    // phase sheets store their first sample at the origin.
+                    let origin = if *samples == 1. { x } else { x - 0.5 / samples };
+                    transform.SetMatrix(&matrix(1. / samples, origin))?;
                     if let Some(phases) = phases {
                         phases.transform.SetMatrix(&matrix(
                             1. / phases.stride,
@@ -679,7 +721,7 @@ fn filtered_rows(
 }
 
 fn surface(
-    comp: &IDCompositionDevice,
+    factory: &ChartSurfaces,
     devices: &DirectXRendererDevices,
     width: u32,
     height: u32,
@@ -687,12 +729,12 @@ fn surface(
     alpha_mode: DXGI_ALPHA_MODE,
     paint: impl FnOnce(&ID3D11Texture2D, POINT) -> Result<()>,
 ) -> Result<IDCompositionSurface> {
-    let surface = unsafe { comp.CreateSurface(width, height, format, alpha_mode)? };
+    let surface = factory.surface(width, height, format, alpha_mode)?;
     draw_surface(&surface, devices, None, paint)?;
     Ok(surface)
 }
 
-fn draw_surface(
+pub(super) fn draw_surface(
     surface: &IDCompositionSurface,
     devices: &DirectXRendererDevices,
     rect: Option<RECT>,
@@ -778,7 +820,7 @@ impl Filter {
 
     fn image(
         &self,
-        comp: &IDCompositionDevice,
+        factory: &ChartSurfaces,
         devices: &DirectXRendererDevices,
         atlas: &DirectXAtlas,
         sprite: &PolychromeSprite,
@@ -818,7 +860,7 @@ impl Filter {
             ctx.PSSetShaderResources(2, Some(&[opaque.then(|| prefix.clone())]));
             ctx.PSSetShaderResources(3, Some(&[foreground.cloned()]));
             let mut x = offset.x;
-            let mut draw = |width: u32, first: i32, column: i32, mode: u32| -> Result<()> {
+            let mut draw = |width, first, column, mode, samples| -> Result<()> {
                 ctx.RSSetViewports(Some(&[viewport(x as f32, offset.y as f32, width, h)]));
                 update_buffer(
                     ctx,
@@ -838,8 +880,8 @@ impl Filter {
                         mode as i32 | if foreground.is_some() { i32::MIN } else { 0 },
                         foreground_origin.x,
                         foreground_origin.y,
-                        0,
-                        0,
+                        sprite.coverage_tint as i32,
+                        samples as i32,
                     ],
                 )?;
                 ctx.Draw(4, 0);
@@ -849,9 +891,9 @@ impl Filter {
             let result = if opaque {
                 pieces
                     .iter()
-                    .try_for_each(|s| draw(s.width, s.first, s.column, s.stride.max(s.samples / 4)))
+                    .try_for_each(|s| draw(s.width, s.first, s.column, s.stride.max(1), s.samples))
             } else {
-                draw(w, 0, 0, 0)
+                draw(w, 0, 0, 0, 4)
             };
             ctx.PSSetShaderResources(0, Some(&[None]));
             ctx.PSSetShaderResources(2, Some(&[None]));
@@ -866,10 +908,7 @@ impl Filter {
             let width = ((span.right - span.left) as u32)
                 .checked_mul(stride)
                 .context("sparse chart width overflow")?;
-            let bitmap: IDCompositionSurface = unsafe {
-                comp.CreateVirtualSurface(width, h, RENDER_TARGET_FORMAT, DXGI_ALPHA_MODE_IGNORE)?
-            }
-            .cast()?;
+            let bitmap = factory.virtual_surface(width, h)?;
             for strip in strips {
                 let left = (strip.clip.left - span.left) * stride as i32;
                 let update = RECT {
@@ -885,7 +924,7 @@ impl Filter {
             Ok(bitmap)
         } else {
             surface(
-                comp,
+                factory,
                 devices,
                 w,
                 h,
@@ -952,8 +991,9 @@ impl Filter {
 /// Each cell is painted by the same quad shader as the swap chain. A moving
 /// leading edge selects a cell, to within 1/256 of a physical pixel.
 fn bar_sheet(
-    comp: &IDCompositionDevice,
+    factory: &ChartSurfaces,
     devices: &DirectXRendererDevices,
+    globals: &mut DirectXGlobalElements,
     pipeline: &mut PipelineState<Quad>,
     key: BarKey,
     template: Quad,
@@ -961,7 +1001,7 @@ fn bar_sheet(
     let w = key.width * BAR_PHASES;
     let h = key.height * (key.height + 1);
     surface(
-        comp,
+        factory,
         devices,
         w,
         h,
@@ -986,22 +1026,24 @@ fn bar_sheet(
                 .ClearView(&view, &[0.; 4], Some(&[rect]));
             ctx.OMSetRenderTargets(Some(&[Some(view)]), None);
             ctx.RSSetViewports(Some(&[viewport(0., 0., desc.Width, desc.Height)]));
-            let global =
-                create_constant_buffer::<GlobalParams>(&devices.device)?.context("bar viewport")?;
+            let global = globals
+                .global_params_buffer
+                .as_ref()
+                .context("bar viewport")?;
+            globals.last_params = None;
             update_buffer(
                 ctx,
-                &global,
+                global,
                 &[GlobalParams {
                     viewport_size: [desc.Width as f32, desc.Height as f32],
                     ..Default::default()
                 }],
             )?;
-            ctx.VSSetConstantBuffers(0, Some(&[Some(global.clone())]));
-            ctx.PSSetConstantBuffers(0, Some(&[Some(global)]));
-            let batch =
-                create_constant_buffer::<BatchParams>(&devices.device)?.context("bar batch")?;
-            update_batch_start(ctx, &batch, 0)?;
-            ctx.VSSetConstantBuffers(1, Some(&[Some(batch)]));
+            ctx.VSSetConstantBuffers(0, Some(slice::from_ref(&globals.global_params_buffer)));
+            ctx.PSSetConstantBuffers(0, Some(slice::from_ref(&globals.global_params_buffer)));
+            let batch = globals.batch_params.legacy.as_ref().context("bar batch")?;
+            update_batch_start(ctx, batch, 0)?;
+            ctx.VSSetConstantBuffers(1, Some(slice::from_ref(&globals.batch_params.legacy)));
             let mut quads = Vec::with_capacity((key.height * BAR_PHASES) as usize);
             for n in 1..=key.height * BAR_PHASES {
                 let left = (offset.x as u32 + n % BAR_PHASES * key.width) as f32;
@@ -1211,22 +1253,17 @@ impl DirectXRenderer {
                 &devices.device_context,
                 &batches,
             )?;
-            for (index, batch) in batches.iter().enumerate() {
-                self.globals.batch_params.active = index;
-                match batch {
-                    PrimitiveBatch::Quads(range) => self.draw_quads(range.start, range.len()),
-                    PrimitiveBatch::Underlines(range) => {
-                        self.draw_underlines(range.start, range.len())
-                    }
-                    PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                        self.draw_monochrome_sprites(*texture_id, range.start, range.len())
-                    }
-                    PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                        self.draw_polychrome_sprites(*texture_id, range.start, range.len())
-                    }
-                    _ => anyhow::bail!("unsupported cached foreground batch"),
-                }?;
-            }
+            anyhow::ensure!(
+                batches.iter().all(|b| matches!(
+                    b,
+                    PrimitiveBatch::Quads(_)
+                        | PrimitiveBatch::Underlines(_)
+                        | PrimitiveBatch::MonochromeSprites { .. }
+                        | PrimitiveBatch::PolychromeSprites { .. }
+                )),
+                "unsupported cached foreground batch"
+            );
+            self.draw_batches(&local, &batches, 0..batches.len())?;
             Ok(())
         })();
         let resources = self.resources.as_mut().context("foreground resources")?;
@@ -1246,19 +1283,28 @@ impl DirectXRenderer {
         Ok(foreground)
     }
 
+    #[cfg(test)]
     pub(super) fn plan_chart_backdrop(
-        &self,
+        &mut self,
         scene: &Scene,
         background: WindowBackgroundAppearance,
     ) -> Option<BackdropPatch> {
-        let comp = self.direct_composition.as_ref()?;
+        self.plan_chart_backdrop_cached(scene, background, &mut None)
+    }
+
+    pub(super) fn plan_chart_backdrop_cached(
+        &mut self,
+        scene: &Scene,
+        background: WindowBackgroundAppearance,
+        cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
+    ) -> Option<BackdropPatch> {
+        let comp = self.direct_composition.as_mut()?;
         let tree = comp.charts.tree.as_ref()?;
         let next = key(scene, self.width, self.height, background)?;
         if tree.key == next
-            || tree.key.order != next.order
+            || tree.key.boundary != next.boundary
             || tree.key.size != next.size
             || tree.key.opaque != next.opaque
-            || tree.overlay_covers_backdrop
             || comp.charts.unavailable
             || comp.charts.standard_sdr != Some(true)
             || tree.bar_count != scene.retained_bars.len()
@@ -1267,25 +1313,37 @@ impl DirectXRenderer {
         {
             return None;
         }
-        let stationary = scene_cache::Snapshot::stationary(scene)?;
-        let scene_cache::Repair::Region(rect) = stationary.repair(
-            tree.stationary.as_ref()?,
-            self.width,
-            self.height,
-            &self.fresh,
-        )?
+        let stationary = match cached_stationary.take() {
+            Some(cached) => cached?,
+            None => scene_cache::Snapshot::stationary(scene)?,
+        };
+        if let Some(patch) =
+            foreground::OverlayPatch::plan(scene, tree, self.resources.as_ref()?, next, &self.fresh)
+        {
+            return Some(BackdropPatch {
+                key: next,
+                stationary,
+                rect: patch.backdrop.unwrap_or_default(),
+                overlay: Some(patch),
+            });
+        }
+        let Some(scene_cache::Repair::Region(rect)) = tree
+            .stationary
+            .as_ref()
+            .and_then(|prev| stationary.repair(prev, self.width, self.height, &self.fresh))
         else {
+            *cached_stationary = Some(Some(stationary));
             return None;
         };
-        if tree.clips.iter().any(|r| {
-            rect.left < r.right && r.left < rect.right && rect.top < r.bottom && r.top < rect.bottom
-        }) {
+        if !backdrop_patch_clear(rect, &tree.clips, tree.overlay_bounds) {
+            *cached_stationary = Some(Some(stationary));
             return None;
         }
         Some(BackdropPatch {
             key: next,
             stationary,
             rect,
+            overlay: None,
         })
     }
 
@@ -1295,6 +1353,49 @@ impl DirectXRenderer {
         background: WindowBackgroundAppearance,
         patch: BackdropPatch,
     ) -> Result<bool> {
+        if let Some(overlay) = &patch.overlay {
+            if overlay.backdrop.is_none() {
+                // The planner matched the retained prefix. The back buffer and
+                // its damage history still describe the last frame drawn there.
+                let r = self.resources.as_mut().context("chart foreground prefix")?;
+                r.prefix_key = Some((patch.key.revision, patch.key.boundary, patch.key.opaque));
+            }
+            if self.resources.as_ref().and_then(|r| r.prefix_key)
+                != Some((patch.key.revision, patch.key.boundary, patch.key.opaque))
+            {
+                return Ok(false);
+            }
+            let mut surface = self
+                .direct_composition
+                .as_mut()
+                .and_then(|c| c.charts.tree.as_mut())
+                .and_then(|t| t.overlay.take())
+                .context("chart foreground overlay")?;
+            let updated = match surface.readouts.place(self, &overlay.dots) {
+                Ok(()) => self
+                    .patch_chart_overlay(overlay, scene, &mut surface)
+                    .map(|()| true),
+                Err(error) => {
+                    // Present the complete frame, then keep using chart layers with
+                    // the readouts painted into their ordinary foreground.
+                    log::warn!("Preparing optional chart readouts: {error:#}");
+                    self.direct_composition
+                        .as_mut()
+                        .context("chart compositor")?
+                        .charts
+                        .readouts_unavailable = true;
+                    Ok(false)
+                }
+            };
+            self.direct_composition
+                .as_mut()
+                .and_then(|c| c.charts.tree.as_mut())
+                .context("chart foreground tree")?
+                .overlay = Some(surface);
+            if !updated? {
+                return Ok(false);
+            }
+        }
         let comp = self
             .direct_composition
             .as_mut()
@@ -1304,18 +1405,34 @@ impl DirectXRenderer {
             .output
             .as_ref()
             .context("chart backdrop output")?;
-        let source = self
-            .resources
-            .as_ref()
-            .and_then(|r| r.render_target.as_ref())
+        if patch.rect.left < patch.rect.right && patch.rect.top < patch.rect.bottom {
+            let r = self
+                .resources
+                .as_ref()
+                .context("chart backdrop resources")?;
+            let source = if patch.overlay.is_some() {
+                r.prefix.as_ref()
+            } else {
+                r.render_target.as_ref()
+            }
             .context("chart backdrop source")?;
-        copy_scene(
-            &output.bitmap,
-            self.devices.as_ref().context("chart backdrop device")?,
-            source,
-            Some(patch.rect),
-        )?;
+            copy_scene(
+                &output.bitmap,
+                self.devices.as_ref().context("chart backdrop device")?,
+                source,
+                Some(patch.rect),
+            )?;
+        }
         let tree = comp.charts.tree.as_mut().context("chart backdrop tree")?;
+        if let Some(patch) = patch.overlay {
+            tree.overlay
+                .as_mut()
+                .context("chart foreground overlay")?
+                .ink = patch.ink;
+        } else {
+            // An ordinary patch can bake detached foreground ink into the backdrop.
+            tree.overlay = None;
+        }
         if comp.charts.dynamic_budget == Some(tree.key) {
             comp.charts.dynamic_budget = Some(patch.key);
         }
@@ -1328,7 +1445,7 @@ impl DirectXRenderer {
             .direct_composition
             .take()
             .context("chart backdrop commit")?;
-        let updated = self.update_chart_tree_with(scene, background, &mut comp, true);
+        let updated = self.update_chart_tree_with(scene, background, &mut comp, true, &mut None);
         self.direct_composition = Some(comp);
         let updated = updated?;
         if updated {
@@ -1351,7 +1468,14 @@ impl DirectXRenderer {
         let Some(output) = &comp.charts.output else {
             return Ok(false);
         };
+        // Hand the tree's last position to a complete frame atomically. Once
+        // flat, present scrolling rows on the flip chain instead of copying
+        // every dirty region into a second compositor bitmap on every frame.
+        if self.scroll_blocks_charts && !comp.charts.moving_tree() {
+            return Ok(false);
+        }
         if comp.charts.unavailable
+            || comp.charts.flat_output_expired()
             || comp.charts.standard_sdr != Some(true)
             || output.size != (self.width, self.height)
             || !scene.surfaces.is_empty()
@@ -1401,6 +1525,7 @@ impl DirectXRenderer {
             comp.comp_device.Commit()?;
         }
         if let Some(tree) = comp.charts.tree.take() {
+            comp.charts.flat_since = Some(std::time::Instant::now());
             comp.charts.dynamic_pool = tree
                 .layers
                 .into_iter()
@@ -1457,22 +1582,44 @@ impl DirectXRenderer {
     pub(crate) fn release_hidden_chart_layers(&mut self) -> Result<bool> {
         self.atlas.finish_page_updates(false);
         self.release_path_targets();
+        self.retired = None;
+        self.local = Scene::default();
+        self.local_batches = Vec::new();
+        self.scroll_seen = Default::default();
+        self.scroll_seq = 0;
+        self.fresh = Default::default();
+        self.globals.batch_params.release_idle();
+        if let Some(devices) = &self.devices {
+            self.pipelines.shrink_idle(&devices.device)?;
+            unsafe {
+                devices
+                    .device_context
+                    .VSSetShaderResources(0, Some(&[None, None]));
+                devices
+                    .device_context
+                    .PSSetShaderResources(0, Some(&[None, None, None, None]));
+            }
+        }
         if let Some(r) = self.resources.as_mut() {
-            r.prefix_snapshot = None;
-            r.forget_frames();
+            // Drop cached full-window prefix/scroll textures and CPU snapshots
+            // regardless of whether chart layers ran on the last visible page.
+            r.prefix_view = None;
+            r.prefix = None;
+            r.spare = Vec::new();
+            r.scroll_scratch = Default::default();
+            r.forget();
         }
         let Some(comp) = &mut self.direct_composition else {
-            return Ok(false);
+            return Ok(self.swapchain_bind_pending);
         };
+        comp.flat = None;
         // A full paint just before hiding may already have detached the tree.
         // Its releases still need to reach the compositor before the idle period.
         comp.charts.backdrop_scan = None;
         comp.charts.foreground = None;
         comp.charts.foreground_overlay = None;
         let had_overlay = comp.overlay.is_some();
-        if !comp.charts.used_since_hide && !had_overlay {
-            return Ok(false);
-        }
+        let need_force_render = comp.charts.used_since_hide || comp.charts.active() || had_overlay;
         if comp.charts.active() || had_overlay {
             unsafe {
                 comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
@@ -1481,36 +1628,36 @@ impl DirectXRenderer {
         }
         comp.overlay = None;
         comp.charts.deactivate();
-        comp.charts.bars.clear();
-        if let Some(r) = self.resources.as_mut() {
-            // The next visible draw must reconstruct the entire swap-chain buffer.
-            r.prefix_view = None;
-            r.prefix = None;
-            r.forget();
-        }
-        if let Some(devices) = &self.devices {
-            unsafe {
-                devices
-                    .device_context
-                    .PSSetShaderResources(2, Some(&[None]));
-            }
-        }
-        unsafe {
-            comp.comp_device.Commit()?;
-        }
+        comp.charts.release_surface_pool("hidden");
+        comp.charts.bars = Vec::new();
+        comp.charts.dynamic_pool = Vec::new();
+        comp.charts
+            .commit_surface_releases(&comp.comp_device, need_force_render)?;
         comp.charts.used_since_hide = false;
-        Ok(true)
+        Ok(need_force_render)
     }
 
+    #[cfg(test)]
     pub(super) fn update_chart_tree(
         &mut self,
         scene: &Scene,
         background: WindowBackgroundAppearance,
     ) -> Result<bool> {
+        self.update_chart_tree_cached(scene, background, &mut None)
+    }
+
+    pub(super) fn update_chart_tree_cached(
+        &mut self,
+        scene: &Scene,
+        background: WindowBackgroundAppearance,
+        cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
+    ) -> Result<bool> {
+        self.release_expired_scroll_copy(std::time::Instant::now());
         let Some(mut comp) = self.direct_composition.take() else {
             return Ok(false);
         };
-        let result = self.update_chart_tree_with(scene, background, &mut comp, false);
+        let result =
+            self.update_chart_tree_with(scene, background, &mut comp, false, cached_stationary);
         self.direct_composition = Some(comp);
         result
     }
@@ -1521,6 +1668,7 @@ impl DirectXRenderer {
         background: WindowBackgroundAppearance,
         comp: &mut DirectComposition,
         commit_background: bool,
+        cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
     ) -> Result<bool> {
         let Some(tree) = &mut comp.charts.tree else {
             return Ok(false);
@@ -1539,15 +1687,20 @@ impl DirectXRenderer {
             return Ok(false);
         }
         if tree.key != next_key {
-            if tree.key.order != next_key.order
+            if tree.key.boundary != next_key.boundary
                 || tree.key.size != next_key.size
                 || tree.key.opaque != next_key.opaque
-                || !tree
-                    .stationary
-                    .as_ref()
-                    .zip(scene_cache::Snapshot::stationary(scene))
-                    .is_some_and(|(a, b)| b.matches(a, &self.fresh))
             {
+                return Ok(false);
+            }
+            let current_stationary = scene_cache::Snapshot::stationary(scene);
+            let matched = tree
+                .stationary
+                .as_ref()
+                .zip(current_stationary.as_ref())
+                .is_some_and(|(a, b)| b.matches(a, &self.fresh));
+            if !matched {
+                *cached_stationary = Some(current_stationary);
                 return Ok(false);
             }
             if comp.charts.dynamic_budget == Some(tree.key) {
@@ -1558,7 +1711,7 @@ impl DirectXRenderer {
             }
             tree.key = next_key;
             if let Some(r) = &mut self.resources {
-                r.prefix_key = Some((next_key.revision, next_key.order as usize, next_key.opaque));
+                r.prefix_key = Some((next_key.revision, next_key.boundary, next_key.opaque));
             }
             crate::frame_trace::record(14, 1);
         }
@@ -1623,15 +1776,25 @@ impl DirectXRenderer {
         Ok(true)
     }
 
+    #[cfg(test)]
     pub(super) fn install_chart_tree(
         &mut self,
         scene: &Scene,
         background: WindowBackgroundAppearance,
     ) -> Result<bool> {
+        self.install_chart_tree_cached(scene, background, &mut None)
+    }
+
+    pub(super) fn install_chart_tree_cached(
+        &mut self,
+        scene: &Scene,
+        background: WindowBackgroundAppearance,
+        cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
+    ) -> Result<bool> {
         let Some(mut comp) = self.direct_composition.take() else {
             return Ok(false);
         };
-        let result = self.install_chart_tree_with(scene, background, &mut comp);
+        let result = self.install_chart_tree_with(scene, background, &mut comp, cached_stationary);
         self.direct_composition = Some(comp);
         result
     }
@@ -1641,6 +1804,7 @@ impl DirectXRenderer {
         scene: &Scene,
         background: WindowBackgroundAppearance,
         comp: &mut DirectComposition,
+        cached_stationary: &mut Option<Option<scene_cache::Snapshot>>,
     ) -> Result<bool> {
         let Some(key) = key(scene, self.width, self.height, background) else {
             return Ok(false);
@@ -1664,19 +1828,20 @@ impl DirectXRenderer {
             return Ok(false);
         }
         let r = self.resources.as_ref().context("missing chart resources")?;
-        if r.prefix_key != Some((key.revision, key.order as usize, key.opaque)) {
+        if r.prefix_key != Some((key.revision, key.boundary, key.opaque)) {
             return Ok(false);
         }
         let prefix = r.prefix.as_ref().context("chart background")?.clone();
         let prefix_view = r.prefix_view.as_ref().context("chart prefix view")?.clone();
-        let batches = split_batches(scene, Some(key.order));
+        let prefix_generation = r.prefix_generation;
+        let batches = split_batches(scene, Some(key.boundary.order));
         // Draw orders are spatial levels: unrelated later charts can have a
         // higher order than a tooltip. Only overlapping ink constrains hoisting.
         let (suffix, foreground_batches) = separate_foreground(
             scene,
             batches
                 .into_iter()
-                .filter(|b| batch_last_order(scene, b) >= key.order)
+                .skip_while(|b| !key.boundary.starts_suffix(scene, b))
                 .collect(),
         );
         if diagnostics() && !foreground_batches.is_empty() {
@@ -1705,33 +1870,28 @@ impl DirectXRenderer {
                 "{{\"event\":\"gpu-chart-foreground-plan\",\"kinds\":{kinds:?},\"orders\":{orders:?},\"movingOrders\":{moving:?}}}"
             );
         }
-        if !foreground_is_above(scene, &suffix, &foreground_batches) {
+        let Some(foreground) =
+            foreground::plan(scene, &suffix, &foreground_batches, self.width, self.height)
+        else {
             if diagnostics() {
                 println!(
                     "{{\"event\":\"gpu-chart-foreground-reject\",\"reason\":\"paint-order-or-type\"}}"
                 );
             }
             return Ok(false);
-        }
-        let foreground_rect = if foreground_batches.is_empty() {
+        };
+        let foreground_rect = foreground.paint_bounds(
+            comp.charts.grouped_foreground && !comp.charts.software_device,
+            self.width,
+            self.height,
+        );
+        if foreground_rect.is_none() {
             comp.charts.foreground = None;
             comp.charts.foreground_overlay = None;
-            comp.charts.grouped_foreground = None;
-            None
+            comp.charts.grouped_foreground = false;
         } else {
             comp.charts.dynamic_pool.clear();
-            let Some(bounds) =
-                foreground_bounds(scene, &foreground_batches, self.width, self.height)
-            else {
-                if diagnostics() {
-                    println!(
-                        "{{\"event\":\"gpu-chart-foreground-reject\",\"reason\":\"foreground-bounds-or-fill\"}}"
-                    );
-                }
-                return Ok(false);
-            };
-            Some(bounds)
-        };
+        }
         let mut bar_keys = Vec::new();
         let mut dynamic_images = std::collections::BTreeSet::new();
         let mut dynamic_bytes = 0u64;
@@ -1740,8 +1900,7 @@ impl DirectXRenderer {
         // ten times the surface of curves over a uniform backdrop, and the
         // software rasterizer draws all of it again for each sample. As one
         // layer above the group, the foreground leaves the curves one backdrop.
-        let mut grouped_foreground = comp.charts.grouped_foreground == Some(key)
-            || (comp.charts.software_device && foreground_rect.is_some());
+        let mut grouped_foreground = comp.charts.software_device && foreground_rect.is_some();
         let mut images = 0;
         let mut image_bytes = 0u64;
         let mut untrimmed_bytes = 0u64;
@@ -1870,7 +2029,7 @@ impl DirectXRenderer {
                 _ => return Ok(false),
             }
         }
-        let Some(mut area) = masks
+        let Some(chart_bounds) = masks
             .iter()
             .copied()
             .filter(|r| r.left < r.right && r.top < r.bottom)
@@ -1887,49 +2046,61 @@ impl DirectXRenderer {
         // the chart clips, where moving ink lies under it. Elsewhere the
         // backdrop holds the foreground, composed as the strips compose it:
         // the frame matches a complete paint there, and a backdrop patch
-        // outside the clips keeps it. Graphics cards group a foreground in
-        // rare cases only and keep one layer over all of it.
+        // outside the clips keeps it. Graphics cards keep one overlay over
+        // the entire foreground when that placement wins.
         let foreground_split = foreground_rect
             .filter(|_| grouped_foreground && comp.charts.software_device)
             .and_then(|f| split_by_clips(f, &masks, MAX_FOREGROUND_PIECES));
-        if grouped_foreground && let Some(f) = foreground_rect {
-            if foreground_split.is_none() {
-                area = RECT {
-                    left: area.left.min(f.left),
-                    top: area.top.min(f.top),
-                    right: area.right.max(f.right),
-                    bottom: area.bottom.max(f.bottom),
-                };
-            }
-            comp.charts.grouped_foreground = Some(key);
-        }
-        // Reserve space for the compositor's intermediate as well as our bitmaps.
-        let group_bytes = if comp.swap_visual.is_some() {
-            (area.right - area.left) as u64 * (area.bottom - area.top) as u64 * 8
+        // The backdrop scan below rejects any non-opaque pixel under these
+        // sheets. With no translucent bars or foreground to blend, their
+        // final BGRA colours can be placed directly over the root bitmap.
+        let opaque_sheets = !comp.charts.software_device
+            && foreground_rect.is_none()
+            && bar_keys.is_empty()
+            && dynamic_images.is_empty()
+            && images == scan_regions.len()
+            && i64::from(chart_bounds.right - chart_bounds.left)
+                * i64::from(chart_bounds.bottom - chart_bounds.top)
+                >= 1024 * 1024;
+        let has_group = comp.swap_visual.is_some() && !opaque_sheets;
+        let inline_area = ChartArea::new(chart_bounds, foreground_rect, false, false, has_group);
+        let overlay_area = ChartArea::new(
+            chart_bounds,
+            foreground_rect,
+            true,
+            foreground_split.is_some(),
+            has_group,
+        );
+        let mut placement = if grouped_foreground {
+            overlay_area
         } else {
-            0
+            inline_area
         };
         let bar_bytes = bar_keys.iter().map(|k| k.bytes()).sum::<u64>();
         let devices = self.devices.clone().context("missing chart device")?;
-        let mut composed = std::collections::BTreeMap::new();
-        let foreground_bytes = foreground_rect.map_or(0, |f| {
-            u64::from((f.right - f.left) as u32).next_multiple_of(16)
-                * u64::from((f.bottom - f.top) as u32).next_multiple_of(16)
-                * 4
-                + if grouped_foreground {
-                    (f.right - f.left) as u64 * (f.bottom - f.top) as u64 * 4
-                } else {
-                    0
-                }
-        });
-        let fixed_bytes = bar_bytes
-            + group_bytes
-            + u64::from(self.width) * u64::from(self.height) * 4
-            + dynamic_bytes
-            + foreground_bytes;
-        if fixed_bytes > comp.charts.tree_budget {
+        let common_bytes =
+            bar_bytes + u64::from(self.width) * u64::from(self.height) * 4 + dynamic_bytes;
+        let budget = comp.charts.tree_budget;
+        let available = budget.saturating_sub(common_bytes + image_bytes);
+        let inline_admission = if comp.charts.software_device {
+            None
+        } else {
+            foreground.inline_admission(chart_bounds, has_group, available)
+        };
+        if common_bytes + placement.bytes() > budget
+            || inline_admission.is_some_and(|area| grouped_foreground || area.bytes() > available)
+        {
             return Ok(false);
         }
+        let factory = comp.charts.surface_factory(
+            &comp.comp_device,
+            devices
+                .dxgi_device
+                .as_ref()
+                .context("missing chart DXGI device")?,
+            self.width,
+            self.height,
+        );
         if foreground_rect.is_some()
             && !comp
                 .charts
@@ -1953,18 +2124,15 @@ impl DirectXRenderer {
             .as_ref()
             .map(|(_, f)| f.origin)
             .unwrap_or_default();
-        if grouped_foreground
-            && !comp
-                .charts
+        let prepare_overlay = |charts: &mut ChartComposition| -> Result<()> {
+            if charts
                 .foreground_overlay
                 .as_ref()
                 .is_some_and(|(k, _)| *k == key)
-        {
-            let f = comp
-                .charts
-                .foreground
-                .as_ref()
-                .context("foreground texture")?;
+            {
+                return Ok(());
+            }
+            let f = charts.foreground.as_ref().context("foreground texture")?;
             let bounds = foreground_rect.context("foreground bounds")?;
             let source = D3D11_BOX {
                 left: 0,
@@ -1975,7 +2143,7 @@ impl DirectXRenderer {
                 back: 1,
             };
             let bitmap = surface(
-                &comp.comp_device,
+                &factory,
                 &devices,
                 source.right,
                 source.bottom,
@@ -1995,13 +2163,13 @@ impl DirectXRenderer {
                     Ok(())
                 },
             )?;
-            comp.charts.foreground_overlay = Some((key, bitmap));
-        }
+            charts.foreground_overlay = Some((key, bitmap));
+            Ok(())
+        };
         let foreground_view = comp.charts.foreground.as_ref().map(|(_, f)| f.view.clone());
         // A grouped foreground stays out of the strips and their scan.
-        let strip_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
-        let mut sparse_images = 0;
-        let mut opaque_strips = 0;
+        let scan_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
+        let mut plans = backdrop::ImagePlans::default();
         if comp.charts.filter.is_none() {
             comp.charts.filter = Some(Filter::new(&devices.device)?);
         }
@@ -2021,23 +2189,47 @@ impl DirectXRenderer {
                     return Ok(false);
                 }
             }
-            let filter = comp.charts.filter.as_ref().context("chart filter")?;
-            let pending = &mut comp.charts.backdrop_scan;
-            if !pending
-                .as_ref()
-                .is_some_and(|s| s.key == key && s.regions == scan_regions)
+            let ChartComposition {
+                ref filter,
+                ref mut backdrop_scan,
+                ref mut scan_pool,
+                ..
+            } = comp.charts;
+            let filter = filter.as_ref().context("chart filter")?;
+            // A moving readout starts a new paint before the previous scan
+            // returns. Its bare columns still describe the exact same prefix
+            // pixels. Paint today's foreground separately when it fits.
+            let bare_scan = backdrop_scan.as_ref().is_some_and(|s| {
+                s.key != key
+                    && s.key.size == key.size
+                    && s.key.opaque == key.opaque
+                    && s.prefix_generation == prefix_generation
+                    && s.regions == scan_regions
+                    && foreground.detached.is_none()
+                    && !comp.charts.software_device
+                    && overlay_area.bytes() <= available
+            });
+            if !bare_scan
+                && !backdrop_scan.as_ref().is_some_and(|s| {
+                    s.key == key
+                        && s.regions == scan_regions
+                        && s.prefix_generation == prefix_generation
+                        && s.with_foreground == scan_foreground.is_some()
+                })
             {
-                *pending = Some(backdrop::Scan::start(
+                *backdrop_scan = Some(backdrop::Scan::start(
                     key,
+                    prefix_generation,
                     scan_regions,
                     &devices,
                     filter,
                     &prefix_view,
-                    strip_foreground,
+                    scan_foreground,
                     foreground_origin,
+                    scan_pool,
                 )?);
             }
-            let result = pending
+            let result = backdrop_scan
                 .as_ref()
                 .context("chart backdrop scan")?
                 .poll(&devices.device_context)?;
@@ -2045,7 +2237,7 @@ impl DirectXRenderer {
                 comp.charts.skipped = None;
                 return Ok(false);
             };
-            *pending = None;
+            *backdrop_scan = None;
             let Some(regions) = regions else {
                 if diagnostics() {
                     println!(
@@ -2055,82 +2247,100 @@ impl DirectXRenderer {
                 }
                 return Ok(false);
             };
-            for (&i, columns) in &regions {
-                if dynamic_images.contains(&i) {
-                    continue;
-                }
-                let s = &scene.polychrome_sprites[i];
-                // A thin stroke ends inside a handful of rows. Eight phases
-                // resolve its sharply antialiased cap at a small texture cost.
-                let h = (columns.rect.bottom - columns.rect.top) as u64;
-                let samples = if h <= 16 { 8 } else { 4 };
-                let Some(parts) = backdrop::pack(&columns.runs, s.bounds, samples).or_else(|| {
-                    if samples == 8 {
-                        backdrop::pack(&columns.runs, s.bounds, 4)
-                    } else {
-                        None
-                    }
-                }) else {
-                    if foreground_rect.is_some() && !grouped_foreground {
-                        comp.charts.grouped_foreground = Some(key);
-                        comp.charts.skipped = None;
-                    }
-                    if diagnostics() {
-                        println!(
-                            "{{\"event\":\"gpu-chart-backdrop-limit\",\"reason\":\"strip-count-or-width\"}}"
-                        );
-                    }
-                    return Ok(false);
-                };
-                let full_height =
-                    (s.bounds.bottom().0 - 0.5).ceil() - (s.bounds.top().0 - 0.5).ceil();
-                let plan = backdrop::Plan {
-                    strips: parts,
-                    corrections: Vec::new(),
-                };
-                image_bytes += plan.bytes(h);
-                untrimmed_bytes += plan.bytes(full_height as u64);
-                opaque_strips += plan.clips();
-                composed.insert(i, plan);
+            let base = common_bytes + image_bytes;
+            let pack = |area: ChartArea, prefix_only| {
+                backdrop::ImagePlans::pack(
+                    &regions,
+                    scene,
+                    &dynamic_images,
+                    prefix_only,
+                    !comp.charts.sparse_unavailable,
+                    budget.saturating_sub(base + area.bytes()),
+                )
+            };
+            if bare_scan && foreground_rect.is_some() {
+                placement = overlay_area;
+                grouped_foreground = true;
             }
-            // A core grid can otherwise need hundreds of independently clipped
-            // visuals. The common backdrop and its sparse exceptions need two.
-            if opaque_strips > 128 && !comp.charts.sparse_unavailable {
-                for (i, columns) in regions {
-                    if dynamic_images.contains(&i) {
-                        continue;
+            let mut selected = pack(inline_admission.unwrap_or(placement), bare_scan);
+            if bare_scan
+                && grouped_foreground
+                && selected
+                    .as_ref()
+                    .is_none_or(|p| placement.bytes() + p.bytes > available)
+            {
+                // The smaller inline layout needs a scan of the current ink.
+                // This scan was consumed. Let this revision start its own.
+                comp.charts.skipped = None;
+                return Ok(false);
+            }
+            if inline_admission.is_some_and(|area| {
+                selected
+                    .as_ref()
+                    .is_none_or(|p| area.bytes() + p.bytes > available)
+            }) {
+                return Ok(false);
+            }
+            // The bare prefix can only help where the foreground added column
+            // boundaries. Its fixed allocations give a lower bound before packing.
+            let inline = selected
+                .as_ref()
+                .map(|p| base + placement.bytes() + p.bytes);
+            let was_grouped = comp.charts.grouped_foreground;
+            if !bare_scan
+                && scan_foreground.is_some()
+                && regions.values().any(|(_, prefix)| prefix.is_some())
+                && prefer_overlay(inline, base + overlay_area.bytes(), budget, was_grouped)
+                && let Some(alternate) = pack(overlay_area, true)
+            {
+                let overlay = base + overlay_area.bytes() + alternate.bytes;
+                let use_overlay = prefer_overlay(inline, overlay, budget, was_grouped);
+                if diagnostics() {
+                    println!(
+                        "{{\"event\":\"gpu-chart-foreground-cost\",\"inlineBytes\":{},\"overlayBytes\":{overlay},\"budget\":{budget},\"preferOverlay\":{use_overlay}}}",
+                        inline.unwrap_or(u64::MAX)
+                    );
+                }
+                if use_overlay {
+                    match prepare_overlay(&mut comp.charts) {
+                        Ok(()) => {
+                            selected = Some(alternate);
+                            grouped_foreground = true;
+                            placement = overlay_area;
+                        }
+                        Err(error) if inline.is_some_and(|n| n <= budget) => {
+                            log::warn!("Creating optional chart foreground overlay: {error:#}");
+                        }
+                        Err(error) => return Err(error),
                     }
-                    let plan = composed.get_mut(&i).context("missing opaque chart plan")?;
-                    if plan.clips() < 5 {
-                        continue;
-                    }
-                    let bounds = scene.polychrome_sprites[i].bounds;
-                    let samples = plan
-                        .strips
-                        .iter()
-                        .find(|s| s.stride == 0)
-                        .map_or(4, |s| s.samples);
-                    let Some(sparse) = columns.sparse(bounds, samples) else {
-                        continue;
-                    };
-                    let h = (columns.rect.bottom - columns.rect.top) as u64;
-                    let full_h =
-                        ((bounds.bottom().0 - 0.5).ceil() - (bounds.top().0 - 0.5).ceil()) as u64;
-                    let next = image_bytes - plan.bytes(h) + sparse.bytes(h);
-                    if next > image_bytes && next + fixed_bytes > comp.charts.tree_budget {
-                        continue;
-                    }
-                    image_bytes = next;
-                    untrimmed_bytes = untrimmed_bytes - plan.bytes(full_h) + sparse.bytes(full_h);
-                    opaque_strips = opaque_strips - plan.clips() + sparse.clips();
-                    *plan = sparse;
-                    sparse_images += 1;
                 }
             }
+            let Some(selected) = selected else {
+                if diagnostics() {
+                    println!(
+                        "{{\"event\":\"gpu-chart-backdrop-limit\",\"reason\":\"strip-count-or-width\"}}"
+                    );
+                }
+                return Ok(false);
+            };
+            plans = selected;
         } else {
             comp.charts.backdrop_scan = None;
         }
-        let tree_bytes = image_bytes + fixed_bytes;
+        let backdrop::ImagePlans {
+            images: mut composed,
+            clips: opaque_strips,
+            sparse_images,
+            ..
+        } = plans;
+        image_bytes += plans.bytes;
+        untrimmed_bytes += plans.untrimmed;
+        let ChartArea {
+            bounds: area,
+            group_bytes,
+            foreground_bytes,
+        } = placement;
+        let tree_bytes = image_bytes + common_bytes + placement.bytes();
         if (image_rows.is_empty() && bar_keys.is_empty())
             || bar_bytes > MAX_BAR_BYTES
             || tree_bytes > comp.charts.tree_budget
@@ -2143,10 +2353,6 @@ impl DirectXRenderer {
                 comp.charts.dynamic_budget = Some(key);
                 comp.charts.skipped = None;
             }
-            if foreground_rect.is_some() && !grouped_foreground {
-                comp.charts.grouped_foreground = Some(key);
-                comp.charts.skipped = None;
-            }
             if diagnostics() {
                 println!(
                     "{{\"event\":\"gpu-chart-budget\",\"bytes\":{tree_bytes},\"limit\":{}}}",
@@ -2155,6 +2361,13 @@ impl DirectXRenderer {
             }
             return Ok(false);
         }
+        if grouped_foreground {
+            prepare_overlay(&mut comp.charts)?;
+        } else {
+            comp.charts.foreground_overlay = None;
+        }
+        comp.charts.grouped_foreground = grouped_foreground;
+        let strip_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
         let dev = &comp.comp_device;
         let charts = &mut comp.charts;
         // Reuse matching surfaces from the preceding flat-frame handoff. Drop
@@ -2194,9 +2407,7 @@ impl DirectXRenderer {
         });
         let background = match previous {
             Some(frame) => frame.bitmap.clone(),
-            None => unsafe {
-                dev.CreateSurface(self.width, self.height, RENDER_TARGET_FORMAT, alpha)?
-            },
+            None => factory.surface(self.width, self.height, RENDER_TARGET_FORMAT, alpha)?,
         };
         let output = if opaque_strips == 0 && dynamic_images.is_empty() {
             None
@@ -2217,7 +2428,7 @@ impl DirectXRenderer {
             right: self.width as i32,
             bottom: self.height as i32,
         };
-        let group = if comp.swap_visual.is_none() {
+        let group = if !has_group {
             unsafe {
                 root.SetContent(&background)?;
             }
@@ -2280,14 +2491,12 @@ impl DirectXRenderer {
                             )?;
                             let bitmap = match prior_bitmap {
                                 Some(bitmap) => bitmap,
-                                None => unsafe {
-                                    dev.CreateSurface(
-                                        (mask.right - mask.left) as u32,
-                                        (mask.bottom - mask.top) as u32,
-                                        RENDER_TARGET_FORMAT,
-                                        DXGI_ALPHA_MODE_PREMULTIPLIED,
-                                    )?
-                                },
+                                None => factory.surface(
+                                    (mask.right - mask.left) as u32,
+                                    (mask.bottom - mask.top) as u32,
+                                    RENDER_TARGET_FORMAT,
+                                    DXGI_ALPHA_MODE_PREMULTIPLIED,
+                                )?,
                             };
                             copy_dynamic_surface(&bitmap, &devices, &scratch, mask)?;
                             let visual = child(dev, &group, mask, &bitmap)?;
@@ -2346,7 +2555,7 @@ impl DirectXRenderer {
                             };
                         for sheet in backdrop::sheets(&strips) {
                             let bitmap = filter.image(
-                                dev,
+                                &factory,
                                 &devices,
                                 &self.atlas,
                                 s,
@@ -2387,7 +2596,7 @@ impl DirectXRenderer {
                             let motion =
                                 phases.as_ref().context("missing sparse chart transform")?;
                             let bitmap = match filter.image(
-                                dev,
+                                &factory,
                                 &devices,
                                 &self.atlas,
                                 s,
@@ -2436,8 +2645,14 @@ impl DirectXRenderer {
                         let k = BarKey::new(bar, &q).context("bar geometry")?;
                         if !charts.bars.iter().any(|(key, _)| *key == k) {
                             self.pipelines.uploaded_revision = None;
-                            let bitmap =
-                                bar_sheet(dev, &devices, &mut self.pipelines.quad_pipeline, k, q)?;
+                            let bitmap = bar_sheet(
+                                &factory,
+                                &devices,
+                                &mut self.globals,
+                                &mut self.pipelines.quad_pipeline,
+                                k,
+                                q,
+                            )?;
                             charts.bars.push((k, bitmap));
                         }
                         let bitmap = &charts
@@ -2471,7 +2686,22 @@ impl DirectXRenderer {
         for layer in &mut layers {
             layer.place(scene)?;
         }
-        copy_scene(&background, &devices, &prefix, None)?;
+        foreground.copy_background(
+            &background,
+            &devices,
+            &prefix,
+            self.resources
+                .as_ref()
+                .and_then(|r| r.render_target.as_ref()),
+        )?;
+        if diagnostics()
+            && let Some(rect) = foreground.detached
+        {
+            println!(
+                "{{\"event\":\"gpu-chart-static-island\",\"rect\":[{},{},{},{}],\"revision\":{}}}",
+                rect.left, rect.top, rect.right, rect.bottom, key.revision
+            );
+        }
         // The backdrop holds the foreground wherever its own layer does not.
         let (overlay, composed_foreground) = match (&foreground_split, foreground_rect) {
             (Some((inside, outside)), _) => (inside.clone(), outside.clone()),
@@ -2529,16 +2759,43 @@ impl DirectXRenderer {
                 image_bytes, untrimmed_bytes, key.revision
             );
         }
+        let stationary = cached_stationary
+            .take()
+            .unwrap_or_else(|| scene_cache::Snapshot::stationary(scene));
         charts.output = output;
+        charts.flat_since = None;
         charts.tree = Some(Tree {
             key,
             layers,
-            stationary: scene_cache::Snapshot::stationary(scene),
+            stationary,
             bar_count: scene.retained_bars.len(),
             clips: chart_clips,
-            overlay_covers_backdrop: grouped_foreground && foreground_split.is_none(),
+            overlay_bounds: foreground_rect
+                .filter(|_| grouped_foreground && foreground_split.is_none()),
+            overlay: (grouped_foreground
+                && foreground_split.is_none()
+                && foreground.detached.is_none()
+                && !charts.software_device)
+                .then(|| {
+                    foreground::Overlay::new(
+                        scene,
+                        &foreground_batches,
+                        charts.foreground_overlay.as_ref(),
+                        readout::Readouts::new(
+                            &group,
+                            &factory,
+                            if charts.readouts_unavailable {
+                                0
+                            } else {
+                                charts.tree_budget - tree_bytes
+                            },
+                        ),
+                    )
+                })
+                .flatten(),
         });
         charts.used_since_hide = true;
+        charts.commit_surface_releases(dev, false)?;
         Ok(true)
     }
 }
@@ -2551,6 +2808,32 @@ pub(super) fn diagnostics() -> bool {
 #[cfg(test)]
 mod tests {
     use super::{filtered_rows, row_phase};
+
+    #[test]
+    fn grouped_foreground_only_blocks_backdrop_patches_in_its_coverage() {
+        use super::backdrop_patch_clear;
+        use windows::Win32::Foundation::RECT;
+        let rect = |left, top, right, bottom| RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let chart = [rect(50, 20, 140, 68)];
+        let foreground = Some(rect(20, 10, 160, 80));
+        assert!(backdrop_patch_clear(
+            rect(20, 80, 155, 99),
+            &chart,
+            foreground
+        ));
+        assert!(!backdrop_patch_clear(
+            rect(25, 79, 29, 81),
+            &chart,
+            foreground
+        ));
+        assert!(!backdrop_patch_clear(rect(50, 20, 60, 30), &chart, None));
+        assert!(backdrop_patch_clear(rect(25, 79, 29, 81), &chart, None));
+    }
 
     #[test]
     fn a_tooltip_can_precede_a_disjoint_later_chart() {
@@ -2586,10 +2869,10 @@ mod tests {
         }
         let (moving, foreground) = super::separate_foreground(&scene, scene.batches().collect());
         assert_eq!(foreground.len(), 1);
-        assert!(super::foreground_is_above(&scene, &moving, &foreground));
+        assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_some());
         scene.quads[1].bounds = rect(150., 0., 10., 10.);
         scene.quads[1].content_mask.bounds = scene.quads[1].bounds;
-        assert!(!super::foreground_is_above(&scene, &moving, &foreground));
+        assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_none());
     }
 
     #[test]
@@ -2698,7 +2981,11 @@ impl ChartComposition {
         } else {
             (dedicated / 64).min(MAX_TREE_BYTES)
         };
-        let tree_budget = if software_device {
+        let tree_budget = if std::env::var_os("ARGUS_GPUI_TEST_MAX_CHART_BUDGET").is_some()
+            && std::env::args_os().any(|arg| arg == "--test")
+        {
+            MAX_TREE_BYTES
+        } else if software_device {
             tree_budget.max(UNKNOWN_TREE_BYTES)
         } else {
             tree_budget
@@ -2712,38 +2999,109 @@ impl ChartComposition {
         }
     }
     pub(super) fn display_changed(&mut self) {
+        self.readouts_unavailable = false;
         self.dynamic_budget = None;
         self.dynamic_pool.clear();
         self.backdrop_scan = None;
+        self.scan_pool = None;
         self.foreground = None;
         self.foreground_overlay = None;
-        self.grouped_foreground = None;
+        self.grouped_foreground = false;
         self.standard_sdr = None;
         self.skipped = None;
     }
     pub(super) fn active(&self) -> bool {
         self.tree.is_some() || self.output.is_some()
     }
+    fn flat_output_expired(&self) -> bool {
+        self.flat_since
+            .is_some_and(|since| since.elapsed() >= std::time::Duration::from_secs(2))
+    }
     pub(super) fn moving_tree(&self) -> bool {
         self.tree.is_some()
+    }
+    /// A prefix write in a scrolling sibling leaves an in-flight GPU scan
+    /// valid when all of its input columns retained the same pixels.
+    pub(super) fn scan_unchanged(
+        &self,
+        generation: u64,
+        repair: Option<scene_cache::Repair>,
+        snapshots: Option<(&scene_cache::Snapshot, &scene_cache::Snapshot)>,
+        width: u32,
+        height: u32,
+        fresh: &scene_cache::FreshTiles,
+    ) -> bool {
+        let Some(scan) = self
+            .backdrop_scan
+            .as_ref()
+            .filter(|s| s.prefix_generation == generation)
+        else {
+            return false;
+        };
+        match repair {
+            Some(scene_cache::Repair::Unchanged) => true,
+            Some(scene_cache::Repair::Region(dirty)) => {
+                scan.regions
+                    .iter()
+                    .all(|(_, bounds)| !frame_damage::overlaps(bounds, &dirty))
+                    || snapshots.is_some_and(|(now, old)| {
+                        let clips: Vec<_> = scan.regions.iter().map(|(_, r)| *r).collect();
+                        now.matches_in(old, &clips, width, height, fresh)
+                    })
+            }
+            None => false,
+        }
+    }
+
+    pub(super) fn advance_scan(&mut self, previous: u64, next: u64) {
+        if let Some(scan) = &mut self.backdrop_scan
+            && scan.prefix_generation == previous
+        {
+            scan.prefix_generation = next;
+        }
+    }
+    pub(super) fn is_software(&self) -> bool {
+        self.software_device
     }
     pub(super) fn disable(&mut self) {
         self.dynamic_budget = None;
         self.dynamic_pool.clear();
         self.backdrop_scan = None;
+        self.scan_pool = None;
         self.foreground = None;
         self.foreground_overlay = None;
-        self.grouped_foreground = None;
+        self.grouped_foreground = false;
         self.unavailable = true;
         self.bars.clear();
+        // The last committed tree still owns its displayed surfaces until
+        // the flat frame takes over. Disabled charts will never use its pool.
+        self.release_surface_pool("disabled");
     }
-    pub(super) fn deactivate(&mut self) {
-        self.dynamic_budget = None;
-        self.dynamic_pool.clear();
+    pub(super) fn release_transient(&mut self) {
+        self.backdrop_scan = None;
+        self.scan_pool = None;
         self.foreground = None;
         self.foreground_overlay = None;
-        self.grouped_foreground = None;
+        self.dynamic_pool = Vec::new();
+    }
+    pub(super) fn deactivate(&mut self) {
+        // A swap-chain frame has taken over. Give back the previous page's
+        // surface pool when the flat handoff outlasted a normal tree rebuild.
+        if self.flat_output_expired() {
+            self.release_surface_pool("flat-timeout");
+        }
+        self.dynamic_budget = None;
+        self.dynamic_pool.clear();
+        self.dynamic_pool.shrink_to(8);
+        self.backdrop_scan = None;
+        self.scan_pool = None;
+        self.foreground = None;
+        self.foreground_overlay = None;
+        self.grouped_foreground = false;
+        self.bars.clear();
+        self.bars.shrink_to(16);
         self.output = None;
+        self.flat_since = None;
         self.tree = None;
         self.skipped = None;
     }

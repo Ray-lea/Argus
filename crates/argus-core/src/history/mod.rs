@@ -68,8 +68,7 @@
 //! aggregated across packs. All device data comes from the collected snapshot.
 //!
 //! Day files of other versions (the v1/v2 of releases before 0.6) are not
-//! read, and a day begun in one starts over in v3. Legacy queries project v3
-//! back into the original JSON structures.
+//! read, and a day begun in one starts over in v3.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::OsStr;
@@ -112,7 +111,6 @@ mod checkpoints;
 mod encoding;
 mod files;
 mod index;
-mod legacy;
 mod reading;
 mod recorder;
 mod series;
@@ -123,10 +121,9 @@ mod writer;
 
 pub use catalog::{HistoryChannel, channels};
 pub use files::clear;
-pub use index::Gap;
-pub use legacy::{HistoryMoment, HistoryPoint, HistoryProcess, legacy_series, moment};
+pub use index::{Gap, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
-pub use recorder::HistoryRecorder;
+pub use recorder::{HistoryRecorder, recent_memory};
 pub use series::{Column, HistorySeries, series};
 pub use table::{HistoryTable, TableProcess, table};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};

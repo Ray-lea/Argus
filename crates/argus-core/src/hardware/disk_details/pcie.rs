@@ -1,26 +1,36 @@
 //! Read the matched disk controller's PnP link properties, never PCI registers.
 
+#[cfg(windows)]
 use std::mem::{offset_of, size_of};
 
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_DevNode_PropertyW, CM_Get_Device_IDW, CM_Get_Parent, CR_SUCCESS, DIGCF_DEVICEINTERFACE,
     DIGCF_PRESENT, HDEVINFO, SP_DEVICE_INTERFACE_DATA, SP_DEVICE_INTERFACE_DETAIL_DATA_W,
     SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
     SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
 };
+#[cfg(windows)]
 use windows::Win32::Devices::Properties::{DEVPROP_TYPE_UINT32, DEVPROPTYPE};
+#[cfg(windows)]
 use windows::Win32::Foundation::DEVPROPKEY;
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
+#[cfg(windows)]
 use windows::Win32::System::Ioctl::IOCTL_STORAGE_GET_DEVICE_NUMBER;
+#[cfg(windows)]
 use windows::core::{GUID, PCWSTR};
 
+#[cfg(windows)]
 use crate::util::{AlignedBuf, OwnedHandle};
 
+#[cfg(windows)]
 const DISK_INTERFACE: GUID = GUID::from_u128(0x53f56307_b6bf_11d0_94f2_00a0c91efb8b);
 // Windows SDK pciprop.h, DEVPKEY_PciDevice_{Current,Max}Link{Speed,Width}.
+#[cfg(windows)]
 const PCI_PROPERTIES: GUID = GUID::from_u128(0x3ab22e31_8264_4b4e_9af5_a8d2d8e33e62);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,8 +49,10 @@ pub struct PcieLinkRate {
     pub lanes: u32,
 }
 
+#[cfg(windows)]
 struct DeviceSet(HDEVINFO);
 
+#[cfg(windows)]
 impl Drop for DeviceSet {
     fn drop(&mut self) {
         unsafe {
@@ -49,6 +61,7 @@ impl Drop for DeviceSet {
     }
 }
 
+#[cfg(windows)]
 pub(super) fn query(index: u32) -> Option<PcieLink> {
     let mut node = disk_node(index)?;
     for _ in 0..16 {
@@ -74,10 +87,12 @@ pub(super) fn query(index: u32) -> Option<PcieLink> {
 }
 
 /// Service name of the driver that serves the disk (see `disk::controller`).
+#[cfg(windows)]
 pub(super) fn controller(index: u32) -> Option<String> {
     super::super::disk::controller::of_disk(disk_node(index)?)
 }
 
+#[cfg(windows)]
 fn property(node: u32, pid: u32) -> Option<u32> {
     let key = DEVPROPKEY {
         fmtid: PCI_PROPERTIES,
@@ -100,6 +115,7 @@ fn property(node: u32, pid: u32) -> Option<u32> {
         .then(|| u32::from_le_bytes(value))
 }
 
+#[cfg(any(windows, test))]
 fn rate(generation: Option<u32>, lanes: Option<u32>) -> Option<PcieLinkRate> {
     let generation = generation?;
     let lanes = lanes?;
@@ -107,6 +123,7 @@ fn rate(generation: Option<u32>, lanes: Option<u32>) -> Option<PcieLinkRate> {
         .then_some(PcieLinkRate { generation, lanes })
 }
 
+#[cfg(windows)]
 fn disk_node(index: u32) -> Option<u32> {
     let set = DeviceSet(unsafe {
         SetupDiGetClassDevsW(

@@ -46,7 +46,7 @@ impl DirectXRenderer {
                 )?
             };
             unsafe { visual.SetContent(&surface)? };
-            if std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some() {
+            if chart_composition::diagnostics() {
                 println!(
                     "{{\"event\":\"gpu-composed-present\",\"width\":{},\"height\":{}}}",
                     size.0, size.1

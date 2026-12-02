@@ -13,7 +13,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (AnyElement, AnyElement) {
-        let p = self.palette;
+        let p = self.nav.palette;
         // Borrowed: the pane draws again with every sample. What acts on the
         // rows or copies them takes them when it is chosen.
         let members = picks::picked_members(rows);
@@ -37,7 +37,7 @@ impl Desktop {
                 "copy-picked-details",
                 "CopyIcon",
                 label("details.copy.action"),
-                Action::CopyPicked(true),
+                FrontendAction::CopyPicked(true),
                 px(14.),
                 cx,
             ))
@@ -45,7 +45,7 @@ impl Desktop {
                 "deselect-picked",
                 "DismissIcon",
                 label("details.deselect"),
-                Action::Select(String::new()),
+                FrontendAction::Select(String::new()),
                 px(14.),
                 cx,
             ));
@@ -63,10 +63,10 @@ impl Desktop {
         );
         // What they use together, as an app group's pane leads with; there
         // is no history of the selection to draw under the figures.
-        let sum = |field: &str| {
+        let sum = |col: columns::ProcessColumn| {
             members
                 .iter()
-                .filter_map(|member| model::process_metric(member, field))
+                .filter_map(|member| col.process_metric(member))
                 .reduce(|a, b| a + b)
         };
         let stat = |title: String, value: String| {
@@ -99,13 +99,13 @@ impl Desktop {
             .gap(px(8.))
             .child(stat(
                 label("common.resource.cpu"),
-                sum("cpu")
+                sum(columns::ProcessColumn::Cpu)
                     .map(|v| format!("{}%", theme::cpu(v)))
                     .unwrap_or_else(|| label("format.missing")),
             ))
             .child(stat(
                 label("common.resource.memory"),
-                sum("privateWs")
+                sum(columns::ProcessColumn::Mem)
                     .map(theme::memory)
                     .unwrap_or_else(|| label("format.missing")),
             ));
@@ -131,24 +131,20 @@ impl Desktop {
             .child(self.details_section_title(label("details.section.totals")))
             .child(self.details_fact_rows(sheet.totals, names, cx))
             .into_any_element();
-        let actions = self.details_actions(&picked, Action::SelectedDialog("end"), None, cx);
+        let actions =
+            self.details_actions(&picked, FrontendAction::SelectedDialog("end"), None, cx);
         (body, actions)
     }
 
     /// The picked rows, busiest first: each one's icon, name and what it
     /// uses; a click selects that row alone.
     fn details_picked_rows(&self, rows: &[&Row], cx: &Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let sum = |row: &Row, field: &str| {
-            row.members
-                .iter()
-                .filter_map(|member| model::process_metric(member, field))
-                .reduce(|a, b| a + b)
-        };
+        let p = self.nav.palette;
+        let sum = |row: &Row, col: columns::ProcessColumn| row.metric(col);
         let mut sorted = rows.to_vec();
         sorted.sort_by(|a, b| {
-            let cpu = |row: &Row| sum(row, "cpu").unwrap_or(0.);
-            let memory = |row: &Row| sum(row, "privateWs").unwrap_or(0.);
+            let cpu = |row: &Row| sum(row, columns::ProcessColumn::Cpu).unwrap_or(0.);
+            let memory = |row: &Row| sum(row, columns::ProcessColumn::Mem).unwrap_or(0.);
             cpu(b)
                 .total_cmp(&cpu(a))
                 .then_with(|| memory(b).total_cmp(&memory(a)))
@@ -158,14 +154,19 @@ impl Desktop {
         for row in sorted {
             let key = row.key.clone();
             let tip = tip.clone();
-            let glyph = row.raw["webView"]["hostIcon"]
-                .as_u64()
-                .or_else(|| row.raw["icon"].as_u64())
-                .and_then(|id| self.process_image(id as u32))
+            let primary = row.primary_process();
+            let glyph = primary
+                .and_then(|proc| {
+                    proc.web_view
+                        .as_ref()
+                        .and_then(|w| w.host_icon)
+                        .or(proc.icon)
+                })
+                .and_then(|id| self.process_image(id))
                 .map(|image| img(image).size(px(ROW_ICON)).into_any_element())
                 .unwrap_or_else(|| {
                     icon(
-                        if row.raw["path"].is_null() {
+                        if primary.is_none_or(|proc| proc.path.is_none()) {
                             "KernelIcon"
                         } else {
                             "AppIcon"
@@ -198,7 +199,7 @@ impl Desktop {
                             .justify_end()
                             .text_color(p.muted)
                             .child(
-                                sum(row, "cpu")
+                                sum(row, columns::ProcessColumn::Cpu)
                                     .map(|v| format!("{}%", theme::cpu(v)))
                                     .unwrap_or_else(|| label("format.missing")),
                             ),
@@ -211,13 +212,13 @@ impl Desktop {
                             .justify_end()
                             .text_color(p.muted)
                             .child(
-                                sum(row, "privateWs")
+                                sum(row, columns::ProcessColumn::Mem)
                                     .map(theme::memory)
                                     .unwrap_or_else(|| label("format.missing")),
                             ),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(Action::Select(key.clone()), window, cx)
+                        this.act(FrontendAction::Select(key.clone()), window, cx)
                     }))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
             );

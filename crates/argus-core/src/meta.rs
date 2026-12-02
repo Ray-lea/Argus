@@ -2,26 +2,39 @@
 //! resolved off the sampling thread and cached by path or app.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::mpsc::{self, Receiver, SyncSender};
-use std::sync::{Arc, Mutex, RwLock, Weak};
+#[cfg(windows)]
+use std::sync::Weak;
+#[cfg(windows)]
+use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits,
     GetObjectW, HBITMAP, ReleaseDC,
 };
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{
     FILE_FLAGS_AND_ATTRIBUTES, GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
+#[cfg(windows)]
 use windows::Win32::UI::Shell::{
     SHDefExtractIconW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW,
 };
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
+#[cfg(windows)]
 use crate::package::{self, AppMeta, Identity};
+#[cfg(windows)]
 use crate::util::{from_wide, wide};
 
 /// Metadata shared by every process running the same executable.
@@ -42,6 +55,7 @@ pub struct FileMeta {
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 const KEEP_IDLE: Duration = Duration::from_secs(10 * 60);
 const MAX_PENDING_PATHS: usize = 512;
+#[cfg(windows)]
 const MAX_PENDING_APPS: usize = 64;
 const MAX_PENDING_BYTES: usize = 4 * 1024 * 1024;
 
@@ -69,12 +83,15 @@ struct Inner {
     pending_bytes: usize,
     /// IDs are never reused. A displayed snapshot pins its PNGs until replaced.
     icons: HashMap<u32, Arc<[u8]>>,
+    #[cfg(windows)]
     next_icon: u32,
     /// Icon ids by PNG content. Most executables show one of a few icons
     /// (the generic program icon above all), so each image is kept once.
     icon_ids: HashMap<Arc<[u8]>, u32>,
     /// By package full name and app ID: one package version's app.
+    #[cfg(windows)]
     apps: HashMap<(Box<str>, Box<str>), Cached<AppMeta>>,
+    #[cfg(windows)]
     apps_pending: HashSet<(Box<str>, Box<str>)>,
 }
 
@@ -83,12 +100,14 @@ pub struct MetaStore {
     queue: SyncSender<String>,
     /// Apps resolve on their own thread: the shell takes 10–50 ms per app,
     /// which would hold up every executable's icon queued behind it.
+    #[cfg(windows)]
     apps: SyncSender<Identity>,
     last_sweep: Mutex<Option<Instant>>,
 }
 
 impl MetaStore {
     /// Creates the store and its background resolver threads.
+    #[cfg(windows)]
     pub fn new() -> Arc<Self> {
         let (tx, rx) = mpsc::sync_channel(MAX_PENDING_PATHS);
         let (apps_tx, apps_rx) = mpsc::sync_channel(MAX_PENDING_APPS);
@@ -113,6 +132,20 @@ impl MetaStore {
                 crate::diagnostics::warn("app name worker creation", crate::diagnostics::io(error))
             });
         store
+    }
+
+    /// Empty store without background resolver threads, for unit tests.
+    pub fn inactive() -> Arc<Self> {
+        let (queue, _) = mpsc::sync_channel(0);
+        #[cfg(windows)]
+        let (apps, _) = mpsc::sync_channel(0);
+        Arc::new(Self {
+            inner: RwLock::default(),
+            queue,
+            #[cfg(windows)]
+            apps,
+            last_sweep: Mutex::new(None),
+        })
     }
 
     /// Cached metadata for `path`; schedules resolution on a miss.
@@ -144,6 +177,7 @@ impl MetaStore {
     }
 
     /// The packaged app a process runs as; schedules resolution on a miss.
+    #[cfg(windows)]
     pub(crate) fn app_or_request(&self, identity: &Identity) -> Option<Arc<AppMeta>> {
         let key = (identity.full_name.clone(), identity.aumid.clone());
         {
@@ -168,6 +202,16 @@ impl MetaStore {
         None
     }
 
+    /// Count the existing source cache without querying or queueing a file.
+    pub fn icon_cache_memory(&self) -> serde_json::Value {
+        let inner = self.inner.read().unwrap();
+        serde_json::json!({
+            "paths":inner.by_path.len(), "pathCapacity":inner.by_path.capacity(),
+            "pendingPaths":inner.pending.len(), "pendingBytes":inner.pending_bytes,
+            "sourceImages":inner.icons.len(), "sourcePngBytes":inner.icons.values().map(|p| p.len()).sum::<usize>()
+        })
+    }
+
     /// PNG bytes of a previously resolved icon.
     pub fn icon_png(&self, id: u32) -> Option<Arc<[u8]>> {
         self.inner.read().unwrap().icons.get(&id).cloned()
@@ -175,6 +219,7 @@ impl MetaStore {
 
     /// Forgets the paths no process has run for `KEEP_IDLE`. Called on every
     /// sample; looks at most once every `SWEEP_EVERY`.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) fn sweep(&self) {
         self.sweep_at(Instant::now());
     }
@@ -190,6 +235,7 @@ impl MetaStore {
         let mut inner = self.inner.write().unwrap();
         // Processes hold their executable's metadata while they run.
         inner.by_path.retain(|_, cached| cached.keep(now));
+        #[cfg(windows)]
         inner.apps.retain(|_, cached| cached.keep(now));
         let referenced: HashSet<_> = inner
             .by_path
@@ -209,17 +255,32 @@ impl MetaStore {
         if inner.by_path.capacity() > reserve * 2 {
             inner.by_path.shrink_to(reserve);
         }
-        let reserve = inner.apps.len() + 16;
-        if inner.apps.capacity() > reserve * 2 {
-            inner.apps.shrink_to(reserve);
+        #[cfg(windows)]
+        {
+            let reserve = inner.apps.len() + 16;
+            if inner.apps.capacity() > reserve * 2 {
+                inner.apps.shrink_to(reserve);
+            }
         }
         let reserve = inner.icons.len() + 64;
         if inner.icons.capacity() > reserve * 2 {
             inner.icons.shrink_to(reserve);
             inner.icon_ids.shrink_to(reserve);
         }
+        let pending_reserve = inner.pending.len() + 32;
+        if inner.pending.capacity() > pending_reserve * 2 {
+            inner.pending.shrink_to(pending_reserve);
+        }
+        #[cfg(windows)]
+        {
+            let apps_pending_reserve = inner.apps_pending.len() + 16;
+            if inner.apps_pending.capacity() > apps_pending_reserve * 2 {
+                inner.apps_pending.shrink_to(apps_pending_reserve);
+            }
+        }
     }
 
+    #[cfg(windows)]
     fn insert(
         &self,
         path: &str,
@@ -259,6 +320,7 @@ impl MetaStore {
         );
     }
 
+    #[cfg(windows)]
     fn insert_app(&self, identity: Identity, app: AppMeta) {
         let key = (identity.full_name, identity.aumid);
         let mut inner = self.inner.write().unwrap();
@@ -273,6 +335,7 @@ impl MetaStore {
     }
 }
 
+#[cfg(windows)]
 fn worker(store: Weak<MetaStore>, rx: Receiver<String>) {
     // SHGetFileInfo requires COM on the calling thread.
     unsafe {
@@ -289,6 +352,7 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>) {
     }
 }
 
+#[cfg(windows)]
 fn app_worker(store: Weak<MetaStore>, rx: Receiver<Identity>) {
     // The shell's Applications folder requires COM on the calling thread.
     unsafe {
@@ -303,6 +367,7 @@ fn app_worker(store: Weak<MetaStore>, rx: Receiver<Identity>) {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn windows_directory() -> String {
     let mut directory = vec![0; 260];
     let mut len = unsafe { GetWindowsDirectoryW(Some(&mut directory)) } as usize;
@@ -318,6 +383,7 @@ pub(crate) fn windows_directory() -> String {
 }
 
 /// A display category, not a signature check or permission to terminate a process.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn windows_component(path: &str, version: &VersionInfo, system_root: &str) -> bool {
     if system_root.is_empty()
         || !version
@@ -357,6 +423,7 @@ pub struct VersionInfo {
     pub file_version: Option<String>,
 }
 
+#[cfg(windows)]
 pub fn version_info(path: &str) -> VersionInfo {
     let wpath = wide(path);
     let size = unsafe { GetFileVersionInfoSizeW(PCWSTR(wpath.as_ptr()), None) };
@@ -423,6 +490,7 @@ pub fn version_info(path: &str) -> VersionInfo {
     }
 }
 
+#[cfg(windows)]
 fn version_string(value: &[u16]) -> Option<String> {
     // An overstated resource length can include data after the terminator.
     let s = from_wide(value);
@@ -430,6 +498,7 @@ fn version_string(value: &[u16]) -> Option<String> {
     (!s.is_empty()).then(|| s.to_owned())
 }
 
+#[cfg(windows)]
 fn extract_icon_png(path: &str) -> Option<Vec<u8>> {
     let wpath = wide(path);
     let mut icon = HICON::default();
@@ -464,6 +533,7 @@ fn extract_icon_png(path: &str) -> Option<Vec<u8>> {
 }
 
 /// Reads an icon's pixels as straight-alpha RGBA.
+#[cfg(windows)]
 unsafe fn hicon_to_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
     let mut ii = ICONINFO::default();
     unsafe { GetIconInfo(icon, &mut ii) }.ok()?;
@@ -479,6 +549,7 @@ unsafe fn hicon_to_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
     result
 }
 
+#[cfg(windows)]
 unsafe fn read_icon_bitmaps(color: HBITMAP, mask: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     if color.is_invalid() {
         return None; // Monochrome icons are not worth supporting.
@@ -559,6 +630,7 @@ unsafe fn read_icon_bitmaps(color: HBITMAP, mask: HBITMAP) -> Option<(u32, u32, 
     Some((w as u32, h as u32, px))
 }
 
+#[cfg(windows)]
 fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(rgba.len() / 2);
     {
@@ -573,6 +645,7 @@ fn encode_png(w: u32, h: u32, rgba: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
+#[cfg(windows)]
 mod category_tests {
     use super::*;
 

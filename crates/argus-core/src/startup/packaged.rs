@@ -521,16 +521,16 @@ pub(super) fn set_enabled(identity: &str, enabled: bool) -> Result<(), ActionErr
             "startup package state verification",
             "stored state differs after write",
         );
-        return Err(ActionError::Os(crate::tr!("startup.changed")));
+        return Err(ActionError::StartupChanged);
     }
     Ok(())
 }
 
 fn blocked_error(reason: &str) -> ActionError {
-    ActionError::Os(match reason {
-        "managed" => crate::tr!("startup.managed"),
-        _ => crate::tr!("startup.unavailable"),
-    })
+    match reason {
+        "managed" => ActionError::StartupManaged,
+        _ => ActionError::StartupUnavailable,
+    }
 }
 
 #[cfg(test)]

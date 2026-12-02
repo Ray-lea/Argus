@@ -23,6 +23,8 @@ pub(super) fn history_curve(
         grid: false,
         fill: true,
         background_separate: false,
+        large_chart_layer: false,
+        curve_fade: None,
         smooth: false,
         ticks,
         geometry_start: drawn.0,
@@ -66,7 +68,7 @@ impl Desktop {
         let format = charts::MetricFormat::Percent;
         // From the lowest to the highest reading of each bucket (CPU up to its
         // highest sample), under the line.
-        let banded = bucket >= BANDED && self.history.band;
+        let banded = bucket >= BANDED && self.perf.history.band;
         if banded && !reading.is_pair() {
             let key = &reading.keys[0];
             let high = reading
@@ -152,16 +154,21 @@ impl Desktop {
         // A process laid over the lanes: its own readings of the lane's kind, dashed.
         if let Some(curve) = self.history_process_curve(reading) {
             series.push(
-                charts::Series::new(String::new(), curve, self.palette.ink.opacity(0.6), format)
-                    .dashed(true)
-                    .fill(0.)
-                    .source(charts::hash_of((
-                        "history",
-                        lane.id,
-                        &reading.id,
-                        "process",
-                        &self.history.curve,
-                    ))),
+                charts::Series::new(
+                    String::new(),
+                    curve,
+                    self.nav.palette.ink.opacity(0.6),
+                    format,
+                )
+                .dashed(true)
+                .fill(0.)
+                .source(charts::hash_of((
+                    "history",
+                    lane.id,
+                    &reading.id,
+                    "process",
+                    &self.perf.history.curve,
+                ))),
             );
         }
         series
@@ -170,12 +177,12 @@ impl Desktop {
     /// The chosen process's readings for `reading`'s kind over the window it was
     /// asked for, its instances summed: points spread evenly across it.
     fn history_process_curve(&self, reading: &Reading) -> Option<Vec<(f64, Option<f64>)>> {
-        let name = self.history.curve.as_deref()?;
+        let name = self.perf.history.curve.as_deref()?;
         let key = reading.process?;
         let answer = if self.options.fixture.is_some() {
             self.data.get("historyTable")?
         } else {
-            self.history.curves.get(key)?
+            self.perf.history.curves.get(key)?
         };
         let (from, to) = (answer["from"].as_f64()?, answer["to"].as_f64()?);
         let mut sum: Vec<Option<f64>> = Vec::new();

@@ -24,7 +24,7 @@ fn main() {
         {
             std::fs::write(
                 std::env::temp_dir().join("argus-admin-transport-error.txt"),
-                error,
+                error.diagnostic().as_bytes(),
             )
             .unwrap();
             std::process::exit(1);

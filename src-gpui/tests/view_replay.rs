@@ -12,16 +12,17 @@ use std::rc::Rc;
 
 #[test]
 fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
-    struct Overlay(Rc<Cell<usize>>);
+    use gpui_test::OverlayFade;
+    use std::time::{Duration, Instant};
+    struct Overlay(Rc<Cell<usize>>, OverlayFade);
     impl Render for Overlay {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             self.0.set(self.0.get() + 1);
+            let fade = self.1;
             gpui_test::canvas(
                 |_, _, _| {},
-                |bounds, _, window, _| {
-                    window.paint_composition_overlay(bounds, |window| {
-                        window.paint_quad(gpui_test::fill(bounds, rgb(0x667788)));
-                    });
+                move |bounds, _, window, _| {
+                    window.paint_fading_overlay(bounds, rgb(0x667788).into(), fade);
                 },
             )
             .size_full()
@@ -46,44 +47,49 @@ fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
         }
     }
 
-    fn boundary(window: &Window, count: usize) -> u32 {
+    fn boundary(window: &Window, count: usize, fade: OverlayFade) -> (u32, f32) {
         let scene = window.rendered_scene();
         let order = scene.composition_overlay.expect("visible overlay");
+        assert_eq!(scene.overlay_fade, Some((fade, rgb(0x667788).into())));
         let mut below = 0;
-        let mut above = 0;
+        let mut alpha = None;
         for quad in &scene.quads {
             if quad.background.as_solid() == Some(rgb(0x223344).into()) {
                 assert!(quad.order < order);
                 below += 1;
-            } else if quad.background.as_solid() == Some(rgb(0x667788).into()) {
-                assert_eq!(quad.order, order);
-                above += 1;
+            } else if quad.order == order {
+                let color = quad.background.as_solid().unwrap();
+                assert_eq!(color, gpui_test::Hsla::from(rgb(0x667788)).opacity(color.a));
+                assert!(alpha.replace(color.a).is_none());
             }
         }
-        assert_eq!((below, above), (count, 1));
-        order
+        assert_eq!(below, count);
+        (order, alpha.expect("replayed fill"))
     }
 
     let mut cx = TestAppContext::single();
     let renders = Rc::new(Cell::new(0));
+    let fade = OverlayFade::from_level(Instant::now(), Duration::from_secs(120), true, 0.5);
     let window = cx.add_window(|_, cx| Page {
         fills: 1,
-        overlay: cx.new(|_| Overlay(renders.clone())),
+        overlay: cx.new(|_| Overlay(renders.clone(), fade)),
     });
     cx.run_until_parked();
     let first = window
         .update(&mut cx, |page, window, cx| {
-            let order = boundary(window, 1);
+            let order = boundary(window, 1, fade);
             page.fills = 2;
             cx.notify();
             order
         })
         .unwrap();
+    std::thread::sleep(Duration::from_millis(3));
     cx.run_until_parked();
     let second = window
-        .update(&mut cx, |_, window, _| boundary(window, 2))
+        .update(&mut cx, |_, window, _| boundary(window, 2, fade))
         .unwrap();
-    assert!(second > first);
+    assert!(second.0 > first.0);
+    assert!(second.1 > first.1);
     assert_eq!(renders.get(), 1);
 }
 

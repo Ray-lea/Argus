@@ -42,18 +42,6 @@ pub(crate) fn from_wide(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..end])
 }
 
-/// Offset between the Windows epoch (1601) and the Unix epoch, in 100 ns ticks.
-const EPOCH_DIFF_100NS: i64 = 116_444_736_000_000_000;
-
-/// Converts a Windows timestamp in 100 ns ticks to Unix milliseconds (0 stays 0).
-pub(crate) fn ticks_to_unix_ms(ticks: i64) -> i64 {
-    if ticks <= EPOCH_DIFF_100NS {
-        0
-    } else {
-        (ticks - EPOCH_DIFF_100NS) / 10_000
-    }
-}
-
 pub(crate) fn filetime_ticks(ft: FILETIME) -> i64 {
     (((ft.dwHighDateTime as u64) << 32) | ft.dwLowDateTime as u64) as i64
 }
@@ -61,12 +49,16 @@ pub(crate) fn filetime_ticks(ft: FILETIME) -> i64 {
 /// A heap buffer with 8-byte alignment, suitable for NT structures.
 pub(crate) struct AlignedBuf {
     data: Vec<u64>,
+    window_peak: usize,
+    window_reads: u8,
 }
 
 impl AlignedBuf {
     pub fn with_capacity(bytes: usize) -> Self {
         Self {
             data: vec![0; bytes.div_ceil(8)],
+            window_peak: 0,
+            window_reads: 0,
         }
     }
 
@@ -78,6 +70,41 @@ impl AlignedBuf {
         if bytes > self.len() {
             self.data.resize(bytes.div_ceil(8), 0);
         }
+    }
+
+    pub fn reset_to(&mut self, bytes: usize) {
+        let words = bytes.div_ceil(8);
+        self.data.clear();
+        self.data.shrink_to(words);
+        self.data.resize(words, 0);
+        self.window_peak = 0;
+        self.window_reads = 0;
+    }
+
+    /// Ensures at least `needed` bytes, shrinking only after `window` consecutive
+    /// non-growing calls whose peak `needed` stayed below a quarter of the current
+    /// length (and above `floor`). Prevents thrashing when large and small queries
+    /// share one buffer within each sampling tick. Returns `true` if resized.
+    pub fn fit_windowed(&mut self, needed: usize, floor: usize, window: u8) -> bool {
+        if self.len() < needed {
+            self.grow_to(needed);
+            self.window_peak = needed;
+            self.window_reads = 0;
+            return true;
+        }
+        self.window_peak = self.window_peak.max(needed);
+        self.window_reads = self.window_reads.saturating_add(1);
+        if self.window_reads < window.max(1) {
+            return false;
+        }
+        let peak = self.window_peak;
+        self.window_peak = 0;
+        self.window_reads = 0;
+        if self.len() > peak.saturating_mul(4).max(floor) {
+            self.reset_to(peak.saturating_mul(2).max(floor));
+            return true;
+        }
+        false
     }
 
     pub fn as_mut_ptr(&mut self) -> *mut core::ffi::c_void {

@@ -9,7 +9,9 @@ pub fn windows_gpu() -> usize {
     let mut tracker = startup_phase("probe.windows-gpu.construct", || {
         super::gpu::GpuTracker::new_with_vendor(false, &excluded)
     });
-    let count = startup_phase("probe.windows-gpu.sample", || tracker.sample().len());
+    let count = startup_phase("probe.windows-gpu.sample", || {
+        tracker.sample(super::BusyGpuSet(&[])).len()
+    });
     startup_phase("probe.windows-gpu.close", || drop(tracker));
     count
 }

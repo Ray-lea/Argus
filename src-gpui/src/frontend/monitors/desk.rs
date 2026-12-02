@@ -6,24 +6,11 @@ use super::*;
 use crate::settings::{DeskGrouping, DeskLayout, DeskStyle};
 use gpui_kit::component::{ActiveTheme, ThemeMode};
 use std::cell::{Cell, RefCell};
-use std::ops::Range;
 use std::rc::Rc;
 
-/// The panel's width in each style, logical pixels.
-pub(in crate::frontend) fn panel_width(style: DeskStyle) -> f32 {
-    match style {
-        DeskStyle::List => 264.,
-        DeskStyle::Curves => 280.,
-        DeskStyle::Gauges => 320.,
-    }
-}
-
-/// How many samples a curve shows.
-pub(in crate::frontend) const CURVE_SAMPLES: usize = 60;
-
-/// A reading's recent values for its curve, 0–1 and oldest first: one
-/// series, or the two of a pair of rates on one scale; none without any.
-pub(in crate::frontend) type Curve = Vec<Vec<f32>>;
+pub(in crate::frontend) use argus_view_logic::monitor_projection::{
+    CURVE_SAMPLES, Curve, groups, panel_width, pieces,
+};
 
 /// What the monitor draws: its readings, their curves (none unless it
 /// shows curves) and how.
@@ -32,74 +19,6 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
-}
-
-/// The kind of device a metric reads, for grouping; time since Windows
-/// started is a group of its own.
-fn family(metric: Metric) -> u8 {
-    match metric {
-        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => 0,
-        Metric::Memory | Metric::MemoryUsed => 1,
-        Metric::Battery => 5,
-        Metric::Uptime => 6,
-        metric => match device_kind(metric) {
-            Some("gpu") => 2,
-            Some("disk") => 3,
-            _ => 4,
-        },
-    }
-}
-
-/// The readings in turn that are of one device, as ranges of `gauges`:
-/// the groups the monitor shows.
-pub(in crate::frontend) fn groups(gauges: &[Gauge]) -> Vec<Range<usize>> {
-    let mut groups: Vec<Range<usize>> = Vec::new();
-    for (index, gauge) in gauges.iter().enumerate() {
-        let reading = &gauge.reading;
-        let joins = index > 0 && {
-            let before = &gauges[index - 1].reading;
-            family(reading.metric) != family(Metric::Uptime)
-                && family(reading.metric) == family(before.metric)
-                && reading.device == before.device
-        };
-        match groups.last_mut() {
-            Some(group) if joins => group.end = index + 1,
-            _ => groups.push(index..index + 1),
-        }
-    }
-    groups
-}
-
-/// `text` as runs of figures and of units, the spaces between them left
-/// out: "3.94 GHz" is "3.94" and "GHz"; a space between digits (a
-/// thousands separator) and one inside a unit ("% TDP") stay.
-pub(in crate::frontend) fn pieces(text: &str) -> Vec<(String, bool)> {
-    let chars = text.chars().collect::<Vec<_>>();
-    let mut pieces: Vec<(String, bool)> = Vec::new();
-    for (index, &c) in chars.iter().enumerate() {
-        let digit = |at: Option<&char>| at.is_some_and(char::is_ascii_digit);
-        if c.is_whitespace() {
-            let next = chars.get(index + 1);
-            match pieces.last_mut() {
-                Some((piece, false))
-                    if digit(index.checked_sub(1).map(|i| &chars[i])) && digit(next) =>
-                {
-                    piece.push(c)
-                }
-                Some((piece, true)) if next.is_some_and(|n| !n.is_whitespace()) && !digit(next) => {
-                    piece.push(c)
-                }
-                _ => {}
-            }
-            continue;
-        }
-        let unit = !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '-' | '−' | '–' | '—'));
-        match pieces.last_mut() {
-            Some((piece, kind)) if *kind == unit => piece.push(c),
-            _ => pieces.push((c.to_string(), unit)),
-        }
-    }
-    pieces
 }
 
 /// How a value is drawn: its figures and its units, in pixels at the
@@ -142,6 +61,18 @@ const KEYED: Face = Face {
     display: false,
 };
 
+/// Bounded thread-local cache of measured text widths for the desktop monitor
+/// and its style previews, avoiding 40–70 DirectWrite `layout_line` calls per sample.
+const MAX_WIDTH_ENTRIES: usize = 512;
+
+thread_local! {
+    static WIDTH_CACHE: RefCell<HashMap<u64, (String, f32)>> = RefCell::new(HashMap::new());
+}
+
+pub(super) fn clear_width_cache() {
+    WIDTH_CACHE.with_borrow_mut(|cache| *cache = HashMap::new());
+}
+
 /// The width of `text` at `size`, in the display face when `display`.
 fn text_width(
     text: &str,
@@ -151,17 +82,44 @@ fn text_width(
     window: &Window,
     cx: &App,
 ) -> f32 {
+    if text.is_empty() {
+        return 0.;
+    }
+    let font_px = theme::font(size);
+    let key = super::super::charts::hash_of((
+        argus_core::i18n::locale().tag(),
+        f32::from(font_px).to_bits(),
+        window.scale_factor().to_bits(),
+        display,
+        weight.0.to_bits(),
+        text,
+    ));
+    if let Some(cached) = WIDTH_CACHE.with_borrow(|cache| {
+        cache
+            .get(&key)
+            .filter(|(saved, _)| saved == text)
+            .map(|(_, width)| *width)
+    }) {
+        return cached;
+    }
     let mut run = theme::text_run(text, weight, cx);
     if display {
         run.font.family = theme::display_font(cx);
     }
-    f32::from(
+    let width = f32::from(
         window
             .text_system()
-            .layout_line(text, theme::font(size), &[run], None)
+            .layout_line(text, font_px, &[run], None)
             .width,
     )
-    .ceil()
+    .ceil();
+    WIDTH_CACHE.with_borrow_mut(|cache| {
+        if cache.len() >= MAX_WIDTH_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(key, (text.to_owned(), width));
+    });
+    width
 }
 
 /// The room between pieces of a value: before a unit, and before a figure

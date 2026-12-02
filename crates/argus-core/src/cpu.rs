@@ -137,12 +137,7 @@ impl SystemCycles {
     }
 }
 
-/// CPU usage from idle cycles, total and per logical processor, in percent.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct CycleUsage {
-    pub total: f32,
-    pub cores: Vec<f32>,
-}
+pub(crate) use crate::system::CycleUsage;
 
 /// The share of the processors' clock cycles their idle threads did not use:
 /// counted cycle by cycle, so short bursts between clock ticks are busy (the

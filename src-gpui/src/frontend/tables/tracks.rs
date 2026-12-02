@@ -7,6 +7,11 @@ use super::*;
 pub(in crate::frontend) fn list_widths_preference(page: &str) -> String {
     format!("tableWidths.{page}")
 }
+pub(super) enum ListEntries<'a> {
+    Services(&'a [Arc<argus_core::services::ServiceInfo>]),
+    Startup(&'a [Arc<argus_core::startup::StartupItem>]),
+}
+
 pub(super) struct TableLayout<'a> {
     pub(super) available: Pixels,
     pub(super) columns: &'a columns::Preferences,
@@ -15,9 +20,11 @@ pub(super) struct TableLayout<'a> {
     pub(super) scope: (&'a str, &'a str),
     /// The process list the automatic column widths measure (`WidthRows`).
     pub(super) measured: Option<Arc<Vec<WidthRow>>>,
+    /// Active leak annotations for rows not yet covered by `WidthRows`.
+    pub(super) leaks: &'a Arc<crate::frontend::leaks::LeakAnnotations>,
     /// A service or startup list as loaded, which its column widths
     /// measure, and the widths its columns were dragged to (`fills`).
-    pub(super) entries: Option<&'a [Value]>,
+    pub(super) entries: Option<ListEntries<'a>>,
     pub(super) list_widths: BTreeMap<String, f32>,
 }
 /// A column easing from one width to another.
@@ -44,6 +51,21 @@ impl WidthGlide {
     }
 }
 impl NativeTable {
+    /// Drops detached row slices, shaped cell caches, and group bands when a
+    /// table page is no longer active; column widths and scroll state remain.
+    pub(super) fn release_detached(&mut self) -> Option<Arc<Vec<Row>>> {
+        self.cell_values.release();
+        if !self.group_view.groups.is_empty() {
+            self.group_view.groups = Rc::new(Vec::new());
+        }
+        if !self.picked.is_empty() {
+            self.picked = Rc::new(HashSet::new());
+        }
+        self.echo.clear();
+        self.echo.shrink_to_fit();
+        (!self.rows.is_empty()).then(|| std::mem::replace(&mut self.rows, Arc::new(Vec::new())))
+    }
+
     /// The service, startup and connection tables size their fixed columns for
     /// Chinese and English; a longer header or state label in the current
     /// language widens its column instead of being cut off. Measured once per
@@ -119,6 +141,7 @@ impl NativeTable {
             bits,
             scope,
             measured,
+            leaks,
             entries,
             list_widths,
         } = layout;
@@ -132,7 +155,7 @@ impl NativeTable {
         let totals_changed = self.totals != totals;
         let locale = argus_core::i18n::locale();
         let byte_unit = ByteUnit::current();
-        self.cell_values.configure(&rows, page, bits, cx);
+        self.cell_values.configure(&rows, page, bits, leaks, cx);
         if rows_changed || self.page != page {
             self.group_view.groups = Rc::new(if page == "processes" {
                 groups::groups(&rows)
@@ -220,7 +243,7 @@ impl NativeTable {
                 None if rows_changed || self.measured.is_empty() => Arc::new(
                     self.rows
                         .iter()
-                        .map(|row| widths::WidthRow::of(row, &fields, bits))
+                        .map(|row| widths::WidthRow::of(row, &fields, bits, leaks))
                         .collect(),
                 ),
                 None => self.measured.clone(),
@@ -559,7 +582,7 @@ impl NativeTable {
     /// moved off the column's): the columns share the room as they will once
     /// it is let go, so the last column follows the edge. Returns whether
     /// the columns changed, for the table to take them up (`refresh`).
-    pub(super) fn follow_list_drag(state: &mut TableState<Self>) -> bool {
+    pub(super) fn follow_list_drag(state: &mut TableState<Self>, scale: f32) -> bool {
         let delegate = state.delegate();
         if !fills(&delegate.page) || delegate.list_shares.len() != delegate.columns.len() {
             return false;
@@ -571,8 +594,9 @@ impl NativeTable {
                 .enumerate()
                 .find_map(|(index, column)| {
                     let width = state.col_width(index)?;
-                    (column.resizable && (width - column.width).abs() >= px(0.5))
-                        .then_some((index, f32::from(width)))
+                    (column.resizable
+                        && crate::frontend::state::measurement_changed(column.width, width, scale))
+                    .then_some((index, f32::from(width)))
                 })
         else {
             return false;
@@ -610,10 +634,23 @@ impl NativeTable {
 /// with `numeric: true`.
 impl Desktop {
     /// A service or startup list as loaded, which its column widths measure.
-    pub(super) fn list_entries(&self, page: &str) -> Option<&[Value]> {
-        fills(page)
-            .then(|| self.data.get(page).map(values))
-            .flatten()
+    pub(super) fn list_entries(&self, page: &str) -> Option<ListEntries<'_>> {
+        if !fills(page) {
+            return None;
+        }
+        match page {
+            "services" => self
+                .net_lists
+                .services
+                .as_deref()
+                .map(|s| ListEntries::Services(s)),
+            "startup" => self
+                .net_lists
+                .startup
+                .as_deref()
+                .map(|s| ListEntries::Startup(s)),
+            _ => None,
+        }
     }
     /// The widths `page`'s columns were dragged to (`list_widths_preference`).
     pub(in crate::frontend) fn list_widths(&self, page: &str) -> BTreeMap<String, f32> {
@@ -642,12 +679,12 @@ impl Desktop {
     pub(in crate::frontend) fn process_columns_diagnostics(&self, cx: &App) -> Value {
         // The page's table where it sizes its columns by their contents,
         // else the process list's.
-        let page = if fills(&self.page) {
-            self.page.as_str()
+        let page = if fills(&self.nav.page) {
+            self.nav.page.as_str()
         } else {
             "processes"
         };
-        let table = self.tables.get(page).map(|pair| &pair.0);
+        let table = self.table_chrome.tables.get(page).map(|pair| &pair.0);
         let visible=table.map(|table| {
             let state=table.read(cx);
             state.delegate().fields.iter().enumerate().map(|(index,field)|json!({
@@ -658,11 +695,11 @@ impl Desktop {
                 "autoWidth":state.delegate().auto_widths.natural.get(field.key).map(|natural|natural.typical),
                 "fullWidth":state.delegate().auto_widths.natural.get(field.key).map(|natural|natural.full),
                 "gliding":state.delegate().width_glides.contains_key(field.key),
-                "bounds":self.header_bounds.borrow().get(field.key).map(|b|[f32::from(b.left()),f32::from(b.top()),f32::from(b.size.width),f32::from(b.size.height)])
+                "bounds":self.table_chrome.header_bounds.borrow().get(field.key).map(|b|[f32::from(b.left()),f32::from(b.top()),f32::from(b.size.width),f32::from(b.size.height)])
             })).collect::<Vec<_>>()
         }).unwrap_or_default();
         let anchors = self
-            .ui
+            .nav
             .anchors
             .borrow()
             .iter()
@@ -692,8 +729,8 @@ impl Desktop {
         });
         json!({"page":page,"listWidths":self.list_widths(page),
             "preferences":columns::Preferences::load(&self.prefs),"visible":visible,"anchors":anchors,
-            "scroll":scroll,"sort":{"key":self.sort,"desc":self.descending},"groups":groups,
-            "popup":self.popup.is_some(),"modal":self.modal.as_ref().filter(|modal|modal.kind=="columns").map(|modal|&modal.args)})
+            "scroll":scroll,"sort":{"key":self.process.sort,"desc":self.process.descending},"groups":groups,
+            "popup":self.overlay.popup.is_some(),"modal":self.overlay.modal.as_ref().filter(|modal|modal.kind == dialogs::ModalKind::Columns).map(|modal|&modal.args)})
     }
 
     pub(in crate::frontend) fn capture_process_widths(
@@ -702,12 +739,13 @@ impl Desktop {
         cx: &App,
     ) {
         let table = self
+            .table_chrome
             .tables
             .get("processes")
             .map(|pair| &pair.0)
             .or_else(|| {
-                (self.page == "processes")
-                    .then_some(self.table.as_ref())
+                (self.nav.page == "processes")
+                    .then_some(self.table_chrome.table.as_ref())
                     .flatten()
             });
         if let Some(table) = table {

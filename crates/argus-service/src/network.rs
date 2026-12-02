@@ -60,6 +60,10 @@ impl Counters {
     fn update(&mut self, deltas: HashMap<u32, (u64, u64)>, now: Instant) -> Option<NetworkFrame> {
         self.values
             .retain(|_, entry| now.duration_since(entry.last) <= RETAIN);
+        let reserve = self.values.len() + 32;
+        if self.values.capacity() > reserve * 2 {
+            self.values.shrink_to(reserve);
+        }
         let elapsed_us = now
             .duration_since(self.start)
             .as_micros()

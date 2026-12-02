@@ -4,10 +4,13 @@
 
 ## 探针命令
 
-步骤的 `probe` 向探针发送一行命令，写法见[步骤的键](verification.md#步骤的键)。除 `mark`、`observe` 和 `commit-limit` 外，命令在主窗口出现后才生效。
+`run` 的默认超时为 10 分钟。指定 `--stop-after` 时，探针在实例退出期限后再等 30 秒，两者合计最长 3 小时，可用于同一进程的两小时内存对照。
+
+步骤的 `probe` 向探针发送一行命令，写法见[步骤的键](verification.md#步骤的键)。除 `app`、`mark`、`observe`、`commit-limit` 和 `clock` 外，命令在主窗口出现后才生效。
 
 | 命令 | 作用 |
 | --- | --- |
+| `app <JSON>` | 向测试实例的标准输入转发一行测试控制 JSON |
 | `size <宽> <高>` | 调整客户区的物理尺寸，输出带 `qpc100ns` 的 `resized` |
 | `move <dx> <dy>` | 移动窗口，每个方向不超过 32 像素 |
 | `hide` | 隐藏窗口 |
@@ -15,6 +18,7 @@
 | `close` | 发送关闭按钮的 `WM_CLOSE` |
 | `minimize` | 不激活其他窗口地最小化 |
 | `begin-move`、`end-move` | 发送 `WM_ENTERSIZEMOVE`、`WM_EXITSIZEMOVE`，模拟拖动窗口的开始与结束 |
+| `preview-active`、`preview-inactive` | 在 Mica 背景窗口上发送 `WM_NCACTIVATE` 切换边框外观而不转移输入焦点，输出同名事件 |
 | `mark <标记>` | 立即记录一次资源样本（进程、GPU、线程与捕获统计），输出 `mark` |
 | `watch`、`unwatch` | 开始、停止观察窗口的呈现帧，其统计随 `sample` 与 `mark` 输出 |
 | `stall-ui <毫秒>` | 把界面线程挂起这段时间（最长 10 秒），输出 `ui-stall` |
@@ -22,7 +26,11 @@
 | `commit-limit <MiB>` | 设置测试作业的提交上限（128 MiB 至 2 GiB） |
 | `clock` | 安装时钟钩子，见[环境变量](../environment.md#窗口探针) |
 
-`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。探针的 `crop`、`sheet`、`compare` 子命令也可单独使用；开始新的录制时，上一段录制在后台写出帧，不阻塞后续命令。
+`record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。
+
+截图与图像类的 `capture`、`capture-flyout`、`capture-window`、`capture-preview`、`compare`、`crop`、`sheet`、`frame-contrast`、`track-chart` 可作为子命令单独运行。进程检查类的 `inspect`、`startup` 与 `latency` 同样可作为子命令单独运行。
+
+录制默认从捕获会话开始计时。使用 `--from-first-frame` 时，探针收到并保存首帧后输出 `recording-ready`，携带目录与首帧的 `qpc100ns`，从该帧开始计算录制时长。启动捕获会话后等待首帧的上限为 5 秒。
 
 ## 相关测试与工具
 
@@ -40,7 +48,7 @@
 | `pnpm test:hold` | 以隐藏的隔离实例运行开发脚本，检查暂停期间的文件变更不触发重建、解除后只重建一次，以及此后的变更立即重建 |
 | `node scripts/readme-previews.mjs` | 生成 README 的四张预览图 |
 
-`image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止概况带遮罩边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。
+`image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。
 
 `backdrop-fallback.json` 自带 `ARGUS_TEST_BACKDROP_BUILD=22000`，开发构建的隔离测试也可自行设置这一变量。变量仅对同时带有 `--test` 和独立测试标识的开发实例生效，保留原有合成渲染路径；`inspectLayout` 输出 `systemBackdrop` 与 `backgroundAlpha`。
 

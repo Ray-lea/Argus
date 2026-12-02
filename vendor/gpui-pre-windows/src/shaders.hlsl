@@ -1236,7 +1236,16 @@ struct PolychromeSprite {
     Bounds bounds;
     Bounds content_mask;
     Corners corner_radii;
+    uint coverage_tint;
 };
+
+// A chart with one ink stores its alpha in R8. Tint after filtering so that
+// all area samples, including the transparent border, have the same weights.
+float4 tint_coverage(float4 filtered, uint tint) {
+    if (tint == 0u) return filtered;
+    float3 rgb = float3((tint >> 16) & 255u, (tint >> 8) & 255u, tint & 255u) / 255.0;
+    return float4(rgb * filtered.r, filtered.r);
+}
 
 // Integrate the 2x chart raster on the target pixel rows. Quarter-pixel X
 // phases limit interpolation error when moving an scRGB surface over SDR UI.
@@ -1251,7 +1260,8 @@ cbuffer ChartFilterParams : register(b2) {
     int chart_screen_y;
     uint chart_precompose;
     int2 chart_foreground_origin;
-    uint2 chart_reserved;
+    uint chart_coverage_tint;
+    uint chart_samples_per_pixel;
 };
 
 float4 chart_filter_vertex(uint id : SV_VertexID) : SV_Position {
@@ -1262,8 +1272,8 @@ float4 chart_backdrop_vertex(uint id : SV_VertexID) : SV_Position {
     return chart_filter_vertex(id);
 }
 
-// One R8 flag per screen column. Test the actual static pixels, including
-// horizontal and vertical grid intersections, rather than inferring their colors.
+// Each fragment checks part of a screen column. The readback combines the
+// bands' flags, so tall plots can scan many rows in parallel.
 float4 chart_backdrop_fragment(float4 position : SV_Position) : SV_Target {
     if ((chart_precompose & 0x40000000u) != 0u) {
         int2 p = int2(position.xy) - chart_update_offset;
@@ -1273,14 +1283,21 @@ float4 chart_backdrop_fragment(float4 position : SV_Position) : SV_Target {
     int x = int(position.x);
     bool has_foreground = (chart_precompose & 0x80000000u) != 0u;
     uint changed = 0u;
-    [loop] for (int y = 0; y < chart_tile_size.y; ++y) {
+    int first_y = (int(position.y) - chart_update_offset.y) * chart_update_offset.x;
+    int end_y = min(first_y + chart_update_offset.x, chart_tile_size.y);
+    [loop] for (int y = first_y; y < end_y; ++y) {
         int2 p = chart_tile_origin + int2(x, y);
         float4 pixel = t_prefix.Load(int3(p, 0));
         if (pixel.a != 1.0) return float4(2.0 / 255.0, 0, 0, 1);
-        if (x > 0 && (any(pixel != t_prefix.Load(int3(p - int2(1,0), 0))) ||
-            (has_foreground && any(t_foreground.Load(int3(p - chart_foreground_origin, 0)) != t_foreground.Load(int3(p - int2(1,0) - chart_foreground_origin, 0)))))) changed |= 1u;
-        if (any(pixel != t_prefix.Load(int3(chart_first_x, p.y, 0))) ||
-            (has_foreground && any(t_foreground.Load(int3(p - chart_foreground_origin, 0)) != t_foreground.Load(int3(int2(chart_first_x, p.y) - chart_foreground_origin, 0))))) changed |= 4u;
+        // Bits 0/2 include the foreground. Bits 3/5 describe the prefix
+        // alone so both placements can use this same readback.
+        if (x > 0 && any(pixel != t_prefix.Load(int3(p - int2(1,0), 0)))) changed |= 9u;
+        if (any(pixel != t_prefix.Load(int3(chart_first_x, p.y, 0)))) changed |= 36u;
+        if (has_foreground) {
+            float4 foreground = t_foreground.Load(int3(p - chart_foreground_origin, 0));
+            if (x > 0 && any(foreground != t_foreground.Load(int3(p - int2(1,0) - chart_foreground_origin, 0)))) changed |= 1u;
+            if (any(foreground != t_foreground.Load(int3(int2(chart_first_x, p.y) - chart_foreground_origin, 0)))) changed |= 4u;
+        }
     }
     return float4(float(changed) / 255.0, 0, 0, 1);
 }
@@ -1290,35 +1307,37 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     int2 pixel = int2(position.xy) - chart_update_offset;
     int column = 0;
     float center_x;
-    if (precompose > 2u) {
+    float x_scale = round(chart_y_scale);
+    if (precompose > 1u) {
         // Consecutive texels within a lane cover eighth-pixel scroll phases
         // for one stationary screen column. The visual samples all lanes at
         // the same phase as the curve moves.
         int stride = int(precompose);
         column = pixel.x / stride;
-        center_x = 0.25 * float(chart_first_x + 8 * column + pixel.x % stride);
+        center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + pixel.x % stride);
     } else {
-        center_x = (precompose == 2u ? 0.25 : 0.5) * float(chart_first_x + pixel.x);
+        float phase = chart_samples_per_pixel == 1u ? 0.5 : 0.0;
+        center_x = (x_scale / float(chart_samples_per_pixel)) * (float(chart_first_x + pixel.x) + phase);
     }
     float center_y = chart_first_y + float(pixel.y) * chart_y_scale;
     float low = center_y - 0.5 * chart_y_scale;
     int first = int(floor(low));
-    float left = center_x - 1.0;
+    float left = center_x - 0.5 * x_scale;
     float4 value = 0.0;
     [unroll] for (int dy = 0; dy < 4; ++dy) {
         int y = first + dy;
         float weight = max(0.0, min(low + chart_y_scale, float(y + 1)) - max(low, float(y)));
         [unroll] for (int dx = 0; dx < 3; ++dx) {
             int x = int(floor(left)) + dx;
-            float wx = saturate(min(left + 2.0, float(x + 1)) - max(left, float(x)));
+            float wx = saturate(min(left + x_scale, float(x + 1)) - max(left, float(x)));
             int2 texel = int2(x, y);
             if (all(texel >= 0) && all(texel < chart_tile_size))
                 value += t_sprite.Load(int3(chart_tile_origin + texel, 0)) * (wx * weight);
         }
     }
-    float4 filtered = value * (0.5 / chart_y_scale);
+    float4 filtered = tint_coverage(value / (x_scale * chart_y_scale), chart_coverage_tint);
     // Match the normal sprite's antialiased rectangle at fractional image edges.
-    float edge_x = 0.5 * min(center_x, float(chart_tile_size.x) - center_x);
+    float edge_x = min(center_x, float(chart_tile_size.x) - center_x) / x_scale;
     float edge_y = min(center_y, float(chart_tile_size.y) - center_y) / chart_y_scale;
     filtered *= saturate(0.5 + min(edge_x, edge_y));
     if (precompose != 0u) {
@@ -1383,6 +1402,7 @@ PolychromeSpriteVertexOutput polychrome_sprite_vertex(uint vertex_id: SV_VertexI
 static const uint SPRITE_AREA_FILTER = 1u;
 static const uint SPRITE_PREMULTIPLIED_AREA_FILTER = 2u;
 static const uint SPRITE_IN_SCENE_AREA_FILTER = 3u;
+static const uint SPRITE_STATIC_AREA_FILTER = 4u;
 
 // The texels under the pixel's footprint, each weighted by the part of the
 // footprint it covers and premultiplied before they are averaged: the
@@ -1448,6 +1468,11 @@ float4 sample_area_linear(float2 position, Bounds bounds, AtlasTile tile, float2
     float2 tile_lo = float2(tile.bounds.origin);
     float2 tile_hi = tile_lo + float2(tile.bounds.size);
     float2 center = tile_lo + (position - bounds.origin) * texels;
+    // A one-texel box inside the tile is exactly a hardware bilinear sample.
+    [branch] if (all(abs(texels - 1.0) < 0.00001)
+        && all(center - 0.5 >= tile_lo) && all(center + 0.5 <= tile_hi)) {
+        return t_sprite.SampleLevel(s_sprite, center / atlas_size, 0);
+    }
     // Steady chart textures have exactly two texels per device pixel. Their
     // box filter is four equally weighted bilinear samples; the general
     // pairing is reserved for scaled transitions and partially covered edges.
@@ -1484,7 +1509,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     }
     // Use the same pixel-space mapping for ordinary and background-restoring draws.
     float4 sample;
-    if (sprite.pad == SPRITE_AREA_FILTER) {
+    if (sprite.pad == SPRITE_AREA_FILTER || sprite.pad == SPRITE_STATIC_AREA_FILTER) {
         sample = sample_area(input.position.xy, sprite.bounds, sprite.tile, false);
     } else if (sprite.pad == SPRITE_PREMULTIPLIED_AREA_FILTER || sprite.pad == SPRITE_IN_SCENE_AREA_FILTER) {
         // Keep the reference sampler out of the optimized draw. FXC flattens
@@ -1508,10 +1533,10 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     }
     float distance = quad_sdf(input.position.xy, sprite.bounds, sprite.corner_radii);
 
-    float4 color = sample;
+    float4 color = tint_coverage(sample, sprite.coverage_tint);
     if (sprite.grayscale != 0u) {
         float3 grayscale = dot(color.rgb, GRAYSCALE_FACTORS);
-        color = float4(grayscale, sample.a);
+        color = float4(grayscale, color.a);
     }
     color *= sprite.opacity * saturate(0.5 - distance);
     if (compose_prefix != 0u) {

@@ -101,7 +101,7 @@ impl Helper {
         self.output.read_line(&mut reply).unwrap();
         assert_eq!(reply.trim(), format!("allocated {mib}"));
     }
-    fn creation(&self) -> i64 {
+    fn creation(&self) -> argus_core::ProcessBirthMs {
         let (mut c, mut e, mut k, mut u) = Default::default();
         unsafe {
             GetProcessTimes(
@@ -114,7 +114,7 @@ impl Helper {
         }
         .unwrap();
         let ticks = ((c.dwHighDateTime as u64) << 32) | c.dwLowDateTime as u64;
-        (ticks / 10000) as i64 - 11_644_473_600_000
+        argus_core::NtBirthTicks(ticks as i64).to_birth_ms()
     }
     fn exit(&mut self) {
         if let Some(mut input) = self.input.take() {
@@ -192,13 +192,13 @@ fn main() {
         if mib == 2 {
             let snapshot = collector.sample();
             history.record(&snapshot);
-            let moment = history::moment(&dir, last.unwrap() - 5000).unwrap();
+            let frame = history::frame(&dir, last.unwrap() - 5000).unwrap();
             assert!(
-                !moment.processes.iter().any(|p| p.pid == pid),
+                !frame.processes.iter().any(|p| p.pid == pid),
                 "watched helper unexpectedly entered the overall top"
             );
             assert!(
-                moment.processes.iter().any(|p| p.pid == competitor_pid),
+                frame.processes.iter().any(|p| p.pid == competitor_pid),
                 "controlled CPU competitor missing from top"
             );
         }

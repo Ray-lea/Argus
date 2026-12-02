@@ -20,7 +20,7 @@ mod argus_hover;
 mod argus_primitives;
 mod argus_transform;
 pub(crate) use argus_hover::{HoverQuad, HoverQuadLink};
-pub use argus_primitives::{RetainedBar, ScrollRegion};
+pub use argus_primitives::{OverlayFade, RetainedBar, ScrollRegion};
 pub use argus_transform::{LiveTransform, LiveTransformValue, VisualTransform};
 
 #[allow(non_camel_case_types, unused)]
@@ -55,6 +55,8 @@ pub struct Scene {
     pub animated_order: Option<DrawOrder>,
     /// Draw order of a full-window translucent overlay to composite separately.
     pub composition_overlay: Option<DrawOrder>,
+    /// A solid fill at the overlay boundary that the compositor can animate.
+    pub overlay_fade: Option<(OverlayFade, Hsla)>,
     /// Source geometry of retained load bars, indexed after scene sorting.
     pub retained_bars: std::collections::BTreeMap<usize, RetainedBar>,
     pub(crate) paint_operations: Vec<PaintOperation>,
@@ -86,6 +88,7 @@ impl Scene {
         self.force_full_redraw.set(false);
         self.animated_order = None;
         self.composition_overlay = None;
+        self.overlay_fade = None;
         self.retained_bars.clear();
         self.paint_operations.clear();
         self.hover_quads.clear();
@@ -117,11 +120,14 @@ impl Scene {
             .push(PaintOperation::StartLayer(bounds));
     }
 
-    pub(crate) fn mark_composition_overlay(&mut self) {
+    pub(crate) fn mark_composition_overlay(&mut self, fade: Option<(OverlayFade, Hsla)>) {
         if let Some(&order) = self.layer_stack.last() {
-            self.composition_overlay.get_or_insert(order);
+            if self.composition_overlay.is_none() {
+                self.composition_overlay = Some(order);
+                self.overlay_fade = fade;
+            }
             self.paint_operations
-                .push(PaintOperation::CompositionOverlay);
+                .push(PaintOperation::CompositionOverlay(fade));
         }
     }
 
@@ -231,8 +237,9 @@ impl Scene {
                     }
                 }
                 PaintOperation::Rule(axis, quad) => self.insert_rule(*axis, *quad),
+                PaintOperation::FadingQuad(fade, quad) => self.insert_fading_quad(*fade, *quad),
                 PaintOperation::StartLayer(bounds) => self.push_layer(*bounds),
-                PaintOperation::CompositionOverlay => self.mark_composition_overlay(),
+                PaintOperation::CompositionOverlay(fade) => self.mark_composition_overlay(*fade),
                 PaintOperation::EndLayer => self.pop_layer(),
                 PaintOperation::PushTransform(transform) => self.push_transform(*transform),
                 PaintOperation::PushLiveTransform {
@@ -285,7 +292,7 @@ impl Scene {
         for order in self
             .polychrome_sprites
             .iter()
-            .filter(|s| s.pad != 0)
+            .filter(|s| s.has_retained_bounds())
             .map(|s| s.order)
             .chain(self.retained_bars.keys().map(|i| self.quads[*i].order))
         {
@@ -351,8 +358,9 @@ fn next_revision() -> u64 {
 pub(crate) enum PaintOperation {
     Primitive(Primitive),
     Rule(crate::Axis, Quad),
+    FadingQuad(OverlayFade, Quad),
     StartLayer(Bounds<ScaledPixels>),
-    CompositionOverlay,
+    CompositionOverlay(Option<(OverlayFade, Hsla)>),
     EndLayer,
     PushTransform(VisualTransform),
     /// A [`LiveTransform`] about `anchor` (device pixels), read again on every replay.
@@ -905,6 +913,9 @@ pub struct PolychromeSprite {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
     pub corner_radii: Corners<ScaledPixels>,
+    /// Opaque packed sRGB (0xffRRGGBB) for an R8 coverage tile, zero for BGRA.
+    #[cfg(target_os = "windows")]
+    pub coverage_tint: u32,
 }
 
 impl From<PolychromeSprite> for Primitive {

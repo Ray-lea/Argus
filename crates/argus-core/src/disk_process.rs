@@ -10,9 +10,10 @@ use serde::{Deserialize, Serialize};
 use windows::Wdk::System::SystemInformation::SYSTEM_INFORMATION_CLASS;
 use windows::Win32::System::SystemInformation::{GetSystemTimePreciseAsFileTime, GetTickCount64};
 
+use crate::identity::{NtBirthTicks, ProcessBirthMs, ticks_to_unix_ms};
 use crate::nt::{SystemProcessInformation, SystemThreadInformation, query_system_information};
 use crate::process::ProcessRow;
-use crate::util::{AlignedBuf, filetime_ticks, ticks_to_unix_ms};
+use crate::util::{AlignedBuf, filetime_ticks};
 
 pub const MAX_PROCESSES: usize = 8192;
 // SYSTEM_EXTENDED_THREAD_INFORMATION adds seven pointer-sized fields.
@@ -187,7 +188,7 @@ fn disk_counts(counters: &[u8]) -> Option<DiskCounts> {
 
 /// PID, creation time (Unix ms), cumulative disk bytes read/written. No paths,
 /// command lines, SIDs or other variable-length process metadata cross IPC.
-pub type DiskCounter = (u32, i64, u64, u64);
+pub type DiskCounter = (u32, ProcessBirthMs, u64, u64);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DiskSnapshot {
@@ -205,7 +206,7 @@ pub struct DiskSnapshot {
 impl DiskSnapshot {
     /// Each process instance's counts, with requests when the snapshot has
     /// them for every process.
-    fn counts(&self) -> impl Iterator<Item = ((u32, i64), DiskCounts)> + '_ {
+    fn counts(&self) -> impl Iterator<Item = ((u32, ProcessBirthMs), DiskCounts)> + '_ {
         let operations = (self.operations.len() == self.counters.len()).then_some(&self.operations);
         self.counters
             .iter()
@@ -279,6 +280,9 @@ impl DiskQuery {
         // extension is bounded again below before reading fixed numeric fields.
         let bytes = unsafe { std::slice::from_raw_parts(self.buf.as_ptr(), len) };
         let (counters, operations) = decode(bytes)?;
+        if self.buf.len() > (len * 4).max(4 * 1024 * 1024) {
+            self.buf.reset_to((len * 2).max(2 * 1024 * 1024));
+        }
         Ok(DiskSnapshot {
             sampled_at_ms,
             counters,
@@ -334,7 +338,12 @@ fn decode(bytes: &[u8]) -> Result<Decoded, DiskFailure> {
             let created = u64_at(record, offset_of!(SystemProcessInformation, create_time))
                 .ok_or(Truncated)? as i64;
             let counts = disk_counts(disk).ok_or(Truncated)?;
-            counters.push((pid, ticks_to_unix_ms(created), counts.read, counts.written));
+            counters.push((
+                pid,
+                NtBirthTicks(created).to_birth_ms(),
+                counts.read,
+                counts.written,
+            ));
             operations.push(counts.operations.ok_or(Truncated)?);
         }
         if next == 0 {
@@ -349,7 +358,7 @@ pub struct DiskRates {
     previous: Option<DiskSnapshot>,
     /// Each process instance's counts in the latest snapshot and, over a
     /// valid interval, its rates.
-    values: HashMap<(u32, i64), (DiskCounts, Option<DiskCounts>)>,
+    values: HashMap<(u32, ProcessBirthMs), (DiskCounts, Option<DiskCounts>)>,
 }
 
 impl DiskRates {
@@ -368,6 +377,10 @@ impl DiskRates {
             .is_none_or(|p| p.sampled_at_ms != frame.sampled_at_ms)
         {
             self.values.clear();
+            let reserve = frame.counters.len() + 32;
+            if self.values.capacity() > reserve * 2 {
+                self.values.shrink_to(reserve);
+            }
             let interval = self.previous.as_ref().and_then(|previous| {
                 let elapsed = frame.sampled_at_ms.checked_sub(previous.sampled_at_ms)?;
                 (1..=MAX_INTERVAL_MS).contains(&elapsed).then(|| {
@@ -384,7 +397,7 @@ impl DiskRates {
                 let rates = interval.as_ref().and_then(|(old, taken, elapsed)| {
                     let before = match old.get(&key) {
                         Some(&before) => before,
-                        None if key.1 > *taken => DiskCounts {
+                        None if key.1.raw() > *taken => DiskCounts {
                             operations: now.operations.map(|_| (0, 0)),
                             ..DiskCounts::default()
                         },
@@ -470,7 +483,13 @@ mod tests {
         bytes[..4].copy_from_slice(&length.to_le_bytes());
         bytes.extend(record(19, 0, 0, 0));
         let (counters, operations) = decode(&bytes).unwrap();
-        assert_eq!(counters, [(17, 1000, 4096, 8192), (19, 1000, 0, 0)]);
+        assert_eq!(
+            counters,
+            [
+                (17, ProcessBirthMs::from_raw(1000), 4096, 8192),
+                (19, ProcessBirthMs::from_raw(1000), 0, 0)
+            ]
+        );
         assert_eq!(operations, [(1, 2), (0, 0)]);
         assert!(
             !serde_json::to_string(&DiskSnapshot {
@@ -503,7 +522,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             serde_json::from_str::<Earlier>(&newer).unwrap().counters,
-            [(17, 10, 4096, 0)]
+            [(17, ProcessBirthMs::from_raw(10), 4096, 0)]
         );
     }
 
@@ -518,7 +537,10 @@ mod tests {
             assert_eq!(
                 decode(&bytes).unwrap(),
                 (
-                    vec![(17, 1000, 4096, 8192), (19, 1000, 1024, 2048)],
+                    vec![
+                        (17, ProcessBirthMs::from_raw(1000), 4096, 8192),
+                        (19, ProcessBirthMs::from_raw(1000), 1024, 2048)
+                    ],
                     vec![(1, 2), (0, 0)]
                 )
             );
@@ -675,14 +697,14 @@ mod tests {
         let mut rates = DiskRates::default();
         let mut process = ProcessRow {
             pid: 17,
-            create_time: 10,
+            create_time: ProcessBirthMs::from_raw(10),
             extra: Some(Box::default()),
             ..ProcessRow::default()
         };
         let extra = |process: &ProcessRow| process.extra.clone().unwrap();
         let frame = |ms, read, reads, operations: bool| DiskSnapshot {
             sampled_at_ms: ms,
-            counters: vec![(17, 10, read, 0)],
+            counters: vec![(17, ProcessBirthMs::from_raw(10), read, 0)],
             operations: if operations {
                 vec![(reads, 0)]
             } else {
@@ -725,6 +747,7 @@ mod tests {
     fn rates_use_source_time_and_reprime_on_pid_reuse_reset_and_gaps() {
         let mut rates = DiskRates::default();
         let mut apply = |ms, created, read, written| {
+            let created = ProcessBirthMs::from_raw(created);
             rates.apply_with(
                 &DiskSnapshot {
                     sampled_at_ms: ms,
@@ -765,24 +788,25 @@ mod tests {
                 .and_then(|(_, rates)| *rates)
                 .map(|rates| (rates.read, rates.written))
         };
+        let b = ProcessBirthMs::from_raw;
         // Snapshot clock 1000 ms is wall time 5000 ms.
-        rates.apply_with(&frame(1000, vec![(17, 4000, 100, 100)]), &mut [], 4000);
+        rates.apply_with(&frame(1000, vec![(17, b(4000), 100, 100)]), &mut [], 4000);
         rates.apply_with(
             &frame(
                 3000,
                 vec![
-                    (17, 4000, 2100, 100),
-                    (18, 5500, 4096, 0),
-                    (19, 4500, 4096, 0),
+                    (17, b(4000), 2100, 100),
+                    (18, b(5500), 4096, 0),
+                    (19, b(4500), 4096, 0),
                 ],
             ),
             &mut [],
             4000,
         );
-        assert_eq!(rate(&rates, (17, 4000)), Some((1000, 0)));
+        assert_eq!(rate(&rates, (17, b(4000))), Some((1000, 0)));
         // Created after the previous snapshot: all of its bytes are new.
-        assert_eq!(rate(&rates, (18, 5500)), Some((2048, 0)));
+        assert_eq!(rate(&rates, (18, b(5500))), Some((2048, 0)));
         // Created before it yet missing from it: no baseline to trust.
-        assert_eq!(rate(&rates, (19, 4500)), None);
+        assert_eq!(rate(&rates, (19, b(4500))), None);
     }
 }

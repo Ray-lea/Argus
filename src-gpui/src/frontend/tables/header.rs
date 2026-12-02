@@ -376,11 +376,12 @@ impl NativeTable {
         let owner = self.owner.upgrade()?;
         let app = owner.read(cx);
         let active = app
+            .table_chrome
             .filters
             .get(filter.preference)
             .is_some_and(|f| f != "all");
         let anchor: SharedString = filter.anchor().into();
-        let anchors = app.ui.anchors.clone();
+        let anchors = app.nav.anchors.clone();
         let p = Palette::current(cx);
         let tip: SharedString = tr!("common.filterColumn", column = field.label.clone()).into();
         let owner = self.owner.clone();

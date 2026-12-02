@@ -1,7 +1,10 @@
 use super::*;
-use std::os::windows::ffi::OsStrExt;
-use windows::Win32::Storage::FileSystem::{MOVE_FILE_FLAGS, MoveFileExW};
-use windows::core::PCWSTR;
+
+#[derive(Clone, Copy)]
+pub(super) enum RenameMode {
+    Exclusive,
+    Replace,
+}
 
 /// Serializes publication/removal with queries that open a primary and its
 /// sidecars separately. The recording thread never takes this lock.
@@ -13,6 +16,7 @@ pub(super) static PUBLICATION: std::sync::RwLock<()> = std::sync::RwLock::new(()
 pub(super) fn directory_lease(dir: &Path) -> io::Result<(fs::File, fs::File)> {
     Ok((owned_directory(dir)?, lock_directory(dir)?))
 }
+#[cfg(windows)]
 fn lock_directory(dir: &Path) -> io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
     use windows::Win32::Storage::FileSystem::FILE_FLAG_DELETE_ON_CLOSE;
@@ -30,6 +34,13 @@ fn lock_directory(dir: &Path) -> io::Result<fs::File> {
         .share_mode(0)
         .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
         .open(path)
+}
+#[cfg(not(windows))]
+fn lock_directory(_dir: &Path) -> io::Result<fs::File> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "history directory lease is only supported on Windows",
+    ))
 }
 pub(super) fn today() -> i64 {
     unix_ms().div_euclid(DAY_MS)
@@ -56,6 +67,7 @@ pub fn maintain_at(
     active: i64,
     cancelled: impl Fn() -> bool,
 ) -> io::Result<()> {
+    sweep_index_cache();
     let mut groups = BTreeMap::<i64, Vec<(PathBuf, u64)>>::new();
     let _lease = match directory_lease(dir) {
         Ok(lease) => lease,
@@ -163,18 +175,37 @@ pub(super) fn remove_sidecars(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn rename_file(
-    source: &Path,
-    destination: &Path,
-    flags: MOVE_FILE_FLAGS,
-) -> windows::core::Result<()> {
-    let wide = |p: &Path| {
-        p.as_os_str()
-            .encode_wide()
-            .chain(Some(0))
-            .collect::<Vec<_>>()
-    };
-    let a = wide(source);
-    let b = wide(destination);
-    unsafe { MoveFileExW(PCWSTR(a.as_ptr()), PCWSTR(b.as_ptr()), flags) }
+pub(super) fn rename_file(source: &Path, destination: &Path, mode: RenameMode) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Storage::FileSystem::{
+            MOVE_FILE_FLAGS, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
+        };
+        use windows::core::PCWSTR;
+        let flags = match mode {
+            RenameMode::Exclusive => MOVE_FILE_FLAGS(0),
+            RenameMode::Replace => MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        };
+        let wide = |p: &Path| {
+            p.as_os_str()
+                .encode_wide()
+                .chain(Some(0))
+                .collect::<Vec<_>>()
+        };
+        let a = wide(source);
+        let b = wide(destination);
+        unsafe { MoveFileExW(PCWSTR(a.as_ptr()), PCWSTR(b.as_ptr()), flags) }
+            .map_err(io::Error::other)
+    }
+    #[cfg(not(windows))]
+    {
+        match mode {
+            RenameMode::Exclusive => {
+                fs::hard_link(source, destination)?;
+                fs::remove_file(source)
+            }
+            RenameMode::Replace => fs::rename(source, destination),
+        }
+    }
 }

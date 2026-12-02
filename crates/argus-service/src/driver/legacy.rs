@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use windows::Win32::System::Registry::*;
 use windows::core::{PCWSTR, PWSTR};
 
-use super::{FOREIGN_DRIVER, Inspection, LEGACY_LAYOUT};
+use super::probe::Inspection;
+use super::{FOREIGN_DRIVER, LEGACY_LAYOUT};
 use crate::security;
 use crate::util::{Result, io, wide};
 

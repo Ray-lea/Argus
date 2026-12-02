@@ -64,6 +64,11 @@ pub(crate) fn legacy_setup() -> Result<PathBuf> {
 /// Makes `path` a folder only administrators and SYSTEM can change, unless
 /// it is one already, and pins it once its owner and permissions pass.
 pub(crate) fn create_protected(path: &Path) -> Result<Handle> {
+    let install_dir = root()?;
+    create_protected_in(path, &install_dir)
+}
+
+fn create_protected_in(path: &Path, install_dir: &Path) -> Result<Handle> {
     let descriptor = security::directory_descriptor()?;
     if let Err(error) = unsafe {
         CreateDirectoryW(
@@ -76,7 +81,7 @@ pub(crate) fn create_protected(path: &Path) -> Result<Handle> {
             return Err(code);
         }
     }
-    security::protect_directory(path)
+    security::protect_directory(path, install_dir)
 }
 
 /// Pins Program Files and the protected folder, made if it is not there:
@@ -84,8 +89,8 @@ pub(crate) fn create_protected(path: &Path) -> Result<Handle> {
 /// service, or stay after it.
 pub(crate) fn ensure_root() -> Result<(Handle, Handle)> {
     let root = root()?;
-    let parent = security::protect_directory(root.parent().ok_or(87u32)?)?;
-    Ok((parent, create_protected(&root)?))
+    let parent = security::protect_directory(root.parent().ok_or(87u32)?, &root)?;
+    Ok((parent, create_protected_in(&root, &root)?))
 }
 
 /// The name a replaced `<stem>.exe` keeps while it still runs: `<stem>.old.exe`,

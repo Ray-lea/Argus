@@ -19,10 +19,11 @@
 //! The geometry is the component's, to the device pixel: where its layout
 //! puts the name cell, the scrolled columns' viewport and each cell in it,
 //! with the same sums in the same order (`gpui::taffy`, `VirtualList`).
-use super::cell_text::{CellText, Placed, round_half_toward_zero};
+use super::cell_text::{CellText, Placed};
 use super::cells::Content;
 use super::*;
 use gpui_kit::base::StyledExt as _;
+use gpui_kit::gpui::round_half_toward_zero;
 use std::ops::Range;
 
 /// The rows the component's table draws itself, whatever else would have
@@ -635,10 +636,12 @@ impl Element for Cells {
             let name = (!delegate.fields.is_empty())
                 .then(|| delegate.name_root(row, size(frame.name, bounds.size.height), cx));
             let columns = delegate.fields.len();
-            let cells = (lane.first..lane.last)
-                .filter(|scrolled| scrolled + 1 < columns)
-                .map(|scrolled| (scrolled, delegate.cell(row, scrolled + 1, window, cx)))
-                .collect::<Vec<_>>();
+            let mut cells = Vec::with_capacity(lane.last.saturating_sub(lane.first));
+            for scrolled in lane.first..lane.last {
+                if scrolled + 1 < columns {
+                    cells.push((scrolled, delegate.cell(row, scrolled + 1, window, cx)));
+                }
+            }
             (name, cells)
         });
         if let Some(name) = name.as_mut() {
@@ -658,60 +661,61 @@ impl Element for Cells {
         // column's width snaps to.
         let cell_height = round_half_toward_zero(f32::from(content.size.height) * scale);
         let cells = window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-            cells
-                .into_iter()
-                .map(|(scrolled, cell)| {
-                    let origin = content.origin
-                        + point(frame.origins[scrolled] + lane.offset.x, lane.offset.y);
-                    match cell {
-                        Content::Text(mut cell) => {
-                            let bounds = Bounds::new(
-                                window.pixel_snap_point(origin),
-                                size(
-                                    px(snapped(frame.widths[scrolled]) / scale),
-                                    px(cell_height / scale),
-                                ),
-                            );
-                            // Of what the cell's box gives its content
-                            // (`cell_box`), the text reads the alignment.
-                            if text_right(frame.ends[scrolled], cx) {
-                                cell.align(TextAlign::Right);
-                            }
-                            let placed = window
-                                .with_content_mask(Some(ContentMask { bounds }), |window| {
-                                    cell.settle(bounds, 0., window, cx)
-                                });
-                            DrawnCell::Text {
-                                cell,
-                                bounds,
-                                placed,
-                            }
-                        }
-                        Content::Element(content_element) => {
-                            // The component's two boxes around the content.
-                            let mut element = div()
-                                .h_flex()
-                                .h_full()
-                                .child(
-                                    cell_box(frame.widths[scrolled], frame.ends[scrolled], cx)
-                                        .h_full()
-                                        .child(content_element),
-                                )
-                                .into_any_element();
-                            element.layout_as_root(
-                                size(
-                                    AvailableSpace::Definite(frame.widths[scrolled]),
-                                    AvailableSpace::Definite(content.size.height),
-                                ),
-                                window,
-                                cx,
-                            );
-                            element.prepaint_at(origin, window, cx);
-                            DrawnCell::Element(element)
-                        }
+            let mut drawn = Vec::with_capacity(cells.len());
+            for (scrolled, cell) in cells {
+                let origin =
+                    content.origin + point(frame.origins[scrolled] + lane.offset.x, lane.offset.y);
+                match cell {
+                    Content::Text(mut cell) => {
+                        let bounds = Bounds::new(
+                            window.pixel_snap_point(origin),
+                            size(
+                                px(snapped(frame.widths[scrolled]) / scale),
+                                px(cell_height / scale),
+                            ),
+                        );
+                        // Of what the cell's box gives its content
+                        // (`cell_box`), the text reads the alignment.
+                        cell.align(if text_right(frame.ends[scrolled], cx) {
+                            TextAlign::Right
+                        } else {
+                            TextAlign::Left
+                        });
+                        let placed = window
+                            .with_content_mask(Some(ContentMask { bounds }), |window| {
+                                cell.settle(bounds, 0., window, cx)
+                            });
+                        drawn.push(DrawnCell::Text {
+                            cell,
+                            bounds,
+                            placed,
+                        });
                     }
-                })
-                .collect()
+                    Content::Element(content_element) => {
+                        // The component's two boxes around the content.
+                        let mut element = div()
+                            .h_flex()
+                            .h_full()
+                            .child(
+                                cell_box(frame.widths[scrolled], frame.ends[scrolled], cx)
+                                    .h_full()
+                                    .child(content_element),
+                            )
+                            .into_any_element();
+                        element.layout_as_root(
+                            size(
+                                AvailableSpace::Definite(frame.widths[scrolled]),
+                                AvailableSpace::Definite(content.size.height),
+                            ),
+                            window,
+                            cx,
+                        );
+                        element.prepaint_at(origin, window, cx);
+                        drawn.push(DrawnCell::Element(element));
+                    }
+                }
+            }
+            drawn
         });
         Drawn {
             name,

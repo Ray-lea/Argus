@@ -1,6 +1,17 @@
+use super::handles::query_handle;
+use super::query::ProcessQuery;
+use super::rates::process_cycles;
 use super::*;
+use crate::identity::NtBirthTicks;
+use crate::meta::MetaStore;
+use crate::nt::query_system_information;
+use crate::util::filetime_ticks;
 use std::os::windows::{io::AsRawHandle, process::CommandExt};
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
+use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::System::Threading::GetProcessTimes;
 
 struct ChildProcess(Child);
 
@@ -22,7 +33,7 @@ impl ChildProcess {
         )
     }
 
-    fn key(&self) -> (u32, i64) {
+    fn key(&self) -> (u32, NtBirthTicks) {
         let (mut created, mut exited, mut kernel, mut user) = (
             FILETIME::default(),
             FILETIME::default(),
@@ -39,7 +50,7 @@ impl ChildProcess {
             )
         }
         .unwrap();
-        (self.0.id(), filetime_ticks(created))
+        (self.0.id(), NtBirthTicks(filetime_ticks(created)))
     }
 
     fn stop(&mut self) -> Instant {
@@ -74,7 +85,7 @@ fn fresh_counters(tracker: &mut ProcessTracker, after: Instant) -> Vec<ProcessRo
     }
 }
 
-fn zero_thread_snapshot(tracker: &mut ProcessTracker, key: (u32, i64), cycles: u64) {
+fn zero_thread_snapshot(tracker: &mut ProcessTracker, key: (u32, NtBirthTicks), cycles: u64) {
     // Whether an exited object remains in native enumeration varies. Reproduce
     // the reported zero-thread record while retaining a real process identity
     // and real handles, so this regression is independent of the Windows build.
@@ -82,7 +93,7 @@ fn zero_thread_snapshot(tracker: &mut ProcessTracker, key: (u32, i64), cycles: u
         ProcessQuery::spawn(move |buffer| {
             let mut record: crate::nt::SystemProcessInformation = unsafe { std::mem::zeroed() };
             record.unique_process_id = HANDLE(key.0 as usize as *mut _);
-            record.create_time = key.1;
+            record.create_time = key.1.0;
             record.cycle_time = cycles;
             unsafe {
                 buffer

@@ -4,23 +4,31 @@
 //! An SDK call wakes an adapter that has powered down, so the worker asks only
 //! about the adapters the sampler names (see `gpu/power.rs`).
 
+#[cfg(windows)]
 mod adl;
+#[cfg(windows)]
 mod igcl;
 
+#[cfg(windows)]
 use std::sync::{Arc, Mutex, mpsc};
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::{
     GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_PIN, GetModuleHandleExW,
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+#[cfg(windows)]
 use windows::core::{PCSTR, PCWSTR};
 
+#[cfg(windows)]
 pub(super) type Pci = (u32, u32, u32);
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GpuPowerSource {
     Nvml,
@@ -32,6 +40,21 @@ pub enum GpuPowerSource {
     RaplMsr,
 }
 
+impl GpuPowerSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Nvml => "nvml",
+            Self::AdlBoard => "adlBoard",
+            Self::AdlChip => "adlChip",
+            Self::Igcl => "igcl",
+            Self::IgclChip => "igclChip",
+            Self::Rapl => "rapl",
+            Self::RaplMsr => "raplMsr",
+        }
+    }
+}
+
+#[cfg(windows)]
 #[derive(Clone, Default)]
 pub(super) struct Reading {
     pub watts: Option<f32>,
@@ -43,14 +66,17 @@ pub(super) struct Reading {
     pub voltage: Option<u32>,
 }
 
+#[cfg(windows)]
 type Cache = Arc<Mutex<Option<(Instant, Vec<(Pci, Reading)>)>>>;
 
+#[cfg(windows)]
 pub(super) struct VendorGpu {
     /// The adapters to ask about in the next round.
     tx: mpsc::SyncSender<Vec<Pci>>,
     cache: Cache,
 }
 
+#[cfg(windows)]
 impl VendorGpu {
     pub fn inactive() -> Self {
         let (tx, _rx) = mpsc::sync_channel(1);
@@ -115,8 +141,10 @@ impl VendorGpu {
     }
 }
 
+#[cfg(windows)]
 pub(super) struct Library(HMODULE);
 
+#[cfg(windows)]
 impl Library {
     pub(super) fn load(name: PCWSTR) -> Option<Self> {
         unsafe { LoadLibraryExW(name, None, LOAD_LIBRARY_SEARCH_SYSTEM32) }
@@ -144,6 +172,7 @@ impl Library {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Library {
     fn drop(&mut self) {
         unsafe {
@@ -152,11 +181,13 @@ impl Drop for Library {
     }
 }
 
+#[cfg(any(windows, test))]
 fn bounded(value: f64, min: f64, max: f64) -> Option<f32> {
     (value.is_finite() && (min..=max).contains(&value)).then_some(value as f32)
 }
 
 /// A reset, duplicate timestamp or discontinuity invalidates one interval.
+#[cfg(any(windows, test))]
 fn energy_watts(previous: &mut Option<(u64, u64)>, energy: u64, time: u64) -> Option<f32> {
     let before = previous.replace((energy, time))?;
     let elapsed = time.checked_sub(before.1)?;

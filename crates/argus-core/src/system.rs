@@ -1,24 +1,16 @@
 //! System-wide counters: CPU (total and per logical processor) and memory.
 
-use std::mem::size_of;
+use serde::{Deserialize, Serialize};
 
-use serde::Serialize;
-use windows::Wdk::System::SystemInformation::NtQuerySystemInformation;
-use windows::Wdk::System::SystemInformation::SystemProcessorPerformanceInformation as SPPI_CLASS;
-use windows::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
-use windows::Win32::System::SystemInformation::{
-    GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
-};
-use windows::Win32::System::Threading::{
-    ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount,
-};
+/// CPU usage from idle cycles, total and per logical processor, in percent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CycleUsage {
+    pub total: f32,
+    pub cores: Vec<f32>,
+}
 
-use crate::cpu::{IdleTimes, PROCESSOR_IDLE};
-use crate::nt::SystemProcessorPerformanceInformation as Times;
-use std::collections::BTreeMap;
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct SystemStats {
     /// Total CPU usage, 0–100.
     pub cpu: f32,
@@ -29,59 +21,103 @@ pub struct SystemStats {
     /// Kernel portion of each logical processor, in the order of `cores` and
     /// bounded by that processor's usage.
     pub core_kernel: Vec<Option<f32>>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub logical_cpus: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub mem_total: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub mem_used: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub mem_available: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_used: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_limit: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub cached: u64,
     /// Disjoint memory lists; None when the native query is unavailable.
     pub memory_lists: Option<MemoryLists>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub kernel_paged: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub kernel_nonpaged: u64,
     /// The memory compression store; None when Windows reports none.
     pub memory_compression: Option<MemoryCompression>,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub process_count: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub thread_count: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub handle_count: u32,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub uptime_ms: u64,
     /// Aggregate process I/O, bytes per second.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub io_read: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub io_write: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub io_other: u64,
 }
 
 impl SystemStats {
-    /// Takes the usage worked out from idle cycles (`cpu::cycle_usage`) in
-    /// place of the time counters', with the kernel parts kept within it.
-    pub(crate) fn apply_cycle_usage(&mut self, usage: &crate::cpu::CycleUsage) {
-        if usage.cores.len() != self.cores.len() {
-            return;
-        }
-        self.cpu = usage.total;
-        self.cpu_kernel = self.cpu_kernel.min(self.cpu);
-        for ((core, kernel), value) in self
-            .cores
-            .iter_mut()
-            .zip(self.core_kernel.iter_mut())
-            .zip(&usage.cores)
+    /// Applies idle-cycle CPU usage, updates memory compression store sizing,
+    /// and rolls up process-derived totals after process sampling finishes.
+    pub(crate) fn finish_with_processes(
+        &mut self,
+        cycle_usage: Option<&CycleUsage>,
+        compression: Option<CompressionStore>,
+        processes: &[crate::process::ProcessRow],
+    ) {
+        if let Some(usage) = cycle_usage
+            && usage.cores.len() == self.cores.len()
         {
-            *core = Some(*value);
-            *kernel = kernel.map(|kernel| kernel.min(*value));
+            self.cpu = usage.total;
+            self.cpu_kernel = self.cpu_kernel.min(self.cpu);
+            for ((core, kernel), value) in self
+                .cores
+                .iter_mut()
+                .zip(self.core_kernel.iter_mut())
+                .zip(&usage.cores)
+            {
+                *core = Some(*value);
+                *kernel = kernel.map(|kernel| kernel.min(*value));
+            }
+        }
+        self.memory_compression = compression.map(|store| {
+            let process = (store.pid != 0)
+                .then(|| processes.iter().find(|p| p.pid == store.pid))
+                .flatten();
+            store.memory(process.map(|p| p.working_set))
+        });
+        self.process_count = processes.len() as u32;
+        if self.thread_count == 0 {
+            self.thread_count = processes.iter().map(|p| p.threads).sum();
+        }
+        if self.handle_count == 0 {
+            self.handle_count = processes.iter().map(|p| p.handles).sum();
+        }
+        for p in processes {
+            self.io_read += p.io_read;
+            self.io_write += p.io_write;
+            self.io_other += p.io_other;
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MemoryLists {
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub modified: u64,
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub standby: u64,
     /// Free and zeroed pages can both be immediately reused.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub free: u64,
 }
 
+#[cfg(windows)]
 impl MemoryLists {
     fn from_native(
         lists: &crate::nt::SystemMemoryListInformation,
@@ -109,8 +145,8 @@ impl MemoryLists {
 }
 
 /// Compressed memory, as Task Manager's "In use (Compressed)" counts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MemoryCompression {
     /// Physical memory holding compressed pages: the Memory Compression
     /// process's working set, part of the memory in use.
@@ -121,11 +157,11 @@ pub struct MemoryCompression {
 
 /// The compression store's reply to `MemCompressionInfoRequest`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct CompressionStore {
+pub struct CompressionStore {
     pub pid: u32,
-    working_set: u64,
-    data: u64,
-    compressed: u64,
+    pub working_set: u64,
+    pub data: u64,
+    pub compressed: u64,
 }
 
 impl CompressionStore {
@@ -146,265 +182,339 @@ impl CompressionStore {
 }
 
 /// Queries the memory compression store; about 6 µs with standard rights.
-pub(crate) fn compression_store() -> Option<CompressionStore> {
-    use crate::nt::*;
-    let mut reply = StoreCompressionInformation {
-        version: STORE_COMPRESSION_INFORMATION_VERSION,
-        ..Default::default()
+#[cfg(windows)]
+mod native {
+    use std::mem::size_of;
+
+    use windows::Wdk::System::SystemInformation::NtQuerySystemInformation;
+    use windows::Wdk::System::SystemInformation::SystemProcessorPerformanceInformation as SPPI_CLASS;
+    use windows::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
+    use windows::Win32::System::SystemInformation::{
+        GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
     };
-    let mut request = SystemStoreInformation {
-        version: SYSTEM_STORE_INFORMATION_VERSION,
-        command: MEM_COMPRESSION_INFO_REQUEST,
-        data: (&mut reply as *mut StoreCompressionInformation).cast(),
-        length: size_of_val(&reply) as u32,
+    use windows::Win32::System::Threading::{
+        ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount,
     };
-    let status = unsafe {
-        NtQuerySystemInformation(
-            SYSTEM_STORE_INFORMATION,
-            (&mut request as *mut SystemStoreInformation).cast(),
-            size_of_val(&request) as u32,
-            &mut 0,
-        )
-    };
-    status.is_ok().then_some(CompressionStore {
-        pid: reply.pid,
-        working_set: reply.working_set as u64,
-        data: reply.total_data_compressed as u64,
-        compressed: reply.total_compressed_size as u64,
-    })
-}
 
-fn memory_lists(page: u64, total: u64) -> Option<MemoryLists> {
-    let mut lists = crate::nt::SystemMemoryListInformation::default();
-    let mut returned = 0;
-    let status = unsafe {
-        NtQuerySystemInformation(
-            crate::nt::SYSTEM_MEMORY_LIST_INFORMATION,
-            (&mut lists as *mut crate::nt::SystemMemoryListInformation).cast(),
-            size_of_val(&lists) as u32,
-            &mut returned,
-        )
-    };
-    if status.is_err() || returned as usize != size_of_val(&lists) {
-        return None;
-    }
-    MemoryLists::from_native(&lists, page, total)
-}
+    use super::{CompressionStore, MemoryLists, SystemStats};
+    use crate::cpu::{IdleTimes, PROCESSOR_IDLE};
+    pub(super) use crate::nt::SystemProcessorPerformanceInformation as Times;
 
-type Address = (u16, u8);
-type Readings = Vec<(Address, Option<CpuReading>)>;
-
-#[derive(Clone, Copy)]
-struct CpuReading {
-    times: Times,
-    idle: Option<i64>,
-}
-
-#[derive(Clone, Copy)]
-struct CpuInterval {
-    idle: i64,
-    kernel: i64,
-    total: i64,
-    precise: bool,
-}
-
-pub(crate) struct SystemTracker {
-    logical_cpus: u32,
-    previous: BTreeMap<Address, CpuReading>,
-    precise_idle_fraction: Option<f64>,
-}
-
-impl SystemTracker {
-    pub fn new() -> Self {
-        let mut tracker = Self {
-            logical_cpus: unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }.max(1),
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+    pub(crate) fn compression_store() -> Option<CompressionStore> {
+        use crate::nt::*;
+        let mut reply = StoreCompressionInformation {
+            version: STORE_COMPRESSION_INFORMATION_VERSION,
+            ..Default::default()
         };
-        tracker.update_cpu(read_cores());
-        tracker
+        let mut request = SystemStoreInformation {
+            version: SYSTEM_STORE_INFORMATION_VERSION,
+            command: MEM_COMPRESSION_INFO_REQUEST,
+            data: (&mut reply as *mut StoreCompressionInformation).cast(),
+            length: size_of_val(&reply) as u32,
+        };
+        let status = unsafe {
+            NtQuerySystemInformation(
+                SYSTEM_STORE_INFORMATION,
+                (&mut request as *mut SystemStoreInformation).cast(),
+                size_of_val(&request) as u32,
+                &mut 0,
+            )
+        };
+        status.is_ok().then_some(CompressionStore {
+            pid: reply.pid,
+            working_set: reply.working_set as u64,
+            data: reply.total_data_compressed as u64,
+            compressed: reply.total_compressed_size as u64,
+        })
     }
 
-    pub fn logical_cpus(&self) -> u32 {
-        self.logical_cpus
-    }
-
-    pub fn precise_idle_fraction(&self) -> Option<f64> {
-        self.precise_idle_fraction
-    }
-
-    fn update_cpu(&mut self, readings: Readings) -> SystemStats {
-        let mut stats = SystemStats::default();
-        let mut next = BTreeMap::new();
-        let (mut idle, mut kernel, mut total) = (0_u128, 0_u128, 0_u128);
-        let mut complete = !readings.is_empty();
-        let mut precise = complete;
-        self.precise_idle_fraction = None;
-        for (address, now) in readings {
-            let delta = now
-                .zip(self.previous.get(&address))
-                .and_then(|(n, p)| interval(n, *p));
-            let core = delta.map(|d| usage(d.idle as u128, d.total as u128));
-            stats.cores.push(core);
-            stats.core_kernel.push(
-                delta
-                    .zip(core)
-                    .map(|(d, core)| kernel_share(d.kernel as u128, d.total as u128, core)),
-            );
-            if let Some(d) = delta {
-                idle += d.idle as u128;
-                kernel += d.kernel as u128;
-                total += d.total as u128;
-                precise &= d.precise;
-            } else {
-                complete = false;
-            }
-            if let Some(now) = now {
-                next.insert(address, now);
-            }
+    fn memory_lists(page: u64, total: u64) -> Option<MemoryLists> {
+        let mut lists = crate::nt::SystemMemoryListInformation::default();
+        let mut returned = 0;
+        let status = unsafe {
+            NtQuerySystemInformation(
+                crate::nt::SYSTEM_MEMORY_LIST_INFORMATION,
+                (&mut lists as *mut crate::nt::SystemMemoryListInformation).cast(),
+                size_of_val(&lists) as u32,
+                &mut returned,
+            )
+        };
+        if status.is_err() || returned as usize != size_of_val(&lists) {
+            return None;
         }
-        if complete && total > 0 {
-            self.precise_idle_fraction =
-                precise.then_some((idle as f64 / total as f64).clamp(0., 1.));
-            // Weight groups by elapsed processor time, not by their CPU count or percentage.
-            stats.cpu = usage(idle, total);
-            // The independent idle counter cannot recover the missing user/kernel
-            // split. Keep the observed kernel time; do not label missed user work
-            // as kernel work by subtracting the new idle value from KernelTime.
-            stats.cpu_kernel = kernel_share(kernel, total, stats.cpu);
-        }
-        self.previous = next;
-        self.logical_cpus = stats.cores.len() as u32;
-        stats.logical_cpus = self.logical_cpus;
-        stats
+        MemoryLists::from_native(&lists, page, total)
     }
 
-    /// Samples CPU and memory. Process aggregates are filled in by the caller.
-    pub fn sample(&mut self) -> SystemStats {
-        let mut s = self.update_cpu(read_cores());
+    type Address = (u16, u8);
+    type Readings = Vec<(Address, Option<CpuReading>)>;
 
-        unsafe {
-            let mut ms = MEMORYSTATUSEX {
-                dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+    #[derive(Clone, Copy)]
+    pub(super) struct CpuReading {
+        pub(super) times: Times,
+        pub(super) idle: Option<i64>,
+    }
+
+    #[derive(Clone, Copy)]
+    pub(super) struct CpuInterval {
+        idle: i64,
+        kernel: i64,
+        total: i64,
+        precise: bool,
+    }
+
+    #[derive(Default)]
+    pub(crate) struct SystemTracker {
+        pub(super) logical_cpus: u32,
+        pub(super) previous: Vec<(Address, CpuReading)>,
+        pub(super) scratch: Vec<(Address, CpuReading)>,
+        pub(super) readings: Readings,
+        pub(super) precise_idle_fraction: Option<f64>,
+    }
+
+    impl SystemTracker {
+        pub fn new() -> Self {
+            let mut tracker = Self {
+                logical_cpus: unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }.max(1),
                 ..Default::default()
             };
-            if GlobalMemoryStatusEx(&mut ms).is_ok() {
-                s.mem_total = ms.ullTotalPhys;
-                s.mem_available = ms.ullAvailPhys;
-                s.mem_used = ms.ullTotalPhys.saturating_sub(ms.ullAvailPhys);
-            }
-            let mut pi = PERFORMANCE_INFORMATION {
-                cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
+            read_cores_into(&mut tracker.readings);
+            let mut initial = std::mem::take(&mut tracker.readings);
+            tracker.update_cpu_slice(&initial);
+            initial.clear();
+            tracker.readings = initial;
+            tracker
+        }
+
+        pub fn logical_cpus(&self) -> u32 {
+            self.logical_cpus
+        }
+
+        pub fn precise_idle_fraction(&self) -> Option<f64> {
+            self.precise_idle_fraction
+        }
+
+        #[cfg(test)]
+        pub(super) fn update_cpu(&mut self, readings: Readings) -> SystemStats {
+            self.update_cpu_slice(&readings)
+        }
+
+        fn update_cpu_slice(&mut self, readings: &[(Address, Option<CpuReading>)]) -> SystemStats {
+            let mut stats = SystemStats {
+                cores: Vec::with_capacity(readings.len()),
+                core_kernel: Vec::with_capacity(readings.len()),
                 ..Default::default()
             };
-            if GetPerformanceInfo(&mut pi, pi.cb).is_ok() {
-                s.thread_count = pi.ThreadCount;
-                s.handle_count = pi.HandleCount;
-                let page = pi.PageSize as u64;
-                s.commit_used = pi.CommitTotal as u64 * page;
-                s.commit_limit = pi.CommitLimit as u64 * page;
-                s.cached = pi.SystemCache as u64 * page;
-                s.memory_lists = memory_lists(page, s.mem_total);
-                if let Some(lists) = s.memory_lists {
-                    // Cached memory includes modified pages, while available
-                    // memory includes only standby, free and zeroed pages.
-                    s.cached = lists.standby + lists.modified;
+            self.scratch.clear();
+            self.scratch.reserve(readings.len());
+            let (mut idle, mut kernel, mut total) = (0_u128, 0_u128, 0_u128);
+            let mut complete = !readings.is_empty();
+            let mut precise = complete;
+            self.precise_idle_fraction = None;
+            let mut cursor = 0usize;
+            for &(address, now) in readings {
+                while cursor < self.previous.len() && self.previous[cursor].0 < address {
+                    cursor += 1;
                 }
-                s.kernel_paged = pi.KernelPaged as u64 * page;
-                s.kernel_nonpaged = pi.KernelNonpaged as u64 * page;
+                let prev = if cursor < self.previous.len() && self.previous[cursor].0 == address {
+                    Some(self.previous[cursor].1)
+                } else {
+                    self.previous
+                        .binary_search_by_key(&address, |&(a, _)| a)
+                        .ok()
+                        .map(|idx| self.previous[idx].1)
+                };
+                let delta = now.zip(prev).and_then(|(n, p)| interval(n, p));
+                let core = delta.map(|d| usage(d.idle as u128, d.total as u128));
+                stats.cores.push(core);
+                stats.core_kernel.push(
+                    delta
+                        .zip(core)
+                        .map(|(d, core)| kernel_share(d.kernel as u128, d.total as u128, core)),
+                );
+                if let Some(d) = delta {
+                    idle += d.idle as u128;
+                    kernel += d.kernel as u128;
+                    total += d.total as u128;
+                    precise &= d.precise;
+                } else {
+                    complete = false;
+                }
+                if let Some(now) = now {
+                    self.scratch.push((address, now));
+                }
             }
-            s.uptime_ms = GetTickCount64();
+            if !self.scratch.is_sorted_by_key(|&(a, _)| a) {
+                self.scratch.sort_unstable_by_key(|&(a, _)| a);
+                self.scratch.dedup_by_key(|&mut (a, _)| a);
+            }
+            if complete && total > 0 {
+                self.precise_idle_fraction =
+                    precise.then_some((idle as f64 / total as f64).clamp(0., 1.));
+                // Weight groups by elapsed processor time, not by their CPU count or percentage.
+                stats.cpu = usage(idle, total);
+                // The independent idle counter cannot recover the missing user/kernel
+                // split. Keep the observed kernel time; do not label missed user work
+                // as kernel work by subtracting the new idle value from KernelTime.
+                stats.cpu_kernel = kernel_share(kernel, total, stats.cpu);
+            }
+            std::mem::swap(&mut self.previous, &mut self.scratch);
+            self.logical_cpus = stats.cores.len() as u32;
+            stats.logical_cpus = self.logical_cpus;
+            stats
         }
-        s
-    }
-}
 
-fn read_group(group: u16, count: usize) -> Option<Vec<CpuReading>> {
-    if !(1..=64).contains(&count) {
-        return None;
+        /// Samples CPU and memory. Process aggregates are filled in by the caller.
+        pub fn sample(&mut self) -> SystemStats {
+            read_cores_into(&mut self.readings);
+            let mut readings = std::mem::take(&mut self.readings);
+            let mut s = self.update_cpu_slice(&readings);
+            readings.clear();
+            self.readings = readings;
+
+            unsafe {
+                let mut ms = MEMORYSTATUSEX {
+                    dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+                    ..Default::default()
+                };
+                if GlobalMemoryStatusEx(&mut ms).is_ok() {
+                    s.mem_total = ms.ullTotalPhys;
+                    s.mem_available = ms.ullAvailPhys;
+                    s.mem_used = ms.ullTotalPhys.saturating_sub(ms.ullAvailPhys);
+                }
+                let mut pi = PERFORMANCE_INFORMATION {
+                    cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
+                    ..Default::default()
+                };
+                if GetPerformanceInfo(&mut pi, pi.cb).is_ok() {
+                    s.thread_count = pi.ThreadCount;
+                    s.handle_count = pi.HandleCount;
+                    let page = pi.PageSize as u64;
+                    s.commit_used = pi.CommitTotal as u64 * page;
+                    s.commit_limit = pi.CommitLimit as u64 * page;
+                    s.cached = pi.SystemCache as u64 * page;
+                    s.memory_lists = memory_lists(page, s.mem_total);
+                    if let Some(lists) = s.memory_lists {
+                        // Cached memory includes modified pages, while available
+                        // memory includes only standby, free and zeroed pages.
+                        s.cached = lists.standby + lists.modified;
+                    }
+                    s.kernel_paged = pi.KernelPaged as u64 * page;
+                    s.kernel_nonpaged = pi.KernelNonpaged as u64 * page;
+                }
+                s.uptime_ms = GetTickCount64();
+            }
+            s
+        }
     }
-    let mut idle = [IdleTimes::default(); 64];
-    let mut times = [Times::default(); 64];
-    // Query back to back: both are cumulative 100 ns counters, but the legacy
-    // IdleTime can include short bursts of real work on supported Windows builds.
-    let has_idle = unsafe { crate::cpu::read_group(PROCESSOR_IDLE, group, &mut idle[..count]) };
-    if !unsafe { crate::cpu::read_group(SPPI_CLASS, group, &mut times[..count]) } {
-        return None;
-    }
-    Some(
-        (0..count)
-            .map(|i| CpuReading {
+
+    fn read_group_stack(group: u16, count: usize, out: &mut [CpuReading; 64]) -> bool {
+        if !(1..=64).contains(&count) {
+            return false;
+        }
+        let mut idle = [IdleTimes::default(); 64];
+        let mut times = [Times::default(); 64];
+        // Query back to back: both are cumulative 100 ns counters, but the legacy
+        // IdleTime can include short bursts of real work on supported Windows builds.
+        let has_idle = unsafe { crate::cpu::read_group(PROCESSOR_IDLE, group, &mut idle[..count]) };
+        if !unsafe { crate::cpu::read_group(SPPI_CLASS, group, &mut times[..count]) } {
+            return false;
+        }
+        for i in 0..count {
+            out[i] = CpuReading {
                 times: times[i],
                 idle: has_idle.then_some(idle[i].idle),
-            })
-            .collect(),
-    )
-}
-
-fn read_cores() -> Readings {
-    let mut readings = Vec::new();
-    for group in 0..unsafe { GetActiveProcessorGroupCount() } {
-        let count = unsafe { GetActiveProcessorCount(group) }.min(64) as usize;
-        let values = read_group(group, count);
-        for processor in 0..count {
-            readings.push((
-                (group, processor as u8),
-                values.as_ref().map(|v| v[processor]),
-            ));
+            };
         }
+        true
     }
-    readings
-}
 
-fn interval(now: CpuReading, prev: CpuReading) -> Option<CpuInterval> {
-    let legacy_idle = now.times.idle_time.checked_sub(prev.times.idle_time)?;
-    let kernel = now.times.kernel_time.checked_sub(prev.times.kernel_time)?;
-    let user = now.times.user_time.checked_sub(prev.times.user_time)?;
-    let total = kernel.checked_add(user)?;
-    if legacy_idle < 0 || kernel < legacy_idle || user < 0 || total <= 0 {
-        return None;
+    #[cfg(test)]
+    pub(super) fn read_group(group: u16, count: usize) -> Option<Vec<CpuReading>> {
+        let mut buf = [CpuReading {
+            times: Times::default(),
+            idle: None,
+        }; 64];
+        read_group_stack(group, count, &mut buf).then(|| buf[..count].to_vec())
     }
-    let (idle, precise) = match (now.idle, prev.idle) {
-        (Some(n), Some(p)) if n >= 0 && p >= 0 => {
-            let delta = n.checked_sub(p)?;
-            // Some systems return a successful query with a frozen counter.
-            // Fall back only when legacy time confirms that this CPU was idle;
-            // zero from both sources is valid on a continuously busy CPU.
-            if delta == 0 && legacy_idle > 0 {
-                (legacy_idle, false)
-            } else {
-                (delta, true)
+
+    fn read_cores_into(readings: &mut Readings) {
+        readings.clear();
+        let mut group_buf = [CpuReading {
+            times: Times::default(),
+            idle: None,
+        }; 64];
+        for group in 0..unsafe { GetActiveProcessorGroupCount() } {
+            let count = unsafe { GetActiveProcessorCount(group) }.min(64) as usize;
+            let ok = read_group_stack(group, count, &mut group_buf);
+            readings.reserve(count);
+            for (processor, &reading) in group_buf[..count].iter().enumerate() {
+                readings.push(((group, processor as u8), ok.then_some(reading)));
             }
         }
-        (Some(n), _) | (_, Some(n)) if n < 0 => return None,
-        // Use a pair from one source, including during recovery from a failed query.
-        _ => (legacy_idle, false),
-    };
-    (idle >= 0).then_some(CpuInterval {
-        idle,
-        kernel: kernel - legacy_idle,
-        total,
-        precise,
-    })
+    }
+
+    #[cfg(test)]
+    pub(super) fn read_cores() -> Readings {
+        let mut readings = Vec::new();
+        read_cores_into(&mut readings);
+        readings
+    }
+
+    pub(super) fn interval(now: CpuReading, prev: CpuReading) -> Option<CpuInterval> {
+        let legacy_idle = now.times.idle_time.checked_sub(prev.times.idle_time)?;
+        let kernel = now.times.kernel_time.checked_sub(prev.times.kernel_time)?;
+        let user = now.times.user_time.checked_sub(prev.times.user_time)?;
+        let total = kernel.checked_add(user)?;
+        if legacy_idle < 0 || kernel < legacy_idle || user < 0 || total <= 0 {
+            return None;
+        }
+        let (idle, precise) = match (now.idle, prev.idle) {
+            (Some(n), Some(p)) if n >= 0 && p >= 0 => {
+                let delta = n.checked_sub(p)?;
+                // Some systems return a successful query with a frozen counter.
+                // Fall back only when legacy time confirms that this CPU was idle;
+                // zero from both sources is valid on a continuously busy CPU.
+                if delta == 0 && legacy_idle > 0 {
+                    (legacy_idle, false)
+                } else {
+                    (delta, true)
+                }
+            }
+            (Some(n), _) | (_, Some(n)) if n < 0 => return None,
+            // Use a pair from one source, including during recovery from a failed query.
+            _ => (legacy_idle, false),
+        };
+        (idle >= 0).then_some(CpuInterval {
+            idle,
+            kernel: kernel - legacy_idle,
+            total,
+            precise,
+        })
+    }
+
+    fn usage(idle: u128, total: u128) -> f32 {
+        // The total time is tick-quantized, while the independent idle counter is
+        // precise. Small boundary skew can put idle just above total on an idle CPU.
+        (total.saturating_sub(idle) as f64 / total as f64 * 100.) as f32
+    }
+
+    /// The kernel part of an interval, on the scale of the usage it belongs to.
+    /// Usage comes from the precise idle counter where there is one, while the
+    /// kernel time is the legacy counters' and can exceed it over a short
+    /// interval: the part never reads above the whole.
+    fn kernel_share(kernel: u128, total: u128, usage: f32) -> f32 {
+        ((kernel as f64 / total as f64 * 100.) as f32).min(usage)
+    }
 }
 
-fn usage(idle: u128, total: u128) -> f32 {
-    // The total time is tick-quantized, while the independent idle counter is
-    // precise. Small boundary skew can put idle just above total on an idle CPU.
-    (total.saturating_sub(idle) as f64 / total as f64 * 100.) as f32
-}
+#[cfg(windows)]
+pub(crate) use native::{SystemTracker, compression_store};
 
-/// The kernel part of an interval, on the scale of the usage it belongs to.
-/// Usage comes from the precise idle counter where there is one, while the
-/// kernel time is the legacy counters' and can exceed it over a short
-/// interval: the part never reads above the whole.
-fn kernel_share(kernel: u128, total: u128, usage: f32) -> f32 {
-    ((kernel as f64 / total as f64 * 100.) as f32).min(usage)
-}
-
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
+    use super::native::*;
     use super::*;
+    use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
 
     #[test]
     fn memory_lists_are_disjoint_and_pagefile_modified_pages_are_not_counted_twice() {
@@ -508,19 +618,27 @@ mod tests {
             core_kernel: vec![Some(40.), None],
             ..Default::default()
         };
-        stats.apply_cycle_usage(&crate::cpu::CycleUsage {
-            total: 20.,
-            cores: vec![35., 5.],
-        });
+        stats.finish_with_processes(
+            Some(&crate::cpu::CycleUsage {
+                total: 20.,
+                cores: vec![35., 5.],
+            }),
+            None,
+            &[],
+        );
         assert_eq!(stats.cpu, 20.);
         assert_eq!(stats.cpu_kernel, 20.);
         assert_eq!(stats.cores, [Some(35.), Some(5.)]);
         assert_eq!(stats.core_kernel, [Some(35.), None]);
         // Another set of processors is left alone.
-        stats.apply_cycle_usage(&crate::cpu::CycleUsage {
-            total: 90.,
-            cores: vec![90.],
-        });
+        stats.finish_with_processes(
+            Some(&crate::cpu::CycleUsage {
+                total: 90.,
+                cores: vec![90.],
+            }),
+            None,
+            &[],
+        );
         assert_eq!(stats.cpu, 20.);
     }
 
@@ -528,8 +646,7 @@ mod tests {
     fn short_bursts_are_not_idle_and_are_not_invented_kernel_time() {
         let mut tracker = SystemTracker {
             logical_cpus: 4,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(
             (0..4)
@@ -556,8 +673,7 @@ mod tests {
         for frozen in [0, 123_456_789] {
             let mut tracker = SystemTracker {
                 logical_cpus: 16,
-                previous: BTreeMap::new(),
-                precise_idle_fraction: None,
+                ..Default::default()
             };
             let readings = |step: i64| {
                 (0..16)
@@ -589,8 +705,7 @@ mod tests {
     fn frozen_idle_fallback_is_per_processor_and_recovers_with_paired_readings() {
         let mut tracker = SystemTracker {
             logical_cpus: 2,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(precise(0, 0, 0, 1000))),
@@ -618,8 +733,7 @@ mod tests {
     fn zero_idle_delta_on_a_busy_processor_is_still_valid() {
         let mut tracker = SystemTracker {
             logical_cpus: 1,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![((0, 0), Some(precise(100, 200, 300, 1000)))]);
         let result = tracker.update_cpu(vec![((0, 0), Some(precise(100, 240, 360, 1000)))]);
@@ -634,8 +748,7 @@ mod tests {
     fn kernel_time_is_reported_per_processor_and_never_above_its_usage() {
         let mut tracker = SystemTracker {
             logical_cpus: 3,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(precise(0, 0, 0, 0))),
@@ -713,8 +826,7 @@ mod tests {
     fn idle_query_recovery_does_not_mix_counter_origins_and_resets_reprime() {
         let mut tracker = SystemTracker {
             logical_cpus: 1,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         let sample = |tracker: &mut SystemTracker, r| tracker.update_cpu(vec![((0, 0), Some(r))]);
         sample(&mut tracker, precise(100, 100, 0, 1000));
@@ -729,8 +841,7 @@ mod tests {
     fn quantized_total_is_clamped_per_core_but_summed_before_clamping() {
         let mut tracker = SystemTracker {
             logical_cpus: 2,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(precise(0, 0, 0, 0))),
@@ -749,8 +860,7 @@ mod tests {
     fn unequal_groups_are_dense_and_totals_are_time_weighted() {
         let mut tracker = SystemTracker {
             logical_cpus: 80,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         let addresses: Vec<_> = (0..48)
             .map(|p| (0, p))
@@ -789,8 +899,7 @@ mod tests {
     fn missing_group_and_counter_reset_do_not_shift_or_reuse_baselines() {
         let mut tracker = SystemTracker {
             logical_cpus: 2,
-            previous: BTreeMap::new(),
-            precise_idle_fraction: None,
+            ..Default::default()
         };
         tracker.update_cpu(vec![
             ((0, 0), Some(times(0, 0, 0))),

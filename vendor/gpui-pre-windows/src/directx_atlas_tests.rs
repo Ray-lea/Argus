@@ -6,11 +6,13 @@ use super::*;
 fn chart_ink_extent_preserves_even_a_single_faint_texel() {
     let mut pixels = [0; 3 * 6 * 4];
     pixels[0] = 255; // Transparent RGB makes no contribution.
-    assert_eq!(ink_rows(&pixels, 3, 6), 0..0);
+    assert_eq!(ink_rows(&pixels, 3, 6, AtlasTextureKind::Polychrome), 0..0);
     pixels[(2 * 3 + 2) * 4 + 3] = 1;
-    assert_eq!(ink_rows(&pixels, 3, 6), 2..3);
+    assert_eq!(ink_rows(&pixels, 3, 6, AtlasTextureKind::Polychrome), 2..3);
     pixels[5 * 3 * 4 + 3] = 255;
-    assert_eq!(ink_rows(&pixels, 3, 6), 2..6);
+    assert_eq!(ink_rows(&pixels, 3, 6, AtlasTextureKind::Polychrome), 2..6);
+    let alpha: Vec<_> = pixels.as_chunks::<4>().0.iter().map(|p| p[3]).collect();
+    assert_eq!(ink_rows(&alpha, 3, 6, AtlasTextureKind::Coverage), 2..6);
 }
 
 #[test]
@@ -46,6 +48,51 @@ fn wide_chart_pages_fit_the_ink_rows_and_reject_oversized_tiles() {
             .count(),
         0
     );
+}
+
+#[test]
+fn chart_masks_use_r8_and_only_recycle_matching_formats() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.0.lock().backend.chart_rows = Some(Default::default());
+    atlas.finish_page_updates(true);
+    let size = Size {
+        width: DevicePixels(1200),
+        height: DevicePixels(8),
+    };
+    let key = |n| {
+        AtlasKey::Coverage(RenderImageParams {
+            image_id: ImageId(n),
+            frame_index: 0,
+        })
+    };
+    let put = |key, y: usize| {
+        atlas
+            .get_or_insert_with(key, &mut || {
+                let mut bytes = vec![0; 1200 * 8];
+                bytes[y * 1200] = 4;
+                Ok(Some((size, Cow::Owned(bytes))))
+            })
+            .unwrap()
+            .unwrap()
+    };
+    let first = put(key(70), 1);
+    {
+        let lock = atlas.0.lock();
+        let page = lock.backend.texture(first.texture_id).unwrap();
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        unsafe { page.texture.GetDesc(&mut desc) };
+        assert_eq!(desc.Format, DXGI_FORMAT_R8_UNORM);
+        assert_eq!(page.bytes(), u64::from(desc.Width) * u64::from(desc.Height));
+    }
+    let view = atlas.get_texture_view(first.texture_id).unwrap();
+    assert_eq!(atlas.chart_rows(&first), 1..2);
+    atlas.remove(&key(70));
+    let color = insert_tile(&atlas, make_image_key(71), size);
+    assert_ne!(atlas.get_texture_view(color.texture_id).unwrap(), view);
+    let next = put(key(72), 7);
+    assert_eq!(atlas.get_texture_view(next.texture_id).unwrap(), view);
+    assert_eq!(atlas.chart_rows(&next), 7..8);
+    assert_eq!(atlas.chart_rows(&color), 0..0);
 }
 
 #[test]
@@ -154,4 +201,37 @@ fn spare_pages_are_bounded_and_released_when_the_window_is_inactive() {
         backend.polychrome_textures.free_list.len(),
         backend.polychrome_textures.textures.len()
     );
+}
+
+#[test]
+fn small_polychrome_tiles_do_not_pin_dedicated_chart_pages() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.finish_page_updates(true);
+    let size = |w, h| Size {
+        width: DevicePixels(w),
+        height: DevicePixels(h),
+    };
+    let chart_key = make_image_key(40);
+    let icon_key = make_image_key(41);
+    let next_chart_key = make_image_key(42);
+
+    let chart = insert_tile(&atlas, chart_key.clone(), size(1560, 114));
+    let chart_view = atlas.get_texture_view(chart.texture_id).unwrap();
+    let icon = insert_tile(&atlas, icon_key.clone(), size(16, 16));
+    assert_ne!(icon.texture_id, chart.texture_id);
+
+    // Removing the chart strip detaches its dedicated page into spares for
+    // immediate reuse even while the small icon remains live.
+    atlas.remove(&chart_key);
+    assert!(atlas.get_texture_view(chart.texture_id).is_none());
+    let next_chart = insert_tile(&atlas, next_chart_key.clone(), size(1580, 117));
+    assert_eq!(
+        atlas.get_texture_view(next_chart.texture_id).unwrap(),
+        chart_view
+    );
+
+    atlas.remove(&next_chart_key);
+    atlas.finish_page_updates(false);
+    assert!(atlas.get_texture_view(next_chart.texture_id).is_none());
+    assert!(atlas.get_texture_view(icon.texture_id).is_some());
 }

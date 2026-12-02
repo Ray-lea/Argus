@@ -3,42 +3,21 @@
 //! After a session that ended with a read pending, the page waits to be asked
 //! instead (`disk_reads`).
 use super::*;
+use argus_view_logic::disk_health_sheet::{
+    Arrangement, Attribute, CELL_GAP, Condition, GROUP_GAP, SPLIT_ROWS, SPLIT_TABLES, Sheet,
+    arrange, assess, assess_legacy, ata_name, ata_standard, attributes, counter, grouped,
+    identity_text, interface, link, missing, raw_bytes, reason_list, sata_link, sector, source,
+    temperature_condition, time_of_day, udma_link,
+};
 use widgets::ButtonExt as _;
 mod legacy;
-
-/// Protocol identity describes the manufacturer's device. Windows' generic
-/// serial can be a namespace identifier (NGUID/EUI64), so it is the fallback.
-fn identity_text<'a>(details: &'a Value, field: &str) -> Option<&'a str> {
-    ["nvmeIdentity", "ataIdentity", "scsiIdentity", "identity"]
-        .into_iter()
-        .filter_map(|source| details[source][field].as_str())
-        .map(str::trim)
-        .find(|value| !value.is_empty())
-}
 
 /// Tiles under the health card's title: three a row where each gets this
 /// much, else one a row (two would leave the third alone).
 const TILE_MIN: f32 = 170.;
 const TILE_GAP: f32 = 24.;
-/// Space between a table's columns, and between tables side by side.
-const CELL_GAP: f32 = 12.;
-const GROUP_GAP: f32 = 28.;
-/// Once no further table may stand beside it, a table is drawn at most this
-/// many times as wide as its text needs (as wide as one gets before a second
-/// fits): width beyond that goes between the tables instead of between a
-/// name and its figures.
-const TABLE_STRETCH: f32 = 2.;
-/// How far names may be squeezed into wrapping before a row puts its figures
-/// under the name: down to this share of the widest name.
-const NAME_SQUEEZE: f32 = 0.6;
-/// Groups side by side need the shortest column to reach this share of the
-/// tallest, as two parts of three.
-const EVEN_COLUMNS: (usize, usize) = (2, 3);
 /// The group of a table row, for the band under the pointer.
 const ROW_GROUP: &str = "disk-table-row";
-/// Remaining life at or below which the drive counts as worn (the
-/// manufacturer's endurance estimate, not a failure).
-const WORN_PERCENT: u64 = 10;
 /// How long a first read may take before the page says it is reading.
 const QUIET_WAIT: Duration = Duration::from_millis(400);
 /// The notice in place of a withheld read: its button (the control's name,
@@ -50,22 +29,11 @@ const HELD_ICON: f32 = 14.;
 const HELD_ICON_GAP: f32 = 8.;
 const HELD_TEXT: f32 = 680.;
 
-/// How the drive is doing, in order of concern.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Condition {
-    Good,
-    Caution,
-    Bad,
+trait ConditionExt {
+    fn color(self, palette: Palette) -> Hsla;
 }
-impl Condition {
-    fn key(self) -> &'static str {
-        match self {
-            Self::Good => "good",
-            Self::Caution => "caution",
-            Self::Bad => "bad",
-        }
-    }
 
+impl ConditionExt for Condition {
     fn color(self, palette: Palette) -> Hsla {
         match self {
             Self::Good => palette.network,
@@ -75,269 +43,11 @@ impl Condition {
     }
 }
 
-fn temperature_condition(
-    value: Option<f64>,
-    warning: Option<f64>,
-    critical: Option<f64>,
-) -> Option<Condition> {
-    let value = value?;
-    Some(if critical.is_some_and(|limit| value >= limit) {
-        Condition::Bad
-    } else if warning.is_some_and(|limit| value >= limit) {
-        Condition::Caution
-    } else {
-        Condition::Good
-    })
-}
-/// Critical warning bits of the SMART/health log, the reason each names
-/// (`performance.disk.reason`) and what it says about the drive: running hot
-/// is a caution, the rest mean it is failing.
-const WARNINGS: [(u64, &str, Condition); 6] = [
-    (0x01, "spare", Condition::Bad),
-    (0x02, "temperature", Condition::Caution),
-    (0x04, "reliability", Condition::Bad),
-    (0x08, "readOnly", Condition::Bad),
-    (0x10, "backup", Condition::Bad),
-    (0x20, "persistentMemory", Condition::Bad),
-];
-/// Bits the NVMe revisions so far leave reserved.
-const RESERVED_WARNINGS: u64 = !0x3f;
-
 /// Where a disk's details are kept in `data`, by PhysicalDrive number.
 fn key(index: u64) -> String {
     format!("diskDetails.{index}")
 }
-/// A 128-bit counter, sent as a decimal string.
-fn counter(value: &Value) -> Option<f64> {
-    value.as_str().and_then(|digits| digits.parse().ok())
-}
-/// A counter in the regional grouping pattern, exact at any length.
-fn grouped(value: &Value) -> String {
-    let digits = match value {
-        Value::String(digits)
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            digits.clone()
-        }
-        Value::Number(number) if number.is_u64() => number.to_string(),
-        _ => return missing(),
-    };
-    crate::regional::digits(&digits)
-}
-/// A raw field as the attribute tables show it: decimal in the regional
-/// grouping, or hexadecimal where the reader asked for it (`diskRawHex`).
-fn raw_number(value: &Value, hex: bool) -> String {
-    if !hex {
-        return grouped(value);
-    }
-    let number = match value {
-        Value::String(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => {
-            digits.parse::<u128>().ok()
-        }
-        Value::Number(number) => number.as_u64().map(u128::from),
-        _ => None,
-    };
-    number.map_or_else(missing, |number| format!("0x{number:X}"))
-}
-fn with_unit(value: String, unit: &str) -> String {
-    if value == missing() {
-        value
-    } else {
-        format!(
-            "{value} {}",
-            label(&format!("performance.disk.unit.{unit}"))
-        )
-    }
-}
-fn percent(value: &Value) -> String {
-    value
-        .as_u64()
-        .map(|v| format!("{v}%"))
-        .unwrap_or_else(missing)
-}
-fn sata_link(value: &Value) -> Option<String> {
-    value.as_f64().map(|speed| format!("SATA {speed} Gb/s"))
-}
-fn udma_link(value: &Value) -> Option<String> {
-    let rate = [16, 25, 33, 44, 66, 100, 133].get(value.as_u64()? as usize)?;
-    Some(format!("UDMA/{rate}"))
-}
-fn ata_standard(value: &Value) -> Option<String> {
-    match value.as_u64()? {
-        version @ 1..=7 => Some(format!("ATA/ATAPI-{version}")),
-        8 => Some("ATA8-ACS".into()),
-        version @ 9..=12 => Some(format!("ACS-{}", version - 7)),
-        _ => None,
-    }
-}
-fn celsius(value: &Value) -> String {
-    value
-        .as_f64()
-        .map(|v| format!("{} °C", v.round()))
-        .unwrap_or_else(missing)
-}
-fn sector(bytes: u64) -> String {
-    ByteUnit::current().block(bytes)
-}
-/// "PCIe 4.0 ×4" from a link's generation and width.
-fn link(rate: &Value) -> Option<String> {
-    let generation = rate["generation"].as_u64().filter(|g| *g > 0)?;
-    let lanes = rate["lanes"].as_u64().filter(|l| *l > 0)?;
-    Some(format!("PCIe {generation}.0 ×{lanes}"))
-}
-fn interface(bus: &str) -> String {
-    match bus {
-        "nvme" => "NVMe".into(),
-        "sata" => "SATA".into(),
-        "ata" => "ATA".into(),
-        "usb" => "USB".into(),
-        "scsi" => "SCSI".into(),
-        "sas" => "SAS".into(),
-        "raid" => "RAID".into(),
-        "sd" => "SD".into(),
-        "mmc" => "MMC".into(),
-        "virtual" | "spaces" => label(&format!("performance.disk.bus.{bus}")),
-        "" => missing(),
-        _ => label("performance.disk.bus.other"),
-    }
-}
-/// The local time of day of a Unix millisecond timestamp.
-fn time_of_day(ms: u64) -> String {
-    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
-    time::OffsetDateTime::from_unix_timestamp((ms / 1000) as i64)
-        .map(|t| {
-            let t = t.to_offset(offset);
-            format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second())
-        })
-        .unwrap_or_else(|_| missing())
-}
-/// The drive's condition and the reasons for it, as keys under
-/// `performance.disk.reason`: the controller's critical warnings, spare
-/// below its threshold, unrecovered media errors and a worn-out endurance
-/// estimate. The warning bits are kept apart from the remaining life.
-fn assess(health: &Value) -> (Condition, Vec<&'static str>) {
-    let bits = health["criticalWarning"].as_u64().unwrap_or(0);
-    let mut condition = Condition::Good;
-    let mut reasons = Vec::new();
-    let mut note = |reason, level| {
-        condition = condition.max(level);
-        reasons.push(reason);
-    };
-    for (bit, reason, level) in WARNINGS {
-        if bits & bit != 0 {
-            note(reason, level);
-        }
-    }
-    // A later revision may define these: worth a look, not a verdict.
-    if bits & RESERVED_WARNINGS != 0 {
-        note("other", Condition::Caution);
-    }
-    let below = health["availableSparePercent"]
-        .as_u64()
-        .zip(health["spareThresholdPercent"].as_u64())
-        .is_some_and(|(spare, threshold)| spare < threshold);
-    if below && bits & 0x01 == 0 {
-        note("spare", Condition::Bad);
-    }
-    if counter(&health["mediaErrors"]).is_some_and(|errors| errors > 0.) {
-        note("mediaErrors", Condition::Caution);
-    }
-    if health["remainingLifePercent"]
-        .as_u64()
-        .is_some_and(|life| life <= WORN_PERCENT)
-    {
-        note("worn", Condition::Caution);
-    }
-    (condition, reasons)
-}
-/// Splits `weights` into at most `columns` runs, in order, keeping the
-/// tallest run as short as possible. Returns its height and the run lengths.
-fn balance(weights: &[usize], columns: usize) -> (usize, Vec<usize>) {
-    if columns <= 1 || weights.len() <= 1 {
-        return (weights.iter().sum(), vec![weights.len()]);
-    }
-    (1..weights.len())
-        .map(|first| {
-            let (rest, mut runs) = balance(&weights[first..], columns - 1);
-            runs.insert(0, first);
-            (rest.max(weights[..first].iter().sum()), runs)
-        })
-        .min_by_key(|(tallest, _)| *tallest)
-        .expect("at least two weights")
-}
-/// How groups of rows share the tables that fit side by side.
-#[derive(Debug, PartialEq)]
-enum Arrangement {
-    /// Whole groups in each column, in order: how many each column takes.
-    Columns(Vec<usize>),
-    /// The groups one under another, each one's rows across the tables.
-    Bands,
-}
-/// Whole groups side by side where that leaves the columns about even;
-/// otherwise each group's rows across the width, so that a short group does
-/// not leave the space under it empty.
-fn arrange(rows: &[usize], tables: usize) -> Arrangement {
-    if tables <= 1 || rows.len() <= 1 {
-        return Arrangement::Columns(vec![rows.len()]);
-    }
-    // Each group's rows plus its header and the gap under it.
-    let weights = rows.iter().map(|count| count + 2).collect::<Vec<_>>();
-    let (tallest, runs) = balance(&weights, tables);
-    let mut taken = 0;
-    let shortest = runs
-        .iter()
-        .map(|run| {
-            let height = weights[taken..taken + run].iter().sum::<usize>();
-            taken += run;
-            height
-        })
-        .min()
-        .unwrap_or(0);
-    let (part, whole) = EVEN_COLUMNS;
-    if runs.len() == tables && shortest * whole >= tallest * part {
-        Arrangement::Columns(runs)
-    } else {
-        Arrangement::Bands
-    }
-}
-/// How tables are drawn in the width there is: how many stand side by side
-/// and how wide each column of figures is. Columns are as wide as their
-/// text, so a name and its figures sit as close as the width allows.
-#[derive(Debug, PartialEq)]
-struct Sheet {
-    /// Tables side by side.
-    tables: usize,
-    /// The widest a table is drawn, where the width would allow more.
-    limit: Option<f32>,
-    /// The width of each column of figures.
-    cells: Vec<f32>,
-    /// Figures go under the name instead of beside it.
-    stacked: bool,
-}
-impl Sheet {
-    /// Fits tables whose widest name is `name` wide and whose columns of
-    /// figures are `cells` wide into `width`, at most `most` side by side.
-    /// Width left over goes evenly to the columns of figures, which are
-    /// right-aligned: every column then moves equally far from the last.
-    fn fit(width: f32, name: f32, cells: &[f32], most: usize) -> Self {
-        let figures = cells.iter().sum::<f32>() + CELL_GAP * cells.len() as f32;
-        let natural = name + figures;
-        let most = most.max(1);
-        let tables =
-            (((width + GROUP_GAP) / (natural + GROUP_GAP)).floor() as usize).clamp(1, most);
-        let share = (width - GROUP_GAP * (tables - 1) as f32) / tables as f32;
-        let limit =
-            (tables == most && share > natural * TABLE_STRETCH).then_some(natural * TABLE_STRETCH);
-        let each = limit.unwrap_or(share);
-        let spare = ((each - natural) / cells.len().max(1) as f32).max(0.);
-        Self {
-            tables,
-            limit,
-            cells: cells.iter().map(|cell| (cell + spare).floor()).collect(),
-            stacked: each < figures + name * NAME_SQUEEZE,
-        }
-    }
-}
+
 /// The widest of `texts` as one line of interface text, with a pixel to
 /// spare: a column this wide holds each of them unwrapped.
 fn widest<'a>(
@@ -347,202 +57,11 @@ fn widest<'a>(
     window: &Window,
     cx: &App,
 ) -> f32 {
-    texts
-        .into_iter()
-        .map(|text| {
-            let run = theme::text_run(text, weight, cx);
-            let line = window.text_system().layout_line(text, size, &[run], None);
-            f32::from(line.width).ceil() + 1.
-        })
-        .fold(0., f32::max)
-}
-fn reason_list(reasons: &[&str]) -> String {
-    reasons
-        .iter()
-        .map(|reason| label(&format!("performance.disk.reason.{reason}")))
-        .collect::<Vec<_>>()
-        .join(&label("common.listSeparator"))
-}
-
-/// One row of the SMART table: the reading and the field as the drive stores it.
-struct Attribute {
-    name: String,
-    value: String,
-    raw: String,
-    alert: bool,
-}
-fn attribute(key: &str, value: String, raw: String) -> Attribute {
-    Attribute {
-        name: label(&format!("performance.disk.attribute.{key}")),
-        value,
-        raw,
-        alert: false,
-    }
-}
-/// The SMART/health log's fields in three groups: health, usage and
-/// temperature, raw values in hexadecimal where `hex`.
-fn attributes(health: &Value, hex: bool) -> Vec<(&'static str, Vec<Attribute>)> {
-    let bits = health["criticalWarning"].as_u64().unwrap_or(0);
-    let raw = |key: &str| raw_number(&health[key], hex);
-    let warnings = WARNINGS
-        .iter()
-        .filter(|(bit, ..)| bits & bit != 0)
-        .map(|(_, reason, _)| *reason)
-        .chain((bits & RESERVED_WARNINGS != 0).then_some("other"))
-        .collect::<Vec<_>>();
-    let spare_low = health["availableSparePercent"]
-        .as_u64()
-        .zip(health["spareThresholdPercent"].as_u64())
-        .is_some_and(|(spare, threshold)| spare < threshold);
-    let state = vec![
-        Attribute {
-            alert: bits != 0,
-            ..attribute(
-                "criticalWarning",
-                if warnings.is_empty() {
-                    label("performance.disk.noWarnings")
-                } else {
-                    reason_list(&warnings)
-                },
-                // A bit field: both digits even in hexadecimal.
-                if hex {
-                    format!("0x{bits:02X}")
-                } else {
-                    bits.to_string()
-                },
-            )
-        },
-        Attribute {
-            alert: spare_low,
-            ..attribute(
-                "availableSpare",
-                percent(&health["availableSparePercent"]),
-                raw("availableSparePercent"),
-            )
-        },
-        attribute(
-            "spareThreshold",
-            percent(&health["spareThresholdPercent"]),
-            raw("spareThresholdPercent"),
-        ),
-        Attribute {
-            alert: health["remainingLifePercent"]
-                .as_u64()
-                .is_some_and(|life| life <= WORN_PERCENT),
-            ..attribute(
-                "percentageUsed",
-                percent(&health["percentageUsed"]),
-                raw("percentageUsed"),
-            )
-        },
-        Attribute {
-            alert: counter(&health["mediaErrors"]).is_some_and(|errors| errors > 0.),
-            ..attribute("mediaErrors", raw("mediaErrors"), raw("mediaErrors"))
-        },
-        attribute(
-            "errorLogEntries",
-            raw("errorLogEntries"),
-            raw("errorLogEntries"),
-        ),
-    ];
-    let bytes = |key: &str| {
-        counter(&health[key])
-            .map(fmt_capacity)
-            .unwrap_or_else(missing)
-    };
-    let usage = vec![
-        attribute(
-            "dataUnitsRead",
-            bytes("hostReadBytes"),
-            raw("dataUnitsRead"),
-        ),
-        attribute(
-            "dataUnitsWritten",
-            bytes("hostWrittenBytes"),
-            raw("dataUnitsWritten"),
-        ),
-        attribute(
-            "hostReadCommands",
-            raw("hostReadCommands"),
-            raw("hostReadCommands"),
-        ),
-        attribute(
-            "hostWriteCommands",
-            raw("hostWriteCommands"),
-            raw("hostWriteCommands"),
-        ),
-        attribute(
-            "controllerBusyTime",
-            with_unit(raw("controllerBusyMinutes"), "minutes"),
-            raw("controllerBusyMinutes"),
-        ),
-        attribute("powerCycles", raw("powerCycles"), raw("powerCycles")),
-        attribute(
-            "powerOnHours",
-            with_unit(raw("powerOnHours"), "hours"),
-            raw("powerOnHours"),
-        ),
-        attribute(
-            "unsafeShutdowns",
-            raw("unsafeShutdowns"),
-            raw("unsafeShutdowns"),
-        ),
-    ];
-    let mut temperature = vec![attribute(
-        "compositeTemperature",
-        celsius(&health["temperature"]["celsius"]),
-        raw_number(&health["temperature"]["kelvin"], hex),
-    )];
-    // Slots the drive leaves unreported are left out; their numbers stay.
-    for (slot, sensor) in values(&health["temperatureSensors"]).iter().enumerate() {
-        if sensor["celsius"].is_number() {
-            temperature.push(Attribute {
-                name: tr!("performance.disk.attribute.sensor", index = slot + 1),
-                value: celsius(&sensor["celsius"]),
-                raw: raw_number(&sensor["kelvin"], hex),
-                alert: false,
-            });
-        }
-    }
-    temperature.push(attribute(
-        "warningTemperatureTime",
-        with_unit(raw("warningTemperatureMinutes"), "minutes"),
-        raw("warningTemperatureMinutes"),
-    ));
-    temperature.push(attribute(
-        "criticalTemperatureTime",
-        with_unit(raw("criticalTemperatureMinutes"), "minutes"),
-        raw("criticalTemperatureMinutes"),
-    ));
-    let thermal = &health["thermalManagement"];
-    if thermal.is_object() {
-        for level in [1, 2] {
-            let field = format!("threshold{level}Transitions");
-            temperature.push(Attribute {
-                name: tr!(
-                    "performance.disk.attribute.thermalTransitions",
-                    index = level
-                ),
-                value: grouped(&thermal[&field]),
-                raw: raw_number(&thermal[&field], hex),
-                alert: false,
-            });
-        }
-        for level in [1, 2] {
-            let field = format!("threshold{level}Seconds");
-            temperature.push(Attribute {
-                name: tr!("performance.disk.attribute.thermalTime", index = level),
-                value: with_unit(grouped(&thermal[&field]), "seconds"),
-                raw: raw_number(&thermal[&field], hex),
-                alert: false,
-            });
-        }
-    }
-    vec![
-        ("health", state),
-        ("usage", usage),
-        ("temperature", temperature),
-    ]
+    Sheet::widest(texts, |text| {
+        let run = theme::text_run(text, weight, cx);
+        let line = window.text_system().layout_line(text, size, &[run], None);
+        f32::from(line.width)
+    })
 }
 
 impl Desktop {
@@ -555,7 +74,7 @@ impl Desktop {
     ) {
         // Its page waits from now, unless it is waiting for a read already.
         if !self.reading_disk_details(index)
-            && let Some(open) = &mut self.disk_details_open
+            && let Some(open) = &mut self.perf.disk_details_open
             && open.disk == index
         {
             let asked = Instant::now();
@@ -566,6 +85,7 @@ impl Desktop {
                 cx.background_executor().timer(QUIET_WAIT).await;
                 let _ = this.update(cx, |this, cx| {
                     let waiting = this
+                        .perf
                         .disk_details_open
                         .is_some_and(|open| open.disk == index && open.asked == asked);
                     if waiting && this.reading_disk_details(index) {
@@ -580,9 +100,11 @@ impl Desktop {
             .detach();
         }
         self.request(
-            "disk_details",
-            json!({ "index": index }),
+            crate::app_command::AppCommand::DiskDetails {
+                index: index as u32,
+            },
             Some(&key(index)),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -614,18 +136,26 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let index = device
-            .filter(|device| device.kind == "disk" && self.disk_page == "details")
+            .filter(|device| device.kind == "disk" && self.perf.disk_page == "details")
             .and_then(|device| {
-                self.snapshot["hardware"]["disks"][device.index]["info"]["index"].as_u64()
+                self.snapshot
+                    .as_deref()
+                    .and_then(|snap| snap.hardware.disks.get(device.index))
+                    .map(|disk| u64::from(disk.info.index))
             });
-        let open = index.map(|index| (index, self.page_epoch));
-        if open == self.disk_details_open.map(|open| (open.disk, open.epoch)) {
+        let open = index.map(|index| (index, self.nav.page_epoch));
+        if open
+            == self
+                .perf
+                .disk_details_open
+                .map(|open| (open.disk, open.epoch))
+        {
             return;
         }
         // Asked once for each opening: a page that says why it did not read
         // keeps saying so until it is left, also once reads run again.
         let held = index.is_some() && self.disk_reads_held();
-        self.disk_details_open = open.map(|(disk, epoch)| DiskDetailsOpen {
+        self.perf.disk_details_open = open.map(|(disk, epoch)| DiskDetailsOpen {
             disk,
             epoch,
             asked: Instant::now(),
@@ -640,7 +170,8 @@ impl Desktop {
     /// The open details page, as tests see it (`inspectLayout`).
     pub(super) fn disk_details_test_state(&self) -> Value {
         json!(
-            self.disk_details_open
+            self.perf
+                .disk_details_open
                 .map(|open| json!({"disk": open.disk, "held": open.held}))
         )
     }
@@ -655,8 +186,8 @@ impl Desktop {
                     (
                         label(&format!("performance.disk.{key}")),
                         None,
-                        Action::Preference(DISK_RAW_HEX.into(), json!(hex)),
-                        self.disk_raw_hex == hex,
+                        FrontendAction::Preference(DISK_RAW_HEX.into(), json!(hex)),
+                        self.perf.disk_raw_hex == hex,
                     )
                 })
                 .collect(),
@@ -674,11 +205,7 @@ impl Desktop {
         .accessibility_label(label("performance.disk.refresh"))
         .tooltip(|window, cx| widgets::tooltip(label("performance.disk.refresh"), window, cx))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.act(
-                Action::Preference("refreshDiskDetails".into(), json!(index)),
-                window,
-                cx,
-            )
+            this.act(FrontendAction::RefreshDiskDetails(index), window, cx)
         }))
         .into_any_element()
     }
@@ -688,10 +215,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let disk = &self.snapshot["hardware"]["disks"][device.index];
-        let Some(index) = disk["info"]["index"].as_u64() else {
+        let Some(disk) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.disks.get(device.index))
+        else {
             return div().into_any_element();
         };
+        let index = u64::from(disk.info.index);
         let Some(details) = self.data.get(&key(index)) else {
             return self.disk_details_waiting(index, cx);
         };
@@ -774,7 +305,10 @@ impl Desktop {
     /// opening was withheld, why, and the read on request.
     fn disk_details_waiting(&self, index: u64, cx: &mut Context<Self>) -> AnyElement {
         let reading = self.reading_disk_details(index);
-        let open = self.disk_details_open.filter(|open| open.disk == index);
+        let open = self
+            .perf
+            .disk_details_open
+            .filter(|open| open.disk == index);
         let quiet = open.is_some_and(|open| open.asked.elapsed() < QUIET_WAIT);
         if open.is_some_and(|open| open.held) {
             return self.disk_details_held(index, reading, quiet, cx);
@@ -787,7 +321,7 @@ impl Desktop {
     /// A line in place of the details: that they are being read, or that
     /// there are none.
     fn disk_details_note(&self, reading: bool) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex()
             .items_center()
@@ -813,13 +347,13 @@ impl Desktop {
         quiet: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let action = if reading && !quiet {
             self.disk_details_note(true)
         } else {
             // Where tests reach the button.
             let anchor = self.options.test.then(|| {
-                let anchors = self.ui.anchors.clone();
+                let anchors = self.nav.anchors.clone();
                 canvas(
                     move |bounds, _, _| {
                         anchors.borrow_mut().insert(HELD_READ.into(), bounds);
@@ -840,11 +374,7 @@ impl Desktop {
                     )
                     .inert(reading)
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(
-                            Action::Preference("refreshDiskDetails".into(), json!(index)),
-                            window,
-                            cx,
-                        )
+                        this.act(FrontendAction::RefreshDiskDetails(index), window, cx)
                     })),
                 )
                 .children(anchor)
@@ -897,7 +427,7 @@ impl Desktop {
     }
     /// Why a part of the details is missing, with the Windows error code if any.
     fn disk_note(&self, message: String, status: &Value) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex()
             .flex_col()
@@ -929,7 +459,7 @@ impl Desktop {
             .mt(px(10.))
             .h(px(6.))
             .rounded(px(3.))
-            .bg(self.palette.stroke_strong)
+            .bg(self.nav.palette.stroke_strong)
             .child(
                 div()
                     .absolute()
@@ -950,7 +480,7 @@ impl Desktop {
                         .ml(px(-1.))
                         .w(px(2.))
                         .rounded(px(1.))
-                        .bg(self.palette.ink.opacity(0.65)),
+                        .bg(self.nav.palette.ink.opacity(0.65)),
                 )
             })
     }
@@ -962,7 +492,7 @@ impl Desktop {
         caption: Option<String>,
         alert: Option<(String, Hsla)>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let line = |text: String, color: Hsla| {
             div()
                 .mt(px(6.))
@@ -984,13 +514,13 @@ impl Desktop {
     /// with its lifetime totals under them.
     fn disk_health(
         &self,
-        disk: &Value,
+        disk: &argus_core::hardware::DiskStats,
         details: &Value,
         read_at: Option<String>,
         width: f32,
         cx: &App,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let health = &details["nvmeHealth"];
         let identity = &details["nvmeIdentity"];
         let (condition, reasons) = assess(health);
@@ -1022,8 +552,9 @@ impl Desktop {
             }),
         )];
         // The live reading, as on the overview; the log's if there is none.
-        let temperature = disk["temperature"]
-            .as_f64()
+        let temperature = disk
+            .temperature
+            .map(f64::from)
             .filter(|v| *v != 0.)
             .or_else(|| health["temperature"]["celsius"].as_f64());
         let warning = identity["warningTemperatureCelsius"].as_f64();
@@ -1156,7 +687,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let identity = &details["identity"];
         let nvme = &details["nvmeIdentity"];
         let ata = &details["ataIdentity"];
@@ -1336,7 +867,7 @@ impl Desktop {
         let Some(serial) = serial else {
             return div().child(missing()).into_any_element();
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         let state = window.use_keyed_state(
             SharedString::from(format!("disk-serial-{index}")),
             cx,
@@ -1382,7 +913,7 @@ impl Desktop {
         cells: Vec<AnyElement>,
         body: bool,
     ) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         let figures = cells.into_iter().zip(&sheet.cells).map(|(cell, width)| {
             div()
                 .w(px(*width))
@@ -1454,10 +985,10 @@ impl Desktop {
     /// that leaves the columns about even, otherwise one under another with
     /// each group's rows across the width.
     fn disk_attributes(&self, health: &Value, width: f32, window: &Window, cx: &App) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let size = theme::font(12.);
         let title_size = theme::font(13.);
-        let groups = attributes(health, self.disk_raw_hex)
+        let groups = attributes(health, self.perf.disk_raw_hex)
             .into_iter()
             .map(|(group, list)| (label(&format!("performance.disk.group.{group}")), list))
             .collect::<Vec<_>>();
@@ -1562,235 +1093,5 @@ impl Desktop {
                 })),
         };
         body.text_size(size).into_any_element()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    // Not a glob: GPUI's own `test` attribute would shadow the standard one.
-    use super::{
-        Arrangement, Condition, Sheet, Value, arrange, assess, attributes, balance, grouped,
-        identity_text, link, raw_number, sector, temperature_condition,
-    };
-    use serde_json::json;
-
-    #[test]
-    fn manufacturer_serial_precedes_namespace_and_bridge_identity() {
-        let mut details = json!({"identity": {"serialNumber": "0000_0000_0000_0000_0123_4567_89AB_CDEF."},
-            "nvmeIdentity": {"serialNumber": "  0000FactorySN  "}, "ataIdentity": {"serialNumber": "AtaSN"}});
-        assert_eq!(
-            identity_text(&details, "serialNumber"),
-            Some("0000FactorySN")
-        );
-        details["nvmeIdentity"]["serialNumber"] = json!(" ");
-        assert_eq!(identity_text(&details, "serialNumber"), Some("AtaSN"));
-        details["ataIdentity"] = Value::Null;
-        assert_eq!(
-            identity_text(&details, "serialNumber"),
-            details["identity"]["serialNumber"].as_str()
-        );
-    }
-
-    fn healthy() -> Value {
-        json!({
-            "criticalWarning": 0,
-            "availableSparePercent": 100,
-            "spareThresholdPercent": 1,
-            "percentageUsed": 2,
-            "remainingLifePercent": 98,
-            "mediaErrors": "0",
-        })
-    }
-
-    #[test]
-    fn a_quiet_log_is_good() {
-        assert_eq!(assess(&healthy()), (Condition::Good, vec![]));
-    }
-
-    #[test]
-    fn temperature_meter_distinguishes_warning_and_critical_thresholds() {
-        assert_eq!(
-            temperature_condition(Some(49.), Some(90.), Some(95.)),
-            Some(Condition::Good)
-        );
-        assert_eq!(
-            temperature_condition(Some(90.), Some(90.), Some(95.)),
-            Some(Condition::Caution)
-        );
-        assert_eq!(
-            temperature_condition(Some(95.), Some(90.), Some(95.)),
-            Some(Condition::Bad)
-        );
-        assert_eq!(
-            temperature_condition(Some(96.), None, Some(95.)),
-            Some(Condition::Bad)
-        );
-        assert_eq!(temperature_condition(None, Some(90.), Some(95.)), None);
-        assert_eq!(
-            temperature_condition(Some(49.), None, None),
-            Some(Condition::Good)
-        );
-    }
-
-    #[test]
-    fn warnings_are_weighed_apart_from_remaining_life() {
-        let mut health = healthy();
-        health["criticalWarning"] = json!(0x02);
-        assert_eq!(assess(&health), (Condition::Caution, vec!["temperature"]));
-        health["criticalWarning"] = json!(0x0c);
-        assert_eq!(
-            assess(&health),
-            (Condition::Bad, vec!["reliability", "readOnly"])
-        );
-        health["criticalWarning"] = json!(0x40);
-        assert_eq!(assess(&health), (Condition::Caution, vec!["other"]));
-    }
-
-    #[test]
-    fn spare_errors_and_wear_are_read_from_the_counters() {
-        let mut health = healthy();
-        health["availableSparePercent"] = json!(0);
-        health["spareThresholdPercent"] = json!(10);
-        assert_eq!(assess(&health), (Condition::Bad, vec!["spare"]));
-        // The drive's own bit names the spare once.
-        health["criticalWarning"] = json!(0x01);
-        assert_eq!(assess(&health), (Condition::Bad, vec!["spare"]));
-        let mut health = healthy();
-        health["mediaErrors"] = json!("3");
-        health["remainingLifePercent"] = json!(0);
-        assert_eq!(
-            assess(&health),
-            (Condition::Caution, vec!["mediaErrors", "worn"])
-        );
-    }
-
-    #[test]
-    fn counters_group_exactly_beyond_double_precision() {
-        assert_eq!(grouped(&json!("0")), "0");
-        assert_eq!(
-            grouped(&json!("1195008152")),
-            crate::regional::digits("1195008152")
-        );
-        assert_eq!(
-            grouped(&json!(u128::MAX.to_string())),
-            crate::regional::digits("340282366920938463463374607431768211455")
-        );
-        assert_eq!(grouped(&json!(3799)), crate::regional::digits("3799"));
-    }
-
-    #[test]
-    fn groups_fill_columns_in_order_and_evenly() {
-        // Health, usage and temperature of a drive with two sensors.
-        assert_eq!(balance(&[8, 10, 13], 2), (18, vec![2, 1]));
-        assert_eq!(balance(&[8, 10, 13], 3), (13, vec![1, 1, 1]));
-        assert_eq!(balance(&[8, 10, 13], 1), (31, vec![3]));
-        assert_eq!(balance(&[8, 10, 20], 2), (20, vec![2, 1]));
-        assert_eq!(balance(&[20, 4, 4], 2), (20, vec![1, 2]));
-    }
-
-    #[test]
-    fn groups_stand_side_by_side_only_where_the_columns_come_out_even() {
-        // Health, usage and temperature of a drive with two sensors: a column
-        // each, but in two columns a third of one would stay empty.
-        assert_eq!(arrange(&[6, 8, 9], 3), Arrangement::Columns(vec![1, 1, 1]));
-        assert_eq!(arrange(&[6, 8, 9], 2), Arrangement::Bands);
-        assert_eq!(arrange(&[6, 8, 9], 1), Arrangement::Columns(vec![3]));
-        // Eight sensors: temperature fills one column of two, and towers
-        // over the other groups in three.
-        assert_eq!(arrange(&[6, 8, 15], 2), Arrangement::Columns(vec![2, 1]));
-        assert_eq!(arrange(&[6, 8, 15], 3), Arrangement::Bands);
-        // A somewhat shorter group still gets its column.
-        assert_eq!(arrange(&[6, 8, 5], 3), Arrangement::Columns(vec![1, 1, 1]));
-    }
-
-    #[test]
-    fn tables_fit_by_their_text_and_share_the_spare_width() {
-        // A 120 px name, two 80 px columns of figures and their gaps: 304 px.
-        let fit = |width, most| Sheet::fit(width, 120., &[80., 80.], most);
-        let one = fit(500., 3);
-        assert_eq!((one.tables, one.limit, one.stacked), (1, None, false));
-        assert_eq!(one.cells, [178., 178.]);
-        // A second table once both and the gap between them fit.
-        assert_eq!(fit(635., 3).tables, 1);
-        assert_eq!(fit(636., 3).tables, 2);
-        let three = fit(968., 3);
-        assert_eq!((three.tables, three.limit), (3, None));
-        assert_eq!(three.cells, [80., 80.]);
-        // With no further table to make room for, twice its text at most.
-        let wide = fit(2000., 3);
-        assert_eq!((wide.tables, wide.limit), (3, Some(608.)));
-        assert_eq!(wide.cells, [232., 232.]);
-        assert_eq!(fit(1800., 3).limit, None);
-        assert_eq!(fit(2000., 1).limit, Some(608.));
-        assert_eq!(fit(630., 3).limit, None);
-    }
-
-    #[test]
-    fn narrow_tables_wrap_names_before_putting_figures_under_them() {
-        // The figures take 184 px; names may wrap down to 72 px.
-        let fit = |width| Sheet::fit(width, 120., &[80., 80.], 3);
-        assert!(!fit(303.).stacked);
-        assert_eq!(fit(303.).cells, [80., 80.]);
-        assert!(!fit(256.).stacked);
-        assert!(fit(255.).stacked);
-    }
-
-    #[test]
-    fn links_name_the_generation_and_width() {
-        assert_eq!(
-            link(&json!({"generation": 4, "lanes": 4})).as_deref(),
-            Some("PCIe 4.0 ×4")
-        );
-        assert!(link(&json!({"generation": 0, "lanes": 4})).is_none());
-        assert!(link(&Value::Null).is_none());
-        assert_eq!(sector(512), "512 B");
-        assert_eq!(sector(4096), "4 KB");
-    }
-
-    #[test]
-    fn unreported_sensor_slots_are_left_out() {
-        let mut health = healthy();
-        health["temperature"] = json!({"kelvin": 324, "celsius": 50.85});
-        health["temperatureSensors"] = json!([
-            {"kelvin": 324, "celsius": 50.85},
-            {"kelvin": 0, "celsius": null},
-            {"kelvin": 316, "celsius": 42.85},
-        ]);
-        let groups = attributes(&health, false);
-        let (_, temperature) = &groups[2];
-        let raw = temperature
-            .iter()
-            .map(|row| row.raw.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(&raw[..3], ["324", "324", "316"]);
-        assert!(groups[0].1[0].raw == "0" && !groups[0].1[0].alert);
-    }
-
-    #[test]
-    fn raw_values_read_in_either_radix_exactly() {
-        let mut health = healthy();
-        health["temperature"] = json!({"kelvin": 316, "celsius": 42.85});
-        health["dataUnitsRead"] = json!(u128::MAX.to_string());
-        let raw = |hex: bool| {
-            attributes(&health, hex)
-                .into_iter()
-                .flat_map(|(_, rows)| rows)
-                .map(|row| row.raw)
-                .collect::<Vec<_>>()
-        };
-        let (decimal, hexadecimal) = (raw(false), raw(true));
-        // The critical warning bits keep both digits in hexadecimal.
-        assert_eq!(
-            (decimal[0].as_str(), hexadecimal[0].as_str()),
-            ("0", "0x00")
-        );
-        assert!(decimal.contains(&crate::regional::digits(&u128::MAX.to_string())));
-        assert!(hexadecimal.contains(&format!("0x{:X}", u128::MAX)));
-        assert!(decimal.contains(&"316".to_owned()) && hexadecimal.contains(&"0x13C".to_owned()));
-        assert_eq!(raw_number(&json!("12"), true), "0xC");
-        assert_eq!(raw_number(&json!(255), true), "0xFF");
-        for value in [json!(null), json!("-1"), json!("1e3"), json!(-1)] {
-            assert_eq!(raw_number(&value, true), super::missing(), "{value}");
-        }
     }
 }

@@ -14,18 +14,18 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn visibility_controls(&self, cx: &Context<Self>) -> AnyElement {
-        let active = self.prefs.get(preference(&self.page), false);
-        let key = preference(&self.page);
-        let p = self.palette;
+        let active = self.prefs.get(preference(&self.nav.page), false);
+        let key = preference(&self.nav.page);
+        let p = self.nav.palette;
         let title = label("processes.visibility.toggle");
         let hint = label(if active {
             "processes.visibility.show"
-        } else if self.page == "network" {
+        } else if self.nav.page == "network" {
             "processes.visibility.networkHint"
         } else {
             "processes.visibility.processHint"
         });
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .flex()
             .items_center()
@@ -38,7 +38,7 @@ impl Desktop {
                             "hide-system",
                             "",
                             Some("EyeOffIcon"),
-                            Action::Preference(key.into(), json!(!active)),
+                            FrontendAction::Preference(key.into(), json!(!active)),
                             active,
                             cx,
                         )
@@ -71,7 +71,7 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn visibility_editor_button(&self, cx: &Context<Self>) -> AnyElement {
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .relative()
             .child(
@@ -111,13 +111,13 @@ impl Desktop {
             ("visibilityHide", &rules.hide),
         ] {
             let value = names.iter().cloned().collect::<Vec<_>>().join(", ");
-            if let Some(input) = self.forms.get(key).cloned() {
+            if let Some(input) = self.overlay.forms.get(key).cloned() {
                 input.update(cx, |state, cx| state.set_value(value, window, cx));
             } else {
                 self.form(key, &value, window, cx);
             }
         }
-        if let Some(modal) = &mut self.modal {
+        if let Some(modal) = &mut self.overlay.modal {
             modal.error = None;
         }
     }
@@ -128,7 +128,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let read = |key| {
-            self.forms
+            self.overlay
+                .forms
                 .get(key)
                 .map(|s| s.read(cx).value().to_string())
                 .unwrap_or_default()
@@ -137,7 +138,7 @@ impl Desktop {
             normalize(&read("visibilityKeep")),
             normalize(&read("visibilityHide")),
         ) else {
-            if let Some(modal) = &mut self.modal {
+            if let Some(modal) = &mut self.overlay.modal {
                 modal.error = Some(label("processes.visibility.invalid"));
             }
             cx.notify();
@@ -155,7 +156,7 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut body = div()
             .p(px(24.))
             .flex()
@@ -179,7 +180,7 @@ impl Desktop {
                 "processes.visibility.hideHint",
             ),
         ] {
-            if let Some(input) = self.forms.get(key) {
+            if let Some(input) = self.overlay.forms.get(key) {
                 body = body.child(
                     div()
                         .flex()

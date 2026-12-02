@@ -121,7 +121,7 @@ impl Desktop {
     /// The start opened the onboarding, or a portable copy's notice came in:
     /// this run does not ask for a star.
     pub(in crate::frontend) fn skip_star_this_run(&mut self) {
-        self.ui.star.first_run = true;
+        self.overlay.star.first_run = true;
     }
 
     /// Each second: brings the card in on a day it has not shown yet, once
@@ -130,8 +130,8 @@ impl Desktop {
     /// replacement (`holds_back`): the day stays open for a later start.
     pub(in crate::frontend) fn announce_star(&mut self) -> bool {
         if self.options.test
-            || self.ui.star.card.is_some()
-            || self.ui.star.first_run
+            || self.overlay.star.card.is_some()
+            || self.overlay.star.first_run
             || self.holds_back()
         {
             return false;
@@ -141,20 +141,20 @@ impl Desktop {
             .get_window("main")
             .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
         let ready = visible
-            && self.welcome_checked
-            && self.modal.is_none()
-            && !self.snapshot.is_null()
+            && self.overlay.welcome_checked
+            && self.overlay.modal.is_none()
+            && self.snapshot.is_some()
             && due(
                 self.prefs.get(REMIND, true),
                 self.prefs.get::<Option<String>>(SHOWN, None).as_deref(),
                 &today(),
             );
         if !ready {
-            self.ui.star.ready = None;
+            self.overlay.star.ready = None;
             return false;
         }
         if self
-            .ui
+            .overlay
             .star
             .ready
             .get_or_insert_with(Instant::now)
@@ -171,8 +171,8 @@ impl Desktop {
     /// Brings the card in, whatever the day.
     pub(in crate::frontend) fn show_star(&mut self) {
         let now = Instant::now();
-        self.ui.star.ready = None;
-        self.ui.star.card = Some(Card {
+        self.overlay.star.ready = None;
+        self.overlay.star.card = Some(Card {
             born: now,
             drawn: Cell::new(None),
             expires: Some(now + STAY),
@@ -184,7 +184,13 @@ impl Desktop {
 
     /// Sends the card away, if it shows.
     pub(in crate::frontend) fn dismiss_star(&mut self) {
-        if let Some(card) = self.ui.star.card.as_mut().filter(|c| c.leaving.is_none()) {
+        if let Some(card) = self
+            .overlay
+            .star
+            .card
+            .as_mut()
+            .filter(|c| c.leaving.is_none())
+        {
             card.leaving = Some(Instant::now());
         }
     }
@@ -193,13 +199,13 @@ impl Desktop {
     /// shortly after its star was pressed, and is dropped once it is gone.
     pub(in crate::frontend) fn tick_star(&mut self) -> bool {
         let now = Instant::now();
-        let Some(card) = &mut self.ui.star.card else {
+        let Some(card) = &mut self.overlay.star.card else {
             return false;
         };
         if let Some(at) = card.leaving {
             let gone = now.duration_since(at).as_secs_f32() >= LEAVE;
             if gone {
-                self.ui.star.card = None;
+                self.overlay.star.card = None;
             }
             return gone;
         }
@@ -217,7 +223,7 @@ impl Desktop {
     /// it is on.
     pub(in crate::frontend) fn star_test_state(&self) -> Value {
         json!({
-            "shown": self.ui.star.card.as_ref().is_some_and(|card| card.leaving.is_none()),
+            "shown": self.overlay.star.card.as_ref().is_some_and(|card| card.leaving.is_none()),
             "remind": self.prefs.get(REMIND, true),
         })
     }
@@ -226,7 +232,7 @@ impl Desktop {
     /// later. The request was answered, so the reminder turns off.
     fn star_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(card) = self
-            .ui
+            .overlay
             .star
             .card
             .as_mut()
@@ -237,14 +243,20 @@ impl Desktop {
         card.starred = Some(Instant::now());
         card.expires = None;
         self.prefs.set(REMIND, false);
-        self.request("open_repository", json!({}), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::OpenRepository,
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
         cx.notify();
     }
 
     /// Turns the reminder off and says where it can be turned on again.
     fn star_quiet(&mut self, cx: &mut Context<Self>) {
         if !self
-            .ui
+            .overlay
             .star
             .card
             .as_ref()
@@ -275,7 +287,7 @@ impl Desktop {
         if !self.options.test {
             return button;
         }
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         button.child(
             canvas(
                 move |bounds, _, _| {
@@ -295,8 +307,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<(AnyElement, bool)> {
-        let card = self.ui.star.card.as_ref()?;
-        let p = self.palette;
+        let card = self.overlay.star.card.as_ref()?;
+        let p = self.nav.palette;
         let reduce = cx.reduce_motion();
         let drawn = card.drawn.get().unwrap_or_else(|| {
             let now = Instant::now();
@@ -427,7 +439,7 @@ impl Desktop {
             )
             .flex_1()
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                if let Some(card) = &mut this.ui.star.card {
+                if let Some(card) = &mut this.overlay.star.card {
                     card.lit = *hovered;
                 }
                 cx.notify();
@@ -472,7 +484,13 @@ impl Desktop {
             .text_size(theme::font(13.))
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                 // Held while the pointer is on it.
-                if let Some(card) = this.ui.star.card.as_mut().filter(|c| c.starred.is_none()) {
+                if let Some(card) = this
+                    .overlay
+                    .star
+                    .card
+                    .as_mut()
+                    .filter(|c| c.starred.is_none())
+                {
                     card.expires =
                         (!*hovered).then(|| (card.born + STAY).max(Instant::now() + LINGER));
                 }

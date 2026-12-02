@@ -111,14 +111,15 @@ pub(super) fn open_writable(path: &Path) -> io::Result<File> {
     if let Some(file) = test_files::open(path, true) {
         return file;
     }
-    use std::os::windows::fs::OpenOptionsExt;
-    let file = OpenOptions::new()
-        .share_mode(1) // One writer per file. Readers remain available throughout recording.
-        .create(true)
-        .read(true)
-        .write(true)
-        .truncate(false)
-        .open(path)?;
+    let mut opts = OpenOptions::new();
+    opts.create(true).read(true).write(true).truncate(false);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // One writer per file. Readers remain available throughout recording.
+        opts.share_mode(1);
+    }
+    let file = opts.open(path)?;
     #[cfg(test)]
     let file = File::Disk(file);
     Ok(file)
@@ -200,7 +201,7 @@ mod tests {
         }
         drop(rec);
         // A new file with its own name table.
-        let m = moment(&dir, base + 20_000).unwrap();
+        let m = frame(&dir, base + 20_000).unwrap();
         assert_eq!(m.processes[0].name, "b.exe");
         assert_eq!(usage(&dir).first, Some(base + 20_000));
         clear(&dir).unwrap();

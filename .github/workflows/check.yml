@@ -82,8 +82,6 @@ jobs:
         run: pnpm docs:lint
       - name: Translations
         run: pnpm i18n
-      - name: Generated native adapters
-        run: pnpm check:generated
       - name: Script tests
         run: pnpm test
       - name: rustfmt

@@ -14,12 +14,12 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = lane.id;
         let bits = self.history_bits();
-        let points = self.history.points.as_ref();
+        let points = self.perf.history.points.as_ref();
         let reading = self.history_reading(&lane.reading);
-        let active = multi && self.history.active == id;
+        let active = multi && self.perf.history.active == id;
         let value_size = theme::font(13.);
         let mut row = div()
             .flex_none()
@@ -48,8 +48,8 @@ impl Desktop {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.history.lanes_order.press(event.position);
-                            this.history.drag = Some(Drag::Lane {
+                            this.perf.history.lanes_order.press(event.position);
+                            this.perf.history.drag = Some(Drag::Lane {
                                 id,
                                 start: event.position,
                                 moved: false,
@@ -91,11 +91,12 @@ impl Desktop {
                 .child(icon("ChevronDown", p.faint).size(px(13.)))
                 .child(layout::anchor_probe(
                     anchor.clone(),
-                    self.ui.anchors.clone(),
+                    self.nav.anchors.clone(),
                 ))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.history.active = id;
+                    this.perf.history.active = id;
                     let current = this
+                        .perf
                         .history
                         .lanes
                         .iter()
@@ -212,6 +213,7 @@ impl Desktop {
             row = row.child(self.history_overlay_chip(lane, axes, read_index, window, cx));
             // The process laid over this lane, and a way to take it off.
             if let Some(name) = self
+                .perf
                 .history
                 .curve
                 .clone()
@@ -285,12 +287,12 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let id = lane.id;
         let bits = self.history_bits();
         let primary = lane.reading.clone();
         let anchor = format!("history-overlay-{id}");
-        let probe = layout::anchor_probe(anchor.clone(), self.ui.anchors.clone());
+        let probe = layout::anchor_probe(anchor.clone(), self.nav.anchors.clone());
         let Some(overlay) = lane
             .overlay
             .as_deref()
@@ -343,6 +345,7 @@ impl Desktop {
                 .child(icon("ShieldAlertIcon", p.io).size(px(12.)))
         } else {
             let value = self
+                .perf
                 .history
                 .points
                 .as_ref()

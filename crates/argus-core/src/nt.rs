@@ -218,6 +218,32 @@ pub fn process_handles(
     Err(NTSTATUS(STATUS_INFO_LENGTH_MISMATCH))
 }
 
+/// Queries `SystemProcessInformation` using a thread-local reusable aligned
+/// buffer so periodic checks avoid repeated 512 KiB–2 MiB heap allocations.
+pub(crate) fn with_system_processes<T>(f: impl FnOnce(ProcessIter<'_>) -> T) -> Result<T, i32> {
+    thread_local! {
+        static SPI_BUF: std::cell::RefCell<AlignedBuf> =
+            std::cell::RefCell::new(AlignedBuf::with_capacity(512 * 1024));
+    }
+    SPI_BUF.with(|cell| {
+        let mut guard = cell.try_borrow_mut();
+        let mut fallback;
+        let buf = match guard {
+            Ok(ref mut b) => &mut **b,
+            Err(_) => {
+                fallback = AlignedBuf::with_capacity(512 * 1024);
+                &mut fallback
+            }
+        };
+        query_system_information(
+            windows::Wdk::System::SystemInformation::SystemProcessInformation,
+            buf,
+        )
+        .map_err(|s| s.0)?;
+        Ok(f(ProcessIter::new(buf)))
+    })
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct UnicodeString {
@@ -360,6 +386,7 @@ pub fn query_system_information(
 }
 
 /// Iterates the variable-length records of a `SystemProcessInformation` buffer.
+#[derive(Clone)]
 pub struct ProcessIter<'a> {
     buf: &'a AlignedBuf,
     offset: Option<usize>,

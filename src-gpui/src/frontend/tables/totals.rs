@@ -6,7 +6,7 @@ impl Desktop {
         &self,
         preferences: &columns::Preferences,
     ) -> HashMap<String, String> {
-        if self.page != "processes" {
+        if self.nav.page != "processes" {
             return HashMap::new();
         }
         preferences
@@ -17,17 +17,14 @@ impl Desktop {
     }
     /// The figure above a process column label.
     pub(in crate::frontend) fn column_total(&self, key: &str) -> String {
-        let sys = &self.snapshot["system"];
-        if sys.is_null() {
+        let Some(snapshot) = self.snapshot.as_ref() else {
             return String::new();
-        }
-        let processes = values(&self.snapshot["processes"]);
+        };
+        let sys = &snapshot.system;
+        let processes = &snapshot.processes;
         match key {
             "name" => {
-                let total = tr!(
-                    "processes.total",
-                    count = number(sys, "processCount") as usize
-                );
+                let total = tr!("processes.total", count = sys.process_count as usize);
                 // With system processes hidden, how many of them the list leaves out.
                 let hidden = self.visibility_rules("processes").map_or(0, |rules| {
                     processes
@@ -41,32 +38,35 @@ impl Desktop {
                     tr!("processes.totalHidden", total = total, count = hidden)
                 }
             }
-            "cpu" => format!("{}%", number(sys, "cpu").round()),
+            "cpu" => format!("{}%", f64::from(sys.cpu).round()),
             "mem" => format!(
                 "{}%",
-                (number(sys, "memUsed") / number(sys, "memTotal").max(1.) * 100.).round()
+                (sys.mem_used as f64 / (sys.mem_total as f64).max(1.) * 100.).round()
             ),
             "gpu" => {
-                let gpus = values(&self.snapshot["hardware"]["gpus"]);
+                let gpus = &snapshot.hardware.gpus;
                 if gpus.is_empty() {
                     String::new()
                 } else {
                     format!(
                         "{}%",
                         gpus.iter()
-                            .map(|g| number(g, "util"))
+                            .map(|g| f64::from(g.util))
                             .fold(0., f64::max)
                             .round()
                     )
                 }
             }
-            "io" => theme::bytes(
-                number(sys, "ioRead") + number(sys, "ioWrite") + number(sys, "ioOther"),
-                true,
-            ),
-            "diskRead" | "diskWrite" => processes
+            "io" => theme::bytes((sys.io_read + sys.io_write + sys.io_other) as f64, true),
+            "diskRead" => processes
                 .iter()
-                .filter_map(|p| p[key].as_f64())
+                .filter_map(|p| p.disk_read.map(|v| v as f64))
+                .reduce(|a, b| a + b)
+                .map(charts::byte_rate)
+                .unwrap_or_else(|| label("format.missing")),
+            "diskWrite" => processes
+                .iter()
+                .filter_map(|p| p.disk_write.map(|v| v as f64))
                 .reduce(|a, b| a + b)
                 .map(charts::byte_rate)
                 .unwrap_or_else(|| label("format.missing")),
@@ -74,7 +74,7 @@ impl Desktop {
                 let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
                 let total = processes
                     .iter()
-                    .map(|p| number(p, "netSent") + number(p, "netReceived"))
+                    .map(|p| (p.net_sent + p.net_received) as f64)
                     .sum::<f64>();
                 if total < 1. {
                     "0".into()
@@ -82,8 +82,8 @@ impl Desktop {
                     theme::network(total, bits)
                 }
             }
-            "threads" => theme::count(number(sys, "threadCount")),
-            "handles" => theme::count(number(sys, "handleCount")),
+            "threads" => theme::count(f64::from(sys.thread_count)),
+            "handles" => theme::count(f64::from(sys.handle_count)),
             _ => String::new(),
         }
     }

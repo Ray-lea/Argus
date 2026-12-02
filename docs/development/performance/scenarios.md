@@ -44,6 +44,24 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 ## 曲线尺寸与图集
 
+`node tools/window-probe/scenarios/chart-memory.mjs <模式> <输出.json>` 生成供 `perf-native.mjs --scenario` 读取的场景。对照两个程序时复用同一文件。
+
+| 模式 | 测量内容 |
+| --- | --- |
+| `resize` | 进程页在小窗和 4K 之间切换十轮，记录还原后约 1、10、30 秒的驻留，最后进入托盘并恢复 |
+| `resize-cpu` | 在 CPU 总览执行同样的步骤，观察重建期间的私有提交和作业峰值 |
+| `restore` | 4K 进程页进入托盘四秒，恢复后逐秒观察通知存在和退出时的图层与显存 |
+| `pages` | 对照 4K 进程页、CPU 总览、多核和设置页的内存、显存及呈现节拍 |
+| `idle`、`churn` | 保持列表或定期打开多核与详情，约 6、30、120 分钟时回到列表读取进程内存和缓存 |
+
+固定快照流使用 `--fixture tools/window-probe/fixtures/desktop.json --stream-fixture`。两种缩窗场景加 `--width 1240 --height 800`，输出路径后可指定轮数。`pages` 加 `--width 3840 --height 2160`。按显示器的 Windows DPI 选择 `--ui-scale`，使窗口有效缩放达到 150%。内存与显存对照使用 `--no-capture`，呈现节拍另开窗口捕获测量。
+
+`restore` 采用与 `pages` 相同的 4K 尺寸，检查 `tray-restored` 时的提示和 `notice-expired` 时的列表。提示显示期间取 `after-show-2` 至 `after-show-8` 的驻留中位数，按测试进程 PID 汇总专用显存，并分别记录私有提交和私有工作集。帧率、帧间隔和每帧进程周期使用这两个标记之间的 QPC 时间段。另用 `ARGUS_GPUI_DIAGNOSTICS=1` 核对静态前景矩形及整树估算。
+
+`idle` 和 `churn` 使用实时采样、`--history --no-capture` 和相同客户区。比较时以标记的实际时间为准。
+
+`ui-chart-work.memory` 按图像 ID 去重，`displayedBytes` 包含当前曲线缓存和画面仍引用的旧图，`readyBytes` 是已完成、等待 UI 接收的其他源像素。两者均为 CPU 端字节。`reservedBytes` 是此刻全局在途构建预留，包含已作废而工作线程仍在退出的任务；`peakRasterBuildBytes` 是该预留的进程历史峰值。进程内存与图集驻留独立读取。
+
 `scripts/ui-smoke.mjs <标签> --chart-gap` 在受限作业内回放相隔八天多的采样，检查 CPU 总图、多核图及进程概览的曲线尺寸与并行构建峰值。`ui-chart-work.peakRasterBuildBytes` 是位图及遮罩的预留峰值。
 
 `ARGUS_GPUI_DIAGNOSTICS=1` 下的 `gpu-atlas-page` 事件记录各类图集页的实际创建、释放、尺寸和字节数。同尺寸的空页在上传阶段复用时，单独记录 `gpu-atlas-reuse`。
@@ -88,9 +106,11 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 ## 采样更新与动画冻结
 
-`--snapshots` 使用固定数据检查采样更新的绘制边界：确认状态栏数值确实变化，比较缓存页面与强制完整重绘的像素，并检查传感器状态改变时设置页仍重新构建。`--snapshots` 另行检查历史页移入、完整重绘和移出后的画面。
+`--snapshots` 使用固定数据检查采样更新的绘制边界，确认状态栏数值确实变化，比较缓存页面与强制完整重绘的像素，并检查传感器状态改变时设置页仍重新构建。场景还会核对历史页移入、完整重绘和移出后的画面，并在捕获到切换前的首帧后录制页面、设备与引擎网格的入场动画，检查图表是否在过渡中消失。
 
 页面与设备切换时，还逐帧测量标题和图表区域的亮度对比度，捕捉页面、设备及首次显示 GPU 引擎网格时的空白帧。资源占用另行测量。
+
+在同一弹窗上切换界面动画后，比较固定遮罩与渐变结束时的窗口截图。页面、弹窗和标题栏按钮的颜色每通道最多相差两个灰阶，涵盖分层合成时的取整。
 
 测试控制 `freezeChartGroups` 可按区域冻结动画，传空数组恢复。区域的取值如下：
 

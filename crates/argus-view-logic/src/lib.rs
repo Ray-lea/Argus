@@ -13,12 +13,15 @@
 pub mod catalog;
 pub mod collation;
 pub mod columns;
+pub mod disk_health_sheet;
 pub mod gpu_usage;
 pub mod history_series;
 pub mod model;
+pub mod monitor_projection;
 pub mod prefs;
 pub mod regional;
 pub mod selection;
 pub mod taskbar_layout;
+pub mod units;
 pub mod update_notice;
 pub mod visibility;

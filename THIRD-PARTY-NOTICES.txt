@@ -456,7 +456,7 @@ Rust 组件（445 个）
   zune-jpeg 0.5.15（MIT OR Apache-2.0 OR Zlib）https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
 
 内核传感器模块（3 个组件）
-  CPU sensor register layouts 869b7e825723+cd60f10f3290+def79d66d543+44438e1ba2bd（GPL-3.0-only AND LGPL-3.0-only AND MPL-2.0 AND MIT）https://github.com/irusanov/ZenStates-Core
+  CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e（GPL-3.0-only AND LGPL-3.0-only AND MPL-2.0 AND MIT）https://github.com/irusanov/ZenStates-Core
   Native installer templates (Tauri-derived) 2.12.3（MIT OR Apache-2.0）https://github.com/tauri-apps/tauri
   PawnIO.Modules 0.2.11（LGPL-2.1-or-later）https://github.com/namazso/PawnIO.Modules
 
@@ -5040,7 +5040,7 @@ Test code within encoding_rs is dedicated to the Public Domain when so
 designated (see the individual files for PD/CC0-dedicated sections).
 
 ================================================================================
-适用于：CPU sensor register layouts 869b7e825723+cd60f10f3290+def79d66d543+44438e1ba2bd
+适用于：CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e
 ================================================================================
 
 Copyright (C) <year>  <name of author>
@@ -5720,7 +5720,7 @@ Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
 
 ================================================================================
-适用于：CPU sensor register layouts 869b7e825723+cd60f10f3290+def79d66d543+44438e1ba2bd
+适用于：CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e
 ================================================================================
 
 Copyright (C) 2007 Free Software  Foundation, Inc. <https://fsf.org/>
@@ -6523,7 +6523,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-适用于：CPU sensor register layouts 869b7e825723+cd60f10f3290+def79d66d543+44438e1ba2bd
+适用于：CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e
 ================================================================================
 
 Copyright (c) 2026 Zorko
@@ -6596,7 +6596,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 MIT OR Apache-2.0
 
 ================================================================================
-适用于：CPU sensor register layouts 869b7e825723+cd60f10f3290+def79d66d543+44438e1ba2bd
+适用于：CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e
 ================================================================================
 
 Mozilla Public License Version 2.0
@@ -7117,10 +7117,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-适用于：CPU sensor register layouts 869b7e825723+cd60f10f3290+def79d66d543+44438e1ba2bd
+适用于：CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e
 ================================================================================
 
-Register layout data adapted from ZenStates-Core, LibreHardwareMonitor, GNR-SMU and RyzenAdj contributors.
+Register layout data adapted from ZenStates-Core, SMUDebugTool, LibreHardwareMonitor, GNR-SMU, RyzenAdj and TuxTimings contributors.
 
 ================================================================================
 适用于：chrono 0.4.45

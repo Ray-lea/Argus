@@ -2,28 +2,39 @@
 //! reads completed network frames; it never waits for a service round trip.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(test)]
+use std::time::Instant;
 
-use argus_core::Snapshot;
 use argus_core::actions::ActionError;
 use argus_core::process::ProcessRow;
 use argus_core::rules::{self, ProcessRule, RuleEngine, RuleStats};
+use argus_core::{ProcessBirthMs, Snapshot};
 
-use crate::{NetworkFrame, Operation, Reply};
+use crate::NetworkFrame;
+use crate::poller::HostSnapshotPoller;
+use crate::protocol::ApplyRuleOp;
+use crate::util::Handle;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 trait Executor: Send + 'static {
     fn refresh(&mut self) -> u64;
-    fn apply(&mut self, rule: &ProcessRule, pid: u32, created: i64) -> Result<(), ActionError>;
+    fn apply(
+        &mut self,
+        rule: &ProcessRule,
+        pid: u32,
+        created: ProcessBirthMs,
+    ) -> Result<(), ActionError>;
 }
 
 struct ServiceExecutor {
     elevated: bool,
     pipe: &'static str,
-    route: Result<Option<u32>, String>,
+    route: Result<Option<(u32, Arc<Handle>)>, u32>,
     /// A service process that speaks another protocol. It refuses rules
     /// without running them, so they run here while it keeps running.
     outdated: Option<u32>,
@@ -34,30 +45,37 @@ impl Executor for ServiceExecutor {
         self.route = if self.elevated {
             Ok(None)
         } else {
-            crate::install::running_pid().map_err(crate::util::message)
+            crate::verified::global().pinned()
         };
-        if matches!(self.route, Ok(Some(pid)) if self.outdated == Some(pid)) {
+        if matches!(&self.route, Ok(Some((pid, _))) if self.outdated == Some(*pid)) {
             self.route = Ok(None);
         }
-        match self.route {
+        match &self.route {
             Ok(None) => 0,
             Err(_) => 1,
-            Ok(Some(pid)) => u64::from(pid) + 2,
+            Ok(Some((pid, _))) => u64::from(*pid) + 2,
         }
     }
 
-    fn apply(&mut self, rule: &ProcessRule, pid: u32, created: i64) -> Result<(), ActionError> {
+    fn apply(
+        &mut self,
+        rule: &ProcessRule,
+        pid: u32,
+        created: ProcessBirthMs,
+    ) -> Result<(), ActionError> {
         let server = self
             .route
             .as_ref()
-            .map_err(|e| ActionError::Os(e.clone()))?;
-        let Some(server) = *server else {
+            .map_err(|&e| ActionError::Os(argus_core::diagnostics::code(e)))?;
+        let Some((server, handle)) = server.as_ref() else {
             return rules::apply_rule(rule, pid, created);
         };
-        let reply = match crate::pipe::request_with_timeout(
+        let server = *server;
+        match crate::pipe::call_pinned(
             self.pipe,
+            handle,
             server,
-            Operation::ApplyRule {
+            ApplyRuleOp {
                 pid,
                 create_time: created,
                 priority: rule.priority,
@@ -65,26 +83,21 @@ impl Executor for ServiceExecutor {
             },
             TIMEOUT,
         ) {
-            Ok(reply) => reply,
+            Ok(result) => result,
             // Nothing ran. The next refresh reports a local executor, so the
             // engine checks every process again.
             Err(crate::util::INCOMPATIBLE) => {
                 self.outdated = Some(server);
                 self.route = Ok(None);
-                return rules::apply_rule(rule, pid, created);
+                rules::apply_rule(rule, pid, created)
             }
             Err(e) => {
-                let message = crate::util::message(e);
-                self.route = Err(message.clone());
-                return Err(ActionError::Os(message));
+                if crate::verified::should_invalidate(e) {
+                    crate::verified::global().invalidate_pid(server);
+                }
+                self.route = Err(e);
+                Err(ActionError::Os(argus_core::diagnostics::code(e)))
             }
-        };
-        match reply {
-            Reply::Done => Ok(()),
-            Reply::Error(e) => Err(e),
-            _ => Err(ActionError::Os(crate::util::message(
-                crate::util::INCOMPATIBLE,
-            ))),
         }
     }
 }
@@ -92,7 +105,7 @@ impl Executor for ServiceExecutor {
 #[derive(Clone)]
 struct Target {
     pid: u32,
-    created: i64,
+    created: ProcessBirthMs,
     name: Arc<str>,
 }
 
@@ -105,7 +118,7 @@ struct RuleControl {
     stop: bool,
 }
 
-type RuleShared = Arc<(Mutex<RuleControl>, Condvar)>;
+type RuleShared = Arc<(Mutex<RuleControl>, Condvar, AtomicBool)>;
 
 pub struct RuleRunner {
     shared: RuleShared,
@@ -113,6 +126,13 @@ pub struct RuleRunner {
 }
 
 impl RuleRunner {
+    pub fn inactive() -> Self {
+        Self {
+            shared: RuleShared::default(),
+            thread: None,
+        }
+    }
+
     pub fn spawn(elevated: bool) -> Self {
         Self::with_executor(ServiceExecutor {
             elevated,
@@ -191,10 +211,17 @@ impl RuleRunner {
     }
 
     pub fn set_rules(&self, rules: Vec<ProcessRule>) {
+        let has_active = rules
+            .iter()
+            .any(|r| r.enabled && (r.priority.is_some() || r.efficiency.is_some()));
         let mut control = self.shared.0.lock().unwrap();
+        self.shared.2.store(has_active, Ordering::Release);
         control.rules = Arc::new(rules);
         control.version += 1;
         control.stats.clear();
+        if !has_active {
+            control.pending = None;
+        }
         self.shared.1.notify_one();
     }
 
@@ -203,10 +230,13 @@ impl RuleRunner {
     }
 
     pub fn observe(&self, processes: &[ProcessRow]) {
+        if self.thread.is_none() || !self.shared.2.load(Ordering::Acquire) {
+            return;
+        }
         self.submit(
             processes
                 .iter()
-                .filter(|p| p.create_time > 0)
+                .filter(|p| p.create_time.is_known())
                 .map(|p| Target {
                     pid: p.pid,
                     created: p.create_time,
@@ -237,17 +267,13 @@ impl Drop for RuleRunner {
     }
 }
 
-#[derive(Clone, Default)]
-struct CachedNetwork {
-    frame: Option<Arc<NetworkFrame>>,
-    received: Option<Instant>,
-}
-
 #[derive(Default)]
 struct Rates {
     previous: Option<Arc<NetworkFrame>>,
-    identities: HashMap<u32, i64>,
-    values: HashMap<u32, (i64, u64, u64)>,
+    identities: HashMap<u32, ProcessBirthMs>,
+    values: HashMap<u32, (ProcessBirthMs, u64, u64)>,
+    old_scratch: HashMap<u32, (u64, u64, u64)>,
+    current_scratch: HashMap<u32, ProcessBirthMs>,
 }
 
 impl Rates {
@@ -267,22 +293,42 @@ impl Rates {
         if let Some(previous) = same_epoch
             && advance
         {
-            let old: HashMap<_, _> = previous
-                .counters
-                .iter()
-                .map(|&(pid, generation, _, sent, received)| (pid, (generation, sent, received)))
-                .collect();
-            let current: HashMap<_, _> = processes.iter().map(|p| (p.pid, p.create_time)).collect();
+            self.old_scratch.clear();
+            let old_reserve = previous.counters.len() + 32;
+            if self.old_scratch.capacity() > old_reserve * 2 {
+                self.old_scratch.shrink_to(old_reserve);
+            }
+            self.old_scratch.extend(
+                previous
+                    .counters
+                    .iter()
+                    .map(|&(pid, generation, _, sent, received)| {
+                        (pid, (generation, sent, received))
+                    }),
+            );
+            self.current_scratch.clear();
+            let proc_reserve = processes.len() + 32;
+            if self.current_scratch.capacity() > proc_reserve * 2 {
+                self.current_scratch.shrink_to(proc_reserve);
+            }
+            self.current_scratch
+                .extend(processes.iter().map(|p| (p.pid, p.create_time)));
             let elapsed = frame.elapsed_us - previous.elapsed_us;
+            let prev_vals = self.values.len();
             self.values.clear();
+            let val_reserve = prev_vals + 32;
+            if self.values.capacity() > val_reserve * 2 {
+                self.values.shrink_to(val_reserve);
+            }
             for &(pid, generation, first_us, sent, received) in &frame.counters {
-                let Some(&created) = current
+                let Some(&created) = self
+                    .current_scratch
                     .get(&pid)
                     .filter(|&&c| self.identities.get(&pid) == Some(&c))
                 else {
                     continue;
                 };
-                let baseline = match old.get(&pid) {
+                let baseline = match self.old_scratch.get(&pid) {
                     Some(&(g, s, r)) if g == generation => Some((s, r)),
                     _ if first_us > previous.elapsed_us => Some((0, 0)),
                     _ => None,
@@ -313,76 +359,49 @@ impl Rates {
             }
         }
         if advance {
-            self.identities = processes.iter().map(|p| (p.pid, p.create_time)).collect();
+            self.identities.clear();
+            let proc_reserve = processes.len() + 32;
+            if self.identities.capacity() > proc_reserve * 2 {
+                self.identities.shrink_to(proc_reserve);
+            }
+            self.identities
+                .extend(processes.iter().map(|p| (p.pid, p.create_time)));
             self.previous = Some(frame);
         }
     }
 }
 
 pub struct NetworkClient {
-    tx: Option<mpsc::SyncSender<()>>,
-    cache: Arc<Mutex<CachedNetwork>>,
-    thread: Option<JoinHandle<()>>,
+    poller: HostSnapshotPoller<Option<Arc<NetworkFrame>>>,
     rates: Rates,
-    last_cache: CachedNetwork,
 }
 
 impl NetworkClient {
     pub fn spawn() -> Self {
         let mut diagnostics = crate::diagnostics::Probe::default();
         Self::with_reader(move || {
-            let pid = crate::util::stage("network service lookup", crate::install::running_pid())
-                .ok()??;
-            match crate::util::stage(
+            let (pid, frame) = crate::util::stage(
                 "network snapshot request",
-                crate::pipe::request_with_timeout(
+                crate::verified::global().call_with_pid(
                     crate::PIPE_NAME,
-                    pid,
-                    Operation::NetworkSnapshot,
+                    crate::protocol::NetworkSnapshotOp,
                     TIMEOUT,
                 ),
             )
-            .ok()?
-            {
-                Reply::Network(frame) => {
-                    if frame.is_none() {
-                        diagnostics.collect(pid);
-                    }
-                    frame
-                }
-                _ => {
-                    argus_core::diagnostics::warn(
-                        "network snapshot request",
-                        "unexpected reply type",
-                    );
-                    None
-                }
+            .ok()??;
+            if frame.is_none() {
+                diagnostics.collect(pid);
             }
+            frame
         })
     }
 
     fn with_reader(mut read: impl FnMut() -> Option<NetworkFrame> + Send + 'static) -> Self {
-        let (tx, rx) = mpsc::sync_channel(1);
-        let cache: Arc<Mutex<CachedNetwork>> = Arc::default();
-        let shared = cache.clone();
-        let thread = std::thread::Builder::new()
-            .name("argus-network-client".into())
-            .spawn(move || {
-                while rx.recv().is_ok() {
-                    let frame = read().map(Arc::new);
-                    *shared.lock().unwrap() = CachedNetwork {
-                        frame,
-                        received: Some(Instant::now()),
-                    };
-                }
-            })
-            .expect("spawn service network client");
         Self {
-            tx: Some(tx),
-            cache,
-            thread: Some(thread),
+            poller: HostSnapshotPoller::spawn_triggered("argus-network-client", move || {
+                read().map(Arc::new)
+            }),
             rates: Rates::default(),
-            last_cache: CachedNetwork::default(),
         }
     }
 
@@ -392,17 +411,12 @@ impl NetworkClient {
             self.rates = Rates::default();
             return;
         }
-        if let Some(tx) = &self.tx {
-            let _ = tx.try_send(());
-        }
-        if let Ok(cache) = self.cache.try_lock() {
-            self.last_cache = cache.clone();
-        }
+        self.poller.trigger();
         let frame = self
-            .last_cache
-            .received
-            .filter(|t| t.elapsed() <= interval * 2 + TIMEOUT)
-            .and(self.last_cache.frame.clone());
+            .poller
+            .poll_latest()
+            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT)
+            .and_then(|cached| cached.value.clone());
         if let Some(frame) = frame {
             self.rates.apply(frame, &mut snapshot.processes);
             snapshot.process_network = true;
@@ -412,20 +426,12 @@ impl NetworkClient {
     }
 }
 
-impl Drop for NetworkClient {
-    fn drop(&mut self) {
-        self.tx = None;
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use argus_core::actions::Priority;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::mpsc;
 
     fn rule(id: &str) -> ProcessRule {
         ProcessRule {
@@ -440,7 +446,7 @@ mod tests {
     fn target(pid: u32) -> Target {
         Target {
             pid,
-            created: 10,
+            created: ProcessBirthMs::from_raw(10),
             name: "EXAMPLE.EXE".into(),
         }
     }
@@ -455,15 +461,19 @@ mod tests {
 
     #[test]
     fn rules_run_here_while_the_service_is_outdated() {
+        use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
         let name = crate::pipe::tests::name();
         // Answers the rule's request (dropped) and the Ping after it; a third
         // request would find no listener and fail.
         let server = crate::pipe::tests::dropping_server(&name, crate::PROTOCOL - 1, 2);
         let service = std::process::id();
+        let handle = Arc::new(Handle(
+            unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, service) }.unwrap(),
+        ));
         let mut executor = ServiceExecutor {
             elevated: false,
             pipe: Box::leak(name.into_boxed_str()),
-            route: Ok(Some(service)),
+            route: Ok(Some((service, handle))),
             outdated: None,
         };
         // No action: applying it here changes nothing, and succeeds.
@@ -471,11 +481,15 @@ mod tests {
             priority: None,
             ..rule("noop")
         };
-        executor.apply(&rule, service, 0).unwrap();
+        executor
+            .apply(&rule, service, ProcessBirthMs::KERNEL_BOOT)
+            .unwrap();
         assert_eq!(server.join().unwrap(), ["ApplyRule", "Ping"]);
-        assert_eq!(executor.route, Ok(None));
+        assert!(executor.route.as_ref().unwrap().is_none());
         assert_eq!(executor.outdated, Some(service));
-        executor.apply(&rule, service, 0).unwrap();
+        executor
+            .apply(&rule, service, ProcessBirthMs::KERNEL_BOOT)
+            .unwrap();
     }
 
     struct FakeExecutor {
@@ -487,7 +501,12 @@ mod tests {
         fn refresh(&mut self) -> u64 {
             self.backend.load(Ordering::Relaxed)
         }
-        fn apply(&mut self, rule: &ProcessRule, pid: u32, _: i64) -> Result<(), ActionError> {
+        fn apply(
+            &mut self,
+            rule: &ProcessRule,
+            pid: u32,
+            _: ProcessBirthMs,
+        ) -> Result<(), ActionError> {
             self.calls.send((rule.id.clone(), pid)).unwrap();
             if let Some(gate) = self.gate.take() {
                 gate.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -571,7 +590,7 @@ mod tests {
     fn process(pid: u32, created: i64) -> ProcessRow {
         ProcessRow {
             pid,
-            create_time: created,
+            create_time: ProcessBirthMs::from_raw(created),
             name: "example.exe".into(),
             gpu_dedicated: Some(0),
             gpu_shared: Some(0),
@@ -608,7 +627,7 @@ mod tests {
         // Hidden windows sample every five seconds.
         rates.apply(frame("a", 7, 11000), &mut processes);
         assert_eq!(processes[0].net_sent, 1000);
-        processes[0].create_time = 20;
+        processes[0].create_time = ProcessBirthMs::from_raw(20);
         rates.apply(frame("a", 7, 11000), &mut processes);
         assert_eq!(processes[0].net_sent, 0);
         rates.apply(frame("a", 8, 90000), &mut processes);
@@ -742,13 +761,29 @@ mod tests {
         }
         release.send(()).unwrap();
         assert!(start.elapsed() < Duration::from_secs(1));
-        wait_for(|| client.cache.lock().unwrap().frame.is_some());
+        wait_for(|| {
+            client
+                .poller
+                .cache()
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|c| c.value.is_some())
+        });
         let mut s = snapshot();
         client.enrich(&mut s, Duration::from_secs(1));
         assert!(s.process_network);
         available.store(false, Ordering::Relaxed);
         client.enrich(&mut snapshot(), Duration::from_secs(1));
-        wait_for(|| client.cache.lock().unwrap().frame.is_none());
+        wait_for(|| {
+            client
+                .poller
+                .cache()
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|c| c.value.is_none())
+        });
         // A concurrent cache write may make try_lock retain the previous frame
         // for one sample. Wait for the sampler to observe the completed read.
         wait_for(|| {
@@ -757,14 +792,14 @@ mod tests {
             !s.process_network
         });
         // A wedged server also expires without waiting for its I/O timeout.
-        let stale = CachedNetwork {
-            frame: Some(frame("a", 1, 50)),
-            received: Some(Instant::now() - Duration::from_secs(20)),
+        let stale = crate::poller::CachedSnapshot {
+            value: Some(frame("a", 1, 50)),
+            received: Instant::now() - Duration::from_secs(20),
         };
-        client.last_cache = stale.clone();
-        let cache = client.cache.clone();
+        *client.poller.last_mut() = Some(stale.clone());
+        let cache = client.poller.cache().clone();
         let mut guard = cache.lock().unwrap();
-        *guard = stale;
+        *guard = Some(stale);
         let mut s = snapshot();
         client.enrich(&mut s, Duration::from_secs(5));
         assert!(!s.process_network);

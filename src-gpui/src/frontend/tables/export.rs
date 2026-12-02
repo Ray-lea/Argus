@@ -97,8 +97,8 @@ impl Desktop {
         &'a self,
         cx: &'a App,
     ) -> Option<&'a NativeTable> {
-        let table = self.table.as_ref()?.read(cx).delegate();
-        (table.page == self.page && !table.fields.is_empty()).then_some(table)
+        let table = self.table_chrome.table.as_ref()?.read(cx).delegate();
+        (table.page == self.nav.page && !table.fields.is_empty()).then_some(table)
     }
 
     pub(in crate::frontend) fn export_table_csv(
@@ -154,7 +154,7 @@ impl Desktop {
 mod tests {
     use super::{CellKind, CsvTable, Field, Row, suggested_name};
     use crate::frontend::tables::Track;
-    use serde_json::json;
+    use argus_core::{connections::Connection, startup::StartupItem};
     use std::sync::Arc;
 
     #[test]
@@ -183,14 +183,20 @@ mod tests {
             track: Track::Fixed(80.),
             end: false,
         };
+        let startup = |command: &str| {
+            Arc::new(StartupItem {
+                command: command.into(),
+                ..Default::default()
+            })
+        };
         let mut table = CsvTable {
             fields: vec![
                 field("command", CellKind::MonoDim),
                 field("name", CellKind::Name),
             ],
             rows: Arc::new(vec![
-                Row::item(json!({"command":"a,\"b\"\r\nc"}), "1".into(), "中文".into()),
-                Row::item(json!({"command":"\t=1+1"}), "2".into(), " @test".into()),
+                Row::startup(startup("a,\"b\"\r\nc"), "1".into(), "中文".into()),
+                Row::startup(startup("\t=1+1"), "2".into(), " @test".into()),
             ]),
             bits: false,
         };
@@ -211,6 +217,13 @@ mod tests {
 
     #[test]
     fn exported_protocols_keep_the_ipv6_tag() {
+        let conn = |protocol, ipv6| {
+            Arc::new(Connection {
+                protocol,
+                ipv6,
+                ..Default::default()
+            })
+        };
         let table = CsvTable {
             fields: vec![Field {
                 key: "protocol",
@@ -220,21 +233,9 @@ mod tests {
                 end: false,
             }],
             rows: Arc::new(vec![
-                Row::item(
-                    json!({"protocol":"tcp","ipv6":false}),
-                    "1".into(),
-                    "a".into(),
-                ),
-                Row::item(
-                    json!({"protocol":"tcp","ipv6":true}),
-                    "2".into(),
-                    "b".into(),
-                ),
-                Row::item(
-                    json!({"protocol":"udp","ipv6":true}),
-                    "3".into(),
-                    "c".into(),
-                ),
+                Row::connection(conn("tcp", false), "1".into(), "a".into()),
+                Row::connection(conn("tcp", true), "2".into(), "b".into()),
+                Row::connection(conn("udp", true), "3".into(), "c".into()),
             ]),
             bits: false,
         };

@@ -65,11 +65,27 @@ impl Catalog {
 
 // FNV-1a is specified here (unlike DefaultHasher) so the same hardware identity
 // produces the same compact key across builds. Never persist raw serials or PnP paths.
-fn hardware_id(identity: &str) -> String {
-    let hash = identity.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+fn hardware_id_bytes(bytes: impl Iterator<Item = u8>) -> [u8; 16] {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let hash = bytes.fold(0xcbf29ce484222325u64, |h, b| {
         (h ^ u64::from(b.to_ascii_lowercase())).wrapping_mul(0x100000001b3)
     });
-    format!("{hash:016x}")
+    let mut out = [0u8; 16];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let nibble = ((hash >> ((15 - i) * 4)) & 0xf) as usize;
+        *slot = HEX[nibble];
+    }
+    out
+}
+
+fn mean_iter(it: impl Iterator<Item = f64>) -> Option<f64> {
+    let mut sum = 0.0;
+    let mut count = 0usize;
+    for v in it {
+        sum += v;
+        count += 1;
+    }
+    (count > 0).then(|| sum / count as f64)
 }
 
 pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups) -> Vec<f64> {
@@ -134,19 +150,31 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     ] {
         set(key, unit, "cpu", "", None, value);
     }
+    let mut key_buf = String::with_capacity(64);
+    let mut label_buf = String::new();
+    let mut id_buf = String::new();
     if let Some(sensor) = sensors {
+        use std::fmt::Write;
         for f in &sensor.board_fans {
-            let id = f.channel.to_string();
-            let label = match &sensor.board_sensor {
-                Some(chip) => format!("{chip} #{}", u16::from(f.channel) + 1),
-                None => format!("#{}", u16::from(f.channel) + 1),
-            };
+            id_buf.clear();
+            let _ = write!(&mut id_buf, "{}", f.channel);
+            label_buf.clear();
+            match &sensor.board_sensor {
+                Some(chip) => {
+                    let _ = write!(&mut label_buf, "{chip} #{}", u16::from(f.channel) + 1);
+                }
+                None => {
+                    let _ = write!(&mut label_buf, "#{}", u16::from(f.channel) + 1);
+                }
+            }
+            key_buf.clear();
+            let _ = write!(&mut key_buf, "fan.{id_buf}");
             set(
-                &format!("fan.{id}"),
+                &key_buf,
                 "rpm",
                 "cpu",
-                &label,
-                Some(&id),
+                &label_buf,
+                Some(&id_buf),
                 Some(f.rpm.into()),
             );
         }
@@ -173,10 +201,11 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     let mut dr = (!hw.disks.is_empty()).then_some(0.);
     let mut dw = dr;
     for d in &hw.disks {
+        use std::fmt::Write;
         dr = dr.zip(d.read).map(|(a, b)| a + b as f64);
         dw = dw.zip(d.write).map(|(a, b)| a + b as f64);
-        let id = if !d.info.history_id.is_empty() {
-            hardware_id(&d.info.history_id)
+        let id_hex = if !d.info.history_id.is_empty() {
+            hardware_id_bytes(d.info.history_id.bytes())
         } else if !d.info.model.is_empty()
             && hw
                 .disks
@@ -185,10 +214,13 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
                 .count()
                 == 1
         {
-            hardware_id(&format!("{}-{}", d.info.model, d.info.size))
+            id_buf.clear();
+            let _ = write!(&mut id_buf, "{}-{}", d.info.model, d.info.size);
+            hardware_id_bytes(id_buf.bytes())
         } else {
             continue;
         };
+        let id = std::str::from_utf8(&id_hex).unwrap();
         for (metric, unit, v) in [
             ("read", "bytesPerSecond", d.read.map(|v| v as f64)),
             ("write", "bytesPerSecond", d.write.map(|v| v as f64)),
@@ -196,26 +228,24 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             ("response", "milliseconds", d.response_ms.map(f64::from)),
             ("temp", "celsius", d.temperature.map(f64::from)),
         ] {
-            set(
-                &format!("disk.{id}.{metric}"),
-                unit,
-                "disk",
-                &d.info.model,
-                Some(&id),
-                v,
-            );
+            key_buf.clear();
+            let _ = write!(&mut key_buf, "disk.{id}.{metric}");
+            set(&key_buf, unit, "disk", &d.info.model, Some(id), v);
         }
     }
     set("diskRead", "bytesPerSecond", "disk", "", None, dr);
     set("diskWrite", "bytesPerSecond", "disk", "", None, dw);
     let (mut rx, mut tx) = (0., 0.);
     for n in &hw.nics {
+        use std::fmt::Write;
         rx += n.rx as f64;
         tx += n.tx as f64;
         let id = &n.info.history_guid;
         for (metric, v) in [("receive", n.rx), ("send", n.tx)] {
+            key_buf.clear();
+            let _ = write!(&mut key_buf, "nic.{id}.{metric}");
             set(
-                &format!("nic.{id}.{metric}"),
+                &key_buf,
                 "bytesPerSecond",
                 "network",
                 &n.info.name,
@@ -242,8 +272,9 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         Some(hw.gpus.iter().map(|g| g.util).fold(0., f32::max) as f64),
     );
     for g in &hw.gpus {
-        let id = if let Some(identity) = &g.info.history_id {
-            hardware_id(identity)
+        use std::fmt::Write;
+        let id_hex = if let Some(identity) = &g.info.history_id {
+            hardware_id_bytes(identity.bytes())
         } else if !g.info.name.is_empty()
             && hw
                 .gpus
@@ -252,10 +283,11 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
                 .count()
                 == 1
         {
-            hardware_id(&g.info.name)
+            hardware_id_bytes(g.info.name.bytes())
         } else {
             continue;
         };
+        let id = std::str::from_utf8(&id_hex).unwrap();
         for (metric, unit, v) in [
             ("util", "percent", Some(g.util as f64)),
             ("dedicated", "bytes", Some(g.dedicated_used as f64)),
@@ -271,25 +303,17 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             ("clock", "megahertz", g.clock_mhz.map(f64::from)),
             ("fan", "rpm", g.fan_rpm.map(f64::from)),
         ] {
-            set(
-                &format!("gpu.{id}.{metric}"),
-                unit,
-                "gpu",
-                &g.info.name,
-                Some(&id),
-                v,
-            );
+            key_buf.clear();
+            let _ = write!(&mut key_buf, "gpu.{id}.{metric}");
+            set(&key_buf, unit, "gpu", &g.info.name, Some(id), v);
         }
     }
-    let mean = |values: &[f64]| {
-        (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
-    };
     let bs = &hw.batteries;
     for (key, unit, v) in [
         (
             "battery",
             "percent",
-            mean(&bs.iter().map(|b| b.percent as f64).collect::<Vec<_>>()),
+            mean_iter(bs.iter().map(|b| b.percent as f64)),
         ),
         (
             "batteryRate",
@@ -301,20 +325,15 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         (
             "batteryVoltage",
             "volts",
-            mean(
-                &bs.iter()
-                    .filter_map(|b| b.voltage.map(|mv| f64::from(mv) / 1000.))
-                    .collect::<Vec<_>>(),
+            mean_iter(
+                bs.iter()
+                    .filter_map(|b| b.voltage.map(|mv| f64::from(mv) / 1000.)),
             ),
         ),
         (
             "batteryTemp",
             "celsius",
-            mean(
-                &bs.iter()
-                    .filter_map(|b| b.temperature.map(f64::from))
-                    .collect::<Vec<_>>(),
-            ),
+            mean_iter(bs.iter().filter_map(|b| b.temperature.map(f64::from))),
         ),
     ] {
         set(key, unit, "battery", "", None, v);
@@ -459,21 +478,22 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 5.0, Vec::new()));
         }
         drop(rec);
-        let m = moment(&dir, base + 1_000).unwrap();
-        assert_eq!(m.system.battery, Some(40.0));
-        assert_eq!(m.system.battery_rate, Some(-10_000.0));
-        let m = moment(&dir, base + 6_000).unwrap();
-        assert_eq!(m.system.battery, Some(50.0));
-        assert_eq!(m.system.battery_rate, Some(5_000.0));
+        let m = frame(&dir, base + 1_000).unwrap();
+        assert_eq!(m.system["battery"], Some(40.0));
+        assert_eq!(m.system["batteryRate"], Some(-10_000.0));
+        let m = frame(&dir, base + 6_000).unwrap();
+        assert_eq!(m.system["battery"], Some(50.0));
+        assert_eq!(m.system["batteryRate"], Some(5_000.0));
         // The battery-less frames keep both absent.
-        let m = moment(&dir, base + 12_000).unwrap();
-        assert_eq!(m.system.battery, None);
-        assert_eq!(m.system.battery_rate, None);
+        let m = frame(&dir, base + 12_000).unwrap();
+        assert_eq!(m.system.get("battery").copied().flatten(), None);
+        assert_eq!(m.system.get("batteryRate").copied().flatten(), None);
         // Buckets carry the average of the frames that had a battery.
-        let points = legacy_series(&dir, base, base + 15_000, 3);
-        assert_eq!(points[0].battery, Some(40.0));
-        assert_eq!(points[1].battery, Some(50.0));
-        assert_eq!(points[2].battery, None);
+        let points = series(&dir, base, base + 10_000, 5_000, base, &["battery".into()]);
+        assert_eq!(
+            points.series["battery"].mean,
+            vec![Some(40.0), Some(50.0), None]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -491,9 +511,9 @@ mod tests {
             rec.record(&s);
         }
         drop(rec);
-        let m = moment(&dir, base).unwrap();
-        assert_eq!(m.system.battery, Some(50.0));
-        assert_eq!(m.system.battery_rate, Some(-8_000.0));
+        let m = frame(&dir, base).unwrap();
+        assert_eq!(m.system["battery"], Some(50.0));
+        assert_eq!(m.system["batteryRate"], Some(-8_000.0));
         let _ = fs::remove_dir_all(&dir);
     }
 

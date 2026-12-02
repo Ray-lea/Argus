@@ -1,12 +1,13 @@
 //! Installed memory modules, from the SMBIOS tables (type 17, Memory Device).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
     FIRMWARE_TABLE_PROVIDER, GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable,
 };
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MemoryInfo {
     /// Physically installed RAM in bytes (includes hardware-reserved memory).
     pub installed: u64,
@@ -20,8 +21,10 @@ pub struct MemoryInfo {
     pub kind: Option<String>,
 }
 
+#[cfg(windows)]
 const RSMB: FIRMWARE_TABLE_PROVIDER = FIRMWARE_TABLE_PROVIDER(u32::from_be_bytes(*b"RSMB"));
 
+#[cfg(windows)]
 pub fn memory_info() -> MemoryInfo {
     let mut info = MemoryInfo::default();
     let mut kb = 0u64;
@@ -65,6 +68,7 @@ pub fn memory_info() -> MemoryInfo {
     info
 }
 
+#[cfg(windows)]
 fn read_memory_device(d: &[u8], info: &mut MemoryInfo) {
     let u16_at = |o: usize| d.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
     info.slots_total += 1;

@@ -1,28 +1,31 @@
 //! One observed run's readings over a window, in the shape the history page
 //! draws the system's (`history::HistorySeries`), so that the observation
 //! page draws them with the same lanes, navigator and tooltips.
-use super::{SAMPLE_MS, SeriesQuery, WatchPoint, WatchState};
+use super::{
+    SAMPLE_MS, SeriesQuery, WatchState,
+    chunks::{ChunkedRing, CompactPoint, PointSample},
+};
 use crate::history::{Column, Gap, HistorySeries};
-use std::collections::VecDeque;
+
+const RECENT_CHUNK: usize = 32;
 
 /// Full-resolution snapshots of one (PID, creation time) in this session.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct RecentRun {
-    samples: VecDeque<(WatchPoint, i64)>,
+    samples: ChunkedRing<(CompactPoint, i64), RECENT_CHUNK>,
     evicted: bool,
 }
 
 impl RecentRun {
-    pub(super) fn latest(&self) -> Option<&WatchPoint> {
+    pub(super) fn latest(&self) -> Option<&CompactPoint> {
         self.samples.back().map(|(p, _)| p)
     }
 
-    pub(super) fn push(&mut self, point: WatchPoint, span: i64) {
-        if let Some((last, _)) = self.samples.back_mut()
-            && last.ts == point.ts
-            && last.state == point.state
-        {
-            *last = point;
+    pub(super) fn push(&mut self, point: CompactPoint, span: i64) {
+        if self.samples.replace_back_if(
+            |(last, _)| last.ts == point.ts && last.state == point.state,
+            (point, span),
+        ) {
             return;
         }
         if self.samples.len() >= crate::history::MAX_RECENT {
@@ -30,6 +33,11 @@ impl RecentRun {
             self.evicted = true;
         }
         self.samples.push_back((point, span));
+    }
+
+    pub(super) fn needs_prune(&self, now: i64) -> bool {
+        let cutoff = now.saturating_sub(crate::history::RECENT_MS);
+        self.samples.is_empty() || self.samples.front().is_some_and(|(p, _)| p.ts < cutoff)
     }
 
     pub(super) fn prune(&mut self, now: i64) -> bool {
@@ -117,12 +125,47 @@ impl Bucket {
     }
 }
 
+enum SampleRef<'a, P> {
+    Disk(&'a P),
+    Live(&'a CompactPoint),
+}
+
+impl<P: PointSample> PointSample for SampleRef<'_, P> {
+    fn ts(&self) -> i64 {
+        match self {
+            Self::Disk(p) => p.ts(),
+            Self::Live(p) => p.ts(),
+        }
+    }
+
+    fn state(&self) -> WatchState {
+        match self {
+            Self::Disk(p) => p.state(),
+            Self::Live(p) => p.state(),
+        }
+    }
+
+    fn has_any_metric(&self) -> bool {
+        match self {
+            Self::Disk(p) => p.has_any_metric(),
+            Self::Live(p) => p.has_any_metric(),
+        }
+    }
+
+    fn metric(&self, key: &str) -> Option<f64> {
+        match self {
+            Self::Disk(p) => p.metric(key),
+            Self::Live(p) => p.metric(key),
+        }
+    }
+}
+
 /// The run's `points`, oldest first, over the query's window: each record
 /// as one sample at the source resolution (one-second queries for recent
 /// snapshots), else averages over aligned buckets with extremes (`BANDED` and
 /// wider). Where samples went missing between two records the answer holds
 /// a gap. An answer the window or keys would make too large is empty.
-pub(super) fn series<'a, I: Iterator<Item = &'a WatchPoint>>(
+pub(super) fn series<'a, P: PointSample + 'a, I: Iterator<Item = &'a P>>(
     saved: impl FnOnce(i64) -> I,
     recent: Option<&'a RecentRun>,
     query: &SeriesQuery,
@@ -169,29 +212,28 @@ pub(super) fn series<'a, I: Iterator<Item = &'a WatchPoint>>(
         .then(|| saved(first))
         .into_iter()
         .flatten()
-        .take_while(|p| p.ts < cut)
-        .map(|p| (p, None));
+        .take_while(|p| p.ts() < cut)
+        .map(|p| (SampleRef::Disk(p), None));
     let live = recent
         .into_iter()
         .flat_map(|r| &r.samples)
         .filter(|(p, _)| p.ts >= cut)
-        .map(|(p, span)| (p, Some(*span)));
+        .map(|(p, span)| (SampleRef::Live(p), Some(*span)));
     let mut points = disk.chain(live).peekable();
     while let Some((point, live_span)) = points.next() {
+        let point_ts = point.ts();
         if !point.has_any_metric() {
-            if point.state == WatchState::Gap {
+            if point.state() == WatchState::Gap {
                 let start =
-                    previous.map_or(point.ts, |(ts, span)| ts.saturating_add(span).min(point.ts));
+                    previous.map_or(point_ts, |(ts, span)| ts.saturating_add(span).min(point_ts));
                 missing.get_or_insert(start);
-                missing_end = point
-                    .ts
-                    .saturating_add(live_span.unwrap_or(SAMPLE_MS).max(1));
+                missing_end = point_ts.saturating_add(live_span.unwrap_or(SAMPLE_MS).max(1));
             } else if missing.is_some() {
-                missing_end = point.ts;
+                missing_end = point_ts;
             }
             continue;
         }
-        let delta = previous.map(|(ts, _)| point.ts.saturating_sub(ts));
+        let delta = previous.map(|(ts, _)| point_ts.saturating_sub(ts));
         // Slower background sampling is valid. Recent samples carry explicit
         // interruptions; old files can also have a hole without a marker.
         let gap = missing.take().or_else(|| {
@@ -200,9 +242,9 @@ pub(super) fn series<'a, I: Iterator<Item = &'a WatchPoint>>(
                 .map(|(ts, span)| ts.saturating_add(span))
         });
         if let Some(from) = gap {
-            add_gap(&mut out, query, from, point.ts);
+            add_gap(&mut out, query, from, point_ts);
         }
-        if point.ts > query.to {
+        if point_ts > query.to {
             break;
         }
         let span = live_span
@@ -211,24 +253,24 @@ pub(super) fn series<'a, I: Iterator<Item = &'a WatchPoint>>(
                 points
                     .peek()
                     .filter(|(p, span)| span.is_none() && p.has_any_metric())
-                    .map(|(p, _)| p.ts - point.ts)
+                    .map(|(p, _)| p.ts() - point_ts)
                     .filter(|d| (1..=MAX_SPACING_MS).contains(d))
             })
             .unwrap_or(SAMPLE_MS);
-        previous = Some((point.ts, span));
+        previous = Some((point_ts, span));
         let raw = bucket
             <= if live_span.is_some() {
                 1_000
             } else {
                 SAMPLE_MS
             };
-        if point.ts < if raw { query.from } else { first } {
+        if point_ts < if raw { query.from } else { first } {
             continue;
         }
         let ts = if raw {
-            point.ts
+            point_ts
         } else {
-            align(point.ts, query.origin, bucket)
+            align(point_ts, query.origin, bucket)
         };
         newest = Some(ts);
         if acc.as_ref().is_some_and(|b| b.ts != ts)
@@ -261,8 +303,38 @@ pub(super) fn series<'a, I: Iterator<Item = &'a WatchPoint>>(
     out
 }
 
+/// Queries one run's readings from saved `entries` and optional live `recent`.
+pub(super) fn series_from_entries(
+    entries: &super::store::EntryRing,
+    recent: Option<&RecentRun>,
+    query: &SeriesQuery,
+) -> HistorySeries {
+    let key = (query.pid, query.create_time.raw());
+    series(
+        |from| {
+            let at = entries.partition_point(|e| e.point.ts < from);
+            // Two earlier readings give both the cadence at the left edge
+            // and the start of a gap crossing it. Markers between them stay.
+            let start = entries
+                .range(..at)
+                .enumerate()
+                .rev()
+                .filter(|(_, e)| (e.pid, e.created) == key && e.point.has_any_metric())
+                .nth(1)
+                .map_or(0, |(i, _)| i);
+            entries
+                .range(start..)
+                .filter(move |e| (e.pid, e.created) == key)
+                .map(|e| &e.point)
+        },
+        recent,
+        query,
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::WatchPoint;
     use super::*;
 
     fn point(ts: i64, memory: u64) -> WatchPoint {
@@ -276,7 +348,7 @@ mod tests {
     fn query(from: i64, to: i64, bucket: i64) -> SeriesQuery {
         SeriesQuery {
             pid: 1,
-            create_time: 1,
+            create_time: crate::identity::ProcessBirthMs::from_raw(1),
             from,
             to,
             bucket,
@@ -325,7 +397,7 @@ mod tests {
             (12_520, 1_020),
             (17_250, 4_730),
         ] {
-            recent.push(point(ts, 70), span);
+            recent.push(CompactPoint::from_watch_point(&point(ts, 70)), span);
         }
         recent.prune(6_000 + crate::history::RECENT_MS);
         let read = |q: &SeriesQuery| series(|_| saved.iter(), Some(&recent), q);
@@ -362,11 +434,17 @@ mod tests {
     #[test]
     fn trailing_missing_snapshots_end_the_reading_at_the_first_missing_tick() {
         let mut recent = RecentRun::default();
-        recent.push(point(30_000, 15), 30_000);
-        recent.push(WatchPoint::marker(31_000, WatchState::Gap), 1_000);
-        recent.push(WatchPoint::marker(32_000, WatchState::Gap), 1_000);
+        recent.push(CompactPoint::from_watch_point(&point(30_000, 15)), 30_000);
+        recent.push(
+            CompactPoint::from_watch_point(&WatchPoint::marker(31_000, WatchState::Gap)),
+            1_000,
+        );
+        recent.push(
+            CompactPoint::from_watch_point(&WatchPoint::marker(32_000, WatchState::Gap)),
+            1_000,
+        );
         let q = query(30_000, 33_000, 1_000);
-        let result = series(|_| std::iter::empty(), Some(&recent), &q);
+        let result = series(|_| std::iter::empty::<&WatchPoint>(), Some(&recent), &q);
         assert_eq!(result.span, [30_000]);
         assert_eq!(result.gaps.len(), 1);
         assert_eq!((result.gaps[0].from, result.gaps[0].to), (31_000, 33_000));

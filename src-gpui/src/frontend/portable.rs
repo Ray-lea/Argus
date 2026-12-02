@@ -40,23 +40,23 @@ impl Desktop {
             .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
         let onboarded = number(&self.data["settings"], "onboarding")
             >= number(welcome::configuration(), "onboardingVersion");
-        let switching = self.ui.busy.contains("onboarding")
+        let switching = self.overlay.busy.contains("onboarding")
             || self
                 .pending
                 .values()
-                .any(|pending| pending.command == "apply_administrator_mode");
+                .any(|pending| pending.command.command_name() == "apply_administrator_mode");
         let ready = visible
-            && self.welcome_checked
+            && self.overlay.welcome_checked
             && onboarded
             && !switching
-            && self.modal.is_none()
-            && !self.snapshot.is_null();
+            && self.overlay.modal.is_none()
+            && self.snapshot.is_some();
         if !ready {
-            self.ui.portable_ready = None;
+            self.overlay.portable_ready = None;
             return false;
         }
         if self
-            .ui
+            .overlay
             .portable_ready
             .get_or_insert_with(Instant::now)
             .elapsed()
@@ -64,7 +64,7 @@ impl Desktop {
         {
             return false;
         }
-        self.ui.portable_ready = None;
+        self.overlay.portable_ready = None;
         self.prefs.set(SHOWN, true);
         // One request is enough for a run.
         self.skip_star_this_run();
@@ -74,10 +74,16 @@ impl Desktop {
 
     /// Brings the notice in, whatever was shown before.
     pub(in crate::frontend) fn show_portable_notice(&mut self) {
-        let open = |command: &'static str| -> Handler {
+        let open = |make: fn() -> crate::app_command::AppCommand| -> Handler {
             Rc::new(
                 move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                    this.request(command, json!({}), None, window, cx)
+                    this.request(
+                        make(),
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 },
             )
         };
@@ -87,8 +93,14 @@ impl Desktop {
             label("shell.portable.body"),
             STAY,
             vec![
-                (label("shell.portable.website"), open("open_download_page")),
-                (label("shell.portable.github"), open("open_latest_release")),
+                (
+                    label("shell.portable.website"),
+                    open(|| crate::app_command::AppCommand::OpenDownloadPage),
+                ),
+                (
+                    label("shell.portable.github"),
+                    open(|| crate::app_command::AppCommand::OpenLatestRelease),
+                ),
             ],
         );
     }

@@ -26,7 +26,7 @@
 //!
 //! The layout measures text through `Fonts`; the interface sets and draws it
 //! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
-use argus_app::settings::{TaskbarMonitor, TaskbarSize, TaskbarStyle as Style};
+use argus_core::monitors::{TaskbarMonitor, TaskbarSize, TaskbarStyle as Style};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -995,7 +995,7 @@ mod tests {
         Cell, Fonts, Group, Look, Paint, Run, Shade, Tone, columns, font_size, lay_out,
         lay_out_within, size_scale, split,
     };
-    use argus_app::settings::{TaskbarSize, TaskbarStyle as Style};
+    use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
 
     fn look(style: Style) -> Look {
         Look {

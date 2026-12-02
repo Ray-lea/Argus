@@ -1,0 +1,239 @@
+use std::collections::HashMap;
+
+use argus_app::commands as app_commands;
+use argus_core::rules::{ProcessRule, RuleStats};
+use argus_service::ServiceStatus;
+
+use super::{HostShellPort, ServicePrivilegeRouter};
+use crate::AppState;
+use crate::autostart;
+use crate::hotkey::HotkeyError;
+use crate::native_runtime::Host;
+use crate::settings::{
+    DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
+    TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, graphics_adapter_log,
+};
+
+pub(super) fn settings_view(app: &Host) -> SettingsView {
+    settings_view_with(app, false)
+}
+
+fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
+    let store = app.settings();
+    SettingsView {
+        settings: store.get(),
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        hotkey_error: crate::hotkey::error(app),
+        default_hotkey: crate::settings::DEFAULT_HOTKEY,
+        graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
+    }
+}
+
+pub fn get_settings(app: &Host) -> SettingsView {
+    settings_view_with(app, true)
+}
+
+pub fn privileged_service_status() -> Result<ServiceStatus, String> {
+    argus_service::status().map_err(|issue| crate::errors::format_service_issue(&issue))
+}
+
+pub fn manage_privileged_service(
+    state: &AppState,
+    action: argus_service::ManageServiceAction,
+) -> Result<ServiceStatus, String> {
+    let status = argus_service::manage(action)
+        .inspect_err(|issue| {
+            log::warn!(
+                "privileged service {} failed: {}",
+                argus_core::diagnostics::action(action.as_str()),
+                issue.diagnostic()
+            );
+        })
+        .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+    if matches!(
+        action,
+        argus_service::ManageServiceAction::Start | argus_service::ManageServiceAction::Install
+    ) {
+        state.sampler.send(crate::sampler::Control::Refresh);
+    }
+    Ok(status)
+}
+
+pub fn set_language(app: &Host, language: Language) -> Result<SettingsView, String> {
+    app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
+        crate::catalog::set_locale(loc);
+    })?;
+    Ok(settings_view(app))
+}
+
+pub fn set_theme(app: &Host, theme: Theme) -> Result<SettingsView, String> {
+    app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme)?;
+    Ok(settings_view(app))
+}
+
+/// The administrator start's state, for settings and onboarding.
+pub fn administrator_status(app: &Host) -> argus_service::admin::Status {
+    crate::admin::status(app)
+}
+
+/// Turns the administrator start on or off (`admin::set_mode`).
+pub fn set_administrator_mode(
+    app: &Host,
+    enabled: bool,
+    defer: bool,
+    repair: Option<bool>,
+) -> Result<argus_service::admin::Status, String> {
+    crate::admin::set_mode(app, enabled, defer, repair)
+}
+
+/// Applies a deferred administrator start change.
+pub fn apply_administrator_mode(app: &Host) -> Result<(), String> {
+    crate::admin::apply_mode(app)
+}
+
+/// Records that the onboarding of `version` was completed or skipped.
+pub fn complete_onboarding(app: &Host, version: u32) -> Result<SettingsView, String> {
+    app_commands::complete_onboarding(app.settings(), version)?;
+    Ok(settings_view(app))
+}
+
+/// Whether the first start of a new version shows what it changed.
+pub fn set_whats_new(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+    app_commands::set_whats_new(app.settings(), enabled)?;
+    Ok(settings_view(app))
+}
+
+/// Whether a Windows notification says that an update waits.
+pub fn set_update_notify(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+    app_commands::set_update_notify(app.settings(), enabled)?;
+    Ok(settings_view(app))
+}
+
+/// Draws the interface with the graphics card or, turned off, with the
+/// system's software rasterizer. The open windows change renderer in place.
+pub fn set_hardware_acceleration(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+    app_commands::set_hardware_acceleration(app.settings(), &HostGraphicsPort, enabled)?;
+    Ok(settings_view_with(app, true))
+}
+
+/// Selects which hardware graphics adapter draws the interface while hardware
+/// acceleration on. The open windows move to the selected adapter in place.
+pub fn set_graphics_adapter(app: &Host, adapter: GraphicsAdapter) -> Result<SettingsView, String> {
+    let log_id = graphics_adapter_log(&adapter);
+    app_commands::set_graphics_adapter(app.settings(), &HostGraphicsPort, adapter, &log_id)?;
+    Ok(settings_view_with(app, true))
+}
+
+/// Records that the first start of this version has been dealt with, so what
+/// it changed does not show again.
+pub fn note_version_seen(app: &Host) -> Result<SettingsView, String> {
+    app_commands::note_version_seen(app.settings(), env!("CARGO_PKG_VERSION"))?;
+    Ok(settings_view(app))
+}
+
+pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String> {
+    app_commands::set_close_to_tray(app.settings(), value)?;
+    Ok(settings_view(app))
+}
+
+/// The tray icon's look, its hover card and what a right click opens; each
+/// one given changes, and the icon follows at once.
+pub fn set_tray(
+    app: &Host,
+    icon: Option<TrayIcon>,
+    card: Option<bool>,
+    menu: Option<TrayMenu>,
+) -> Result<SettingsView, String> {
+    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), icon, card, menu)?;
+    Ok(settings_view(app))
+}
+
+/// The desktop monitor's settings; each one given changes. The interface
+/// shows, hides or rearranges the monitor's window from the settings
+/// returned.
+pub fn set_desktop_monitor(app: &Host, patch: DesktopMonitorPatch) -> Result<SettingsView, String> {
+    app_commands::set_desktop_monitor(app.settings(), patch)?;
+    Ok(settings_view(app))
+}
+
+/// The taskbar monitor's settings; each one given changes, and the monitor
+/// follows at once.
+pub fn set_taskbar_monitor(app: &Host, patch: TaskbarMonitorPatch) -> Result<SettingsView, String> {
+    app_commands::set_taskbar_monitor(app.settings(), &HostShellPort(Some(app)), patch)?;
+    Ok(settings_view(app))
+}
+
+/// How often to sample while minimized and while in the tray, ms; takes
+/// effect at once.
+pub fn set_background_intervals(
+    app: &Host,
+    minimized: u64,
+    tray: u64,
+) -> Result<SettingsView, String> {
+    app_commands::set_background_intervals(app.settings(), &app.app().sampler, minimized, tray)?;
+    Ok(settings_view(app))
+}
+
+/// Replaces the show/hide hotkey and turns it on. On failure the old one
+/// stays.
+pub fn set_hotkey(app: &Host, hotkey: String) -> Result<SettingsView, HotkeyError> {
+    crate::hotkey::set(app, &hotkey)?;
+    Ok(settings_view(app))
+}
+
+/// Turns the hotkey on or off, keeping the combination.
+pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<SettingsView, HotkeyError> {
+    crate::hotkey::set_enabled(app, enabled)?;
+    Ok(settings_view(app))
+}
+
+/// Frees the hotkey while the settings page records a new one.
+pub fn suspend_hotkey(app: &Host) {
+    crate::hotkey::suspend(app);
+}
+
+/// Registers the saved hotkey again: after recording, or to retry one that
+/// another program held.
+pub fn resume_hotkey(app: &Host) -> SettingsView {
+    crate::hotkey::resume(app);
+    settings_view(app)
+}
+
+pub fn set_autostart(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+    let launcher = app.autolaunch();
+    if !enabled {
+        launcher.disable().map_err(|e| e.to_string())?;
+    } else if let Some(path) = argus_service::admin::launcher(&app.config().identifier) {
+        autostart::enable_admin(app, &path)?;
+    } else if autostart::running_as_copy() {
+        // Enabling as usual would name this copy of the task manager replacement.
+        autostart::enable_installed(&app.package_info().name)?;
+    } else {
+        launcher.enable().map_err(|e| e.to_string())?;
+    }
+    Ok(settings_view(app))
+}
+
+/// Replaces the process rules and applies them to running processes at once.
+pub fn set_rules(app: &Host, rules: Vec<ProcessRule>) -> Result<SettingsView, String> {
+    app_commands::set_rules(app.settings(), &app.app().sampler, rules, |rules| {
+        app.app().rules.set_rules(rules);
+    })?;
+    Ok(settings_view(app))
+}
+
+pub fn rule_stats(state: &AppState) -> HashMap<String, RuleStats> {
+    state.rules.stats()
+}
+
+/// The explicit switch action may request UAC; startup never does. Persist
+/// only after the driver is ready, so cancellation/failure leaves it off.
+pub fn set_kernel_sensors(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+    app_commands::set_kernel_sensors(
+        app.settings(),
+        &app.app().sampler,
+        &ServicePrivilegeRouter,
+        enabled,
+    )?;
+    Ok(settings_view(app))
+}

@@ -49,7 +49,7 @@
 - `details`：`"auto"` 为自动，`"closed"` 或 `false` 为关闭，其他值为打开。`detailsWidth` 设置其宽度，如同拖动边缘。
 - `dialog`：种类如 `end`、`priority`、`columns`、`visibility`、`shortcuts`、`historyRange`、`onboarding`、`whatsnew`。完整列表见 `frontend/dialogs.rs` 的 `open_dialog`，`args` 为其参数。
 - `locate`：`{ "section", "item" }`，`section` 为 `components` 时打开的是组件页。
-- `preference`：`{ "键": 值 }`。
+- `preference`：`{ "键": 值 }`，设置已保存的偏好，并将 `filter.<页面>`、`dialog.<字段>`、列宽与排序重置、进程观察及规则开关等界面操作键转发给 `FrontendAction`。
 - 偏好的简写：键名即偏好名，有 `navPosition`、`navExpanded`、`coreFilter`、`diskPage`、`historyPage` 和 `uiMotion`。另有 `windowMotion`、`historyRange`、`netUnit`、`fontSize` 和 `uiScale`。
 - `motion`：`balanced`、`pixel`、`off`，其他值为流畅。
 - `contentZoom`：0.5–3，用于复现分数缩放下的布局与滚动。
@@ -123,7 +123,7 @@
 - `data`：`{ "键": 值 }`，顶层键如 `services`、`info`、`updates`。
 - `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
 - `hold`：`{ "command", "cache"?, "args"? }`。
-- `resolve`：`{ "command", "ok", "value" }`，经正常的完成路径更新界面。
+- `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。
 - `restored`：`{ "from", "firstShow", "awayMs" }`，用于核对页面策略。
 - `chartTime`：数值，输出 `ui-chart-step`。
 - `freezeChartGroups`：组为 `vitals`、`details`、`other`。
@@ -209,7 +209,7 @@
 
 各控制的补充说明：
 
-- `inspectLayout`：同时附带 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work`、`ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
+- `inspectLayout`：输出 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work` 和 `ui-memory`。窗口信息另有 `ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
 - `inspectColumns`：列的信息包括宽度、可否拖动与移动、所需宽度与边界。
 - `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单，以及各项的文字（`items`，分隔线为空字符串）、是否不可用（`disabled`）与是否勾选（`checked`）。
 - `inspectVitals`：读数指名称以 `vital-` 开头的已记录元素。
@@ -217,6 +217,19 @@
 - `scrollTrace`：值为毫秒数。这段时间内每个滚动条在每一帧输出 `scroll` 事件（偏移、范围与滑块位置），同时记录 `wheel` 的派发时刻。
 - `delayProcessQuery`：毫秒数，最长 30 秒。
 - `settle`：空闲指没有等待回复的命令，各窗口都没有待绘制或待呈现的帧（`Window::has_frame_demand`），连续三次检查如此。`ui-settled` 带 `settled` 与 `ms`；超过 `within` 毫秒（默认 5000）仍不空闲时，以 `settled: false` 回答。定时器不计在内。
+
+`ui-memory` 按现有缓存读取条目数和缓冲区容量，字节字段以 `Bytes` 结尾。字段口径如下：
+
+| 字段 | 计量范围 |
+| --- | --- |
+| `icons` | 界面持有的 PNG 源字节、已建立的 GPUI 编码副本、已经解码完成的帧像素。各类按共享对象去重，检查本身不会触发解码 |
+| `metadata` | 采集层文件元数据的缓存条目、待处理条目与源 PNG 字节。界面通常与此处共享原始 PNG，两组源字节有重叠 |
+| `tables` | 已挂载表格的两代排版键数量和容量、按排版对象去重的文本段与字形数组容量，以及单元格和名称槽位容量 |
+| `timeline` | 指标、进程和分组序列数量与采样点数。`sampleCapacityBytes` 合计各采样队列与共享时间轴的元素容量 |
+| `recentHistory` | 当前记录器发布的近十分钟采样、保留时间跨度、帧和间断数量。`valueCapacityBytes` 计各采样值数组的容量。当前目录没有活动记录器时为 `null` |
+| `snapshots` | 对界面快照与采集最新快照去重后，分别计进程行数组和其他直接读取的向量容量。其余向量包含系统 CPU 核心、进程 GPU 引擎、会话、泄漏标注和硬件设备数组 |
+
+容量表示容器可容纳元素的空间。Windows 私有提交和工作集仍以窗口探针的进程读数为准。
 
 ## 布局检查的字段
 

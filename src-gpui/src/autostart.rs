@@ -2,11 +2,9 @@
 //! writes the running executable. Run by the task manager replacement,
 //! that is an interface copy in the privileged service's folder: it never gets
 //! updates, and the next enable or restore of the replacement deletes it. So a
-//! copy names the installed argus.exe instead, and the installed Argus points
-//! an entry that names a copy back at itself.
+//! copy names the installed argus.exe instead.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use argus_core::tr;
 use windows::Win32::Foundation::WIN32_ERROR;
@@ -88,23 +86,12 @@ pub fn is_interface_copy(path: &Path) -> bool {
         .is_some_and(argus_service::taskmgr::is_interface_name)
 }
 
-/// The program and the arguments of a `Run` command: quoted, or unquoted up
-/// to `.exe` as releases up to 0.3.4 wrote it.
+/// The program and the arguments of a `Run` command (`"<exe>" [args]`).
+#[cfg(test)]
 fn split(command: &str) -> Option<(&str, &str)> {
-    let command = command.trim_start();
-    if let Some(rest) = command.strip_prefix('"') {
-        let end = rest.find('"')?;
-        return Some((&rest[..end], rest[end + 1..].trim_start()));
-    }
-    let end = command.to_ascii_lowercase().find(".exe")? + 4;
-    Some((&command[..end], command[end..].trim_start()))
-}
-
-/// The command for `target` in place of an interface copy, with the same
-/// arguments; None when `old` does not start a copy.
-fn retarget(old: &str, target: &Path) -> Option<String> {
-    let (program, args) = split(old)?;
-    is_interface_copy(Path::new(program)).then(|| command(target, args))
+    let rest = command.trim_start().strip_prefix('"')?;
+    let end = rest.find('"')?;
+    Some((&rest[..end], rest[end + 1..].trim_start()))
 }
 
 fn command(program: &Path, args: &str) -> String {
@@ -139,20 +126,6 @@ fn install_path(location: &str, binary: &str) -> Option<PathBuf> {
     }
     let path = Path::new(dir).join(binary);
     (!is_interface_copy(&path)).then_some(path)
-}
-
-fn same_file(a: &Path, b: &Path) -> bool {
-    match (a.canonicalize(), b.canonicalize()) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
-}
-
-/// Whether `exe` may change the sign-in entry: an interface copy, or the
-/// installed argus.exe itself. A build run from anywhere else (a test or
-/// development build, an unpacked portable copy) leaves the entry alone.
-fn may_repair(exe: &Path, installed: &Path) -> bool {
-    is_interface_copy(exe) || same_file(exe, installed)
 }
 
 pub fn running_as_copy() -> bool {
@@ -211,46 +184,6 @@ pub fn follow_admin(app: &crate::native_runtime::Host, previous_source: Option<&
     }
 }
 
-static CHECKED: AtomicBool = AtomicBool::new(false);
-
-/// Points an entry that starts an interface copy (one a copy of an earlier
-/// version wrote) at the installed argus.exe, keeping its arguments and its
-/// state in the Startup apps list. Only the installed Argus or a copy does
-/// this, never a build run from elsewhere. Once per process: when the
-/// settings are first read, or before a start that handed over to a running
-/// instance exits (that instance may be the copy the entry started).
-pub fn repair_once(product: &str) {
-    if CHECKED.swap(true, Ordering::Relaxed) {
-        return;
-    }
-    let Ok(exe) = std::env::current_exe() else {
-        return;
-    };
-    let Some(target) = installed(product) else {
-        return;
-    };
-    if !may_repair(&exe, &target) {
-        return;
-    }
-    for (root, label) in [
-        (HKEY_CURRENT_USER, "current user"),
-        (HKEY_LOCAL_MACHINE, "machine"),
-    ] {
-        let Some(new) = read(root, RUN, product).and_then(|old| retarget(&old, &target)) else {
-            continue;
-        };
-        match write(root, RUN, product, &new) {
-            Ok(()) => log::info!(
-                "autostart: the {label} entry started a task manager interface copy; it now starts the installed Argus"
-            ),
-            Err(e) => log::warn!(
-                "autostart: the {label} entry starts a task manager interface copy and could not be changed: {}",
-                argus_core::diagnostics::failure(&format!("(os error {})", e.0))
-            ),
-        }
-    }
-}
-
 pub fn enabled(product: &str) -> bool {
     read(HKEY_CURRENT_USER, RUN, product).is_some()
 }
@@ -304,24 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn only_entries_that_start_a_copy_are_retargeted() {
-        let target = Path::new(r"C:\Program Files\Argus\argus.exe");
-        assert_eq!(
-            retarget(
-                r"C:\Program Files\Argus Privileged\argus-taskmgr-ui-d0a67540-30bd-4012-a790-1e6626c98fd5.exe --hidden",
-                target
-            )
-            .as_deref(),
-            Some(r#""C:\Program Files\Argus\argus.exe" --hidden"#)
-        );
-        assert_eq!(
-            retarget(r"C:\Program Files\Argus\argus.exe --hidden", target),
-            None
-        );
-        assert_eq!(retarget(r"D:\Argus\argus.exe", target), None);
-    }
-
-    #[test]
     fn the_installed_path_comes_from_the_uninstall_entry() {
         let installed = Some(PathBuf::from(r"C:\Program Files\Argus\argus.exe"));
         // The installer writes the folder quoted.
@@ -350,49 +265,6 @@ mod tests {
         ] {
             assert_eq!(install_path(location, binary), None, "{location} {binary}");
         }
-    }
-
-    #[test]
-    fn only_the_installed_argus_or_a_copy_may_repair_the_entry() {
-        struct Scratch(PathBuf);
-        impl Drop for Scratch {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
-        }
-        let root = Scratch(std::env::temp_dir().join(format!(
-            "argus-autostart-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        )));
-        let installed = root.0.join(r"Argus\argus.exe");
-        let release = root.0.join(r"target\release\argus.exe");
-        let debug = root.0.join(r"target\debug\argus.exe");
-        for path in [&installed, &release, &debug] {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, b"").unwrap();
-        }
-        assert!(may_repair(&installed, &installed));
-        // The same file however it is spelled.
-        assert!(may_repair(&root.0.join(r"ARGUS\ARGUS.EXE"), &installed));
-        assert!(may_repair(
-            &root.0.join(r"target\..\Argus\argus.exe"),
-            &installed
-        ));
-        // Test and development builds never touch the real entry.
-        assert!(!may_repair(&release, &installed));
-        assert!(!may_repair(&debug, &installed));
-        assert!(!may_repair(&release, &root.0.join(r"Missing\argus.exe")));
-        // A copy of the task manager replacement, wherever it runs from.
-        assert!(may_repair(
-            Path::new(
-                r"C:\Program Files\Argus Privileged\argus-taskmgr-ui-d0a67540-30bd-4012-a790-1e6626c98fd5.exe"
-            ),
-            &installed
-        ));
     }
 
     #[test]
@@ -428,22 +300,15 @@ mod tests {
 
     #[test]
     fn run_commands_split_into_program_and_arguments() {
-        // As releases up to 0.3.4 wrote it: unquoted, with spaces in the path.
-        assert_eq!(
-            split(r"C:\Program Files\Argus Privileged\argus-taskmgr-ui-1.exe --hidden"),
-            Some((
-                r"C:\Program Files\Argus Privileged\argus-taskmgr-ui-1.exe",
-                "--hidden"
-            ))
-        );
         assert_eq!(
             split(r#""C:\Program Files\Argus\argus.exe" --hidden"#),
             Some((r"C:\Program Files\Argus\argus.exe", "--hidden"))
         );
         assert_eq!(
-            split(r"C:\Argus\ARGUS.EXE"),
-            Some((r"C:\Argus\ARGUS.EXE", ""))
+            split(r#""C:\Argus\argus.exe""#),
+            Some((r"C:\Argus\argus.exe", ""))
         );
+        assert_eq!(split(r"C:\Program Files\Argus\argus.exe --hidden"), None);
         assert_eq!(split(r#""C:\unterminated --hidden"#), None);
         assert_eq!(split("rundll32"), None);
         assert_eq!(

@@ -72,13 +72,13 @@ impl Desktop {
     /// About asks once on arrival whether the privileged service is
     /// connected (the overview says so).
     pub(in crate::frontend) fn poll_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let epoch = self.page_epoch.to_string();
-        if self.ui.errors.get("aboutEpoch") != Some(&epoch) {
-            self.ui.errors.insert("aboutEpoch".into(), epoch);
+        let epoch = self.nav.page_epoch;
+        if self.nav.about_epoch != Some(epoch) {
+            self.nav.about_epoch = Some(epoch);
             self.request(
-                "privileged_service_status",
-                json!({}),
+                crate::app_command::AppCommand::PrivilegedServiceStatus,
                 Some("privilege"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
@@ -90,7 +90,7 @@ impl Desktop {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .size_full()
             .min_h_0()
@@ -100,7 +100,7 @@ impl Desktop {
                     .id("about-content")
                     .size_full()
                     .overflow_y_scroll()
-                    .track_scroll(&self.about_scroll)
+                    .track_scroll(&self.nav.about_scroll)
                     .flex()
                     .items_start()
                     .justify_center()
@@ -116,7 +116,7 @@ impl Desktop {
                     )
                     .child(scrollbar::scrollbar(
                         "about-scrollbar",
-                        &self.about_scroll,
+                        &self.nav.about_scroll,
                         p.dark,
                     )),
             )
@@ -125,7 +125,7 @@ impl Desktop {
 
     /// The app and this build, then where to find help.
     fn about_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let manifest = argus_app::config::manifest();
         let privilege = self.data.get("privilege").cloned().unwrap_or(Value::Null);
         let group = text(&manifest["community"], "group").to_owned();
@@ -152,8 +152,8 @@ impl Desktop {
             .bg(p.layer)
             // The hundred dots: drawn by their own layer (`hundred`).
             .child(hundred::placeholder(
-                self.hundred_place.clone(),
-                self.page_epoch,
+                self.perf.hundred_place.clone(),
+                self.nav.page_epoch,
             ))
             .child(
                 div()
@@ -225,7 +225,13 @@ impl Desktop {
                             Tone::Plain,
                         )
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.request("quit", json!({}), None, window, cx)
+                            this.request(
+                                crate::app_command::AppCommand::Quit,
+                                None,
+                                crate::app_command::RequestMeta::default(),
+                                window,
+                                cx,
+                            )
                         })),
                     ),
             );
@@ -294,7 +300,13 @@ impl Desktop {
                     Tone::Accent,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.request("open_community", json!({}), None, window, cx)
+                    this.request(
+                        crate::app_command::AppCommand::OpenCommunity,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 }))
                 .into_any_element(),
             ],
@@ -330,7 +342,13 @@ impl Desktop {
                     Tone::Accent,
                 )
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.request("open_channel", json!({}), None, window, cx)
+                    this.request(
+                        crate::app_command::AppCommand::OpenChannel,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 }))
                 .into_any_element(),
             ],
@@ -379,7 +397,13 @@ impl Desktop {
             vec![
                 self.btn("log", label("settings.about.log.open"), None, Tone::Plain)
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.request("open_log_dir", json!({}), None, window, cx)
+                        this.request(
+                            crate::app_command::AppCommand::OpenLogDir,
+                            None,
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
+                        )
                     }))
                     .into_any_element(),
             ],
@@ -408,7 +432,7 @@ impl Desktop {
     /// under GitHub's mark in ink. A whole card opens its address; the row
     /// along its foot opens the pages most visits are for.
     fn project_links(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let manifest = argus_app::config::manifest();
         let address = |url: &str| {
             url.trim_start_matches("https://")
@@ -443,7 +467,7 @@ impl Desktop {
                 website_mark,
                 address(website),
                 p.accent,
-                "open_homepage",
+                || crate::app_command::AppCommand::OpenHomepage,
                 &WEBSITE_PAGES,
                 cx,
             ))
@@ -452,7 +476,7 @@ impl Desktop {
                 repository_mark,
                 address(crate::updater::REPO),
                 p.ink,
-                "open_repository",
+                || crate::app_command::AppCommand::OpenRepository,
                 &REPOSITORY_PAGES,
                 cx,
             ))
@@ -469,12 +493,12 @@ impl Desktop {
         mark: AnyElement,
         address: String,
         tone: Hsla,
-        command: &'static str,
+        command: fn() -> crate::app_command::AppCommand,
         pages: &[(&'static str, &'static str)],
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use super::super::shift::{Anchor, live};
-        let p = self.palette;
+        let p = self.nav.palette;
         let title = label(&format!("settings.about.links.{id}.title"));
         let fill = theme::mix(p.layer, tone, 0.06);
         let lifted = theme::mix(p.layer, tone, 0.12);
@@ -483,7 +507,7 @@ impl Desktop {
         // one, muted where the link is drawn in ink.
         let address_color = if tone == p.ink { p.muted } else { link };
         let lift = self
-            .ui
+            .nav
             .lifts
             .entry(id)
             .or_insert_with(|| {
@@ -494,7 +518,7 @@ impl Desktop {
             .clone();
         let anchor = || Rc::new(Cell::new(Point::default()));
         let arrow = |color: Hsla| icon("ExternalIcon", color).size(px(14.));
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         let test = self.options.test;
         let head = div()
             .flex_1()
@@ -571,7 +595,15 @@ impl Desktop {
                 )
                 .role(Role::Link)
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.request("open_project_page", json!({"page": page}), None, window, cx)
+                    this.request(
+                        crate::app_command::AppCommand::OpenProjectPage {
+                            page: page.to_owned(),
+                        },
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    )
                 }))
                 .into_any_element()
             }));
@@ -657,7 +689,13 @@ impl Desktop {
                 }),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.request(command, json!({}), None, window, cx)
+                this.request(
+                    command(),
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                )
             }));
         live(card, lift.card, Anchor::Center, anchor()).into_any_element()
     }
@@ -672,7 +710,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(lift) = self.ui.lifts.get_mut(id) else {
+        let Some(lift) = self.nav.lifts.get_mut(id) else {
             return;
         };
         if let Some(hovered) = hovered {
@@ -689,14 +727,14 @@ impl Desktop {
         let scale = window.scale_factor();
         let rise = (2. * scale).round() / scale;
         if cx.reduce_motion() {
-            self.live_motions.stop(&key);
+            self.charts.live_motions.stop(&key);
             lift.hover.set(hover);
             lift.press.set(press);
             lift_values(&lift, rise);
         } else {
             let (from_hover, from_press) = (lift.hover.get(), lift.press.get());
             let stepped = lift.clone();
-            self.live_motions.start(
+            self.charts.live_motions.start(
                 key,
                 HOVER,
                 move |elapsed| {

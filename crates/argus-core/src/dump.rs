@@ -35,7 +35,8 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{BOOL, s, w};
 
-use crate::actions::{ActionError, image_name, open_instance};
+use crate::actions::{ActionError, InstancePolicy, image_name, open_with_policy};
+use crate::identity::ProcessBirthMs;
 use crate::util::OwnedHandle;
 
 /// What the snapshot takes: a copy-on-write clone of the address space
@@ -239,17 +240,18 @@ pub fn holds_credentials(image: &str) -> bool {
 /// to the temporary folder, as Task Manager does; returns the file's path.
 /// Acts with the caller's rights: another account's or an elevated process
 /// needs an elevated caller, and protected processes cannot be dumped.
-pub fn create(pid: u32, create_time: i64) -> Result<PathBuf, ActionError> {
+pub fn create(pid: u32, create_time: ProcessBirthMs) -> Result<PathBuf, ActionError> {
     create_in(&std::env::temp_dir(), pid, create_time)
 }
 
-fn create_in(dir: &Path, pid: u32, create_time: i64) -> Result<PathBuf, ActionError> {
+fn create_in(dir: &Path, pid: u32, create_time: ProcessBirthMs) -> Result<PathBuf, ActionError> {
     // The System process and Idle have no user-mode memory to dump.
     if pid == 0 || pid == 4 {
         return Err(ActionError::Refused);
     }
+    let policy = InstancePolicy::from_birth(create_time)?;
     // Named before any handle that reads memory is asked for.
-    let image = image_name(open_instance(pid, create_time, PROCESS_ACCESS_RIGHTS(0))?.0)?;
+    let image = image_name(open_with_policy(pid, policy, PROCESS_ACCESS_RIGHTS(0))?.0)?;
     if holds_credentials(&image) {
         return Err(ActionError::Refused);
     }
@@ -269,7 +271,7 @@ fn create_in(dir: &Path, pid: u32, create_time: i64) -> Result<PathBuf, ActionEr
         let _serial = DBGHELP
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        dump(write, pid, create_time, &file)
+        dump(write, pid, policy, &file)
     };
     drop(file);
     if result.is_err() {
@@ -278,13 +280,18 @@ fn create_in(dir: &Path, pid: u32, create_time: i64) -> Result<PathBuf, ActionEr
     result.map(|()| path)
 }
 
-fn dump(write: WriteDump, pid: u32, create_time: i64, file: &File) -> Result<(), ActionError> {
-    let process = match open_instance(pid, create_time, SNAPSHOT_ACCESS) {
+fn dump(
+    write: WriteDump,
+    pid: u32,
+    policy: InstancePolicy,
+    file: &File,
+) -> Result<(), ActionError> {
+    let process = match open_with_policy(pid, policy, SNAPSHOT_ACCESS) {
         Ok(process) => process,
         Err(ActionError::AccessDenied) => {
             return direct(
                 write,
-                &open_instance(pid, create_time, DIRECT_ACCESS)?,
+                &open_with_policy(pid, policy, DIRECT_ACCESS)?,
                 pid,
                 file,
             );
@@ -355,8 +362,13 @@ mod tests {
     use super::{
         DBGHELP, DIRECT_ACCESS, create_in, direct, file_name, holds_credentials, reserve, writer,
     };
-    use crate::actions::open_instance;
+    use crate::actions::open_verified;
+    use crate::identity::{NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+    use crate::util::filetime_ticks;
+    use std::os::windows::io::AsRawHandle;
     use std::os::windows::process::CommandExt;
+    use windows::Win32::Foundation::{FILETIME, HANDLE};
+    use windows::Win32::System::Threading::GetProcessTimes;
 
     #[test]
     fn dumps_are_named_after_the_image_and_numbered_from_the_second() {
@@ -421,15 +433,27 @@ mod tests {
     const MEMORY: u32 = 9;
     const HANDLES: u32 = 12;
 
+    fn handle_birth(raw: HANDLE) -> ProcessBirthMs {
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        unsafe { GetProcessTimes(raw, &mut created, &mut exited, &mut kernel, &mut user) }.unwrap();
+        NtBirthTicks(filetime_ticks(created)).to_birth_ms()
+    }
+
     /// Dumped from a snapshot: the file is a minidump with memory, threads
     /// and handles, and the child keeps running.
     #[test]
     fn a_running_process_is_dumped_to_a_minidump_file() {
         let mut child = child();
+        let birth = handle_birth(HANDLE(child.as_raw_handle()));
         let dir = std::env::temp_dir().join(format!("argus-dump-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let started = std::time::Instant::now();
-        let result = create_in(&dir, child.id(), 0);
+        let result = create_in(&dir, child.id(), birth);
         let elapsed = started.elapsed();
         let still_running = child.try_wait().unwrap().is_none();
         let _ = child.kill();
@@ -460,7 +484,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("argus-dump-direct-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (path, file) = reserve(&dir, "cmd.exe").unwrap();
-        let process = open_instance(pid, 0, DIRECT_ACCESS).unwrap();
+        let birth = UnixBirthMs::try_from(handle_birth(HANDLE(child.as_raw_handle()))).unwrap();
+        let process = open_verified(pid, birth, DIRECT_ACCESS).unwrap();
         let result = {
             // dbghelp is called one thread at a time, as `create_in` does.
             let _serial = DBGHELP
@@ -487,11 +512,11 @@ mod tests {
     fn an_instance_that_is_gone_is_not_dumped() {
         let dir = std::env::temp_dir();
         assert!(matches!(
-            create_in(&dir, std::process::id(), 1),
+            create_in(&dir, std::process::id(), ProcessBirthMs::from_raw(1)),
             Err(crate::actions::ActionError::NotFound)
         ));
         assert!(matches!(
-            create_in(&dir, 4, 0),
+            create_in(&dir, 4, ProcessBirthMs::KERNEL_BOOT),
             Err(crate::actions::ActionError::Refused)
         ));
     }
@@ -513,16 +538,32 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("argus-vm-dumps-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut own = child();
-        let mut expected = vec![(own.id(), "snapshot".to_owned())];
+        let own_birth = handle_birth(HANDLE(own.as_raw_handle()));
+        let mut expected = vec![(own.id(), own_birth, "snapshot".to_owned())];
         let pairs = std::env::var("ARGUS_DUMP_EXPECT").unwrap_or_default();
         for pair in pairs.split(',').filter(|pair| !pair.is_empty()) {
-            let (pid, outcome) = pair.split_once('=').expect("pid=outcome");
-            expected.push((pid.trim().parse().unwrap(), outcome.trim().to_owned()));
+            let (pid_str, outcome) = pair.split_once('=').expect("pid=outcome");
+            let pid: u32 = pid_str.trim().parse().unwrap();
+            let birth = unsafe {
+                windows::Win32::System::Threading::OpenProcess(
+                    windows::Win32::System::Threading::PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    pid,
+                )
+            }
+            .ok()
+            .map(|h| {
+                let b = handle_birth(h);
+                let _ = unsafe { windows::Win32::Foundation::CloseHandle(h) };
+                b
+            })
+            .unwrap_or(ProcessBirthMs::KERNEL_BOOT);
+            expected.push((pid, birth, outcome.trim().to_owned()));
         }
         let results: Vec<(u32, String, String)> = expected
             .into_iter()
-            .map(|(pid, want)| {
-                let got = match create_in(&dir, pid, 0) {
+            .map(|(pid, birth, want)| {
+                let got = match create_in(&dir, pid, birth) {
                     Ok(path) if streams(&path).contains(&HANDLES) => "snapshot".to_owned(),
                     Ok(_) => "direct".to_owned(),
                     Err(error) => serde_json::to_value(&error).unwrap()["kind"]

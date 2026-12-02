@@ -72,7 +72,7 @@ pub(super) fn groups(rows: &[Row]) -> Vec<Group> {
         .iter()
         .enumerate()
         .filter_map(|(index, row)| {
-            let section = row.section.as_deref()?;
+            let section = row.section?;
             let tone = match row.user {
                 Some(user) if user.system => Tone::System,
                 Some(_) => {
@@ -104,11 +104,41 @@ pub(super) fn groups(rows: &[Row]) -> Vec<Group> {
         .collect()
 }
 
+/// Up to two headings held at the top of the list (user heading, then category
+/// heading), kept on the stack so scroll frames never heap-allocate for them.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+struct HeldBands {
+    items: [(usize, f32); 2],
+    len: u8,
+}
+
+impl HeldBands {
+    fn push(&mut self, band: (usize, f32)) {
+        let index = usize::from(self.len);
+        if index < self.items.len() {
+            self.items[index] = band;
+            self.len += 1;
+        }
+    }
+
+    fn len(&self) -> usize {
+        usize::from(self.len)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn iter(&self) -> std::slice::Iter<'_, (usize, f32)> {
+        self.items[..self.len()].iter()
+    }
+}
+
 /// The headings held at the top of a list scrolled `scroll` down: the
 /// user's, then the category's below it, each held while its group fills the
 /// top and pushed up by the next heading. With how far down they reach.
-fn held(groups: &[Group], count: usize, scroll: f32) -> (Vec<(usize, f32)>, f32) {
-    let mut bands = Vec::new();
+fn held(groups: &[Group], count: usize, scroll: f32) -> (HeldBands, f32) {
+    let mut bands = HeldBands::default();
     let mut stack = 0.;
     if count == 0 {
         return (bands, 0.);
@@ -123,7 +153,7 @@ fn held(groups: &[Group], count: usize, scroll: f32) -> (Vec<(usize, f32)>, f32)
         };
         if group.heading as f32 * ROW_HEIGHT >= scroll + stack {
             continue;
-        }
+        };
         let y = (group.end as f32 * ROW_HEIGHT - scroll - ROW_HEIGHT).min(stack);
         if y <= -ROW_HEIGHT {
             continue;
@@ -163,19 +193,19 @@ fn scrolled(list: &ScrollHandle) -> f32 {
 
 /// `child`, moved down by what `shift` says as it prepaints: after the list
 /// has moved its offset on for this frame, where the render saw the last one.
-struct Follow {
+struct Follow<F> {
     child: AnyElement,
-    shift: Box<dyn Fn() -> f32>,
+    shift: F,
 }
 
-impl IntoElement for Follow {
+impl<F: Fn() -> f32 + 'static> IntoElement for Follow<F> {
     type Element = Self;
     fn into_element(self) -> Self::Element {
         self
     }
 }
 
-impl Element for Follow {
+impl<F: Fn() -> f32 + 'static> Element for Follow<F> {
     type RequestLayoutState = ();
     type PrepaintState = ();
 
@@ -231,7 +261,7 @@ impl Element for Follow {
 pub(super) struct Overlay {
     /// Headings held at the top, the user's before the category's, and how
     /// far down from the list's top each is.
-    bands: Vec<(usize, f32)>,
+    bands: HeldBands,
     /// How far down the held headings reach.
     covered: f32,
     /// How far down the headings at the top keep the name (`reach`).
@@ -334,10 +364,9 @@ impl NativeTable {
         // The name beside the scrollbar, from the first moved frame until a
         // second after the last.
         let now = Instant::now();
-        if view
-            .last_scroll
-            .is_some_and(|last| (last - scroll).abs() > 0.5)
-        {
+        if view.last_scroll.is_some_and(|last| {
+            crate::frontend::state::measurement_changed(px(last), px(scroll), window.scale_factor())
+        }) {
             view.scrolled = Some(now);
         }
         view.last_scroll = Some(scroll);
@@ -389,7 +418,7 @@ impl NativeTable {
         if height <= 0. || (overlay.bands.is_empty() && max < 0.5 && overlay.name <= 0.) {
             return None;
         }
-        let bands = overlay.bands.clone();
+        let bands = overlay.bands;
         let last = bands.len().saturating_sub(1);
         let mut layer = div()
             .absolute()
@@ -398,7 +427,7 @@ impl NativeTable {
             .top(top)
             .h(px(height))
             .overflow_hidden();
-        for (n, (heading, y)) in bands.into_iter().enumerate() {
+        for (n, &(heading, y)) in bands.iter().enumerate() {
             let band = self.held_heading(heading, y, n == last, &p, window, cx);
             let (Some(list), groups, count) = (
                 self.list.clone(),
@@ -416,10 +445,7 @@ impl NativeTable {
                     .find(|(at, _)| *at == heading)
                     .map_or(-y - 2. * ROW_HEIGHT, |(_, now)| now - y)
             };
-            layer = layer.child(Follow {
-                child: band,
-                shift: Box::new(shift),
-            });
+            layer = layer.child(Follow { child: band, shift });
         }
         // Over the held headings: they reach across the scrollbar's track,
         // where the first group's mark is, often shorter than a heading.
@@ -509,7 +535,9 @@ impl NativeTable {
                 let owner = owner.clone();
                 let key = key.clone();
                 window.defer(cx, move |window, cx| {
-                    let _ = owner.update(cx, |this, cx| this.act(Action::Fold(key), window, cx));
+                    let _ = owner.update(cx, |this, cx| {
+                        this.act(FrontendAction::Fold(key), window, cx)
+                    });
                 });
             })
             .into_any_element()
@@ -625,13 +653,7 @@ impl NativeTable {
                 .child(div().text_color(p.faint).child(place))
                 .into_any_element(),
         )
-        .map(|child| {
-            Follow {
-                child,
-                shift: Box::new(shift),
-            }
-            .into_any_element()
-        })
+        .map(|child| Follow { child, shift }.into_any_element())
     }
 }
 
@@ -639,17 +661,17 @@ impl NativeTable {
 mod tests {
     use super::{Group, ROW_HEIGHT, Tone, groups, held, reach};
     use crate::frontend::model::{Row, UserHeading};
-    use serde_json::json;
+    use std::sync::Arc;
 
-    fn heading(section: &str, user: Option<UserHeading>) -> Row {
-        let mut row = Row::item(json!({}), format!("s:{section}"), String::new());
-        row.section = Some(section.into());
+    fn heading(section: &'static str, user: Option<UserHeading>) -> Row {
+        let mut row = Row::service(Default::default(), format!("s:{section}"), String::new());
+        row.section = Some(section);
         row.user = user;
         row
     }
 
     fn process() -> Row {
-        Row::item(json!({}), "p".into(), String::new())
+        Row::service(Arc::default(), "p".into(), String::new())
     }
 
     #[test]

@@ -1,286 +1,219 @@
-//! Locale-aware ICU name ordering: numeric digit runs, case and accents ignored.
-//! Chinese sorts Han in pinyin order before Latin; English puts Latin first.
-//! Windows supplies ICU as icu.dll, loaded on first use.
+//! Locale-aware collation ordering with an injected platform provider.
+//! When no provider is configured (e.g. non-Windows targets or unit tests),
+//! collation falls back to case-insensitive UTF-8 ordering.
 use argus_core::i18n::Locale;
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 
 /// A string's collation key: keys order as their strings collate.
 #[derive(Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SortKey(Arc<[u8]>);
 
+impl SortKey {
+    pub fn from_bytes(bytes: impl Into<Arc<[u8]>>) -> Self {
+        Self(bytes.into())
+    }
+}
+
+/// Platform provider computing locale-aware collation keys.
+pub trait CollationProvider: Send + Sync + 'static {
+    /// Returns the sort key bytes for `text` in `locale`, or `None` to fall back
+    /// to code-point ordering.
+    fn sort_key(&self, locale: &Locale, text: &str) -> Option<Arc<[u8]>>;
+}
+
+fn fallback_bytes(text: &str) -> Arc<[u8]> {
+    let mut out = Vec::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let digits = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+        if digits > 0 {
+            let (num, tail) = rest.split_at(digits);
+            let sig = num.trim_start_matches('0');
+            out.push(b'0');
+            let len = (sig.len().min(u16::MAX as usize)) as u16;
+            out.extend_from_slice(&len.to_be_bytes());
+            out.extend_from_slice(&sig.as_bytes()[..len as usize]);
+            rest = tail;
+            continue;
+        }
+        let non_digits = rest
+            .char_indices()
+            .find(|(_, c)| c.is_ascii_digit())
+            .map_or(rest.len(), |(idx, _)| idx);
+        let (chunk, tail) = rest.split_at(non_digits);
+        out.extend_from_slice(chunk.to_lowercase().as_bytes());
+        rest = tail;
+    }
+    out.into()
+}
+
+struct FallbackCollationProvider;
+
+impl CollationProvider for FallbackCollationProvider {
+    fn sort_key(&self, _locale: &Locale, text: &str) -> Option<Arc<[u8]>> {
+        Some(fallback_bytes(text))
+    }
+}
+
+static PROVIDER: OnceLock<Box<dyn CollationProvider>> = OnceLock::new();
+
+/// Registers the platform collation provider once at startup.
+pub fn set_provider(provider: impl CollationProvider) {
+    let _ = PROVIDER.set(Box::new(provider));
+}
+
+fn active_provider() -> &'static dyn CollationProvider {
+    PROVIDER
+        .get()
+        .map(|b| b.as_ref())
+        .unwrap_or(&FallbackCollationProvider)
+}
+
 /// Keys of recent names by locale. Process, service and column names repeat on
-/// every refresh, so most lookups skip ICU.
+/// every refresh, so most lookups hit the cache.
 struct Keys {
     locale: Option<Locale>,
-    collator: Option<icu::Collator>,
     keys: HashMap<Box<str>, SortKey>,
-    utf16: Vec<u16>,
-    out: Vec<u8>,
 }
-static KEYS: LazyLock<Mutex<Keys>> = LazyLock::new(|| {
-    Mutex::new(Keys {
+
+static KEYS: LazyLock<RwLock<Keys>> = LazyLock::new(|| {
+    RwLock::new(Keys {
         locale: None,
-        collator: None,
         keys: HashMap::new(),
-        utf16: Vec::new(),
-        out: Vec::new(),
     })
 });
+
 /// Cached keys before the cache starts over; far above the names of one machine.
 const CACHED: usize = 16_384;
 
 impl Keys {
-    fn key(&mut self, locale: Locale, text: &str) -> SortKey {
-        if self.locale != Some(locale) {
-            self.locale = Some(locale);
-            self.collator = icu::Collator::new(locale.tag());
+    fn get_cached(&self, locale: &Locale, text: &str) -> Option<SortKey> {
+        (self.locale == Some(*locale))
+            .then(|| self.keys.get(text).cloned())
+            .flatten()
+    }
+
+    fn key(&mut self, provider: &dyn CollationProvider, locale: &Locale, text: &str) -> SortKey {
+        if self.locale != Some(*locale) {
+            self.locale = Some(*locale);
             self.keys.clear();
+            if self.keys.capacity() > CACHED / 4 {
+                self.keys.shrink_to(CACHED / 4);
+            }
         }
         if let Some(key) = self.keys.get(text) {
             return key.clone();
         }
         if self.keys.len() >= CACHED {
             self.keys.clear();
+            self.keys.shrink_to(CACHED / 4);
         }
-        let key = SortKey(match &self.collator {
-            Some(collator) => collator.key(text, &mut self.utf16, &mut self.out),
-            // Without ICU, case-insensitive code point order.
-            None => text.to_lowercase().into_bytes().into(),
-        });
+        let key = SortKey(
+            provider
+                .sort_key(locale, text)
+                .unwrap_or_else(|| fallback_bytes(text)),
+        );
         self.keys.insert(text.into(), key.clone());
         key
     }
 }
 
-fn keys() -> std::sync::MutexGuard<'static, Keys> {
-    KEYS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+fn read_keys() -> std::sync::RwLockReadGuard<'static, Keys> {
+    KEYS.read().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn write_keys() -> std::sync::RwLockWriteGuard<'static, Keys> {
+    KEYS.write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Computes a key in `locale` using an explicit [`CollationProvider`].
+pub fn key_with(provider: &dyn CollationProvider, locale: &Locale, text: &str) -> SortKey {
+    SortKey(
+        provider
+            .sort_key(locale, text)
+            .unwrap_or_else(|| fallback_bytes(text)),
+    )
+}
+
+/// Compares `a` against `b` in `locale` using an explicit [`CollationProvider`].
+pub fn compare_with(
+    provider: &dyn CollationProvider,
+    locale: &Locale,
+    a: &str,
+    b: &str,
+) -> Ordering {
+    key_with(provider, locale, a).cmp(&key_with(provider, locale, b))
+}
+
+/// The key of `text` in `locale` using the active provider cache.
+pub fn key_for(locale: &Locale, text: &str) -> SortKey {
+    if let Some(cached) = read_keys().get_cached(locale, text) {
+        return cached;
+    }
+    write_keys().key(active_provider(), locale, text)
 }
 
 /// The key of `text` in the interface language.
 pub fn key(text: &str) -> SortKey {
-    keys().key(argus_core::i18n::locale(), text)
+    let locale = argus_core::i18n::locale();
+    key_for(&locale, text)
 }
 
 /// `a` against `b` as the interface language orders names.
 pub fn compare(a: &str, b: &str) -> Ordering {
     let locale = argus_core::i18n::locale();
-    let mut keys = keys();
-    let a = keys.key(locale, a);
-    a.cmp(&keys.key(locale, b))
-}
-
-#[cfg(windows)]
-mod icu {
-    use std::ffi::CString;
-    use std::sync::{Arc, OnceLock};
-    use windows::Win32::Globalization::{
-        UCOL_NORMALIZATION_MODE, UCOL_NUMERIC_COLLATION, UCOL_ON, UCOL_PRIMARY, UCOL_STRENGTH,
-        UColAttribute, UColAttributeValue, UCollator, UErrorCode,
-    };
-    use windows::Win32::System::LibraryLoader::{
-        GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
-    };
-    use windows::core::{PCSTR, s, w};
-
-    type Open = unsafe extern "C" fn(PCSTR, *mut UErrorCode) -> *mut UCollator;
-    type SetAttribute =
-        unsafe extern "C" fn(*mut UCollator, UColAttribute, UColAttributeValue, *mut UErrorCode);
-    type GetSortKey = unsafe extern "C" fn(*const UCollator, *const u16, i32, *mut u8, i32) -> i32;
-    type Close = unsafe extern "C" fn(*mut UCollator);
-    struct Api {
-        open: Open,
-        set_attribute: SetAttribute,
-        sort_key: GetSortKey,
-        close: Close,
+    if let (Some(a_key), Some(b_key)) = {
+        let cache = read_keys();
+        (cache.get_cached(&locale, a), cache.get_cached(&locale, b))
+    } {
+        return a_key.cmp(&b_key);
     }
-    /// The ICU entry points; the module stays loaded for the process's life.
-    fn api() -> Option<&'static Api> {
-        static API: OnceLock<Option<Api>> = OnceLock::new();
-        API.get_or_init(|| unsafe {
-            let module = LoadLibraryExW(w!("icu.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
-            Some(Api {
-                open: std::mem::transmute::<unsafe extern "system" fn() -> isize, Open>(
-                    GetProcAddress(module, s!("ucol_open"))?,
-                ),
-                set_attribute: std::mem::transmute::<
-                    unsafe extern "system" fn() -> isize,
-                    SetAttribute,
-                >(GetProcAddress(module, s!("ucol_setAttribute"))?),
-                sort_key: std::mem::transmute::<unsafe extern "system" fn() -> isize, GetSortKey>(
-                    GetProcAddress(module, s!("ucol_getSortKey"))?,
-                ),
-                close: std::mem::transmute::<unsafe extern "system" fn() -> isize, Close>(
-                    GetProcAddress(module, s!("ucol_close"))?,
-                ),
-            })
-        })
-        .as_ref()
-    }
-
-    /// An ICU collator set up as the interface's: primary strength (`sensitivity:
-    /// "base"`), numeric ordering, and canonical equivalence as ECMA-402 requires.
-    pub struct Collator(*mut UCollator);
-    // Used only under the cache's lock.
-    unsafe impl Send for Collator {}
-    impl Collator {
-        pub fn new(tag: &str) -> Option<Self> {
-            let api = api()?;
-            let tag = CString::new(tag).ok()?;
-            let mut status = UErrorCode(0);
-            let raw = unsafe { (api.open)(PCSTR(tag.as_ptr().cast()), &mut status) };
-            // Warnings (negative codes) report a fallback locale, which is expected.
-            if raw.is_null() {
-                return None;
-            }
-            let collator = Self(raw);
-            for (attribute, value) in [
-                (UCOL_STRENGTH, UCOL_PRIMARY),
-                (UCOL_NUMERIC_COLLATION, UCOL_ON),
-                (UCOL_NORMALIZATION_MODE, UCOL_ON),
-            ] {
-                unsafe { (api.set_attribute)(raw, attribute, value, &mut status) };
-            }
-            (status.0 <= 0).then_some(collator)
-        }
-        pub fn key(&self, text: &str, utf16: &mut Vec<u16>, out: &mut Vec<u8>) -> Arc<[u8]> {
-            let Some(api) = api() else {
-                return Arc::default();
-            };
-            utf16.clear();
-            utf16.extend(text.encode_utf16());
-            let length = i32::try_from(utf16.len()).unwrap_or(i32::MAX);
-            if out.len() < 64 {
-                out.resize(64, 0);
-            }
-            loop {
-                let capacity = i32::try_from(out.len()).unwrap_or(i32::MAX);
-                let needed = unsafe {
-                    (api.sort_key)(self.0, utf16.as_ptr(), length, out.as_mut_ptr(), capacity)
-                };
-                let Ok(needed) = usize::try_from(needed) else {
-                    return Arc::default();
-                };
-                if needed <= out.len() {
-                    // The key ends with a zero byte, which orders nothing.
-                    return out[..needed.saturating_sub(1)].into();
-                }
-                out.resize(needed, 0);
-            }
-        }
-    }
-    impl Drop for Collator {
-        fn drop(&mut self) {
-            if let Some(api) = api() {
-                unsafe { (api.close)(self.0) };
-            }
-        }
-    }
-}
-
-#[cfg(not(windows))]
-mod icu {
-    use std::sync::Arc;
-    pub struct Collator;
-    impl Collator {
-        pub fn new(_: &str) -> Option<Self> {
-            None
-        }
-        pub fn key(&self, _: &str, _: &mut Vec<u16>, _: &mut Vec<u8>) -> Arc<[u8]> {
-            Arc::default()
-        }
-    }
+    let provider = active_provider();
+    let mut cache = write_keys();
+    let a = cache.key(provider, &locale, a);
+    a.cmp(&cache.key(provider, &locale, b))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Sorts `names` in `locale` without touching the process-wide locale.
-    fn sorted(locale: Locale, names: &[&str]) -> Vec<String> {
-        let mut keys = keys();
-        let mut names: Vec<_> = names
-            .iter()
-            .map(|name| (keys.key(locale, name), name.to_string()))
-            .collect();
-        names.sort_by(|a, b| a.0.cmp(&b.0));
-        names.into_iter().map(|(_, name)| name).collect()
-    }
+    struct TestNumericProvider;
 
-    // Expected orders are those of ICU's collation for each locale.
-    const NAMES: [&str; 14] = [
-        "Argus",
-        "东方财富终端",
-        "item 10",
-        "ACCUserPS",
-        "微信输入法",
-        "item 9",
-        "终端",
-        "网易UU远程",
-        "Windows 小组件",
-        "中文123",
-        "chrome.exe",
-        "中文45",
-        "10x",
-        "9x",
-    ];
-
-    #[test]
-    fn chinese_puts_han_first_in_pinyin_order_then_latin() {
-        assert_eq!(
-            sorted(Locale::ZhCn, &NAMES),
-            [
-                "9x",
-                "10x",
-                "东方财富终端",
-                "网易UU远程",
-                "微信输入法",
-                "中文45",
-                "中文123",
-                "终端",
-                "ACCUserPS",
-                "Argus",
-                "chrome.exe",
-                "item 9",
-                "item 10",
-                "Windows 小组件",
-            ]
-        );
-    }
-
-    #[test]
-    fn english_puts_latin_first_and_han_by_code_point() {
-        assert_eq!(
-            sorted(Locale::EnUs, &NAMES),
-            [
-                "9x",
-                "10x",
-                "ACCUserPS",
-                "Argus",
-                "chrome.exe",
-                "item 9",
-                "item 10",
-                "Windows 小组件",
-                "东方财富终端",
-                "中文45",
-                "中文123",
-                "微信输入法",
-                "终端",
-                "网易UU远程",
-            ]
-        );
-    }
-
-    #[test]
-    fn case_and_accents_do_not_order_names() {
-        let mut keys = keys();
-        for locale in Locale::ALL {
-            for (a, b) in [("Résumé", "RESUME"), ("Zeta", "zeta"), ("ärger", "Arger")] {
-                assert_eq!(keys.key(locale, a), keys.key(locale, b), "{a} {b}");
-            }
-            assert!(keys.key(locale, "item09") < keys.key(locale, "item10"));
-            assert!(keys.key(locale, "a2b") < keys.key(locale, "a10b"));
+    impl CollationProvider for TestNumericProvider {
+        fn sort_key(&self, locale: &Locale, text: &str) -> Option<Arc<[u8]>> {
+            let prefix = match locale {
+                Locale::ZhCn => 1u8,
+                _ => 2u8,
+            };
+            let mut out = vec![prefix];
+            out.extend_from_slice(text.to_lowercase().as_bytes());
+            Some(out.into())
         }
+    }
+
+    #[test]
+    fn fallback_provider_orders_case_insensitively() {
+        let fallback = FallbackCollationProvider;
+        assert_eq!(
+            key_with(&fallback, &Locale::EnUs, "Alpha"),
+            key_with(&fallback, &Locale::EnUs, "alpha")
+        );
+        assert_eq!(
+            compare_with(&fallback, &Locale::EnUs, "alpha", "BETA"),
+            Ordering::Less
+        );
+    }
+
+    #[test]
+    fn explicit_provider_receives_locale_without_global_state() {
+        let provider = TestNumericProvider;
+        assert_ne!(
+            key_with(&provider, &Locale::ZhCn, "a"),
+            key_with(&provider, &Locale::EnUs, "a")
+        );
     }
 }

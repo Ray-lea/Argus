@@ -1,7 +1,6 @@
 use super::state::Result;
 use crate::security::token_user;
 use crate::util::{Handle, wide};
-use argus_core::tr;
 use std::ffi::c_void;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -49,7 +48,7 @@ pub fn system_directory() -> Result<std::path::PathBuf> {
     let mut buffer = [0u16; 1024];
     let n = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
     if n == 0 || n >= buffer.len() {
-        return Err(tr!("taskManager.noSystemDirectory"));
+        return Err(super::errors::TaskmgrError::NoSystemDirectory);
     }
     Ok(String::from_utf16_lossy(&buffer[..n]).into())
 }
@@ -89,21 +88,25 @@ pub fn probe_as_caller(
     if identity(process.0)? != created
         || unsafe { WaitForSingleObject(process.0, 0) } == WAIT_OBJECT_0
     {
-        return Err(tr!("taskManager.callerExited"));
+        return Err(super::errors::TaskmgrError::CallerExited);
     }
     let token = process_token(process.0, TOKEN_QUERY)?;
-    if token_user(token.0).map_err(crate::util::message)? != owner {
-        return Err(tr!("taskManager.callerAccount"));
+    let install_dir = crate::install::directory().ok();
+    if token_user(token.0)
+        .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))?
+        != owner
+    {
+        return Err(super::errors::TaskmgrError::CallerAccount);
     }
     let mut caller_session = 0;
     let mut session = 0;
     if unsafe { ProcessIdToSessionId(pid, &mut caller_session) } == 0
         || unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } == 0
     {
-        return Err(windows::core::Error::from_thread().to_string());
+        return Err(windows::core::Error::from_thread().into());
     }
     if caller_session != session {
-        return Err(tr!("taskManager.callerSession"));
+        return Err(super::errors::TaskmgrError::CallerSession);
     }
     create(exe, args, false, Some(process.0), false)
 }
@@ -126,7 +129,7 @@ fn open_parent(pid: u32) -> Result<Handle> {
         result => result,
     }
     .map(Handle)
-    .map_err(|e| e.to_string())
+    .map_err(Into::into)
 }
 
 /// The desktop shell's process, for an elevated launcher to start the
@@ -141,23 +144,27 @@ fn shell() -> Result<Handle> {
         || unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) } == 0
         || pid == 0
     {
-        return Err(tr!("taskManager.noShell"));
+        return Err(super::errors::TaskmgrError::NoShell);
     }
     let process = open_parent(pid)?;
     let token = process_token(process.0, TOKEN_QUERY)?;
     let own = own_token(TOKEN_QUERY)?;
-    if token_user(token.0).map_err(crate::util::message)?
-        != token_user(own.0).map_err(crate::util::message)?
+    let install_dir = crate::install::directory().ok();
+    if token_user(token.0)
+        .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))?
+        != token_user(own.0).map_err(|code| {
+            super::errors::TaskmgrError::service_code(code, install_dir.as_deref())
+        })?
         || elevation_type(token.0)? == TokenElevationTypeFull
     {
-        return Err(tr!("taskManager.noStandardToken"));
+        return Err(super::errors::TaskmgrError::NoStandardToken);
     }
     Ok(process)
 }
 
 fn process_token(process: HANDLE, access: TOKEN_ACCESS_MASK) -> Result<Handle> {
     let mut token = HANDLE::default();
-    unsafe { OpenProcessToken(process, access, &mut token) }.map_err(|e| e.to_string())?;
+    unsafe { OpenProcessToken(process, access, &mut token) }?;
     Ok(Handle(token))
 }
 
@@ -176,8 +183,7 @@ fn elevation_type(token: HANDLE) -> Result<TOKEN_ELEVATION_TYPE> {
             size_of::<TOKEN_ELEVATION_TYPE>() as u32,
             &mut size,
         )
-    }
-    .map_err(|e| e.to_string())?;
+    }?;
     Ok(kind)
 }
 
@@ -201,8 +207,7 @@ impl ParentAttribute {
                 None,
                 &mut size,
             )
-        }
-        .map_err(|e| e.to_string())?;
+        }?;
         let mut attribute = Self {
             list,
             parent: Box::new(parent),
@@ -218,8 +223,7 @@ impl ParentAttribute {
                 None,
                 None,
             )
-        }
-        .map_err(|e| e.to_string())?;
+        }?;
         Ok(attribute)
     }
 
@@ -241,8 +245,7 @@ impl Environment {
     fn own() -> Result<Self> {
         let token = own_token(TOKEN_QUERY | TOKEN_DUPLICATE)?;
         let mut block = std::ptr::null_mut();
-        unsafe { CreateEnvironmentBlock(&mut block, Some(token.0), false) }
-            .map_err(|e| e.to_string())?;
+        unsafe { CreateEnvironmentBlock(&mut block, Some(token.0), false) }?;
         Ok(Self(block))
     }
 }
@@ -331,11 +334,13 @@ fn start<T>(
             Ok(()) => break,
             Err(error) if error.code() == ERROR_SHARING_VIOLATION.to_hresult() => {
                 if Instant::now() >= deadline {
-                    return Err(tr!("taskManager.programBusy", error = error));
+                    return Err(super::errors::TaskmgrError::ProgramBusy {
+                        error: Box::new(error.into()),
+                    });
                 }
                 std::thread::sleep(BUSY_RETRY);
             }
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(error.into()),
         }
     }
     let process = Handle(info.hProcess);
@@ -358,7 +363,9 @@ fn start<T>(
         })();
         if let Err(error) = result {
             end();
-            return Err(tr!("taskManager.detachFailed", error = error));
+            return Err(super::errors::TaskmgrError::DetachFailed {
+                error: Box::new(error.into()),
+            });
         }
     }
     Ok((process, value))
@@ -372,10 +379,10 @@ pub fn exit_code(process: &Handle, timeout: Duration) -> Result<u32> {
             let _ = TerminateProcess(process.0, 1);
             WaitForSingleObject(process.0, 1000);
         }
-        return Err(tr!("taskManager.probeTimeout"));
+        return Err(super::errors::TaskmgrError::ProbeTimeout);
     }
     let mut code = 0;
-    unsafe { GetExitCodeProcess(process.0, &mut code) }.map_err(|e| e.to_string())?;
+    unsafe { GetExitCodeProcess(process.0, &mut code) }?;
     Ok(code)
 }
 
@@ -501,8 +508,7 @@ fn parent_id() -> Option<u32> {
 
 pub fn identity(process: HANDLE) -> Result<u64> {
     let (mut c, mut e, mut k, mut u) = Default::default();
-    unsafe { GetProcessTimes(process, &mut c, &mut e, &mut k, &mut u) }
-        .map_err(|e| e.to_string())?;
+    unsafe { GetProcessTimes(process, &mut c, &mut e, &mut k, &mut u) }?;
     Ok((u64::from(c.dwHighDateTime) << 32) | u64::from(c.dwLowDateTime))
 }
 

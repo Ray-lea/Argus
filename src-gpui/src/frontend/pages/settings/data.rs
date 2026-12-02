@@ -3,7 +3,7 @@
 //! is hidden, the byte and network units and clearing the history. The
 //! history's own cards are in `history::settings`.
 use super::*;
-use crate::frontend::units::{self, ByteUnit, MEGA};
+use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
 
 /// The setting that holds the background interval for `away`
 /// ("minimized" or "tray").
@@ -41,7 +41,9 @@ impl Desktop {
                 .collect(),
             intervals.iter().position(|ms| *ms == current),
             false,
-            move |this, index, window, cx| this.act(Action::Interval(intervals[index]), window, cx),
+            move |this, index, window, cx| {
+                this.act(FrontendAction::Interval(intervals[index]), window, cx)
+            },
             cx,
         );
         cards.push(self.setting_text(
@@ -123,13 +125,13 @@ impl Desktop {
                 (
                     byte_unit.rate_symbol(MEGA).into(),
                     None,
-                    Action::Preference("netUnit".into(), json!("bytes")),
+                    FrontendAction::Preference("netUnit".into(), json!("bytes")),
                     unit != "bits",
                 ),
                 (
                     "Mbps".into(),
                     None,
-                    Action::Preference("netUnit".into(), json!("bits")),
+                    FrontendAction::Preference("netUnit".into(), json!("bits")),
                     unit == "bits",
                 ),
             ],
@@ -166,8 +168,14 @@ impl Desktop {
                 if this.options.fixture.is_some() {
                     return;
                 }
-                this.ui.busy.insert("clearHistory".into());
-                this.request("clear_history", json!({}), None, window, cx);
+                this.overlay.busy.insert("clearHistory".into());
+                this.request(
+                    crate::app_command::AppCommand::ClearHistory,
+                    None,
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             },
             window,
             cx,
@@ -193,17 +201,35 @@ impl Desktop {
             label(&format!("settings.data.{away}.title")),
             choices
                 .iter()
-                .map(|ms| tr!("shell.interval.option", seconds = crate::regional::seconds(*ms)))
+                .map(|ms| {
+                    tr!(
+                        "shell.interval.option",
+                        seconds = crate::regional::seconds(*ms)
+                    )
+                })
                 .collect(),
             choices.iter().position(|ms| Some(*ms) == current),
             superseded,
             move |this, index, window, cx| {
                 let ms = choices[index];
-                let save = move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                let save = move |this: &mut Desktop,
+                                 window: &mut Window,
+                                 cx: &mut Context<Desktop>| {
                     let settings = &this.data["settings"];
-                    let mut args = json!({"minimized":settings["minimizedInterval"],"tray":settings["trayInterval"]});
-                    args[away] = json!(ms);
-                    this.request("set_background_intervals", args, Some("settings"), window, cx);
+                    let mut minimized = settings["minimizedInterval"].as_u64().unwrap_or(10000);
+                    let mut tray = settings["trayInterval"].as_u64().unwrap_or(10000);
+                    if away == "minimized" {
+                        minimized = ms;
+                    } else {
+                        tray = ms;
+                    }
+                    this.request(
+                        crate::app_command::AppCommand::SetBackgroundIntervals { minimized, tray },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
                 };
                 if ms >= 5000 {
                     save(this, window, cx);
@@ -278,7 +304,7 @@ impl Desktop {
             (true, false) => tr!("settings.data.monitorPace.desktop", seconds = seconds),
             _ => tr!("settings.data.monitorPace.taskbar", seconds = seconds),
         };
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .mt(px(6.))
             .flex()

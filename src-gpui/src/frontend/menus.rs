@@ -289,7 +289,7 @@ impl Desktop {
                 .into_iter()
                 .map(|item| {
                     let checked = item.checked
-                        || matches!(item.action, Action::Interval(ms) if ms == interval);
+                        || matches!(item.action, FrontendAction::Interval(ms) if ms == interval);
                     item.checked(checked)
                 })
                 .collect(),
@@ -301,6 +301,7 @@ impl Desktop {
         let handle = focus_handle.clone();
         cx.defer_in(window, move |this, window, cx| {
             if this
+                .overlay
                 .popup
                 .as_ref()
                 .is_some_and(|popup| popup.focus_handle == handle)
@@ -309,7 +310,7 @@ impl Desktop {
             }
         });
         let first = enabled(&items).next();
-        self.popup = Some(Popup {
+        self.overlay.popup = Some(Popup {
             focus: first.map_or(MenuFocus::None, MenuFocus::Top),
             items,
             position: at,
@@ -329,7 +330,7 @@ impl Desktop {
 
     /// Marks the open menu as dropping from the control `anchor`.
     pub(in crate::frontend) fn anchor_menu(&mut self, anchor: &str) {
-        if let Some(popup) = &mut self.popup {
+        if let Some(popup) = &mut self.overlay.popup {
             popup.anchor = Some(anchor.to_owned());
         }
     }
@@ -337,14 +338,15 @@ impl Desktop {
     /// Whether a press on the control `anchor` has just closed its menu: the
     /// click it makes leaves the menu closed instead of opening it again.
     pub(in crate::frontend) fn menu_just_shut(&mut self, anchor: &str) -> bool {
-        self.menu_shut
+        self.overlay
+            .menu_shut
             .take()
             .is_some_and(|(shut, at)| shut == anchor && at.elapsed() < SHUT_CLICK)
     }
 
     /// Drops the menu as its page goes.
     pub(in crate::frontend) fn drop_menu(&mut self, cx: &mut Context<Self>) {
-        if self.popup.take().is_some() {
+        if self.overlay.popup.take().is_some() {
             cx.set_global(Presence::default());
         }
     }
@@ -354,7 +356,7 @@ impl Desktop {
     /// and an open submenu stay where they are.
     pub(in crate::frontend) fn update_popup(&mut self, items: Vec<MenuItem>) {
         let items = tidy(items);
-        if let Some(popup) = &mut self.popup
+        if let Some(popup) = &mut self.overlay.popup
             && popup.items.len() == items.len()
         {
             popup.items = items;
@@ -364,7 +366,7 @@ impl Desktop {
     /// The open menu as tests see it: whether it has the keyboard, the item
     /// the keyboard is on, and the open submenu (test control `inspectMenu`).
     pub(in crate::frontend) fn menu_state(&self, window: &Window) -> Value {
-        let Some(popup) = &self.popup else {
+        let Some(popup) = &self.overlay.popup else {
             return json!({"open": false});
         };
         let item = |items: &[MenuItem], index: usize| {
@@ -395,11 +397,11 @@ impl Desktop {
     /// Closes the menu, which goes at once. The keyboard goes back to the
     /// window unless an item gave it to something else.
     pub(in crate::frontend) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(popup) = self.popup.take() else {
+        let Some(popup) = self.overlay.popup.take() else {
             return;
         };
         if popup.focus_handle.contains_focused(window, cx) {
-            self.focus.focus(window, cx);
+            self.nav.focus.focus(window, cx);
         }
         cx.set_global(Presence::default());
         // The rows re-sort once the input that closed the menu is through: a
@@ -432,6 +434,7 @@ impl Desktop {
         self.subscriptions
             .push(cx.observe_window_bounds(window, |this, window, cx| {
                 if this
+                    .overlay
                     .popup
                     .as_ref()
                     .is_some_and(|popup| popup.viewport != window.viewport_size())
@@ -443,7 +446,7 @@ impl Desktop {
 
     /// Opens the submenu of the menu's item `owner`, moving the keyboard into it if `focus`.
     fn open_submenu(&mut self, owner: usize, focus: bool) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         if popup.sub.as_ref().is_none_or(|sub| sub.owner != owner) {
@@ -461,7 +464,7 @@ impl Desktop {
 
     /// Closes the submenu; `refocus` gives the keyboard back to its owner.
     fn close_submenu(&mut self, refocus: bool) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let owner = popup.sub.take().map(|sub| sub.owner);
@@ -480,7 +483,12 @@ impl Desktop {
             cx.background_executor().timer(SUBMENU_DELAY).await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // This task is the one running: let it finish rather than cancel it.
-                if let Some(task) = this.popup.as_mut().and_then(|popup| popup.timer.take()) {
+                if let Some(task) = this
+                    .overlay
+                    .popup
+                    .as_mut()
+                    .and_then(|popup| popup.timer.take())
+                {
                     task.detach();
                 }
                 match open {
@@ -491,7 +499,7 @@ impl Desktop {
                 cx.notify();
             });
         });
-        if let Some(popup) = &mut self.popup {
+        if let Some(popup) = &mut self.overlay.popup {
             popup.timer = Some(task);
         }
     }
@@ -504,7 +512,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         if hovered {
@@ -529,7 +537,7 @@ impl Desktop {
 
     /// A click on an entry, or Enter or Space on the focused one.
     fn menu_activate(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let Some((owner, action, stay)) = popup
@@ -567,7 +575,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(popup) = &mut self.popup else {
+        let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let in_sub = popup.in_sub();
@@ -645,7 +653,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let popup = self.popup.as_ref()?;
+        let popup = self.overlay.popup.as_ref()?;
         let viewport = window.viewport_size();
         let mut animating = false;
         let surfaces = self.menu_surfaces(popup, &mut animating, window, cx);
@@ -660,10 +668,14 @@ impl Desktop {
             // A press anywhere else closes the menu and still reaches what is there.
             .on_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, cx| {
                 // On the menu's own control, the press only closes it.
-                let anchor = this.popup.as_ref().and_then(|popup| popup.anchor.clone());
-                this.menu_shut = anchor
+                let anchor = this
+                    .overlay
+                    .popup
+                    .as_ref()
+                    .and_then(|popup| popup.anchor.clone());
+                this.overlay.menu_shut = anchor
                     .filter(|anchor| {
-                        this.ui
+                        this.nav
                             .anchors
                             .borrow()
                             .get(anchor.as_str())
@@ -757,7 +769,7 @@ impl Desktop {
         opacity: f32,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let p = self.palette;
+        let p = self.nav.palette;
         let sub = part != Part::Menu;
         let entry = |index| {
             if sub {
@@ -858,7 +870,7 @@ impl Desktop {
                 }))
                 .when(!item.disabled, |d| {
                     d.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        if let Some(popup) = &mut this.popup {
+                        if let Some(popup) = &mut this.overlay.popup {
                             popup.focus_visible = false;
                         }
                         this.menu_activate(this_entry, window, cx);
@@ -894,7 +906,7 @@ impl Desktop {
             .when(sub, |d| {
                 // Reaching the submenu keeps it open.
                 d.on_hover(cx.listener(|this, hovered: &bool, _, _| {
-                    if *hovered && let Some(popup) = &mut this.popup {
+                    if *hovered && let Some(popup) = &mut this.overlay.popup {
                         popup.timer = None;
                     }
                 }))
@@ -913,7 +925,7 @@ const PRIORITIES: [&str; 6] = [
 ];
 impl MenuItem {
     pub(super) fn separator() -> Self {
-        let mut item = Self::new(String::new(), Action::CloseOverlay);
+        let mut item = Self::new(String::new(), FrontendAction::CloseOverlay);
         item.separator = true;
         item
     }
@@ -955,32 +967,35 @@ impl Desktop {
     ) {
         // Taken whether or not a menu opens, so that it is never stale.
         let column = self.take_context_column(cx);
-        let Some(row) = self.rows.get(index).cloned() else {
+        let Some(row) = self.process.rows.get(index).cloned() else {
             return;
         };
         // The table outlines the row it was pressed on until told otherwise:
         // the selection shows it instead, and a heading shows nothing.
-        if let Some(table) = &self.table {
+        if let Some(table) = &self.table_chrome.table {
             table.update(cx, |state, cx| state.set_right_clicked_row(None, cx));
         }
         // A right press on one of the rows picked together keeps them and
         // opens what acts on all of them; on another row it picks that one.
-        if self.page == "processes" && row.section.is_none() && self.is_picked(&row.key) {
-            self.deselect_due = None;
+        if self.nav.page == "processes" && row.section.is_none() && self.is_picked(&row.key) {
+            self.process.deselect_due = None;
             let items = self.selection_menu(column, cx);
             self.open_popup(items, window, cx);
             cx.notify();
             return;
         }
         if row.section.is_none() {
-            self.deselect_due = None;
-            if self.page == "processes" {
+            self.process.deselect_due = None;
+            if self.nav.page == "processes" {
                 self.end_picks(Some(&row.key));
             }
-            let before = self.selected.insert(self.page.clone(), row.key.clone());
+            let before = self
+                .process
+                .selected
+                .insert(self.nav.page.clone(), row.key.clone());
             // The details pane shows the row now: read what it lists, as a
             // left press does.
-            if self.page == "processes" && before.as_ref() != Some(&row.key) {
+            if self.nav.page == "processes" && before.as_ref() != Some(&row.key) {
                 self.details_track(&row.key, window, cx);
                 self.sync_extra_counters(true);
             }
@@ -992,7 +1007,7 @@ impl Desktop {
         let details = self.cells_text(&row, cx);
         // Their name column is what Ctrl+C copies; it gets its own item, as
         // the process list's copy submenu has "Name".
-        let first = tables::first_column(&self.page);
+        let first = tables::first_column(&self.nav.page);
         let name_cell = details
             .is_some()
             .then(|| self.cell_copy(&row, first, cx))
@@ -1000,7 +1015,7 @@ impl Desktop {
         let cell = column
             .filter(|key| {
                 row.section.is_none()
-                    && list_copy::LISTS.contains(&self.page.as_str())
+                    && list_copy::LISTS.contains(&self.nav.page.as_str())
                     && !(name_cell.is_some() && *key == first)
             })
             .and_then(|key| self.cell_copy(&row, key, cx));
@@ -1009,7 +1024,7 @@ impl Desktop {
             let nothing = value.is_empty() || value == label("format.missing");
             MenuItem::new(
                 tr!("processes.menu.copyColumn", column = &name),
-                Action::CopyAs(value, tr!("processes.menu.columnWhat", column = &name)),
+                FrontendAction::CopyAs(value, tr!("processes.menu.columnWhat", column = &name)),
             )
             .disabled(nothing)
         };
@@ -1021,8 +1036,11 @@ impl Desktop {
             let mut more = Vec::new();
             if let Some((name, value)) = name_cell {
                 more.push(
-                    MenuItem::new(name, Action::CopyAs(value, label("actions.copyWhat.name")))
-                        .hint("Ctrl+C"),
+                    MenuItem::new(
+                        name,
+                        FrontendAction::CopyAs(value, label("actions.copyWhat.name")),
+                    )
+                    .hint("Ctrl+C"),
                 );
             }
             more.extend(cell.map(column_item));
@@ -1030,7 +1048,7 @@ impl Desktop {
             more.push(
                 MenuItem::new(
                     label("processes.menu.details"),
-                    Action::CopyAs(details, label("actions.copyWhat.details")),
+                    FrontendAction::CopyAs(details, label("actions.copyWhat.details")),
                 )
                 .hint("Ctrl+Shift+C"),
             );
@@ -1051,37 +1069,39 @@ impl Desktop {
                     } else {
                         "common.expand"
                     }),
-                    Action::Fold(row.key.clone()),
+                    FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(!self.query.trim().is_empty()),
+                .disabled(!self.process.query.trim().is_empty()),
             ];
             items.extend(self.user_menu(row));
             return items;
         }
-        let mut items = match self.page.as_str() {
+        let mut items = match self.nav.page.as_str() {
             "processes" => self.process_menu(row),
             "services" => self.service_menu(row),
             "startup" => {
-                let raw = &row.raw;
-                let path = raw["path"].as_str().filter(|p| !p.is_empty());
+                let Some(item) = row.startup_info() else {
+                    return Vec::new();
+                };
+                let path = item.path.as_deref().filter(|p| !p.is_empty());
                 // Asks first. A packaged task belongs to its app, which only
                 // lets it be disabled.
                 let delete = MenuItem::new(
                     label("common.delete"),
-                    Action::Dialog(
+                    FrontendAction::Dialog(
                         "deleteStartup".into(),
                         json!({
-                            "id": raw["id"],
-                            "name": text(raw, "name"),
-                            "entry": raw["entry"],
-                            "location": raw["location"],
+                            "id": item.id,
+                            "name": item.name,
+                            "entry": item.entry,
+                            "location": item.location,
                         }),
                     ),
                 )
                 .icon("TrashIcon")
                 .danger();
-                let delete = if text(raw, "location") == "package" {
+                let delete = if item.location == "package" {
                     delete
                         .disabled(true)
                         .detail(label("startup.delete.disableOnly"))
@@ -1090,30 +1110,33 @@ impl Desktop {
                 };
                 vec![
                     MenuItem::new(
-                        label(if boolean(raw, "enabled") {
+                        label(if item.enabled {
                             "common.disable"
                         } else {
                             "common.enable"
                         }),
-                        Action::Invoke(
-                            "set_startup_enabled".into(),
-                            json!({"id":raw["id"],"name":text(raw,"name"),"enabled":!boolean(raw,"enabled")}),
-                        ),
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetStartupEnabled {
+                            id: item.id.clone(),
+                            name: Some(item.name.clone()),
+                            enabled: !item.enabled,
+                        }),
                     )
-                    .disabled(!raw["blocked"].is_null()),
+                    .disabled(item.blocked.is_some()),
                     MenuItem::separator(),
                     MenuItem::new(
                         label("common.openFileLocation"),
-                        Action::Invoke("reveal_in_explorer".into(), json!({"path":path})),
+                        FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                            path: path.unwrap_or_default().to_owned(),
+                        }),
                     )
                     .icon("FolderIcon")
-                    .disabled(!boolean(raw, "exists") || path.is_none()),
+                    .disabled(!item.exists || path.is_none()),
                     MenuItem::new(
                         label("common.command"),
-                        Action::Copy(text(raw, "command").into(), "startup.copied.command"),
+                        FrontendAction::Copy(item.command.clone(), "startup.copied.command"),
                     )
                     .icon("CopyIcon")
-                    .disabled(text(raw, "command").is_empty()),
+                    .disabled(item.command.is_empty()),
                     MenuItem::separator(),
                     delete,
                     MenuItem::separator(),
@@ -1123,28 +1146,32 @@ impl Desktop {
             _ => vec![],
         };
         // A program's heading has no mark of its own: its connections do.
-        if self.page != "processes" && !(self.page == "network" && row.expandable) {
+        if self.nav.page != "processes" && !(self.nav.page == "network" && row.expandable) {
             items.extend(self.mark_menu(row));
         }
         items
     }
     fn process_menu(&self, row: &Row) -> Vec<MenuItem> {
-        let group = row.members.len() > 1;
-        let identity_ready = row
-            .members
-            .iter()
-            .all(|member| number(member, "createTime") >= 0.);
-        let args = json!({"members":row.members,"name":row.title});
+        let members: Vec<&argus_core::ProcessRow> = row.members().collect();
+        let Some(&primary) = members.first() else {
+            return Vec::new();
+        };
+        let group = members.len() > 1;
+        let identity_ready = members.iter().all(|member| member.create_time.0 >= 0);
+        let args = json!({"members": &members, "name": row.title});
         let mut items = Vec::new();
-        if self.view == "tree" && row.expandable {
+        if self.process.view == "tree" && row.expandable {
             for (expand, name, glyph) in [
                 (true, "common.expand", "ChevronDown"),
                 (false, "common.collapse", "ChevronRight"),
             ] {
                 items.push(
-                    MenuItem::new(label(name), Action::TreeExpand(row.key.clone(), expand))
-                        .icon(glyph)
-                        .disabled(!self.query.trim().is_empty() || row.expanded == expand),
+                    MenuItem::new(
+                        label(name),
+                        FrontendAction::TreeExpand(row.key.clone(), expand),
+                    )
+                    .icon(glyph)
+                    .disabled(!self.process.query.trim().is_empty() || row.expanded == expand),
                 );
             }
             items.push(MenuItem::separator());
@@ -1152,11 +1179,11 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 if group {
-                    tr!("processes.menu.endAll", count = row.members.len())
+                    tr!("processes.menu.endAll", count = members.len())
                 } else {
                     label("common.endProcess")
                 },
-                Action::Dialog("end".into(), args.clone()),
+                FrontendAction::Dialog("end".into(), args.clone()),
             )
             .icon("EndIcon")
             .hint("Del")
@@ -1167,75 +1194,69 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("common.endProcessTree"),
-                    Action::Dialog("endTree".into(), args.clone()),
+                    FrontendAction::Dialog("endTree".into(), args.clone()),
                 )
                 .icon("BranchEndIcon")
                 .disabled(!identity_ready),
             );
         }
         if self.data.get("desktopShell").is_some_and(|shell| {
-            row.members.iter().any(|member| {
-                shell["pid"] == member["pid"] && shell["createTime"] == member["createTime"]
+            members.iter().any(|member| {
+                shell["pid"].as_u64() == Some(u64::from(member.pid))
+                    && shell["createTime"].as_i64() == Some(member.create_time.0)
             })
         }) {
             items.push(
                 MenuItem::new(
                     label("tasks.explorer.restart"),
-                    Action::Dialog("restartExplorer".into(), row.raw.clone()),
+                    FrontendAction::Dialog("restartExplorer".into(), json!(primary)),
                 )
                 .icon("RestartIcon"),
             );
         }
         items.push(MenuItem::separator());
-        items.extend(self.batch_items(
-            &row.members,
-            &json!({"members":row.members,"name":row.title}),
-            identity_ready,
-        ));
+        items.extend(self.batch_items(&members, &args, identity_ready));
         items.push(MenuItem::new(
             label("processes.menu.addRule"),
-            Action::Dialog("ruleScope".into(), json!({"name":text(&row.raw,"name")})),
+            FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
         ));
-        let watch_target = row
-            .members
+        let watch_target = members
             .iter()
-            .find(|member| number(member, "createTime") > 0.);
+            .copied()
+            .find(|member| member.create_time.0 > 0);
         items.push(
             MenuItem::new(
                 label("history.watch.start"),
-                Action::Preference(
-                    "watchProcess".into(),
-                    watch_target.map_or(Value::Null, |target| {
-                        json!({
-                            "op": "start",
-                            "pid": target["pid"],
-                            "createTime": target["createTime"],
-                            "name": target["name"],
-                        })
-                    }),
-                ),
+                FrontendAction::WatchProcess(watch_target.map_or(Value::Null, |target| {
+                    json!({
+                        "op": "start",
+                        "pid": target.pid,
+                        "createTime": target.create_time.0,
+                        "name": target.name,
+                    })
+                })),
             )
             .icon("EyeIcon")
             .disabled(watch_target.is_none()),
         );
         items.push(MenuItem::separator());
-        if row.expandable && self.view != "tree" {
+        if row.expandable && self.process.view != "tree" {
             items.push(MenuItem::new(
                 label(if row.expanded {
                     "common.collapse"
                 } else {
                     "common.expand"
                 }),
-                Action::Fold(row.key.clone()),
+                FrontendAction::Fold(row.key.clone()),
             ));
         }
         // Task Manager's "Debug" and "Create memory dump file", for one
         // process: "Debug" only where a debugger is registered, as there.
-        if !group && let Some(member) = row.members.first() {
-            let pid = member["pid"].as_u64().unwrap_or(0);
+        if !group {
+            let pid = primary.pid;
             let target = json!({
-                "pid": member["pid"],
-                "createTime": member["createTime"],
+                "pid": pid,
+                "createTime": primary.create_time.0,
                 "name": row.title,
             });
             // The System process and Idle have no program to debug or dump.
@@ -1246,7 +1267,7 @@ impl Desktop {
                 items.push(
                     MenuItem::new(
                         label("processes.menu.debug"),
-                        Action::Dialog("debug".into(), args),
+                        FrontendAction::Dialog("debug".into(), args),
                     )
                     .icon("BugIcon")
                     .disabled(!identity_ready || kernel),
@@ -1254,27 +1275,27 @@ impl Desktop {
             }
             let dump = MenuItem::new(
                 label("processes.menu.createDump"),
-                Action::Dialog("dump".into(), target),
+                FrontendAction::Dialog("dump".into(), target),
             )
             .icon("DumpIcon")
             .disabled(!identity_ready || kernel);
-            items.push(
-                if argus_core::dump::holds_credentials(text(member, "name")) {
-                    dump.disabled(true)
-                        .detail(label("processes.menu.dumpCredentials"))
-                } else {
-                    dump
-                },
-            );
+            items.push(if argus_core::dump::holds_credentials(&primary.name) {
+                dump.disabled(true)
+                    .detail(label("processes.menu.dumpCredentials"))
+            } else {
+                dump
+            });
         }
         if let Some(window_menu) = self.process_window_menu(row) {
             items.push(window_menu);
         }
-        let path = row.raw["path"].as_str().filter(|p| !p.is_empty());
+        let path = primary.path.as_deref().filter(|p| !p.is_empty());
         items.push(
             MenuItem::new(
                 label("common.openFileLocation"),
-                Action::Invoke("reveal_in_explorer".into(), json!({"path":path})),
+                FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                    path: path.unwrap_or_default().to_owned(),
+                }),
             )
             .icon("FolderIcon")
             .disabled(path.is_none()),
@@ -1284,24 +1305,24 @@ impl Desktop {
         let mut copies = vec![
             MenuItem::new(
                 label("processes.column.name.label"),
-                Action::Copy(row.title.clone(), "actions.copyWhat.name"),
+                FrontendAction::Copy(row.title.clone(), "actions.copyWhat.name"),
             )
             .hint("Ctrl+C"),
             MenuItem::new(
                 label("processes.column.imageName.label"),
-                Action::Copy(text(&row.raw, "name").into(), "actions.copyWhat.imageName"),
+                FrontendAction::Copy(primary.name.to_string(), "actions.copyWhat.imageName"),
             ),
         ];
         if !group {
             copies.push(MenuItem::new(
                 label("processes.column.pid.label"),
-                Action::Copy(row.raw["pid"].to_string(), "processes.menu.copyPidWhat"),
+                FrontendAction::Copy(primary.pid.to_string(), "processes.menu.copyPidWhat"),
             ));
         }
         copies.push(
             MenuItem::new(
                 label("processes.column.path.label"),
-                Action::Copy(path.unwrap_or_default().into(), "actions.copyWhat.path"),
+                FrontendAction::Copy(path.unwrap_or_default().into(), "actions.copyWhat.path"),
             )
             .disabled(path.is_none()),
         );
@@ -1310,12 +1331,12 @@ impl Desktop {
                 .data
                 .get(&format!("details:{}", row.key))
                 .and_then(|info| info["commandLine"].as_str())
-                .or_else(|| row.raw["commandLine"].as_str())
+                .or(primary.facts.command_line.as_deref())
                 .filter(|command| !command.is_empty());
             copies.push(
                 MenuItem::new(
                     label("processes.column.commandLine.label"),
-                    Action::Copy(
+                    FrontendAction::Copy(
                         command.unwrap_or_default().into(),
                         "actions.copyWhat.commandLine",
                     ),
@@ -1327,12 +1348,12 @@ impl Desktop {
         copies.push(
             MenuItem::new(
                 label("processes.menu.details"),
-                Action::CopyDetails(row.key.clone()),
+                FrontendAction::CopyDetails(row.key.clone()),
             )
             .hint("Ctrl+Shift+C"),
         );
         items.push(
-            MenuItem::new(label("common.edit.copy"), Action::CloseOverlay)
+            MenuItem::new(label("common.edit.copy"), FrontendAction::CloseOverlay)
                 .icon("CopyIcon")
                 .submenu(copies),
         );
@@ -1340,7 +1361,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.menu.details"),
-                Action::Preference("openDetails".into(), json!(row.key)),
+                FrontendAction::OpenDetails(Some(row.key.clone())),
             )
             .icon("InfoIcon")
             .hint("Enter"),
@@ -1353,13 +1374,14 @@ impl Desktop {
     fn process_window_menu(&self, row: &Row) -> Option<MenuItem> {
         use argus_core::app_windows::WindowState;
 
-        let target = window_target(&row.members)?;
-        let pid = u32::try_from(target["pid"].as_u64()?).ok()?;
+        let target = window_target(row)?;
+        let pid = target.pid;
         let state = if self.options.fixture.is_some() {
-            if !boolean(target, "appWindow") {
+            if !target.app_window {
                 return None;
             }
-            match target["windowState"].as_str() {
+            let raw = self.fixture_raw_process(pid, target.create_time.0);
+            match raw.and_then(|p| p["windowState"].as_str()) {
                 Some("minimized") => WindowState::Minimized,
                 Some("maximized") => WindowState::Maximized,
                 _ => WindowState::Normal,
@@ -1367,12 +1389,7 @@ impl Desktop {
         } else {
             crate::platform::process_window_state(pid)?
         };
-        Some(window_submenu(
-            pid,
-            target["createTime"].clone(),
-            &row.title,
-            state,
-        ))
+        Some(window_submenu(pid, target.create_time.0, &row.title, state))
     }
     /// What acts on every one of `members` alike: the priority, I/O and
     /// memory priority submenus (checked where all of them agree), efficiency
@@ -1380,7 +1397,7 @@ impl Desktop {
     /// (the members and how to name them) with its own choice.
     pub(super) fn batch_items(
         &self,
-        members: &[Value],
+        members: &[&argus_core::ProcessRow],
         base: &Value,
         identity_ready: bool,
     ) -> Vec<MenuItem> {
@@ -1393,42 +1410,57 @@ impl Desktop {
         // The priority every process shares, if they agree.
         let priorities = members
             .iter()
-            .map(model::priority_class)
+            .map(|member| model::priority_class(member))
             .collect::<HashSet<_>>();
         let current = (priorities.len() == 1)
             .then(|| priorities.into_iter().next().flatten())
             .flatten();
-        let efficient = members.iter().all(|member| boolean(member, "efficiency"));
+        let efficient = members.iter().all(|member| member.efficiency);
         items.push(
-            MenuItem::new(label("processes.menu.setPriority"), Action::CloseOverlay)
-                .disabled(!identity_ready)
-                .icon("GaugeIcon")
-                .submenu(
-                    PRIORITIES
-                        .into_iter()
-                        .map(|priority| {
-                            MenuItem::new(
-                                label(&format!("processes.priority.{priority}")),
-                                Action::Dialog(
-                                    "priority".into(),
-                                    with("priority", json!(priority)),
-                                ),
-                            )
-                            .checked(current == Some(priority))
-                        })
-                        .collect(),
-                ),
+            MenuItem::new(
+                label("processes.menu.setPriority"),
+                FrontendAction::CloseOverlay,
+            )
+            .disabled(!identity_ready)
+            .icon("GaugeIcon")
+            .submenu(
+                PRIORITIES
+                    .into_iter()
+                    .map(|priority| {
+                        MenuItem::new(
+                            label(&format!("processes.priority.{priority}")),
+                            FrontendAction::Dialog(
+                                "priority".into(),
+                                with("priority", json!(priority)),
+                            ),
+                        )
+                        .checked(current == Some(priority))
+                    })
+                    .collect(),
+            ),
         );
         // I/O and memory priority submenus, checked where every member agrees.
-        for (kind, levels, glyph) in [
-            ("ioPriority", &IO_PRIORITIES[..], "DiskIcon"),
-            ("memoryPriority", &MEMORY_PRIORITIES[..], "MemoryIcon"),
+        for (kind, levels, glyph, value_of) in [
+            (
+                "ioPriority",
+                &IO_PRIORITIES[..],
+                "DiskIcon",
+                (|m: &argus_core::ProcessRow| m.io_priority.map(|p| p.as_str()))
+                    as fn(&argus_core::ProcessRow) -> Option<&'static str>,
+            ),
+            (
+                "memoryPriority",
+                &MEMORY_PRIORITIES[..],
+                "MemoryIcon",
+                (|m: &argus_core::ProcessRow| m.memory_priority.map(|p| p.as_str()))
+                    as fn(&argus_core::ProcessRow) -> Option<&'static str>,
+            ),
         ] {
-            let current = shared_text(members, kind);
+            let current = shared_text(members, value_of);
             items.push(
                 MenuItem::new(
                     label(&format!("processes.menu.{kind}")),
-                    Action::CloseOverlay,
+                    FrontendAction::CloseOverlay,
                 )
                 .disabled(!identity_ready)
                 .icon(glyph)
@@ -1438,7 +1470,7 @@ impl Desktop {
                         .map(|&level| {
                             MenuItem::new(
                                 label(&format!("processes.{kind}.{level}")),
-                                Action::Dialog(kind.into(), with("priority", json!(level))),
+                                FrontendAction::Dialog(kind.into(), with("priority", json!(level))),
                             )
                             .checked(current == Some(level))
                         })
@@ -1449,7 +1481,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("common.efficiencyMode"),
-                Action::Dialog("efficiency".into(), with("on", json!(!efficient))),
+                FrontendAction::Dialog("efficiency".into(), with("on", json!(!efficient))),
             )
             .icon("LeafIcon")
             .disabled(!identity_ready)
@@ -1464,9 +1496,9 @@ impl Desktop {
         // so neither item takes them.
         let (suspended, running): (Vec<_>, Vec<_>) = members
             .iter()
-            .filter(|member| !boolean(member, "frozen"))
-            .cloned()
-            .partition(|member| boolean(member, "suspended"));
+            .copied()
+            .filter(|member| !member.frozen)
+            .partition(|member| member.suspended);
         for (members, on, name, glyph) in [
             (running, true, "processes.menu.suspend", "PauseIcon"),
             (suspended, false, "processes.menu.resume", "PlayIcon"),
@@ -1477,7 +1509,7 @@ impl Desktop {
             let mut args = with("on", json!(on));
             args["members"] = json!(members);
             items.push(
-                MenuItem::new(label(name), Action::Dialog("suspend".into(), args))
+                MenuItem::new(label(name), FrontendAction::Dialog("suspend".into(), args))
                     .icon(glyph)
                     .disabled(!identity_ready),
             );
@@ -1485,42 +1517,52 @@ impl Desktop {
         items
     }
     fn service_menu(&self, row: &Row) -> Vec<MenuItem> {
-        let raw = &row.raw;
-        let name = text(raw, "name");
-        let state = text(raw, "state");
+        use argus_core::services::{ServiceAction, StartType};
+        let Some(service) = row.service_info() else {
+            return Vec::new();
+        };
+        let name = service.name.as_str();
+        let display = service.display_name.as_str();
+        let state = service.state;
         let pending = state.ends_with("Pending");
-        let control = |action: &str| {
-            Action::Invoke(
-                "control_service".into(),
-                json!({"name":name,"action":action,"display":text(raw, "displayName")}),
-            )
+        let control = |action: ServiceAction| {
+            FrontendAction::Invoke(crate::app_command::UiCommand::ControlService {
+                name: name.to_owned(),
+                action,
+                display: (!display.is_empty()).then(|| display.to_owned()),
+            })
         };
         // The binary is the first token of the image path, quoted or not.
-        let command = text(raw, "path").trim();
+        let command = service.path.as_deref().unwrap_or("").trim();
         let binary = command
             .strip_prefix('"')
             .and_then(|rest| rest.split('"').next())
             .or_else(|| command.split_whitespace().next())
             .filter(|binary| !binary.is_empty());
         // A start type written for the next boot is the one the user chose.
-        let current = match text(raw, "pendingStartType") {
-            "" => text(raw, "startType"),
-            pending => pending,
-        };
-        let registry_allowed = boolean(raw, "registryStartTypeAllowed");
+        let current = service
+            .pending_start_type
+            .or(service.start_type)
+            .unwrap_or("");
+        let registry_allowed = service.registry_start_type_allowed;
         let mut items = vec![
-            MenuItem::new(label("common.start"), control("start"))
+            MenuItem::new(label("common.start"), control(ServiceAction::Start))
                 .icon("PlayIcon")
                 .disabled(state == "running" || pending),
-            MenuItem::new(label("common.stop"), control("stop"))
+            MenuItem::new(label("common.stop"), control(ServiceAction::Stop))
                 .icon("StopIcon")
-                .disabled(!boolean(raw, "canStop") || pending),
-            MenuItem::new(label("common.restart"), control("restart"))
+                .disabled(!service.can_stop || pending),
+            MenuItem::new(label("common.restart"), control(ServiceAction::Restart))
                 .icon("RestartIcon")
-                .disabled(!boolean(raw, "canStop") || pending),
+                .disabled(!service.can_stop || pending),
             MenuItem::separator(),
         ];
-        for start_type in ["auto", "autoDelayed", "manual", "disabled"] {
+        for (start_key, start_type) in [
+            ("auto", StartType::Auto),
+            ("autoDelayed", StartType::AutoDelayed),
+            ("manual", StartType::Manual),
+            ("disabled", StartType::Disabled),
+        ] {
             items.push(
                 MenuItem::new(
                     // `type` is a keyword, so the placeholder is passed by name.
@@ -1528,52 +1570,51 @@ impl Desktop {
                         "services.menu.startType",
                         &[(
                             "type",
-                            &label(&format!("services.startType.{start_type}"))
+                            &label(&format!("services.startType.{start_key}"))
                                 as &dyn std::fmt::Display,
                         )],
                     ),
-                    Action::Invoke(
-                        "set_service_start_type".into(),
-                        json!({
-                            "name":name,
-                            "startType":start_type,
-                            "registryStartTypeAllowed":registry_allowed,
-                            "display":text(raw, "displayName"),
-                        }),
-                    ),
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetServiceStartType {
+                        name: name.to_owned(),
+                        start_type,
+                        display: (!display.is_empty()).then(|| display.to_owned()),
+                        registry_start_type_allowed: registry_allowed,
+                    }),
                 )
-                .checked(current == start_type),
+                .checked(current == start_key),
             );
         }
-        let pid = raw["pid"].as_u64().unwrap_or(0);
+        let pid = service.pid;
         items.extend([
             MenuItem::separator(),
             MenuItem::new(
                 label("common.goToProcess"),
-                Action::Preference("revealProcess".into(), json!({"pid":pid})),
+                FrontendAction::RevealProcess(json!({"pid": pid})),
             )
             .icon("GoToIcon")
             .disabled(pid == 0),
             MenuItem::new(
                 label("common.openFileLocation"),
-                Action::Invoke("reveal_in_explorer".into(), json!({"path":binary})),
+                FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                    path: binary.unwrap_or_default().to_owned(),
+                }),
             )
             .icon("FolderIcon")
             .disabled(binary.is_none()),
             MenuItem::new(
                 label("common.name"),
-                Action::Copy(name.into(), "services.copied.name"),
+                FrontendAction::Copy(name.into(), "services.copied.name"),
             )
             .icon("CopyIcon"),
             MenuItem::separator(),
             // Asks first. Argus's own service goes with its uninstall.
             MenuItem::new(
                 label("common.delete"),
-                Action::Dialog(
+                FrontendAction::Dialog(
                     "deleteService".into(),
                     json!({
                         "name": name,
-                        "title": text(raw, "displayName"),
+                        "title": display,
                         "path": command,
                         "state": state,
                     }),
@@ -1587,33 +1628,22 @@ impl Desktop {
         items
     }
     fn connection_menu(&self, row: &Row) -> Vec<MenuItem> {
-        let raw = &row.raw;
-        let process = values(&self.snapshot["processes"])
-            .iter()
-            .find(|p| p["pid"] == raw["pid"]);
-        let pid = raw["pid"].as_u64().unwrap_or(0);
+        let pid = row.pid().unwrap_or(0);
+        let process = (pid != 0).then(|| self.process(pid)).flatten();
         let name = process
-            .map(|p| text(p, "name").to_owned())
+            .map(|p| p.name.to_string())
             .unwrap_or_else(|| format!("PID {pid}"));
-        let v6 = boolean(raw, "ipv6");
-        let endpoint = |address: &str, port: &Value| match port.as_u64() {
-            Some(port) if v6 => format!("[{address}]:{port}"),
-            Some(port) => format!("{address}:{port}"),
-            None => address.to_owned(),
-        };
-        let closable = text(raw, "protocol") == "tcp" && !v6 && text(raw, "state") == "established";
-        let remote = raw["remoteAddress"].as_str();
         let reveal = MenuItem::new(
             label("common.goToProcess"),
-            Action::Preference("revealProcess".into(), raw.clone()),
+            FrontendAction::RevealProcess(json!({"pid": pid})),
         )
         .icon("GoToIcon")
         .disabled(process.is_none());
         let end = MenuItem::new(
             tr!("connections.menu.end", name = name),
-            Action::Dialog(
+            FrontendAction::Dialog(
                 "end".into(),
-                json!({"members":process.into_iter().collect::<Vec<_>>(),"name":name}),
+                json!({"members": process.into_iter().collect::<Vec<_>>(), "name": name}),
             ),
         )
         .icon("EndIcon")
@@ -1628,38 +1658,54 @@ impl Desktop {
                     } else {
                         "common.expand"
                     }),
-                    Action::Fold(row.key.clone()),
+                    FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(!self.query.trim().is_empty()),
+                .disabled(!self.process.query.trim().is_empty()),
                 MenuItem::separator(),
                 reveal,
                 end,
             ];
         }
+        let Some(conn) = row.connection_info() else {
+            return Vec::new();
+        };
+        let v6 = conn.ipv6;
+        let endpoint = |address: &str, port: Option<u16>| match port {
+            Some(port) if v6 => format!("[{address}]:{port}"),
+            Some(port) => format!("{address}:{port}"),
+            None => address.to_owned(),
+        };
+        let closable = conn.protocol == "tcp" && !v6 && conn.state == Some("established");
+        let remote = conn.remote_address.as_deref();
         vec![
             reveal,
             end,
             MenuItem::new(
                 label("connections.menu.close"),
-                Action::Invoke("close_connection".into(), raw.clone()),
+                FrontendAction::Invoke(crate::app_command::UiCommand::CloseConnection {
+                    local_address: conn.local_address.clone(),
+                    local_port: conn.local_port,
+                    remote_address: remote.unwrap_or_default().to_owned(),
+                    remote_port: conn.remote_port.unwrap_or(0),
+                }),
             )
             .icon("DismissIcon")
             .disabled(!closable),
             MenuItem::separator(),
             MenuItem::new(
                 label("connections.column.localAddress"),
-                Action::Copy(
-                    endpoint(text(raw, "localAddress"), &raw["localPort"]),
+                FrontendAction::Copy(
+                    endpoint(&conn.local_address, Some(conn.local_port)),
                     "connections.copied.local",
                 ),
             )
             .icon("CopyIcon"),
             MenuItem::new(
                 label("connections.column.remoteAddress"),
-                Action::Copy(
+                FrontendAction::Copy(
                     remote
-                        .map(|r| endpoint(r, &raw["remotePort"]))
+                        .map(|r| endpoint(r, conn.remote_port))
                         .unwrap_or_default(),
                     "connections.copied.remote",
                 ),
@@ -1679,7 +1725,7 @@ impl Desktop {
                 } else {
                     "common.marks.pin"
                 }),
-                Action::Preference("pin".into(), json!(key)),
+                FrontendAction::Pin(key.clone()),
             )
             .icon(if pinned { "UnpinIcon" } else { "PinIcon" })
             .disabled(key.is_none()),
@@ -1689,7 +1735,7 @@ impl Desktop {
                 } else {
                     "common.marks.addNote"
                 }),
-                Action::Dialog(
+                FrontendAction::Dialog(
                     "note".into(),
                     json!({"key":key,"name":row.title,"note":row.note}),
                 ),
@@ -1701,107 +1747,121 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     label("common.marks.deleteNote"),
-                    Action::Preference("deleteNote".into(), json!(key)),
+                    FrontendAction::DeleteNote(key.clone()),
                 )
                 .icon("TrashIcon"),
             );
         }
         items
     }
+    fn fixture_raw_process(&self, pid: u32, create_time: i64) -> Option<&Value> {
+        self.fixture_raw
+            .as_ref()?
+            .get("processes")?
+            .as_array()?
+            .iter()
+            .find(|p| {
+                p["pid"].as_u64() == Some(u64::from(pid))
+                    && (create_time <= 0 || p["createTime"].as_i64() == Some(create_time))
+            })
+    }
 }
 /// The I/O priorities a user can set; Windows keeps high and critical.
 const IO_PRIORITIES: [&str; 3] = ["veryLow", "low", "normal"];
 const MEMORY_PRIORITIES: [&str; 5] = ["veryLow", "low", "medium", "belowNormal", "normal"];
 
-/// The text value of `key` every member shares; None when they differ or one lacks it.
-fn shared_text<'a>(members: &'a [Value], key: &str) -> Option<&'a str> {
-    let first = members.first()?[key].as_str()?;
+/// The text value `value_of` gives that every member shares; None when they differ or one lacks it.
+fn shared_text(
+    members: &[&argus_core::ProcessRow],
+    value_of: fn(&argus_core::ProcessRow) -> Option<&'static str>,
+) -> Option<&'static str> {
+    let first = value_of(members.first()?)?;
     members
         .iter()
-        .all(|member| member[key].as_str() == Some(first))
+        .all(|member| value_of(member) == Some(first))
         .then_some(first)
 }
 
-/// The single member of `row.members` whose window a "Window" submenu may
+/// The single member of `row` whose window a "Window" submenu may
 /// control: the sole member of a single-process row, or the one member of an
 /// app group that owns a taskbar window (e.g. a Chromium/Electron host process
 /// grouped with its windowless helpers).
-fn window_target(members: &[Value]) -> Option<&Value> {
-    let target = if members.len() == 1 {
-        members.first()?
+fn window_target(row: &Row) -> Option<&argus_core::ProcessRow> {
+    let count = row.member_count();
+    let target = if count == 1 {
+        row.primary_process()?
     } else {
-        let mut owners = members.iter().filter(|m| boolean(m, "appWindow"));
+        let mut owners = row.members().filter(|m| m.app_window);
         let only = owners.next()?;
         if owners.next().is_some() {
             return None;
         }
         only
     };
-    if number(target, "createTime") < 0. {
+    if target.create_time.0 < 0 {
         return None;
     }
-    let pid = target["pid"].as_u64()?;
-    (pid != 0 && pid != 4 && u32::try_from(pid).is_ok()).then_some(target)
+    let pid = target.pid;
+    (pid != 0 && pid != 4).then_some(target)
 }
 
 fn window_submenu(
     pid: u32,
-    create_time: Value,
+    create_time: i64,
     name: &str,
     state: argus_core::app_windows::WindowState,
 ) -> MenuItem {
     use argus_core::app_windows::{WindowAction, WindowState};
 
     let invoke = |action: WindowAction| {
-        Action::Invoke(
-            "control_process_window".into(),
-            json!({
-                "pid": pid,
-                "createTime": create_time,
-                "action": action,
-                "name": name,
-            }),
-        )
+        FrontendAction::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
+            pid,
+            create_time,
+            action,
+            name: (!name.is_empty()).then(|| name.to_owned()),
+        })
     };
-    MenuItem::new(label("processes.window.label"), Action::CloseOverlay)
-        .icon("AppIcon")
-        .submenu(vec![
-            MenuItem::new(
-                label("processes.window.bringToFront"),
-                invoke(WindowAction::BringToFront),
-            ),
-            MenuItem::new(
-                label("processes.window.restore"),
-                invoke(WindowAction::Restore),
-            )
-            .disabled(state == WindowState::Normal),
-            MenuItem::new(
-                label("processes.window.minimize"),
-                invoke(WindowAction::Minimize),
-            )
-            .disabled(state == WindowState::Minimized),
-            MenuItem::new(
-                label("processes.window.maximize"),
-                invoke(WindowAction::Maximize),
-            )
-            .disabled(state == WindowState::Maximized),
-            MenuItem::separator(),
-            MenuItem::new(label("common.close"), invoke(WindowAction::Close)),
-        ])
+    MenuItem::new(
+        label("processes.window.label"),
+        FrontendAction::CloseOverlay,
+    )
+    .icon("AppIcon")
+    .submenu(vec![
+        MenuItem::new(
+            label("processes.window.bringToFront"),
+            invoke(WindowAction::BringToFront),
+        ),
+        MenuItem::new(
+            label("processes.window.restore"),
+            invoke(WindowAction::Restore),
+        )
+        .disabled(state == WindowState::Normal),
+        MenuItem::new(
+            label("processes.window.minimize"),
+            invoke(WindowAction::Minimize),
+        )
+        .disabled(state == WindowState::Minimized),
+        MenuItem::new(
+            label("processes.window.maximize"),
+            invoke(WindowAction::Maximize),
+        )
+        .disabled(state == WindowState::Maximized),
+        MenuItem::separator(),
+        MenuItem::new(label("common.close"), invoke(WindowAction::Close)),
+    ])
 }
 
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        Action, MenuItem, menu_origin, submenu_origin, tidy, window_submenu, window_target,
+        FrontendAction, MenuItem, menu_origin, submenu_origin, tidy, window_submenu, window_target,
     };
     use argus_core::app_windows::WindowState;
     use gpui_kit::{point, px, size};
-    use serde_json::json;
 
     fn item(label: &str) -> MenuItem {
-        MenuItem::new(label, Action::CloseOverlay)
+        MenuItem::new(label, FrontendAction::CloseOverlay)
     }
 
     #[test]
@@ -1871,43 +1931,101 @@ mod tests {
 
     #[test]
     fn window_target_accepts_single_process_or_sole_window_owner_in_group() {
-        assert_eq!(
-            window_target(&[json!({"pid": 120, "createTime": 10})]).map(|v| &v["pid"]),
-            Some(&json!(120))
-        );
+        use crate::frontend::model::{GroupKind, Row};
+        use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
+        use std::sync::Arc;
+
+        let make = |rows: Vec<ProcessRow>| {
+            let snap = Arc::new(Snapshot {
+                processes: rows,
+                ..Default::default()
+            });
+            let indices: Vec<u32> = (0..snap.processes.len() as u32).collect();
+            if indices.len() == 1 {
+                Row::process(&snap, 0, "0:0".into(), String::new(), String::new())
+            } else {
+                Row::process_group(
+                    &snap,
+                    indices,
+                    GroupKind::App,
+                    "g:app".into(),
+                    String::new(),
+                    String::new(),
+                )
+            }
+        };
+        let row = make(vec![ProcessRow {
+            pid: 120,
+            create_time: ProcessBirthMs(10),
+            ..Default::default()
+        }]);
+        assert_eq!(window_target(&row).map(|p| p.pid), Some(120));
         // Unresolved identity or kernel pseudo-PIDs cannot be targeted.
-        assert!(window_target(&[json!({"pid": 120, "createTime": -1})]).is_none());
-        assert!(window_target(&[json!({"pid": 4, "createTime": 0})]).is_none());
+        let unresolved = make(vec![ProcessRow {
+            pid: 120,
+            create_time: ProcessBirthMs(-1),
+            ..Default::default()
+        }]);
+        assert!(window_target(&unresolved).is_none());
+        let kernel = make(vec![ProcessRow {
+            pid: 4,
+            create_time: ProcessBirthMs(0),
+            ..Default::default()
+        }]);
+        assert!(window_target(&kernel).is_none());
         // Multi-process app with one host window and background helpers.
-        assert_eq!(
-            window_target(&[
-                json!({"pid": 200, "createTime": 10, "appWindow": true}),
-                json!({"pid": 201, "createTime": 11, "appWindow": false}),
-            ])
-            .map(|v| &v["pid"]),
-            Some(&json!(200))
-        );
+        let group = make(vec![
+            ProcessRow {
+                pid: 200,
+                create_time: ProcessBirthMs(10),
+                app_window: true,
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 201,
+                create_time: ProcessBirthMs(11),
+                app_window: false,
+                ..Default::default()
+            },
+        ]);
+        assert_eq!(window_target(&group).map(|p| p.pid), Some(200));
         // Background group or group with two separate window processes stays hidden.
-        assert!(
-            window_target(&[
-                json!({"pid": 200, "createTime": 10, "appWindow": false}),
-                json!({"pid": 201, "createTime": 11, "appWindow": false}),
-            ])
-            .is_none()
-        );
-        assert!(
-            window_target(&[
-                json!({"pid": 200, "createTime": 10, "appWindow": true}),
-                json!({"pid": 201, "createTime": 11, "appWindow": true}),
-            ])
-            .is_none()
-        );
+        let no_window = make(vec![
+            ProcessRow {
+                pid: 200,
+                create_time: ProcessBirthMs(10),
+                app_window: false,
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 201,
+                create_time: ProcessBirthMs(11),
+                app_window: false,
+                ..Default::default()
+            },
+        ]);
+        assert!(window_target(&no_window).is_none());
+        let two_windows = make(vec![
+            ProcessRow {
+                pid: 200,
+                create_time: ProcessBirthMs(10),
+                app_window: true,
+                ..Default::default()
+            },
+            ProcessRow {
+                pid: 201,
+                create_time: ProcessBirthMs(11),
+                app_window: true,
+                ..Default::default()
+            },
+        ]);
+        assert!(window_target(&two_windows).is_none());
     }
 
     #[test]
     fn window_submenu_disables_the_item_matching_current_placement() {
         let disabled = |state| {
-            window_submenu(300, json!(50), "Editor", state)
+            window_submenu(300, 50, "Editor", state)
                 .children
                 .into_iter()
                 .map(|item| (item.separator, item.disabled))

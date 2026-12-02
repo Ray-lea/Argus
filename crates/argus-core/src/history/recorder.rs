@@ -15,7 +15,7 @@ pub(super) struct ProcAcc {
     missing: u32,
     pub(super) name: Arc<str>,
     pub(super) pid: u32,
-    pub(super) create_time: i64,
+    pub(super) create_time: crate::identity::ProcessBirthMs,
     pub(super) cpu: f64,
     pub(super) mem: u64,
     pub(super) io: f64,
@@ -35,6 +35,7 @@ pub(super) struct Window {
     /// sample, and how many programs it had (`programs_of`).
     pub(super) programs: Vec<(Arc<str>, u32)>,
     pub(super) program_count: u32,
+    last_names: Vec<Arc<str>>,
     pub(super) values: Vec<Mean>,
     pub(super) present: Vec<bool>,
     pub(super) awake: i64,
@@ -51,6 +52,30 @@ impl Window {
     pub(super) fn span(&self) -> i64 {
         (self.last - self.start + self.interval)
             .clamp(1, FRAME_MS - self.start.rem_euclid(FRAME_MS))
+    }
+
+    fn reset(&mut self) {
+        let proc_reserve = self.procs.len() + 64;
+        self.procs.clear();
+        if self.procs.capacity() > proc_reserve * 2 {
+            self.procs.shrink_to(proc_reserve);
+        }
+        let name_reserve = self.last_names.len() + 64;
+        self.last_names.clear();
+        if self.last_names.capacity() > name_reserve * 2 {
+            self.last_names.shrink_to(name_reserve);
+        }
+        self.programs.clear();
+        self.program_count = 0;
+        self.values.clear();
+        self.present.clear();
+        self.awake = 0;
+        self.boot = 0;
+        self.last = 0;
+        self.interval = 0;
+        self.start = 0;
+        self.samples = 0;
+        self.cpu_peak = 0.0;
     }
 }
 
@@ -226,7 +251,9 @@ impl HistoryRecorder {
             w.present[i] |= v != f64::NEG_INFINITY;
         }
         w.cpu_peak = w.cpu_peak.max(s.system.cpu);
-        (w.programs, w.program_count) = programs_of(&s.processes);
+        w.last_names.clear();
+        w.last_names
+            .extend(s.processes.iter().map(|p| p.name.clone()));
         if self.live.catalog.as_ref() != &self.catalog.rows {
             self.live.catalog = Arc::new(self.catalog.rows.clone());
         }
@@ -247,6 +274,10 @@ impl HistoryRecorder {
             self.live.evicted = true;
             self.live.samples.pop_front();
         }
+        let sample_reserve = self.live.samples.len() + 64;
+        if self.live.samples.capacity() > sample_reserve * 2 {
+            self.live.samples.shrink_to(sample_reserve);
+        }
         while self.live.frames.len() > MAX_RECENT
             || self
                 .live
@@ -255,6 +286,10 @@ impl HistoryRecorder {
                 .is_some_and(|&ts| ts < s.timestamp.saturating_sub(RECENT_MS + FRAME_MS))
         {
             self.live.frames.pop_front();
+        }
+        let frame_reserve = self.live.frames.len() + 64;
+        if self.live.frames.capacity() > frame_reserve * 2 {
+            self.live.frames.shrink_to(frame_reserve);
         }
         while self.live.gaps.len() > MAX_RECENT
             || self
@@ -265,21 +300,39 @@ impl HistoryRecorder {
         {
             self.live.gaps.pop_front();
         }
+        let gap_reserve = self.live.gaps.len() + 16;
+        if self.live.gaps.capacity() > gap_reserve * 2 {
+            self.live.gaps.shrink_to(gap_reserve);
+        }
         self.shared.store(Arc::new(self.live.clone()));
+        let mut fallback_key = String::new();
         for p in &s.processes {
-            let key = p
-                .instance_key
-                .clone()
-                .unwrap_or_else(|| format!("{}:{}", p.pid, p.create_time).into());
-            if w.procs.len() >= MAX_INSTANCES && !w.procs.contains_key(&key) {
-                continue;
-            }
-            let acc = w.procs.entry(key).or_insert_with(|| ProcAcc {
-                name: p.name.clone(),
-                pid: p.pid,
-                ..Default::default()
-            });
-            if p.create_time > 0 {
+            let lookup: &str = match p.instance_key.as_deref() {
+                Some(key) => key,
+                None => {
+                    use std::fmt::Write;
+                    fallback_key.clear();
+                    let _ = write!(&mut fallback_key, "{}:{}", p.pid, p.create_time);
+                    &fallback_key
+                }
+            };
+            let acc = if let Some(acc) = w.procs.get_mut(lookup) {
+                acc
+            } else {
+                if w.procs.len() >= MAX_INSTANCES {
+                    continue;
+                }
+                let key = p.instance_key.clone().unwrap_or_else(|| Arc::from(lookup));
+                w.procs.entry(key).or_insert_with(|| ProcAcc {
+                    name: p.name.clone(),
+                    pid: p.pid,
+                    ..Default::default()
+                })
+            };
+            if matches!(
+                p.create_time.birth(),
+                crate::identity::BirthTime::Verified(_)
+            ) {
                 acc.create_time = p.create_time;
             }
             if p.stale || p.sample_reused || p.counters_pending {
@@ -330,8 +383,7 @@ impl HistoryRecorder {
     pub fn start(dir: PathBuf) -> Self {
         let mut rec = Self::new(dir);
         let ts = unix_ms();
-        let boot =
-            ts - unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } as i64;
+        let boot = ts - uptime_ms();
         rec.boot = Some(boot);
         rec.clock_is_live = true;
         if let Err(e) = rec.open(ts, boot, unbiased_ms()) {
@@ -347,7 +399,8 @@ impl HistoryRecorder {
         if self.window.samples == 0 {
             return;
         }
-        let w = std::mem::take(&mut self.window);
+        let mut w = std::mem::take(&mut self.window);
+        (w.programs, w.program_count) = programs_of(&w.last_names);
         match self.write(&w) {
             Ok(false) => (),
             Ok(true) => {
@@ -369,6 +422,8 @@ impl HistoryRecorder {
                 );
             }
         }
+        w.reset();
+        self.window = w;
     }
     pub fn stop(&mut self, disabled: bool) {
         if self.stopped {
@@ -438,7 +493,7 @@ impl HistoryRecorder {
                     }
                 }
             },
-            |p| (p.pid, p.create_time),
+            |p| (p.pid, p.create_time.raw()),
         );
         let size = file.writer.frame(
             &mut file.out,
@@ -463,13 +518,28 @@ impl Drop for HistoryRecorder {
 /// How many processes each program runs, a program being an executable name
 /// with case set aside (spelled as first seen): the most first, then by
 /// name, as many as `PROGRAMS_KEPT`; and how many programs there are.
-fn programs_of(processes: &[crate::process::ProcessRow]) -> (Vec<(Arc<str>, u32)>, u32) {
-    let mut by_name: HashMap<String, (Arc<str>, u32)> = HashMap::with_capacity(processes.len());
-    for p in processes {
-        by_name
-            .entry(p.name.to_lowercase())
-            .or_insert_with(|| (p.name.clone(), 0))
-            .1 += 1;
+fn programs_of(names: &[Arc<str>]) -> (Vec<(Arc<str>, u32)>, u32) {
+    let mut by_name: HashMap<String, (Arc<str>, u32)> =
+        HashMap::with_capacity(names.len().min(256));
+    let mut ascii_buf = [0u8; 128];
+    for name in names {
+        if name.is_ascii() && name.len() <= ascii_buf.len() {
+            let slot = &mut ascii_buf[..name.len()];
+            for (dst, src) in slot.iter_mut().zip(name.bytes()) {
+                *dst = src.to_ascii_lowercase();
+            }
+            let lower = std::str::from_utf8(slot).unwrap();
+            if let Some(entry) = by_name.get_mut(lower) {
+                entry.1 += 1;
+            } else {
+                by_name.insert(lower.to_owned(), (name.clone(), 1));
+            }
+        } else {
+            by_name
+                .entry(name.to_lowercase())
+                .or_insert_with(|| (name.clone(), 0))
+                .1 += 1;
+        }
     }
     let total = by_name.len() as u32;
     let mut list: Vec<(String, Arc<str>, u32)> = by_name
@@ -560,6 +630,25 @@ pub(super) struct Live {
 }
 type SharedLive = Arc<ArcSwap<Live>>;
 static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedLive>>> = LazyLock::new(Default::default);
+
+/// Aggregate the currently published recent samples without reading history files.
+pub fn recent_memory(dir: &Path) -> Option<serde_json::Value> {
+    let live = ACTIVE.load().get(dir)?.load_full();
+    let values: usize = live.samples.iter().map(|s| s.values.len()).sum();
+    let value_capacity: usize = live.samples.iter().map(|s| s.values.capacity()).sum();
+    let span = live
+        .samples
+        .front()
+        .zip(live.samples.back())
+        .map(|(a, b)| b.ts - a.ts);
+    Some(serde_json::json!({
+        "samples":live.samples.len(), "sampleSlots":live.samples.capacity(),
+        "values":values, "valueCapacityBytes":value_capacity * size_of::<f64>(),
+        "frames":live.frames.len(), "frameSlots":live.frames.capacity(), "gaps":live.gaps.len(),
+        "retainedSpanMs":span, "catalogChannels":live.catalog.len()
+    }))
+}
+
 pub(super) fn live(dir: &Path) -> Arc<Live> {
     ACTIVE
         .load()
@@ -572,12 +661,30 @@ pub(super) fn unix_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
 }
+fn uptime_ms() -> i64 {
+    #[cfg(windows)]
+    {
+        (unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }) as i64
+    }
+    #[cfg(not(windows))]
+    {
+        0
+    }
+}
+
 fn unbiased_ms() -> i64 {
-    use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
-    let mut ticks = 0;
-    if unsafe { QueryUnbiasedInterruptTime(&mut ticks) }.as_bool() {
-        (ticks / 10_000) as i64
-    } else {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
+        let mut ticks = 0;
+        if unsafe { QueryUnbiasedInterruptTime(&mut ticks) }.as_bool() {
+            (ticks / 10_000) as i64
+        } else {
+            -1
+        }
+    }
+    #[cfg(not(windows))]
+    {
         -1
     }
 }
@@ -593,15 +700,15 @@ mod tests {
         let base = 20_737 * DAY_MS;
         let mut rec = HistoryRecorder::new(dir.clone());
         let mut first = proc(42, "worker.exe", 20., 1024);
-        first.create_time = base - 1000;
+        first.create_time = crate::identity::ProcessBirthMs::from_raw(base - 1000);
         let mut second = first.clone();
-        second.create_time = base + 1000;
+        second.create_time = crate::identity::ProcessBirthMs::from_raw(base + 1000);
         rec.record(&snapshot(base, 20., vec![first]));
         rec.record(&snapshot(base + 1000, 20., vec![second]));
         rec.record(&snapshot(base + FRAME_MS, 1., Vec::new()));
         drop(rec);
-        let frame = moment(&dir, base).unwrap();
-        let mut created = frame
+        let f = frame(&dir, base).unwrap();
+        let mut created = f
             .processes
             .iter()
             .map(|p| p.create_time)
@@ -620,12 +727,16 @@ mod tests {
             let ready = proc(1, "ready.exe", 20., 1024);
             let mut new = proc(2, "new.exe", 40., 1024);
             new.instance_key = Some("2:seq:50".into());
-            new.create_time = if i < 4 { -1 } else { 123 };
+            new.create_time = if i < 4 {
+                crate::identity::ProcessBirthMs::PENDING
+            } else {
+                crate::identity::ProcessBirthMs::from_raw(123)
+            };
             new.counters_pending = i < 4;
             rec.record(&snapshot(base + i * 1000, 10., vec![ready, new]));
         }
         drop(rec);
-        let data = moment(&dir, base + 1000).unwrap();
+        let data = frame(&dir, base + 1000).unwrap();
         assert_eq!(data.processes.iter().find(|p| p.pid == 1).unwrap().cpu, 20.);
         assert_eq!(data.processes.iter().find(|p| p.pid == 2).unwrap().cpu, 40.);
         assert_eq!(
@@ -650,8 +761,8 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 10. + i as f32, vec![process]));
         }
         drop(rec);
-        let m = moment(&dir, base + 1000).unwrap();
-        assert_eq!(m.system.cpu, 12.);
+        let m = frame(&dir, base + 1000).unwrap();
+        assert_eq!(m.system["cpu"], Some(12.));
         assert_eq!(m.processes.len(), 1);
         assert_eq!(m.processes[0].cpu, 30.);
         let _ = fs::remove_dir_all(dir);
@@ -668,8 +779,8 @@ mod tests {
             rec.record(&snapshot(base + i * 1000, 10. + i as f32, vec![process]));
         }
         drop(rec);
-        let m = moment(&dir, base + 1000).unwrap();
-        assert_eq!(m.system.cpu, 12.);
+        let m = frame(&dir, base + 1000).unwrap();
+        assert_eq!(m.system["cpu"], Some(12.));
         assert_eq!(m.processes.len(), 1);
         assert_eq!(m.processes[0].cpu, 30.);
         let _ = fs::remove_dir_all(dir);

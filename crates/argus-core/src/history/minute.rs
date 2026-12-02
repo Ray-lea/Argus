@@ -521,14 +521,7 @@ pub(super) fn merge(dir: &Path, day: i64, cap: u32) -> io::Result<()> {
         {
             return Err(invalid());
         }
-        use windows::Win32::Storage::FileSystem::{
-            MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-        };
-        maintenance::rename_file(
-            &tmp,
-            &path,
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )?;
+        maintenance::rename_file(&tmp, &path, maintenance::RenameMode::Replace)?;
         forget(dir);
         maintenance::remove_sidecars(&path)
     })();

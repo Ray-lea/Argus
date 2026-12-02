@@ -2,6 +2,8 @@ use crate::{DevicePixels, Pixels, Result, SharedString, Size, size};
 use smallvec::SmallVec;
 
 use image::{Delay, Frame};
+#[path = "assets/argus_coverage.rs"]
+mod argus_coverage;
 use std::{
     borrow::Cow,
     fmt,
@@ -46,6 +48,8 @@ pub struct RenderImage {
     /// The scale factor of this image on render.
     pub(crate) scale_factor: f32,
     data: SmallVec<[Frame; 1]>,
+    #[cfg(target_os = "windows")]
+    coverage: Option<Box<argus_coverage::CoverageImage>>,
 }
 
 impl PartialEq for RenderImage {
@@ -65,11 +69,17 @@ impl RenderImage {
             id: ImageId(NEXT_ID.fetch_add(1, SeqCst)),
             scale_factor: 1.0,
             data: data.into(),
+            #[cfg(target_os = "windows")]
+            coverage: None,
         }
     }
 
-    /// Convert this image into a byte slice.
+    /// The frame's native texels (BGRA, or R8 for a coverage image).
     pub fn as_bytes(&self, frame_index: usize) -> Option<&[u8]> {
+        #[cfg(target_os = "windows")]
+        if let Some(image) = &self.coverage {
+            return (frame_index == 0).then(|| image.mask.as_raw().as_slice());
+        }
         self.data
             .get(frame_index)
             .map(|frame| frame.buffer().as_raw().as_slice())
@@ -77,6 +87,14 @@ impl RenderImage {
 
     /// Get the size of this image, in pixels.
     pub fn size(&self, frame_index: usize) -> Size<DevicePixels> {
+        #[cfg(target_os = "windows")]
+        if let Some(image) = &self.coverage {
+            return if frame_index == 0 {
+                size(image.mask.width().into(), image.mask.height().into())
+            } else {
+                Size::default()
+            };
+        }
         self.data
             .get(frame_index)
             .map(|frame| {
@@ -102,6 +120,10 @@ impl RenderImage {
 
     /// Get the number of frames for this image.
     pub fn frame_count(&self) -> usize {
+        #[cfg(target_os = "windows")]
+        if self.coverage.is_some() {
+            return 1;
+        }
         self.data.len()
     }
 }
@@ -110,7 +132,7 @@ impl fmt::Debug for RenderImage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ImageData")
             .field("id", &self.id)
-            .field("size", &self.data.first().map(|f| f.buffer().dimensions()))
+            .field("size", &self.size(0))
             .finish()
     }
 }

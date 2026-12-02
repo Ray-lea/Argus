@@ -30,7 +30,6 @@ impl From<reqwest::Error> for Error {
 #[derive(Clone)]
 pub struct Update {
     pub version: String,
-    pub body: Option<String>,
     pub date: Option<time::OffsetDateTime>,
     pub signature: String,
     pub download_url: Url,
@@ -82,14 +81,11 @@ fn parse_release(raw: Value, pubkey: &str) -> Result<Option<Update>, Error> {
     if remote <= semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("package version") {
         return Ok(None);
     }
-    let platform = if raw.get("platforms").is_some() {
-        crate::platform::update_targets()
-            .iter()
-            .find_map(|target| raw["platforms"].get(target))
-            .ok_or(Error::ReleaseNotFound)?
-    } else {
-        &raw
-    };
+    let platforms = raw.get("platforms").ok_or(Error::ReleaseNotFound)?;
+    let platform = crate::platform::update_targets()
+        .iter()
+        .find_map(|target| platforms.get(target))
+        .ok_or(Error::ReleaseNotFound)?;
     let signature = platform["signature"]
         .as_str()
         .ok_or(Error::MissingSignedVersion)?
@@ -104,7 +100,6 @@ fn parse_release(raw: Value, pubkey: &str) -> Result<Option<Update>, Error> {
     });
     Ok(Some(Update {
         version,
-        body: raw["notes"].as_str().map(str::to_owned),
         date,
         signature,
         download_url,
@@ -156,8 +151,23 @@ mod tests {
     }
     #[test]
     fn unsafe_download_schemes_are_rejected() {
+        let [platform, _] = crate::platform::update_targets();
         for scheme in ["http", "file", "javascript"] {
-            assert!(parse_release(serde_json::json!({"version":"999.0.0","url":format!("{scheme}://example.invalid/update"),"signature":"signature"}),"unused").is_err());
+            assert!(
+                parse_release(
+                    serde_json::json!({
+                        "version": "999.0.0",
+                        "platforms": {
+                            &platform: {
+                                "url": format!("{scheme}://example.invalid/update"),
+                                "signature": "signature"
+                            }
+                        }
+                    }),
+                    "unused"
+                )
+                .is_err()
+            );
         }
     }
 }

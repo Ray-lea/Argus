@@ -18,9 +18,9 @@ impl Desktop {
     /// `HOLD_ORDER` allows), or a menu or dialog is open. Its rows keep their
     /// places while samples arrive and groups fold or unfold, until neither holds.
     pub(in crate::frontend) fn holds_order(&self) -> bool {
-        (self.pointer_in_table && self.hover_holds_order())
-            || self.modal.is_some()
-            || self.popup.is_some()
+        (self.table_chrome.pointer_in_table && self.hover_holds_order())
+            || self.overlay.modal.is_some()
+            || self.overlay.popup.is_some()
     }
     /// Whether the pointer over the process list holds its order (`HOLD_ORDER`).
     pub(in crate::frontend) fn hover_holds_order(&self) -> bool {
@@ -38,52 +38,79 @@ impl Desktop {
         let started = Instant::now();
         let mut rows = if let Some(rows) = prepared {
             rows
-        } else if self.page == "processes" {
-            let users = self.user_groups();
-            model::process_rows(
-                values(&self.snapshot["processes"]),
-                model::ProcessOptions {
-                    mode: &self.view,
-                    query: &self.query,
-                    sort: &self.sort,
-                    descending: self.descending,
-                    expanded: &self.expanded,
-                    tree_expanded: &self.tree_expanded,
-                    sections: &self.sections,
-                    hosted: &self.hosted_services(),
-                    visibility: self.visibility_rules("processes").as_ref(),
-                    users: users.as_ref(),
-                    user_folds: &self.user_folds,
-                    open: false,
-                },
-            )
-        } else {
-            let page = self.page.clone();
-            let spec = self.list_spec(&page, first_column(&page));
-            if page == "network" {
-                let (source, owners) = self.connection_source();
-                lists::list_rows(
-                    &spec,
-                    source.as_deref().map(values).unwrap_or_default(),
-                    &owners,
+        } else if self.nav.page == "processes" {
+            if let Some(snapshot) = self.snapshot.as_ref() {
+                let users = self.user_groups();
+                model::process_rows(
+                    snapshot,
+                    model::ProcessOptions {
+                        mode: &self.process.view,
+                        query: &self.process.query,
+                        sort: columns::ProcessColumn::from_key(&self.process.sort)
+                            .unwrap_or(columns::ProcessColumn::Name),
+                        descending: self.process.descending,
+                        expanded: &self.process.expanded,
+                        tree_expanded: &self.process.tree_expanded,
+                        sections: &self.process.sections,
+                        hosted: &self.hosted_services(),
+                        visibility: self.visibility_rules("processes").as_ref(),
+                        users: users.as_ref(),
+                        user_folds: &self.process.user_folds,
+                        open: false,
+                    },
                 )
             } else {
-                let source = match page.as_str() {
-                    "services" | "startup" => self.data.get(&page).map(values),
-                    _ => None,
-                };
-                lists::list_rows(&spec, source.unwrap_or_default(), &HashMap::new())
+                Vec::new()
+            }
+        } else {
+            let page = self.nav.page.clone();
+            let spec = self.list_spec(&page, first_column(&page));
+            match page.as_str() {
+                "network" => {
+                    let (source, owners) = self.connection_source();
+                    lists::list_rows(
+                        &spec,
+                        lists::ListSource::Connections(
+                            source.as_deref().map(Vec::as_slice).unwrap_or(&[]),
+                        ),
+                        &owners,
+                    )
+                }
+                "services" => lists::list_rows(
+                    &spec,
+                    lists::ListSource::Services(
+                        self.net_lists
+                            .services
+                            .as_deref()
+                            .map(Vec::as_slice)
+                            .unwrap_or(&[]),
+                    ),
+                    &HashMap::new(),
+                ),
+                "startup" => lists::list_rows(
+                    &spec,
+                    lists::ListSource::Startup(
+                        self.net_lists
+                            .startup
+                            .as_deref()
+                            .map(Vec::as_slice)
+                            .unwrap_or(&[]),
+                    ),
+                    &HashMap::new(),
+                ),
+                _ => Vec::new(),
             }
         };
         // The other lists come with their marks, pinned rows first.
-        if self.page == "processes" {
+        if self.nav.page == "processes" {
             self.mark_rows(&mut rows);
             // A search, a fold or another order leaves the measured list as
             // it is; another view or grouping builds it again.
             self.refresh_width_rows(None, cx);
         }
-        if hold && self.page == "processes" {
+        if hold && self.nav.page == "processes" {
             let order: HashMap<_, _> = self
+                .process
                 .rows
                 .iter()
                 .enumerate()
@@ -105,18 +132,18 @@ impl Desktop {
                 .collect();
             keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
             rows = keyed.into_iter().map(|(_, row)| row).collect();
-            self.held_order = !rows.iter().map(|r| &r.key).eq(fresh.iter());
+            self.table_chrome.held_order = !rows.iter().map(|r| &r.key).eq(fresh.iter());
         } else {
-            self.held_order = false;
+            self.table_chrome.held_order = false;
         }
         let rows = Arc::new(rows);
         self.install_rows(rows.clone(), cx);
-        if self.page == "network" {
+        if self.nav.page == "network" {
             self.keep_connection_rows(rows);
         }
         super::trace_work(
             "rows",
-            Some(&format!("{} {}", self.page, self.rows.len())),
+            Some(&format!("{} {}", self.nav.page, self.process.rows.len())),
             started,
         );
         let elapsed = started.elapsed().as_micros() as u64;
@@ -139,24 +166,38 @@ impl Desktop {
         rows: Arc<Vec<Row>>,
         cx: &mut Context<Self>,
     ) {
-        self.rows_epoch = self.rows_epoch.wrapping_add(1);
-        if rows.len() != self.rows.len() {
-            self.list
+        self.process.rows_epoch = self.process.rows_epoch.wrapping_add(1);
+        if rows.len() != self.process.rows.len() {
+            self.table_chrome
+                .list
                 .reset_with_uniform_height(rows.len(), px(ROW_HEIGHT));
         }
-        let previous_rows = std::mem::replace(&mut self.rows, rows);
+        let previous_rows = std::mem::replace(&mut self.process.rows, rows);
         // Rows picked together that no longer show drop out of the picks.
         self.follow_picks();
         self.configure_table(cx);
+        let mut detached_rows = Vec::new();
+        let active_page = self.nav.page.as_str();
+        for (table_page, (state, _)) in &self.table_chrome.tables {
+            if table_page != active_page {
+                let released = state.update(cx, |state, _| state.delegate_mut().release_detached());
+                if let Some(released) = released {
+                    detached_rows.push(released);
+                }
+            }
+        }
         // Retain old rows until delegates release them, then reclaim the value trees off-thread.
-        if !previous_rows.is_empty() {
+        if !previous_rows.is_empty() || !detached_rows.is_empty() {
             cx.background_executor()
-                .spawn(async move { drop(previous_rows) })
+                .spawn(async move {
+                    drop(previous_rows);
+                    drop(detached_rows);
+                })
                 .detach();
         }
     }
     pub(in crate::frontend) fn marks(&self) -> Value {
-        self.marks_of(&self.page)
+        self.marks_of(&self.nav.page)
     }
     /// A page's row marks, under the interface's preference.
     pub(in crate::frontend) fn marks_of(&self, page: &str) -> Value {
@@ -187,10 +228,10 @@ impl Desktop {
         self.prefs.set(
             &format!(
                 "rowMarks.{}",
-                if self.page == "network" {
+                if self.nav.page == "network" {
                     "connections"
                 } else {
-                    &self.page
+                    &self.nav.page
                 }
             ),
             marks,
@@ -198,22 +239,19 @@ impl Desktop {
         self.rebuild_rows(false, cx);
     }
     /// The running process `pid` in the latest snapshot.
-    pub(super) fn process(&self, pid: u64) -> Option<&Value> {
-        values(&self.snapshot["processes"])
+    pub(in crate::frontend) fn process(&self, pid: u32) -> Option<&argus_core::ProcessRow> {
+        self.snapshot
+            .as_ref()?
+            .processes
             .iter()
-            .find(|process| process["pid"].as_u64() == Some(pid))
+            .find(|process| process.pid == pid)
     }
     /// Display names of the services running in each process, by PID.
-    pub(in crate::frontend) fn hosted_services(&self) -> HashMap<u64, Vec<String>> {
-        let mut hosted: HashMap<u64, Vec<String>> = HashMap::new();
-        for service in self.data.get("services").map(values).unwrap_or_default() {
-            if let Some(pid) = service["pid"].as_u64().filter(|pid| *pid != 0) {
-                hosted
-                    .entry(pid)
-                    .or_default()
-                    .push(text(service, "displayName").to_owned());
-            }
-        }
-        hosted
+    pub(in crate::frontend) fn hosted_services(&self) -> Arc<HashMap<u64, Vec<String>>> {
+        self.net_lists
+            .services
+            .as_ref()
+            .map(|services| Arc::clone(&services.hosted))
+            .unwrap_or_default()
     }
 }

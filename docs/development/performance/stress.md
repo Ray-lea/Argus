@@ -46,11 +46,19 @@ node scripts/leak-native.mjs <标签> <EXE路径> --rate 60 --seconds 60 --round
 
 ### 缓存的时间参数测试
 
-源码中的时间参数测试直接推进元数据和服务网络缓存的时钟，覆盖 30 天的条目创建、过期和回收：
+源码中的时间参数测试推进时钟或注入突发进程，检查进程元数据与图标、功耗趋势、内存增长跟踪表、历史日索引缓存、服务配置缓存及服务网络计数在 30 天跨度下的过期与容量收缩：
 
 ```powershell
 cargo test -p argus-core thirty_days
 cargo test -p argus-service thirty_days
+```
+
+### 进程观察内存测试
+
+`watch_memory` 使用计数全局分配器打开写满 `131,072` 条记录的观察文件，检查常驻堆大小、停止状态下旧记录逐条过期时的零分配、跨分块边界的摊销分配，以及 250 ms 活动采样下的逐拍分配上限：
+
+```powershell
+cargo test -p argus-core --test watch_memory
 ```
 
 ### 真实资源循环

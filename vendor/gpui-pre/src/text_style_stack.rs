@@ -1,4 +1,4 @@
-use crate::{Refineable, TextStyle, TextStyleRefinement};
+use crate::{Refineable, TextAlign, TextStyle, TextStyleRefinement};
 use std::cell::RefCell;
 
 /// Lazily resolve each inherited prefix once, instead of walking every ancestor
@@ -18,6 +18,14 @@ impl TextStyleStack {
             resolved.push(style);
         }
         resolved.last().cloned().unwrap_or_default()
+    }
+
+    pub fn text_align(&self) -> TextAlign {
+        self.refinements
+            .iter()
+            .rev()
+            .find_map(|style| style.text_align)
+            .unwrap_or_default()
     }
 
     pub fn push(&mut self, style: TextStyleRefinement) {

@@ -736,6 +736,22 @@
     "rails": 3
   },
   {
+    "version": 5505284,
+    "bytes": 1704,
+    "fclk": 280,
+    "uclk": 296,
+    "mclk": 312,
+    "soc_voltage": 208,
+    "vddp": 1072,
+    "vddg_iod": -1,
+    "vddg_ccd": -1,
+    "cores_power": -1,
+    "misc_voltage": 228,
+    "svi3": 184,
+    "stride": 20,
+    "rails": 3
+  },
+  {
     "version": 6029314,
     "bytes": 7740,
     "fclk": 404,

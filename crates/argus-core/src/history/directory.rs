@@ -10,6 +10,7 @@ pub(crate) fn owned_directory(dir: &Path) -> io::Result<fs::File> {
     }
     Ok(marker)
 }
+#[cfg(windows)]
 pub(super) fn pin_marker(dir: &Path, exclusive: bool) -> io::Result<fs::File> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     use windows::Win32::Storage::FileSystem::{
@@ -22,6 +23,21 @@ pub(super) fn pin_marker(dir: &Path, exclusive: bool) -> io::Result<fs::File> {
         .open(dir.join(MARKER))?;
     let meta = marker.metadata()?;
     if !meta.is_file() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
+        return Err(invalid());
+    }
+    Ok(marker)
+}
+
+#[cfg(not(windows))]
+pub(super) fn pin_marker(dir: &Path, _exclusive: bool) -> io::Result<fs::File> {
+    let path = dir.join(MARKER);
+    let symlink_meta = fs::symlink_metadata(&path)?;
+    if !symlink_meta.file_type().is_file() {
+        return Err(invalid());
+    }
+    let marker = OpenOptions::new().read(true).open(&path)?;
+    let meta = marker.metadata()?;
+    if !meta.is_file() {
         return Err(invalid());
     }
     Ok(marker)
@@ -135,11 +151,24 @@ fn distinct(current: &Path, destination: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn probe_suffix() -> io::Result<String> {
+    #[cfg(windows)]
+    {
+        let id =
+            unsafe { windows::Win32::System::Com::CoCreateGuid() }.map_err(io::Error::other)?;
+        Ok(format!("{id:?}"))
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(format!("{}-{}", std::process::id(), unix_ms()))
+    }
+}
+
 pub fn validate_directory(current: &Path, destination: &Path) -> io::Result<()> {
     distinct(current, destination)?;
     let _owner = owned_directory(destination)?;
-    let id = unsafe { windows::Win32::System::Com::CoCreateGuid() }.map_err(io::Error::other)?;
-    let probe = destination.join(format!(".argus-write-{id:?}"));
+    let id = probe_suffix()?;
+    let probe = destination.join(format!(".argus-write-{id}"));
     let mut file = fs::File::create_new(&probe)?;
     let result = file.write_all(b"Argus").and_then(|()| file.sync_all());
     drop(file);

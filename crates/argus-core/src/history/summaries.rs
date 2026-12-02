@@ -254,7 +254,12 @@ impl Roll {
         packet(out, 1, &p)?;
         out.flush()?;
         self.recorded = 0;
+        let prev_len = self.rows.len();
         self.rows.clear();
+        let reserve = prev_len + 64;
+        if self.rows.capacity() > reserve * 2 {
+            self.rows.shrink_to(reserve);
+        }
         Ok((5 + p.len()) as u64)
     }
 }

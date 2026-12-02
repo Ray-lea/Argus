@@ -1,7 +1,6 @@
 use super::directory::{MARKER, mark, pin_marker};
-use super::maintenance::rename_file;
+use super::maintenance::{RenameMode, rename_file};
 use super::*;
-use windows::Win32::Storage::FileSystem::MOVE_FILE_FLAGS;
 
 const STAGING: &str = ".argus-history-copy";
 pub(super) const PUBLISH: &str = ".argus-history-publish";
@@ -68,7 +67,7 @@ fn publish(dest: &Path, mut after_file: impl FnMut(&OsStr)) -> io::Result<()> {
         return Ok(());
     }
     finish_stage(&stage, |name| {
-        rename_file(&stage.join(name), &dest.join(name), MOVE_FILE_FLAGS(0))?;
+        rename_file(&stage.join(name), &dest.join(name), RenameMode::Exclusive)?;
         after_file(name);
         Ok(())
     })
@@ -126,7 +125,7 @@ pub(super) fn move_with<T>(
             }
             output.sync_all()?;
         }
-        rename_file(&stage, &destination.join(PUBLISH), MOVE_FILE_FLAGS(0))?;
+        rename_file(&stage, &destination.join(PUBLISH), RenameMode::Exclusive)?;
         Ok(())
     })();
     if let Err(e) = prepared {

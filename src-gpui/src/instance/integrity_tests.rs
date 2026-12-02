@@ -124,11 +124,11 @@ fn lower_integrity_sender() {
 
 #[test]
 fn lower_integrity_launch_can_forward_to_existing_owner() {
-    struct Window(Receiver);
+    struct Window(isize);
     impl Drop for Window {
         fn drop(&mut self) {
             unsafe {
-                let _ = DestroyWindow(HWND(self.0.0 as *mut _));
+                let _ = DestroyWindow(HWND(self.0 as *mut _));
             }
         }
     }

@@ -1,11 +1,12 @@
 //! Process column catalog and validated preferences. The header menu and
 //! the selection dialog are in the interface (`frontend/columns/dialog.rs`).
 
-use crate::model::{boolean, values};
 use crate::prefs;
 use argus_core::i18n::text as label;
+use argus_core::{ProcessRow, Snapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
 pub const PREFERENCE: &str = "processColumns";
@@ -31,8 +32,446 @@ pub enum Format {
     Power,
 }
 
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ProcessColumn {
+    Name = 0,
+    ImageName,
+    Pid,
+    Ppid,
+    Path,
+    Description,
+    Company,
+    Version,
+    Architecture,
+    Elevated,
+    CommandLine,
+    SessionId,
+    CreateTime,
+    Threads,
+    PeakThreads,
+    Handles,
+    Children,
+    Runtime,
+    Suspended,
+    Efficiency,
+    Power,
+    PowerTrend,
+    Cpu,
+    CpuKernel,
+    CpuUser,
+    CpuTime,
+    CpuUserTime,
+    CpuKernelTime,
+    BasePriority,
+    ContextSwitchRate,
+    ContextSwitches,
+    Mem,
+    WorkingSet,
+    SharedWs,
+    PeakWorkingSet,
+    Commit,
+    PeakCommit,
+    VirtualSize,
+    PeakVirtualSize,
+    PagedPool,
+    NonPagedPool,
+    PageFaults,
+    PageFaultRate,
+    HardFaults,
+    HardFaultRate,
+    MemoryPriority,
+    DiskRead,
+    DiskWrite,
+    DiskReadOps,
+    DiskWriteOps,
+    DiskReadTotal,
+    DiskWriteTotal,
+    DiskReadOpsTotal,
+    DiskWriteOpsTotal,
+    Io,
+    IoRead,
+    IoWrite,
+    IoOther,
+    IoReadOps,
+    IoWriteOps,
+    IoOtherOps,
+    IoReadTotal,
+    IoWriteTotal,
+    IoOtherTotal,
+    IoReadOpsTotal,
+    IoWriteOpsTotal,
+    IoOtherOpsTotal,
+    IoPriority,
+    Net,
+    NetReceived,
+    NetSent,
+    Gpu,
+    GpuEngine,
+    GpuDedicated,
+    GpuShared,
+}
+
+impl ProcessColumn {
+    pub const fn key(self) -> &'static str {
+        DEFINITIONS[self as usize].key
+    }
+
+    pub const fn definition(self) -> &'static Definition {
+        &DEFINITIONS[self as usize]
+    }
+
+    pub const fn format(self) -> Format {
+        self.definition().format
+    }
+
+    pub const fn category(self) -> &'static str {
+        self.definition().category
+    }
+
+    pub const fn aggregate(self) -> bool {
+        self.definition().aggregate
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "name" => Some(Self::Name),
+            "imageName" => Some(Self::ImageName),
+            "pid" => Some(Self::Pid),
+            "ppid" => Some(Self::Ppid),
+            "path" => Some(Self::Path),
+            "description" => Some(Self::Description),
+            "company" => Some(Self::Company),
+            "version" => Some(Self::Version),
+            "architecture" => Some(Self::Architecture),
+            "elevated" => Some(Self::Elevated),
+            "commandLine" => Some(Self::CommandLine),
+            "sessionId" => Some(Self::SessionId),
+            "createTime" => Some(Self::CreateTime),
+            "threads" => Some(Self::Threads),
+            "peakThreads" => Some(Self::PeakThreads),
+            "handles" => Some(Self::Handles),
+            "children" => Some(Self::Children),
+            "runtime" => Some(Self::Runtime),
+            "suspended" => Some(Self::Suspended),
+            "efficiency" => Some(Self::Efficiency),
+            "power" => Some(Self::Power),
+            "powerTrend" => Some(Self::PowerTrend),
+            "cpu" => Some(Self::Cpu),
+            "cpuKernel" => Some(Self::CpuKernel),
+            "cpuUser" => Some(Self::CpuUser),
+            "cpuTime" => Some(Self::CpuTime),
+            "cpuUserTime" => Some(Self::CpuUserTime),
+            "cpuKernelTime" => Some(Self::CpuKernelTime),
+            "basePriority" => Some(Self::BasePriority),
+            "contextSwitchRate" => Some(Self::ContextSwitchRate),
+            "contextSwitches" => Some(Self::ContextSwitches),
+            "mem" => Some(Self::Mem),
+            "workingSet" => Some(Self::WorkingSet),
+            "sharedWs" => Some(Self::SharedWs),
+            "peakWorkingSet" => Some(Self::PeakWorkingSet),
+            "commit" => Some(Self::Commit),
+            "peakCommit" => Some(Self::PeakCommit),
+            "virtualSize" => Some(Self::VirtualSize),
+            "peakVirtualSize" => Some(Self::PeakVirtualSize),
+            "pagedPool" => Some(Self::PagedPool),
+            "nonPagedPool" => Some(Self::NonPagedPool),
+            "pageFaults" => Some(Self::PageFaults),
+            "pageFaultRate" => Some(Self::PageFaultRate),
+            "hardFaults" => Some(Self::HardFaults),
+            "hardFaultRate" => Some(Self::HardFaultRate),
+            "memoryPriority" => Some(Self::MemoryPriority),
+            "diskRead" => Some(Self::DiskRead),
+            "diskWrite" => Some(Self::DiskWrite),
+            "diskReadOps" => Some(Self::DiskReadOps),
+            "diskWriteOps" => Some(Self::DiskWriteOps),
+            "diskReadTotal" => Some(Self::DiskReadTotal),
+            "diskWriteTotal" => Some(Self::DiskWriteTotal),
+            "diskReadOpsTotal" => Some(Self::DiskReadOpsTotal),
+            "diskWriteOpsTotal" => Some(Self::DiskWriteOpsTotal),
+            "io" => Some(Self::Io),
+            "ioRead" => Some(Self::IoRead),
+            "ioWrite" => Some(Self::IoWrite),
+            "ioOther" => Some(Self::IoOther),
+            "ioReadOps" => Some(Self::IoReadOps),
+            "ioWriteOps" => Some(Self::IoWriteOps),
+            "ioOtherOps" => Some(Self::IoOtherOps),
+            "ioReadTotal" => Some(Self::IoReadTotal),
+            "ioWriteTotal" => Some(Self::IoWriteTotal),
+            "ioOtherTotal" => Some(Self::IoOtherTotal),
+            "ioReadOpsTotal" => Some(Self::IoReadOpsTotal),
+            "ioWriteOpsTotal" => Some(Self::IoWriteOpsTotal),
+            "ioOtherOpsTotal" => Some(Self::IoOtherOpsTotal),
+            "ioPriority" => Some(Self::IoPriority),
+            "net" => Some(Self::Net),
+            "netReceived" => Some(Self::NetReceived),
+            "netSent" => Some(Self::NetSent),
+            "gpu" => Some(Self::Gpu),
+            "gpuEngine" => Some(Self::GpuEngine),
+            "gpuDedicated" => Some(Self::GpuDedicated),
+            "gpuShared" => Some(Self::GpuShared),
+            _ => None,
+        }
+    }
+
+    pub const fn is_extra(self) -> bool {
+        matches!(
+            self,
+            Self::PeakThreads
+                | Self::Children
+                | Self::Runtime
+                | Self::CpuKernel
+                | Self::CpuUser
+                | Self::ContextSwitchRate
+                | Self::ContextSwitches
+                | Self::SharedWs
+                | Self::PeakCommit
+                | Self::PeakVirtualSize
+                | Self::PagedPool
+                | Self::NonPagedPool
+                | Self::PageFaultRate
+                | Self::HardFaults
+                | Self::HardFaultRate
+                | Self::DiskReadOps
+                | Self::DiskWriteOps
+                | Self::DiskReadTotal
+                | Self::DiskWriteTotal
+                | Self::DiskReadOpsTotal
+                | Self::DiskWriteOpsTotal
+                | Self::IoReadOps
+                | Self::IoWriteOps
+                | Self::IoOtherOps
+                | Self::IoReadOpsTotal
+                | Self::IoWriteOpsTotal
+                | Self::IoOtherOpsTotal
+        )
+    }
+
+    pub const fn is_byte_count(self) -> bool {
+        matches!(
+            self,
+            Self::IoReadTotal
+                | Self::IoWriteTotal
+                | Self::IoOtherTotal
+                | Self::DiskReadTotal
+                | Self::DiskWriteTotal
+                | Self::PagedPool
+                | Self::NonPagedPool
+        )
+    }
+
+    pub const fn is_disk(self) -> bool {
+        matches!(
+            self,
+            Self::DiskRead
+                | Self::DiskWrite
+                | Self::DiskReadOps
+                | Self::DiskWriteOps
+                | Self::DiskReadTotal
+                | Self::DiskWriteTotal
+                | Self::DiskReadOpsTotal
+                | Self::DiskWriteOpsTotal
+        )
+    }
+
+    pub const fn is_disk_requests(self) -> bool {
+        matches!(
+            self,
+            Self::DiskReadOps
+                | Self::DiskWriteOps
+                | Self::DiskReadOpsTotal
+                | Self::DiskWriteOpsTotal
+        )
+    }
+
+    pub const fn rank_levels(self) -> Option<&'static [&'static str]> {
+        match self {
+            Self::IoPriority => Some(&["veryLow", "low", "normal", "high", "critical"]),
+            Self::MemoryPriority => Some(&["veryLow", "low", "medium", "belowNormal", "normal"]),
+            _ => None,
+        }
+    }
+
+    pub fn rank(self, value: &str) -> Option<usize> {
+        self.rank_levels()?.iter().position(|level| *level == value)
+    }
+
+    pub fn shown<'a>(self, value: &'a str) -> Cow<'a, str> {
+        match self {
+            Self::Architecture => label(&format!("details.arch.{value}")).into(),
+            Self::IoPriority | Self::MemoryPriority => {
+                label(&format!("processes.{}.{value}", self.key())).into()
+            }
+            _ => value.into(),
+        }
+    }
+
+    /// Reads the numeric metric for this column directly from a [`ProcessRow`].
+    pub fn process_metric(self, p: &ProcessRow) -> Option<f64> {
+        if matches!(
+            self,
+            Self::Name
+                | Self::ImageName
+                | Self::Path
+                | Self::Description
+                | Self::Company
+                | Self::Version
+                | Self::Architecture
+                | Self::CommandLine
+                | Self::MemoryPriority
+                | Self::IoPriority
+                | Self::GpuEngine
+        ) {
+            return None;
+        }
+        match self {
+            Self::Pid => return Some(f64::from(p.pid)),
+            Self::Ppid => return Some(f64::from(p.ppid)),
+            Self::CreateTime => {
+                return (p.create_time.0 > 0).then_some(p.create_time.0 as f64);
+            }
+            Self::Gpu => return Some(f64::from(p.gpu)).filter(|v| v.is_finite()),
+            Self::GpuDedicated => return p.gpu_dedicated.map(|v| v as f64),
+            Self::GpuShared => return p.gpu_shared.map(|v| v as f64),
+            Self::NetSent => return (p.create_time.0 >= 0).then_some(p.net_sent as f64),
+            Self::NetReceived => return (p.create_time.0 >= 0).then_some(p.net_received as f64),
+            Self::Net => {
+                return (p.create_time.0 >= 0).then_some((p.net_sent + p.net_received) as f64);
+            }
+            _ => {}
+        }
+        if p.counters_pending {
+            return None;
+        }
+        match self {
+            Self::Elevated => p.facts.elevated.map(|v| f64::from(u8::from(v))),
+            Self::SessionId => Some(f64::from(p.session_id)),
+            Self::Threads => Some(f64::from(p.threads)),
+            Self::Handles => Some(f64::from(p.handles)),
+            Self::Suspended => Some(f64::from(u8::from(p.suspended))),
+            Self::Efficiency => Some(f64::from(u8::from(p.efficiency))),
+            Self::Power => p.power.map(f64::from).filter(|v| v.is_finite()),
+            Self::PowerTrend => p.power_trend.map(f64::from).filter(|v| v.is_finite()),
+            Self::Cpu => Some(f64::from(p.cpu)).filter(|v| v.is_finite()),
+            Self::CpuTime => Some(p.cpu_time as f64),
+            Self::CpuUserTime => Some(p.counters.cpu_user_time as f64),
+            Self::CpuKernelTime => Some(p.counters.cpu_kernel_time as f64),
+            Self::BasePriority => Some(f64::from(p.base_priority)),
+            Self::Mem => Some(p.private_ws as f64),
+            Self::WorkingSet => Some(p.working_set as f64),
+            Self::PeakWorkingSet => Some(p.counters.peak_working_set as f64),
+            Self::Commit => Some(p.commit as f64),
+            Self::VirtualSize => Some(p.counters.virtual_size as f64),
+            Self::PageFaults => Some(f64::from(p.counters.page_faults)),
+            Self::DiskRead => p.disk_read.map(|v| v as f64),
+            Self::DiskWrite => p.disk_write.map(|v| v as f64),
+            Self::Io => Some((p.io_read + p.io_write + p.io_other) as f64),
+            Self::IoRead => Some(p.io_read as f64),
+            Self::IoWrite => Some(p.io_write as f64),
+            Self::IoOther => Some(p.io_other as f64),
+            Self::IoReadTotal => Some(p.counters.io_read_total as f64),
+            Self::IoWriteTotal => Some(p.counters.io_write_total as f64),
+            Self::IoOtherTotal => Some(p.counters.io_other_total as f64),
+            Self::PeakThreads => p.extra.as_deref().map(|e| f64::from(e.peak_threads)),
+            Self::Children => p.extra.as_deref().map(|e| f64::from(e.children)),
+            Self::Runtime => p.extra.as_deref().and_then(|e| e.runtime.map(|v| v as f64)),
+            Self::CpuKernel => p
+                .extra
+                .as_deref()
+                .map(|e| f64::from(e.cpu_kernel))
+                .filter(|v| v.is_finite()),
+            Self::CpuUser => p
+                .extra
+                .as_deref()
+                .map(|e| f64::from(e.cpu_user))
+                .filter(|v| v.is_finite()),
+            Self::ContextSwitchRate => p.extra.as_deref().map(|e| e.context_switch_rate as f64),
+            Self::ContextSwitches => p.extra.as_deref().map(|e| e.context_switches as f64),
+            Self::SharedWs => p.extra.as_deref().map(|e| e.shared_ws as f64),
+            Self::PeakCommit => p.extra.as_deref().map(|e| e.peak_commit as f64),
+            Self::PeakVirtualSize => p.extra.as_deref().map(|e| e.peak_virtual_size as f64),
+            Self::PagedPool => p.extra.as_deref().map(|e| e.paged_pool as f64),
+            Self::NonPagedPool => p.extra.as_deref().map(|e| e.non_paged_pool as f64),
+            Self::PageFaultRate => p.extra.as_deref().map(|e| e.page_fault_rate as f64),
+            Self::HardFaults => p.extra.as_deref().map(|e| f64::from(e.hard_faults)),
+            Self::HardFaultRate => p.extra.as_deref().map(|e| e.hard_fault_rate as f64),
+            Self::DiskReadOps => p
+                .extra
+                .as_deref()
+                .and_then(|e| e.disk_read_ops.map(|v| v as f64)),
+            Self::DiskWriteOps => p
+                .extra
+                .as_deref()
+                .and_then(|e| e.disk_write_ops.map(|v| v as f64)),
+            Self::DiskReadTotal => p
+                .extra
+                .as_deref()
+                .and_then(|e| e.disk_read_total.map(|v| v as f64)),
+            Self::DiskWriteTotal => p
+                .extra
+                .as_deref()
+                .and_then(|e| e.disk_write_total.map(|v| v as f64)),
+            Self::DiskReadOpsTotal => p
+                .extra
+                .as_deref()
+                .and_then(|e| e.disk_read_ops_total.map(|v| v as f64)),
+            Self::DiskWriteOpsTotal => p
+                .extra
+                .as_deref()
+                .and_then(|e| e.disk_write_ops_total.map(|v| v as f64)),
+            Self::IoReadOps => p.extra.as_deref().map(|e| e.io_read_ops as f64),
+            Self::IoWriteOps => p.extra.as_deref().map(|e| e.io_write_ops as f64),
+            Self::IoOtherOps => p.extra.as_deref().map(|e| e.io_other_ops as f64),
+            Self::IoReadOpsTotal => p.extra.as_deref().map(|e| e.io_read_ops_total as f64),
+            Self::IoWriteOpsTotal => p.extra.as_deref().map(|e| e.io_write_ops_total as f64),
+            Self::IoOtherOpsTotal => p.extra.as_deref().map(|e| e.io_other_ops_total as f64),
+            Self::Name
+            | Self::ImageName
+            | Self::Path
+            | Self::Description
+            | Self::Company
+            | Self::Version
+            | Self::Architecture
+            | Self::CommandLine
+            | Self::MemoryPriority
+            | Self::IoPriority
+            | Self::GpuEngine
+            | Self::Pid
+            | Self::Ppid
+            | Self::CreateTime
+            | Self::Gpu
+            | Self::GpuDedicated
+            | Self::GpuShared
+            | Self::NetSent
+            | Self::NetReceived
+            | Self::Net => unreachable!(),
+        }
+    }
+
+    /// Reads the raw text value for a text column directly from a [`ProcessRow`].
+    pub fn process_text(self, p: &ProcessRow) -> Option<&str> {
+        let s = match self {
+            Self::Name | Self::ImageName => Some(p.name.as_ref()),
+            Self::Path => p.path.as_deref(),
+            Self::Description => p.description.as_deref(),
+            Self::Company => p.company.as_deref(),
+            Self::Version => p.version.as_deref(),
+            Self::Architecture => p.facts.architecture,
+            Self::CommandLine => p.facts.command_line.as_deref(),
+            Self::GpuEngine => p.gpu_engine.as_deref(),
+            Self::IoPriority => p.io_priority.map(argus_core::actions::IoPriority::as_str),
+            Self::MemoryPriority => p
+                .memory_priority
+                .map(argus_core::actions::MemoryPriority::as_str),
+            _ => None,
+        };
+        s.filter(|value| !value.is_empty())
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Definition {
+    pub col: ProcessColumn,
     pub key: &'static str,
     pub category: &'static str,
     pub format: Format,
@@ -41,6 +480,7 @@ pub struct Definition {
 }
 
 const fn column(
+    col: ProcessColumn,
     key: &'static str,
     category: &'static str,
     format: Format,
@@ -48,6 +488,7 @@ const fn column(
     aggregate: bool,
 ) -> Definition {
     Definition {
+        col,
         key,
         category,
         format,
@@ -60,81 +501,508 @@ pub const CATEGORIES: [&str; 6] = ["general", "cpu", "memory", "io", "network", 
 
 use Format::*;
 pub const DEFINITIONS: &[Definition] = &[
-    column("name", "general", Name, 220., false),
-    column("imageName", "general", Text, 180., false),
-    column("pid", "general", Identifier, 72., false),
-    column("ppid", "general", Identifier, 82., false),
-    column("path", "general", Text, 300., false),
-    column("description", "general", Text, 220., false),
-    column("company", "general", Text, 200., false),
-    column("version", "general", Text, 130., false),
-    column("architecture", "general", Text, 110., false),
-    column("elevated", "general", Boolean, 90., false),
-    column("commandLine", "general", Text, 360., false),
-    column("sessionId", "general", Identifier, 80., false),
-    column("createTime", "general", Timestamp, 160., false),
-    column("threads", "general", Count, 76., true),
-    column("peakThreads", "general", Count, 100., false),
-    column("handles", "general", Count, 86., true),
-    column("children", "general", Count, 90., false),
-    column("runtime", "general", Duration, 110., false),
-    column("suspended", "general", Boolean, 90., false),
-    column("efficiency", "general", Boolean, 100., false),
-    column("power", "general", Power, 120., true),
-    column("powerTrend", "general", Power, 140., true),
-    column("cpu", "cpu", Percent, 70., true),
-    column("cpuKernel", "cpu", Percent, 90., true),
-    column("cpuUser", "cpu", Percent, 90., true),
-    column("cpuTime", "cpu", Duration, 100., true),
-    column("cpuUserTime", "cpu", Duration, 115., true),
-    column("cpuKernelTime", "cpu", Duration, 115., true),
-    column("basePriority", "cpu", Identifier, 100., false),
-    column("contextSwitchRate", "cpu", EventRate, 130., true),
-    column("contextSwitches", "cpu", Count, 120., true),
-    column("mem", "memory", Memory, 96., true),
-    column("workingSet", "memory", Memory, 110., true),
-    column("sharedWs", "memory", Memory, 120., true),
-    column("peakWorkingSet", "memory", Memory, 125., false),
-    column("commit", "memory", Memory, 110., true),
-    column("peakCommit", "memory", Memory, 125., false),
-    column("virtualSize", "memory", AddressSpace, 150., false),
-    column("peakVirtualSize", "memory", AddressSpace, 160., false),
-    column("pagedPool", "memory", Memory, 100., true),
-    column("nonPagedPool", "memory", Memory, 110., true),
-    column("pageFaults", "memory", Count, 110., true),
-    column("pageFaultRate", "memory", EventRate, 120., true),
-    column("hardFaults", "memory", Count, 110., true),
-    column("hardFaultRate", "memory", EventRate, 130., true),
-    column("memoryPriority", "memory", Text, 120., false),
-    column("diskRead", "io", Rate, 104., true),
-    column("diskWrite", "io", Rate, 104., true),
-    column("diskReadOps", "io", EventRate, 130., true),
-    column("diskWriteOps", "io", EventRate, 130., true),
-    column("diskReadTotal", "io", Memory, 130., true),
-    column("diskWriteTotal", "io", Memory, 130., true),
-    column("diskReadOpsTotal", "io", Count, 140., true),
-    column("diskWriteOpsTotal", "io", Count, 140., true),
-    column("io", "io", Rate, 92., true),
-    column("ioRead", "io", Rate, 110., true),
-    column("ioWrite", "io", Rate, 110., true),
-    column("ioOther", "io", Rate, 110., true),
-    column("ioReadOps", "io", EventRate, 140., true),
-    column("ioWriteOps", "io", EventRate, 140., true),
-    column("ioOtherOps", "io", EventRate, 140., true),
-    column("ioReadTotal", "io", Memory, 130., true),
-    column("ioWriteTotal", "io", Memory, 130., true),
-    column("ioOtherTotal", "io", Memory, 130., true),
-    column("ioReadOpsTotal", "io", Count, 150., true),
-    column("ioWriteOpsTotal", "io", Count, 150., true),
-    column("ioOtherOpsTotal", "io", Count, 150., true),
-    column("ioPriority", "io", Text, 110., false),
-    column("net", "network", Network, 92., true),
-    column("netReceived", "network", Network, 110., true),
-    column("netSent", "network", Network, 110., true),
-    column("gpu", "gpu", Percent, 70., true),
-    column("gpuEngine", "gpu", Text, 140., false),
-    column("gpuDedicated", "gpu", Memory, 130., true),
-    column("gpuShared", "gpu", Memory, 130., true),
+    column(ProcessColumn::Name, "name", "general", Name, 220., false),
+    column(
+        ProcessColumn::ImageName,
+        "imageName",
+        "general",
+        Text,
+        180.,
+        false,
+    ),
+    column(ProcessColumn::Pid, "pid", "general", Identifier, 72., false),
+    column(
+        ProcessColumn::Ppid,
+        "ppid",
+        "general",
+        Identifier,
+        82.,
+        false,
+    ),
+    column(ProcessColumn::Path, "path", "general", Text, 300., false),
+    column(
+        ProcessColumn::Description,
+        "description",
+        "general",
+        Text,
+        220.,
+        false,
+    ),
+    column(
+        ProcessColumn::Company,
+        "company",
+        "general",
+        Text,
+        200.,
+        false,
+    ),
+    column(
+        ProcessColumn::Version,
+        "version",
+        "general",
+        Text,
+        130.,
+        false,
+    ),
+    column(
+        ProcessColumn::Architecture,
+        "architecture",
+        "general",
+        Text,
+        110.,
+        false,
+    ),
+    column(
+        ProcessColumn::Elevated,
+        "elevated",
+        "general",
+        Boolean,
+        90.,
+        false,
+    ),
+    column(
+        ProcessColumn::CommandLine,
+        "commandLine",
+        "general",
+        Text,
+        360.,
+        false,
+    ),
+    column(
+        ProcessColumn::SessionId,
+        "sessionId",
+        "general",
+        Identifier,
+        80.,
+        false,
+    ),
+    column(
+        ProcessColumn::CreateTime,
+        "createTime",
+        "general",
+        Timestamp,
+        160.,
+        false,
+    ),
+    column(
+        ProcessColumn::Threads,
+        "threads",
+        "general",
+        Count,
+        76.,
+        true,
+    ),
+    column(
+        ProcessColumn::PeakThreads,
+        "peakThreads",
+        "general",
+        Count,
+        100.,
+        false,
+    ),
+    column(
+        ProcessColumn::Handles,
+        "handles",
+        "general",
+        Count,
+        86.,
+        true,
+    ),
+    column(
+        ProcessColumn::Children,
+        "children",
+        "general",
+        Count,
+        90.,
+        false,
+    ),
+    column(
+        ProcessColumn::Runtime,
+        "runtime",
+        "general",
+        Duration,
+        110.,
+        false,
+    ),
+    column(
+        ProcessColumn::Suspended,
+        "suspended",
+        "general",
+        Boolean,
+        90.,
+        false,
+    ),
+    column(
+        ProcessColumn::Efficiency,
+        "efficiency",
+        "general",
+        Boolean,
+        100.,
+        false,
+    ),
+    column(ProcessColumn::Power, "power", "general", Power, 120., true),
+    column(
+        ProcessColumn::PowerTrend,
+        "powerTrend",
+        "general",
+        Power,
+        140.,
+        true,
+    ),
+    column(ProcessColumn::Cpu, "cpu", "cpu", Percent, 70., true),
+    column(
+        ProcessColumn::CpuKernel,
+        "cpuKernel",
+        "cpu",
+        Percent,
+        90.,
+        true,
+    ),
+    column(ProcessColumn::CpuUser, "cpuUser", "cpu", Percent, 90., true),
+    column(
+        ProcessColumn::CpuTime,
+        "cpuTime",
+        "cpu",
+        Duration,
+        100.,
+        true,
+    ),
+    column(
+        ProcessColumn::CpuUserTime,
+        "cpuUserTime",
+        "cpu",
+        Duration,
+        115.,
+        true,
+    ),
+    column(
+        ProcessColumn::CpuKernelTime,
+        "cpuKernelTime",
+        "cpu",
+        Duration,
+        115.,
+        true,
+    ),
+    column(
+        ProcessColumn::BasePriority,
+        "basePriority",
+        "cpu",
+        Identifier,
+        100.,
+        false,
+    ),
+    column(
+        ProcessColumn::ContextSwitchRate,
+        "contextSwitchRate",
+        "cpu",
+        EventRate,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::ContextSwitches,
+        "contextSwitches",
+        "cpu",
+        Count,
+        120.,
+        true,
+    ),
+    column(ProcessColumn::Mem, "mem", "memory", Memory, 96., true),
+    column(
+        ProcessColumn::WorkingSet,
+        "workingSet",
+        "memory",
+        Memory,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::SharedWs,
+        "sharedWs",
+        "memory",
+        Memory,
+        120.,
+        true,
+    ),
+    column(
+        ProcessColumn::PeakWorkingSet,
+        "peakWorkingSet",
+        "memory",
+        Memory,
+        125.,
+        false,
+    ),
+    column(
+        ProcessColumn::Commit,
+        "commit",
+        "memory",
+        Memory,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::PeakCommit,
+        "peakCommit",
+        "memory",
+        Memory,
+        125.,
+        false,
+    ),
+    column(
+        ProcessColumn::VirtualSize,
+        "virtualSize",
+        "memory",
+        AddressSpace,
+        150.,
+        false,
+    ),
+    column(
+        ProcessColumn::PeakVirtualSize,
+        "peakVirtualSize",
+        "memory",
+        AddressSpace,
+        160.,
+        false,
+    ),
+    column(
+        ProcessColumn::PagedPool,
+        "pagedPool",
+        "memory",
+        Memory,
+        100.,
+        true,
+    ),
+    column(
+        ProcessColumn::NonPagedPool,
+        "nonPagedPool",
+        "memory",
+        Memory,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::PageFaults,
+        "pageFaults",
+        "memory",
+        Count,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::PageFaultRate,
+        "pageFaultRate",
+        "memory",
+        EventRate,
+        120.,
+        true,
+    ),
+    column(
+        ProcessColumn::HardFaults,
+        "hardFaults",
+        "memory",
+        Count,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::HardFaultRate,
+        "hardFaultRate",
+        "memory",
+        EventRate,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::MemoryPriority,
+        "memoryPriority",
+        "memory",
+        Text,
+        120.,
+        false,
+    ),
+    column(ProcessColumn::DiskRead, "diskRead", "io", Rate, 104., true),
+    column(
+        ProcessColumn::DiskWrite,
+        "diskWrite",
+        "io",
+        Rate,
+        104.,
+        true,
+    ),
+    column(
+        ProcessColumn::DiskReadOps,
+        "diskReadOps",
+        "io",
+        EventRate,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::DiskWriteOps,
+        "diskWriteOps",
+        "io",
+        EventRate,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::DiskReadTotal,
+        "diskReadTotal",
+        "io",
+        Memory,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::DiskWriteTotal,
+        "diskWriteTotal",
+        "io",
+        Memory,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::DiskReadOpsTotal,
+        "diskReadOpsTotal",
+        "io",
+        Count,
+        140.,
+        true,
+    ),
+    column(
+        ProcessColumn::DiskWriteOpsTotal,
+        "diskWriteOpsTotal",
+        "io",
+        Count,
+        140.,
+        true,
+    ),
+    column(ProcessColumn::Io, "io", "io", Rate, 92., true),
+    column(ProcessColumn::IoRead, "ioRead", "io", Rate, 110., true),
+    column(ProcessColumn::IoWrite, "ioWrite", "io", Rate, 110., true),
+    column(ProcessColumn::IoOther, "ioOther", "io", Rate, 110., true),
+    column(
+        ProcessColumn::IoReadOps,
+        "ioReadOps",
+        "io",
+        EventRate,
+        140.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoWriteOps,
+        "ioWriteOps",
+        "io",
+        EventRate,
+        140.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoOtherOps,
+        "ioOtherOps",
+        "io",
+        EventRate,
+        140.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoReadTotal,
+        "ioReadTotal",
+        "io",
+        Memory,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoWriteTotal,
+        "ioWriteTotal",
+        "io",
+        Memory,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoOtherTotal,
+        "ioOtherTotal",
+        "io",
+        Memory,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoReadOpsTotal,
+        "ioReadOpsTotal",
+        "io",
+        Count,
+        150.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoWriteOpsTotal,
+        "ioWriteOpsTotal",
+        "io",
+        Count,
+        150.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoOtherOpsTotal,
+        "ioOtherOpsTotal",
+        "io",
+        Count,
+        150.,
+        true,
+    ),
+    column(
+        ProcessColumn::IoPriority,
+        "ioPriority",
+        "io",
+        Text,
+        110.,
+        false,
+    ),
+    column(ProcessColumn::Net, "net", "network", Network, 92., true),
+    column(
+        ProcessColumn::NetReceived,
+        "netReceived",
+        "network",
+        Network,
+        110.,
+        true,
+    ),
+    column(
+        ProcessColumn::NetSent,
+        "netSent",
+        "network",
+        Network,
+        110.,
+        true,
+    ),
+    column(ProcessColumn::Gpu, "gpu", "gpu", Percent, 70., true),
+    column(
+        ProcessColumn::GpuEngine,
+        "gpuEngine",
+        "gpu",
+        Text,
+        140.,
+        false,
+    ),
+    column(
+        ProcessColumn::GpuDedicated,
+        "gpuDedicated",
+        "gpu",
+        Memory,
+        130.,
+        true,
+    ),
+    column(
+        ProcessColumn::GpuShared,
+        "gpuShared",
+        "gpu",
+        Memory,
+        130.,
+        true,
+    ),
 ];
 
 pub const DEFAULTS: [&str; 11] = [
@@ -153,7 +1021,7 @@ pub const DEFAULTS: [&str; 11] = [
 
 /// The optional sources of process columns that the snapshot measures.
 /// Selected columns of an unmeasured category stay selected but hidden.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Sources {
     /// Per-process network traffic, measured locally or by the service.
     pub network: bool,
@@ -168,10 +1036,10 @@ impl Sources {
         gpu: true,
     };
 
-    pub fn of(snapshot: &Value) -> Self {
+    pub fn of(snapshot: &Snapshot) -> Self {
         Self {
-            network: boolean(snapshot, "processNetwork"),
-            gpu: !values(&snapshot["hardware"]["gpus"]).is_empty(),
+            network: snapshot.process_network,
+            gpu: !snapshot.hardware.gpus.is_empty(),
         }
     }
 
@@ -185,74 +1053,31 @@ impl Sources {
 }
 
 pub fn definition(key: &str) -> Option<&'static Definition> {
-    DEFINITIONS.iter().find(|column| column.key == key)
+    ProcessColumn::from_key(key).map(ProcessColumn::definition)
 }
-
-/// The columns of counters the process rows carry only while one of them is
-/// selected (`argus_core::ProcessExtra`): serialized for every process, they
-/// make reading each sample about half as costly again.
-const EXTRA_COUNTERS: [&str; 27] = [
-    "peakThreads",
-    "children",
-    "runtime",
-    "cpuKernel",
-    "cpuUser",
-    "contextSwitchRate",
-    "contextSwitches",
-    "sharedWs",
-    "peakCommit",
-    "peakVirtualSize",
-    "pagedPool",
-    "nonPagedPool",
-    "pageFaultRate",
-    "hardFaults",
-    "hardFaultRate",
-    "diskReadOps",
-    "diskWriteOps",
-    "diskReadTotal",
-    "diskWriteTotal",
-    "diskReadOpsTotal",
-    "diskWriteOpsTotal",
-    "ioReadOps",
-    "ioWriteOps",
-    "ioOtherOps",
-    "ioReadOpsTotal",
-    "ioWriteOpsTotal",
-    "ioOtherOpsTotal",
-];
 
 /// Memory columns shown in bytes to the kilobyte rather than in megabytes:
 /// transfer totals, and kernel pools, which are often a few kilobytes.
 pub fn byte_count(key: &str) -> bool {
-    matches!(
-        key,
-        "ioReadTotal"
-            | "ioWriteTotal"
-            | "ioOtherTotal"
-            | "diskReadTotal"
-            | "diskWriteTotal"
-            | "pagedPool"
-            | "nonPagedPool"
-    )
+    ProcessColumn::from_key(key).is_some_and(ProcessColumn::is_byte_count)
 }
 
 /// The disk columns, which explain a missing reading by the disk source.
 pub fn disk(key: &str) -> bool {
-    key.starts_with("disk")
+    ProcessColumn::from_key(key).is_some_and(ProcessColumn::is_disk)
 }
 
 /// The disk columns counting requests, which an older privileged service
 /// does not report.
 pub fn disk_requests(key: &str) -> bool {
-    disk(key) && key.contains("Ops")
+    ProcessColumn::from_key(key).is_some_and(ProcessColumn::is_disk_requests)
 }
 
 /// A text column's value as the table shows it, which is also what it sorts by.
-pub fn shown<'a>(key: &str, value: &'a str) -> std::borrow::Cow<'a, str> {
-    match key {
-        "architecture" => label(&format!("details.arch.{value}")).into(),
-        "ioPriority" | "memoryPriority" => label(&format!("processes.{key}.{value}")).into(),
-        _ => value.into(),
+pub fn shown<'a>(key: &str, value: &'a str) -> Cow<'a, str> {
+    match ProcessColumn::from_key(key) {
+        Some(col) => col.shown(value),
+        None => value.into(),
     }
 }
 
@@ -272,25 +1097,13 @@ pub fn power_label(estimate: f64) -> String {
 /// Where a level column's value stands, lowest first; text columns without
 /// levels sort by what they show.
 pub fn rank(key: &str, value: &str) -> Option<usize> {
-    rank_levels(key)?.iter().position(|level| *level == value)
+    ProcessColumn::from_key(key)?.rank(value)
 }
 
 /// A level column's levels, lowest first. These are sampled with the process
 /// counters, unlike the other text columns.
 pub fn rank_levels(key: &str) -> Option<&'static [&'static str]> {
-    Some(match key {
-        "ioPriority" => &["veryLow", "low", "normal", "high", "critical"],
-        "memoryPriority" => &["veryLow", "low", "medium", "belowNormal", "normal"],
-        _ => return None,
-    })
-}
-
-pub fn raw_key(key: &str) -> &str {
-    match key {
-        "imageName" => "name",
-        "mem" => "privateWs",
-        other => other,
-    }
+    ProcessColumn::from_key(key)?.rank_levels()
 }
 
 /// The columns of `category` ("all" for every one), or those matching every
@@ -395,7 +1208,8 @@ impl Preferences {
     pub fn needs_extra_counters(&self) -> bool {
         self.selected
             .iter()
-            .any(|key| EXTRA_COUNTERS.contains(&key.as_str()))
+            .filter_map(|key| ProcessColumn::from_key(key))
+            .any(ProcessColumn::is_extra)
     }
 
     pub fn visible(&self, sources: Sources) -> Vec<&'static Definition> {
@@ -482,9 +1296,12 @@ impl Preferences {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULTS, DEFINITIONS, EXTRA_COUNTERS, Preferences, Sources};
+    use super::{DEFAULTS, DEFINITIONS, Preferences, ProcessColumn, Sources};
+    use argus_core::Snapshot;
+    use argus_core::hardware::{GpuInfo, GpuStats, Hardware};
     use serde_json::json;
     use std::collections::HashSet;
+    use std::sync::Arc;
 
     const WITHOUT_NETWORK: Sources = Sources {
         network: false,
@@ -572,7 +1389,10 @@ mod tests {
             prefs.set_selected(key, true);
         }
         // The software renderer is all a machine without a GPU has.
-        let snapshot = json!({"processNetwork":true,"hardware":{"gpus":[]}});
+        let snapshot = Snapshot {
+            process_network: true,
+            ..Default::default()
+        };
         assert_eq!(
             Sources::of(&snapshot),
             Sources {
@@ -588,7 +1408,19 @@ mod tests {
         assert!(shown.contains(&"net"));
         assert!(!shown.iter().any(|key| key.starts_with("gpu")));
         assert!(prefs.selected.iter().any(|key| key == "gpuShared"));
-        let snapshot = json!({"processNetwork":false,"hardware":{"gpus":[{"info":{"id":"1"}}]}});
+        let mut gpu_info = GpuInfo::default();
+        gpu_info.id = "1".into();
+        let snapshot = Snapshot {
+            process_network: false,
+            hardware: Hardware {
+                gpus: vec![GpuStats {
+                    info: Arc::new(gpu_info),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
         let shown = prefs
             .visible(Sources::of(&snapshot))
             .iter()
@@ -610,8 +1442,18 @@ mod tests {
             .keys()
             .map(String::as_str)
             .collect::<HashSet<_>>();
-        assert_eq!(carried, EXTRA_COUNTERS.into_iter().collect::<HashSet<_>>());
-        for key in EXTRA_COUNTERS {
+        let extra_keys: HashSet<_> = DEFINITIONS
+            .iter()
+            .filter(|d| d.col.is_extra())
+            .map(|d| d.key)
+            .collect();
+        assert_eq!(carried, extra_keys);
+        for (index, def) in DEFINITIONS.iter().enumerate() {
+            assert_eq!(def.col as usize, index);
+            assert_eq!(ProcessColumn::from_key(def.key), Some(def.col));
+            assert_eq!(def.col.key(), def.key);
+        }
+        for key in extra_keys {
             assert!(super::definition(key).is_some(), "{key}");
             assert!(!DEFAULTS.contains(&key), "{key}");
         }

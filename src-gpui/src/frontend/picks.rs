@@ -29,11 +29,11 @@ fn pickable(rows: &[Row]) -> Vec<&str> {
 
 /// Every process of `rows`, once each: an app's row picked with one of its
 /// processes acts on that process once.
-pub(super) fn picked_members<'a>(rows: &[&'a Row]) -> Vec<&'a Value> {
+pub(super) fn picked_members<'a>(rows: &[&'a Row]) -> Vec<&'a argus_core::ProcessRow> {
     let mut seen = HashSet::new();
     rows.iter()
-        .flat_map(|row| &row.members)
-        .filter(|member| seen.insert(model::identity(member)))
+        .flat_map(|row| row.members())
+        .filter(|member| seen.insert((member.pid, member.create_time)))
         .collect()
 }
 
@@ -60,7 +60,8 @@ fn named(rows: &[&Row]) -> String {
 impl Desktop {
     /// The process page's selected row.
     fn process_focus(&self) -> Option<&str> {
-        self.selected
+        self.process
+            .selected
             .get("processes")
             .map(String::as_str)
             .filter(|key| !key.is_empty())
@@ -68,23 +69,29 @@ impl Desktop {
 
     /// Whether two or more process rows are picked together.
     pub(super) fn picking(&self) -> bool {
-        self.picks.holds(self.process_focus())
+        self.process.picks.holds(self.process_focus())
     }
 
     /// Whether the row `key` is one of several picked together.
     pub(super) fn is_picked(&self, key: &str) -> bool {
-        self.picking() && self.picks.contains(key)
+        self.picking() && self.process.picks.contains(key)
     }
 
     /// The rows picked together, with their places in the list, in its
     /// order; none unless two or more are.
     fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
-        let picked: HashSet<&str> = if self.page == "processes" && self.picking() {
-            self.picks.keys().iter().map(String::as_str).collect()
+        let picked: HashSet<&str> = if self.nav.page == "processes" && self.picking() {
+            self.process
+                .picks
+                .keys()
+                .iter()
+                .map(String::as_str)
+                .collect()
         } else {
             HashSet::new()
         };
-        self.rows
+        self.process
+            .rows
             .iter()
             .enumerate()
             .filter(move |(_, row)| row.section.is_none() && picked.contains(row.key.as_str()))
@@ -105,31 +112,36 @@ impl Desktop {
     /// A plain selection of the process row `key`, or of none: what is
     /// picked with it drops, and the next range starts there.
     pub(super) fn end_picks(&mut self, key: Option<&str>) {
-        self.picks.select(key);
+        self.process.picks.select(key);
     }
 
     /// Picks process rows as `pick` says, and selects the row it leaves
     /// selected.
     pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page != "processes" {
+        if self.nav.page != "processes" {
             return;
         }
         let focus = self.process_focus().map(str::to_owned);
-        let order = pickable(&self.rows);
+        let order = pickable(&self.process.rows);
         let next = match &pick {
-            Pick::Toggle(key) => self.picks.toggle(focus.as_deref(), key),
-            Pick::Range(key, add) => self.picks.range(focus.as_deref(), &order, key, *add),
-            Pick::All => self.picks.all(focus.as_deref(), &order),
+            Pick::Toggle(key) => self.process.picks.toggle(focus.as_deref(), key),
+            Pick::Range(key, add) => self
+                .process
+                .picks
+                .range(focus.as_deref(), &order, key, *add),
+            Pick::All => self.process.picks.all(focus.as_deref(), &order),
         };
         // A click that picks is never the first of a click that deselects.
-        self.deselect_due = None;
-        self.last_select = None;
+        self.process.deselect_due = None;
+        self.process.last_select = None;
         match &next {
             Some(key) => {
-                self.selected.insert("processes".into(), key.clone());
+                self.process
+                    .selected
+                    .insert("processes".into(), key.clone());
             }
             None => {
-                self.selected.remove("processes");
+                self.process.selected.remove("processes");
             }
         }
         if let Some(key) = next.filter(|key| Some(key) != focus.as_ref()) {
@@ -141,17 +153,18 @@ impl Desktop {
     /// or a process that exited takes rows out of the picks, so that what
     /// acts on them acts on what shows picked.
     pub(super) fn follow_picks(&mut self) {
-        if self.page != "processes" || !self.picking() {
+        if self.nav.page != "processes" || !self.picking() {
             return;
         }
-        let shown: HashSet<&str> = pickable(&self.rows).into_iter().collect();
+        let shown: HashSet<&str> = pickable(&self.process.rows).into_iter().collect();
         let focus = self.process_focus().map(str::to_owned);
         if let Some(key) = self
+            .process
             .picks
             .retain(focus.as_deref(), |key| shown.contains(key))
             .filter(|key| Some(key) != focus.as_ref())
         {
-            self.selected.insert("processes".into(), key);
+            self.process.selected.insert("processes".into(), key);
         }
     }
 
@@ -194,12 +207,12 @@ impl Desktop {
     ) {
         let rows = self.picked_rows();
         let action = if details {
-            Action::CopyAs(
+            FrontendAction::CopyAs(
                 self.picked_details(&rows),
                 label("actions.copyWhat.details"),
             )
         } else {
-            Action::Copy(
+            FrontendAction::Copy(
                 Self::picked_lines(&rows, |row| Some(row.title.clone())),
                 "actions.copyWhat.name",
             )
@@ -211,15 +224,13 @@ impl Desktop {
     /// their copies. `column` is the column the right press was over.
     pub(super) fn selection_menu(&self, column: Option<&'static str>, cx: &App) -> Vec<MenuItem> {
         let rows = self.picked_rows();
+        let members = picked_members(&rows);
         let args = Self::selection_args(&rows);
-        let members = values(&args["members"]).to_vec();
-        let identity_ready = members
-            .iter()
-            .all(|member| number(member, "createTime") >= 0.);
+        let identity_ready = members.iter().all(|member| member.create_time.0 >= 0);
         let mut items = vec![
             MenuItem::new(
                 tr!("processes.selection.end", count = members.len()),
-                Action::Dialog("end".into(), args.clone()),
+                FrontendAction::Dialog("end".into(), args.clone()),
             )
             .icon("EndIcon")
             .hint("Del")
@@ -232,11 +243,11 @@ impl Desktop {
         let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
         let copy = |name: &str, value: String, what: &'static str| {
             let empty = value.is_empty();
-            MenuItem::new(label(name), Action::Copy(value, what)).disabled(empty)
+            MenuItem::new(label(name), FrontendAction::Copy(value, what)).disabled(empty)
         };
         let pids = members
             .iter()
-            .map(|member| member["pid"].to_string())
+            .map(|member| member.pid.to_string())
             .collect::<Vec<_>>()
             .join("\n");
         let mut copies = vec![
@@ -248,7 +259,7 @@ impl Desktop {
             .hint("Ctrl+C"),
             copy(
                 "processes.column.imageName.label",
-                lines(&|row| Some(text(&row.raw, "name").to_owned())),
+                lines(&|row| row.primary_process().map(|p| p.name.to_string())),
                 "actions.copyWhat.imageName",
             ),
             copy(
@@ -258,7 +269,11 @@ impl Desktop {
             ),
             copy(
                 "processes.column.path.label",
-                lines(&|row| Some(text(&row.raw, "path").to_owned())),
+                lines(&|row| {
+                    row.primary_process()
+                        .and_then(|p| p.path.as_deref())
+                        .map(str::to_owned)
+                }),
                 "actions.copyWhat.path",
             ),
         ];
@@ -279,7 +294,7 @@ impl Desktop {
                 copies.push(
                     MenuItem::new(
                         tr!("processes.menu.copyColumn", column = name),
-                        Action::CopyAs(
+                        FrontendAction::CopyAs(
                             value.clone(),
                             tr!("processes.menu.columnWhat", column = name),
                         ),
@@ -291,11 +306,14 @@ impl Desktop {
         copies.push(MenuItem::separator());
         // Each row's details are put together only if this is chosen.
         copies.push(
-            MenuItem::new(label("processes.menu.details"), Action::CopyPicked(true))
-                .hint("Ctrl+Shift+C"),
+            MenuItem::new(
+                label("processes.menu.details"),
+                FrontendAction::CopyPicked(true),
+            )
+            .hint("Ctrl+Shift+C"),
         );
         items.push(
-            MenuItem::new(label("common.edit.copy"), Action::CloseOverlay)
+            MenuItem::new(label("common.edit.copy"), FrontendAction::CloseOverlay)
                 .icon("CopyIcon")
                 .submenu(copies),
         );
@@ -307,19 +325,46 @@ impl Desktop {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{Row, picked_members};
-    use serde_json::json;
+    use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
+    use std::sync::Arc;
 
     #[test]
     fn a_process_picked_with_its_app_acts_once() {
-        let process = |pid: u64| json!({"pid": pid, "createTime": pid * 10, "name": "app.exe"});
-        let mut app = Row::item(process(1), "g:app".into(), "App".into());
-        app.members = vec![process(1), process(2)];
-        let mut child = Row::item(process(2), "2:20".into(), "App".into());
-        child.members = vec![process(2)];
-        let mut other = Row::item(process(3), "3:30".into(), "Other".into());
-        other.members = vec![process(3)];
+        let snap = Arc::new(Snapshot {
+            processes: vec![
+                ProcessRow {
+                    pid: 1,
+                    create_time: ProcessBirthMs(10),
+                    name: Arc::from("app.exe"),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 2,
+                    create_time: ProcessBirthMs(20),
+                    name: Arc::from("app.exe"),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 3,
+                    create_time: ProcessBirthMs(30),
+                    name: Arc::from("app.exe"),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let app = Row::process_group(
+            &snap,
+            vec![0, 1],
+            crate::frontend::model::GroupKind::App,
+            "g:app".into(),
+            "App".into(),
+            String::new(),
+        );
+        let child = Row::process(&snap, 1, "2:20".into(), "App".into(), String::new());
+        let other = Row::process(&snap, 2, "3:30".into(), "Other".into(), String::new());
         let members = picked_members(&[&app, &child, &other]);
-        let pids: Vec<_> = members.iter().map(|m| m["pid"].as_u64()).collect();
-        assert_eq!(pids, [Some(1), Some(2), Some(3)]);
+        let pids: Vec<_> = members.iter().map(|m| m.pid).collect();
+        assert_eq!(pids, [1, 2, 3]);
     }
 }

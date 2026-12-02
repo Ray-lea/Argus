@@ -1,0 +1,805 @@
+#[cfg(windows)]
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+#[cfg(windows)]
+use windows::Win32::Foundation::{FILETIME, HANDLE};
+#[cfg(windows)]
+use windows::Win32::System::SystemInformation::{GetSystemTimePreciseAsFileTime, GetTickCount64};
+#[cfg(windows)]
+use windows::Win32::System::Threading::{
+    GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+#[cfg(windows)]
+use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
+
+#[cfg(windows)]
+use super::facts::{self, Facts};
+#[cfg(windows)]
+use super::handles::{efficiency_mode, frozen, query_handle};
+#[cfg(windows)]
+use super::model::{ExtraCounters, ProcessCounters, ProcessExtra, ProcessRow};
+#[cfg(windows)]
+use super::on_demand::all_suspended;
+#[cfg(windows)]
+use super::query::ProcessQuery;
+#[cfg(windows)]
+use super::roster;
+#[cfg(windows)]
+use crate::cpu::{CycleBudget, CycleClock, CycleUsage, SystemCycles, cycle_usage};
+#[cfg(windows)]
+use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, ticks_to_unix_ms};
+#[cfg(windows)]
+use crate::meta::{FileMeta, MetaStore};
+#[cfg(windows)]
+use crate::nt::{ProcessEntry, ProcessIter};
+#[cfg(windows)]
+use crate::package::{AppMeta, Identity};
+#[cfg(windows)]
+use crate::paths::PathResolver;
+#[cfg(windows)]
+use crate::util::{OwnedHandle, filetime_ticks};
+#[cfg(windows)]
+use crate::webview::{self, Instance};
+
+/// A process instance's cumulative counters, whose differences between two
+/// samples give its rates. Kept for every process, so the optional columns
+/// have rates as soon as one is shown.
+#[cfg(windows)]
+#[derive(Clone, Copy, Default)]
+pub(super) struct Totals {
+    /// Kernel and user time, 100 ns.
+    pub(super) kernel_ticks: i64,
+    pub(super) cpu_ticks: i64,
+    pub(super) cycles: u64,
+    /// Read, write and other I/O: bytes, then operations.
+    pub(super) io: [i64; 3],
+    pub(super) io_ops: [i64; 3],
+    pub(super) page_faults: u32,
+    pub(super) hard_faults: u32,
+    pub(super) context_switches: u64,
+    pub(super) disk: Option<crate::disk_process::DiskCounts>,
+}
+
+#[cfg(windows)]
+impl Totals {
+    pub(super) fn of(
+        p: &crate::nt::SystemProcessInformation,
+        threads: &[crate::nt::SystemThreadInformation],
+        disk: Option<crate::disk_process::DiskCounts>,
+    ) -> Self {
+        Self {
+            kernel_ticks: p.kernel_time,
+            cpu_ticks: p.kernel_time + p.user_time,
+            cycles: p.cycle_time,
+            io: [
+                p.read_transfer_count,
+                p.write_transfer_count,
+                p.other_transfer_count,
+            ],
+            io_ops: [
+                p.read_operation_count,
+                p.write_operation_count,
+                p.other_operation_count,
+            ],
+            page_faults: p.page_fault_count,
+            hard_faults: p.hard_fault_count,
+            context_switches: threads.iter().map(|t| u64::from(t.context_switches)).sum(),
+            disk,
+        }
+    }
+
+    /// What a process started since the previous sample had then: nothing.
+    pub(super) fn started(&self) -> Self {
+        Self {
+            disk: self.disk.map(|disk| crate::disk_process::DiskCounts {
+                operations: disk.operations.map(|_| (0, 0)),
+                ..Default::default()
+            }),
+            ..Self::default()
+        }
+    }
+
+    /// The kernel-mode share of the CPU time since `previous`, or of the
+    /// lifetime's when there was none in between.
+    pub(super) fn kernel_share(&self, previous: Option<&Self>) -> f32 {
+        let share = |kernel: i64, total: i64| {
+            (total > 0).then(|| kernel.clamp(0, total) as f32 / total as f32)
+        };
+        previous
+            .and_then(|p| {
+                share(
+                    self.kernel_ticks - p.kernel_ticks,
+                    self.cpu_ticks - p.cpu_ticks,
+                )
+            })
+            .or_else(|| share(self.kernel_ticks, self.cpu_ticks))
+            .unwrap_or(0.)
+    }
+}
+
+/// Per-second rates of a process's counters over one interval.
+#[cfg(windows)]
+#[derive(Default)]
+pub(super) struct Rates {
+    pub(super) io: [u64; 3],
+    pub(super) io_ops: [u64; 3],
+    pub(super) page_faults: u64,
+    pub(super) hard_faults: u64,
+    pub(super) context_switches: u64,
+}
+
+#[cfg(windows)]
+impl Rates {
+    pub(super) fn between(previous: &Totals, now: &Totals, secs: f64) -> Self {
+        // Bytes round down; events to the nearest whole one. A count that
+        // went down (threads exited with their switches) counts as none.
+        let bytes = |now: i64, before: i64| ((now - before).max(0) as f64 / secs) as u64;
+        let events =
+            |now: u64, before: u64| (now.saturating_sub(before) as f64 / secs).round() as u64;
+        let ops = |i: usize| {
+            events(
+                now.io_ops[i].max(0) as u64,
+                previous.io_ops[i].max(0) as u64,
+            )
+        };
+        Self {
+            io: [0, 1, 2].map(|i| bytes(now.io[i], previous.io[i])),
+            io_ops: [ops(0), ops(1), ops(2)],
+            page_faults: events(now.page_faults.into(), previous.page_faults.into()),
+            hard_faults: events(now.hard_faults.into(), previous.hard_faults.into()),
+            context_switches: events(now.context_switches, previous.context_switches),
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn kernel_process(pid: u32, parent: u32, name: &str, has_path: bool) -> bool {
+    pid == 4
+        || (!has_path
+            && parent == 4
+            && matches!(
+                name,
+                "Registry" | "MemCompression" | "Memory Compression" | "Secure System"
+            ))
+}
+
+#[cfg(windows)]
+pub(super) struct Tracked {
+    sequence_number: Option<u64>,
+    instance_key: Option<Arc<str>>,
+    seen: bool,
+    parent: u32,
+    session: u32,
+    name: Arc<str>,
+    path: Option<Arc<str>>,
+    meta: Option<Arc<FileMeta>>,
+    pub(super) totals: Totals,
+    /// Query handle, opened once per running instance and released when its
+    /// snapshot has no threads. Access denial is final for that instance.
+    pub(super) handle: Option<OwnedHandle>,
+    /// Read on the facts thread, up to `facts::READS` times while incomplete;
+    /// an instance without a query handle has none.
+    facts: Facts,
+    fact_reads: u8,
+    fact_pending: bool,
+    priorities_read: bool,
+    efficiency: bool,
+    io_priority: Option<crate::actions::IoPriority>,
+    memory_priority: Option<crate::actions::MemoryPriority>,
+    web_view: Option<Box<webview::State>>,
+    package: Option<Box<Package>>,
+}
+
+/// A packaged app's process: its identity, then the app once resolved.
+#[cfg(windows)]
+struct Package {
+    identity: Identity,
+    app: Option<Arc<AppMeta>>,
+    /// The app's name if this process is the app's own executable.
+    own_name: Option<Arc<str>>,
+    /// While the app's name is pending, the process shows its executable's
+    /// name rather than a description about to change; not for longer than
+    /// `PACKAGE_WAIT`, should the shell be slow.
+    since: Instant,
+}
+#[cfg(windows)]
+const PACKAGE_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+#[cfg(windows)]
+pub(super) fn cache_expired(observed: Option<Instant>, now: Instant) -> bool {
+    observed.is_none_or(|at| now.saturating_duration_since(at) > Duration::from_secs(10))
+}
+
+#[cfg(windows)]
+#[doc(hidden)]
+pub struct ProcessTracker {
+    roster: roster::Roster,
+    pub(super) counted: Option<(Instant, Instant)>,
+    pub(super) query: Option<ProcessQuery>,
+    last_rows: Vec<ProcessRow>,
+    pub(super) tracked: HashMap<(u32, NtBirthTicks), Tracked>,
+    by_pid: HashMap<u32, NtBirthTicks>,
+    webviews: Vec<(usize, Instance)>,
+    cycle_deltas: Vec<Option<u64>>,
+    kernel_shares: Vec<f32>,
+    generation: bool,
+    paths: PathResolver,
+    meta: Arc<MetaStore>,
+    facts: Option<facts::Reader>,
+    last_instant: Option<Instant>,
+    last_aligned: bool,
+    last_systime: i64,
+    native_disk: bool,
+    /// The rows that carry `ProcessExtra`.
+    extra: ExtraCounters,
+    background: bool,
+    previous_cycles: Option<SystemCycles>,
+    cycle_clock: CycleClock,
+    /// Total and per-processor usage from idle cycles over the latest
+    /// interval, where the processor clock checked out.
+    cycle_usage: Option<CycleUsage>,
+}
+
+#[cfg(windows)]
+impl ProcessTracker {
+    pub fn new(meta: Arc<MetaStore>) -> Self {
+        Self {
+            roster: roster::Roster::new(),
+            counted: None,
+            query: ProcessQuery::new(),
+            last_rows: Vec::new(),
+            tracked: HashMap::new(),
+            by_pid: HashMap::new(),
+            webviews: Vec::new(),
+            cycle_deltas: Vec::new(),
+            kernel_shares: Vec::new(),
+            generation: false,
+            paths: PathResolver::new(),
+            meta,
+            facts: facts::Reader::new(),
+            last_instant: None,
+            last_aligned: false,
+            last_systime: 0,
+            native_disk: crate::disk_process::standard_supported(),
+            extra: ExtraCounters::Off,
+            background: false,
+            previous_cycles: None,
+            cycle_clock: CycleClock::new(),
+            cycle_usage: None,
+        }
+    }
+
+    /// CPU usage from idle cycles over the latest process interval, when the
+    /// processor clock checked out for it (`cpu::cycle_usage`).
+    pub fn cycle_usage(&self) -> Option<&CycleUsage> {
+        self.cycle_usage.as_ref()
+    }
+
+    /// Which rows carry the counters only optional columns and the details
+    /// pane show (`ProcessRow::extra`), from the next sample on.
+    pub fn set_extra_counters(&mut self, rows: ExtraCounters) {
+        self.extra = rows;
+    }
+
+    /// While hidden or minimized, reuses each running instance's cached
+    /// priority and QoS attributes instead of issuing three kernel queries
+    /// per process on every background tick.
+    pub fn set_background(&mut self, background: bool) {
+        self.background = background;
+    }
+
+    /// When the latest accepted native counter query started.
+    pub fn sample_started(&self) -> Option<Instant> {
+        self.counted.map(|(started, _)| started)
+    }
+
+    /// Starts the next process counter query early so independent hardware
+    /// queries can run concurrently on the sampler thread.
+    pub fn prefetch(&mut self, logical_cpus: u32) {
+        if let Some(query) = &mut self.query {
+            query.prefetch(logical_cpus);
+        }
+    }
+
+    pub fn sample(
+        &mut self,
+        logical_cpus: u32,
+        precise_idle_fraction: Option<f64>,
+    ) -> Vec<ProcessRow> {
+        let counters = self.sample_counters(logical_cpus, precise_idle_fraction);
+        self.roster.refresh();
+        let mut rows = self.roster.merge(counters, self.counted, |identity| {
+            let created =
+                identity_time(identity.pid, identity.sequence).unwrap_or(ProcessBirthMs::PENDING);
+            ProcessRow {
+                pid: identity.pid,
+                ppid: identity.parent,
+                name: identity.name.clone(),
+                create_time: created,
+                counters_pending: true,
+                sample_reused: true,
+                windows_process: kernel_process(
+                    identity.pid,
+                    identity.parent,
+                    &identity.name,
+                    false,
+                ),
+                ..Default::default()
+            }
+        });
+        if self.extra != ExtraCounters::Off {
+            let now = ticks_to_unix_ms(filetime_ticks(unsafe { GetSystemTimePreciseAsFileTime() }));
+            count_lineage(&mut rows, now, unsafe { GetTickCount64() });
+        }
+        rows
+    }
+
+    pub(super) fn sample_counters(
+        &mut self,
+        logical_cpus: u32,
+        precise_idle_fraction: Option<f64>,
+    ) -> Vec<ProcessRow> {
+        self.cycle_usage = None;
+        if let Some(reader) = &self.facts {
+            for (key, facts) in reader.answers() {
+                if let Some(entry) = self.tracked.get_mut(&key) {
+                    entry.facts.merge(facts);
+                    entry.fact_pending = false;
+                }
+            }
+        }
+        let (queried, poll_started) = match self.query.as_mut() {
+            Some(query) => query.read_with_start(logical_cpus),
+            None => (None, Instant::now()),
+        };
+        let Some((buf, returned, observed)) = queried else {
+            // Keep both counter baselines until another real observation arrives.
+            self.last_aligned = false;
+            let stale = cache_expired(self.last_instant, poll_started);
+            return self
+                .last_rows
+                .iter()
+                .cloned()
+                .map(|mut row| {
+                    row.stale = stale;
+                    row.sample_reused = true;
+                    row
+                })
+                .collect();
+        };
+        let now = observed.clock.at;
+        self.counted = Some((observed.started, now));
+        let systime = observed.systime;
+        let mut cycles = observed.cycles;
+        if observed.logical_cpus != logical_cpus {
+            self.previous_cycles = None;
+            self.cycle_clock.clear();
+            cycles = None;
+        }
+        let clock = self.cycle_clock.sample(logical_cpus, &observed.clock);
+        // The system's idle fraction spans one tick, whereas the recovered
+        // process rates span the whole gap since their last successful query.
+        let aligned = now >= poll_started && observed.started >= poll_started;
+        let precise_idle_fraction = (aligned && self.last_aligned)
+            .then_some(precise_idle_fraction)
+            .flatten();
+        self.last_aligned = aligned;
+        let system_delta = cycles
+            .as_ref()
+            .zip(self.previous_cycles.as_ref())
+            .and_then(|(n, p)| n.delta(p));
+        let idle_deltas = cycles
+            .as_ref()
+            .zip(self.previous_cycles.as_ref())
+            .and_then(|(n, p)| n.idle_deltas(p));
+        let mut budget = CycleBudget::new(system_delta.map(|d| d.total()));
+        self.previous_cycles = cycles;
+        let elapsed = self
+            .last_instant
+            .map(|t| now.duration_since(t).as_secs_f64());
+        let prev_systime = self.last_systime;
+        self.last_instant = Some(now);
+        self.last_systime = systime;
+        let stale = cache_expired(Some(now), Instant::now());
+
+        let capacity_ticks = elapsed.map(|s| s * 1e7 * logical_cpus as f64);
+        self.generation = !self.generation;
+        let mut rows = Vec::with_capacity(self.tracked.len() + 32);
+        self.cycle_deltas.clear();
+        self.kernel_shares.clear();
+        self.webviews.clear();
+
+        for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
+            let pid = p.unique_process_id.0 as usize as u32;
+            if pid == 0 {
+                continue; // System Idle Process: it is the absence of load, not a process.
+            }
+            let key = (pid, NtBirthTicks(p.create_time));
+            let disk = self
+                .native_disk
+                .then(|| crate::disk_process::standard_counters(buf, returned, p))
+                .flatten();
+            let totals = Totals::of(p, threads, disk);
+
+            let (entry, prev) = match self.tracked.entry(key) {
+                Entry::Occupied(slot) => {
+                    let t = slot.into_mut();
+                    let prev = t.totals;
+                    (t, Some(prev))
+                }
+                Entry::Vacant(slot) => {
+                    let name: Arc<str> = unsafe { p.image_name.to_string_lossy() }.into();
+                    let path = self.paths.image_path(pid).map(Arc::from);
+                    let runtime =
+                        webview::is_webview(&name).then(|| Box::new(webview::State::default()));
+                    self.by_pid.insert(pid, key.1);
+                    // Started since the last sample: everything it consumed is new.
+                    let started = elapsed.is_some() && p.create_time > prev_systime;
+                    let prev = started.then(|| totals.started());
+                    // Exited objects can remain in native snapshots while
+                    // another owner holds a handle. Do not prolong that lifetime.
+                    let handle = (p.number_of_threads != 0)
+                        .then(|| query_handle(pid, key.1))
+                        .flatten();
+                    let package = handle
+                        .as_ref()
+                        .and_then(|h| crate::package::identity(h.0))
+                        .map(|identity| {
+                            Box::new(Package {
+                                identity,
+                                app: None,
+                                own_name: None,
+                                since: now,
+                            })
+                        });
+                    let sequence_number = handle
+                        .as_ref()
+                        .and_then(|handle| roster::sequence(handle.0));
+                    let instance_key =
+                        sequence_number.map(|sequence| format!("{pid}:seq:{sequence}").into());
+                    (
+                        slot.insert(Tracked {
+                            sequence_number,
+                            instance_key,
+                            seen: self.generation,
+                            parent: p.inherited_from_unique_process_id.0 as usize as u32,
+                            session: p.session_id,
+                            name,
+                            path,
+                            meta: None,
+                            totals,
+                            handle,
+                            facts: Facts::default(),
+                            fact_reads: 0,
+                            fact_pending: false,
+                            priorities_read: false,
+                            efficiency: false,
+                            io_priority: None,
+                            memory_priority: None,
+                            web_view: runtime,
+                            package,
+                        }),
+                        prev,
+                    )
+                }
+            };
+            entry.seen = self.generation;
+            if p.number_of_threads == 0 {
+                // Release our reference before the next snapshot; otherwise it
+                // can keep this zero-thread record present indefinitely. Its
+                // final CPU and I/O counters still come from this snapshot.
+                entry.handle = None;
+                entry.efficiency = false;
+                entry.io_priority = None;
+                entry.memory_priority = None;
+                entry.priorities_read = true;
+            } else if !self.background || !entry.priorities_read {
+                entry.efficiency = entry.handle.as_ref().is_some_and(|h| efficiency_mode(h.0));
+                entry.io_priority = entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| crate::actions::io_priority(h.0));
+                entry.memory_priority = entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| crate::actions::memory_priority(h.0));
+                entry.priorities_read = true;
+            }
+            if let Some(runtime) = entry.web_view.as_mut() {
+                if let Some(line) = &entry.facts.command_line {
+                    runtime.learn_command_line(line.clone());
+                }
+                runtime.query(entry.handle.as_ref().map(|h| h.0));
+                self.webviews.push((rows.len(), key));
+                // The WebView parser reads the line on this thread anyway.
+                if entry.facts.command_line.is_none() {
+                    entry.facts.command_line = runtime.command_line().cloned();
+                }
+            }
+            if entry.handle.is_some()
+                && !entry.fact_pending
+                && entry.fact_reads < facts::READS
+                && !entry.facts.complete()
+                && self
+                    .facts
+                    .as_ref()
+                    .is_some_and(|reader| reader.request(key, entry.facts.clone()))
+            {
+                entry.fact_reads += 1;
+                entry.fact_pending = true;
+            }
+            if entry.meta.is_none()
+                && let Some(path) = &entry.path
+            {
+                entry.meta = self.meta.get_or_request(path);
+            }
+            if let Some(package) = entry.package.as_mut()
+                && package.app.is_none()
+                && let Some(app) = self.meta.app_or_request(&package.identity)
+            {
+                package.own_name = app.name_for(entry.path.as_deref());
+                package.app = Some(app);
+            }
+
+            let (cpu, rates) = match (&prev, capacity_ticks, elapsed) {
+                (Some(previous), Some(cap), Some(secs)) if cap > 0.0 => {
+                    let cpu = ((totals.cpu_ticks - previous.cpu_ticks).max(0) as f64 / cap * 100.0)
+                        .min(100.0) as f32;
+                    (cpu, Rates::between(previous, &totals, secs))
+                }
+                _ => (0.0, Rates::default()),
+            };
+            let delta = prev
+                .and_then(|previous| p.cycle_time.checked_sub(previous.cycles))
+                .filter(|_| p.cycle_time != 0 || totals.cpu_ticks == 0);
+            budget.add(delta);
+            self.cycle_deltas.push(delta);
+            self.kernel_shares.push(totals.kernel_share(prev.as_ref()));
+            entry.totals = totals;
+            let disk_rates = crate::disk_process::interval_rates(
+                prev.and_then(|previous| previous.disk),
+                disk,
+                elapsed,
+            );
+
+            let suspended = all_suspended(threads);
+            let meta = entry.meta.as_deref();
+            let private_ws = p.working_set_private_size.max(0) as u64;
+            let mut row = ProcessRow {
+                listed_by_roster: false,
+                counters_pending: false,
+                sequence_number: entry.sequence_number,
+                instance_key: entry.instance_key.clone(),
+                stale,
+                sample_reused: false,
+                pid,
+                ppid: p.inherited_from_unique_process_id.0 as usize as u32,
+                create_time: key.1.to_birth_ms(),
+                name: entry.name.clone(),
+                path: entry.path.clone(),
+                description: match entry.package.as_deref() {
+                    Some(p) if p.app.is_none() && now.duration_since(p.since) < PACKAGE_WAIT => {
+                        None
+                    }
+                    Some(Package {
+                        own_name: Some(name),
+                        ..
+                    }) => Some(name.clone()),
+                    _ => meta.and_then(|m| m.description.clone()),
+                },
+                company: meta.and_then(|m| m.company.clone()),
+                version: meta.and_then(|m| m.version.clone()),
+                facts: entry.facts.clone(),
+                icon: meta.and_then(|m| m.icon),
+                web_view: None,
+                cpu,
+                cpu_time: (totals.cpu_ticks.max(0) / 10_000) as u64,
+                counters: ProcessCounters::from_snapshot(p),
+                private_ws,
+                working_set: p.working_set_size as u64,
+                commit: p.private_page_count as u64,
+                io_read: rates.io[0],
+                io_write: rates.io[1],
+                io_other: rates.io[2],
+                // Filled from `disk` below.
+                disk_read: None,
+                disk_write: None,
+                gpu: 0.0,
+                gpu_engine: None,
+                gpu_engines: Vec::new(),
+                gpu_dedicated: None,
+                gpu_shared: None,
+                net_sent: 0,
+                net_received: 0,
+                // The host estimates them once the disk rates are in.
+                power: None,
+                power_trend: None,
+                threads: p.number_of_threads,
+                handles: p.handle_count,
+                session_id: p.session_id,
+                base_priority: p.base_priority,
+                suspended,
+                // Only fully suspended processes can be frozen: one query for
+                // the few of them, none for the rest.
+                frozen: suspended && entry.handle.as_ref().is_some_and(|h| frozen(h.0)),
+                efficiency: entry.efficiency,
+                io_priority: entry.io_priority,
+                memory_priority: entry.memory_priority,
+                app_window: false,
+                windows_process: meta.is_some_and(|m| m.windows_component)
+                    || kernel_process(pid, entry.parent, &entry.name, entry.path.is_some()),
+                extra: self
+                    .extra
+                    .covers(pid)
+                    .then(|| Box::new(ProcessExtra::of(p, &totals, &rates, private_ws))),
+            };
+            crate::disk_process::fill(&mut row, disk, disk_rates);
+            rows.push(row);
+        }
+        // A retained handle keeps the old instance queryable after exit and PID
+        // reuse. Include its last interval before releasing the handle. Never
+        // subtract sums of cumulative process counters: exits can make them fall.
+        self.tracked.retain(|key, removed| {
+            if removed.seen == self.generation {
+                return true;
+            }
+            budget.add(
+                removed
+                    .handle
+                    .as_ref()
+                    .and_then(|handle| process_cycles(handle.0))
+                    .and_then(|last| last.checked_sub(removed.totals.cycles)),
+            );
+            if self.by_pid.get(&key.0) == Some(&key.1) {
+                self.by_pid.remove(&key.0);
+            }
+            false
+        });
+        // Reuse the steady-state table without retaining a process storm's peak.
+        let reserve = self.tracked.len() + 32;
+        if self.tracked.capacity() > reserve * 2 {
+            self.tracked.shrink_to(reserve);
+        }
+        if self.by_pid.capacity() > reserve * 2 {
+            self.by_pid.shrink_to(reserve);
+        }
+        // The exited processes have let go of their executables' metadata.
+        self.meta.sweep();
+        for i in 0..self.webviews.len() {
+            let (index, key) = self.webviews[i];
+            let get = |pid| {
+                let created = *self.by_pid.get(&pid)?;
+                let entry = self.tracked.get(&(pid, created))?;
+                Some(webview::Node {
+                    instance: (pid, created),
+                    parent: entry.parent,
+                    session: entry.session,
+                    name: &entry.name,
+                    path: entry.path.as_ref(),
+                    runtime: entry.web_view.as_deref(),
+                })
+            };
+            let context = webview::resolve(get(key.0).unwrap(), get);
+            if context.browser != key
+                && let Some(browser) = self.tracked.get_mut(&context.browser)
+                && let Some(runtime) = browser.web_view.as_mut()
+            {
+                runtime.learn_context(&context);
+            }
+            let entry = self.tracked.get_mut(&key).unwrap();
+            // A WebView2 process inherits its host's package identity: the host app's name.
+            let app = entry
+                .package
+                .as_ref()
+                .and_then(|p| p.app.as_ref()?.name.clone());
+            let runtime = entry.web_view.as_mut().unwrap();
+            rows[index].web_view = Some(runtime.view(context, &self.meta, app));
+        }
+        if self.webviews.capacity() > (self.webviews.len() + 8) * 2 {
+            self.webviews.shrink_to(self.webviews.len() + 8);
+        }
+        if let Some(capacity) = self.cycle_clock.capacity(
+            clock,
+            &budget,
+            system_delta.map(|d| d.idle),
+            precise_idle_fraction,
+        ) {
+            for (row, &delta) in rows.iter_mut().zip(&self.cycle_deltas) {
+                if let Some(delta) = delta
+                    && delta as f64 <= capacity * 1.03
+                {
+                    row.cpu = (delta as f64 / capacity * 100.).clamp(0., 100.) as f32;
+                }
+            }
+            self.cycle_usage = idle_deltas
+                .as_deref()
+                .and_then(|idle| cycle_usage(capacity, idle));
+        }
+        for (row, &kernel) in rows.iter_mut().zip(&self.kernel_shares) {
+            if let Some(extra) = row.extra.as_mut() {
+                extra.cpu_kernel = row.cpu * kernel;
+                extra.cpu_user = row.cpu - extra.cpu_kernel;
+            }
+        }
+        if self.cycle_deltas.capacity() > reserve * 2 {
+            self.cycle_deltas.shrink_to(reserve);
+        }
+        if self.kernel_shares.capacity() > reserve * 2 {
+            self.kernel_shares.shrink_to(reserve);
+        }
+        self.last_rows.clone_from(&rows);
+        if self.last_rows.capacity() > reserve * 2 {
+            self.last_rows.shrink_to(reserve);
+        }
+        rows
+    }
+}
+
+/// Each listed instance's children and its time since it started, `now`
+/// being the wall clock and `uptime` the time since system startup, in ms.
+/// A child is a later instance naming it as parent: a reused PID's earlier
+/// owner is no parent of later processes. A creation time of 0 is system
+/// startup; a negative one is unknown.
+#[cfg(windows)]
+pub(super) fn count_lineage(rows: &mut [ProcessRow], now: i64, uptime: u64) {
+    // Only rows carrying the counters keep a count: for the details pane's
+    // few, the lookup stays that small.
+    let started: HashMap<u32, ProcessBirthMs> = rows
+        .iter()
+        .filter(|row| row.extra.is_some() && row.create_time.is_known())
+        .map(|row| (row.pid, row.create_time))
+        .collect();
+    let mut children: HashMap<u32, u32> = HashMap::new();
+    for row in rows
+        .iter()
+        .filter(|row| row.create_time.is_known() && row.ppid != row.pid)
+    {
+        if started
+            .get(&row.ppid)
+            .is_some_and(|&parent| parent <= row.create_time)
+        {
+            *children.entry(row.ppid).or_default() += 1;
+        }
+    }
+    for row in rows {
+        let created = row.create_time;
+        let Some(extra) = row.extra.as_mut() else {
+            continue;
+        };
+        extra.children = children.get(&row.pid).copied().unwrap_or(0);
+        extra.runtime = match created.birth() {
+            BirthTime::KernelBoot => Some(uptime),
+            BirthTime::Verified(birth) => Some(now.saturating_sub(birth.get()).max(0) as u64),
+            BirthTime::Pending => None,
+        };
+    }
+}
+
+#[cfg(windows)]
+pub(super) fn process_cycles(process: HANDLE) -> Option<u64> {
+    let mut cycles = 0;
+    unsafe { QueryProcessCycleTime(process, &mut cycles) }
+        .is_ok()
+        .then_some(cycles)
+}
+
+#[cfg(windows)]
+fn identity_time(pid: u32, sequence: u64) -> Option<ProcessBirthMs> {
+    let handle =
+        OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    if roster::sequence(handle.0) != Some(sequence) {
+        return None;
+    }
+    let (mut created, mut exited, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
+    unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
+    Some(NtBirthTicks(filetime_ticks(created)).to_birth_ms())
+}

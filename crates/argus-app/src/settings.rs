@@ -9,15 +9,22 @@
 //! shrink to that with their next save, and every version saves on its first
 //! start (`seen_version`).
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+mod graphics;
+mod monitors;
+mod store;
+
+use std::path::PathBuf;
 use std::time::Duration;
 
 use argus_core::history::{HistoryDetail, HistoryLimit, HistoryOptions, RecordGroups, Recording};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
+pub use graphics::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
+pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch};
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use store::saved;
+pub use store::{SettingsStore, SettingsView};
 
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Escape";
 /// The cadences on offer while minimized or in the tray, ms (Settings and the
@@ -163,495 +170,11 @@ impl From<TrayMenu> for String {
     }
 }
 
-/// A reading the desktop and taskbar monitors can show.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Metric {
-    /// CPU load, percent.
-    Cpu,
-    CpuTemperature,
-    /// The CPU's clock speed.
-    CpuClock,
-    /// The CPU package's power, or its cores' where there is no package figure.
-    CpuPower,
-    /// Memory in use, percent.
-    Memory,
-    /// Memory in use, bytes.
-    MemoryUsed,
-    Gpu,
-    GpuTemperature,
-    /// Dedicated GPU memory in use, percent.
-    GpuMemory,
-    GpuClock,
-    GpuPower,
-    GpuFan,
-    /// Read and write rates of all disks.
-    Disk,
-    /// The busiest disk's active time.
-    DiskActive,
-    /// The hottest disk's temperature.
-    DiskTemperature,
-    /// Receive and send rates of all adapters.
-    Network,
-    /// The battery's charge.
-    Battery,
-    /// Time since Windows started.
-    Uptime,
-}
-
-impl Metric {
-    /// Every metric, in the order the components page offers them and the
-    /// monitors show them: by device.
-    pub const ALL: [Metric; 18] = [
-        Metric::Cpu,
-        Metric::CpuTemperature,
-        Metric::CpuClock,
-        Metric::CpuPower,
-        Metric::Memory,
-        Metric::MemoryUsed,
-        Metric::Gpu,
-        Metric::GpuTemperature,
-        Metric::GpuMemory,
-        Metric::GpuClock,
-        Metric::GpuPower,
-        Metric::GpuFan,
-        Metric::Disk,
-        Metric::DiskActive,
-        Metric::DiskTemperature,
-        Metric::Network,
-        Metric::Battery,
-        Metric::Uptime,
-    ];
-}
-
-impl Metric {
-    /// The metric reads one device of several when given one: a GPU, a
-    /// disk or a network adapter.
-    pub fn per_device(self) -> bool {
-        matches!(
-            self,
-            Metric::Gpu
-                | Metric::GpuTemperature
-                | Metric::GpuMemory
-                | Metric::GpuClock
-                | Metric::GpuPower
-                | Metric::GpuFan
-                | Metric::Disk
-                | Metric::DiskActive
-                | Metric::DiskTemperature
-                | Metric::Network
-        )
-    }
-
-    /// Its saved name, `cpuTemperature` say.
-    pub fn name(self) -> String {
-        match serde_json::to_value(self) {
-            Ok(serde_json::Value::String(name)) => name,
-            _ => String::new(),
-        }
-    }
-}
-
-/// A reading a monitor shows: a metric, of one device or of the default
-/// one. Without a device, GPU readings follow the GPU with the most
-/// dedicated memory, disk and network rates add up every disk and adapter,
-/// and a disk's active time and temperature are the busiest and the hottest
-/// disk's. Saved as the metric's name, followed by `@` and the device's key
-/// when it has one: `diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Reading {
-    pub metric: Metric,
-    /// The device's key, as the interface makes it from what the device
-    /// reports (its model, its name), so that it outlasts restarts.
-    pub device: Option<String>,
-}
-
-impl From<Metric> for Reading {
-    fn from(metric: Metric) -> Self {
-        Self {
-            metric,
-            device: None,
-        }
-    }
-}
-
-impl Reading {
-    /// A reading as saved; none for a metric this version does not know. A
-    /// device on a metric that reads none is left out.
-    pub fn parse(text: &str) -> Option<Self> {
-        let (name, device) = match text.split_once('@') {
-            Some((name, device)) => (name, Some(device)),
-            None => (text, None),
-        };
-        let metric: Metric = serde_json::from_value(serde_json::Value::String(name.into())).ok()?;
-        Some(Self {
-            metric,
-            device: device
-                .filter(|device| !device.is_empty() && metric.per_device())
-                .map(str::to_owned),
-        })
-    }
-
-    pub fn text(&self) -> String {
-        match &self.device {
-            Some(device) => format!("{}@{device}", self.metric.name()),
-            None => self.metric.name(),
-        }
-    }
-}
-
-impl Serialize for Reading {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.text())
-    }
-}
-
-impl<'de> Deserialize<'de> for Reading {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(d)?;
-        Reading::parse(&text)
-            .ok_or_else(|| serde::de::Error::custom(format!("unknown reading {text}")))
-    }
-}
-
-/// A list of readings as saved: ones this version does not know (from a
-/// newer Argus, or a hand edit) and repeats are left out, keeping the rest.
-fn lenient_metrics<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Reading>, D::Error> {
-    let mut readings = Vec::new();
-    if let serde_json::Value::Array(names) = serde_json::Value::deserialize(d)? {
-        for name in names {
-            if let Some(reading) = name.as_str().and_then(Reading::parse)
-                && !readings.contains(&reading)
-            {
-                readings.push(reading);
-            }
-        }
-    }
-    Ok(readings)
-}
-
-/// An order of metrics as saved: ones this version does not know and
-/// repeats are left out, keeping the rest.
-fn lenient_order<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Metric>, D::Error> {
-    let mut order = Vec::new();
-    if let serde_json::Value::Array(names) = serde_json::Value::deserialize(d)? {
-        for name in names {
-            if let Ok(metric) = serde_json::from_value::<Metric>(name)
-                && !order.contains(&metric)
-            {
-                order.push(metric);
-            }
-        }
-    }
-    Ok(order)
-}
-
-/// The window opacities the monitors offer, percent.
-pub const MONITOR_OPACITIES: [u8; 5] = [100, 90, 80, 70, 60];
-
-/// Settings stored by name: a name this version does not know reads as the
-/// default.
-macro_rules! named {
-    ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-        #[serde(from = "String", into = "String")]
-        pub enum $name {
-            $($(#[$variant_meta])* $variant),+
-        }
-
-        impl From<String> for $name {
-            fn from(name: String) -> Self {
-                match name.as_str() {
-                    $($text => $name::$variant,)+
-                    _ => $name::default(),
-                }
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(value: $name) -> Self {
-                match value {
-                    $($name::$variant => $text,)+
-                }
-                .into()
-            }
-        }
-    };
-}
-
-named! {
-    /// How the desktop monitor lays its readings out.
-    DeskLayout {
-        /// A panel of groups, one device's readings to a group.
-        #[default]
-        Panel = "panel",
-        /// One line along a screen edge, wrapping between groups where the
-        /// display is too narrow.
-        Strip = "strip",
-    }
-}
-
-named! {
-    /// How the desktop monitor's panel shows a group.
-    DeskStyle {
-        /// Names, bars and values.
-        #[default]
-        List = "list",
-        /// Names and values beside the group's recent curve.
-        Curves = "curves",
-        /// A tile a group, a ring for its first reading.
-        Gauges = "gauges",
-    }
-}
-
-named! {
-    /// How the panel's list and curves set one group apart from the next.
-    DeskGrouping {
-        #[default]
-        Cards = "cards",
-        /// A strip in the device's colour before each group.
-        Stripes = "stripes",
-        /// A line between groups.
-        Rules = "rules",
-    }
-}
-
-/// The desktop monitor: a small window of live readings that stays on the
-/// desktop outside the main window.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct DesktopMonitor {
-    pub enabled: bool,
-    /// What it shows, in this order.
-    #[serde(deserialize_with = "lenient_metrics")]
-    pub metrics: Vec<Reading>,
-    /// How the kinds of reading (CPU, memory, GPU, disk, network, the rest)
-    /// and each kind's metrics were arranged on the components page: the
-    /// kinds in the order of their first metrics here. Metrics it leaves
-    /// out go after the others of their kind, in the order offered
-    /// (`Metric::ALL`); empty, everything is in that order. `metrics`
-    /// keeps to it.
-    #[serde(deserialize_with = "lenient_order")]
-    pub order: Vec<Metric>,
-    pub layout: DeskLayout,
-    pub style: DeskStyle,
-    pub grouping: DeskGrouping,
-    /// It stays above other windows.
-    pub topmost: bool,
-    /// It cannot be dragged.
-    pub locked: bool,
-    /// Clicks pass through it to the windows below.
-    pub click_through: bool,
-    /// Percent; one of `MONITOR_OPACITIES`.
-    pub opacity: u8,
-    /// Its top-left corner on the virtual screen, physical pixels; none
-    /// until it was first moved (it then opens at the top right of the
-    /// primary display).
-    pub position: Option<[i32; 2]>,
-}
-
-impl Default for DesktopMonitor {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            metrics: [
-                Metric::Cpu,
-                Metric::Memory,
-                Metric::Gpu,
-                Metric::Disk,
-                Metric::Network,
-            ]
-            .map(Reading::from)
-            .to_vec(),
-            order: Vec::new(),
-            layout: DeskLayout::default(),
-            style: DeskStyle::default(),
-            grouping: DeskGrouping::default(),
-            topmost: true,
-            locked: false,
-            click_through: false,
-            opacity: 100,
-            position: None,
-        }
-    }
-}
-
-/// Where on the taskbar the taskbar monitor sits. Stored as its name; one
-/// this version does not know reads as the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(from = "String", into = "String")]
-pub enum TaskbarPlace {
-    /// Beside the notification area.
-    #[default]
-    Tray,
-    /// At the start of the taskbar; only on Windows 11 with the taskbar's
-    /// buttons centred, beside the tray otherwise.
-    Start,
-}
-
-impl From<String> for TaskbarPlace {
-    fn from(name: String) -> Self {
-        match name.as_str() {
-            "start" => TaskbarPlace::Start,
-            _ => TaskbarPlace::Tray,
-        }
-    }
-}
-
-impl From<TaskbarPlace> for String {
-    fn from(place: TaskbarPlace) -> Self {
-        match place {
-            TaskbarPlace::Tray => "tray",
-            TaskbarPlace::Start => "start",
-        }
-        .into()
-    }
-}
-
-/// How the taskbar monitor shows its readings. Stored as its name; one
-/// this version does not know reads as the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(from = "String", into = "String")]
-pub enum TaskbarStyle {
-    /// Names and values in two rows.
-    #[default]
-    Labels,
-    /// A tile per reading: its name and value over its recent curve.
-    Curves,
-    /// A rounded capsule per reading, marked with a dot in its device's
-    /// colour, in one row.
-    Capsules,
-    /// A small name in its device's colour over a large figure.
-    Figures,
-}
-
-impl From<String> for TaskbarStyle {
-    fn from(name: String) -> Self {
-        match name.as_str() {
-            "curves" => TaskbarStyle::Curves,
-            "capsules" => TaskbarStyle::Capsules,
-            "figures" => TaskbarStyle::Figures,
-            _ => TaskbarStyle::Labels,
-        }
-    }
-}
-
-impl From<TaskbarStyle> for String {
-    fn from(style: TaskbarStyle) -> Self {
-        match style {
-            TaskbarStyle::Labels => "labels",
-            TaskbarStyle::Curves => "curves",
-            TaskbarStyle::Capsules => "capsules",
-            TaskbarStyle::Figures => "figures",
-        }
-        .into()
-    }
-}
-
-/// How large the taskbar monitor's text is. Stored as its name; one this
-/// version does not know reads as the default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(from = "String", into = "String")]
-pub enum TaskbarSize {
-    Small,
-    #[default]
-    Medium,
-    Large,
-}
-
-impl TaskbarSize {
-    /// What it multiplies the text's size by.
-    pub fn factor(self) -> f32 {
-        match self {
-            TaskbarSize::Small => 0.85,
-            TaskbarSize::Medium => 1.,
-            TaskbarSize::Large => 1.1,
-        }
-    }
-}
-
-impl From<String> for TaskbarSize {
-    fn from(name: String) -> Self {
-        match name.as_str() {
-            "small" => TaskbarSize::Small,
-            "large" => TaskbarSize::Large,
-            _ => TaskbarSize::default(),
-        }
-    }
-}
-
-impl From<TaskbarSize> for String {
-    fn from(size: TaskbarSize) -> Self {
-        match size {
-            TaskbarSize::Small => "small",
-            TaskbarSize::Medium => "medium",
-            TaskbarSize::Large => "large",
-        }
-        .into()
-    }
-}
-
-/// The taskbar monitor: live readings on the primary display's taskbar.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct TaskbarMonitor {
-    pub enabled: bool,
-    /// What it shows, in this order.
-    #[serde(deserialize_with = "lenient_metrics")]
-    pub metrics: Vec<Reading>,
-    /// How its readings were arranged, as the desktop monitor's `order`.
-    #[serde(deserialize_with = "lenient_order")]
-    pub order: Vec<Metric>,
-    pub place: TaskbarPlace,
-    pub style: TaskbarStyle,
-    /// The text's size, for every style.
-    pub size: TaskbarSize,
-    /// One row of labels or two on a horizontal taskbar; the other styles
-    /// need two rows and ignore it.
-    pub rows: u8,
-    /// Values in their device's colour rather than the taskbar's own, in the
-    /// labels style (`false` by default, matching the taskbar text as the
-    /// other styles do).
-    pub colored: bool,
-    /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
-    /// taskbar's own background always shows through.
-    pub opacity: u8,
-    /// The display whose taskbar it sits on, by what keeps that display
-    /// apart across restarts (its monitor's device path); empty for the
-    /// primary display, whichever that is. While that display is away or
-    /// shows no taskbar, it sits on the primary display's.
-    pub display: String,
-}
-
-impl Default for TaskbarMonitor {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            metrics: [Metric::Cpu, Metric::Memory, Metric::Network]
-                .map(Reading::from)
-                .to_vec(),
-            order: Vec::new(),
-            place: TaskbarPlace::default(),
-            style: TaskbarStyle::default(),
-            size: TaskbarSize::default(),
-            rows: 2,
-            colored: false,
-            opacity: 100,
-            display: String::new(),
-        }
-    }
-}
-
-/// A monitor's settings as saved, or its defaults when they do not read
-/// (a hand edit), keeping the other settings.
-fn lenient_monitor<'de, D, T>(d: D) -> Result<T, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: serde::de::DeserializeOwned + Default,
-{
-    Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
-}
+pub use argus_core::monitors::{
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, MONITOR_OPACITIES, Metric, Reading,
+    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, lenient_metrics, lenient_monitor,
+    lenient_order,
+};
 
 /// Which releases count as updates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -673,120 +196,6 @@ pub enum UpdateRoute {
     Direct,
     /// Only the chosen proxy.
     Proxy,
-}
-
-/// Hardware identifiers and display name of a selectable graphics adapter.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SelectedAdapter {
-    pub vendor_id: u32,
-    pub device_id: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sub_sys_id: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pci: Option<(u32, u32, u32)>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub name: String,
-}
-
-impl SelectedAdapter {
-    /// Finds the matching adapter among `candidates`: exact PCI address and
-    /// device IDs first, then unique device IDs when moved to another slot.
-    pub fn select(&self, candidates: &[Self]) -> Option<usize> {
-        if let Some(pci) = self.pci {
-            if let Some(sub_sys_id) = self.sub_sys_id
-                && let Some(index) = candidates.iter().position(|c| {
-                    c.vendor_id == self.vendor_id
-                        && c.device_id == self.device_id
-                        && c.sub_sys_id == Some(sub_sys_id)
-                        && c.pci == Some(pci)
-                })
-            {
-                return Some(index);
-            }
-            if let Some(index) = candidates.iter().position(|c| {
-                c.vendor_id == self.vendor_id && c.device_id == self.device_id && c.pci == Some(pci)
-            }) {
-                return Some(index);
-            }
-        }
-        if let Some(sub_sys_id) = self.sub_sys_id {
-            let mut matches = candidates.iter().enumerate().filter(|(_, c)| {
-                c.vendor_id == self.vendor_id
-                    && c.device_id == self.device_id
-                    && c.sub_sys_id == Some(sub_sys_id)
-            });
-            if let Some((index, _)) = matches.next()
-                && matches.next().is_none()
-            {
-                return Some(index);
-            }
-        }
-        let mut matches = candidates
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| c.vendor_id == self.vendor_id && c.device_id == self.device_id);
-        let (index, _) = matches.next()?;
-        matches.next().is_none().then_some(index)
-    }
-}
-
-/// 1-based ordinal for each adapter whose `name` appears more than once among
-/// `adapters`, or `None` when its `name` is unique.
-pub fn adapter_ordinals(adapters: &[SelectedAdapter]) -> Vec<Option<usize>> {
-    let mut totals = std::collections::HashMap::<&str, usize>::new();
-    for adapter in adapters {
-        *totals.entry(adapter.name.as_str()).or_insert(0) += 1;
-    }
-    let mut seen = std::collections::HashMap::<&str, usize>::new();
-    adapters
-        .iter()
-        .map(|adapter| {
-            if totals.get(adapter.name.as_str()).copied().unwrap_or(0) > 1 {
-                let next = seen.entry(adapter.name.as_str()).or_insert(0);
-                *next += 1;
-                Some(*next)
-            } else {
-                None
-            }
-        })
-        .collect()
-}
-
-/// Which graphics adapter draws the interface while hardware acceleration is on.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub enum GraphicsAdapter {
-    /// Follow the system's adapter order (including Windows Graphics Settings).
-    #[default]
-    Auto,
-    /// A specific hardware adapter.
-    Adapter(SelectedAdapter),
-}
-
-impl Serialize for GraphicsAdapter {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        match self {
-            GraphicsAdapter::Auto => serializer.serialize_str("auto"),
-            GraphicsAdapter::Adapter(adapter) => adapter.serialize(serializer),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for GraphicsAdapter {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        match serde_json::Value::deserialize(d)? {
-            serde_json::Value::String(text) if text == "auto" => Ok(GraphicsAdapter::Auto),
-            value @ serde_json::Value::Object(_) => {
-                let adapter: SelectedAdapter =
-                    serde_json::from_value(value).map_err(serde::de::Error::custom)?;
-                if adapter.vendor_id == 0 && adapter.device_id == 0 {
-                    return Err(serde::de::Error::custom("missing adapter device IDs"));
-                }
-                Ok(GraphicsAdapter::Adapter(adapter))
-            }
-            _ => Err(serde::de::Error::custom("unknown graphics adapter")),
-        }
-    }
 }
 
 /// Groups of settings in it (the monitors, what history records) are saved
@@ -1013,10 +422,8 @@ impl Settings {
         if self.history_dir.as_ref().is_some_and(|p| !p.is_absolute()) {
             self.history_dir = None;
         }
-        // The hotkey used to be turned off by clearing it.
-        if self.hotkey.is_empty() {
+        if self.hotkey.trim().is_empty() {
             self.hotkey = DEFAULT_HOTKEY.into();
-            self.hotkey_enabled = false;
         }
         // A hand edit to an interval on offer nowhere.
         for ms in [&mut self.minimized_interval, &mut self.tray_interval] {
@@ -1051,190 +458,14 @@ fn lenient_hotkey<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::E
     })
 }
 
-/// What the settings page shows: stored settings plus live state.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SettingsView<E> {
-    #[serde(flatten)]
-    pub settings: Settings,
-    pub autostart: bool,
-    /// Why the hotkey is not active (e.g. taken by another app).
-    pub hotkey_error: Option<E>,
-    pub default_hotkey: &'static str,
-    /// Usable hardware graphics adapters currently reported by the system.
-    pub graphics_adapters: Vec<SelectedAdapter>,
-}
-
-pub struct SettingsStore {
-    path: PathBuf,
-    pub current: Mutex<Settings>,
-}
-
-impl SettingsStore {
-    pub fn load(path: PathBuf) -> Self {
-        let mut current = read(&path).unwrap_or_default();
-        current.migrate();
-        Self {
-            path,
-            current: Mutex::new(current),
-        }
-    }
-
-    pub fn get(&self) -> Settings {
-        self.current.lock().unwrap().clone()
-    }
-
-    pub fn update(&self, f: impl FnOnce(&mut Settings)) -> std::io::Result<Settings> {
-        let mut s = self.current.lock().unwrap();
-        let mut next = s.clone();
-        f(&mut next);
-        write(&self.path, &saved(&next)?)?;
-        *s = next;
-        Ok(s.clone())
-    }
-}
-
-/// The file's contents for `settings`: what differs from the defaults,
-/// within groups of settings as well.
-fn saved(settings: &Settings) -> serde_json::Result<Vec<u8>> {
-    let mut value = serde_json::to_value(settings)?;
-    without_defaults(&mut value, &serde_json::to_value(Settings::default())?);
-    serde_json::to_vec_pretty(&value)
-}
-
-fn without_defaults(value: &mut serde_json::Value, default: &serde_json::Value) {
-    let (serde_json::Value::Object(fields), serde_json::Value::Object(defaults)) = (value, default)
-    else {
-        return;
-    };
-    fields.retain(|name, field| match defaults.get(name) {
-        Some(default) if field == default => false,
-        Some(default) => {
-            without_defaults(field, default);
-            true
-        }
-        None => true,
-    });
-}
-
-/// The saved settings; None means defaults. Whatever stands in the way is
-/// logged by kind, never by content: settings lost across a restart can then
-/// be told apart (no file, an empty or zeroed one, one that does not parse).
-/// A file that does not parse is kept as `settings.json.bad`, since the next
-/// change would overwrite it.
-fn read(path: &Path) -> Option<Settings> {
-    let mut retries = 3;
-    let bytes = loop {
-        match std::fs::read(path) {
-            Ok(bytes) => break bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                log::info!("settings: none saved, using defaults");
-                return None;
-            }
-            // Another program (a virus scanner, say) may hold it for a moment;
-            // defaults now would overwrite it with the next change.
-            Err(_) if retries > 0 => {
-                retries -= 1;
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => {
-                log::warn!(
-                    "settings: not read ({}), path={}, using defaults",
-                    argus_core::diagnostics::io(&e),
-                    argus_core::diagnostics::path(path)
-                );
-                return None;
-            }
-        }
-    };
-    match serde_json::from_slice::<Settings>(&bytes) {
-        Ok(settings) => {
-            log::info!("settings: loaded (onboarding {})", settings.onboarding);
-            Some(settings)
-        }
-        Err(e) => {
-            let kind = if bytes.is_empty() {
-                "empty"
-            } else if bytes.iter().all(|&b| b == 0) {
-                "all zero bytes"
-            } else {
-                "not valid"
-            };
-            log::warn!(
-                "settings: {} bytes, {kind} ({:?} error at line {}, column {}), path={}, using defaults",
-                bytes.len(),
-                e.classify(),
-                e.line(),
-                e.column(),
-                argus_core::diagnostics::path(path)
-            );
-            if let Err(error) = std::fs::rename(path, path.with_extension("json.bad")) {
-                argus_core::diagnostics::warn(
-                    "preserve invalid settings",
-                    format!(
-                        "{}; source={}; destination={}",
-                        argus_core::diagnostics::io(&error),
-                        argus_core::diagnostics::path(path),
-                        argus_core::diagnostics::path(&path.with_extension("json.bad"))
-                    ),
-                );
-            }
-            None
-        }
-    }
-}
-
-/// Writes through a temporary file that reaches the disk before it replaces
-/// the old one, so a crash, a forced restart or a power cut leaves the old
-/// settings or the new ones, never an empty or cut-off file.
-pub(crate) fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut stage = "create settings directory";
-    let result = write_with_stage(path, bytes, &mut stage);
-    if let Err(error) = &result {
-        argus_core::diagnostics::warn(
-            stage,
-            format!(
-                "{}; path={}",
-                argus_core::diagnostics::io(error),
-                argus_core::diagnostics::path(path)
-            ),
-        );
-    }
-    result
-}
-
-fn write_with_stage(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let partial = path.with_extension("json.partial");
-    *stage = "create temporary settings file";
-    let result = std::fs::File::create(&partial)
-        .and_then(|mut file| {
-            *stage = "write temporary settings file";
-            file.write_all(bytes)?;
-            *stage = "flush settings file";
-            file.sync_all()
-        })
-        .and_then(|_| {
-            *stage = "replace settings file";
-            std::fs::rename(&partial, path)
-        });
-    if result.is_err() {
-        let _ = std::fs::remove_file(&partial);
-    }
-    result
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
 
     #[test]
     fn failed_save_does_not_enable_kernel_sensors_in_memory() {
-        let id = unsafe { windows::Win32::System::Com::CoCreateGuid() }.unwrap();
-        let directory = std::env::temp_dir().join(format!("argus-settings-{id:?}"));
-        std::fs::create_dir(&directory).unwrap();
+        let directory = scratch();
         let store = SettingsStore {
             path: directory.clone(),
             current: Mutex::new(Settings::default()),
@@ -1251,6 +482,12 @@ mod tests {
     #[test]
     fn a_cleared_hotkey_reads_as_turned_off() {
         let mut settings: Settings = serde_json::from_str(r#"{"hotkey": ""}"#).unwrap();
+        settings.migrate();
+        assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
+        assert!(settings.hotkey_enabled);
+
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"hotkey": "   ", "hotkeyEnabled": false}"#).unwrap();
         settings.migrate();
         assert_eq!(settings.hotkey, DEFAULT_HOTKEY);
         assert!(!settings.hotkey_enabled);
@@ -1665,9 +902,60 @@ mod tests {
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn monitor_patches_merge_validate_and_apply() {
+        let mut desktop = DesktopMonitorPatch {
+            enabled: Some(true),
+            opacity: Some(90),
+            ..Default::default()
+        };
+        assert!(desktop.valid());
+        desktop.merge(DesktopMonitorPatch {
+            opacity: Some(80),
+            metrics: Some(vec![Reading::from(Metric::Cpu), Reading::from(Metric::Cpu)]),
+            ..Default::default()
+        });
+        assert_eq!(desktop.enabled, Some(true));
+        assert_eq!(desktop.opacity, Some(80));
+        let mut state = DesktopMonitor::default();
+        desktop.apply(&mut state);
+        assert!(state.enabled);
+        assert_eq!(state.opacity, 80);
+        assert_eq!(state.metrics.len(), 1);
+        assert!(
+            !DesktopMonitorPatch {
+                opacity: Some(79),
+                ..Default::default()
+            }
+            .valid()
+        );
+
+        let mut taskbar = TaskbarMonitorPatch {
+            enabled: Some(true),
+            rows: Some(5),
+            ..Default::default()
+        };
+        taskbar.merge(TaskbarMonitorPatch {
+            colored: Some(true),
+            ..Default::default()
+        });
+        let mut tb_state = TaskbarMonitor::default();
+        taskbar.apply(&mut tb_state);
+        assert!(tb_state.enabled && tb_state.colored && tb_state.rows == 2);
+    }
     fn scratch() -> PathBuf {
-        let id = unsafe { windows::Win32::System::Com::CoCreateGuid() }.unwrap();
-        let directory = std::env::temp_dir().join(format!("argus-settings-{id:?}"));
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let directory = std::env::temp_dir().join(format!(
+            "argus-settings-{}-{id}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
         std::fs::create_dir(&directory).unwrap();
         directory
     }

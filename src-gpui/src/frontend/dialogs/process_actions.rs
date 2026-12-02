@@ -5,26 +5,27 @@ use super::*;
 
 impl Desktop {
     /// The number of processes started under `root`, as the process tree counts them.
-    pub(super) fn descendants(&self, root: &Value) -> usize {
-        let processes = values(&self.snapshot["processes"]);
-        let mut children: HashMap<u64, Vec<&Value>> = HashMap::new();
-        for p in processes {
-            children
-                .entry(p["ppid"].as_u64().unwrap_or(0))
-                .or_default()
-                .push(p);
+    pub(super) fn descendants(&self, pid: u32, create_time: i64) -> usize {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return 0;
+        };
+        let Some(root) = snapshot
+            .processes
+            .iter()
+            .find(|p| p.pid == pid && p.create_time.0 == create_time)
+        else {
+            return 0;
+        };
+        let mut children: HashMap<u32, Vec<&argus_core::ProcessRow>> = HashMap::new();
+        for p in &snapshot.processes {
+            children.entry(p.ppid).or_default().push(p);
         }
-        let mut seen = HashSet::from([root["pid"].as_u64().unwrap_or(0)]);
+        let mut seen = HashSet::from([root.pid]);
         let mut stack = vec![root];
         let mut count = 0;
         while let Some(p) = stack.pop() {
-            for c in children
-                .get(&p["pid"].as_u64().unwrap_or(0))
-                .into_iter()
-                .flatten()
-            {
-                let pid = c["pid"].as_u64().unwrap_or(0);
-                if model::parent_predates(p, c) && seen.insert(pid) {
+            for c in children.get(&p.pid).into_iter().flatten() {
+                if model::parent_predates(p, c) && seen.insert(c.pid) {
                     count += 1;
                     stack.push(c);
                 }
@@ -55,81 +56,88 @@ impl Desktop {
             self.notify_toast(ToastKind::Error, label("actions.staleProcess"));
             return;
         }
-        let (command, extra) = match kind {
-            "end" => ("kill_process", json!({"force":false})),
-            "endTree" => ("kill_process_tree", json!({})),
-            "priority" => ("set_priority", json!({"priority":args["priority"]})),
-            "ioPriority" => ("set_io_priority", json!({"priority":args["priority"]})),
-            "memoryPriority" => ("set_memory_priority", json!({"priority":args["priority"]})),
-            "suspend" => ("set_suspended", json!({"suspend":args["on"]})),
-            _ => ("set_efficiency_mode", json!({"on":args["on"]})),
+        let command_name = match kind {
+            "end" => "kill_process",
+            "endTree" => "kill_process_tree",
+            "priority" => "set_priority",
+            "ioPriority" => "set_io_priority",
+            "memoryPriority" => "set_memory_priority",
+            "suspend" => "set_suspended",
+            _ => "set_efficiency_mode",
         };
-        let payloads = if kind == "endTree" {
+        let on = args.get("on").and_then(Value::as_bool);
+        let priority = (!args["priority"].is_null()).then(|| args["priority"].clone());
+        let Ok(operation) = crate::app_command::BatchOperation::from_name(
+            command_name,
+            priority.as_ref(),
+            on,
+            false,
+        ) else {
+            return;
+        };
+        let targets = if kind == "endTree" {
             members.iter().take(1).cloned().collect::<Vec<_>>()
         } else {
             members
         }
         .into_iter()
-        .map(|member| {
-            let mut payload = json!({"pid":member["pid"],"createTime":member["createTime"]});
-            for (key, value) in extra.as_object().into_iter().flatten() {
-                payload[key] = value.clone();
-            }
-            payload
+        .map(|member| crate::app_command::BatchTarget {
+            pid: member["pid"].as_u64().unwrap_or(0) as u32,
+            create_time: member["createTime"].as_i64().unwrap_or(0),
         })
         .collect::<Vec<_>>();
         if self.options.fixture.is_some() {
             return;
         }
-        self.next_request += 1;
-        let id = self.next_request;
-        let summary = json!({"kind":kind,"command":command,"name":name,"priority":args["priority"],"on":args["on"],"picked":args["picked"]});
-        self.pending.insert(
-            id,
-            Pending {
-                command: "batch".into(),
-                cache: None,
-                args: summary.clone(),
-            },
+        self.request(
+            crate::app_command::AppCommand::ProcessBatch(crate::app_command::ProcessBatchRequest {
+                kind: kind.to_owned(),
+                operation,
+                name,
+                priority,
+                on,
+                picked: args["picked"].as_u64(),
+                targets,
+            }),
+            None,
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
         );
-        let host = self.host.clone();
-        let command = command.to_owned();
-        std::thread::spawn(move || {
-            let results = payloads
-                .into_iter()
-                .map(|payload| {
-                    let result = crate::dispatch::invoke(&host, &command, payload.clone());
-                    json!({"payload":payload,"ok":result.is_ok(),"value":result.unwrap_or_else(|e| e)})
-                })
-                .collect::<Vec<_>>();
-            let mut value = summary;
-            value["results"] = json!(results);
-            let _ = host.emit("command-response", json!({"id":id,"ok":true,"value":value}));
-        });
-        let _ = window;
-        cx.notify();
     }
 
-    pub(super) fn batch_done(&mut self, value: &Value) {
-        let kind = text(value, "kind");
-        let command = text(value, "command");
-        let name = text(value, "name").to_owned();
-        let results = values(&value["results"]);
+    pub(super) fn batch_done(&mut self, batch: &crate::app_command::BatchReply) {
+        let kind = batch.kind.as_str();
+        let command = batch.command.as_str();
+        let name = batch.name.clone();
+        let results = &batch.results;
         let failed = results
             .iter()
-            .filter(|r| !boolean(r, "ok"))
+            .filter(|r| r.result.is_err())
             .collect::<Vec<_>>();
         let total = results.len();
         let first_error = failed
             .first()
-            .map(|r| self.action_error(command, &r["payload"], &r["value"]))
+            .and_then(|r| {
+                r.result.as_ref().err().map(|error| {
+                    self.action_error(
+                        command,
+                        Some(r.pid),
+                        &crate::app_command::RequestMeta::default(),
+                        error,
+                    )
+                })
+            })
             .unwrap_or_default();
-        let outdated = failed
-            .iter()
-            .any(|r| text(&r["value"], "kind") == "serviceOutdated");
+        let outdated = failed.iter().any(|r| {
+            matches!(
+                r.result.as_ref().err(),
+                Some(crate::app_command::HostActionError::ServiceOutdated)
+            )
+        });
         // Rows picked together have their own texts: they count the
         // processes instead of naming them (`picks`).
-        let picked = value["picked"].as_u64().is_some();
+        let picked = batch.picked.is_some();
         let scope = if picked {
             "actions.selection"
         } else {
@@ -172,46 +180,52 @@ impl Desktop {
                 }
             }
             "endTree" => {
-                let report = &results
-                    .first()
-                    .map(|r| r["value"].clone())
-                    .unwrap_or_default();
+                let report = results.first().and_then(|r| match &r.result {
+                    Ok(crate::app_command::BatchItemValue::TreeKill(report)) => Some(report),
+                    _ => None,
+                });
                 if !failed.is_empty() {
                     (ToastKind::Error, first_error, 5000)
-                } else if number(report, "criticalityUnknown") > 0. {
+                } else if let Some(report) = report.filter(|r| r.criticality_unknown > 0) {
                     (
                         ToastKind::Error,
                         tr!(
                             "actions.endTree.unchecked",
-                            count = number(report, "terminated") as u64,
-                            failed = number(report, "failed") as u64,
-                            unchecked = number(report, "criticalityUnknown") as u64
+                            count = report.terminated as u64,
+                            failed = report.failed as u64,
+                            unchecked = report.criticality_unknown as u64
                         ),
                         5000,
                     )
-                } else if number(report, "failed") > 0. {
+                } else if let Some(report) = report.filter(|r| r.failed > 0) {
                     (
                         ToastKind::Error,
                         tr!(
                             "actions.endTree.partial",
-                            count = number(report, "terminated") as u64,
-                            failed = number(report, "failed") as u64
+                            count = report.terminated as u64,
+                            failed = report.failed as u64
                         ),
                         5000,
                     )
                 } else {
+                    let terminated = report.map_or(0, |r| r.terminated as u64);
                     (
                         ToastKind::Success,
-                        tr!(
-                            "actions.endTree.done",
-                            count = number(report, "terminated") as u64
-                        ),
+                        tr!("actions.endTree.done", count = terminated),
                         2500,
                     )
                 }
             }
             "priority" => {
-                let wanted = text(value, "priority");
+                let wanted = batch
+                    .priority
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let wanted_typed: Option<argus_core::actions::Priority> = batch
+                    .priority
+                    .as_ref()
+                    .and_then(|v| serde_json::from_value(v.clone()).ok());
                 if failed.len() == total {
                     (
                         ToastKind::Error,
@@ -225,7 +239,13 @@ impl Desktop {
                         5000,
                     )
                 } else if results.iter().any(|r| {
-                    boolean(r, "ok") && r["value"].as_str().is_some_and(|got| got != wanted)
+                    matches!(
+                        (&r.result, wanted_typed),
+                        (
+                            Ok(crate::app_command::BatchItemValue::Priority(got)),
+                            Some(want)
+                        ) if *got != want
+                    )
                 }) {
                     (ToastKind::Error, label("actions.priority.downgraded"), 5000)
                 } else if !failed.is_empty() {
@@ -254,7 +274,11 @@ impl Desktop {
                 }
             }
             "ioPriority" | "memoryPriority" => {
-                let wanted = text(value, "priority");
+                let wanted = batch
+                    .priority
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 if failed.len() == total {
                     // The whole sentence, cause included, comes from the
                     // locale, its punctuation too.
@@ -301,7 +325,7 @@ impl Desktop {
                 } else {
                     "efficiency"
                 };
-                let state = if boolean(value, "on") { "on" } else { "off" };
+                let state = if batch.on == Some(true) { "on" } else { "off" };
                 if failed.len() == total {
                     (
                         ToastKind::Error,
@@ -370,31 +394,29 @@ impl Desktop {
             .iter()
             .find(|r| model::same_executable_name(text(r, "name"), name))
         {
-            self.ui.focus_rule = Some((text(rule, "id").to_owned(), Instant::now()));
-            self.preference("settingsSection", json!("rules"), window, cx);
+            self.nav.focus_rule = Some((text(rule, "id").to_owned(), Instant::now()));
+            self.set_settings_section("rules", window, cx);
             return;
         }
-        let processes = values(&self.snapshot["processes"]);
-        let same = processes
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return;
+        };
+        let same = snapshot
+            .processes
             .iter()
-            .filter(|p| model::same_executable_name(text(p, "name"), name))
+            .filter(|p| model::same_executable_name(&p.name, name))
             .collect::<Vec<_>>();
-        let process = same.first().cloned().cloned().unwrap_or(Value::Null);
+        let process = same.first().copied().cloned();
         let broad = SHARED_HOSTS.contains(&name.to_ascii_lowercase().as_str())
             || same
                 .iter()
-                .map(|p| text(p, "path").to_lowercase())
+                .map(|p| p.path.as_deref().unwrap_or("").to_lowercase())
                 .collect::<HashSet<_>>()
                 .len()
                 > 1;
         let display = name_of(&same).unwrap_or_else(|| name.to_owned());
         let name = name.to_owned();
         let create = move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-            let priority = process["priorityClass"]
-                .as_str()
-                .filter(|p| *p != "normal" && PRIORITIES.contains(p))
-                .map(|p| json!(p))
-                .unwrap_or(Value::Null);
             let id = format!(
                 "native-{}",
                 std::time::SystemTime::now()
@@ -402,20 +424,33 @@ impl Desktop {
                     .unwrap_or_default()
                     .as_nanos()
             );
-            let mut rules = values(&this.data["settings"]["rules"]).to_vec();
-            rules.push(
-                json!({"id":id,"name":name,"enabled":true,"priority":priority,
-                "efficiency":if boolean(&process,"efficiency") {json!(true)} else {Value::Null}}),
-            );
+            let mut rules: Vec<argus_core::rules::ProcessRule> =
+                serde_json::from_value(this.data["settings"]["rules"].clone()).unwrap_or_default();
+            let priority = process
+                .as_ref()
+                .and_then(model::priority_class)
+                .filter(|p| *p != "normal" && PRIORITIES.contains(p))
+                .and_then(|p| serde_json::from_value(json!(p)).ok());
+            rules.push(argus_core::rules::ProcessRule {
+                id: id.clone(),
+                name: name.clone(),
+                enabled: true,
+                priority,
+                efficiency: if process.as_ref().is_some_and(|p| p.efficiency) {
+                    Some(true)
+                } else {
+                    None
+                },
+            });
             this.request(
-                "set_rules",
-                json!({"rules":rules}),
+                crate::app_command::AppCommand::SetRules { rules },
                 Some("settings"),
+                crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
-            this.ui.focus_rule = Some((id, Instant::now()));
-            this.preference("settingsSection", json!("rules"), window, cx);
+            this.nav.focus_rule = Some((id, Instant::now()));
+            this.set_settings_section("rules", window, cx);
         };
         if broad {
             self.ask(
@@ -441,41 +476,57 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if number(args, "createTime") < 0. {
+        let pid = args["pid"].as_u64().unwrap_or(0) as u32;
+        let create_time = args["createTime"].as_i64().unwrap_or(0);
+        if create_time < 0 {
             self.notify_toast(ToastKind::Info, label("processes.identityPending"));
             return;
         }
-        let key = dump_key(args);
-        if self.ui.dumps.contains_key(&key) {
+        let key = dump_key(pid, create_time);
+        if self.overlay.dumps.contains_key(&key) {
             return;
         }
+        let name = text(args, "name").to_owned();
         let writing = self.toast_with(
             ToastKind::Info,
-            tr!("actions.dump.writing", name = text(args, "name")),
+            tr!("actions.dump.writing", name = &name),
             600_000,
             vec![],
         );
-        self.ui.dumps.insert(key, writing);
+        self.overlay.dumps.insert(key, writing);
         // A fixture writes nothing: a test control (`resolve`) answers instead.
-        self.request("create_dump", args.clone(), None, window, cx);
+        self.request(
+            crate::app_command::AppCommand::CreateDump { pid, create_time },
+            None,
+            crate::app_command::RequestMeta {
+                target_name: Some(name),
+                ..Default::default()
+            },
+            window,
+            cx,
+        );
         cx.notify();
     }
 
     /// Says where the dump went, with a button that shows it in Explorer as
     /// Task Manager's "Open file location" does, or why there is none.
-    pub(super) fn dump_finished(&mut self, args: &Value, outcome: Result<&Value, &Value>) {
-        if let Some(writing) = self.ui.dumps.remove(&dump_key(args)) {
+    pub(super) fn dump_finished(
+        &mut self,
+        pid: u32,
+        create_time: i64,
+        name: &str,
+        outcome: Result<&str, &crate::app_command::HostActionError>,
+    ) {
+        if let Some(writing) = self.overlay.dumps.remove(&dump_key(pid, create_time)) {
             self.dismiss_toast(writing);
         }
-        let name = text(args, "name");
         match outcome {
             Ok(path) => {
-                let path = path.as_str().unwrap_or_default().to_owned();
-                let reveal = path.clone();
+                let reveal = path.to_owned();
                 self.toast_titled(
                     ToastKind::Success,
                     Some(tr!("actions.dump.done", name = name)),
-                    breakable_path(&path),
+                    breakable_path(path),
                     15000,
                     vec![(
                         label("common.openFileLocation"),
@@ -484,9 +535,11 @@ impl Desktop {
                                   window: &mut Window,
                                   cx: &mut Context<Desktop>| {
                                 this.request(
-                                    "reveal_in_explorer",
-                                    json!({"path": reveal}),
+                                    crate::app_command::AppCommand::RevealInExplorer {
+                                        path: reveal.clone(),
+                                    },
                                     None,
+                                    crate::app_command::RequestMeta::default(),
                                     window,
                                     cx,
                                 )
@@ -496,7 +549,7 @@ impl Desktop {
                 );
             }
             Err(error) => {
-                let message = self.single_error("dump", "create_dump", args, error);
+                let message = self.single_error("dump", "create_dump", Some(pid), name, error);
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
         }
@@ -509,15 +562,24 @@ impl Desktop {
         &self,
         action: &str,
         command: &str,
-        args: &Value,
-        error: &Value,
+        pid: Option<u32>,
+        name: &str,
+        error: &crate::app_command::HostActionError,
     ) -> String {
-        match error["message"].as_str() {
-            Some(reason) if text(error, "kind") == "os" => argus_core::i18n::format(
+        match error.localized_message() {
+            Some(reason) if error.kind() == "os" => argus_core::i18n::format(
                 &format!("actions.{action}.failed"),
-                &[("name", &text(args, "name")), ("error", &reason)],
+                &[("name", &name), ("error", &reason)],
             ),
-            _ => self.action_error(command, args, error),
+            _ => self.action_error(
+                command,
+                pid,
+                &crate::app_command::RequestMeta {
+                    target_name: Some(name.to_owned()),
+                    ..Default::default()
+                },
+                error,
+            ),
         }
     }
 
@@ -528,14 +590,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.busy.contains("explorer") {
+        if self.overlay.busy.contains("explorer") {
             return;
         }
-        self.ui.busy.insert("explorer".into());
+        self.overlay.busy.insert("explorer".into());
         if boolean(&shell, "locker") {
-            self.ui
-                .errors
-                .insert("explorerLocker".into(), String::new());
+            self.overlay.explorer_locker = true;
         }
         let pending = self.toast_with(
             ToastKind::Info,
@@ -543,52 +603,61 @@ impl Desktop {
             60000,
             vec![],
         );
-        self.ui
-            .errors
-            .insert("explorerToast".into(), pending.to_string());
+        self.overlay.explorer_toast = Some(pending);
         // A fixture shows the restart under way but never asks for it; a
         // test control (`resolve`) answers in its place.
         if self.options.fixture.is_some() {
             return;
         }
+        let pid = shell["pid"].as_u64().unwrap_or(0) as u32;
+        let create_time = shell["createTime"].as_i64().unwrap_or(0);
         self.request(
-            "restart_explorer",
-            json!({"pid":shell["pid"],"createTime":shell["createTime"]}),
+            crate::app_command::AppCommand::RestartExplorer { pid, create_time },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
     }
 
-    pub(super) fn explorer_finished(&mut self, error: Option<&Value>) {
-        self.ui.busy.remove("explorer");
-        self.ui.errors.remove("explorerLocker");
-        if let Some(id) = self
-            .ui
-            .errors
-            .remove("explorerToast")
-            .and_then(|id| id.parse::<u64>().ok())
-        {
+    pub(super) fn explorer_finished(
+        &mut self,
+        error: Option<&crate::app_command::HostActionError>,
+    ) {
+        self.overlay.busy.remove("explorer");
+        self.overlay.explorer_locker = false;
+        if let Some(id) = self.overlay.explorer_toast.take() {
             self.dismiss_toast(id);
         }
         let Some(error) = error else {
             self.notify_toast(ToastKind::Success, label("tasks.explorer.done"));
             return;
         };
-        let kind = text(error, "kind");
-        let key = if matches!(
-            kind,
-            "stale" | "unsupported" | "permission" | "prepare" | "shutdown" | "restore" | "busy"
-        ) {
-            format!("tasks.explorer.error.{kind}")
-        } else {
-            "tasks.explorer.error.prepare".into()
+        let (kind_key, code, shell_missing) = match error {
+            crate::app_command::HostActionError::Restart(err) => {
+                use crate::explorer::ErrorKind;
+                let suffix = match err.kind {
+                    ErrorKind::Stale => "stale",
+                    ErrorKind::Unsupported => "unsupported",
+                    ErrorKind::Permission => "permission",
+                    ErrorKind::Prepare => "prepare",
+                    ErrorKind::Shutdown => "shutdown",
+                    ErrorKind::Restore => "restore",
+                    ErrorKind::Busy => "busy",
+                };
+                (
+                    format!("tasks.explorer.error.{suffix}"),
+                    Some(err.code).filter(|&c| c != 0),
+                    err.shell_missing,
+                )
+            }
+            _ => ("tasks.explorer.error.prepare".to_owned(), None, false),
         };
-        let mut message = label(&key);
-        if let Some(code) = hex_code(&error["code"]) {
-            message = format!("{message} {code}");
+        let mut message = label(&kind_key);
+        if let Some(code) = code {
+            message = format!("{message} 0x{code:08X}");
         }
-        let actions: Vec<(String, Handler)> = if boolean(error, "shellMissing") {
+        let actions: Vec<(String, Handler)> = if shell_missing {
             vec![(
                 label("tasks.explorer.recover"),
                 Rc::new(
@@ -610,8 +679,8 @@ impl Desktop {
 }
 
 /// The process instance a dump is written of.
-fn dump_key(args: &Value) -> String {
-    format!("{}:{}", args["pid"], args["createTime"])
+fn dump_key(pid: u32, create_time: i64) -> String {
+    format!("{pid}:{create_time}")
 }
 
 /// `path` able to wrap after each folder: line breaking (UAX #14) never

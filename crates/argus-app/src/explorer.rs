@@ -1,53 +1,35 @@
 //! Restart only the current desktop shell, retaining its account and desktop.
 
+#[cfg(windows)]
 mod process;
 
-pub(crate) use process::ParentAttribute;
-
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
-
+use argus_core::ProcessBirthMs;
 use serde::Serialize;
-use windows::Win32::Foundation::{
-    HANDLE, HWND, LPARAM, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
-};
-use windows::Win32::Security::{
-    EqualSid, TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
-    TokenElevation, TokenIntegrityLevel, TokenSessionId, TokenUser,
-};
-use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
-use windows::Win32::System::Threading::{
-    GetProcessId, GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
-};
-use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetShellWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
-    SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_NULL,
-};
-use windows::core::{PCWSTR, PWSTR, w};
 
-use crate::tasks::{Handle, token_buffer};
-
-const HELPER: &str = "--argus-restart-explorer";
-const EXIT_EXPLORER: u32 = 0x5B4;
-static RESTARTING: AtomicBool = AtomicBool::new(false);
-
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy)]
 enum Stage {
+    #[default]
     Validate = 0,
+    #[cfg(windows)]
     Token = 1,
+    #[cfg(windows)]
     Environment = 2,
+    #[cfg(windows)]
     Spawn = 3,
+    #[cfg(windows)]
     Shutdown = 8,
+    #[cfg(windows)]
     Restart = 9,
+    #[cfg(windows)]
     DesktopReady = 11,
+    #[cfg(windows)]
     ForceShutdown = 12,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Default, Clone, Copy, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ErrorKind {
+    #[default]
     Stale = 1,
     Unsupported,
     Permission,
@@ -57,437 +39,524 @@ pub enum ErrorKind {
     Busy,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Clone, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct RestartError {
-    kind: ErrorKind,
-    code: u32,
+    pub kind: ErrorKind,
+    pub code: u32,
     pub shell_missing: bool,
     #[serde(skip)]
     stage: Stage,
 }
 
-impl RestartError {
-    fn new(kind: ErrorKind, code: u32) -> Self {
-        Self {
-            kind,
-            code,
-            shell_missing: shell_pid() == 0,
-            stage: Stage::Validate,
-        }
-    }
-    fn at(mut self, stage: Stage) -> Self {
-        self.stage = stage;
-        self
-    }
-    fn win(kind: ErrorKind, error: windows::core::Error) -> Self {
-        let code = error.code().0 as u32;
-        Self::new(
-            kind,
-            if code & 0xffff0000 == 0x80070000 {
-                code & 0xffff
-            } else {
-                code
-            },
-        )
-    }
-    // Private helper exit codes keep the stage and native Win32 failure together.
-    fn exit_code(&self) -> u32 {
-        if self.code > 0xffff {
-            return self.code;
-        }
-        0x60000000 | ((self.kind as u32) << 20) | ((self.stage as u32) << 16) | self.code
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
     pub pid: u32,
-    pub create_time: i64,
+    pub create_time: ProcessBirthMs,
 }
 
-struct Shell {
-    identity: Identity,
-    process: Handle,
-    path: String,
-}
-struct Restarting;
-impl Drop for Restarting {
-    fn drop(&mut self) {
-        RESTARTING.store(false, Ordering::Release);
-    }
-}
-
-fn shell_pid() -> u32 {
-    let window = unsafe { GetShellWindow() };
-    let mut pid = 0;
-    if !window.0.is_null() {
-        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-    }
-    pid
-}
-
-pub fn system_explorer() -> Result<String, RestartError> {
-    let mut buffer = [0u16; 32768];
-    let len = unsafe { GetWindowsDirectoryW(Some(&mut buffer)) } as usize;
-    if len == 0 || len >= buffer.len() {
-        return Err(RestartError::new(ErrorKind::Prepare, 3));
-    }
-    Ok(format!(
-        "{}\\explorer.exe",
-        String::from_utf16_lossy(&buffer[..len])
-    ))
-}
-
-fn inspect(for_restart: bool) -> Result<Shell, RestartError> {
-    let pid = shell_pid();
-    if pid == 0 {
-        return Err(RestartError::new(ErrorKind::Stale, 1168));
-    }
-    let process = Handle(
-        unsafe {
-            OpenProcess(
-                PROCESS_QUERY_LIMITED_INFORMATION
-                    | PROCESS_SYNCHRONIZE
-                    | if for_restart {
-                        PROCESS_TERMINATE
-                    } else {
-                        Default::default()
-                    },
-                false,
-                pid,
-            )
+#[cfg(not(windows))]
+impl RestartError {
+    pub fn unsupported() -> Self {
+        Self {
+            kind: ErrorKind::Unsupported,
+            code: 50,
+            shell_missing: true,
+            stage: Stage::Validate,
         }
-        .map_err(|e| RestartError::win(ErrorKind::Permission, e))?,
-    );
-    let (mut started, mut ended, mut kernel, mut user) = Default::default();
-    unsafe { GetProcessTimes(process.0, &mut started, &mut ended, &mut kernel, &mut user) }
-        .map_err(|e| RestartError::win(ErrorKind::Prepare, e))?;
-    let mut buffer = [0u16; 32768];
-    let mut len = buffer.len() as u32;
-    unsafe {
-        QueryFullProcessImageNameW(
-            process.0,
-            PROCESS_NAME_WIN32,
-            PWSTR(buffer.as_mut_ptr()),
-            &mut len,
-        )
     }
-    .map_err(|e| RestartError::win(ErrorKind::Prepare, e))?;
-    let path = system_explorer()?;
-    if !String::from_utf16_lossy(&buffer[..len as usize]).eq_ignore_ascii_case(&path) {
-        return Err(RestartError::new(ErrorKind::Unsupported, 50));
-    }
-    let ticks = ((started.dwHighDateTime as u64) << 32) | started.dwLowDateTime as u64;
-    let identity = Identity {
-        pid,
-        create_time: (ticks / 10000) as i64 - 11644473600000,
-    };
-    if shell_pid() != pid {
-        return Err(RestartError::new(ErrorKind::Stale, 1168));
-    }
-    Ok(Shell {
-        identity,
-        process,
-        path,
-    })
 }
 
+#[cfg(not(windows))]
+pub fn system_explorer() -> Result<String, RestartError> {
+    Err(RestartError::unsupported())
+}
+
+#[cfg(not(windows))]
 pub fn current() -> Option<Identity> {
-    inspect(false).ok().map(|s| s.identity)
+    None
 }
 
-/// All UI termination routes share this check before reaching a privileged backend.
-pub fn check_termination(pid: u32) -> Result<(), argus_core::actions::ActionError> {
-    if pid != 0 && pid == shell_pid() {
-        return Err(argus_core::actions::ActionError::Os(argus_core::tr!(
-            "host.desktopShellTerminate"
-        )));
-    }
+#[cfg(not(windows))]
+pub fn check_termination(_pid: u32) -> Result<(), argus_core::actions::ActionError> {
     Ok(())
 }
 
-fn token(process: HANDLE, duplicate: bool) -> Result<Handle, RestartError> {
-    let mut handle = HANDLE::default();
-    unsafe {
-        OpenProcessToken(
-            process,
-            TOKEN_QUERY
-                | if duplicate {
-                    TOKEN_DUPLICATE
+#[cfg(not(windows))]
+pub fn restart(_pid: u32, _create_time: ProcessBirthMs) -> Result<(), RestartError> {
+    Err(RestartError::unsupported())
+}
+
+#[cfg(not(windows))]
+pub fn run_mode() -> Option<i32> {
+    None
+}
+
+#[cfg(windows)]
+mod native {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    use super::process;
+    use super::{ErrorKind, Identity, RestartError, Stage};
+    use argus_core::{NtBirthTicks, ProcessBirthMs};
+    use windows::Win32::Foundation::{
+        HANDLE, HWND, LPARAM, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
+    };
+    use windows::Win32::Security::{
+        EqualSid, TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER,
+        TokenElevation, TokenIntegrityLevel, TokenSessionId, TokenUser,
+    };
+    use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
+    use windows::Win32::System::Threading::{
+        GetProcessId, GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, GetShellWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+        SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_NULL,
+    };
+    use windows::core::{PCWSTR, PWSTR, w};
+
+    use crate::tasks::{Handle, token_buffer};
+
+    const HELPER: &str = "--argus-restart-explorer";
+    const EXIT_EXPLORER: u32 = 0x5B4;
+    static RESTARTING: AtomicBool = AtomicBool::new(false);
+
+    impl RestartError {
+        pub(super) fn new(kind: ErrorKind, code: u32) -> Self {
+            Self {
+                kind,
+                code,
+                shell_missing: shell_pid() == 0,
+                stage: Stage::Validate,
+            }
+        }
+        pub(super) fn at(mut self, stage: Stage) -> Self {
+            self.stage = stage;
+            self
+        }
+        pub(super) fn win(kind: ErrorKind, error: windows::core::Error) -> Self {
+            let code = error.code().0 as u32;
+            Self::new(
+                kind,
+                if code & 0xffff0000 == 0x80070000 {
+                    code & 0xffff
                 } else {
-                    TOKEN_QUERY
+                    code
                 },
-            &mut handle,
-        )
+            )
+        }
+        // Private helper exit codes keep the stage and native Win32 failure together.
+        pub(super) fn exit_code(&self) -> u32 {
+            if self.code > 0xffff {
+                return self.code;
+            }
+            0x60000000 | ((self.kind as u32) << 20) | ((self.stage as u32) << 16) | self.code
+        }
     }
-    .map_err(|e| RestartError::win(ErrorKind::Permission, e))?;
-    Ok(Handle(handle))
-}
 
-fn token_data(
-    handle: HANDLE,
-    class: windows::Win32::Security::TOKEN_INFORMATION_CLASS,
-) -> Result<Vec<usize>, RestartError> {
-    token_buffer(handle, class).map_err(|e| RestartError::new(ErrorKind::Permission, e.code))
-}
-
-fn verify_tokens(shell: HANDLE, own: HANDLE, same_user: bool) -> Result<(), RestartError> {
-    let session = token_data(shell, TokenSessionId)?;
-    let own_session = token_data(own, TokenSessionId)?;
-    if session[0] != own_session[0] {
-        return Err(RestartError::new(ErrorKind::Unsupported, 50));
+    pub(super) struct Shell {
+        pub(super) identity: Identity,
+        pub(super) process: Handle,
+        pub(super) path: String,
     }
-    if same_user {
-        let user = token_data(shell, TokenUser)?;
-        let own_user = token_data(own, TokenUser)?;
-        let equal = unsafe {
+    struct Restarting;
+    impl Drop for Restarting {
+        fn drop(&mut self) {
+            RESTARTING.store(false, Ordering::Release);
+        }
+    }
+
+    pub(super) fn shell_pid() -> u32 {
+        let window = unsafe { GetShellWindow() };
+        let mut pid = 0;
+        if !window.0.is_null() {
+            unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        }
+        pid
+    }
+
+    pub fn system_explorer() -> Result<String, RestartError> {
+        let mut buffer = [0u16; 32768];
+        let len = unsafe { GetWindowsDirectoryW(Some(&mut buffer)) } as usize;
+        if len == 0 || len >= buffer.len() {
+            return Err(RestartError::new(ErrorKind::Prepare, 3));
+        }
+        Ok(format!(
+            "{}\\explorer.exe",
+            String::from_utf16_lossy(&buffer[..len])
+        ))
+    }
+
+    fn inspect(for_restart: bool) -> Result<Shell, RestartError> {
+        let pid = shell_pid();
+        if pid == 0 {
+            return Err(RestartError::new(ErrorKind::Stale, 1168));
+        }
+        let process = Handle(
+            unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION
+                        | PROCESS_SYNCHRONIZE
+                        | if for_restart {
+                            PROCESS_TERMINATE
+                        } else {
+                            Default::default()
+                        },
+                    false,
+                    pid,
+                )
+            }
+            .map_err(|e| RestartError::win(ErrorKind::Permission, e))?,
+        );
+        let (mut started, mut ended, mut kernel, mut user) = Default::default();
+        unsafe { GetProcessTimes(process.0, &mut started, &mut ended, &mut kernel, &mut user) }
+            .map_err(|e| RestartError::win(ErrorKind::Prepare, e))?;
+        let mut buffer = [0u16; 32768];
+        let mut len = buffer.len() as u32;
+        unsafe {
+            QueryFullProcessImageNameW(
+                process.0,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &mut len,
+            )
+        }
+        .map_err(|e| RestartError::win(ErrorKind::Prepare, e))?;
+        let path = system_explorer()?;
+        if !String::from_utf16_lossy(&buffer[..len as usize]).eq_ignore_ascii_case(&path) {
+            return Err(RestartError::new(ErrorKind::Unsupported, 50));
+        }
+        let ticks = ((started.dwHighDateTime as u64) << 32) | started.dwLowDateTime as u64;
+        let identity = Identity {
+            pid,
+            create_time: NtBirthTicks(ticks as i64).to_birth_ms(),
+        };
+        if shell_pid() != pid {
+            return Err(RestartError::new(ErrorKind::Stale, 1168));
+        }
+        Ok(Shell {
+            identity,
+            process,
+            path,
+        })
+    }
+
+    pub fn current() -> Option<Identity> {
+        inspect(false).ok().map(|s| s.identity)
+    }
+
+    /// All UI termination routes share this check before reaching a privileged backend.
+    pub fn check_termination(pid: u32) -> Result<(), argus_core::actions::ActionError> {
+        if pid != 0 && pid == shell_pid() {
+            return Err(argus_core::actions::ActionError::Os(argus_core::tr!(
+                "host.desktopShellTerminate"
+            )));
+        }
+        Ok(())
+    }
+
+    pub(super) fn token(process: HANDLE, duplicate: bool) -> Result<Handle, RestartError> {
+        let mut handle = HANDLE::default();
+        unsafe {
+            OpenProcessToken(
+                process,
+                TOKEN_QUERY
+                    | if duplicate {
+                        TOKEN_DUPLICATE
+                    } else {
+                        TOKEN_QUERY
+                    },
+                &mut handle,
+            )
+        }
+        .map_err(|e| RestartError::win(ErrorKind::Permission, e))?;
+        Ok(Handle(handle))
+    }
+
+    pub(super) fn token_data(
+        handle: HANDLE,
+        class: windows::Win32::Security::TOKEN_INFORMATION_CLASS,
+    ) -> Result<Vec<usize>, RestartError> {
+        token_buffer(handle, class).map_err(|e| RestartError::new(ErrorKind::Permission, e.code))
+    }
+
+    pub(super) fn verify_tokens(
+        shell: HANDLE,
+        own: HANDLE,
+        same_user: bool,
+    ) -> Result<(), RestartError> {
+        let session = token_data(shell, TokenSessionId)?;
+        let own_session = token_data(own, TokenSessionId)?;
+        if session[0] != own_session[0] {
+            return Err(RestartError::new(ErrorKind::Unsupported, 50));
+        }
+        if same_user {
+            let user = token_data(shell, TokenUser)?;
+            let own_user = token_data(own, TokenUser)?;
+            let equal = unsafe {
+                EqualSid(
+                    (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid,
+                    (*own_user.as_ptr().cast::<TOKEN_USER>()).User.Sid,
+                )
+            }
+            .is_ok();
+            if !equal {
+                return Err(RestartError::new(ErrorKind::Permission, 5));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn token_elevated(token: HANDLE) -> Result<bool, RestartError> {
+        let data = token_data(token, TokenElevation)?;
+        Ok(unsafe { (*data.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated } != 0)
+    }
+
+    pub(super) fn verify_shell_token(shell: HANDLE, own: HANDLE) -> Result<(), RestartError> {
+        let own_elevated = token_elevated(own)?;
+        verify_tokens(shell, own, !own_elevated)?;
+        if token_elevated(shell)? && !own_elevated {
+            return Err(RestartError::new(ErrorKind::Permission, 5));
+        }
+        Ok(())
+    }
+
+    pub(super) fn verify_replacement_token(
+        child: HANDLE,
+        shell: HANDLE,
+    ) -> Result<(), RestartError> {
+        verify_tokens(child, shell, true)?;
+        let child_level = token_data(child, TokenIntegrityLevel)?;
+        let shell_level = token_data(shell, TokenIntegrityLevel)?;
+        let same_level = unsafe {
             EqualSid(
-                (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid,
-                (*own_user.as_ptr().cast::<TOKEN_USER>()).User.Sid,
+                (*child_level.as_ptr().cast::<TOKEN_MANDATORY_LABEL>())
+                    .Label
+                    .Sid,
+                (*shell_level.as_ptr().cast::<TOKEN_MANDATORY_LABEL>())
+                    .Label
+                    .Sid,
             )
         }
         .is_ok();
-        if !equal {
+        if !same_level || token_elevated(child)? != token_elevated(shell)? {
             return Err(RestartError::new(ErrorKind::Permission, 5));
         }
+        Ok(())
     }
-    Ok(())
-}
 
-fn token_elevated(token: HANDLE) -> Result<bool, RestartError> {
-    let data = token_data(token, TokenElevation)?;
-    Ok(unsafe { (*data.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated } != 0)
-}
-
-fn verify_shell_token(shell: HANDLE, own: HANDLE) -> Result<(), RestartError> {
-    let own_elevated = token_elevated(own)?;
-    verify_tokens(shell, own, !own_elevated)?;
-    if token_elevated(shell)? && !own_elevated {
-        return Err(RestartError::new(ErrorKind::Permission, 5));
+    fn taskbar(pid: u32) -> Option<HWND> {
+        let Ok(taskbar) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }) else {
+            return None;
+        };
+        let mut owner = 0;
+        unsafe { GetWindowThreadProcessId(taskbar, Some(&mut owner)) };
+        (owner == pid && unsafe { IsWindowVisible(taskbar) }.as_bool()).then_some(taskbar)
     }
-    Ok(())
-}
 
-fn verify_replacement_token(child: HANDLE, shell: HANDLE) -> Result<(), RestartError> {
-    verify_tokens(child, shell, true)?;
-    let child_level = token_data(child, TokenIntegrityLevel)?;
-    let shell_level = token_data(shell, TokenIntegrityLevel)?;
-    let same_level = unsafe {
-        EqualSid(
-            (*child_level.as_ptr().cast::<TOKEN_MANDATORY_LABEL>())
-                .Label
-                .Sid,
-            (*shell_level.as_ptr().cast::<TOKEN_MANDATORY_LABEL>())
-                .Label
-                .Sid,
-        )
+    pub(super) fn responsive(window: HWND) -> bool {
+        !window.0.is_null()
+            && unsafe {
+                SendMessageTimeoutW(
+                    window,
+                    WM_NULL,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                    1000,
+                    None,
+                )
+            }
+            .0 != 0
     }
-    .is_ok();
-    if !same_level || token_elevated(child)? != token_elevated(shell)? {
-        return Err(RestartError::new(ErrorKind::Permission, 5));
+
+    fn ready(old: Identity) -> Option<Identity> {
+        let shell = current()?;
+        (shell != old
+            && responsive(unsafe { GetShellWindow() })
+            && taskbar(shell.pid).is_some_and(responsive)
+            && current() == Some(shell))
+        .then_some(shell)
     }
-    Ok(())
-}
 
-fn taskbar(pid: u32) -> Option<HWND> {
-    let Ok(taskbar) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }) else {
-        return None;
-    };
-    let mut owner = 0;
-    unsafe { GetWindowThreadProcessId(taskbar, Some(&mut owner)) };
-    (owner == pid && unsafe { IsWindowVisible(taskbar) }.as_bool()).then_some(taskbar)
-}
-
-fn responsive(window: HWND) -> bool {
-    !window.0.is_null()
-        && unsafe {
-            SendMessageTimeoutW(
-                window,
-                WM_NULL,
-                WPARAM(0),
-                LPARAM(0),
-                SMTO_ABORTIFHUNG | SMTO_BLOCK,
-                1000,
-                None,
-            )
-        }
-        .0 != 0
-}
-
-fn ready(old: Identity) -> Option<Identity> {
-    let shell = current()?;
-    (shell != old
-        && responsive(unsafe { GetShellWindow() })
-        && taskbar(shell.pid).is_some_and(responsive)
-        && current() == Some(shell))
-    .then_some(shell)
-}
-
-fn wait_ready(old: Identity, timeout: Duration) -> bool {
-    let until = Instant::now() + timeout;
-    let mut candidate: Option<(Identity, Instant)> = None;
-    loop {
-        match ready(old) {
-            Some(shell) => match candidate {
-                Some((previous, since)) if previous == shell => {
-                    if since.elapsed() >= Duration::from_secs(1) {
-                        return true;
+    fn wait_ready(old: Identity, timeout: Duration) -> bool {
+        let until = Instant::now() + timeout;
+        let mut candidate: Option<(Identity, Instant)> = None;
+        loop {
+            match ready(old) {
+                Some(shell) => match candidate {
+                    Some((previous, since)) if previous == shell => {
+                        if since.elapsed() >= Duration::from_secs(1) {
+                            return true;
+                        }
                     }
-                }
-                _ => candidate = Some((shell, Instant::now())),
-            },
-            None => candidate = None,
+                    _ => candidate = Some((shell, Instant::now())),
+                },
+                None => candidate = None,
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
-        if Instant::now() >= until {
-            return false;
-        }
-        std::thread::sleep(Duration::from_millis(100));
     }
-}
 
-/// An exit request may destroy the shell windows, then hang in DLL teardown or
-/// error reporting. Once exit was requested, returning early cannot cancel it:
-/// finish shutdown using the exact handle acquired before touching the shell.
-fn finish_shutdown(
-    process: HANDLE,
-    graceful_ms: u32,
-    forced_ms: u32,
-) -> Result<bool, RestartError> {
-    match unsafe { WaitForSingleObject(process, graceful_ms) } {
-        WAIT_OBJECT_0 => return Ok(false),
-        WAIT_FAILED => {
-            return Err(RestartError::win(
+    /// An exit request may destroy the shell windows, then hang in DLL teardown or
+    /// error reporting. Once exit was requested, returning early cannot cancel it:
+    /// finish shutdown using the exact handle acquired before touching the shell.
+    pub(super) fn finish_shutdown(
+        process: HANDLE,
+        graceful_ms: u32,
+        forced_ms: u32,
+    ) -> Result<bool, RestartError> {
+        match unsafe { WaitForSingleObject(process, graceful_ms) } {
+            WAIT_OBJECT_0 => return Ok(false),
+            WAIT_FAILED => {
+                return Err(RestartError::win(
+                    ErrorKind::Shutdown,
+                    windows::core::Error::from_thread(),
+                )
+                .at(Stage::Shutdown));
+            }
+            WAIT_TIMEOUT => {}
+            _ => return Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::Shutdown)),
+        }
+        log::warn!(
+            "Explorer restart: exit timed out; completing original shutdown; old_pid={}",
+            unsafe { GetProcessId(process) }
+        );
+        let terminated = unsafe { TerminateProcess(process, 1460) };
+        // Natural exit can win the race with TerminateProcess, including an
+        // already-started teardown. Always wait for completion before proceeding.
+        match unsafe { WaitForSingleObject(process, forced_ms) } {
+            WAIT_OBJECT_0 => Ok(true),
+            _ if terminated.is_err() => Err(RestartError::win(
+                ErrorKind::Shutdown,
+                terminated.unwrap_err(),
+            )
+            .at(Stage::ForceShutdown)),
+            WAIT_FAILED => Err(RestartError::win(
                 ErrorKind::Shutdown,
                 windows::core::Error::from_thread(),
             )
-            .at(Stage::Shutdown));
+            .at(Stage::ForceShutdown)),
+            _ => Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::ForceShutdown)),
         }
-        WAIT_TIMEOUT => {}
-        _ => return Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::Shutdown)),
     }
-    log::warn!(
-        "Explorer restart: exit timed out; completing original shutdown; old_pid={}",
-        unsafe { GetProcessId(process) }
-    );
-    let terminated = unsafe { TerminateProcess(process, 1460) };
-    // Natural exit can win the race with TerminateProcess, including an
-    // already-started teardown. Always wait for completion before proceeding.
-    match unsafe { WaitForSingleObject(process, forced_ms) } {
-        WAIT_OBJECT_0 => Ok(true),
-        _ if terminated.is_err() => Err(RestartError::win(
-            ErrorKind::Shutdown,
-            terminated.unwrap_err(),
-        )
-        .at(Stage::ForceShutdown)),
-        WAIT_FAILED => Err(RestartError::win(
-            ErrorKind::Shutdown,
-            windows::core::Error::from_thread(),
-        )
-        .at(Stage::ForceShutdown)),
-        _ => Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::ForceShutdown)),
-    }
-}
 
-fn restart_shell(shell: Shell) -> Result<(), RestartError> {
-    let old = shell.identity;
-    let tray = taskbar(old.pid).ok_or_else(|| RestartError::new(ErrorKind::Unsupported, 50))?;
-    if !responsive(unsafe { GetShellWindow() }) || !responsive(tray) {
-        return Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::Shutdown));
-    }
-    let prepared = process::Prepared::new(&shell)?;
-    if current() != Some(old) || taskbar(old.pid) != Some(tray) {
-        return Err(RestartError::new(ErrorKind::Stale, 1168));
-    }
-    log::info!(
-        "Explorer restart: replacement prepared; old_pid={}",
-        old.pid
-    );
-    // Explorer's own Exit Explorer request (also used by ExplorerPatcher's
-    // ExitExplorer) avoids Restart Manager's session-ending notifications.
-    unsafe { PostMessageW(Some(tray), EXIT_EXPLORER, WPARAM(0), LPARAM(0)) }
-        .map_err(|e| RestartError::win(ErrorKind::Shutdown, e).at(Stage::Shutdown))?;
-    // A vanished window alone is not proof that teardown finished. Complete
-    // the requested shutdown before resuming a replacement shell.
-    let forced = finish_shutdown(shell.process.0, 5000, 5000)?;
-    drop(shell);
-    // A forced exit may trigger Windows' own shell recovery. Give that shell a
-    // chance to settle; do not launch a second Explorer over an existing shell.
-    if forced && wait_ready(old, Duration::from_secs(2)) {
+    fn restart_shell(shell: Shell) -> Result<(), RestartError> {
+        let old = shell.identity;
+        let tray = taskbar(old.pid).ok_or_else(|| RestartError::new(ErrorKind::Unsupported, 50))?;
+        if !responsive(unsafe { GetShellWindow() }) || !responsive(tray) {
+            return Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::Shutdown));
+        }
+        let prepared = process::Prepared::new(&shell)?;
+        if current() != Some(old) || taskbar(old.pid) != Some(tray) {
+            return Err(RestartError::new(ErrorKind::Stale, 1168));
+        }
         log::info!(
-            "Explorer restart: system recovered desktop; new_pid={}",
-            shell_pid()
+            "Explorer restart: replacement prepared; old_pid={}",
+            old.pid
         );
-        return Ok(());
-    }
-    if shell_pid() != 0 {
-        if wait_ready(old, Duration::from_secs(15)) {
+        // Explorer's own Exit Explorer request (also used by ExplorerPatcher's
+        // ExitExplorer) avoids Restart Manager's session-ending notifications.
+        unsafe { PostMessageW(Some(tray), EXIT_EXPLORER, WPARAM(0), LPARAM(0)) }
+            .map_err(|e| RestartError::win(ErrorKind::Shutdown, e).at(Stage::Shutdown))?;
+        // A vanished window alone is not proof that teardown finished. Complete
+        // the requested shutdown before resuming a replacement shell.
+        let forced = finish_shutdown(shell.process.0, 5000, 5000)?;
+        drop(shell);
+        // A forced exit may trigger Windows' own shell recovery. Give that shell a
+        // chance to settle; do not launch a second Explorer over an existing shell.
+        if forced && wait_ready(old, Duration::from_secs(2)) {
             log::info!(
-                "Explorer restart: existing replacement responsive; new_pid={}",
+                "Explorer restart: system recovered desktop; new_pid={}",
                 shell_pid()
             );
             return Ok(());
         }
-        return Err(RestartError::new(ErrorKind::Restore, 1460).at(Stage::DesktopReady));
-    }
-    prepared.start()?;
-    if !wait_ready(old, Duration::from_secs(15)) {
-        return Err(RestartError::new(ErrorKind::Restore, 1460).at(Stage::DesktopReady));
-    }
-    log::info!(
-        "Explorer restart: desktop and taskbar responsive; new_pid={}",
-        shell_pid()
-    );
-    Ok(())
-}
-
-pub fn restart(pid: u32, create_time: i64) -> Result<(), RestartError> {
-    if RESTARTING.swap(true, Ordering::Acquire) {
-        return Err(RestartError::new(ErrorKind::Busy, 170));
-    }
-    let _guard = Restarting;
-    let result = (|| {
-        // Acquire termination access before changing the desktop, so denied
-        // permissions cannot strand it halfway through a failed shutdown.
-        let shell = inspect(true)?;
-        if shell.identity != (Identity { pid, create_time }) {
-            return Err(RestartError::new(ErrorKind::Stale, 1168));
+        if shell_pid() != 0 {
+            if wait_ready(old, Duration::from_secs(15)) {
+                log::info!(
+                    "Explorer restart: existing replacement responsive; new_pid={}",
+                    shell_pid()
+                );
+                return Ok(());
+            }
+            return Err(RestartError::new(ErrorKind::Restore, 1460).at(Stage::DesktopReady));
         }
-        restart_shell(shell)
-    })();
-    if let Err(error) = &result {
-        log::warn!(
-            "Explorer restart failed: kind={:?}; stage={:?}; code=0x{:08X}; shell_missing={}",
-            error.kind,
-            error.stage,
-            error.code,
-            error.shell_missing
+        prepared.start()?;
+        if !wait_ready(old, Duration::from_secs(15)) {
+            return Err(RestartError::new(ErrorKind::Restore, 1460).at(Stage::DesktopReady));
+        }
+        log::info!(
+            "Explorer restart: desktop and taskbar responsive; new_pid={}",
+            shell_pid()
         );
+        Ok(())
     }
-    result
-}
 
-pub fn run_mode() -> Option<i32> {
-    let args: Vec<_> = std::env::args().collect();
-    if args.get(1).is_none_or(|s| s != HELPER) {
-        return None;
-    }
-    let result = if args.len() != 4 {
-        Err(RestartError::new(ErrorKind::Permission, 5))
-    } else {
-        match (args[2].parse(), args[3].parse()) {
-            (Ok(pid), Ok(created)) => restart(pid, created),
-            _ => Err(RestartError::new(ErrorKind::Stale, 87)),
+    pub fn restart(pid: u32, create_time: ProcessBirthMs) -> Result<(), RestartError> {
+        if RESTARTING.swap(true, Ordering::Acquire) {
+            return Err(RestartError::new(ErrorKind::Busy, 170));
         }
-    };
-    Some(result.err().map_or(0, |e| e.exit_code() as i32))
+        let _guard = Restarting;
+        let result = (|| {
+            // Acquire termination access before changing the desktop, so denied
+            // permissions cannot strand it halfway through a failed shutdown.
+            let shell = inspect(true)?;
+            if shell.identity != (Identity { pid, create_time }) {
+                return Err(RestartError::new(ErrorKind::Stale, 1168));
+            }
+            restart_shell(shell)
+        })();
+        if let Err(error) = &result {
+            log::warn!(
+                "Explorer restart failed: kind={:?}; stage={:?}; code=0x{:08X}; shell_missing={}",
+                error.kind,
+                error.stage,
+                error.code,
+                error.shell_missing
+            );
+        }
+        result
+    }
+
+    pub fn run_mode() -> Option<i32> {
+        let args: Vec<_> = std::env::args().collect();
+        if args.get(1).is_none_or(|s| s != HELPER) {
+            return None;
+        }
+        let result = if args.len() != 4 {
+            Err(RestartError::new(ErrorKind::Permission, 5))
+        } else {
+            match (args[2].parse(), args[3].parse::<i64>()) {
+                (Ok(pid), Ok(created)) => restart(pid, ProcessBirthMs::from_raw(created)),
+                _ => Err(RestartError::new(ErrorKind::Stale, 87)),
+            }
+        };
+        Some(result.err().map_or(0, |e| e.exit_code() as i32))
+    }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
+    use super::native::*;
     use super::*;
+    use crate::tasks::Handle;
     use std::os::windows::{io::AsRawHandle, process::CommandExt};
+    use std::time::Duration;
+    use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
+    use windows::Win32::Security::{TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenIntegrityLevel};
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    };
+    use windows::core::{PCWSTR, w};
 
     fn elevated_token() -> Option<Handle> {
         use windows::Win32::Security::{TOKEN_LINKED_TOKEN, TokenLinkedToken};
@@ -746,3 +815,8 @@ mod tests {
         );
     }
 }
+
+#[cfg(windows)]
+use native::{Shell, token, token_data, verify_replacement_token, verify_shell_token};
+#[cfg(windows)]
+pub use native::{check_termination, current, restart, run_mode, system_explorer};

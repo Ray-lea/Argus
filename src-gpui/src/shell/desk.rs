@@ -9,8 +9,8 @@
 //! by the pointer's travel on the screen, which stays right however fast the
 //! pointer goes, and the menu runs its own message loop outside GPUI's event
 //! handling, as the tray's menu does.
-use super::{HOST, show_main, wide};
-use crate::settings::{DeskLayout, DeskStyle, DesktopMonitor, SettingsStore};
+use super::{RUNTIME, show_main, wide};
+use crate::settings::{DeskLayout, DesktopMonitor};
 use argus_core::tr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,12 +21,14 @@ use windows::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
-use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
 
 /// The window cannot be dragged.
 static LOCKED: AtomicBool = AtomicBool::new(false);
+/// Last layered alpha applied to the desktop monitor window (`0` when unset).
+static APPLIED_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 /// A press on the window: where the pointer and the window's client area
 /// were (screen pixels), and whether it has moved the window yet.
 static PRESS: Mutex<Option<Press>> = Mutex::new(None);
@@ -63,17 +65,21 @@ fn client_origin(hwnd: HWND) -> POINT {
     origin
 }
 
-fn emit(value: serde_json::Value) {
-    if let Some(app) = HOST.get() {
-        let _ = app.emit("argus-desktop-monitor", value);
+fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
+    if let Some(app) = RUNTIME.host.get() {
+        app.emit(crate::native_runtime::HostEvent::DesktopMonitor(event));
     }
 }
 
-/// Handles the pointer and activation of the monitor's window before GPUI.
-pub fn install(hwnd: HWND) {
+/// Handles the pointer, rounded corners and activation of the monitor's window before GPUI.
+pub(crate) fn install(window: &gpui_kit::gpui::Window) -> super::WindowHandle {
+    let hwnd = super::hwnd_of(window);
+    APPLIED_ALPHA.store(0, Ordering::Relaxed);
+    super::round_corners(hwnd);
     unsafe {
         let _ = SetWindowSubclass(hwnd, Some(procedure), 0x44_534B, 0);
     }
+    super::WindowHandle(hwnd)
 }
 
 unsafe extern "system" fn procedure(
@@ -132,7 +138,9 @@ unsafe extern "system" fn procedure(
             match press {
                 Some(press) if press.moved => {
                     let origin = client_origin(hwnd);
-                    emit(serde_json::json!({ "moved": [origin.x, origin.y] }));
+                    emit(crate::native_runtime::DesktopMonitorEvent::Moved([
+                        origin.x, origin.y,
+                    ]));
                 }
                 Some(_) => {
                     let mut clicked = CLICKED.lock().unwrap();
@@ -140,7 +148,7 @@ unsafe extern "system" fn procedure(
                     if clicked.is_some_and(|at| at.elapsed().as_millis() <= double) {
                         *clicked = None;
                         drop(clicked);
-                        if let Some(app) = HOST.get() {
+                        if let Some(app) = RUNTIME.host.get() {
                             show_main(app);
                         }
                     } else {
@@ -157,13 +165,41 @@ unsafe extern "system" fn procedure(
                 && press.moved
             {
                 let origin = client_origin(hwnd);
-                emit(serde_json::json!({ "moved": [origin.x, origin.y] }));
+                emit(crate::native_runtime::DesktopMonitorEvent::Moved([
+                    origin.x, origin.y,
+                ]));
             }
         }
         WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK => return LRESULT(0),
         WM_RBUTTONUP => {
             menu(hwnd);
             return LRESULT(0);
+        }
+        WM_DISPLAYCHANGE => {
+            super::displays::forget();
+            let origin = client_origin(hwnd);
+            if origin.x > -16_000 && origin.y > -16_000 {
+                let mut client = RECT::default();
+                let _ = unsafe { GetClientRect(hwnd, &mut client) };
+                if client.right > 0 && client.bottom > 0 {
+                    let work = work_area(origin.x + client.right / 2, origin.y);
+                    let (x, y) = inside(origin.x, origin.y, client.right, client.bottom, work);
+                    if (x, y) != (origin.x, origin.y) {
+                        move_client(hwnd, x, y);
+                    }
+                }
+            }
+        }
+        WM_NCDESTROY => {
+            *PRESS.lock().unwrap() = None;
+            *CLICKED.lock().unwrap() = None;
+            APPLIED_ALPHA.store(0, Ordering::Relaxed);
+            let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
+            unsafe {
+                let _ = RemoveWindowSubclass(hwnd, Some(procedure), 0x44_534B);
+            }
+            crate::memory_pressure::decommit_unused_heaps();
+            return result;
         }
         _ => {}
     }
@@ -191,10 +227,10 @@ fn move_client(hwnd: HWND, x: i32, y: i32) {
 /// The monitor's menu at the pointer. Showing Argus happens here; the
 /// interface changes the settings for the other items.
 fn menu(hwnd: HWND) {
-    let Some(app) = HOST.get() else {
+    let Some(app) = RUNTIME.host.get() else {
         return;
     };
-    let monitor = app.state::<SettingsStore>().get().desktop_monitor;
+    let monitor = app.settings().get().desktop_monitor;
     unsafe {
         let Ok(menu) = CreatePopupMenu() else {
             return;
@@ -272,22 +308,24 @@ fn menu(hwnd: HWND) {
         )
         .0;
         let _ = DestroyMenu(menu);
+        use crate::native_runtime::DeskMenuAction;
+        use argus_app::settings::DeskStyle;
         let item = match selected {
             1 => {
                 show_main(app);
                 return;
             }
-            2 => "topmost",
-            3 => "locked",
-            4 => "settings",
-            5 => "hide",
-            10 => "look:list",
-            11 => "look:curves",
-            12 => "look:gauges",
-            13 => "look:strip",
+            2 => DeskMenuAction::Topmost,
+            3 => DeskMenuAction::Locked,
+            4 => DeskMenuAction::Settings,
+            5 => DeskMenuAction::Hide,
+            10 => DeskMenuAction::LookPanel(DeskStyle::List),
+            11 => DeskMenuAction::LookPanel(DeskStyle::Curves),
+            12 => DeskMenuAction::LookPanel(DeskStyle::Gauges),
+            13 => DeskMenuAction::LookStrip,
             _ => return,
         };
-        emit(serde_json::json!({ "menu": item }));
+        emit(crate::native_runtime::DesktopMonitorEvent::Menu(item));
     }
 }
 
@@ -372,7 +410,8 @@ pub fn kept(x: i32, old_width: i32, width: i32, work: RECT) -> i32 {
 }
 
 /// The window's client area lies inside its display's work area.
-pub fn on_screen(hwnd: HWND) -> bool {
+pub(crate) fn on_screen(window: super::WindowHandle) -> bool {
+    let hwnd = window.0;
     let work = monitor_work(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) });
     let origin = client_origin(hwnd);
     let mut client = RECT::default();
@@ -385,7 +424,15 @@ pub fn on_screen(hwnd: HWND) -> bool {
 
 /// Gives the window a client area of `width` × `height` at (x, y) and the
 /// monitor's settings, and shows it without activating it.
-pub fn show(hwnd: HWND, monitor: &DesktopMonitor, x: i32, y: i32, width: i32, height: i32) {
+pub(crate) fn show(
+    window: super::WindowHandle,
+    monitor: &DesktopMonitor,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) {
+    let hwnd = window.0;
     LOCKED.store(monitor.locked, Ordering::Relaxed);
     let alpha = (f32::from(monitor.opacity.clamp(10, 100)) * 2.55).round() as u8;
     unsafe {
@@ -400,19 +447,45 @@ pub fn show(hwnd: HWND, monitor: &DesktopMonitor, x: i32, y: i32, width: i32, he
         } else {
             style & !through & !layered
         };
-        if wanted != style {
+        let style_changed = wanted != style;
+        if style_changed {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
         }
         if wanted & layered != 0 {
-            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+            let prev = APPLIED_ALPHA.swap(alpha, Ordering::Relaxed);
+            if style_changed || prev != alpha {
+                let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+            }
+        } else {
+            APPLIED_ALPHA.store(0, Ordering::Relaxed);
         }
         let mut frame = RECT::default();
         let mut client = RECT::default();
         let _ = GetWindowRect(hwnd, &mut frame);
         let _ = GetClientRect(hwnd, &mut client);
         let origin = client_origin(hwnd);
+        let target_x = x - (origin.x - frame.left);
+        let target_y = y - (origin.y - frame.top);
+        let target_w = width + (frame.right - frame.left) - client.right;
+        let target_h = height + (frame.bottom - frame.top) - client.bottom;
         // A test instance's monitor stays beneath the desktop's windows.
         let test = std::env::args().any(|arg| arg == "--test");
+        let z_same = !test
+            && ((wanted & (WS_EX_TOPMOST.0 as isize)) != 0) == monitor.topmost
+            && IsWindowVisible(hwnd).as_bool();
+        if !style_changed
+            && z_same
+            && frame.left == target_x
+            && frame.top == target_y
+            && (frame.right - frame.left) == target_w
+            && (frame.bottom - frame.top) == target_h
+        {
+            return;
+        }
+        let mut flags = SWP_NOACTIVATE | SWP_SHOWWINDOW;
+        if style_changed {
+            flags |= SWP_FRAMECHANGED;
+        }
         let _ = SetWindowPos(
             hwnd,
             Some(if test {
@@ -422,19 +495,24 @@ pub fn show(hwnd: HWND, monitor: &DesktopMonitor, x: i32, y: i32, width: i32, he
             } else {
                 HWND_NOTOPMOST
             }),
-            x - (origin.x - frame.left),
-            y - (origin.y - frame.top),
-            width + (frame.right - frame.left) - client.right,
-            height + (frame.bottom - frame.top) - client.bottom,
-            SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED,
+            target_x,
+            target_y,
+            target_w,
+            target_h,
+            flags,
         );
     }
 }
 
 /// The client area's top-left corner, physical pixels.
-pub fn position(hwnd: HWND) -> (i32, i32) {
-    let origin = client_origin(hwnd);
+pub(crate) fn position(window: super::WindowHandle) -> (i32, i32) {
+    let origin = client_origin(window.0);
     (origin.x, origin.y)
+}
+
+/// Whether the desktop monitor window is currently visible.
+pub(crate) fn visible(window: super::WindowHandle) -> bool {
+    super::is_visible(window.0)
 }
 
 #[cfg(test)]

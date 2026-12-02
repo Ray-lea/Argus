@@ -6,7 +6,11 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::actions::{self, ActionError, Priority};
+#[cfg(windows)]
+use crate::actions;
+use crate::actions::{ActionError, Priority};
+use crate::identity::ProcessBirthMs;
+#[cfg(windows)]
 use crate::process::ProcessRow;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -38,7 +42,8 @@ pub struct RuleEngine {
     /// Active rule (index into `rules`) by lowercase executable name.
     by_name: HashMap<String, usize>,
     /// Process instances already checked.
-    seen: HashSet<(u32, i64)>,
+    seen: HashSet<(u32, ProcessBirthMs)>,
+    scratch_seen: HashSet<(u32, ProcessBirthMs)>,
     stats: HashMap<String, RuleStats>,
     /// Check every process on the next call, not just new ones.
     recheck: bool,
@@ -75,6 +80,7 @@ impl RuleEngine {
 
     /// Applies the rules to processes that started since the last call (to all
     /// of them right after the rules changed).
+    #[cfg(windows)]
     pub fn apply(&mut self, processes: &[ProcessRow]) {
         self.apply_with(
             processes
@@ -88,21 +94,29 @@ impl RuleEngine {
     /// route them through a privileged service without changing matching.
     pub fn apply_with<'a>(
         &mut self,
-        processes: impl IntoIterator<Item = (u32, i64, &'a str)>,
-        mut execute: impl FnMut(&ProcessRule, u32, i64) -> Result<(), ActionError>,
+        processes: impl IntoIterator<Item = (u32, ProcessBirthMs, &'a str)>,
+        mut execute: impl FnMut(&ProcessRule, u32, ProcessBirthMs) -> Result<(), ActionError>,
     ) {
         if self.by_name.is_empty() {
             // Nothing to do; adding a rule rechecks everything anyway.
             self.seen.clear();
+            if self.seen.capacity() > 64 {
+                self.seen.shrink_to_fit();
+            }
+            self.scratch_seen.clear();
+            if self.scratch_seen.capacity() > 64 {
+                self.scratch_seen.shrink_to_fit();
+            }
             self.recheck = false;
             return;
         }
         let processes = processes.into_iter();
-        let mut seen = HashSet::with_capacity(processes.size_hint().0);
+        self.scratch_seen.clear();
+        self.scratch_seen.reserve(processes.size_hint().0);
         let mut name = String::new();
         for (pid, created, process_name) in processes {
             let key = (pid, created);
-            seen.insert(key);
+            self.scratch_seen.insert(key);
             if !self.recheck && self.seen.contains(&key) {
                 continue;
             }
@@ -128,7 +142,15 @@ impl RuleEngine {
                 Err(_) => stats.failed += 1,
             }
         }
-        self.seen = seen;
+        std::mem::swap(&mut self.seen, &mut self.scratch_seen);
+        self.scratch_seen.clear();
+        let reserve = self.seen.len() + 32;
+        if self.seen.capacity() > reserve * 2 {
+            self.seen.shrink_to(reserve);
+        }
+        if self.scratch_seen.capacity() > reserve * 2 {
+            self.scratch_seen.shrink_to(reserve);
+        }
         self.recheck = false;
     }
 
@@ -144,7 +166,12 @@ impl RuleEngine {
     }
 }
 
-pub fn apply_rule(rule: &ProcessRule, pid: u32, create_time: i64) -> Result<(), ActionError> {
+#[cfg(windows)]
+pub fn apply_rule(
+    rule: &ProcessRule,
+    pid: u32,
+    create_time: ProcessBirthMs,
+) -> Result<(), ActionError> {
     // Efficiency mode first: turning it on also lowers the priority, which an
     // explicit priority in the same rule then overrides.
     if let Some(on) = rule.efficiency {
@@ -159,6 +186,7 @@ pub fn apply_rule(rule: &ProcessRule, pid: u32, create_time: i64) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::{ProcessRule, RuleEngine};
+    use crate::ProcessBirthMs;
 
     #[test]
     fn unicode_case_variants_match_stored_rules_once_per_process() {
@@ -179,7 +207,11 @@ mod tests {
             let mut applied = Vec::new();
             for _ in 0..2 {
                 engine.apply_with(
-                    [(1, 1, saved), (2, 2, running), (3, 3, "unrelated.exe")],
+                    [
+                        (1, ProcessBirthMs::from_raw(1), saved),
+                        (2, ProcessBirthMs::from_raw(2), running),
+                        (3, ProcessBirthMs::from_raw(3), "unrelated.exe"),
+                    ],
                     |_, pid, _| {
                         applied.push(pid);
                         Ok(())

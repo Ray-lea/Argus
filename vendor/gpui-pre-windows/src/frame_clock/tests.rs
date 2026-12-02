@@ -145,3 +145,26 @@ fn a_request_made_while_painting_outlives_the_paint() {
     assert!(window.take_at_vblank());
     assert!(!window.is_pending());
 }
+
+#[test]
+fn multi_vblank_requests_count_down_and_yield_to_immediate_requests() {
+    let (clock, window) = window();
+    let epoch = clock.epoch();
+    window.request_after_vblanks(3);
+    assert_eq!(clock.epoch(), epoch.wrapping_add(1));
+    assert!(window.is_pending());
+    assert!(!window.take_at_vblank());
+    assert!(window.is_pending());
+    assert!(!window.take_at_vblank());
+    assert!(window.is_pending());
+    assert!(window.take_at_vblank());
+    assert!(!window.is_pending());
+
+    // An immediate request upgrades a deferred multi-vblank wait to the next vblank,
+    // and a later deferred request never pushes it back out.
+    window.request_after_vblanks(4);
+    window.request();
+    window.request_after_vblanks(4);
+    assert!(window.take_at_vblank());
+    assert!(!window.is_pending());
+}

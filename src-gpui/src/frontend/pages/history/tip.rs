@@ -66,7 +66,7 @@ impl Desktop {
     /// list keeps its rows as the pointer moves, rather than emptying for a
     /// moment at every point.
     fn history_tip_ranking(&self, key: &str) -> Vec<(String, f64)> {
-        let Some((_, answer)) = &self.history.tip else {
+        let Some((_, answer)) = &self.perf.history.tip else {
             return Vec::new();
         };
         // A range answer holds totals over the time recorded.
@@ -94,10 +94,10 @@ impl Desktop {
     /// Asks for the processes of the point under the pointer: its frame, or for
     /// a bucket the range table over it.
     pub(super) fn history_ask_tip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(hover) = self.history.hover else {
+        let Some(hover) = self.perf.history.hover else {
             return;
         };
-        let Some(points) = self.history.points.as_ref() else {
+        let Some(points) = self.perf.history.points.as_ref() else {
             return;
         };
         let Some(index) = points.index_at(hover.at) else {
@@ -105,24 +105,21 @@ impl Desktop {
         };
         let point = (points.ts[index], points.span[index]);
         let list = self
+            .perf
             .history
             .lanes
             .iter()
             .find(|l| l.id == hover.lane)
             .map_or(TipList::Nothing, |lane| self.history_tip_list(lane));
-        if self.history.tip_for == Some(point) && self.history.tip_kind == list {
+        // Buckets use a range table, except when the list counts processes by program.
+        let frame_of = point.1 <= FRAME || points.single(index) || list == TipList::Programs;
+        let frame = points.frame[index];
+        let Some(generation) = self.perf.history.request_tip(point, list) else {
             return;
-        }
-        self.history.tip_for = Some(point);
-        self.history.tip_kind = list;
+        };
         if list == TipList::Nothing {
             return;
         }
-        // The programs' processes are counted in each frame: a bucket shows
-        // those of a frame inside it. A sample shows its frame's, however
-        // long ago the sample before it was.
-        let frame_of = point.1 <= FRAME || points.single(index) || list == TipList::Programs;
-        let frame = points.frame[index];
         if self.options.fixture.is_some() {
             // A fixture holds one frame and one range table.
             let answer = if frame_of {
@@ -130,20 +127,25 @@ impl Desktop {
             } else {
                 self.data.get("historyTable")
             };
-            self.history.tip = answer.map(|answer| (point, answer.clone()));
+            self.perf.history.tip = answer.map(|answer| (point, answer.clone()));
             return;
         }
         if frame_of {
             let ts = if frame > 0 { frame } else { point.0 };
             self.request(
-                "history_frame",
-                json!({"ts": ts, "tip": [point.0, point.1]}),
+                crate::app_command::AppCommand::HistoryFrame { ts },
                 Some("historyTip"),
+                crate::app_command::RequestMeta {
+                    history_tip: Some(point),
+                    generation: Some(generation),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
         } else {
             let lane = self
+                .perf
                 .history
                 .lanes
                 .iter()
@@ -151,10 +153,18 @@ impl Desktop {
                 .cloned();
             let trend = lane.map_or("cpu", |lane| self.history_trend_of(&lane));
             self.request(
-                "history_table",
-                json!({"from": point.0, "to": point.0 + point.1, "trend": trend, "points": 1,
-                    "tip": [point.0, point.1]}),
+                crate::app_command::AppCommand::HistoryTable {
+                    from: point.0,
+                    to: point.0 + point.1,
+                    trend: trend.to_owned(),
+                    points: 1,
+                },
                 Some("historyTip"),
+                crate::app_command::RequestMeta {
+                    history_tip: Some(point),
+                    generation: Some(generation),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
@@ -168,13 +178,18 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let p = self.palette;
-        let hover = self.history.hover?;
-        if self.history.drag.is_some() {
+        let p = self.nav.palette;
+        let hover = self.perf.history.hover?;
+        if self.perf.history.drag.is_some() {
             return None;
         }
-        let points = self.history.points.as_ref()?;
-        let lane = self.history.lanes.iter().find(|l| l.id == hover.lane)?;
+        let points = self.perf.history.points.as_ref()?;
+        let lane = self
+            .perf
+            .history
+            .lanes
+            .iter()
+            .find(|l| l.id == hover.lane)?;
         let mut rows: Vec<AnyElement> = Vec::new();
         let head = |time: String, kind: Option<String>| {
             div()
@@ -215,12 +230,12 @@ impl Desktop {
                 let start = points.ts[index];
                 let length = points.span[index];
                 let (time, kind) = if points.single(index) {
-                    let cadence = self.history.run.is_none_or(|run| start != run.first);
+                    let cadence = self.perf.history.run.is_none_or(|run| start != run.first);
                     (
                         moment_label(start, true),
                         cadence.then(|| sample_kind(length)),
                     )
-                } else if length <= FRAME && self.history.source == Source::System {
+                } else if length <= FRAME && self.perf.history.source == Source::System {
                     (
                         moment_label(start, true),
                         Some(label(if length < FRAME {
@@ -318,10 +333,10 @@ impl Desktop {
                 // for the process count the programs with the most processes.
                 // The rows stay while fewer are known, and a long name ends in
                 // an ellipsis. Readings no process adds to list nothing.
-                let live = values(&self.snapshot["processes"]);
+                let live = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
                 let icon_of = |name: &str| {
                     live.iter()
-                        .find(|process| text(process, "name").eq_ignore_ascii_case(name))
+                        .find(|process| process.name.eq_ignore_ascii_case(name))
                 };
                 let list = || {
                     div()
@@ -376,6 +391,7 @@ impl Desktop {
                         // processes' ranking is, so the rows do not empty and
                         // fill again with every step of the pointer.
                         let answer = self
+                            .perf
                             .history
                             .tip
                             .as_ref()

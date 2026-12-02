@@ -22,7 +22,7 @@
 
 - 提交信息的格式，仅在拉取请求中检查，包括拉取请求的标题
 - 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
-- Biome、文档检查（`pnpm docs:lint`）、文案检查、生成代码检查与脚本测试
+- Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
 - 第三方许可声明是否最新
 
@@ -521,7 +521,7 @@ GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code
 2. `cargo run -p argus-update-signer -- <版本> <文件>` 用同一私钥签名，并把版本号写进可信注释。
 3. `check-signature` 校验签名。
 
-JSON 包含该版本及之前最近 15 个版本的 `changelog/zh-CN.md` 条目。每个条目以 `translations` 按语言标签附上其他语言同一版本的译文：仍是草稿的译文不附，0.3 之前的版本忽略这个字段。总大小超过应用接受的 512 KiB 时，省略较早的版本。
+JSON 包含该版本及之前最近 15 个版本的 `changelog/zh-CN.md` 条目。每个条目以 `translations` 按语言标签附上其他语言同一版本的译文：仍是草稿的译文不附。总大小超过应用接受的 512 KiB 时，省略较早的版本。
 
 应用只显示验签通过且版本号一致的更新内容，并按界面语言选用译文。缺少对应译文时，繁体中文界面显示简体中文，其他语言显示英文；英文也缺少时显示中文。
 
@@ -545,9 +545,9 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 ### 清单的内容
 
-清单由 `node scripts/release.mjs manifest` 生成。`notes` 取自 `changelog/zh-CN.md` 的对应条目，转成纯文本并去掉提交范围（`core`、`ui` 等），供 0.2 之前的版本显示。
+清单由 `node scripts/release.mjs manifest` 生成，包含 `version`、`pub_date` 与按目标平台列出的 `platforms`（安装包地址与签名）。
 
-`argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。新版本的更新对话框只读这两项。
+`argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。更新对话框只读这两项。
 
 ## 发布后发现严重问题时
 
@@ -558,7 +558,7 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 ### 停止推送
 
 > [!WARNING]
-> 不要只删除有问题的版本上的 `latest.json` 与 `beta.json`。清单地址会返回 404，检查失败后，0.2 及之后的版本保留已下载的更新，仍可安装。**下载线路**为**自动**时，应用还会改用加速代理，可能取得代理缓存的旧清单。
+> 不要只删除有问题的版本上的 `latest.json` 与 `beta.json`。清单地址会返回 404，检查失败后，应用保留已下载的更新，仍可安装。**下载线路**为**自动**时，应用还会改用加速代理，可能取得代理缓存的旧清单。
 
 把有问题的版本改为 Pre-release，并把上一个稳定版设为 Latest，然后确认应用读取的清单已回到上一个版本：
 

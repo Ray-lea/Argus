@@ -31,7 +31,7 @@ fn status_label(state: &str, waiting: bool) -> String {
 
 impl Desktop {
     pub(super) fn watch_anchor(&self, key: impl Into<SharedString>) -> AnyElement {
-        layout::anchor_probe(key, self.ui.anchors.clone()).into_any_element()
+        layout::anchor_probe(key, self.nav.anchors.clone()).into_any_element()
     }
 
     pub(super) fn load_watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -52,9 +52,14 @@ impl Desktop {
         {
             self.data.insert("watchQueryAt".into(), json!(now));
             self.request(
-                "watch_process",
-                json!({"action":{"op":"status"},"generation":self.data.get("watchGeneration").and_then(Value::as_u64).unwrap_or(0)}),
+                crate::app_command::AppCommand::WatchProcess {
+                    action: argus_core::watch::WatchAction::Status,
+                },
                 Some("processWatch"),
+                crate::app_command::RequestMeta {
+                    generation: self.data.get("watchGeneration").and_then(Value::as_u64),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
@@ -66,7 +71,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let scroll = window
             .use_keyed_state("watch-scroll", cx, |_, _| ScrollHandle::new())
             .read(cx)
@@ -101,7 +106,7 @@ impl Desktop {
     }
 
     fn watch_surface(&self) -> Div {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex_none()
             .p(px(14.))
@@ -115,7 +120,7 @@ impl Desktop {
     }
 
     fn watch_empty(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         self.watch_surface()
             .items_center()
             .py(px(40.))
@@ -156,7 +161,7 @@ impl Desktop {
                         Tone::Plain,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.act(Action::Page("processes".into()), window, cx);
+                        this.act(FrontendAction::Page("processes".into()), window, cx);
                     })),
                 ),
             )
@@ -173,7 +178,7 @@ impl Desktop {
     }
 
     fn watch_invalid(&self, message: &str, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         self.watch_surface()
             .child(
                 div()
@@ -205,7 +210,7 @@ impl Desktop {
                         Tone::Danger,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.preference("watchProcess", json!({"op":"delete"}), window, cx)
+                        this.dispatch_watch_process(json!({"op":"delete"}), window, cx)
                     })),
                 ),
             )
@@ -213,7 +218,7 @@ impl Desktop {
     }
 
     fn watch_status_pill(&self, state: &str, waiting: bool) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let dot = status_color(state, waiting, p);
         div()
             .flex()
@@ -240,7 +245,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let Some(watch) = self.data.get("processWatch").filter(|w| w.is_object()) else {
             return div().into_any_element();
         };
@@ -269,7 +274,7 @@ impl Desktop {
                     )
                     .child(self.watch_anchor("watch-stop"))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.preference("watchProcess", json!({"op":"stop"}), window, cx)
+                        this.dispatch_watch_process(json!({"op":"stop"}), window, cx)
                     })),
                 )
             })
@@ -282,7 +287,7 @@ impl Desktop {
                 )
                 .child(self.watch_anchor("watch-delete"))
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.preference("watchProcess", json!({"op":"delete"}), window, cx)
+                    this.dispatch_watch_process(json!({"op":"delete"}), window, cx)
                 })),
             );
         // The program: its name and state on one line with what can be done,
@@ -397,7 +402,7 @@ impl Desktop {
             .children(columns.iter().map(|(key, width, right)| {
                 cell(*width, *right).child(label(&format!("history.watch.column.{key}")))
             }));
-        let now = self.snapshot["timestamp"].as_i64().unwrap_or(0);
+        let now = self.snapshot.as_ref().map_or(0, |s| s.timestamp);
         let rows = runs
             .iter()
             .rev()
@@ -478,7 +483,7 @@ impl Desktop {
                             .child(label(&format!("history.watch.state.{run_state}"))),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.preference("watchProcess", action.clone(), window, cx);
+                        this.dispatch_watch_process(action.clone(), window, cx);
                     }))
             })
             .collect::<Vec<_>>();
@@ -540,8 +545,7 @@ impl Desktop {
                             .disabled(offset + runs.len() as u64 >= total_runs)
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
-                                    this.preference(
-                                        "watchProcess",
+                                    this.dispatch_watch_process(
                                         json!({"op":"runs","offset":offset + 256}),
                                         window,
                                         cx,
@@ -560,8 +564,7 @@ impl Desktop {
                             .disabled(offset == 0)
                             .on_click(cx.listener(
                                 |this, _, window, cx| {
-                                    this.preference(
-                                        "watchProcess",
+                                    this.dispatch_watch_process(
                                         json!({"op":"runs","offset":0}),
                                         window,
                                         cx,

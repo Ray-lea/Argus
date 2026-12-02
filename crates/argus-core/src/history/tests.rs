@@ -18,7 +18,7 @@ pub(super) fn temp_dir(tag: &str) -> PathBuf {
 pub(super) fn proc(pid: u32, name: &str, cpu: f32, mem: u64) -> ProcessRow {
     ProcessRow {
         pid,
-        create_time: 1,
+        create_time: crate::identity::ProcessBirthMs::from_raw(1),
         name: name.into(),
         cpu,
         private_ws: mem,

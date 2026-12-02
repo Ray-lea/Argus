@@ -1,8 +1,7 @@
 //! GPU usage of several processes. Independent engines run
 //! concurrently: contributions to each physical engine add up first, then the
 //! busiest engine counts; already-reduced percentages are never added.
-use crate::model::{text, values};
-use serde_json::Value;
+use argus_core::ProcessRow;
 use std::borrow::Borrow;
 
 /// One physical engine's share: `id` names the adapter and node, so engines
@@ -25,16 +24,17 @@ pub struct GpuUsage {
 
 impl GpuUsage {
     /// A process's reading as the snapshot reports it; a missing figure is not finite.
-    pub fn of_process(process: &Value) -> Self {
+    pub fn of_process(process: &ProcessRow) -> Self {
         Self {
-            gpu: process["gpu"].as_f64().unwrap_or(f64::NAN),
-            engine: process["gpuEngine"].as_str().map(str::to_owned),
-            engines: values(&process["gpuEngines"])
+            gpu: f64::from(process.gpu),
+            engine: process.gpu_engine.as_deref().map(str::to_owned),
+            engines: process
+                .gpu_engines
                 .iter()
                 .map(|engine| EngineUsage {
-                    id: text(engine, "id").to_owned(),
-                    name: text(engine, "name").to_owned(),
-                    util: engine["util"].as_f64().unwrap_or(f64::NAN),
+                    id: engine.id.to_string(),
+                    name: engine.name.to_string(),
+                    util: f64::from(engine.util),
                 })
                 .collect(),
         }
@@ -194,15 +194,24 @@ mod tests {
 
     #[test]
     fn snapshot_processes_read_their_engines_or_the_engine_label() {
-        let process = serde_json::json!({
-            "gpu": 30.,
-            "gpuEngine": "GPU 0 - 3D",
-            "gpuEngines": [{"id": "1:0:0", "name": "GPU 0 - 3D", "util": 30.}],
-        });
+        let process = argus_core::ProcessRow {
+            gpu: 30.,
+            gpu_engine: Some("GPU 0 - 3D".into()),
+            gpu_engines: vec![argus_core::gpu_process::GpuEngineUsage {
+                id: "1:0:0".into(),
+                name: "GPU 0 - 3D".into(),
+                util: 30.,
+            }],
+            ..Default::default()
+        };
         let reading = GpuUsage::of_process(&process);
         assert_eq!(reading.engines, [named("1:0:0", 30., "GPU 0 - 3D")]);
         // Without contributions the engine label stands for the reading.
-        let labeled = serde_json::json!({"gpu": 40., "gpuEngine": "GPU 0 - 3D"});
+        let labeled = argus_core::ProcessRow {
+            gpu: 40.,
+            gpu_engine: Some("GPU 0 - 3D".into()),
+            ..Default::default()
+        };
         let result = aggregate([
             GpuUsage::of_process(&labeled),
             GpuUsage::of_process(&labeled),
@@ -212,7 +221,7 @@ mod tests {
             (80., Some("GPU 0 - 3D"))
         );
         assert_eq!(
-            aggregate([GpuUsage::of_process(&serde_json::json!({}))]).gpu,
+            aggregate([GpuUsage::of_process(&argus_core::ProcessRow::default())]).gpu,
             0.
         );
     }

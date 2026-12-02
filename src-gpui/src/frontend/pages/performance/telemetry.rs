@@ -132,21 +132,44 @@ fn reading(value: Option<f64>, digits: usize) -> String {
         .map(|v| crate::regional::number!("{v:.digits$}"))
         .unwrap_or_else(missing)
 }
-fn columns_of<'a>(list: &'a [Column], cores: &[Value]) -> Vec<&'a Column> {
+fn core_reading(core: &argus_core::hardware::CpuCoreSensors, field: &str) -> Option<f64> {
+    let val = match field {
+        "clockMhz" => core.clock_mhz,
+        "effectiveMhz" => core.effective_mhz,
+        "celsius" => core.celsius,
+        "distanceToLimit" => core.distance_to_limit,
+        "watts" => core.watts,
+        "vid" => core.vid,
+        "voltage" => core.voltage,
+        "multiplier" => core.multiplier,
+        "c0Percent" => core.c0_percent,
+        "smuC0Percent" => core.smu_c0_percent,
+        "c1Percent" => core.c1_percent,
+        "c6Percent" => core.c6_percent,
+        "osC1Percent" => core.os_c1_percent,
+        "osC2Percent" => core.os_c2_percent,
+        "osC3Percent" => core.os_c3_percent,
+        _ => None,
+    };
+    val.map(f64::from)
+}
+fn columns_of<'a>(
+    list: &'a [Column],
+    cores: &[argus_core::hardware::CpuCoreSensors],
+    mask: &model::SensorFieldMask,
+) -> Vec<&'a Column> {
     list.iter()
         .filter(|column| {
-            cores.iter().any(|core| {
-                core[column.field].is_number()
-                    || values(&core["_knownFields"])
-                        .iter()
-                        .any(|field| field.as_str() == Some(column.field))
-            })
+            cores
+                .iter()
+                .any(|core| core_reading(core, column.field).is_some())
+                || mask.has_core_field(column.field)
         })
         .collect()
 }
-fn cell(core: &Value, column: &Column) -> String {
+fn cell(core: &argus_core::hardware::CpuCoreSensors, column: &Column) -> String {
     reading(
-        core[column.field].as_f64().map(|v| v * column.scale),
+        core_reading(core, column.field).map(|v| v * column.scale),
         column.digits,
     )
 }
@@ -173,24 +196,26 @@ fn extent(values: impl Iterator<Item = f64>, digits: usize, unit: &str) -> Optio
     Some(range(low, high, unit))
 }
 /// Mean of a Windows idle class across logical processors, or none if any lacks it.
-fn os_idle(idle: &[Value], key: &str) -> Option<f64> {
-    if idle.is_empty() || idle.iter().any(|value| !value[key].is_number()) {
+fn os_idle(idle: &[argus_core::hardware::CpuIdle], key: &str) -> Option<f64> {
+    let get = |value: &argus_core::hardware::CpuIdle| match key {
+        "c1" => value.c1,
+        "c2" => value.c2,
+        "c3" => value.c3,
+        _ => None,
+    };
+    if idle.is_empty() || idle.iter().any(|value| get(value).is_none()) {
         return None;
     }
-    Some(idle.iter().map(|value| number(value, key)).sum::<f64>() / idle.len() as f64)
+    Some(idle.iter().filter_map(get).map(f64::from).sum::<f64>() / idle.len() as f64)
 }
-fn limit_text(flags: &[Value], history: bool) -> String {
-    if flags.is_empty()
-        || flags
-            .iter()
-            .any(|flag| !flag[if history { "occurred" } else { "active" }].is_boolean())
-    {
+fn limit_text(flags: &[argus_core::hardware::CpuLimitStatus], history: bool) -> String {
+    if flags.is_empty() {
         return missing();
     }
     let reasons = flags
         .iter()
-        .filter(|flag| boolean(flag, if history { "occurred" } else { "active" }))
-        .map(|flag| label(&format!("performance.cpu.limits.{}", text(flag, "reason"))))
+        .filter(|flag| if history { flag.occurred } else { flag.active })
+        .map(|flag| label(&format!("performance.cpu.limits.{}", flag.reason.as_str())))
         .collect::<Vec<_>>();
     if reasons.is_empty() {
         label(if history {
@@ -213,34 +238,29 @@ fn metric_metadata() -> &'static Value {
 impl Desktop {
     pub(in crate::frontend) fn cpu_details(
         &self,
-        hw: &Value,
+        hw: &argus_core::hardware::Hardware,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let cpu = &hw["cpu"];
-        let sensors = self.sensor_layout.current();
+        let p = self.nav.palette;
+        let cpu = &hw.cpu;
+        let sensors = self.charts.sensor_layout.current();
         let mut cards = Vec::new();
 
         // Processor information.
         let plain = |value: String| div().child(value).into_any_element();
         let mut rows = Vec::new();
-        if !text(cpu, "vendor").is_empty() {
-            rows.push((
-                label("performance.cpu.vendor"),
-                plain(text(cpu, "vendor").into()),
-            ));
+        if !cpu.vendor.is_empty() {
+            rows.push((label("performance.cpu.vendor"), plain(cpu.vendor.clone())));
             rows.push((
                 label("performance.cpu.identity"),
                 plain(format!(
                     "0x{:X} / 0x{:X} / {}",
-                    cpu["family"].as_u64().unwrap_or(0),
-                    cpu["model"].as_u64().unwrap_or(0),
-                    cpu["stepping"]
+                    cpu.family, cpu.model, cpu.stepping
                 )),
             ));
         }
-        if let Some(microcode) = cpu["microcode"].as_u64() {
+        if let Some(microcode) = cpu.microcode {
             rows.push((
                 label("performance.cpu.microcode"),
                 plain(format!("0x{microcode:X}")),
@@ -254,25 +274,17 @@ impl Desktop {
                 label("performance.cpu.thermalNone")
             }),
         ));
-        if sensors.is_object() {
+        if let Some(sensors) = sensors {
             rows.push((
                 label("performance.cpu.driverStatus"),
                 plain(label(&format!(
                     "performance.cpu.sensorState.{}",
-                    match text(sensors, "state") {
-                        "" => "pending",
-                        state => state,
-                    }
+                    sensors.state.as_str()
                 ))),
             ));
         }
         let mut info = self.info_list(rows);
-        let instructions = values(&cpu["instructions"])
-            .iter()
-            .filter_map(Value::as_str)
-            .map(String::from)
-            .collect::<Vec<_>>();
-        if !instructions.is_empty() {
+        if !cpu.instructions.is_empty() {
             // Instruction sets as tags under their label, across both columns.
             info = div()
                 .flex()
@@ -285,7 +297,7 @@ impl Desktop {
                         .child(label("performance.cpu.instructions")),
                 )
                 .child(div().flex().flex_wrap().gap(px(4.)).mt(px(-4.)).children(
-                    instructions.into_iter().map(|name| {
+                    cpu.instructions.iter().map(|&name| {
                         div()
                             .px(px(6.))
                             .py(px(1.))
@@ -309,17 +321,19 @@ impl Desktop {
 
         // Temperature and power charts.
         let temperature = self
+            .charts
             .timeline
             .samples
-            .contains_key(model::CPU_TEMPERATURE_SERIES)
+            .contains_key(&model::SeriesKey::CpuTemperature)
             .then_some(model::CPU_TEMPERATURE_SERIES);
-        let package = hw["power"]["package"].as_f64();
+        let package = hw.power.package.map(f64::from);
         if temperature.is_some() || package.is_some() {
             let span = charts::span_label(self.interval);
-            let series = |key: &str| {
-                self.timeline
+            let series = |key: model::SeriesKey| {
+                self.charts
+                    .timeline
                     .samples
-                    .get(&model::series_key(&self.snapshot, key))
+                    .get(&key)
                     .map(|list| {
                         list.iter()
                             .rev()
@@ -330,9 +344,15 @@ impl Desktop {
                     .unwrap_or_default()
             };
             let summary = join(vec![
-                temperature.and_then(|key| extent(series(key).into_iter(), 0, "°C")),
+                temperature.and_then(|_| {
+                    extent(
+                        series(model::SeriesKey::CpuTemperature).into_iter(),
+                        0,
+                        "°C",
+                    )
+                }),
                 package.and_then(|_| {
-                    let list = series("hardware.power.package");
+                    let list = series(model::SeriesKey::PowerPackage);
                     if list.is_empty() {
                         return None;
                     }
@@ -400,7 +420,7 @@ impl Desktop {
             );
         }
 
-        if sensors.is_object() {
+        if let Some(sensors) = sensors {
             cards.push(self.card(
                 label("performance.cpu.telemetryTitle"),
                 None,
@@ -408,19 +428,25 @@ impl Desktop {
                 false,
                 self.sensor_groups(sensors, self.detail_width(window), cx),
             ));
-            let cores = values(&sensors["cores"]);
-            if !cores.is_empty() && !columns_of(&CORE_COLUMNS, cores).is_empty() {
+            let cores = &sensors.cores;
+            if !cores.is_empty()
+                && !columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout).is_empty()
+            {
                 let summary = join(vec![
                     Some(tr!("performance.cpu.coreCount", count = cores.len())),
                     extent(
                         cores
                             .iter()
-                            .filter_map(|c| c["clockMhz"].as_f64())
+                            .filter_map(|c| c.clock_mhz.map(f64::from))
                             .map(|v| v / 1000.),
                         2,
                         "GHz",
                     ),
-                    extent(cores.iter().filter_map(|c| c["celsius"].as_f64()), 0, "°C"),
+                    extent(
+                        cores.iter().filter_map(|c| c.celsius.map(f64::from)),
+                        0,
+                        "°C",
+                    ),
                 ]);
                 cards.push(self.card(
                     label("performance.cpu.perCore"),
@@ -430,16 +456,16 @@ impl Desktop {
                     self.core_table(cores, cx),
                 ));
             }
-            let board = !values(&sensors["boardFans"]).is_empty()
-                || !values(&sensors["boardMetrics"]).is_empty();
-            let limits = values(&sensors["limits"]);
+            let board = !sensors.board_fans.is_empty() || !sensors.board_metrics.is_empty();
+            let limits = &sensors.limits;
             if board || !limits.is_empty() {
                 let mut pair = Vec::new();
                 if board {
-                    let fans = values(&sensors["boardFans"]);
-                    let temperature = values(&sensors["boardMetrics"])
+                    let fans = &sensors.board_fans;
+                    let temperature = sensors
+                        .board_metrics
                         .iter()
-                        .find(|metric| text(metric, "kind").ends_with("Celsius"));
+                        .find(|metric| metric.kind.as_str().ends_with("Celsius"));
                     let summary = join(vec![
                         (!fans.is_empty())
                             .then(|| tr!("performance.cpu.fanCount", count = fans.len())),
@@ -448,30 +474,30 @@ impl Desktop {
                                 "{} {} °C",
                                 label(&format!(
                                     "performance.cpu.boardMetrics.{}",
-                                    text(metric, "kind")
+                                    metric.kind.as_str()
                                 )),
-                                reading(metric["value"].as_f64(), 1)
+                                reading(Some(f64::from(metric.value)), 1)
                             )
                         }),
                     ]);
                     pair.push(self.card(
                         label("performance.cpu.boardSensor"),
-                        sensors["boardSensor"].as_str().map(String::from),
+                        sensors.board_sensor.clone(),
                         Some(summary),
                         false,
                         self.board_sensors(sensors),
                     ));
                 }
                 if !limits.is_empty() {
-                    let active = limits.iter().any(|flag| boolean(flag, "active"));
+                    let active = limits.iter().any(|flag| flag.active == Some(true));
                     let reasons = limits
                         .iter()
-                        .filter(|flag| boolean(flag, "active"))
+                        .filter(|flag| flag.active == Some(true))
                         .map(|flag| {
-                            label(&format!("performance.cpu.limits.{}", text(flag, "reason")))
+                            label(&format!("performance.cpu.limits.{}", flag.reason.as_str()))
                         })
                         .collect::<Vec<_>>();
-                    let summary = if limits.iter().all(|flag| !flag["active"].is_boolean()) {
+                    let summary = if limits.iter().all(|flag| flag.active.is_none()) {
                         missing()
                     } else if reasons.is_empty() {
                         label("performance.cpu.limitsNone")
@@ -502,7 +528,7 @@ impl Desktop {
             }
         }
 
-        let idle = values(&hw["cpuIdle"]);
+        let idle = &hw.cpu_idle;
         if let Some(summary) = self.idle_summary(sensors, idle) {
             cards.push(self.card(
                 label("performance.cpu.idleTitle"),
@@ -519,10 +545,11 @@ impl Desktop {
             .children(cards)
             .into_any_element()
     }
-    fn sensor_summary(&self, sensors: &Value, package: Option<f64>) -> String {
-        let temperature = sensors["controlCelsius"]
-            .as_f64()
-            .or_else(|| sensors["packageCelsius"].as_f64());
+    fn sensor_summary(&self, sensors: &model::PresentedCpuSensors, package: Option<f64>) -> String {
+        let temperature = sensors
+            .control_celsius
+            .or(sensors.package_celsius)
+            .map(f64::from);
         join(vec![
             temperature.map(|t| {
                 format!(
@@ -531,8 +558,9 @@ impl Desktop {
                     reading(Some(t), 0)
                 )
             }),
-            sensors["coreVoltage"]
-                .as_f64()
+            sensors
+                .core_voltage
+                .map(f64::from)
                 .map(|v| {
                     format!(
                         "{} {} V",
@@ -541,7 +569,7 @@ impl Desktop {
                     )
                 })
                 .or_else(|| {
-                    sensors["coreVid"].as_f64().map(|v| {
+                    sensors.core_vid.map(f64::from).map(|v| {
                         format!(
                             "{} {} V",
                             label("performance.cpu.coreVid"),
@@ -571,7 +599,7 @@ impl Desktop {
                 div()
                     .flex_grow(1.)
                     .text_size(theme::font(11.))
-                    .text_color(self.palette.muted)
+                    .text_color(self.nav.palette.muted)
                     .line_clamp(2)
                     .text_ellipsis()
                     .child(name),
@@ -587,7 +615,7 @@ impl Desktop {
                     .child(
                         div()
                             .text_size(theme::font(12.))
-                            .text_color(self.palette.muted)
+                            .text_color(self.nav.palette.muted)
                             .child(unit.to_owned()),
                     ),
             )
@@ -603,17 +631,24 @@ impl Desktop {
             .children(readings)
             .into_any_element()
     }
-    fn sensor_groups(&self, sensors: &Value, width: f32, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+    fn sensor_groups(
+        &self,
+        sensors: &model::PresentedCpuSensors,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
         let metadata = metric_metadata();
-        let metrics = values(&sensors["metrics"]);
+        let metrics = &sensors.metrics;
         // The card's padding and border.
         let card_width = (width - 34.).max(200.);
         let group_columns = ((card_width + 28.) / (280. + 28.)).floor().max(1.);
         let group_width = (card_width - 28. * (group_columns - 1.)) / group_columns;
-        let core_voltage = (sensors["coreVoltage"].is_number()
-            || self.sensor_layout.has_field("coreVoltage"))
-            && !metrics.iter().any(|m| text(m, "kind") == "coreVoltage");
+        let core_voltage = (sensors.core_voltage.is_some()
+            || self.charts.sensor_layout.has_field("coreVoltage"))
+            && !metrics
+                .iter()
+                .any(|m| m.kind == argus_core::hardware::CpuMetricKind::CoreVoltage);
         let mut groups = Vec::new();
         for (group, title) in GROUPS {
             let mut readings = Vec::new();
@@ -622,17 +657,17 @@ impl Desktop {
                     readings.push(
                         self.sensor_reading(
                             label("performance.cpu.coreVoltage"),
-                            reading(sensors["coreVoltage"].as_f64(), 3),
+                            reading(sensors.core_voltage.map(f64::from), 3),
                             "V",
                         )
                         .into_any_element(),
                     );
                 }
-                if sensors["coreVid"].is_number() || self.sensor_layout.has_field("coreVid") {
+                if sensors.core_vid.is_some() || self.charts.sensor_layout.has_field("coreVid") {
                     readings.push(
                         self.sensor_reading(
                             label("performance.cpu.coreVid"),
-                            reading(sensors["coreVid"].as_f64(), 3),
+                            reading(sensors.core_vid.map(f64::from), 3),
                             "V",
                         )
                         .into_any_element(),
@@ -640,26 +675,26 @@ impl Desktop {
                 }
             }
             if group == "temperature" {
-                if sensors["controlCelsius"].is_number()
-                    || self.sensor_layout.has_field("controlCelsius")
+                if sensors.control_celsius.is_some()
+                    || self.charts.sensor_layout.has_field("controlCelsius")
                 {
                     readings.push(
                         self.sensor_reading(
                             label("performance.cpu.controlTemperature"),
-                            reading(sensors["controlCelsius"].as_f64(), 0),
+                            reading(sensors.control_celsius.map(f64::from), 0),
                             "°C",
                         )
                         .into_any_element(),
                     );
                 }
-                for ccd in values(&sensors["ccdTemperatures"]) {
+                for ccd in &sensors.ccd_temperatures {
                     readings.push(
                         self.sensor_reading(
                             tr!(
                                 "performance.cpu.ccdTemperature",
-                                index = ccd["index"].as_u64().unwrap_or(0) + 1
+                                index = u32::from(ccd.index) + 1
                             ),
-                            reading(ccd["celsius"].as_f64(), 0),
+                            reading(Some(f64::from(ccd.celsius)), 0),
                             "°C",
                         )
                         .into_any_element(),
@@ -675,21 +710,21 @@ impl Desktop {
                     {
                         continue;
                     }
-                    let Some(metric) = metrics.iter().find(|m| text(m, "kind") == kind) else {
+                    let Some(metric) = metrics.iter().find(|m| m.kind.as_str() == kind) else {
                         continue;
                     };
-                    let source = match text(metric, "source") {
-                        "smu" => "SMU",
-                        "svi2" => "SVI2",
-                        "svi3" => "SVI3",
-                        _ => "MSR",
+                    let source = match metric.source {
+                        argus_core::hardware::CpuSensorSource::Smu => "SMU",
+                        argus_core::hardware::CpuSensorSource::Svi2 => "SVI2",
+                        argus_core::hardware::CpuSensorSource::Svi3 => "SVI3",
+                        argus_core::hardware::CpuSensorSource::Msr => "MSR",
                     };
                     let tip = tr!("performance.cpu.source", source = source);
                     readings.push(
                         self.sensor_reading(
                             label(&format!("performance.cpu.metrics.{kind}")),
                             reading(
-                                metric["value"].as_f64(),
+                                metric.value.map(f64::from),
                                 spec["digits"].as_u64().unwrap_or(1) as usize,
                             ),
                             text(spec, "unit"),
@@ -718,15 +753,15 @@ impl Desktop {
             );
         }
         let _ = cx;
-        let status = sensors["smuState"]
-            .as_str()
-            .filter(|state| *state != "ready")
+        let status = sensors
+            .smu_state
+            .filter(|state| *state != argus_core::hardware::SmuState::Ready)
             .map(|state| match state {
-                "unsupportedTable" => tr!(
+                argus_core::hardware::SmuState::UnsupportedTable => tr!(
                     "performance.cpu.smuUnsupported",
-                    version = format!("0x{:08X}", sensors["smuTableVersion"].as_u64().unwrap_or(0))
+                    version = format!("0x{:08X}", sensors.smu_table_version.unwrap_or(0))
                 ),
-                "pending" => label("performance.cpu.smuPending"),
+                argus_core::hardware::SmuState::Pending => label("performance.cpu.smuPending"),
                 _ => label("performance.cpu.smuUnavailable"),
             });
         div()
@@ -758,7 +793,7 @@ impl Desktop {
         header: Vec<AnyElement>,
         rows: Vec<Vec<AnyElement>>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let columns = header.len() as u16;
         let cell = |content: AnyElement, first: bool, head: bool| {
             div()
@@ -813,21 +848,23 @@ impl Desktop {
             })
             .into_any_element()
     }
-    fn core_table(&self, cores: &[Value], _cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let columns = columns_of(&CORE_COLUMNS, cores);
-        let hybrid = cores.iter().any(|core| boolean(core, "efficient"));
+    fn core_table(
+        &self,
+        cores: &[argus_core::hardware::CpuCoreSensors],
+        _cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let columns = columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout);
+        let hybrid = cores.iter().any(|core| core.efficient);
         let limit_flags = cores.iter().any(|core| {
-            !values(&core["limits"]).is_empty()
-                || values(&core["_knownFields"])
-                    .iter()
-                    .any(|field| field.as_str() == Some("limits"))
+            !core.limits.is_empty() || self.charts.sensor_layout.has_core_field("limits")
         });
         let throttling = cores.iter().any(|core| {
-            core["thermalThrottling"].is_boolean()
-                || values(&core["_knownFields"])
-                    .iter()
-                    .any(|field| field.as_str() == Some("thermalThrottling"))
+            core.thermal_throttling.is_some()
+                || self
+                    .charts
+                    .sensor_layout
+                    .has_core_field("thermalThrottling")
         });
         let mut header = vec![self.head_cell(label("performance.cpu.columnCore"), None)];
         if hybrid {
@@ -842,23 +879,27 @@ impl Desktop {
             header.push(self.head_cell(label("performance.cpu.thermalThrottle"), None));
         }
         let plain = |value: String| div().child(value).into_any_element();
-        let threads = values(&self.snapshot["hardware"]["cpu"]["threads"]);
+        let threads = self
+            .snapshot
+            .as_deref()
+            .map(|snap| snap.hardware.cpu.threads.as_slice())
+            .unwrap_or(&[]);
         let rows = cores
             .iter()
             .map(|core| {
                 let mut row = vec![plain(tr!(
                     "performance.cpu.coreName",
-                    index = core["core"].as_u64().unwrap_or(0) + 1
+                    index = core.core + 1
                 ))];
                 if hybrid {
                     // The sensors name efficiency cores only; the topology
                     // tells which of them are low-power ones.
                     let low_power = threads.iter().any(|thread| {
-                        boolean(thread, "lowPower")
-                            && thread["group"] == core["group"]
-                            && thread["processor"] == core["processor"]
+                        thread.low_power
+                            && thread.group == core.group
+                            && thread.processor == core.processor
                     });
-                    row.push(plain(label(if !boolean(core, "efficient") {
+                    row.push(plain(label(if !core.efficient {
                         "performance.cpu.pCore"
                     } else if low_power {
                         "performance.cpu.lpCore"
@@ -870,8 +911,8 @@ impl Desktop {
                     row.push(plain(cell(core, column)));
                 }
                 if limit_flags {
-                    let flags = values(&core["limits"]);
-                    let active = flags.iter().any(|flag| boolean(flag, "active"));
+                    let flags = &core.limits;
+                    let active = flags.iter().any(|flag| flag.active);
                     let tip = format!(
                         "{}\n{}: {}",
                         limit_text(flags, false),
@@ -880,14 +921,14 @@ impl Desktop {
                     );
                     row.push(
                         div()
-                            .id(SharedString::from(format!("core-limit-{}", core["core"])))
+                            .id(SharedString::from(format!("core-limit-{}", core.core)))
                             .when(active, |d| d.text_color(p.danger))
                             .child(limit_text(flags, false))
                             .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
                             .into_any_element(),
                     );
                 } else if throttling {
-                    let state = core["thermalThrottling"].as_bool();
+                    let state = core.thermal_throttling;
                     row.push(
                         div()
                             .when(state == Some(true), |d| d.text_color(p.danger))
@@ -904,8 +945,12 @@ impl Desktop {
             .collect();
         self.sensor_table("core-readings", header, rows)
     }
-    fn package_limits(&self, limits: &[Value], _cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+    fn package_limits(
+        &self,
+        limits: &[model::PresentedLimit],
+        _cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
         let hint = label("performance.cpu.limitHistoryHint");
         let history_head = {
             let hint = hint.clone();
@@ -923,15 +968,15 @@ impl Desktop {
         let rows = limits
             .iter()
             .map(|flag| {
-                let reason = text(flag, "reason");
+                let reason = flag.reason.as_str();
                 let hint = hint.clone();
                 vec![
                     div()
                         .child(label(&format!("performance.cpu.limits.{reason}")))
                         .into_any_element(),
                     div()
-                        .when(boolean(flag, "active"), |d| d.text_color(p.danger))
-                        .child(match flag["active"].as_bool() {
+                        .when(flag.active == Some(true), |d| d.text_color(p.danger))
+                        .child(match flag.active {
                             Some(true) => label("performance.cpu.throttleActive"),
                             Some(false) => label("performance.cpu.throttleInactive"),
                             None => missing(),
@@ -939,7 +984,7 @@ impl Desktop {
                         .into_any_element(),
                     div()
                         .id(SharedString::from(format!("limit-history-{reason}")))
-                        .child(match flag["occurred"].as_bool() {
+                        .child(match flag.occurred {
                             Some(true) => label("performance.cpu.limitLogged"),
                             Some(false) => label("performance.cpu.limitNever"),
                             None => missing(),
@@ -951,28 +996,28 @@ impl Desktop {
             .collect();
         self.sensor_table("package-limits", header, rows)
     }
-    fn board_sensors(&self, sensors: &Value) -> AnyElement {
+    fn board_sensors(&self, sensors: &model::PresentedCpuSensors) -> AnyElement {
         let mut readings = Vec::new();
-        for metric in values(&sensors["boardMetrics"]) {
-            let kind = text(metric, "kind");
+        for metric in &sensors.board_metrics {
+            let kind = metric.kind.as_str();
             let temperature = kind.ends_with("Celsius");
             readings.push(
                 self.sensor_reading(
                     label(&format!("performance.cpu.boardMetrics.{kind}")),
-                    reading(metric["value"].as_f64(), if temperature { 1 } else { 3 }),
+                    reading(
+                        Some(f64::from(metric.value)),
+                        if temperature { 1 } else { 3 },
+                    ),
                     if temperature { "°C" } else { "V" },
                 )
                 .into_any_element(),
             );
         }
-        for fan in values(&sensors["boardFans"]) {
+        for fan in &sensors.board_fans {
             readings.push(
                 self.sensor_reading(
-                    tr!(
-                        "performance.cpu.fan",
-                        index = fan["channel"].as_u64().unwrap_or(0) + 1
-                    ),
-                    reading(fan["rpm"].as_f64(), 0),
+                    tr!("performance.cpu.fan", index = u32::from(fan.channel) + 1),
+                    reading(Some(f64::from(fan.rpm)), 0),
                     "RPM",
                 )
                 .into_any_element(),
@@ -981,16 +1026,20 @@ impl Desktop {
         self.reading_grid(readings, 320.)
     }
     /// SMU residency averaged over the cores when the driver maps it, else the Windows classes.
-    fn idle_summary(&self, sensors: &Value, idle: &[Value]) -> Option<String> {
-        let cores = values(&sensors["cores"]);
-        let smu = columns_of(&IDLE_COLUMNS[..3], cores);
+    fn idle_summary(
+        &self,
+        sensors: Option<&model::PresentedCpuSensors>,
+        idle: &[argus_core::hardware::CpuIdle],
+    ) -> Option<String> {
+        let cores = sensors.map(|s| s.cores.as_slice()).unwrap_or(&[]);
+        let smu = columns_of(&IDLE_COLUMNS[..3], cores, &self.charts.sensor_layout);
         if !smu.is_empty() {
             let parts = smu
                 .iter()
                 .map(|column| {
                     let list = cores
                         .iter()
-                        .filter_map(|core| core[column.field].as_f64())
+                        .filter_map(|core| core_reading(core, column.field))
                         .collect::<Vec<_>>();
                     Some(format!(
                         "{} {}%",
@@ -1021,7 +1070,12 @@ impl Desktop {
         })
     }
     /// Windows idle classes averaged over the logical processors, then SMU residency per core.
-    fn idle_states(&self, sensors: &Value, idle: &[Value], _cx: &mut Context<Self>) -> AnyElement {
+    fn idle_states(
+        &self,
+        sensors: Option<&model::PresentedCpuSensors>,
+        idle: &[argus_core::hardware::CpuIdle],
+        _cx: &mut Context<Self>,
+    ) -> AnyElement {
         let mut body = div().flex().flex_col().gap(px(20.));
         let windows = OS_IDLE
             .iter()
@@ -1049,8 +1103,8 @@ impl Desktop {
                     .tooltip(move |window, cx| widgets::tooltip(source.clone(), window, cx)),
             );
         }
-        let cores = values(&sensors["cores"]);
-        let columns = columns_of(&IDLE_COLUMNS, cores);
+        let cores = sensors.map(|s| s.cores.as_slice()).unwrap_or(&[]);
+        let columns = columns_of(&IDLE_COLUMNS, cores, &self.charts.sensor_layout);
         if !columns.is_empty() {
             let mut header = vec![self.head_cell(label("performance.cpu.columnCore"), None)];
             for column in &columns {
@@ -1061,10 +1115,7 @@ impl Desktop {
                 .map(|core| {
                     let mut row = vec![
                         div()
-                            .child(tr!(
-                                "performance.cpu.coreName",
-                                index = core["core"].as_u64().unwrap_or(0) + 1
-                            ))
+                            .child(tr!("performance.cpu.coreName", index = core.core + 1))
                             .into_any_element(),
                     ];
                     for column in &columns {

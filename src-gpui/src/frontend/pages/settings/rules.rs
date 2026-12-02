@@ -16,7 +16,7 @@ impl Desktop {
     // ---- Rules ------------------------------------------------------------------
 
     fn add_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(input) = self.ui.inputs.get("ruleDraft").cloned() else {
+        let Some(input) = self.overlay.inputs.get("ruleDraft").cloned() else {
             return;
         };
         let name = input.read(cx).value().trim().to_owned();
@@ -28,7 +28,7 @@ impl Desktop {
             .iter()
             .any(|r| model::same_executable_name(text(r, "name"), &name))
         {
-            self.ui.errors.insert(
+            self.overlay.errors.insert(
                 "ruleDraft".into(),
                 tr!("settings.rules.exists", name = name),
             );
@@ -43,16 +43,18 @@ impl Desktop {
                 .as_nanos()
         );
         rules.push(json!({"id":id,"name":name,"enabled":true,"priority":null,"efficiency":true}));
-        self.request(
-            "set_rules",
-            json!({"rules":rules}),
-            Some("settings"),
-            window,
-            cx,
-        );
+        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+            self.request(
+                crate::app_command::AppCommand::SetRules { rules },
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
         input.update(cx, |state, cx| state.set_value("", window, cx));
-        self.ui.errors.remove("ruleDraft");
-        self.ui.focus_rule = Some((id, Instant::now()));
+        self.overlay.errors.remove("ruleDraft");
+        self.nav.focus_rule = Some((id, Instant::now()));
         cx.notify();
     }
 
@@ -65,13 +67,15 @@ impl Desktop {
                 }
             }
         }
-        self.request(
-            "set_rules",
-            json!({"rules":rules}),
-            Some("settings"),
-            window,
-            cx,
-        );
+        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+            self.request(
+                crate::app_command::AppCommand::SetRules { rules },
+                Some("settings"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
     }
 
     pub(super) fn rule_cards(
@@ -81,7 +85,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let p = self.palette;
+        let p = self.nav.palette;
         let input = self.inline_input(
             "ruleDraft",
             "",
@@ -114,7 +118,7 @@ impl Desktop {
             self.glyph("BoltIcon"),
             label("settings.rules.title"),
             Some(label("settings.rules.desc").into_any_element()),
-            self.ui.errors.get("ruleDraft").cloned(),
+            self.overlay.errors.get("ruleDraft").cloned(),
             vec![add],
         ));
         let stats = self.data.get("ruleStats").cloned().unwrap_or(Value::Null);
@@ -122,10 +126,11 @@ impl Desktop {
             let id = text(&rule, "id").to_owned();
             let name = text(&rule, "name").to_owned();
             let enabled = boolean(&rule, "enabled");
-            let process = values(&self.snapshot["processes"])
-                .iter()
-                .find(|q| model::same_executable_name(text(q, "name"), &name))
-                .cloned();
+            let process = self.snapshot.as_ref().and_then(|s| {
+                s.processes
+                    .iter()
+                    .find(|q| model::same_executable_name(&q.name, &name))
+            });
             let stat = stats.get(&id).cloned().or_else(|| {
                 values(&stats)
                     .iter()
@@ -251,24 +256,26 @@ impl Desktop {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     let mut rules = values(&this.data["settings"]["rules"]).to_vec();
                     rules.retain(|r| r["id"] != id.as_str());
-                    this.request(
-                        "set_rules",
-                        json!({"rules":rules}),
-                        Some("settings"),
-                        window,
-                        cx,
-                    );
+                    if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
+                        this.request(
+                            crate::app_command::AppCommand::SetRules { rules },
+                            Some("settings"),
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
+                        );
+                    }
                 }))
                 .into_any_element()
             };
             let focused = self
-                .ui
+                .nav
                 .focus_rule
                 .as_ref()
                 .is_some_and(|(rule, _)| *rule == id);
             let card = self.setting(
                 &format!("rule-{id}"),
-                self.process_icon(process.as_ref(), 20., cx),
+                self.process_icon(process, 20., cx),
                 div().font_weight(theme::LABEL_WEIGHT).child(name.clone()),
                 Some(summary.into_any_element()),
                 None,

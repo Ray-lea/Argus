@@ -34,13 +34,15 @@ impl Desktop {
             values.iter().position(|v| *v == current),
             false,
             move |this, index, window, cx| {
-                this.request(
-                    "set_language",
-                    json!({"language":values[index]}),
-                    Some("settings"),
-                    window,
-                    cx,
-                );
+                if let Ok(language) = serde_json::from_value(json!(values[index])) {
+                    this.request(
+                        crate::app_command::AppCommand::SetLanguage { language },
+                        Some("settings"),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }
             },
             cx,
         )
@@ -83,12 +85,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let value = self.appearance_value(setting);
         let input = self.appearance_input(setting, window, cx);
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let held = self
-            .ui
+            .overlay
             .spin
             .as_ref()
             .is_some_and(|spin| std::ptr::eq(spin.setting, setting));
@@ -120,7 +122,7 @@ impl Desktop {
                             _ => return,
                         };
                         cx.stop_propagation();
-                        let Some(input) = this.ui.inputs.get(setting.key).cloned() else {
+                        let Some(input) = this.overlay.inputs.get(setting.key).cloned() else {
                             return;
                         };
                         if let Some(next) = setting.spin(&input.read(cx).value(), up) {
@@ -171,9 +173,9 @@ impl Desktop {
 
     fn appearance_value(&self, setting: &appearance::Setting) -> u32 {
         if setting.key == appearance::SCALE.key {
-            self.ui_scale
+            self.nav.ui_scale
         } else {
-            self.font_size
+            self.nav.font_size
         }
     }
 
@@ -184,7 +186,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
-        if let Some(input) = self.ui.inputs.get(setting.key).cloned() {
+        if let Some(input) = self.overlay.inputs.get(setting.key).cloned() {
             return input;
         }
         let value = self.appearance_value(setting).to_string();
@@ -205,7 +207,9 @@ impl Desktop {
                 _ => {}
             },
         ));
-        self.ui.inputs.insert(setting.key.into(), input.clone());
+        self.overlay
+            .inputs
+            .insert(setting.key.into(), input.clone());
         input
     }
 
@@ -221,7 +225,7 @@ impl Desktop {
         if value != self.appearance_value(setting) {
             self.preference(setting.key, json!(value), window, cx);
         }
-        if let Some(input) = self.ui.inputs.get(setting.key).cloned() {
+        if let Some(input) = self.overlay.inputs.get(setting.key).cloned() {
             let text = value.to_string();
             if input.read(cx).value().as_ref() != text {
                 input.update(cx, |state, cx| state.set_value(text, window, cx));
@@ -244,10 +248,10 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let dark = self.palette.dark;
+        let dark = self.nav.palette.dark;
         let scale = window.scale_factor();
         let half = |up: bool| {
-            let lit = self.ui.spin_hover == Some((setting.key, up));
+            let lit = self.overlay.spin_hover == Some((setting.key, up));
             let color = theme::token(
                 if lit {
                     "spin-arrow-hover"
@@ -267,9 +271,9 @@ impl Desktop {
                 .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     let here = Some((setting.key, up));
                     if *hovered {
-                        this.ui.spin_hover = here;
-                    } else if this.ui.spin_hover == here {
-                        this.ui.spin_hover = None;
+                        this.overlay.spin_hover = here;
+                    } else if this.overlay.spin_hover == here {
+                        this.overlay.spin_hover = None;
                     }
                     cx.notify();
                 }))
@@ -286,7 +290,7 @@ impl Desktop {
                             let snap = |v: Pixels| px((f32::from(v) * s).round() / s);
                             let size = size(px(15.), px(9.));
                             let origin = bounds.center() - point(size.width / 2., size.height / 2.);
-                            let _ = window.paint_image_subpixel(
+                            let _ = window.paint_image_subpixel_static(
                                 Bounds::new(point(snap(origin.x), snap(origin.y)), size),
                                 arrow,
                                 0,
@@ -314,7 +318,7 @@ impl Desktop {
                     owner.upgrade().filter(|desktop| {
                         desktop
                             .read(cx)
-                            .ui
+                            .overlay
                             .spin
                             .as_ref()
                             .is_some_and(|spin| std::ptr::eq(spin.setting, setting))
@@ -370,7 +374,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(input) = self.ui.inputs.get(setting.key).cloned() else {
+        let Some(input) = self.overlay.inputs.get(setting.key).cloned() else {
             return;
         };
         input.update(cx, |state, cx| state.focus(window, cx));
@@ -387,7 +391,7 @@ impl Desktop {
                     .timer(due.saturating_duration_since(now))
                     .await;
                 let held = this.update_in(cx, |this, window, cx| {
-                    let Some(spin) = this.ui.spin.as_ref() else {
+                    let Some(spin) = this.overlay.spin.as_ref() else {
                         return false;
                     };
                     if let Some(up) = spin.over {
@@ -400,7 +404,7 @@ impl Desktop {
                 }
             }
         });
-        self.ui.spin = Some(widgets::Spin {
+        self.overlay.spin = Some(widgets::Spin {
             setting,
             over: Some(up),
             repeat,
@@ -416,7 +420,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(input) = self.ui.inputs.get(setting.key).cloned() else {
+        let Some(input) = self.overlay.inputs.get(setting.key).cloned() else {
             return;
         };
         let text = input.read(cx).value();
@@ -437,18 +441,18 @@ impl Desktop {
     ) {
         if !pressed {
             self.spin_release(window, cx);
-        } else if let Some(spin) = &mut self.ui.spin {
+        } else if let Some(spin) = &mut self.overlay.spin {
             spin.over = over;
         }
     }
 
     /// Releasing the spin button commits the value shown in the box.
     fn spin_release(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(spin) = self.ui.spin.take() else {
+        let Some(spin) = self.overlay.spin.take() else {
             return;
         };
         drop(spin.repeat);
-        if let Some(input) = self.ui.inputs.get(spin.setting.key).cloned() {
+        if let Some(input) = self.overlay.inputs.get(spin.setting.key).cloned() {
             let next = spin.setting.parse(&input.read(cx).value());
             self.commit_appearance(spin.setting, next, window, cx);
         }

@@ -161,7 +161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             Ok(_) => serde_json::json!({"available":false,"unexpectedReply":true}),
             Err(error) => {
-                serde_json::json!({"available":false,"requestFailed":true,"error":argus_core::diagnostics::failure(&error)})
+                serde_json::json!({"available":false,"requestFailed":true,"error":error.diagnostic()})
             }
         };
         println!(

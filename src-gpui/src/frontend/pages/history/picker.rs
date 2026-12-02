@@ -86,7 +86,7 @@ pub(super) struct Picker {
     /// Where the map was laid out, for the pointer.
     map: Rc<Cell<Bounds<Pixels>>>,
     /// What the hours were last asked for, and the events when.
-    asked: Option<Value>,
+    asked: Option<(i64, i64, Vec<String>)>,
     events_asked: Option<Instant>,
     /// The days and hours worked out from the answer, and for which answer.
     derived: Option<(DerivedKey, Derived)>,
@@ -279,10 +279,10 @@ impl Desktop {
     pub(super) fn history_open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open_dialog("historyRange", json!({}), window, cx);
         let now = self.history_now();
-        let (from, to) = self.history.extent;
-        let picker = Picker::new(from, to.min(now), self.history.follow);
+        let (from, to) = self.perf.history.extent;
+        let picker = Picker::new(from, to.min(now), self.perf.history.follow);
         self.history_picker_inputs(window, cx);
-        self.history.picker = Some(picker);
+        self.perf.history.picker = Some(picker);
         self.history_picker_fill(window, cx);
         self.history_picker_load(window, cx);
         cx.notify();
@@ -290,16 +290,17 @@ impl Desktop {
 
     /// The dialog closed (Cancel, Esc, a range applied): the pending range goes.
     pub(in crate::frontend) fn history_picker_closed(&mut self) {
-        self.history.picker = None;
+        self.perf.history.picker = None;
     }
 
     /// Closes the dialog once a range is applied.
     fn history_end_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.history.picker = None;
+        self.perf.history.picker = None;
         if self
+            .overlay
             .modal
             .as_ref()
-            .is_some_and(|m| m.kind == "historyRange")
+            .is_some_and(|m| m.kind == crate::frontend::dialogs::ModalKind::HistoryRange)
         {
             self.close_overlay(window, cx);
         }
@@ -308,7 +309,7 @@ impl Desktop {
     /// The start and end boxes, made once: Enter in either applies.
     fn history_picker_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for key in ["historyFrom", "historyTo"] {
-            if self.ui.inputs.contains_key(key) {
+            if self.overlay.inputs.contains_key(key) {
                 continue;
             }
             let input = cx.new(|cx| InputState::new(window, cx));
@@ -321,17 +322,17 @@ impl Desktop {
                     }
                 },
             ));
-            self.ui.inputs.insert(key.into(), input);
+            self.overlay.inputs.insert(key.into(), input);
         }
     }
 
     /// Writes the pending range into the boxes.
     fn history_picker_fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(picker) = &self.history.picker else {
+        let Some(picker) = &self.perf.history.picker else {
             return;
         };
         for (key, ts) in [("historyFrom", picker.from), ("historyTo", picker.to)] {
-            if let Some(input) = self.ui.inputs.get(key).cloned() {
+            if let Some(input) = self.overlay.inputs.get(key).cloned() {
                 let text = format_local(ts);
                 input.update(cx, |state, cx| state.set_value(text, window, cx));
             }
@@ -348,8 +349,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let now = self.history_now();
-        let first = self.history.first.unwrap_or(from);
-        let Some(picker) = &mut self.history.picker else {
+        let first = self.perf.history.first.unwrap_or(from);
+        let Some(picker) = &mut self.perf.history.picker else {
             return;
         };
         picker.from = from.max(first.min(from)).min(now);
@@ -370,7 +371,7 @@ impl Desktop {
         let now = self.history_now();
         let overview = self.prefs.get::<bool>("history.overview", false);
         let heat = self.history_heat();
-        let Some(picker) = &mut self.history.picker else {
+        let Some(picker) = &mut self.perf.history.picker else {
             return;
         };
         let today = date_of(now);
@@ -385,16 +386,11 @@ impl Desktop {
         if let Some((_, needs)) = HEATS.iter().find(|(key, _)| *key == heat) {
             keys.extend(needs.iter().filter(|k| **k != "cpu"));
         }
-        let args = json!({
-            "from": from,
-            "to": now,
-            "bucket": HOUR,
-            "origin": from,
-            "keys": keys,
-        });
-        let ask_hours = picker.asked.as_ref() != Some(&args);
+        let keys = keys.into_iter().map(str::to_owned).collect::<Vec<_>>();
+        let ask_key = (from, now, keys.clone());
+        let ask_hours = picker.asked.as_ref() != Some(&ask_key);
         if ask_hours {
-            picker.asked = Some(args.clone());
+            picker.asked = Some(ask_key);
         }
         let ask_events = overview
             && picker
@@ -404,11 +400,31 @@ impl Desktop {
             picker.events_asked = Some(Instant::now());
         }
         if ask_hours {
-            self.request("history_points", args, Some("historyDays"), window, cx);
+            self.request(
+                crate::app_command::AppCommand::HistoryPoints {
+                    from,
+                    to: now,
+                    bucket: HOUR,
+                    origin: from,
+                    keys,
+                },
+                Some("historyDays"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
         if ask_events {
-            let args = json!({ "from": start, "to": now });
-            self.request("history_events", args, Some("historyEvents"), window, cx);
+            self.request(
+                crate::app_command::AppCommand::HistoryEvents {
+                    from: start,
+                    to: now,
+                },
+                Some("historyEvents"),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
     }
 
@@ -433,22 +449,22 @@ impl Desktop {
         let now = self.history_now();
         match preset {
             Preset::Last(length) => {
-                self.history.set_range(Range::Last(length), clock);
+                self.perf.history.set_range(Range::Last(length), clock);
                 if let Some(id) = Range::Last(length).id() {
                     self.prefs.set("historyRange", id);
                 }
             }
             Preset::Today => {
-                self.history.set_range(Range::Today, clock);
+                self.perf.history.set_range(Range::Today, clock);
             }
             Preset::Yesterday => {
                 let today = day_start(now);
                 let start = date_of(today - HOUR).map_or(today - DAY, midnight);
-                self.history.set_fixed(start, today);
-                self.history.range_name = Some("history.picker.yesterday");
+                self.perf.history.set_fixed(start, today);
+                self.perf.history.range_name = Some("history.picker.yesterday");
             }
             Preset::All => {
-                self.history.set_range(Range::All, clock);
+                self.perf.history.set_range(Range::All, clock);
                 self.prefs.set("historyRange", "all");
             }
         }
@@ -463,18 +479,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(picker) = self.history.picker.as_ref() else {
+        let Some(picker) = self.perf.history.picker.as_ref() else {
             return;
         };
         let text = |key: &str| {
-            self.ui
+            self.overlay
                 .inputs
                 .get(key)
                 .map(|input| input.read(cx).value().to_string())
                 .unwrap_or_default()
         };
         let now = self.history_now();
-        let first = self.history.first;
+        let first = self.perf.history.first;
         let follow = picker.follow;
         let endpoint = |key, ts| {
             let value = text(key);
@@ -508,7 +524,7 @@ impl Desktop {
             )),
         };
         if let Some(error) = error {
-            if let Some(picker) = &mut self.history.picker {
+            if let Some(picker) = &mut self.perf.history.picker {
                 picker.error = Some(error);
             }
             cx.notify();
@@ -520,9 +536,9 @@ impl Desktop {
         let a = a.max(first.unwrap_or(a));
         let clock = self.history_clock();
         if follow {
-            self.history.set_range(Range::Since(a), clock);
+            self.perf.history.set_range(Range::Since(a), clock);
         } else {
-            self.history.set_fixed(a, b.min(now));
+            self.perf.history.set_fixed(a, b.min(now));
         }
         self.history_end_picker(window, cx);
         self.load_history(window, cx);
@@ -536,15 +552,19 @@ impl Desktop {
         let Some(answer) = self.data.get("historyDays") else {
             return;
         };
-        let Some(picker) = &mut self.history.picker else {
+        let Some(picker) = &mut self.perf.history.picker else {
             return;
         };
-        let Some(asked) = picker.asked.clone().or_else(|| {
-            // Test snapshots answer without asking: read the window from the answer.
-            let ts = answer["ts"].as_array()?;
-            Some(json!({"from": ts.first()?, "to": now, "bucket": HOUR, "keys": [heat]}))
-        }) else {
-            return;
+        let asked = match &picker.asked {
+            Some((from, to, keys)) => {
+                json!({"from": from, "to": to, "bucket": HOUR, "keys": keys})
+            }
+            None => {
+                let Some(first) = answer["ts"].as_array().and_then(|ts| ts.first()) else {
+                    return;
+                };
+                json!({"from": first, "to": now, "bucket": HOUR, "keys": [heat]})
+            }
         };
         let points = Points::parse(answer, &asked);
         let key = (
@@ -635,11 +655,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Dialog {
         let id = modal.id;
-        if self.history.picker.is_none() {
+        if self.perf.history.picker.is_none() {
             return dialog;
         }
         self.history_picker_derive();
-        let p = self.palette;
+        let p = self.nav.palette;
         let overview = self.prefs.get::<bool>("history.overview", false);
         let body = div()
             .pt(px(22.))
@@ -739,12 +759,14 @@ impl Desktop {
 
     /// The common ranges, the one in force marked.
     fn history_picker_presets(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let current = |preset: Preset| match (preset, self.history.range) {
-            (Preset::Last(a), Range::Last(b)) => a == b && self.history.range_name.is_none(),
+        let p = self.nav.palette;
+        let current = |preset: Preset| match (preset, self.perf.history.range) {
+            (Preset::Last(a), Range::Last(b)) => a == b && self.perf.history.range_name.is_none(),
             (Preset::All, Range::All) => true,
             (Preset::Today, Range::Today) => true,
-            (Preset::Yesterday, _) => self.history.range_name == Some("history.picker.yesterday"),
+            (Preset::Yesterday, _) => {
+                self.perf.history.range_name == Some("history.picker.yesterday")
+            }
             _ => false,
         };
         div()
@@ -785,8 +807,8 @@ impl Desktop {
 
     /// The month, the exact ends, following and Apply.
     fn history_picker_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let Some(picker) = &self.history.picker else {
+        let p = self.nav.palette;
+        let Some(picker) = &self.perf.history.picker else {
             return div().into_any_element();
         };
         let month = picker.month;
@@ -794,7 +816,7 @@ impl Desktop {
         let error = picker.error.clone();
         let field =
             |this: &Self, key: &str, name: &str, enabled: bool, window: &Window, cx: &App| {
-                let input = this.ui.inputs.get(key).cloned()?;
+                let input = this.overlay.inputs.get(key).cloned()?;
                 Some(
                     div()
                         .flex()
@@ -828,7 +850,7 @@ impl Desktop {
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 let now = this.history_now();
-                if let Some(picker) = &mut this.history.picker {
+                if let Some(picker) = &mut this.perf.history.picker {
                     picker.follow = !follow;
                     if picker.follow {
                         picker.to = now;
@@ -878,7 +900,7 @@ impl Desktop {
 
     /// The fold over the last 30 days and their events.
     fn history_picker_fold(&self, overview: bool, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .id("history-picker-overview")
             .flex()
@@ -912,8 +934,8 @@ impl Desktop {
     /// A month of days, each with how much of it was recorded and how busy
     /// the CPU was; the range marked. The arrows go a month either way.
     fn history_month(&self, (year, month): (i32, u8), cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let Some(picker) = &self.history.picker else {
+        let p = self.nav.palette;
+        let Some(picker) = &self.perf.history.picker else {
             return div().into_any_element();
         };
         let Some((start, length)) = month_days(year, month) else {
@@ -921,7 +943,7 @@ impl Desktop {
         };
         let now = self.history_now();
         let today = date_of(now);
-        let first_day = self.history.first.and_then(date_of);
+        let first_day = self.perf.history.first.and_then(date_of);
         let derived = picker.derived.as_ref().map(|(_, d)| d);
         let (from, to) = (picker.from, picker.to);
         let start_day = date_of(from);
@@ -943,7 +965,7 @@ impl Desktop {
                 .hover(move |s| s.bg(p.hover_strong))
                 .child(icon(glyph, p.muted).size(px(14.)))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    if let Some(picker) = &mut this.history.picker {
+                    if let Some(picker) = &mut this.perf.history.picker {
                         picker.month = shift_month(picker.month, by);
                     }
                     this.history_picker_load(window, cx);
@@ -1075,18 +1097,19 @@ impl Desktop {
                             return;
                         }
                         let (from, picking) = this
+                            .perf
                             .history
                             .picker
                             .as_ref()
                             .map_or((at, false), |p| (p.from, p.picking));
                         if picking && at >= from {
                             this.history_picker_set(from, next, window, cx);
-                            if let Some(picker) = &mut this.history.picker {
+                            if let Some(picker) = &mut this.perf.history.picker {
                                 picker.picking = false;
                             }
                         } else {
                             this.history_picker_set(at, next, window, cx);
-                            if let Some(picker) = &mut this.history.picker {
+                            if let Some(picker) = &mut this.perf.history.picker {
                                 picker.picking = true;
                             }
                         }
@@ -1106,7 +1129,7 @@ impl Desktop {
 
     /// The last 30 days hour by hour, the reading they show chosen over them.
     fn history_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let heat = self.history_heat();
         let select = self.select(
             "history-heat",
@@ -1125,6 +1148,7 @@ impl Desktop {
             cx,
         );
         let hint = self
+            .perf
             .history
             .picker
             .as_ref()
@@ -1180,8 +1204,8 @@ impl Desktop {
     /// range outlined. Dragging over hours, or a click on a day's label,
     /// picks them.
     fn history_map(&self, heat: &'static str, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let Some(picker) = &self.history.picker else {
+        let p = self.nav.palette;
+        let Some(picker) = &self.perf.history.picker else {
             return div().into_any_element();
         };
         let bounds_cell = picker.map.clone();
@@ -1329,7 +1353,7 @@ impl Desktop {
             )
         });
         let at = |this: &Self, position: Point<Pixels>| -> Option<usize> {
-            let picker = this.history.picker.as_ref()?;
+            let picker = this.perf.history.picker.as_ref()?;
             let bounds = picker.map.get();
             let derived = &picker.derived.as_ref()?.1;
             let days = derived.starts.len();
@@ -1359,7 +1383,7 @@ impl Desktop {
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                             if let Some(cell) = at(this, event.position)
-                                && let Some(picker) = &mut this.history.picker
+                                && let Some(picker) = &mut this.perf.history.picker
                             {
                                 picker.drag = Some((cell, cell));
                                 cx.notify();
@@ -1368,7 +1392,7 @@ impl Desktop {
                     )
                     .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                         let cell = at(this, event.position);
-                        let Some(picker) = &mut this.history.picker else {
+                        let Some(picker) = &mut this.perf.history.picker else {
                             return;
                         };
                         let mut changed = picker.hover != cell;
@@ -1384,7 +1408,7 @@ impl Desktop {
                         }
                     }))
                     .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                        if !*hovered && let Some(picker) = &mut this.history.picker {
+                        if !*hovered && let Some(picker) = &mut this.perf.history.picker {
                             picker.hover = None;
                             cx.notify();
                         }
@@ -1392,7 +1416,7 @@ impl Desktop {
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, _, window, cx| {
-                            let Some(picker) = &mut this.history.picker else {
+                            let Some(picker) = &mut this.perf.history.picker else {
                                 return;
                             };
                             let Some((a, b)) = picker.drag.take() else {
@@ -1422,8 +1446,8 @@ impl Desktop {
 
     /// The events on the days picked, newest first, by kind.
     fn history_events_list(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
-        let Some(picker) = &self.history.picker else {
+        let p = self.nav.palette;
+        let Some(picker) = &self.perf.history.picker else {
             return div().into_any_element();
         };
         let filter = picker.filter;
@@ -1469,7 +1493,7 @@ impl Desktop {
                     .cursor_pointer()
                     .child(label(&format!("history.picker.filter.{key}")))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(picker) = &mut this.history.picker {
+                        if let Some(picker) = &mut this.perf.history.picker {
                             picker.filter = key;
                         }
                         cx.notify();

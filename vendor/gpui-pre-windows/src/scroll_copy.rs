@@ -7,9 +7,11 @@
 //! `Snapshot::scrolled` matches every primitive with the last frame's to find
 //! that; the result equals a complete paint of the scene.
 use super::*;
+use windows::Win32::Foundation::E_OUTOFMEMORY;
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 /// How long after a list last scrolled the last frame is still kept.
-const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
+pub(super) const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
 /// More separate rectangles than this are joined: each is a scissored pass.
 const MAX_PASSES: usize = 8;
 
@@ -26,6 +28,16 @@ pub(super) struct ScrollCopy {
     active: std::time::Instant,
 }
 
+impl ScrollCopy {
+    pub(super) fn matching_ink(&self, frame: u64, opaque: bool) -> Option<&scene_cache::Snapshot> {
+        (self.frame == frame && self.opaque == opaque).then_some(&self.ink)
+    }
+
+    pub(super) fn matching_canvas(&self, frame: u64, opaque: bool) -> Option<&ID3D11Texture2D> {
+        (self.frame == frame && self.opaque == opaque).then_some(&self.canvas)
+    }
+}
+
 /// What the scroll containers of a scene did since they were last seen.
 #[derive(Default)]
 pub(super) struct ScrollNote {
@@ -33,7 +45,19 @@ pub(super) struct ScrollNote {
     /// whole pixels of its clip, and the move.
     candidate: Option<(RECT, (i32, i32))>,
     /// Whether any container scrolled.
-    moved: bool,
+    pub(super) moved: bool,
+}
+
+fn scroll_offset_changed(region: &ScrollRegion, old: Option<&ScrollRegion>) -> bool {
+    old.map(|region| region.offset).unwrap_or_default() != region.offset
+}
+
+fn canvas_allocated(result: windows::core::Result<()>) -> windows::core::Result<bool> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(error) if error.code() == E_OUTOFMEMORY => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 fn area(rect: &RECT) -> u64 {
@@ -91,21 +115,30 @@ fn join(rects: &mut Vec<RECT>, limit: usize) {
 }
 
 impl DirectXRenderer {
+    /// Let row copies run before an active chart tree claims the scrolling
+    /// viewport as a backdrop patch. Only a rendered frame advances the offsets.
+    pub(super) fn scroll_moved(&self, scene: &Scene) -> bool {
+        scene.scroll_regions.iter().any(|region| {
+            let previous = self.scroll_seen.get(&region.id).map(|(old, _)| old);
+            scroll_offset_changed(region, previous)
+        })
+    }
+
     /// Compares the scroll containers of `scene` with those last seen.
     pub(super) fn note_scroll(&mut self, scene: &Scene) -> ScrollNote {
+        self.scroll_seq = self.scroll_seq.wrapping_add(1);
+        let seq = self.scroll_seq;
         let mut note = ScrollNote::default();
         let mut best = 0;
         for region in &scene.scroll_regions {
-            let Some(old) = self.scroll_seen.insert(region.id, *region) else {
-                // Already moved where it first shows, as a page slides in:
-                // the next frame moves it again.
-                note.moved |= region.offset != Point::default();
-                continue;
-            };
-            if old.offset == region.offset {
+            let previous = self.scroll_seen.insert(region.id, (*region, seq));
+            if !scroll_offset_changed(region, previous.as_ref().map(|(old, _)| old)) {
                 continue;
             }
             note.moved = true;
+            let Some((old, _)) = previous else {
+                continue;
+            };
             let dx = region.offset.x.0 - old.offset.x.0;
             let dy = region.offset.y.0 - old.offset.y.0;
             let by = (dx.round() as i32, dy.round() as i32);
@@ -132,9 +165,10 @@ impl DirectXRenderer {
             }
         }
         if self.scroll_seen.len() > 256 {
-            let present: std::collections::HashSet<usize> =
-                scene.scroll_regions.iter().map(|r| r.id).collect();
-            self.scroll_seen.retain(|id, _| present.contains(id));
+            // Replayed cached views omit non-moving scroll containers from
+            // `scene.scroll_regions`; retain recently seen ids across replays.
+            self.scroll_seen
+                .retain(|_, (_, last_seq)| seq.wrapping_sub(*last_seq) <= 512);
         }
         note
     }
@@ -151,14 +185,27 @@ impl DirectXRenderer {
         report: &mut FrameReport,
     ) -> Result<bool> {
         static ENABLED: OnceLock<bool> = OnceLock::new();
-        if !*ENABLED
-            .get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_SCROLL_COPY").is_none())
-        {
+        if !*ENABLED.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_SCROLL_COPY").is_none()) {
             return Ok(false);
         }
         let Some((clip, by)) = note.candidate else {
             return Ok(false);
         };
+        let copied_probe = RECT {
+            left: clip.left.max(clip.left + by.0),
+            top: clip.top.max(clip.top + by.1),
+            right: clip.right.min(clip.right + by.0),
+            bottom: clip.bottom.min(clip.bottom + by.1),
+        };
+        // Rapid scrolling that leaves less than a quarter of `clip` reusable
+        // already exceeds the 3/4 redraw threshold on the newly exposed strip
+        // alone; bail before snapshotting or matching the scene.
+        if copied_probe.left >= copied_probe.right
+            || copied_probe.top >= copied_probe.bottom
+            || area(&copied_probe) * 4 < area(&clip)
+        {
+            return Ok(false);
+        }
         let (width, height) = (self.width, self.height);
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         let r = self.resources.as_mut().context("resources missing")?;
@@ -171,8 +218,13 @@ impl DirectXRenderer {
         let Some(now) = r.snapshot(scene, batches) else {
             return Ok(false);
         };
-        let copy = r.scroll_copy.as_ref().context("scroll copy")?;
-        let Some(plan) = now.scrolled(&copy.ink, clip, by, width, height, &self.fresh) else {
+        let (Some(copy), scratch) = (&r.scroll_copy, &mut r.scroll_scratch) else {
+            r.recycle(Some(now));
+            return Ok(false);
+        };
+        let Some(plan) =
+            now.scrolled_with_scratch(&copy.ink, clip, by, width, height, &self.fresh, scratch)
+        else {
             r.recycle(Some(now));
             return Ok(false);
         };
@@ -201,25 +253,26 @@ impl DirectXRenderer {
             let target = r.render_target.as_ref().context("render target missing")?;
             let canvas = &r.scroll_copy.as_ref().context("scroll copy")?.canvas;
             let ctx = &devices.device_context;
-            let copy_box = |to: &ID3D11Texture2D, at: (i32, i32), from: &ID3D11Texture2D, rect: RECT| unsafe {
-                ctx.CopySubresourceRegion(
-                    to,
-                    0,
-                    at.0 as u32,
-                    at.1 as u32,
-                    0,
-                    from,
-                    0,
-                    Some(&D3D11_BOX {
-                        left: rect.left as u32,
-                        top: rect.top as u32,
-                        front: 0,
-                        right: rect.right as u32,
-                        bottom: rect.bottom as u32,
-                        back: 1,
-                    }),
-                );
-            };
+            let copy_box =
+                |to: &ID3D11Texture2D, at: (i32, i32), from: &ID3D11Texture2D, rect: RECT| unsafe {
+                    ctx.CopySubresourceRegion(
+                        to,
+                        0,
+                        at.0 as u32,
+                        at.1 as u32,
+                        0,
+                        from,
+                        0,
+                        Some(&D3D11_BOX {
+                            left: rect.left as u32,
+                            top: rect.top as u32,
+                            front: 0,
+                            right: rect.right as u32,
+                            bottom: rect.bottom as u32,
+                            back: 1,
+                        }),
+                    );
+                };
             // The back buffer as the last frame left it, but where the moved
             // pixels go next.
             let stale = match &stale {
@@ -291,7 +344,7 @@ impl DirectXRenderer {
                 }
             }
         }
-        if std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some() {
+        if chart_composition::diagnostics() {
             println!(
                 "{{\"event\":\"gpu-scroll-copy\",\"moved\":{},\"by\":[{},{}],\"copiedPixels\":{},\"drawnPixels\":{drawn},\"passes\":{}}}",
                 plan.moved,
@@ -310,19 +363,17 @@ impl DirectXRenderer {
         r.recycle(suffix);
         r.suffix_damage = None;
         r.streak = false;
-        let mut whole = r.spare.pop().unwrap_or_default();
-        whole.clone_from(&now);
-        let old = r.last.replace(Last::Whole {
+        r.frames.drew(change);
+        r.present_dirty = present_regions(true, &r.frames.unpresented);
+        let drawn_frame = r.frames.drawn;
+        let old = r.last.replace(Last::Scrolled {
             revision,
             opaque,
-            ink: Some(whole),
+            frame: drawn_frame,
         });
         if let Some(Last::Whole { ink, .. }) = old {
             r.recycle(ink);
         }
-        r.frames.drew(change);
-        r.present_dirty = present_regions(true, &r.frames.unpresented);
-        let drawn_frame = r.frames.drawn;
         let old = r.scroll_copy.as_mut().map(|copy| {
             copy.frame = drawn_frame;
             copy.active = std::time::Instant::now();
@@ -345,8 +396,16 @@ impl DirectXRenderer {
     ) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
         let r = self.resources.as_mut().context("resources missing")?;
+        let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         let now = std::time::Instant::now();
+        if r.scroll_copy_retry_at.is_some_and(|at| now < at) {
+            return Ok(());
+        }
+        r.scroll_copy_retry_at = None;
         let previous = r.scroll_copy.take();
+        // Keep an active copy through `KEEP_AFTER_SCROLL` even when a sibling
+        // view redraws while the scroll container's cached view replays
+        // (`scene.scroll_regions` is empty on replayed frames).
         let active = if note.moved {
             Some(now)
         } else {
@@ -356,9 +415,24 @@ impl DirectXRenderer {
                 .filter(|at| now.duration_since(*at) < KEEP_AFTER_SCROLL)
         };
         // A frame shown only in part leaves other pixels of the render
-        // target unknown.
+        // target unknown. When `render_whole` already snapshotted this exact
+        // revision, clone its contiguous buffers instead of walking `batches` again.
         let ink = match (active, only) {
-            (Some(_), None) => r.snapshot(scene, batches),
+            (Some(_), None) => match &r.last {
+                Some(Last::Whole {
+                    revision,
+                    opaque: was_opaque,
+                    ink: Some(whole),
+                }) if scene.paint_revision != 0
+                    && *revision == scene.paint_revision
+                    && *was_opaque == opaque =>
+                {
+                    let mut copy = r.spare.pop().unwrap_or_default();
+                    copy.clone_from(whole);
+                    Some(copy)
+                }
+                _ => r.snapshot(scene, batches),
+            },
             _ => None,
         };
         let (Some(active), Some(ink)) = (active, ink) else {
@@ -377,10 +451,27 @@ impl DirectXRenderer {
                 desc.BindFlags = D3D11_BIND_SHADER_RESOURCE.0 as u32;
                 desc.MiscFlags = 0;
                 let mut canvas = None;
-                devices
-                    .device
-                    .CreateTexture2D(&desc, None, Some(&mut canvas))?;
-                canvas.context("scroll copy texture")?
+                if !canvas_allocated(devices.device.CreateTexture2D(
+                    &desc,
+                    None,
+                    Some(&mut canvas),
+                ))? {
+                    // The frame is already complete. Present it and give the
+                    // device time to free memory before requesting another copy.
+                    r.scroll_copy_retry_at = Some(now + KEEP_AFTER_SCROLL);
+                    r.recycle(Some(ink));
+                    return Ok(());
+                }
+                let canvas = canvas.context("scroll copy texture")?;
+                // A static page can stop requesting frames before the deadline.
+                arm_scroll_copy_timer(self.hwnd, KEEP_AFTER_SCROLL);
+                if chart_composition::diagnostics() {
+                    let bytes = u64::from(desc.Width) * u64::from(desc.Height) * 4;
+                    println!(
+                        "{{\"event\":\"gpu-scroll-texture\",\"action\":\"create\",\"bytes\":{bytes}}}"
+                    );
+                }
+                canvas
             },
         };
         let target = r.render_target.as_ref().context("render target missing")?;
@@ -395,5 +486,80 @@ impl DirectXRenderer {
             active,
         });
         Ok(())
+    }
+
+    pub(super) fn release_expired_scroll_copy(&mut self, now: std::time::Instant) {
+        if let Some(r) = self.resources.as_mut()
+            && r.scroll_copy
+                .as_ref()
+                .is_some_and(|copy| now.duration_since(copy.active) >= KEEP_AFTER_SCROLL)
+            && let Some(copy) = r.scroll_copy.take()
+        {
+            r.recycle(Some(copy.ink));
+            if chart_composition::diagnostics() {
+                println!("{{\"event\":\"gpu-scroll-texture\",\"action\":\"expire\"}}");
+            }
+        }
+    }
+
+    pub(crate) fn on_scroll_copy_timer(&mut self, now: std::time::Instant) {
+        self.release_expired_scroll_copy(now);
+        if let Some(copy) = self.resources.as_ref().and_then(|r| r.scroll_copy.as_ref()) {
+            let remaining = KEEP_AFTER_SCROLL.saturating_sub(now.duration_since(copy.active));
+            arm_scroll_copy_timer(self.hwnd, remaining);
+        } else {
+            // A hidden, resized or redrawn window may already have released
+            // the copy. In every case this timer stops without painting a frame.
+            unsafe {
+                let _ = KillTimer(Some(self.hwnd), crate::SCROLL_COPY_TIMER_ID);
+            }
+        }
+    }
+}
+
+fn arm_scroll_copy_timer(hwnd: HWND, delay: std::time::Duration) {
+    let millis = delay.as_millis().clamp(1, u128::from(u32::MAX)) as u32;
+    unsafe { SetTimer(Some(hwnd), crate::SCROLL_COPY_TIMER_ID, millis, None) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{E_OUTOFMEMORY, canvas_allocated, scroll_offset_changed};
+    use gpui::{Bounds, ScaledPixels, ScrollRegion, point, size};
+
+    #[test]
+    fn missing_scroll_memory_keeps_the_drawn_frame_and_device_loss_propagates() {
+        use windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED;
+        use windows::core::Error;
+
+        assert!(canvas_allocated(Ok(())).unwrap());
+        assert!(!canvas_allocated(Err(Error::from_hresult(E_OUTOFMEMORY))).unwrap());
+        let lost = Error::from_hresult(DXGI_ERROR_DEVICE_REMOVED);
+        assert_eq!(
+            canvas_allocated(Err(lost)).unwrap_err().code(),
+            DXGI_ERROR_DEVICE_REMOVED
+        );
+    }
+
+    #[test]
+    fn scrolling_preempts_the_chart_tree_until_the_offset_settles() {
+        let region = |x, w, offset| ScrollRegion {
+            id: 1,
+            clip: Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(0.)),
+                size(ScaledPixels(w), ScaledPixels(100.)),
+            ),
+            offset: point(ScaledPixels(0.), ScaledPixels(offset)),
+        };
+        let table = region(0., 140., 0.);
+        let scrolled = region(0., 140., -2.);
+        assert!(!scroll_offset_changed(&table, None));
+        assert!(scroll_offset_changed(&scrolled, Some(&table)));
+        assert!(!scroll_offset_changed(&scrolled, Some(&scrolled)));
+        let sidebar = region(140., 60., 0.);
+        let shifted = region(140., 60., -2.);
+        assert!(scroll_offset_changed(&shifted, Some(&sidebar)));
+        assert!(scroll_offset_changed(&shifted, None));
+        assert!(!scroll_offset_changed(&shifted, Some(&shifted)));
     }
 }

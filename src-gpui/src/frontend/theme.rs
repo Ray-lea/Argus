@@ -2,7 +2,7 @@
 use gpui_kit::component::{ActiveTheme, Icon, Theme, ThemeMode};
 use gpui_kit::*;
 
-use super::units::ByteUnit;
+use super::units::{ByteUnit, ByteUnitExt};
 
 /// Emphasis for names, headings and navigation. Segoe UI Variable supplies
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.

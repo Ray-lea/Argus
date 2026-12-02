@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 /// The tray icon and its display, in physical pixels (left, top, right,
 /// bottom), and the display's scale.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Anchor {
+pub struct Anchor {
     pub icon: [i32; 4],
     pub work: [i32; 4],
     pub monitor: [i32; 4],
@@ -20,7 +20,7 @@ pub(crate) struct Anchor {
 /// it sits beside it rather than over it, and leaves it active, since it
 /// closes when another window takes the foreground.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Overflow {
+pub struct Overflow {
     pub rect: [i32; 4],
     /// Its window, `HWND` as a number.
     pub window: isize,
@@ -28,7 +28,7 @@ pub(crate) struct Overflow {
 
 /// The side of the display the taskbar is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Edge {
+pub enum Edge {
     Bottom,
     Top,
     Left,

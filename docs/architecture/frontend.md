@@ -1,29 +1,39 @@
 # 原生界面
 
-本页说明原生界面的模块与机制。[`src-gpui/src/frontend`](../../src-gpui/src/frontend) 包含窗口布局、虚拟表格、图表、菜单、对话框和各页面；`Desktop` 持有界面状态，采样与系统操作由[原生宿主](host.md)调度。
+本页说明原生界面的模块与机制。[`src-gpui/src/frontend`](../../src-gpui/src/frontend) 包含窗口布局、虚拟表格、图表、菜单、对话框与各页面；采样与系统操作由[原生宿主](host.md)调度。
 
 ## 不依赖 GPUI 的逻辑
 
-界面中不依赖 GPUI 的逻辑在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
+界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
-- `model`、`collation`、`gpu_usage`、`prefs`
-- `columns` 的列定义与列偏好
-- `visibility` 的筛选规则
-- `selection` 的多选（Ctrl、Shift 与全选）
-- 历史页的 `series`（`history_series`）
-- 任务栏监控的排版（`taskbar_layout`）
-- `regional`
-- 界面文案目录的注册（`catalog::register`）
+- `model/`（`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
+- `collation`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
+- `columns` 的列定义与列偏好（`ProcessColumn`）
+- `visibility` 的筛选规则，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
+- `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
+- `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影）
+- `catalog::register` 界面文案目录注册
 
-`src-gpui` 在原路径保留同名模块，只重新导出其中的项，调用方的写法不变。需要 GPUI 或 DirectWrite 的部分留在 `src-gpui`：列对话框、筛选规则的编辑界面、任务栏监控的 `Painter` 与 `catalog::set_locale`。
+平台相关能力通过注入端口接入：
+
+- `src-gpui/src/platform/collation.rs` 实现 `CollationProvider`。
+- `src-gpui/src/platform/regional.rs` 实现 `RegionalFormatProvider`。
+- `crates/argus-app/src/preferences.rs` 的 `FilePreferenceStore` 实现 `PreferenceStore`。
+
+`src-gpui` 在原路径保留同名模块，只重新导出其中的项，调用方的写法不变。需要 GPUI 或 DirectWrite 的部分留在 `src-gpui`：列对话框、筛选规则编辑、任务栏监控的 `Painter` 与 `catalog::set_locale`。
 
 该 crate 不依赖 `gpui` 与 `gpui_kit`。改动其中的逻辑后，用 `cargo test -p argus-view-logic` 运行测试，只需重编这一个 crate（耗时见[构建与缓存](../development/build.md)）。
 
 ## 数据、排序与偏好
 
-`model` 以 PID 和创建时间标识进程，生成应用分组与进程树。各页面独立保存选择、筛选和排序。
+`Desktop` 通过 `state.rs` 的七个内联子结构分组持有状态（进程、网络列表、性能、图表运行时、表格框架、导航外观与浮层弹窗），不增加热路径上的 `Entity` 间接层。交互与模态对话框由 `FrontendAction` 与 `ModalKind` 统一路由。
 
-`collation` 用 Windows 的 ICU 按界面语言生成排序键，数字按数值比较，字母忽略大小写与重音。
+`model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。表格列定义与排序使用 `ProcessColumn` 枚举，各页面独立保存选择、筛选和排序。
+
+`model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
+
+`collation` 经 `CollationProvider` 在 Windows 上调用 ICU 按界面语言生成排序键并缓存，数字按数值比较，字母忽略大小写与重音；列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
 暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。
 
@@ -49,9 +59,9 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 进程图标
 
-`process_icons` 按当前快照保留程序及 WebView2 宿主的图标，表格、详情窗格和规则界面共用同一份图像。
+`process_icons` 按当前快照持有程序及 WebView2 宿主的原始 PNG，表格、详情窗格和规则界面共用同一份图像。解码后的 `Arc<Image>` 按 PNG 内容哈希去重并维护引用计数，前台可见期间以 LRU 保留最多 128 项解码图像与图集贴图。
 
-快照替换后，过期图标同时从 GPUI 解码缓存和窗口纹理图集中移除，图集的 GPU 页面可随之回收。暂停时继续持有原快照的 PNG。
+主窗口隐藏或最小化时立即丢弃 GPU 与 WARP 图集贴图（配合 `IDXGIDevice3::Trim` 释放 4 MiB 多色图集页），内存中仅保留最近使用的 24 项解码缓冲以保证恢复首帧无闪烁。达到**隐藏时释放内存**时限后，`release_hidden` 清空剩余解码缓冲（主窗口更新回调内直接借用 `&mut Window` 释放）；暂停与隐藏期间仍保留快照的原始 PNG 引用。
 
 ### 界面偏好
 
@@ -73,7 +83,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 隐藏设备的标识
 
-`perfHiddenDevices` 中的标识由 `performance/rail.rs` 的 `stable_key` 生成：
+`perfHiddenDevices` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
 
 - **磁盘**：总线、型号与容量。
 - **网络适配器**：适配器型号与连接名称。
@@ -104,7 +114,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 列宽
 
-自动宽度测量表头与汇总值，表头另计组件为排序图标保留的右侧内边距。百分比、内存、速率等数值列及其汇总值，先按格式的常见最大值预留宽度（`tables::widths::envelope`）。数字按等宽字形测量，数值列只增不减并按 8 px 取整。
+自动宽度测量表头与汇总值，表头另计组件为排序图标保留的右侧内边距。百分比、内存、速率等数值列及其汇总值，先按格式的常见最大值预留宽度（`tables::widths::envelope`）。数字按等宽字形测量，数值列只增不减并按 8 px 取整；`AutoWidths` 按字号角色分桶缓存测量结果以支持 `&str` 零分配查询，并在栈上完成数字等宽映射与徽章计数格式化。
 
 其他列测量完整的进程列表（`tables::WidthRows`）：全部分组展开、不含搜索条件，与显示的行分开生成。每行只保留名称单元格的组成和各列文字（`WidthRow`），不保留进程数据。
 
@@ -148,15 +158,15 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 - 横向滚动的各列按组件的算法求出位置，按设备像素取整后直接绘制。
 - 带状态点、开关或标签的单元格保留各自的元素。
 
-名称单元格与带标记的单元格里不响应输入的方框用 `plain` 构建：样式与 `div` 相同，布局、裁剪和填充一致，但不带交互状态。只含一行文字的方框（名称、镜像名、分组标题）与文字合为一个布局节点（`PlainText`），名称单元格的外框与内边距框合为一个。展开按钮、开关、图标和图片仍是各自的元素。
+名称单元格与带标记的单元格里不响应输入的方框用 `plain` 构建（`frontend/plain.rs`）：样式通过精简的 `PlainStyled` 特征构造，布局、裁剪和填充与 `div` 一致，但不带交互状态与完整反射开销。只含一行文字的方框（名称、镜像名、分组标题）与文字合为一个布局节点（`PlainText`），名称单元格的外框与内边距框合为一个。展开按钮、开关、图标和图片仍是各自的元素。
 
 键盘移动选中行由 `TableFrame` 先于组件处理。辅助技术读取窗口、拖动列和列换位动画期间仍由组件绘制行，两种绘制逐像素相同。
 
 ### 单元格文字
 
-只显示一行文字的单元格由 `tables::cell_text` 绘制，例如读数、PID、路径、说明和分类标题的合计。它按带内边距的 flex `div`、`truncate()` 包装与文字节点的布局规则放置文字，不再测量文字；设备像素位置、对齐、省略号截断、裁剪和提示区域都与这些节点相同。
+只显示一行文字的单元格由 `tables::cell_text` 绘制，例如读数、PID、路径、说明和分类标题的合计。它通过双代有界 `ShapePool` 与首列 `CachedInlineText`（`CachedTextLayout`），跨滚动帧和周期采样按列宽与缩放比例缓存单行文本整形与省略号截断结果；设备像素位置、对齐、裁剪和提示区域均与常规节点一致。
 
-单元格的文字、颜色、热度底色与字体按行缓存（`cells::CellValues`），名称单元格所需的成员计数、图标和标记也按行计算一次（`NameFacts`）。行列表、页面、单位、主题、字号或语言变化时重新生成，滚动与悬停不再读取进程数据。
+`cells::CellValues` 以列槽与行下标索引的扁平数组及代数标记槽位保存单元格键值、颜色与热度底色，实现 `O(1)` 采样失效。行下标与键未变化的静止行原地保留槽位内的 `NameFacts`，复用键、标题、详情字符串与 `CachedTextLayout` 并仅刷新动态标量标记，行重排时才回退至按行键查找；滚动与悬停不再读取进程数据。切换页面时自动释放非活动表格的单元格缓存、行切片与分组带，以及**历史**页的瞬态渲染和悬停缓存。
 
 ### 滚动条
 
@@ -180,14 +190,15 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 区域内的滚动或动画只重绘相关区域，其余区域重放上一帧的绘制结果。`regions` 分别缓存以下区域：
 
-- 标题栏
-- 导航（顶部导航时连同页面栏）
-- 侧边导航时的页头
-- 页面
-- 表格
-- 进程页的概况带与详情窗格
+- 标题栏（`Toolbar`）
+- 导航与侧边导航页头（`Navigation`、`Header`）
+- 页面（`Page`）与各页虚拟表格
+- **进程**页的概况带与详情窗格（`Vitals`、`Details`）
+- **历史**页的图表卡片与进程表卡片（`HistoryChart`、`HistoryTable`）
 
-随整个桌面一同重放过的区域，之后仍可单独重放。
+随整个桌面一同重放过的区域，之后仍可单独重放。区域渲染计数、实时图表变换栈和卡片内标题标记通过 `state.rs` 的 RAII 守卫在作用域结束时自动恢复。
+
+**历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一投影实时 `ProcessRow` 与已录制 JSON，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
 
 ### 表格滚动的重绘
 
@@ -205,7 +216,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 新采样只重建显示它的部分：
 
-- 进程页：重建列表、概况带和状态栏。详情窗格显示所选进程时随采样重建，显示本机配置时仅在硬件信息变化后重建。
+- 进程页：重建列表、概况带和状态栏。详情窗格隐藏时跳过进程采样跟随；显示所选进程时随采样重建，显示本机配置时仅在硬件信息变化后重建。
 - 性能、历史等页面：重建页面区域和状态栏。
 - 服务、启动和连接等页面：只重建状态栏。
 
@@ -229,6 +240,11 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 图表层
 
+`frontend/charts/` 与 `frontend/pages/performance/` 按职责拆分为以下子模块：
+
+- `frontend/charts/`：几何（`geometry.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
+- `frontend/pages/performance/`：设备子页面（CPU、内存、磁盘及详情、网络、GPU 引擎、电池与 NPU）与共享轨道模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`）。
+
 `ChartLayer` 在滚动帧平移缓存的曲线纹理，更新数据或绘制样式时重新栅格化。图层、显存预算和量程变化见[曲线与时间轴](../design/charts.md)。
 
 关于页的点阵（`hundred.rs`）由图表层之上的 `HundredLayer` 绘制，页面只留出位置并记录其边界与裁剪范围。开场动画的各帧与每次采样只重绘该图层，不重新布局页面。
@@ -245,9 +261,11 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ## 对话框与输入
 
-对话框打开时居中。首次测量正文与页脚高度的那一帧不呈现：组件在尚未定位时把对话框画在视口高度的十分之一处，且以自身的不透明度覆盖表面样式，呈现出来就是一闪而过的错位。
+对话框按职责拆分为 `frontend/dialogs/`（框架、动效、遮罩、提示、文件占用、进程、服务与任务启动）与 `frontend/welcome/`（`onboarding.rs`、`update_reader.rs`）。窗口状态由 `ModalKind` 枚举标识，关闭对话框时清理焦点与锚点表中的对应 `modal-{id}-*` 条目。
 
-对话框从首个可见帧起由 96% 放大到原尺寸（250 ms，曲线 `cubic-bezier(0, 0, 0, 1)`），前 83 ms 线性淡入。关闭时缩小到 96%（167 ms，同一曲线），100 ms 内线性淡出后移除（`dialogs/presence.rs`）。
+对话框打开时居中。首次测量正文和页脚高度时，绘制变换使整个面板透明，窗口继续显示上一帧。测量完成后，面板直接从居中位置开始淡入。
+
+对话框从首个可见帧起由 96% 放大到原尺寸（250 ms，曲线 `cubic-bezier(0, 0, 0, 1)`），前 83 ms 线性淡入。关闭时从当时的尺寸和透明度开始，向 96% 缩小（167 ms，同一曲线），100 ms 内线性淡出后移除（`dialogs/presence.rs`）。
 
 组件以自身的不透明度与投影覆盖表面样式，缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
 
@@ -257,7 +275,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 首个对话框出现和最后一个对话框关闭时，遮罩在 167 ms 内线性淡入或淡出，中途反向时从当前暗度继续。开关嵌套对话框时，底层遮罩保持原亮度。
 
-云母窗口在动画期间使用独立的 DirectComposition 表面，实色窗口直接绘制渐变；分层不可用的云母窗口使用固定暗度。详见[对话框遮罩](../design/window.md#对话框遮罩)。
+云母窗口在面板显示期间保留页面、遮罩与面板的合成顺序，DirectComposition 独立驱动遮罩暗度。实色窗口直接绘制渐变，分层不可用的云母窗口使用固定暗度。详见[对话框遮罩](../design/window.md#对话框遮罩)。
 
 ### 高度变化
 
@@ -267,7 +285,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 达到窗口可用高度后，正文使用带持久滚动句柄的原生滚动容器，滚轮沿用页面的平滑动画，页脚固定。调整窗口大小会重新居中。
 
-对话框的正文与页脚测量忽略小于 1/64 物理像素的高度差，避免分数缩放下的浮点误差反复触发布局和高度过渡。内容增减及窗口尺寸变化仍按实际测量更新。
+对话框正文与页脚测量、桌面监控、托盘面板、列宽和布局反馈共用 `state.rs` 的 `measurement_changed`（`1/64` 物理像素死区 `MEASUREMENT_DEADBAND_PX`）。死区忽略分数缩放下的浮点误差，避免反复触发布局与过渡。内容增减及窗口尺寸变化仍按实际测量更新。
 
 ### 文本框与按键
 
@@ -317,7 +335,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `inline` 用等宽占位将按钮和键帽嵌入一行文字，使控件随文本整体换行。数字与单位、标题与型号按首行基线对齐，基线取整到设备像素。
 
-相关补丁见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md) 与 [Windows 平台层补丁](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md)。
+`vendor/gpui-pre` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md) 与 [Windows 平台层补丁](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md)。
 
 ## 辅助技术
 

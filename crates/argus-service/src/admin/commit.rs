@@ -165,7 +165,7 @@ impl Steps for Runtime<'_> {
         if self.id == "dev.argus.taskmanager" {
             let service = crate::install::directory()?;
             if service.exists() {
-                let _guard = security::protect_directory(&service)?;
+                let _guard = security::protect_directory(&service, &service)?;
                 crate::taskmgr::follow_update(&service).map_err(|error| {
                     launch_failure("administrator task manager copy refresh", error)
                 })?;

@@ -14,8 +14,9 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{PWSTR, w};
 
-use crate::actions::{ActionError, criticality, essential_image, image_name, open_instance};
+use crate::actions::{ActionError, criticality, essential_image, image_name, open_verified};
 use crate::hardware::registry::reg_string;
+use crate::identity::{BirthTime, ProcessBirthMs};
 use crate::util::{OwnedHandle, wide};
 
 /// The command line Windows runs to debug a crashing program, if one is set.
@@ -115,23 +116,22 @@ fn command_line(template: &str, pid: u32, event: usize) -> Option<String> {
 ///
 /// The debugger runs as Argus does, elevated or not, as Task Manager's does:
 /// a debugger with fewer rights than the process cannot attach to it.
-pub fn attach(pid: u32, create_time: i64) -> Result<(), ActionError> {
+pub fn attach(pid: u32, create_time: ProcessBirthMs) -> Result<(), ActionError> {
     if pid == 0 || pid == 4 {
         return Err(ActionError::Refused);
     }
-    if create_time <= 0 {
+    let BirthTime::Verified(birth) = create_time.birth() else {
         return Err(ActionError::NotFound);
-    }
+    };
     // Held until the debugger runs, so the ID cannot pass to another process.
-    let target = open_instance(pid, create_time, PROCESS_ALL_ACCESS)?;
+    let target = open_verified(pid, birth, PROCESS_ALL_ACCESS)?;
     if criticality(&target)? {
         return Err(ActionError::Critical);
     }
     if essential_image(&image_name(target.0)?) {
         return Err(ActionError::Refused);
     }
-    let template =
-        template().ok_or_else(|| ActionError::Os(crate::tr!("core.debugger.unregistered")))?;
+    let template = template().ok_or(ActionError::DebuggerUnregistered)?;
     // Signalled by the debugger once attached; nothing waits for it here, and
     // the debugger keeps its own copy once this one is closed.
     let inherit = SECURITY_ATTRIBUTES {
@@ -141,7 +141,7 @@ pub fn attach(pid: u32, create_time: i64) -> Result<(), ActionError> {
     };
     let event = OwnedHandle(unsafe { CreateEventW(Some(&inherit), true, false, None) }?);
     let command = command_line(&template, pid, event.0.0 as usize)
-        .ok_or_else(|| ActionError::Os(crate::tr!("core.debugger.unregistered")))?;
+        .ok_or(ActionError::DebuggerUnregistered)?;
     launch(&command, event.0).inspect_err(|error| {
         crate::diagnostics::windows_failure("debug process CreateProcessW", error)
     })?;

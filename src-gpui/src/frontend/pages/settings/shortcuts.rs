@@ -10,7 +10,7 @@ impl Desktop {
     /// Keys as keycaps: chords split by " / ", keys by "+".
     /// A pointer gesture in words, in a quieter frame than a key's.
     fn shortcut_gesture(&self, gesture: &str) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         div()
             .flex_shrink_0()
             .h(px(25.))
@@ -28,7 +28,7 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn shortcut_keys(&self, value: &str) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut row = div().flex().flex_wrap().items_center().gap(px(6.));
         for (index, chord) in value.split(" / ").enumerate() {
             if index > 0 {
@@ -84,13 +84,14 @@ impl Desktop {
         id: u64,
         cx: &mut Context<Self>,
     ) -> gpui_kit::component::dialog::Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let settings = &self.data["settings"];
         let hotkey = text(settings, "hotkey").to_owned();
         let global = boolean(settings, "hotkeyEnabled")
             && !hotkey.is_empty()
             && settings["hotkeyError"].is_null();
         let open = self
+            .overlay
             .modal
             .as_ref()
             .filter(|m| m.id == id)
@@ -399,7 +400,7 @@ impl Desktop {
                         )
                         .on_click(cx.listener(
                             move |this, _, window, cx| {
-                                if let Some(modal) = &mut this.modal
+                                if let Some(modal) = &mut this.overlay.modal
                                     && modal.id == id
                                 {
                                     let now = !boolean(&modal.args["open"], key);
