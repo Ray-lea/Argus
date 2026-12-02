@@ -207,20 +207,53 @@ fn flatten(prefix: &str, value: serde_json::Value, out: &mut HashMap<String, Str
 const UNSET: u8 = u8::MAX;
 static CURRENT: AtomicU8 = AtomicU8::new(UNSET);
 
-static APPLICATION_CATALOGS: [OnceLock<HashMap<String, String>>; Locale::ALL.len()] =
+type Entries = HashMap<String, String>;
+type EmbeddedSections = &'static [(&'static str, &'static str)];
+
+enum ApplicationCatalog {
+    Loaded(Entries),
+    Embedded {
+        sections: EmbeddedSections,
+        entries: OnceLock<Entries>,
+    },
+}
+
+impl ApplicationCatalog {
+    fn entries(&self) -> &Entries {
+        match self {
+            Self::Loaded(entries) => entries,
+            Self::Embedded { sections, entries } => {
+                entries.get_or_init(|| parse_sections(sections))
+            }
+        }
+    }
+}
+
+fn parse_sections(sections: &[(&str, &str)]) -> Entries {
+    let mut entries = HashMap::new();
+    for (namespace, json) in sections {
+        if let Ok(value) = serde_json::from_str(json) {
+            flatten(namespace, value, &mut entries);
+        }
+    }
+    entries
+}
+
+static APPLICATION_CATALOGS: [OnceLock<ApplicationCatalog>; Locale::ALL.len()] =
     [const { OnceLock::new() }; Locale::ALL.len()];
 
 /// Registers additional application catalogs without coupling collectors or
 /// service executables to a particular user interface.
 pub fn register_catalog(locale: Locale, sections: &[(&str, &str)]) {
-    APPLICATION_CATALOGS[locale as usize].get_or_init(|| {
-        let mut map = HashMap::new();
-        for (namespace, json) in sections {
-            if let Ok(value) = serde_json::from_str(json) {
-                flatten(namespace, value, &mut map);
-            }
-        }
-        map
+    APPLICATION_CATALOGS[locale as usize]
+        .get_or_init(|| ApplicationCatalog::Loaded(parse_sections(sections)));
+}
+
+/// Registers static resources without parsing languages the application never looks up.
+pub fn register_embedded_catalog(locale: Locale, sections: EmbeddedSections) {
+    APPLICATION_CATALOGS[locale as usize].get_or_init(|| ApplicationCatalog::Embedded {
+        sections,
+        entries: OnceLock::new(),
     });
 }
 
@@ -372,7 +405,7 @@ fn entry(locale: Locale, key: &str) -> Option<&'static str> {
         .or_else(|| {
             APPLICATION_CATALOGS[locale as usize]
                 .get()
-                .and_then(|map| map.get(key))
+                .and_then(|catalog| catalog.entries().get(key))
         })
         .map(String::as_str)
 }
