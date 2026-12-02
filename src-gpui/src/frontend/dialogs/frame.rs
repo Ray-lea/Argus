@@ -287,9 +287,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let Some(id) = self.overlay.modal.as_ref().map(|m| m.id) else {
-            if self.overlay.modal.is_none() {
-                self.nav.focus.focus(window, cx);
-            }
+            self.nav.focus.focus(window, cx);
             return;
         };
         if self.overlay.dialog_leaving.is_some() {
@@ -325,22 +323,23 @@ impl Desktop {
             self.overlay.modal = self.overlay.below.pop();
             self.after_close(closed, cancelled, window, cx);
         }
-        if self.overlay.modal.is_none() {
-            // A fixed scrim goes with this panel. An animated scrim uses the
-            // leaving clock for the remaining frames after the panel is gone.
-            self.overlay.scrim.shown.set(None);
-            self.notify_scrim(cx);
-            self.nav.focus.focus(window, cx);
-        }
+        self.restore_after_last_dialog(window, cx);
         window.refresh();
         cx.notify();
     }
 
+    fn restore_after_last_dialog(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.overlay.modal.is_none() {
+            self.overlay
+                .scrim
+                .remove_panel(Instant::now(), cx.reduce_motion());
+            self.notify_scrim(cx);
+            self.nav.focus.focus(window, cx);
+        }
+    }
+
     fn notify_scrim(&self, cx: &mut Context<Self>) {
-        for scrim in [&self.overlay.scrim_view, &self.overlay.caption_scrim]
-            .into_iter()
-            .flatten()
-        {
+        if let Some(scrim) = &self.overlay.scrim_view {
             scrim.update(cx, |_, cx| cx.notify());
         }
     }
@@ -349,6 +348,7 @@ impl Desktop {
         if self.overlay.modal.is_none() {
             return;
         }
+        self.overlay.dialog_leaving = None;
         window.close_all_dialogs(cx);
         let closed = self
             .overlay
@@ -366,6 +366,13 @@ impl Desktop {
 
     /// The dialog closed itself (Escape or a press outside it).
     fn modal_closed(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .overlay
+            .dialog_leaving
+            .is_some_and(|(leaving, _, _)| leaving == id)
+        {
+            self.overlay.dialog_leaving = None;
+        }
         self.forget_dialog(id);
         if self.overlay.modal.as_ref().is_some_and(|m| m.id == id) {
             let closed = self.overlay.modal.take();
@@ -376,9 +383,7 @@ impl Desktop {
         } else {
             self.overlay.below.retain(|m| m.id != id);
         }
-        if self.overlay.modal.is_none() {
-            self.nav.focus.focus(window, cx);
-        }
+        self.restore_after_last_dialog(window, cx);
         cx.notify();
     }
 
@@ -673,7 +678,10 @@ impl Desktop {
                     .h(height)
                     .when_some(pose, |dialog, pose| dialog.paint_transform(pose))
             }
-            None => dialog.opacity(0.),
+            // The component sets opacity on its surface after refining our
+            // style. A paint transform also hides the deferred popup while
+            // its first layout is being measured.
+            None => dialog.paint_transform(LiveTransformValue::zoom(1., 0.)),
         };
         let owner = cx.entity().downgrade();
         let enter = owner.clone();
@@ -734,24 +742,30 @@ impl Desktop {
             .dialog_shown
             .borrow_mut()
             .entry(id)
-            .or_insert_with(Instant::now);
-        if self.overlay.scrim.show(shown) {
-            self.notify_scrim(cx);
-        }
-        if cx.reduce_motion() {
-            return None;
-        }
+            .or_insert_with(|| {
+                let now = Instant::now();
+                if self.overlay.scrim.show(now) {
+                    self.notify_scrim(cx);
+                }
+                now
+            });
+        let now = Instant::now();
         let left = self
             .overlay
             .dialog_leaving
             .filter(|(leaving, ..)| *leaving == id)
-            .map(|(_, started, _)| started.elapsed());
-        let pose = presence::pose(shown.elapsed(), left);
-        if pose.gone {
+            .map(|(_, started, _)| now.saturating_duration_since(started));
+        let pose = presence::pose(now.saturating_duration_since(shown), left);
+        if pose.gone || (left.is_some() && cx.reduce_motion()) {
             cx.defer_in(window, move |this, window, cx| {
                 this.finish_leaving(id, window, cx)
             });
-        } else if !pose.settled {
+            return Some(LiveTransformValue::zoom(1., 0.));
+        }
+        if cx.reduce_motion() {
+            return None;
+        }
+        if !pose.settled {
             window.request_animation_frame();
         }
         (!pose.settled).then_some(pose.value)
@@ -896,10 +910,8 @@ fn note_part(
     let previous = parts.borrow().get(&key).copied();
     if previous.is_none_or(|previous| part_height_changed(previous, height, window.scale_factor()))
     {
-        // Unmeasured, the dialog is drawn where the component puts one (a
-        // tenth of the way down, at full opacity: its own fade overrides the
-        // surface's style). That frame is not presented; the next one draws
-        // the dialog in its place.
+        // Keep the previous scene on screen while the transparent panel is
+        // measured. The next layout paints its first positioned frame.
         if previous.is_none() {
             window.defer_presentation_until_layout();
         }

@@ -90,6 +90,8 @@ pub(crate) struct DirectXRenderer {
     globals: DirectXGlobalElements,
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
+    /// Requested and presented dim clocks survive surface and device replacement.
+    overlay_clock: Option<(OverlayFade, OverlayFade)>,
     font_info: &'static FontInfo,
     /// Atlas tiles uploaded since the last frame was rendered.
     fresh: scene_cache::FreshTiles,
@@ -318,6 +320,7 @@ impl DirectXRenderer {
             globals,
             pipelines,
             direct_composition,
+            overlay_clock: None,
             font_info: Self::get_font_info(),
             fresh: Default::default(),
             local: Scene::default(),
@@ -713,6 +716,9 @@ impl DirectXRenderer {
         self.fresh.extend(self.atlas.take_fresh_tiles());
         self.chart_motion.observe(scene);
         if let Some(order) = scene.composition_overlay
+            && scene
+                .overlay_fade
+                .is_none_or(|(fade, _)| !fade.duration.is_zero())
             && self.supports_composition_overlay()
         {
             match self.present_composition_overlay(scene, order) {
@@ -726,12 +732,14 @@ impl DirectXRenderer {
                     if let Some(resources) = &mut self.resources {
                         resources.forget();
                     }
-                    // Keep the previous image until the requested animation frame
-                    // repaints the overlay with the single-surface fallback.
-                    return Ok(());
+                    // The scene includes the ordinary fill at this frame's
+                    // opacity, even if the failed overlay was already at rest.
                 }
             }
         }
+        // A fixed dim can already be visible on the flat window when a
+        // replacement device first becomes available for layered drawing.
+        self.overlay_clock = scene.overlay_fade.map(|(fade, _)| (fade, fade));
         if self
             .direct_composition
             .as_ref()

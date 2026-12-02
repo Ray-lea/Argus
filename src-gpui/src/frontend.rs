@@ -888,10 +888,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 let owner = view.downgrade();
                 let hundred = cx.new(|_| hundred::HundredLayer::new(owner, place, shift));
                 let state = view.read(cx).overlay.scrim.clone();
-                let scrim = cx.new(|_| dialogs::Scrim {
-                    state,
-                    captions: false,
-                });
+                let scrim = cx.new(|_| dialogs::Scrim { state });
                 view.update(cx, |desktop, _| {
                     desktop.overlay.scrim_view = Some(scrim.clone())
                 });

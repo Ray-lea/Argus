@@ -1348,6 +1348,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn supports_composition_overlay(&self) -> bool {
         false
     }
+
+    /// Whether a separately composited dim is still visible.
+    fn composition_overlay_visible(&self) -> bool {
+        false
+    }
     fn schedule_frame(&self) {}
     fn schedule_frame_after_vblanks(&self, _vblanks: u8) {
         self.schedule_frame();

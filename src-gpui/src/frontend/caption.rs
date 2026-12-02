@@ -13,17 +13,10 @@ use gpui_kit::component::{ActiveTheme, GlobalState, Icon, IconName, Sizable};
 /// A caption button, as Windows draws its own.
 const BUTTON_WIDTH: f32 = 46.;
 const BUTTON_HEIGHT: f32 = 32.;
-/// Keep on top, minimize, maximize and close.
-const BUTTONS: f32 = 4.;
 /// The preference that keeps the main window above other windows.
 pub(super) const KEEP_ON_TOP: &str = "alwaysOnTop";
 /// The keep-on-top button, and its test anchor.
 pub(super) const KEEP_ON_TOP_BUTTON: &str = "caption-on-top";
-
-/// The width of the caption buttons at the end of the title row.
-pub(super) fn width() -> Pixels {
-    px(BUTTON_WIDTH * BUTTONS)
-}
 
 impl Desktop {
     /// Whether the main window stays above other windows.
@@ -78,7 +71,9 @@ impl Desktop {
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
-                    .child(self.caption_buttons(window, cx))
+                    // Keep the glyphs above the same dim that covers the page
+                    // and the transparent space between the caption buttons.
+                    .child(deferred(self.caption_buttons(window, cx)))
                     .child(
                         div()
                             .w_full()

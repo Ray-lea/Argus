@@ -582,6 +582,21 @@ try {
       const minimumEndpoint = name === "engine-grid-entry" ? 6 : 50;
       assert(endpoints > minimumEndpoint && lowest >= endpoints * 0.75, `${name}: contrast fell from ${endpoints} to ${lowest}`);
     }
+    // The flat and layered draws must leave the panel and caption glyphs at
+    // their original brightness. Two code values cover separate BGRA8 blends.
+    send({ page: "about", theme: "dark", uiMotion: "off", pointerOutside: true });
+    send({ dialog: "shortcuts" });
+    for (const [name, motion] of [["fixed-dialog", "off"], ["layered-dialog", "on"]]) {
+      send({ uiMotion: motion });
+      const start = events.length;
+      send({ settle: name, within: 5000 });
+      const idle = await waitForReply(start, e => e.event === "ui-settled" && e.label === name,
+        performance.now() + 8000, `${name}: missing settle reply`);
+      assert(idle.settled, `${name}: dialog did not settle`);
+      await capture(name);
+      assert(events.findLast(e => e.event === "ui-layout" && e.label === name)?.dialog?.ready, `${name}: missing dialog`);
+    }
+    assert(compare("fixed-dialog", "layered-dialog").maxChannelDelta <= 2, "layered dialog brightness differs from the flat frame");
   } else if (scrollCopy) {
     // Frames of a wheel glide copy the list from the last frame and draw only
     // what came into view or changed. Each comparison captures the frame the

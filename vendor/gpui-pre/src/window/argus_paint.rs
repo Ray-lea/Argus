@@ -103,6 +103,11 @@ impl Window {
         self.platform_window.supports_composition_overlay()
     }
 
+    /// Whether the compositor still shows a dim from an earlier paint.
+    pub fn composition_overlay_visible(&self) -> bool {
+        self.platform_window.composition_overlay_visible()
+    }
+
     /// Begin a full-window overlay. A compositing backend can keep the already
     /// painted content in one surface and the overlay and later paint in another.
     pub fn paint_composition_overlay<R>(
@@ -114,9 +119,42 @@ impl Window {
             return draw(self);
         }
         self.paint_layer(bounds, |window| {
-            window.next_frame.scene.mark_composition_overlay();
+            window.next_frame.scene.mark_composition_overlay(None);
             draw(window)
         })
+    }
+
+    /// Paint a uniform window dim. A compositor can animate the fill between
+    /// page and foreground paints. The ordinary scene also holds its sample,
+    /// for image readback and windows using a single surface.
+    pub fn paint_fading_overlay(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        color: Hsla,
+        fade: crate::OverlayFade,
+    ) {
+        self.invalidator.debug_assert_paint();
+        let color = color.opacity(self.element_opacity());
+        let quad = Quad {
+            bounds: self.snap_bounds(bounds),
+            content_mask: self.snapped_content_mask(),
+            background: color.into(),
+            ..Default::default()
+        };
+        let viewport = Bounds::new(Point::default(), self.viewport_size());
+        if self.snap_bounds(bounds.intersect(&self.content_mask().bounds))
+            != self.snap_bounds(viewport)
+        {
+            self.next_frame.scene.insert_fading_quad(fade, quad);
+            return;
+        }
+        self.paint_layer(bounds, |window| {
+            window
+                .next_frame
+                .scene
+                .mark_composition_overlay(Some((fade, color)));
+            window.next_frame.scene.insert_fading_quad(fade, quad);
+        });
     }
 
     /// Paint a solid axis-aligned rule. Its short side is a stroke width, snapped

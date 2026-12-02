@@ -220,10 +220,9 @@ pub(in crate::frontend) struct OverlayModalState {
     pub modal_seq: u64,
     /// Dialogs waiting for onboarding to close.
     pub queued: Vec<(dialogs::ModalKind, Value)>,
-    /// Scrim behind dialogs and its two layers (body + caption buttons).
+    /// The full-window dim shared by the dialog stack.
     pub scrim: Rc<dialogs::ScrimState>,
     pub scrim_view: Option<Entity<dialogs::Scrim>>,
-    pub caption_scrim: Option<Entity<dialogs::Scrim>>,
     /// Measured body/footer heights per `(modal_id, slot)`.
     pub dialog_parts: Rc<RefCell<HashMap<(u64, u8), Pixels>>>,
     pub dialog_frames: RefCell<HashMap<u64, dialogs::DialogFrame>>,

@@ -1156,6 +1156,13 @@ impl PlatformWindow for WindowsWindow {
             .is_ok_and(|renderer| renderer.supports_composition_overlay())
     }
 
+    fn composition_overlay_visible(&self) -> bool {
+        self.state
+            .renderer
+            .try_borrow()
+            .is_ok_and(|renderer| renderer.composition_overlay_visible())
+    }
+
     fn draw(&self, scene: &Scene) {
         let mut renderer = self.state.renderer.borrow_mut();
         // Display-change broadcasts can arrive inside a renderer COM call.

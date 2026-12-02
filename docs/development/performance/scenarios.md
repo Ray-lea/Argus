@@ -110,6 +110,8 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 页面与设备切换时，还逐帧测量标题和图表区域的亮度对比度，捕捉页面、设备及首次显示 GPU 引擎网格时的空白帧。资源占用另行测量。
 
+在同一弹窗上切换界面动画后，比较固定遮罩与渐变结束时的窗口截图。页面、弹窗和标题栏按钮的颜色每通道最多相差两个灰阶，涵盖分层合成时的取整。
+
 测试控制 `freezeChartGroups` 可按区域冻结动画，传空数组恢复。区域的取值如下：
 
 - `vitals`：顶部曲线

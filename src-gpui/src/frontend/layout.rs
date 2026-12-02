@@ -675,17 +675,6 @@ impl Desktop {
         let p = self.nav.palette;
         let owner = cx.entity().downgrade();
         let height = theme::dimension("toolbarHeight");
-        let state = self.overlay.scrim.clone();
-        let caption_scrim = self
-            .overlay
-            .caption_scrim
-            .get_or_insert_with(|| {
-                cx.new(|_| dialogs::Scrim {
-                    state,
-                    captions: true,
-                })
-            })
-            .clone();
         let start = div()
             .flex()
             .items_center()
@@ -715,18 +704,6 @@ impl Desktop {
             .flex()
             .flex_col()
             .bg(p.background)
-            // Over the row's background and under the caption buttons: the
-            // part of the dialogs' dim that their layer leaves out.
-            .child(
-                caption_scrim.cached(
-                    StyleRefinement::default()
-                        .absolute()
-                        .top_0()
-                        .right_0()
-                        .w(caption::width())
-                        .h(height),
-                ),
-            )
             .child(
                 self.title_row(
                     div()

@@ -734,7 +734,7 @@ fn surface(
     Ok(surface)
 }
 
-fn draw_surface(
+pub(super) fn draw_surface(
     surface: &IDCompositionSurface,
     devices: &DirectXRendererDevices,
     rect: Option<RECT>,
