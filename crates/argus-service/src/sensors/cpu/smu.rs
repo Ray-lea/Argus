@@ -9,7 +9,7 @@ use argus_core::hardware::{
 use serde::Deserialize;
 
 use super::telemetry::CoreSampler;
-use super::{Identity, Module, PciGuard, known_smu, valid};
+use super::{AMD_READING_MAX_AGE, Identity, Module, PciGuard, known_smu, valid};
 
 const BLOB: &[u8] = include_bytes!("../../../vendor/pawnio/RyzenSMU.bin");
 
@@ -138,7 +138,7 @@ impl Smu {
         let Some(cached) = &self.cached else {
             return false;
         };
-        if cached.at.elapsed() >= Duration::from_secs(3) {
+        if cached.at.elapsed() >= AMD_READING_MAX_AGE {
             return false;
         }
         let Some(layout) = layouts().iter().find(|l| l.version == cached.version) else {

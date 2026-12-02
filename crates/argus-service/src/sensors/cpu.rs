@@ -9,14 +9,15 @@ mod igpu;
 mod intel;
 mod intel_threads;
 mod known_smu;
+mod smn;
 mod smu;
 mod telemetry;
 
 use crate::util::Handle;
 use argus_core::hardware::{
-    CcdTemperature, CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
+    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
 };
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -35,6 +36,7 @@ const EXECUTE: u32 = (41394 << 16) | (0x841 << 2);
 const INTEL: &[u8] = include_bytes!("../../vendor/pawnio/IntelMSR.bin");
 const AMD_OLD: &[u8] = include_bytes!("../../vendor/pawnio/AMDFamily10.bin");
 const AMD_ZEN: &[u8] = include_bytes!("../../vendor/pawnio/AMDFamily17.bin");
+const AMD_READING_MAX_AGE: Duration = Duration::from_secs(3);
 
 struct Module {
     handle: Handle,
@@ -204,8 +206,8 @@ impl Drop for Affinity {
     }
 }
 
-/// Coordinate the SMN selector with other hardware monitors. Never wait on
-/// another tool's PCI lock for more than 20 ms; a skipped reading is harmless.
+/// Coordinate the SMN selector with other hardware monitors. Skip this
+/// sample's bus access if the mutex is still busy after 20 ms.
 struct PciGuard(Handle);
 impl PciGuard {
     fn acquire() -> Option<Self> {
@@ -274,7 +276,7 @@ pub(super) struct CpuReader {
     module: Module,
     id: Identity,
     processors: Vec<(u16, u8)>,
-    amd_offset: f32,
+    smn_temperatures: smn::Temperatures,
     energy: counters::EnergyCounter,
     telemetry: telemetry::Telemetry,
     smu: smu::Smu,
@@ -344,7 +346,7 @@ impl CpuReader {
             module,
             id,
             processors,
-            amd_offset,
+            smn_temperatures: smn::Temperatures::new(id, amd_offset),
             energy: counters::EnergyCounter::default(),
             telemetry,
             smu: smu::Smu::default(),
@@ -480,39 +482,18 @@ impl CpuReader {
         }
     }
 
-    fn amd(&self, frame: &mut CpuSensors) {
-        let Some(_pci) = PciGuard::acquire() else {
-            return;
-        };
+    fn amd(&mut self, frame: &mut CpuSensors) {
+        let pci = PciGuard::acquire();
         if self.id.family >= 0x17 {
-            frame.control_celsius = self
-                .module
-                .smn(0x59800)
-                .and_then(|v| amd_temperature(v, true));
-            frame.package_celsius = frame
-                .control_celsius
-                .and_then(|v| valid((v - self.amd_offset) as f64, -20.0, 125.0));
-            if let Some((offset, count)) = ccd_profile(self.id.family, self.id.model) {
-                for index in 0..count {
-                    if let Some(celsius) = self
-                        .module
-                        .smn(0x59800 + offset + index as u32 * 4)
-                        .and_then(ccd_temperature)
-                    {
-                        frame
-                            .ccd_temperatures
-                            .push(CcdTemperature { index, celsius });
-                    }
-                }
-            }
+            let read_smn = |register| pci.as_ref().and_then(|_| self.module.smn(register));
+            self.smn_temperatures
+                .sample(frame, Instant::now(), read_smn);
             if let Some(offset) = svi_profile(self.id.family, self.id.model)
-                && let Some(flags) = self.module.smn(0x5a008)
+                && let Some(flags) = read_smn(0x5a008)
                 && flags != u32::MAX
                 && flags & 1 == 0
             {
-                frame.core_voltage = self
-                    .module
-                    .smn(offset)
+                frame.core_voltage = read_smn(offset)
                     .filter(|v| *v != 0 && *v != u32::MAX)
                     .and_then(|v| valid(1.55 - ((v >> 16) & 255) as f64 * 0.00625, 0.1, 1.55));
                 frame.metric(
@@ -527,15 +508,13 @@ impl CpuReader {
                         } else {
                             0x5a010
                         };
-                    let voltage = self
-                        .module
-                        .smn(soc_offset)
+                    let voltage = read_smn(soc_offset)
                         .filter(|v| *v != 0 && *v != u32::MAX)
                         .and_then(|v| valid(1.55 - ((v >> 16) & 255) as f64 * 0.00625, 0.1, 1.55));
                     frame.metric(CpuMetricKind::SocVoltage, voltage, CpuSensorSource::Svi2);
                 }
             }
-        } else {
+        } else if let Some(_pci) = pci {
             let raw = if self.id.family == 0x15 && matches!(self.id.model & 0xf0, 0x60 | 0x70) {
                 self.module.read(b"ioctl_read_smu", &[0xd8200ca4])
             } else {
