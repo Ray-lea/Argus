@@ -1942,6 +1942,21 @@ mod tests {
                         .is_none(),
                     "overlapping static ink bypassed chart rebaking"
                 );
+                scene.scroll_regions.push(ScrollRegion {
+                    id: 1,
+                    clip: mask.bounds,
+                    offset: point(ScaledPixels(0.), ScaledPixels(1.)),
+                });
+                renderer.render(&scene, WindowBackgroundAppearance::Transparent, false, None)?;
+                assert!(renderer.present_chart_frame(&scene)?, "first scroll frame");
+                scene.scroll_regions[0].offset.y = ScaledPixels(2.);
+                scene.paint_revision += 1;
+                renderer.render(&scene, WindowBackgroundAppearance::Transparent, true, None)?;
+                assert!(renderer.scroll_blocks_charts);
+                assert!(
+                    !renderer.present_chart_frame(&scene)?,
+                    "second scroll frame"
+                );
             }
         }
         // Keep the existing chart image attached through both resizes. Small

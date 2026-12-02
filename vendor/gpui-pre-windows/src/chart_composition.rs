@@ -1468,6 +1468,12 @@ impl DirectXRenderer {
         let Some(output) = &comp.charts.output else {
             return Ok(false);
         };
+        // Hand the tree's last position to a complete frame atomically. Once
+        // flat, present scrolling rows on the flip chain instead of copying
+        // every dirty region into a second compositor bitmap on every frame.
+        if self.scroll_blocks_charts && !comp.charts.moving_tree() {
+            return Ok(false);
+        }
         if comp.charts.unavailable
             || comp.charts.flat_output_expired()
             || comp.charts.standard_sdr != Some(true)
@@ -3013,12 +3019,6 @@ impl ChartComposition {
     }
     pub(super) fn moving_tree(&self) -> bool {
         self.tree.is_some()
-    }
-    pub(super) fn can_retain_scrolling_sibling(&self) -> bool {
-        !self.unavailable
-            && !self.software_device
-            && self.standard_sdr == Some(true)
-            && self.output.is_some()
     }
     /// A prefix write in a scrolling sibling leaves an in-flight GPU scan
     /// valid when all of its input columns retained the same pixels.

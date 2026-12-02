@@ -176,6 +176,7 @@ struct DirectXResources {
     paths: Option<PathTargets>,
     /// The last frame, kept while a list scrolls (`scroll_copy`).
     scroll_copy: Option<scroll_copy::ScrollCopy>,
+    scroll_copy_retry_at: Option<std::time::Instant>,
     scroll_scratch: scene_cache::ScrollScratch,
 
     // Cached viewport
@@ -752,7 +753,7 @@ impl DirectXRenderer {
             .direct_composition
             .as_ref()
             .is_some_and(|c| c.charts.moving_tree());
-        let prefer_scroll_copy = tree_was_moving && self.wide_scroll_moved(scene);
+        let prefer_scroll_copy = tree_was_moving && self.scroll_moved(scene);
         let mut frame_stationary = None;
         let updated = if force || prefer_scroll_copy {
             Ok(false)
@@ -866,9 +867,17 @@ impl DirectXRenderer {
         bound?;
         if restore_root {
             let comp = self.direct_composition.as_mut().unwrap();
-            unsafe {
-                comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
-                comp.comp_device.Commit()?;
+            let bound = unsafe {
+                comp.comp_target
+                    .SetRoot(comp.swap_visual.as_ref())
+                    .and_then(|()| comp.comp_device.Commit())
+            };
+            if let Err(error) = bound {
+                // The flip succeeded, so the last chart bitmap can no longer
+                // accept incremental updates. Keep it alive until a retry binds
+                // the swap chain, as for other compositor failures above.
+                comp.charts.disable();
+                return Err(error.into());
             }
             comp.charts.deactivate();
             if chart_composition::diagnostics() {
@@ -958,23 +967,12 @@ impl DirectXRenderer {
         };
         // A list that only scrolled is copied from the last frame.
         let scroll = self.note_scroll(scene);
-        // Keep the prefix for a scrolling pane beside moving curves so that
-        // the next sample can install its chart sheets during the glide.
-        let sibling_scroll = scroll.moved
-            && animated_order.is_some()
-            && self.chart_motion.recent()
-            && self
-                .direct_composition
-                .as_ref()
-                .is_some_and(|comp| comp.charts.can_retain_scrolling_sibling())
-            && scroll.narrow_sibling_of_charts(scene, self.width);
-        self.scroll_blocks_charts = scroll.moved && !sibling_scroll;
-        let copied =
-            if cache && partial && only.is_none() && scene.surfaces.is_empty() && !sibling_scroll {
-                self.render_scrolled(scene, &batches, background_appearance, &scroll, &mut report)
-            } else {
-                Ok(false)
-            };
+        self.scroll_blocks_charts = scroll.moved;
+        let copied = if cache && partial && only.is_none() && scene.surfaces.is_empty() {
+            self.render_scrolled(scene, &batches, background_appearance, &scroll, &mut report)
+        } else {
+            Ok(false)
+        };
         let result = match copied {
             Ok(true) => Ok(()),
             Err(error) => Err(error),
@@ -1001,11 +999,7 @@ impl DirectXRenderer {
                 ),
             }
             .and_then(|()| {
-                if sibling_scroll {
-                    Ok(())
-                } else {
-                    self.keep_scroll_copy(scene, &batches, background_appearance, &scroll, only)
-                }
+                self.keep_scroll_copy(scene, &batches, background_appearance, &scroll, only)
             }),
         };
         // A scissored pass may have stopped halfway.
@@ -1610,6 +1604,7 @@ impl DirectXResources {
             render_target_view,
             paths: None,
             scroll_copy: None,
+            scroll_copy_retry_at: None,
             scroll_scratch: Default::default(),
             viewport,
         })
@@ -1644,6 +1639,7 @@ impl DirectXResources {
         self.prefix_key = None;
         self.prefix_snapshot = None;
         self.scroll_copy = None;
+        self.scroll_copy_retry_at = None;
         self.forget_frames();
     }
 

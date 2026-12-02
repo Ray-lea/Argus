@@ -17,13 +17,16 @@ renderer checks the chart layers, their underlying prefix and the foreground
 paint order before reusing the sheets. Changes outside the charts are copied
 from the clean prefix so that translucent foreground ink blends only once.
 The overlay keeps room for nearby pointer positions within its memory budget.
-When a narrow scroll viewport is clear of the moving charts, the hardware
-compositor can keep their sheets and update the scrolling background through sample
-changes. A verified background patch behind a separate foreground uses the
+A verified background patch behind a separate foreground uses the
 swap chain as scratch for the changed rectangle. Its flip buffers are marked
 stale before returning to normal presentation. The patch shares the prefix
-comparison with the renderer. A moving wide viewport exits the chart path
-before it can patch the backdrop, letting the flat renderer copy the visible rows.
+comparison with the renderer. When a scroll offset changes, both detail panes
+and wide lists give row copies priority over chart backdrop patches. The first
+complete frame replaces the chart visuals in the same compositor transaction.
+Subsequent scrolling frames present their dirty rectangles on the flip chain.
+Stationary viewports resume chart composition at their settled offset.
+When the optional scroll texture runs out of memory, the completed frame is
+presented and a later scroll retries the allocation.
 A copy keeps the uniform interior of a stationary pane when both source and
 destination lie inside it. Borders and corners are redrawn, as is a translucent
 fill above the moving rows.

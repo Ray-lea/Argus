@@ -7,6 +7,7 @@
 //! `Snapshot::scrolled` matches every primitive with the last frame's to find
 //! that; the result equals a complete paint of the scene.
 use super::*;
+use windows::Win32::Foundation::E_OUTOFMEMORY;
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 /// How long after a list last scrolled the last frame is still kept.
@@ -45,52 +46,17 @@ pub(super) struct ScrollNote {
     candidate: Option<(RECT, (i32, i32))>,
     /// Whether any container scrolled.
     pub(super) moved: bool,
-    /// Both viewport positions for every container that moved this frame.
-    changed_clip: Option<Bounds<ScaledPixels>>,
 }
 
-impl ScrollNote {
-    fn include(&mut self, bounds: Bounds<ScaledPixels>) {
-        self.moved = true;
-        self.changed_clip = Some(self.changed_clip.map_or(bounds, |old| old.union(&bounds)));
-    }
-
-    pub(super) fn narrow_sibling_of_charts(&self, scene: &Scene, width: u32) -> bool {
-        let Some(changed) = self.changed_clip else {
-            return false;
-        };
-        // A wide list has many rows worth copying. Keep its existing
-        // scroll-copy path even when the overview graphs sit above it.
-        if covers_half_window(changed, width) {
-            return false;
-        }
-        let mut images = scene
-            .polychrome_sprites
-            .iter()
-            .filter(|s| s.has_retained_bounds())
-            .peekable();
-        images.peek().is_some()
-            && images.all(|s| changed.intersect(&s.content_mask.bounds).is_empty())
-            && scene.retained_bars.keys().all(|&i| {
-                changed
-                    .intersect(&scene.quads[i].content_mask.bounds)
-                    .is_empty()
-            })
-    }
+fn scroll_offset_changed(region: &ScrollRegion, old: Option<&ScrollRegion>) -> bool {
+    old.map(|region| region.offset).unwrap_or_default() != region.offset
 }
 
-fn covers_half_window(bounds: Bounds<ScaledPixels>, width: u32) -> bool {
-    bounds.size.width.0 * 2. >= width as f32
-}
-
-fn moved_viewport(
-    region: &ScrollRegion,
-    old: Option<&ScrollRegion>,
-) -> Option<Bounds<ScaledPixels>> {
-    match old {
-        Some(old) if old.offset != region.offset => Some(old.clip.union(&region.clip)),
-        None if region.offset != Point::default() => Some(region.clip),
-        _ => None,
+fn canvas_allocated(result: windows::core::Result<()>) -> windows::core::Result<bool> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(error) if error.code() == E_OUTOFMEMORY => Ok(false),
+        Err(error) => Err(error),
     }
 }
 
@@ -149,13 +115,12 @@ fn join(rects: &mut Vec<RECT>, limit: usize) {
 }
 
 impl DirectXRenderer {
-    /// An active chart tree can otherwise take a full-width backdrop patch
-    /// before the flat renderer has a chance to copy the scrolling rows.
-    pub(super) fn wide_scroll_moved(&self, scene: &Scene) -> bool {
+    /// Let row copies run before an active chart tree claims the scrolling
+    /// viewport as a backdrop patch. Only a rendered frame advances the offsets.
+    pub(super) fn scroll_moved(&self, scene: &Scene) -> bool {
         scene.scroll_regions.iter().any(|region| {
             let previous = self.scroll_seen.get(&region.id).map(|(old, _)| old);
-            moved_viewport(region, previous)
-                .is_some_and(|bounds| covers_half_window(bounds, self.width))
+            scroll_offset_changed(region, previous)
         })
     }
 
@@ -167,10 +132,10 @@ impl DirectXRenderer {
         let mut best = 0;
         for region in &scene.scroll_regions {
             let previous = self.scroll_seen.insert(region.id, (*region, seq));
-            let Some(bounds) = moved_viewport(region, previous.as_ref().map(|(old, _)| old)) else {
+            if !scroll_offset_changed(region, previous.as_ref().map(|(old, _)| old)) {
                 continue;
-            };
-            note.include(bounds);
+            }
+            note.moved = true;
             let Some((old, _)) = previous else {
                 continue;
             };
@@ -433,6 +398,10 @@ impl DirectXRenderer {
         let r = self.resources.as_mut().context("resources missing")?;
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         let now = std::time::Instant::now();
+        if r.scroll_copy_retry_at.is_some_and(|at| now < at) {
+            return Ok(());
+        }
+        r.scroll_copy_retry_at = None;
         let previous = r.scroll_copy.take();
         // Keep an active copy through `KEEP_AFTER_SCROLL` even when a sibling
         // view redraws while the scroll container's cached view replays
@@ -482,9 +451,17 @@ impl DirectXRenderer {
                 desc.BindFlags = D3D11_BIND_SHADER_RESOURCE.0 as u32;
                 desc.MiscFlags = 0;
                 let mut canvas = None;
-                devices
-                    .device
-                    .CreateTexture2D(&desc, None, Some(&mut canvas))?;
+                if !canvas_allocated(devices.device.CreateTexture2D(
+                    &desc,
+                    None,
+                    Some(&mut canvas),
+                ))? {
+                    // The frame is already complete. Present it and give the
+                    // device time to free memory before requesting another copy.
+                    r.scroll_copy_retry_at = Some(now + KEEP_AFTER_SCROLL);
+                    r.recycle(Some(ink));
+                    return Ok(());
+                }
                 let canvas = canvas.context("scroll copy texture")?;
                 // A static page can stop requesting frames before the deadline.
                 arm_scroll_copy_timer(self.hwnd, KEEP_AFTER_SCROLL);
@@ -547,11 +524,25 @@ fn arm_scroll_copy_timer(hwnd: HWND, delay: std::time::Duration) {
 
 #[cfg(test)]
 mod tests {
-    use super::{covers_half_window, moved_viewport};
+    use super::{E_OUTOFMEMORY, canvas_allocated, scroll_offset_changed};
     use gpui::{Bounds, ScaledPixels, ScrollRegion, point, size};
 
     #[test]
-    fn only_moving_wide_viewports_preempt_the_chart_tree() {
+    fn missing_scroll_memory_keeps_the_drawn_frame_and_device_loss_propagates() {
+        use windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED;
+        use windows::core::Error;
+
+        assert!(canvas_allocated(Ok(())).unwrap());
+        assert!(!canvas_allocated(Err(Error::from_hresult(E_OUTOFMEMORY))).unwrap());
+        let lost = Error::from_hresult(DXGI_ERROR_DEVICE_REMOVED);
+        assert_eq!(
+            canvas_allocated(Err(lost)).unwrap_err().code(),
+            DXGI_ERROR_DEVICE_REMOVED
+        );
+    }
+
+    #[test]
+    fn scrolling_preempts_the_chart_tree_until_the_offset_settles() {
         let region = |x, w, offset| ScrollRegion {
             id: 1,
             clip: Bounds::new(
@@ -560,16 +551,15 @@ mod tests {
             ),
             offset: point(ScaledPixels(0.), ScaledPixels(offset)),
         };
-        let viewport_is_wide = |now: &ScrollRegion, old: Option<&ScrollRegion>| {
-            moved_viewport(now, old).is_some_and(|clip| covers_half_window(clip, 200))
-        };
         let table = region(0., 140., 0.);
         let scrolled = region(0., 140., -2.);
-        assert!(!viewport_is_wide(&table, None));
-        assert!(!viewport_is_wide(&scrolled, Some(&scrolled)));
-        assert!(viewport_is_wide(&scrolled, Some(&table)));
-        let sidebar = region(140., 60., -2.);
-        assert!(!viewport_is_wide(&sidebar, None));
-        assert!(viewport_is_wide(&sidebar, Some(&table)));
+        assert!(!scroll_offset_changed(&table, None));
+        assert!(scroll_offset_changed(&scrolled, Some(&table)));
+        assert!(!scroll_offset_changed(&scrolled, Some(&scrolled)));
+        let sidebar = region(140., 60., 0.);
+        let shifted = region(140., 60., -2.);
+        assert!(scroll_offset_changed(&shifted, Some(&sidebar)));
+        assert!(scroll_offset_changed(&shifted, None));
+        assert!(!scroll_offset_changed(&shifted, Some(&shifted)));
     }
 }
