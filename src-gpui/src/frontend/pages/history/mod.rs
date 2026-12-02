@@ -1435,6 +1435,10 @@ impl Desktop {
         };
         if source != self.perf.history.source || other_run {
             let parked = &mut self.perf.history_parked;
+            if cache == Some("historyTip") {
+                parked.tip_for = None;
+                return true;
+            }
             parked.channels_asked = None;
             parked.range_asked = None;
             parked.points_asked = None;
@@ -1464,8 +1468,14 @@ impl Desktop {
             return true;
         }
         if cache == Some("historyTip") {
+            if self.nav.page != "history" || self.perf.history.hover.is_none() {
+                self.perf.history.tip_for = None;
+                return true;
+            }
             let point = meta.history_tip.unwrap_or((0, 0));
-            if self.perf.history.tip_for == Some(point) {
+            if self.perf.history.tip_for == Some(point)
+                && meta.generation == Some(self.perf.history.tip_generation)
+            {
                 if let Ok(reply) = result {
                     let answer = match reply {
                         AppReply::HistoryFrame(frame) => {
@@ -1477,13 +1487,13 @@ impl Desktop {
                         _ => Value::Null,
                     };
                     self.perf.history.tip = Some((point, answer));
+                    self.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                 }
             } else {
-                // The pointer moved on while this was read.
+                // The pointer moved to a different time or lane while this was read.
                 self.perf.history.tip_for = None;
                 self.history_ask_tip(window, cx);
             }
-            self.history_redraw(window, cx);
             return true;
         }
         // A range's points read ahead while the drop-down is open: kept for

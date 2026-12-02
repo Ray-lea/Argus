@@ -362,6 +362,40 @@ fn sprite(x: f32, y: f32, width: f32, height: f32) -> gpui::PolychromeSprite {
 }
 
 #[test]
+fn same_order_ink_precedes_a_moving_image_but_not_a_moving_bar() {
+    use super::ChartBoundary;
+    use gpui::{PolychromeSprite, RetainedBar};
+    let mut scene = Scene::default();
+    let mut image = sprite(4., 0., 80., 60.);
+    image.pad = PolychromeSprite::IN_SCENE_AREA_FILTER;
+    image.order = 3;
+    scene.polychrome_sprites.push(image);
+    let quad = Quad {
+        order: 3,
+        bounds: image.bounds,
+        ..Default::default()
+    };
+    scene.quads.push(quad);
+    let batches = split_batches(&scene, Some(3));
+    let image_first = ChartBoundary::for_scene(&scene).unwrap();
+    assert!(!image_first.starts_suffix(&scene, &batches[0]));
+    assert!(image_first.starts_suffix(&scene, &batches[1]));
+    scene.retained_bars.insert(
+        0,
+        RetainedBar {
+            bounds: quad.bounds,
+            ceiling: ScaledPixels(0.),
+            color: gpui::white(),
+        },
+    );
+    let bar_first = ChartBoundary::for_scene(&scene).unwrap();
+    assert_ne!(image_first, bar_first);
+    assert!(bar_first.starts_suffix(&scene, &batches[0]));
+    scene.quads[0].order = 1;
+    assert_eq!(ChartBoundary::for_scene(&scene).unwrap().order, 1);
+}
+
+#[test]
 fn independent_sprites_restore_exact_regions_without_covering_gaps() {
     let mut scene = Scene::default();
     scene.polychrome_sprites = vec![sprite(0., 0., 20., 20.), sprite(90., 70., 30., 30.)];

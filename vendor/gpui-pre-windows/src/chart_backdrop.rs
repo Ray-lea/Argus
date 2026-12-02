@@ -368,15 +368,55 @@ pub(super) struct ScanPool {
 
 pub(super) struct Scan {
     pub key: FrameKey,
+    pub prefix_generation: u64,
     pub regions: Vec<(usize, RECT)>,
     pub with_foreground: bool,
+    band_height: u32,
     readback: ID3D11Texture2D,
+}
+
+// One output row per band, packed consecutively for each chart. Bound the
+// extra readback rows when several tall plots are visible.
+fn scan_band_height(regions: &[(usize, RECT)], width: u32) -> u32 {
+    let row_budget = ((1 << 20) / width).min(MAX_SHEET_WIDTH);
+    let bands_per_chart = (row_budget / regions.len() as u32).max(1);
+    regions
+        .iter()
+        .map(|(_, r)| ((r.bottom - r.top) as u32).div_ceil(bands_per_chart))
+        .max()
+        .unwrap_or(0)
+        .max(16)
+}
+
+fn scan_bands(r: RECT, band_height: u32) -> u32 {
+    ((r.bottom - r.top) as u32).div_ceil(band_height)
+}
+
+/// Fold the flags from every band of one chart, skipping mapped row padding.
+fn column_flags<'a>(
+    data: &'a [u8],
+    pitch: usize,
+    width: usize,
+    scratch: &'a mut Vec<u8>,
+) -> &'a [u8] {
+    if data.len() == width {
+        return data;
+    }
+    scratch.clear();
+    scratch.extend_from_slice(&data[..width]);
+    for band in data.chunks(pitch).skip(1) {
+        for (flag, &part) in scratch.iter_mut().zip(band) {
+            *flag |= part;
+        }
+    }
+    scratch
 }
 
 impl Scan {
     #[allow(clippy::too_many_arguments)]
     pub fn start(
         key: FrameKey,
+        prefix_generation: u64,
         regions: Vec<(usize, RECT)>,
         devices: &DirectXRendererDevices,
         filter: &Filter,
@@ -390,7 +430,11 @@ impl Scan {
             .map(|(_, r)| (r.right - r.left) as u32)
             .max()
             .context("empty chart scan")?;
-        let height = regions.len() as u32;
+        let band_height = scan_band_height(&regions, width);
+        let height = regions
+            .iter()
+            .map(|(_, r)| scan_bands(*r, band_height))
+            .sum();
         let ctx = &devices.device_context;
         unsafe {
             let reuse = pool.as_ref().is_some_and(|p| {
@@ -457,7 +501,9 @@ impl Scan {
             ctx.PSSetShaderResources(3, Some(&[foreground.cloned()]));
             ctx.PSSetConstantBuffers(2, Some(&[Some(filter.params.clone())]));
             let draw: Result<()> = (|| {
-                for (index, (_, r)) in regions.iter().enumerate() {
+                let mut first_row = 0;
+                for (_, r) in &regions {
+                    let bands = scan_bands(*r, band_height);
                     let mut params = [0i32; 16];
                     params[..4].copy_from_slice(&[
                         r.left,
@@ -465,6 +511,8 @@ impl Scan {
                         r.right - r.left,
                         r.bottom - r.top,
                     ]);
+                    params[4] = band_height as i32;
+                    params[5] = first_row as i32;
                     params[8] = reference_x(*r);
                     params[11] = if foreground.is_some() { i32::MIN } else { 0 };
                     params[12] = foreground_origin.x;
@@ -472,11 +520,12 @@ impl Scan {
                     update_buffer(ctx, &filter.params, &params)?;
                     ctx.RSSetViewports(Some(&[viewport(
                         0.,
-                        index as f32,
+                        first_row as f32,
                         (r.right - r.left) as u32,
-                        1,
+                        bands,
                     )]));
                     ctx.Draw(4, 0);
+                    first_row += bands;
                 }
                 Ok(())
             })();
@@ -495,8 +544,10 @@ impl Scan {
             ctx.CopySubresourceRegion(&readback, 0, 0, 0, 0, texture, 0, Some(&copy_box));
             Ok(Self {
                 key,
+                prefix_generation,
                 regions,
                 with_foreground: foreground.is_some(),
+                band_height,
                 readback,
             })
         }
@@ -516,20 +567,22 @@ impl Scan {
                 Err(e) if e.code() == DXGI_ERROR_WAS_STILL_DRAWING => return Ok(Poll::Pending),
                 Err(e) => return Err(e.into()),
             }
+            let pitch = mapped.RowPitch as usize;
+            let mut first_row = 0;
+            let mut scratch = Vec::new();
             let result = self
                 .regions
                 .iter()
-                .enumerate()
-                .map(|(row, &(index, r))| {
-                    // The GPU writes exactly one R8 flag per column in this row.
+                .map(|&(index, r)| {
+                    let bands = scan_bands(r, self.band_height) as usize;
+                    let width = (r.right - r.left) as usize;
                     let data = std::slice::from_raw_parts(
-                        mapped
-                            .pData
-                            .cast::<u8>()
-                            .add(row * mapped.RowPitch as usize),
-                        (r.right - r.left) as usize,
+                        mapped.pData.cast::<u8>().add(first_row * pitch),
+                        (bands - 1) * pitch + width,
                     );
-                    Some((index, placements(r, data, self.with_foreground)?))
+                    first_row += bands;
+                    let flags = column_flags(data, pitch, width, &mut scratch);
+                    Some((index, placements(r, flags, self.with_foreground)?))
                 })
                 .collect();
             ctx.Unmap(&self.readback, 0);
@@ -610,6 +663,28 @@ mod tests {
     use super::{MAX_SHEET_WIDTH, MAX_STRIPS, Strip, classify, pack, reference_x, sheets, strips};
     use gpui::{Bounds, ScaledPixels, point, size};
     use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn scan_combines_bands_without_reading_padding_or_losing_translucent_pixels() {
+        let r = RECT {
+            left: 20,
+            top: 7,
+            right: 23,
+            bottom: 40,
+        };
+        let band_height = super::scan_band_height(&[(0, r)], 3);
+        assert_eq!(super::scan_bands(r, band_height), 3);
+        // Three columns at a pitch of four, with a partial band at the bottom.
+        let data = [0, 9, 0, 255, 0, 36, 1, 255, 2, 0, 4];
+        let mut scratch = Vec::new();
+        let flags = super::column_flags(&data, 4, 3, &mut scratch);
+        assert_eq!(flags, [2, 45, 5]);
+        assert!(super::placements(r, flags, true).is_none());
+        assert_eq!(
+            super::column_flags(&data[..3], 4, 3, &mut scratch),
+            [0, 9, 0]
+        );
+    }
 
     #[test]
     fn overview_foreground_uses_the_smaller_plan_inside_a_large_budget() {

@@ -151,7 +151,14 @@ const child = spawn(
     ...(live ? [] : ["--fixture", resolve(output, "fixture.json")]),
     ...(preview ? ["--width", "1600", "--height", "1000"] : []),
   ],
-  { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ...(retained || chartScroll || chartGap || scrollCopy ? { ARGUS_GPUI_DIAGNOSTICS: "1" } : {}), ...(snapshots || chartGap ? { ARGUS_GPUI_FRAME_TRACE: "1" } : {}) } },
+  { windowsHide: true, stdio: ["pipe", "pipe", "pipe"], env: {
+    ...process.env,
+    ...(retained || chartScroll || chartGap || scrollCopy ? { ARGUS_GPUI_DIAGNOSTICS: "1" } : {}),
+    // Measure exact copies on the swap chain. Combined chart composition
+    // and pane scrolling are compared with full paints by --interactions.
+    ...(scrollCopy ? { ARGUS_GPUI_DISABLE_CHART_LAYERS: "1" } : {}),
+    ...(snapshots || chartGap ? { ARGUS_GPUI_FRAME_TRACE: "1" } : {}),
+  } },
 );
 const events = [];
 let error = "",
@@ -653,6 +660,8 @@ try {
         ["picked", { selectRow: 1, pointerOutside: true }],
         ["details", { hoverChart: "details-cpu" }],
         ["details-outside", { mouse: { type: "move", x: 1000, y: 510 } }],
+        ["picked-pane-down", { wheel: { x: 800, y: 470, lines: -5 }, passive: true }],
+        ["picked-pane-up", { wheel: { x: 800, y: 470, lines: 5 }, passive: true }],
         ["cleared", { selectRow: 1, pointerOutside: true }],
         ["outside", { pointerOutside: true }],
         // Input alone, as from the system: a row takes its hover fill in the
@@ -701,8 +710,10 @@ try {
     const hoverCases = ["dark", "light"].flatMap(theme => [
       [`vital-tooltip-${theme}`, { page: "processes", theme, details: true }, { hoverChart: "vital-cpu" }],
       [`column-tooltip-${theme}`, { page: "processes", theme }, { hoverHeader: "name" }],
+      [`cpu-tooltip-${theme}`, { page: "performance", device: "cpu", cpuMode: "overall", theme }, { hoverChart: "cpu-overall-plot" }],
     ]);
     for (const [name, state, hover] of hoverRetained ? hoverCases : cases) {
+      const start = events.length;
       send({ ...state, uiMotion: "off", pointerOutside: true });
       await sleep(1500);
       send({ pointerOutside: true });
@@ -714,6 +725,9 @@ try {
       const settled = events.length;
       let background;
       for (const [index, offset] of [50, 200, 700].entries()) {
+        if (hover?.hoverChart === "cpu-overall-plot" && index > 0) {
+          send({ ...hover, hoverAt: [index === 1 ? 0.6 : 0.4, 0.5], passive: true });
+        }
         // Give the asynchronous backdrop scan its own presentation before measuring.
         send({ chartTime: fixture.snapshot.timestamp + offset - 2 });
         expectedSteps += 3;
@@ -732,7 +746,7 @@ try {
         send({ fullPaint: true });
         await sleep(250);
         await capture(after, false, false);
-        if (hover?.hoverChart) {
+        if (hover?.hoverChart === "vital-cpu") {
           for (const picture of [animated, before, after]) {
             const color = vitalBackground(picture, `${before}-reuse`, hover.hoverChart);
             background ??= color;
@@ -748,6 +762,16 @@ try {
           assert(scoped.maxChannelDelta <= 2 && scoped.maxOutsideCharts <= inkRounding,
             `${picture}: retained rendering differs from a full paint: ${JSON.stringify(scoped)}`);
         }
+      }
+      // The main plot paints its readout dot at the curve's current height.
+      // Its GPU layers are checked below; other plots can also skip GPUI paint.
+      if (hover?.hoverChart !== "cpu-overall-plot") {
+        const steps = events.slice(settled).filter(e => e.event === "ui-chart-step");
+        assert(steps.filter((_, index) => index % 3 === 2).every(e => e.retained),
+          `${name}: a captured frame did not exercise retained presentation`);
+      } else if (process.argv.includes("--require-readout-cache")) {
+        assert(events.slice(start).some(e => e.event === "gpu-chart-overlay-patch" && e.readoutDots > 0),
+          `${name}: the moving readout did not use a compositor visual`);
       }
       if (process.argv.includes("--require-chart-layers")) {
         const layers = events.slice(settled).filter((event) => event.event === "gpu-chart-layers" && event.images > 0);
@@ -771,10 +795,6 @@ try {
     }
     const steps = events.filter((event) => event.event === "ui-chart-step");
     assert.equal(steps.length, expectedSteps);
-    // The first two requests prepare the backdrop. The third is captured and
-    // must use retained presentation.
-    const measuredSteps = steps.filter((_, index) => index % 3 === 2);
-    assert(measuredSteps.every((event) => event.retained), "a captured frame did not exercise retained presentation");
     const chartLayers = events.some((event) => event.event === "gpu-chart-layers" && event.images > 0);
     if (process.env.ARGUS_GPUI_DISABLE_CHART_LAYERS) assert(!chartLayers, "disabled chart visuals were presented");
     if (!process.env.ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION)

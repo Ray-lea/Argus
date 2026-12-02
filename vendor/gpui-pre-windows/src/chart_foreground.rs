@@ -21,7 +21,238 @@ fn pixels(rect: RECT) -> u64 {
     (rect.right - rect.left) as u64 * (rect.bottom - rect.top) as u64
 }
 
+/// Give a moving tooltip room to cross nearby pixels on the same surface.
+/// Keep the additional scratch and composition storage within one MiB.
+fn overlay_bounds(ink: RECT, width: u32, height: u32) -> RECT {
+    const CELL: i32 = 64;
+    let padded = RECT {
+        left: ink.left / CELL * CELL,
+        top: ink.top / CELL * CELL,
+        right: ((ink.right + CELL - 1) / CELL * CELL).min(width as i32),
+        bottom: ((ink.bottom + CELL - 1) / CELL * CELL).min(height as i32),
+    };
+    if (pixels(padded) - pixels(ink)) * 8 <= 1 << 20 {
+        padded
+    } else {
+        ink
+    }
+}
+
+/// A hardware overlay contains only foreground ink. Changing a readout in
+/// it leaves the scrolling sheets and the pixels they were blended over valid.
+pub(super) struct Overlay {
+    pub ink: scene_cache::Snapshot,
+    bitmap: IDCompositionSurface,
+    scratch: Option<ForegroundTexture>,
+    pub(super) readouts: readout::Readouts,
+}
+
+impl Overlay {
+    pub fn new(
+        scene: &Scene,
+        batches: &[PrimitiveBatch],
+        bitmap: Option<&(FrameKey, IDCompositionSurface)>,
+        readouts: readout::Readouts,
+    ) -> Option<Self> {
+        Some(Self {
+            ink: scene_cache::Snapshot::new(scene, batches)?,
+            bitmap: bitmap?.1.clone(),
+            scratch: None,
+            readouts,
+        })
+    }
+}
+
+pub(super) struct OverlayPatch {
+    pub backdrop: Option<RECT>,
+    pub prefix: Option<scene_cache::Snapshot>,
+    pub ink: scene_cache::Snapshot,
+    dirty: Option<RECT>,
+    batches: Vec<PrimitiveBatch>,
+    pub(super) dots: Vec<readout::Dot>,
+}
+
+impl OverlayPatch {
+    fn rejected(reason: &'static str) -> Option<Self> {
+        if diagnostics() {
+            println!("{{\"event\":\"gpu-chart-overlay-reject\",\"reason\":\"{reason}\"}}");
+        }
+        None
+    }
+
+    pub fn plan(
+        scene: &Scene,
+        tree: &Tree,
+        resources: &DirectXResources,
+        key: FrameKey,
+        fresh: &scene_cache::FreshTiles,
+    ) -> Option<Self> {
+        use scene_cache::{Repair, Snapshot};
+        let overlay = tree.overlay.as_ref()?;
+        let bounds = tree.overlay_bounds?;
+        if resources.prefix_key != Some((tree.key.revision, tree.key.boundary, tree.key.opaque)) {
+            return Self::rejected("prefix-key");
+        }
+        let (w, h) = key.size;
+        let mut batches = split_batches(scene, Some(key.boundary.order));
+        let end = batches
+            .iter()
+            .position(|b| key.boundary.starts_suffix(scene, b))?;
+        let (moving, foreground) = separate_foreground(scene, batches.split_off(end));
+        // Every animated primitive must still have a compatible layer. An
+        // added image, or an atlas slot uploaded again, needs fresh sheets.
+        let mut layers = 0;
+        for batch in &moving {
+            match batch {
+                PrimitiveBatch::Quads(range) => layers += range.len(),
+                PrimitiveBatch::PolychromeSprites { range, .. } => {
+                    if scene.polychrome_sprites[range.clone()]
+                        .iter()
+                        .any(|s| fresh.contains(&(s.tile.texture_id, s.tile.tile_id.0)))
+                    {
+                        return Self::rejected("fresh-image");
+                    }
+                    layers += range.len();
+                }
+                _ => return None,
+            }
+        }
+        if layers != tree.layers.len() {
+            return Self::rejected("layers");
+        }
+        let placement = plan(scene, &moving, &foreground, w, h)?;
+        if placement.detached.is_some() || union(bounds, placement.near?) != bounds {
+            return Self::rejected("placement");
+        }
+        let prefix = Snapshot::new(scene, &batches)?;
+        let previous = resources.prefix_snapshot.as_ref()?;
+        let backdrop = match prefix.repair(previous, w, h, fresh)? {
+            Repair::Unchanged => None,
+            Repair::Region(rect)
+                if backdrop_patch_clear(rect, &tree.clips, None)
+                    || prefix.matches_in(previous, &tree.clips, w, h, fresh) =>
+            {
+                Some(rect)
+            }
+            _ => return Self::rejected("prefix-damage"),
+        };
+        let (foreground, dots) =
+            readout::split(scene, &foreground, bounds, &overlay.readouts, fresh)
+                .unwrap_or((foreground, Vec::new()));
+        let ink = Snapshot::new(scene, &foreground)?;
+        let dirty = match ink.repair(&overlay.ink, w, h, fresh)? {
+            Repair::Unchanged => None,
+            Repair::Region(rect) => Some(RECT {
+                left: rect.left.max(bounds.left),
+                top: rect.top.max(bounds.top),
+                right: rect.right.min(bounds.right),
+                bottom: rect.bottom.min(bounds.bottom),
+            })
+            .filter(|r| r.left < r.right && r.top < r.bottom),
+        };
+        Some(Self {
+            backdrop,
+            prefix: backdrop.map(|_| prefix),
+            ink,
+            dirty,
+            batches: foreground,
+            dots,
+        })
+    }
+}
+
+impl DirectXRenderer {
+    pub(super) fn patch_chart_overlay(
+        &mut self,
+        patch: &OverlayPatch,
+        scene: &Scene,
+        overlay: &mut Overlay,
+    ) -> Result<()> {
+        if diagnostics() {
+            println!(
+                "{{\"event\":\"gpu-chart-overlay-patch\",\"foregroundPixels\":{},\"backdropPixels\":{},\"readoutDots\":{}}}",
+                patch.dirty.map_or(0, pixels),
+                patch.backdrop.map_or(0, pixels),
+                patch.dots.len(),
+            );
+        }
+        let Some(dirty) = patch.dirty else {
+            return Ok(());
+        };
+        let charts = &mut self
+            .direct_composition
+            .as_mut()
+            .context("chart compositor")?
+            .charts;
+        let tree = charts.tree.as_mut().context("chart tree")?;
+        let bounds = tree.overlay_bounds.context("chart foreground bounds")?;
+        let bitmap = overlay.bitmap.clone();
+        let scratch = overlay
+            .scratch
+            .take()
+            .or_else(|| charts.foreground.take().map(|(_, f)| f));
+        charts.foreground_overlay = None;
+        // A moving dot often covers only a few hundred pixels. Upload just
+        // the line, dot and other ink that can reach this piece of the overlay.
+        let mut local = std::mem::take(&mut self.local);
+        let painted = if scene_cache::local_scene(&mut local, scene, &patch.batches, &[dirty]) {
+            let batches = local.batches().collect::<Vec<_>>();
+            self.paint_foreground(&local, &batches, dirty, scratch, None)
+        } else {
+            self.paint_foreground(scene, &patch.batches, dirty, scratch, None)
+        };
+        self.local = local;
+        let scratch = painted?;
+        let target = RECT {
+            left: dirty.left - bounds.left,
+            top: dirty.top - bounds.top,
+            right: dirty.right - bounds.left,
+            bottom: dirty.bottom - bounds.top,
+        };
+        let source = D3D11_BOX {
+            left: 0,
+            top: 0,
+            front: 0,
+            right: (dirty.right - dirty.left) as u32,
+            bottom: (dirty.bottom - dirty.top) as u32,
+            back: 1,
+        };
+        let devices = self.devices.as_ref().context("chart foreground device")?;
+        draw_surface(&bitmap, devices, Some(target), |texture, at| {
+            unsafe {
+                devices.device_context.CopySubresourceRegion(
+                    texture,
+                    0,
+                    at.x as u32,
+                    at.y as u32,
+                    0,
+                    &scratch.texture,
+                    0,
+                    Some(&source),
+                );
+            }
+            Ok(())
+        })?;
+        overlay.scratch = Some(scratch);
+        Ok(())
+    }
+}
+
 impl Foreground {
+    pub(super) fn paint_bounds(
+        &self,
+        reuse_overlay: bool,
+        width: u32,
+        height: u32,
+    ) -> Option<RECT> {
+        let ink = self.near?;
+        Some(if reuse_overlay && self.detached.is_none() {
+            overlay_bounds(ink, width, height)
+        } else {
+            ink
+        })
+    }
+
     /// Separating a distant rectangle can make a hardware visual tree fit
     /// where the flat path previously used less process-local video memory.
     /// If a whole overlay already exceeds the available budget, admit the
@@ -207,7 +438,7 @@ pub(super) fn plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{Foreground, RECT};
+    use super::{Foreground, RECT, overlay_bounds};
 
     fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
         RECT {
@@ -216,6 +447,19 @@ mod tests {
             right,
             bottom,
         }
+    }
+
+    #[test]
+    fn overlay_room_follows_the_pointer_within_one_cell_and_stays_in_budget() {
+        let ink = rect(135, 65, 341, 229);
+        let moved = rect(143, 70, 350, 231);
+        assert_eq!(
+            overlay_bounds(ink, 370, 245),
+            overlay_bounds(moved, 370, 245)
+        );
+        assert_eq!(overlay_bounds(ink, 370, 245), rect(128, 64, 370, 245));
+        let tall = rect(63, 0, 129, 4000);
+        assert_eq!(overlay_bounds(tall, 300, 4000), tall);
     }
 
     #[test]

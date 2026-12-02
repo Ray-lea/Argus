@@ -339,7 +339,11 @@ impl Desktop {
             .unwrap_or_default();
         let picked = self.details_pick(&key);
         let scroll = window
-            .use_keyed_state("details-scroll", cx, |_, _| ScrollHandle::new())
+            .use_keyed_state("details-scroll", cx, |_, _| {
+                let handle = ScrollHandle::new();
+                handle.isolate_glides();
+                handle
+            })
             .read(cx)
             .clone();
         // Rows picked together show as one selection, which settles in once
@@ -378,12 +382,26 @@ impl Desktop {
             Some(_) => (self.details_exited(cx), None, motion_duration()),
             None => (self.overview_view(cx), None, motion_duration()),
         };
+        let chart_layer = self.charts.layer.as_ref().map(|layer| layer.entity_id());
+        let pane_motion = self.charts.pane_motion.clone();
+        let glide = scroll.clone();
         let content = div()
             .relative()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
+            .on_prepaint(move |_, window, _| {
+                // Curve placement is painted by a sibling of the pane. Give
+                // it the same glide steps when the pane has charts of its own.
+                if glide.gliding()
+                    && !pane_motion.borrow().charts.is_empty()
+                    && let Some(layer) = chart_layer
+                {
+                    window
+                        .on_next_frame(move |window, _| window.request_isolated_view_redraw(layer));
+                }
+            })
             .child(
                 div()
                     .id("details-scroll")

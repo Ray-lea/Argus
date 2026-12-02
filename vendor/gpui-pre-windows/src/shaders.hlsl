@@ -1272,8 +1272,8 @@ float4 chart_backdrop_vertex(uint id : SV_VertexID) : SV_Position {
     return chart_filter_vertex(id);
 }
 
-// One R8 flag per screen column. Test the actual static pixels, including
-// horizontal and vertical grid intersections, rather than inferring their colors.
+// Each fragment checks part of a screen column. The readback combines the
+// bands' flags, so tall plots can scan many rows in parallel.
 float4 chart_backdrop_fragment(float4 position : SV_Position) : SV_Target {
     if ((chart_precompose & 0x40000000u) != 0u) {
         int2 p = int2(position.xy) - chart_update_offset;
@@ -1283,7 +1283,9 @@ float4 chart_backdrop_fragment(float4 position : SV_Position) : SV_Target {
     int x = int(position.x);
     bool has_foreground = (chart_precompose & 0x80000000u) != 0u;
     uint changed = 0u;
-    [loop] for (int y = 0; y < chart_tile_size.y; ++y) {
+    int first_y = (int(position.y) - chart_update_offset.y) * chart_update_offset.x;
+    int end_y = min(first_y + chart_update_offset.x, chart_tile_size.y);
+    [loop] for (int y = first_y; y < end_y; ++y) {
         int2 p = chart_tile_origin + int2(x, y);
         float4 pixel = t_prefix.Load(int3(p, 0));
         if (pixel.a != 1.0) return float4(2.0 / 255.0, 0, 0, 1);
@@ -1400,6 +1402,7 @@ PolychromeSpriteVertexOutput polychrome_sprite_vertex(uint vertex_id: SV_VertexI
 static const uint SPRITE_AREA_FILTER = 1u;
 static const uint SPRITE_PREMULTIPLIED_AREA_FILTER = 2u;
 static const uint SPRITE_IN_SCENE_AREA_FILTER = 3u;
+static const uint SPRITE_STATIC_AREA_FILTER = 4u;
 
 // The texels under the pixel's footprint, each weighted by the part of the
 // footprint it covers and premultiplied before they are averaged: the
@@ -1506,7 +1509,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     }
     // Use the same pixel-space mapping for ordinary and background-restoring draws.
     float4 sample;
-    if (sprite.pad == SPRITE_AREA_FILTER) {
+    if (sprite.pad == SPRITE_AREA_FILTER || sprite.pad == SPRITE_STATIC_AREA_FILTER) {
         sample = sample_area(input.position.xy, sprite.bounds, sprite.tile, false);
     } else if (sprite.pad == SPRITE_PREMULTIPLIED_AREA_FILTER || sprite.pad == SPRITE_IN_SCENE_AREA_FILTER) {
         // Keep the reference sampler out of the optimized draw. FXC flattens

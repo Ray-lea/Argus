@@ -47,8 +47,8 @@ use frame_damage::{Damage, Frames, merge_damage, overlaps, passes, present_regio
 #[path = "scene_split.rs"]
 mod scene_split;
 use scene_split::{
-    batch_last_order, independent_sprite_regions, primitive_count, split_batches, subtract_rect,
-    suffix_damage,
+    ChartBoundary, batch_last_order, independent_sprite_regions, primitive_count, split_batches,
+    subtract_rect, suffix_damage,
 };
 #[path = "retained_frame.rs"]
 mod retained_frame;
@@ -97,10 +97,7 @@ pub(crate) struct DirectXRenderer {
     /// their buffers.
     local: Scene,
     local_batches: Vec<PrimitiveBatch>,
-    /// When a scene last moved something without a paint (chart curves,
-    /// load bars), and the revision of the scene last drawn.
-    charts_moved: Option<std::time::Instant>,
-    drawn_revision: u64,
+    chart_motion: chart_composition::ChartMotion,
 
     width: u32,
     height: u32,
@@ -123,7 +120,7 @@ pub(crate) struct DirectXRenderer {
     /// The scroll containers of earlier scenes, by id, with the frame sequence last prepainted.
     scroll_seen: std::collections::HashMap<usize, (ScrollRegion, u64)>,
     scroll_seq: u64,
-    scroll_moved: bool,
+    scroll_blocks_charts: bool,
 }
 
 /// The objects of a replaced device that still works, released in this
@@ -152,7 +149,9 @@ struct DirectXResources {
     prefix: Option<ID3D11Texture2D>,
     prefix_view: Option<ID3D11ShaderResourceView>,
     compose_prefix: bool,
-    prefix_key: Option<(u64, usize, bool)>,
+    prefix_key: Option<(u64, ChartBoundary, bool)>,
+    /// Changes only when pixels are written to the prefix texture.
+    prefix_generation: u64,
     /// The prefix ink of the last frame drawn over a cached prefix.
     prefix_snapshot: Option<scene_cache::Snapshot>,
     prefix_scissor: ID3D11RasterizerState,
@@ -322,8 +321,7 @@ impl DirectXRenderer {
             fresh: Default::default(),
             local: Scene::default(),
             local_batches: Vec::new(),
-            charts_moved: None,
-            drawn_revision: 0,
+            chart_motion: Default::default(),
             width: 1,
             height: 1,
             skip_draws: false,
@@ -333,7 +331,7 @@ impl DirectXRenderer {
             swapchain_bind_pending: false,
             scroll_seen: Default::default(),
             scroll_seq: 0,
-            scroll_moved: false,
+            scroll_blocks_charts: false,
         })
     }
 
@@ -712,11 +710,7 @@ impl DirectXRenderer {
         // Kept until a frame is rendered: chart frames that only move
         // compositor visuals compare with the last rendered frame as well.
         self.fresh.extend(self.atlas.take_fresh_tiles());
-        // Drawn again without a paint, the scene moved something in place.
-        if scene.paint_revision != 0 && scene.paint_revision == self.drawn_revision {
-            self.charts_moved = Some(std::time::Instant::now());
-        }
-        self.drawn_revision = scene.paint_revision;
+        self.chart_motion.observe(scene);
         if let Some(order) = scene.composition_overlay
             && self.supports_composition_overlay()
         {
@@ -754,8 +748,13 @@ impl DirectXRenderer {
                 comp.charts.invalidate_frame_cache();
             }
         }
+        let tree_was_moving = self
+            .direct_composition
+            .as_ref()
+            .is_some_and(|c| c.charts.moving_tree());
+        let prefer_scroll_copy = tree_was_moving && self.wide_scroll_moved(scene);
         let mut frame_stationary = None;
-        let updated = if force {
+        let updated = if force || prefer_scroll_copy {
             Ok(false)
         } else {
             self.update_chart_tree_cached(scene, background_appearance, &mut frame_stationary)
@@ -772,11 +771,7 @@ impl DirectXRenderer {
             .direct_composition
             .as_ref()
             .is_some_and(|c| c.charts.active());
-        let tree_was_moving = self
-            .direct_composition
-            .as_ref()
-            .is_some_and(|c| c.charts.moving_tree());
-        let backdrop_patch = (!force)
+        let mut backdrop_patch = (!force && !prefer_scroll_copy)
             .then(|| {
                 self.plan_chart_backdrop_cached(scene, background_appearance, &mut frame_stationary)
             })
@@ -784,8 +779,19 @@ impl DirectXRenderer {
         let partial = !tree_was_moving || backdrop_patch.is_some();
         // The compositor shows the charts of a patched frame: only the
         // patched rectangle of the render target reaches the screen.
-        let only = backdrop_patch.as_ref().map(|patch| patch.rect());
-        self.render(scene, background_appearance, partial, only)?;
+        // Consume newly uploaded glyphs and icons once, including updates to
+        // the cached back buffer that a later flat frame may need.
+        if !self.fresh.is_empty()
+            || !backdrop_patch
+                .as_ref()
+                .is_some_and(|patch| patch.foreground_only())
+        {
+            let only = backdrop_patch.as_ref().map(|patch| patch.frame_rect());
+            let prefix = backdrop_patch
+                .as_mut()
+                .and_then(|patch| patch.take_prefix_repair());
+            self.render_with_prefix(scene, background_appearance, partial, only, prefix)?;
+        }
         let mut restore_root = was_composited;
         if let Some(patch) = backdrop_patch {
             match self.patch_chart_backdrop(scene, background_appearance, patch) {
@@ -808,10 +814,7 @@ impl DirectXRenderer {
         // sliding page is actively changing revisions every frame, started a
         // backdrop scan and painted the foreground only to discard them on the
         // following frame.
-        let moving = !self.scroll_moved
-            && self
-                .charts_moved
-                .is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(3));
+        let moving = !self.scroll_blocks_charts && self.chart_motion.recent();
         let installed = if moving {
             self.install_chart_tree_cached(scene, background_appearance, &mut frame_stationary)
         } else {
@@ -899,6 +902,17 @@ impl DirectXRenderer {
         partial: bool,
         only: Option<RECT>,
     ) -> Result<()> {
+        self.render_with_prefix(scene, background_appearance, partial, only, None)
+    }
+
+    fn render_with_prefix(
+        &mut self,
+        scene: &Scene,
+        background_appearance: WindowBackgroundAppearance,
+        partial: bool,
+        only: Option<RECT>,
+        verified_prefix: Option<(scene_cache::Snapshot, RECT)>,
+    ) -> Result<()> {
         static CACHE: OnceLock<bool> = OnceLock::new();
         let cache =
             *CACHE.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_SCENE_CACHE").is_none());
@@ -907,23 +921,14 @@ impl DirectXRenderer {
         // A complete interaction paint has not run a bounds-only update yet.
         // Its filtered chart images already identify the same suffix, so keep
         // the static cache available while views animate or the pointer moves.
-        let animated_order = scene
-            .animated_order
-            .or_else(|| {
-                scene
-                    .polychrome_sprites
-                    .iter()
-                    .filter(|sprite| sprite.pad == PolychromeSprite::IN_SCENE_AREA_FILTER)
-                    .map(|sprite| sprite.order)
-                    .min()
-            })
-            .filter(|_| scene.surfaces.is_empty() && cache);
-        let batches = split_batches(scene, animated_order);
+        let animated_order =
+            ChartBoundary::for_scene(scene).filter(|_| scene.surfaces.is_empty() && cache);
+        let batches = split_batches(scene, animated_order.map(|boundary| boundary.order));
         let prefix_end = animated_order
             .and_then(|order| {
                 batches
                     .iter()
-                    .position(|batch| batch_last_order(scene, batch) >= order)
+                    .position(|batch| order.starts_suffix(scene, batch))
             })
             .filter(|end| *end > 0 && scene.paint_revision != 0);
         self.fresh.extend(self.atlas.take_fresh_tiles());
@@ -953,12 +958,23 @@ impl DirectXRenderer {
         };
         // A list that only scrolled is copied from the last frame.
         let scroll = self.note_scroll(scene);
-        self.scroll_moved = scroll.moved;
-        let copied = if cache && partial && only.is_none() && scene.surfaces.is_empty() {
-            self.render_scrolled(scene, &batches, background_appearance, &scroll, &mut report)
-        } else {
-            Ok(false)
-        };
+        // Keep the prefix for a scrolling pane beside moving curves so that
+        // the next sample can install its chart sheets during the glide.
+        let sibling_scroll = scroll.moved
+            && animated_order.is_some()
+            && self.chart_motion.recent()
+            && self
+                .direct_composition
+                .as_ref()
+                .is_some_and(|comp| comp.charts.can_retain_scrolling_sibling())
+            && scroll.narrow_sibling_of_charts(scene, self.width);
+        self.scroll_blocks_charts = scroll.moved && !sibling_scroll;
+        let copied =
+            if cache && partial && only.is_none() && scene.surfaces.is_empty() && !sibling_scroll {
+                self.render_scrolled(scene, &batches, background_appearance, &scroll, &mut report)
+            } else {
+                Ok(false)
+            };
         let result = match copied {
             Ok(true) => Ok(()),
             Err(error) => Err(error),
@@ -971,7 +987,8 @@ impl DirectXRenderer {
                     background_appearance,
                     partial,
                     only,
-                    scroll.moved,
+                    self.scroll_blocks_charts,
+                    verified_prefix,
                     &mut report,
                 ),
                 _ => self.render_whole(
@@ -984,7 +1001,11 @@ impl DirectXRenderer {
                 ),
             }
             .and_then(|()| {
-                self.keep_scroll_copy(scene, &batches, background_appearance, &scroll, only)
+                if sibling_scroll {
+                    Ok(())
+                } else {
+                    self.keep_scroll_copy(scene, &batches, background_appearance, &scroll, only)
+                }
             }),
         };
         // A scissored pass may have stopped halfway.
@@ -1574,6 +1595,7 @@ impl DirectXResources {
             prefix_view: None,
             compose_prefix: false,
             prefix_key: None,
+            prefix_generation: 0,
             prefix_snapshot: None,
             prefix_scissor,
             rasterizer,

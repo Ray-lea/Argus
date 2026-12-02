@@ -554,11 +554,11 @@ impl Desktop {
                     if this.perf.history.hover != hover {
                         this.perf.history.hover = hover;
                         this.history_ask_tip(window, cx);
-                        this.history_redraw(window, cx);
+                        this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                     }
                 }),
             )
-            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+            .on_hover(cx.listener(move |this, hovered: &bool, window, _cx| {
                 // Only its own: leaving for the next lane can come after that
                 // lane took the pointer.
                 if !*hovered
@@ -570,7 +570,7 @@ impl Desktop {
                     && this.perf.history.drag.is_none()
                 {
                     this.perf.history.hover = None;
-                    this.history_redraw(window, cx);
+                    this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                 }
             }))
             .on_mouse_down(

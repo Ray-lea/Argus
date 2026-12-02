@@ -69,4 +69,15 @@ impl PolychromeSprite {
     /// Blend the filtered image with the scene before presentation. A platform
     /// may move cached pixels if they already include their opaque backdrop.
     pub const IN_SCENE_AREA_FILTER: u32 = 3;
+
+    /// Area-filter a straight-alpha image whose bounds are fixed for this paint.
+    pub const STATIC_AREA_FILTER: u32 = 4;
+
+    /// Whether the painter reserved a layer for bounds-only animation.
+    pub fn has_retained_bounds(&self) -> bool {
+        matches!(
+            self.pad,
+            Self::AREA_FILTER | Self::PREMULTIPLIED_AREA_FILTER | Self::IN_SCENE_AREA_FILTER
+        )
+    }
 }

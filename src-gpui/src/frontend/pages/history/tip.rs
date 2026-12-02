@@ -111,19 +111,15 @@ impl Desktop {
             .iter()
             .find(|l| l.id == hover.lane)
             .map_or(TipList::Nothing, |lane| self.history_tip_list(lane));
-        if self.perf.history.tip_for == Some(point) && self.perf.history.tip_kind == list {
+        // Buckets use a range table, except when the list counts processes by program.
+        let frame_of = point.1 <= FRAME || points.single(index) || list == TipList::Programs;
+        let frame = points.frame[index];
+        let Some(generation) = self.perf.history.request_tip(point, list) else {
             return;
-        }
-        self.perf.history.tip_for = Some(point);
-        self.perf.history.tip_kind = list;
+        };
         if list == TipList::Nothing {
             return;
         }
-        // The programs' processes are counted in each frame: a bucket shows
-        // those of a frame inside it. A sample shows its frame's, however
-        // long ago the sample before it was.
-        let frame_of = point.1 <= FRAME || points.single(index) || list == TipList::Programs;
-        let frame = points.frame[index];
         if self.options.fixture.is_some() {
             // A fixture holds one frame and one range table.
             let answer = if frame_of {
@@ -141,6 +137,7 @@ impl Desktop {
                 Some("historyTip"),
                 crate::app_command::RequestMeta {
                     history_tip: Some(point),
+                    generation: Some(generation),
                     ..Default::default()
                 },
                 window,
@@ -165,6 +162,7 @@ impl Desktop {
                 Some("historyTip"),
                 crate::app_command::RequestMeta {
                     history_tip: Some(point),
+                    generation: Some(generation),
                     ..Default::default()
                 },
                 window,

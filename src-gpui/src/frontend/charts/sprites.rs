@@ -171,21 +171,23 @@ impl ImageSurface {
 const DOT: f32 = 9.;
 const DOT_RING: f32 = 2.;
 
-/// Paints a readout dot centred exactly at `center`. The curve under it moves
-/// by fractions of a device pixel from frame to frame, while laid-out boxes
-/// and quads snap to whole device pixels: a dot drawn that way steps a pixel
-/// at a time along a gently sloping curve and wobbles about the line. Drawn
-/// instead as an image at the curve texture's density and sampled by area
-/// like it (`paint_image_subpixel`), the dot keeps its exact place and moves
-/// as smoothly as the curve.
+/// Paint the readout dot at the curve's texture density. Track its height
+/// in eighths of a device pixel, the same precision used for chart strips.
+/// Nearly level traces otherwise change the overlay on every refresh even
+/// when their height has changed by less than a hundredth of a pixel.
 pub(super) fn paint_dot(window: &mut Window, center: Point<Pixels>, fill: Hsla, ring: Hsla) {
     let density = geometry::density(window);
     let Some(image) = dot_image(fill, ring, density, window) else {
         return;
     };
     let side = px(image.size(0).width.0 as f32 / density);
+    let phases = 8. * window.scale_factor();
+    let center = point(
+        center.x,
+        px((f32::from(center.y) * phases).round() / phases),
+    );
     let bounds = Bounds::new(center - point(side / 2., side / 2.), size(side, side));
-    if let Err(error) = window.paint_image_subpixel(bounds, image, 0) {
+    if let Err(error) = window.paint_image_subpixel_static(bounds, image, 0) {
         argus_core::diagnostics::warn(
             "chart dot paint",
             argus_core::diagnostics::error_chain(error.as_ref()),

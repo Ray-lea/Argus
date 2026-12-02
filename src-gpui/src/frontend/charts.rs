@@ -1032,7 +1032,24 @@ impl Render for ChartLayer {
                         });
                     }
                     let mut overlays = Vec::new();
-                    window.paint_layer(bounds, |window| {
+                    // Only overlapping ink participates in GPUI's draw orders.
+                    // A scrolling pane beside the charts must not change their
+                    // shared order as rows enter or leave its viewport. A live
+                    // transform can move a replayed plot beyond its layout clip.
+                    let curve_bounds = elements
+                        .iter()
+                        .map(|drawn| {
+                            if drawn.lives.is_empty() {
+                                drawn.clip
+                            } else {
+                                bounds
+                            }
+                        })
+                        .reduce(|area, clip| area.union(&clip));
+                    let Some(curve_bounds) = curve_bounds else {
+                        return;
+                    };
+                    window.paint_layer(curve_bounds, |window| {
                         for mut drawn in elements {
                             with_lives(&drawn.lives, drawn.translation, window, |window| {
                                 window.with_content_mask(
@@ -1302,7 +1319,7 @@ impl Plot for TimePlot {
             } else {
                 tr!("performance.chart.ago", seconds = age)
             }));
-        // The dots sit exactly on the curve as this frame draws it: at the
+        // The dots follow the curve as this frame draws it: at the
         // height the texture places it (`ImageSurface::curve_y`, read in
         // paint, after the plot placed its texture), at fractional pixels.
         let plot = self.clone();

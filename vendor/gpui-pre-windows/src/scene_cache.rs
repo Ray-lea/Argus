@@ -50,9 +50,9 @@ trait Ink: Copy + PartialEq {
     fn bounds(&self) -> Bounds<ScaledPixels>;
     /// The same primitive within another mask.
     fn with_mask(&self, mask: Bounds<ScaledPixels>) -> Self;
-    /// A fill of one color, but for its corner radius and border width (the
-    /// largest of each): `None` for anything else.
-    fn plain_fill(&self) -> Option<(f32, f32)> {
+    /// Largest corner radius and border width of a solid quad, and whether
+    /// its interior is transparent.
+    fn plain_fill(&self) -> Option<(f32, f32, bool)> {
         None
     }
 }
@@ -129,17 +129,21 @@ impl Ink for Quad {
     // A gradient is dithered by screen position (`gradient_color`): moved,
     // it draws other pixels.
     movable!(|quad: &Self| quad.background.as_solid().is_some());
-    fn plain_fill(&self) -> Option<(f32, f32)> {
+    fn plain_fill(&self) -> Option<(f32, f32, bool)> {
         let w = self.border_widths;
         let r = self.corner_radii;
-        self.background.as_solid().is_some().then(|| {
+        self.background.as_solid().map(|fill| {
             let corner = r
                 .top_left
                 .0
                 .max(r.top_right.0)
                 .max(r.bottom_left.0)
                 .max(r.bottom_right.0);
-            (corner, w.top.0.max(w.right.0).max(w.bottom.0).max(w.left.0))
+            (
+                corner,
+                w.top.0.max(w.right.0).max(w.bottom.0).max(w.left.0),
+                fill.a == 0.,
+            )
         })
     }
 }
@@ -537,6 +541,46 @@ impl Snapshot {
                     || self.images.iter().any(|s| is_fresh(s, fresh))))
     }
 
+    /// Whether the sequence of draws in the protected chart clips is identical.
+    /// Disjoint header and table changes can span a chart in their bounding box.
+    pub(super) fn matches_in(
+        &self,
+        old: &Self,
+        clips: &[RECT],
+        width: u32,
+        height: u32,
+        fresh: &FreshTiles,
+    ) -> bool {
+        fn same<T: Ink>(
+            new: &[T],
+            old: &[T],
+            clips: &[RECT],
+            w: u32,
+            h: u32,
+            fresh: &FreshTiles,
+        ) -> bool {
+            let visible = |p: &&T| {
+                ink_rect(p.ink(), w, h).is_some_and(|r| clips.iter().any(|clip| overlaps(&r, clip)))
+            };
+            let mut old = old.iter().filter(visible);
+            new.iter()
+                .filter(visible)
+                .all(|p| old.next() == Some(p) && !is_fresh(p, fresh))
+                && old.next().is_none()
+        }
+        macro_rules! unchanged {
+            ($field:ident) => {
+                same(&self.$field, &old.$field, clips, width, height, fresh)
+            };
+        }
+        unchanged!(shadows)
+            && unchanged!(quads)
+            && unchanged!(underlines)
+            && unchanged!(mono)
+            && unchanged!(subpixel)
+            && unchanged!(images)
+    }
+
     pub(super) fn repair(
         &self,
         previous: &Self,
@@ -667,10 +711,17 @@ impl Snapshot {
         // that moved. Anything else there is drawn again.
         let lowest_moved = pass.lowest_moved;
         for index in 0..pass.scratch.fixed.len() {
-            let (order, ink, covers) = pass.scratch.fixed[index];
-            if !(covers && order < lowest_moved) {
-                pass.include_copied(ink);
-                pass.include_copied(offset(ink, by));
+            let (order, ink, interior) = pass.scratch.fixed[index];
+            for rect in [ink, offset(ink, by)] {
+                if let Some((uniform, transparent)) = interior
+                    && (transparent || order < lowest_moved)
+                {
+                    for edge in subtract_rect(rect, uniform) {
+                        pass.include_copied(edge);
+                    }
+                } else {
+                    pass.include_copied(rect);
+                }
             }
         }
         for piece in subtract_rect(clip, copied) {
@@ -692,8 +743,9 @@ pub(super) struct ScrollScratch {
     heads: collections::FxHashMap<u64, u32>,
     entries: Vec<(u32, u8, u32)>,
     /// Draws that stayed in place over the copied pixels: their order,
-    /// where, and whether they cover `clip` with one color.
-    fixed: Vec<(DrawOrder, RECT, bool)>,
+    /// bounds, and the copied pixels where source and destination share one
+    /// fill. A transparent interior is safe even above the moving rows.
+    fixed: Vec<(DrawOrder, RECT, Option<(RECT, bool)>)>,
 }
 
 /// The plan for a frame that copies scrolled pixels (`Snapshot::scrolled`).
@@ -974,10 +1026,32 @@ impl ScrollPass<'_> {
                     if overlaps(&rect, &self.copied)
                         || overlaps(&offset(rect, self.by), &self.copied)
                     {
-                        let covers = item.plain_fill().is_some_and(|(corner, border)| {
-                            self.uniform_over_clip(item, corner, border)
+                        let interior = item.plain_fill().map(|(corner, border, transparent)| {
+                            let uniform = if self.uniform_over_clip(item, corner, border) {
+                                self.copied
+                            } else {
+                                // A pane's separator or the workspace card can
+                                // touch the clip. Only its edges change under
+                                // a scroll when both pixels share the flat fill.
+                                let ink = item.ink();
+                                let inset = (corner + border).ceil() as i32 + 1;
+                                let inner = RECT {
+                                    left: ink.left().0.ceil() as i32 + inset,
+                                    top: ink.top().0.ceil() as i32 + inset,
+                                    right: ink.right().0.floor() as i32 - inset,
+                                    bottom: ink.bottom().0.floor() as i32 - inset,
+                                };
+                                let source = offset(inner, self.by);
+                                RECT {
+                                    left: inner.left.max(source.left),
+                                    top: inner.top.max(source.top),
+                                    right: inner.right.min(source.right),
+                                    bottom: inner.bottom.min(source.bottom),
+                                }
+                            };
+                            (uniform, transparent)
                         });
-                        self.scratch.fixed.push((item.order(), rect, covers));
+                        self.scratch.fixed.push((item.order(), rect, interior));
                     }
                 }
                 Some((index, _)) => {
@@ -1201,6 +1275,19 @@ mod tests {
         }
     }
 
+    #[::core::prelude::v1::test]
+    fn disjoint_prefix_changes_leave_the_chart_pixels_valid() {
+        let chart = [rect(20, 35, 130, 60)];
+        let fresh = FreshTiles::default();
+        let original = quads(vec![quad(35., 5.), quad(50., 40.), quad(70., 75.)]);
+        let moved = quads(vec![quad(45., 5.), quad(50., 40.), quad(75., 75.)]);
+        assert!(matches!(moved.repair(&original, 200, 100, &fresh),
+            Some(Repair::Region(bounds)) if overlaps(&bounds, &chart[0])));
+        assert!(moved.matches_in(&original, &chart, 200, 100, &fresh));
+        let changed = quads(vec![quad(45., 5.), quad(51., 40.), quad(75., 75.)]);
+        assert!(!changed.matches_in(&original, &chart, 200, 100, &fresh));
+    }
+
     /// Rows of a list in the clip (0, 20)–(200, 120), scrolled to `offset`,
     /// over a rounded card; each row its own color.
     fn list(offset: f32, card: Quad) -> Snapshot {
@@ -1290,6 +1377,39 @@ mod tests {
             .expect("copied pixels");
         assert_eq!(plan.moved, in_order.moved);
         assert_eq!(drawn(&plan), drawn(&in_order));
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_fixed_pane_border_keeps_copied_rows_through_its_transparent_interior() {
+        let clip = rect(0, 20, 200, 120);
+        let center = rect(40, 50, 160, 90);
+        let mut pane = card(8.);
+        pane.order = 3;
+        pane.bounds = Bounds::from_corners(
+            point(ScaledPixels(0.), ScaledPixels(20.)),
+            point(ScaledPixels(200.), ScaledPixels(120.)),
+        );
+        pane.border_widths.left = ScaledPixels(2.);
+        pane.border_color = gpui::white();
+        for (alpha, draws_center) in [(0., false), (0.5, true)] {
+            pane.background = hsla(0., 0., 1., alpha).into();
+            let mut before = list(0., card(0.));
+            before.quads.push(pane);
+            let mut after = list(-10., card(0.));
+            after.quads.push(pane);
+            let plan = after
+                .scrolled(&before, clip, (0, -10), 300, 200, &FreshTiles::default())
+                .unwrap();
+            assert_eq!(
+                plan.damage.iter().any(|r| overlaps(r, &center)),
+                draws_center
+            );
+            assert!(
+                plan.damage
+                    .iter()
+                    .any(|r| overlaps(r, &rect(0, 45, 2, 100)))
+            );
+        }
     }
 
     #[::core::prelude::v1::test]
@@ -1924,7 +2044,15 @@ mod tests {
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
         let _com = Com;
         let devices = DirectXDevices::create_for_request(gpui::WindowsGraphicsRequest::Software)?;
-        let mut tested = hidden_renderer(&devices, 40, 64)?;
+        let filters = [
+            PolychromeSprite::STATIC_AREA_FILTER,
+            0,
+            PolychromeSprite::AREA_FILTER,
+            PolychromeSprite::PREMULTIPLIED_AREA_FILTER,
+            PolychromeSprite::IN_SCENE_AREA_FILTER,
+        ];
+        let height = filters.len() as u32 * 16;
+        let mut tested = hidden_renderer(&devices, 40, height as i32)?;
         let rgb = [217u8, 105, 38];
         let alpha: Vec<u8> = (0..22 * 18)
             .map(|index| {
@@ -1971,15 +2099,12 @@ mod tests {
         let straight = upload(AtlasKey::Image(params(2)), &bgra(false))?;
         let premul = upload(AtlasKey::Image(params(3)), &bgra(true))?;
         let mut scene = Scene::default();
-        for (row, (filter, reference)) in [
-            (0, straight),
-            (PolychromeSprite::AREA_FILTER, straight),
-            (PolychromeSprite::PREMULTIPLIED_AREA_FILTER, premul),
-            (PolychromeSprite::IN_SCENE_AREA_FILTER, premul),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (row, filter) in filters.into_iter().enumerate() {
+            let reference = match filter {
+                PolychromeSprite::PREMULTIPLIED_AREA_FILTER
+                | PolychromeSprite::IN_SCENE_AREA_FILTER => premul,
+                _ => straight,
+            };
             for (column, (tile, tint)) in
                 [(mask, 0xffd96926), (reference, 0)].into_iter().enumerate()
             {
@@ -2003,10 +2128,13 @@ mod tests {
                 });
             }
         }
+        scene.finish();
+        // Two sprites in each row. Static readouts precede the first moving image.
+        assert_eq!(scene.animated_order, Some(4));
         let actual = tested
             .renderer
             .render_to_image(&scene, WindowBackgroundAppearance::Transparent)?;
-        for y in 0..64 {
+        for y in 0..height {
             for x in 0..20 {
                 let coverage = actual.get_pixel(x, y).0;
                 let reference = actual.get_pixel(x + 20, y).0;
@@ -2019,7 +2147,7 @@ mod tests {
                 );
             }
         }
-        for row in 0..4 {
+        for row in 0..filters.len() as u32 {
             assert_eq!(
                 actual.get_pixel(7, 7 + row * 16).0,
                 [rgb[0], rgb[1], rgb[2], 255]

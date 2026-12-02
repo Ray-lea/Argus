@@ -45,6 +45,53 @@ pub(super) struct ScrollNote {
     candidate: Option<(RECT, (i32, i32))>,
     /// Whether any container scrolled.
     pub(super) moved: bool,
+    /// Both viewport positions for every container that moved this frame.
+    changed_clip: Option<Bounds<ScaledPixels>>,
+}
+
+impl ScrollNote {
+    fn include(&mut self, bounds: Bounds<ScaledPixels>) {
+        self.moved = true;
+        self.changed_clip = Some(self.changed_clip.map_or(bounds, |old| old.union(&bounds)));
+    }
+
+    pub(super) fn narrow_sibling_of_charts(&self, scene: &Scene, width: u32) -> bool {
+        let Some(changed) = self.changed_clip else {
+            return false;
+        };
+        // A wide list has many rows worth copying. Keep its existing
+        // scroll-copy path even when the overview graphs sit above it.
+        if covers_half_window(changed, width) {
+            return false;
+        }
+        let mut images = scene
+            .polychrome_sprites
+            .iter()
+            .filter(|s| s.has_retained_bounds())
+            .peekable();
+        images.peek().is_some()
+            && images.all(|s| changed.intersect(&s.content_mask.bounds).is_empty())
+            && scene.retained_bars.keys().all(|&i| {
+                changed
+                    .intersect(&scene.quads[i].content_mask.bounds)
+                    .is_empty()
+            })
+    }
+}
+
+fn covers_half_window(bounds: Bounds<ScaledPixels>, width: u32) -> bool {
+    bounds.size.width.0 * 2. >= width as f32
+}
+
+fn moved_viewport(
+    region: &ScrollRegion,
+    old: Option<&ScrollRegion>,
+) -> Option<Bounds<ScaledPixels>> {
+    match old {
+        Some(old) if old.offset != region.offset => Some(old.clip.union(&region.clip)),
+        None if region.offset != Point::default() => Some(region.clip),
+        _ => None,
+    }
 }
 
 fn area(rect: &RECT) -> u64 {
@@ -102,6 +149,16 @@ fn join(rects: &mut Vec<RECT>, limit: usize) {
 }
 
 impl DirectXRenderer {
+    /// An active chart tree can otherwise take a full-width backdrop patch
+    /// before the flat renderer has a chance to copy the scrolling rows.
+    pub(super) fn wide_scroll_moved(&self, scene: &Scene) -> bool {
+        scene.scroll_regions.iter().any(|region| {
+            let previous = self.scroll_seen.get(&region.id).map(|(old, _)| old);
+            moved_viewport(region, previous)
+                .is_some_and(|bounds| covers_half_window(bounds, self.width))
+        })
+    }
+
     /// Compares the scroll containers of `scene` with those last seen.
     pub(super) fn note_scroll(&mut self, scene: &Scene) -> ScrollNote {
         self.scroll_seq = self.scroll_seq.wrapping_add(1);
@@ -109,16 +166,14 @@ impl DirectXRenderer {
         let mut note = ScrollNote::default();
         let mut best = 0;
         for region in &scene.scroll_regions {
-            let Some((old, _)) = self.scroll_seen.insert(region.id, (*region, seq)) else {
-                // Already moved where it first shows, as a page slides in:
-                // the next frame moves it again.
-                note.moved |= region.offset != Point::default();
+            let previous = self.scroll_seen.insert(region.id, (*region, seq));
+            let Some(bounds) = moved_viewport(region, previous.as_ref().map(|(old, _)| old)) else {
                 continue;
             };
-            if old.offset == region.offset {
+            note.include(bounds);
+            let Some((old, _)) = previous else {
                 continue;
-            }
-            note.moved = true;
+            };
             let dx = region.offset.x.0 - old.offset.x.0;
             let dy = region.offset.y.0 - old.offset.y.0;
             let by = (dx.round() as i32, dy.round() as i32);
@@ -488,4 +543,33 @@ impl DirectXRenderer {
 fn arm_scroll_copy_timer(hwnd: HWND, delay: std::time::Duration) {
     let millis = delay.as_millis().clamp(1, u128::from(u32::MAX)) as u32;
     unsafe { SetTimer(Some(hwnd), crate::SCROLL_COPY_TIMER_ID, millis, None) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{covers_half_window, moved_viewport};
+    use gpui::{Bounds, ScaledPixels, ScrollRegion, point, size};
+
+    #[test]
+    fn only_moving_wide_viewports_preempt_the_chart_tree() {
+        let region = |x, w, offset| ScrollRegion {
+            id: 1,
+            clip: Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(0.)),
+                size(ScaledPixels(w), ScaledPixels(100.)),
+            ),
+            offset: point(ScaledPixels(0.), ScaledPixels(offset)),
+        };
+        let viewport_is_wide = |now: &ScrollRegion, old: Option<&ScrollRegion>| {
+            moved_viewport(now, old).is_some_and(|clip| covers_half_window(clip, 200))
+        };
+        let table = region(0., 140., 0.);
+        let scrolled = region(0., 140., -2.);
+        assert!(!viewport_is_wide(&table, None));
+        assert!(!viewport_is_wide(&scrolled, Some(&scrolled)));
+        assert!(viewport_is_wide(&scrolled, Some(&table)));
+        let sidebar = region(140., 60., -2.);
+        assert!(!viewport_is_wide(&sidebar, None));
+        assert!(viewport_is_wide(&sidebar, Some(&table)));
+    }
 }

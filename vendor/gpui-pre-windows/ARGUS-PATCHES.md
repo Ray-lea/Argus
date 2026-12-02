@@ -7,6 +7,37 @@ needs a texture and an overlay. The bounds and order checks live in
 `src/chart_foreground.rs`. Damage outside the retained clips continues to
 patch the completed background. The foreground and stale-suffix repair both
 use the transformed bounds of glyphs and SVG sprites before clipping them.
+At the first moving draw order, GPUI draws quads and glyphs before images.
+When the first moving primitive is an image, they stay in the cached
+background. The cache key includes this distinction so a moving bar at the
+same order restores the earlier boundary.
+For a hardware chart tree with a single foreground surface, pointer movement
+and readout changes can update the damaged foreground pixels in place. The
+renderer checks the chart layers, their underlying prefix and the foreground
+paint order before reusing the sheets. Changes outside the charts are copied
+from the clean prefix so that translucent foreground ink blends only once.
+The overlay keeps room for nearby pointer positions within its memory budget.
+When a narrow scroll viewport is clear of the moving charts, the hardware
+compositor can keep their sheets and update the scrolling background through sample
+changes. A verified background patch behind a separate foreground uses the
+swap chain as scratch for the changed rectangle. Its flip buffers are marked
+stale before returning to normal presentation. The patch shares the prefix
+comparison with the renderer. A moving wide viewport exits the chart path
+before it can patch the backdrop, letting the flat renderer copy the visible rows.
+A copy keeps the uniform interior of a stationary pane when both source and
+destination lie inside it. Borders and corners are redrawn, as is a translucent
+fill above the moving rows.
+Area-filtered readout dots paint with the foreground. For small, unclipped dots
+above the other foreground ink, `src/chart_readout.rs` rasterizes the eight
+vertical phases once into a compact surface. The compositor then selects a
+phase and moves the visual when the dot follows the curve. The renderer checks
+draw order, fresh atlas tiles and the remaining chart budget before promotion.
+The compositor also detects a scrolling raster across full paints when the same
+atlas tile moves horizontally in a fixed clip. This keeps hovered performance
+plots eligible while their dots follow the curve at the display frame rate.
+Across a new paint, a pending scan can supply its bare columns when the prefix
+texture has had no writes and all scan regions still match. The current ink
+then gets its own layer within the same tree budget.
 On hardware, if a whole overlay's fixed surfaces alone exceed the budget,
 the original inline strips must fit before window promotion. The same
 clipped scan checks them without allocating the distant empty span.
@@ -59,7 +90,7 @@ Thin rasters use eighth-pixel samples across uniform backdrop spans to preserve 
 
 Charts with an opaque backdrop cache reuse the same window-sized bitmap and composition root for full paints and cached layers. Pixel updates and layer changes commit together. A partial full-frame update copies the dirty rectangles from the current render target. Changing pages, hiding the window or losing the display/device releases the chart output when it is no longer applicable. Charts are promoted only within three seconds of a scene drawn again without a paint, which moved something in place: promoting still charts (motion off) painted the foreground and started a backdrop scan on every paint, and the next paint's revision restarted the scan before it finished. While the backdrop patch shows a frame, the render target's suffix is not drawn; the frame that next shows the target whole draws it.
 
-The opaque window mode presents ordinary frames through a BGRA HWND swap chain. A DirectComposition target covers that HWND only while a chart output is active. For marked fills in either window mode, a GPU pass checks the actual static prefix for opaque, horizontally identical columns across all visible ink rows (`src/chart_backdrop.rs`, reusing matching render-target and staging textures via `ScanPool`). The renderer reads one flag per column without waiting on the GPU, reuses a frame's stationary snapshot across tree-reuse, backdrop-patch and tree-install checks, and shares the renderer's global and batch constant buffers when populating bar phase sheets. Strips store the area-filtered chart blended over those pixels in alpha-ignored BGRA8 surfaces. Uniform spans share a scrolling transform. Dense glyph and grid edges share a fixed clip and store adjacent eighth-pixel scroll samples for each screen column. A second transform selects the same phase in every column. A strip can have foreground bars above it. Pending scans, intersections with earlier animated ink, complex or translucent backdrops, and out-of-cache movement use the normal scene. [D3D11 nonblocking readback](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_map_flag)
+The opaque window mode presents ordinary frames through a BGRA HWND swap chain. A DirectComposition target covers that HWND only while a chart output is active. For marked fills in either window mode, a GPU pass checks the actual static prefix for opaque, horizontally identical columns across all visible ink rows (`src/chart_backdrop.rs`, reusing matching render-target and staging textures via `ScanPool`). The GPU scans vertical bands of each column in parallel. The renderer combines their flags on nonblocking readback. Band height grows with large chart grids to limit readback size. The renderer reuses a frame's stationary snapshot across tree-reuse, backdrop-patch and tree-install checks and shares the renderer's global and batch constant buffers when populating bar phase sheets. Strips store the area-filtered chart blended over those pixels in alpha-ignored BGRA8 surfaces. Uniform spans share a scrolling transform. Dense glyph and grid edges share a fixed clip and store adjacent eighth-pixel scroll samples for each screen column. A second transform selects the same phase in every column. A strip can have foreground bars above it. Pending scans, intersections with earlier animated ink, complex or translucent backdrops, and out-of-cache movement use the normal scene. [D3D11 nonblocking readback](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ne-d3d11-d3d11_map_flag)
 
 Large chart regions cache the texel centres of native-density charts or the half-pixel box-filter phases of double-density charts over uniform columns. Thin strokes and dense text can retain finer phases. A shared scrolling backdrop with opaque correction strips avoids repeating travel margins between identical grid columns. Large hardware trees consisting entirely of verified opaque sheets with no bars or foreground place those sheets directly over the root bitmap, saving the group's offscreen allocation. The area-filter shader uses a single bilinear read for a unit footprint wholly inside the atlas tile. Static suffix quads restore their clipped bounds and retained bars restore their entire motion masks. After two seconds of flat handoff frames, a successful swap-chain presentation retires the old chart output and its surface pool.
 

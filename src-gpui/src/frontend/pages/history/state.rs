@@ -358,8 +358,6 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) pin: Option<i64>,
     /// The lane the moment was pinned in: its line and mark are drawn there.
     pub(super) pin_lane: Option<u64>,
-    /// What the tooltip asked for lists (`TipList`).
-    pub(super) tip_kind: super::tip::TipList,
     /// Each lane's overlay as last drawn, and those coming in or going.
     pub(super) overlays_seen: std::collections::HashMap<u64, Option<String>>,
     pub(super) overlay_fades: std::collections::HashMap<u64, OverlayFade>,
@@ -455,6 +453,9 @@ pub(in crate::frontend) struct HistoryState {
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
     pub(super) tip: Option<((i64, i64), Value)>,
     pub(super) tip_for: Option<(i64, i64)>,
+    tip_kind: super::tip::TipList,
+    /// Distinguishes different process lists requested at the same time.
+    pub(super) tip_generation: u64,
     /// Each process's trend over the window, for the table in moment mode.
     pub(super) trends: Option<Rc<Value>>,
     /// The process drawn on the lanes as a dashed curve, by name, and its
@@ -594,12 +595,27 @@ impl Kinds {
 }
 
 impl HistoryState {
+    pub(super) fn request_tip(
+        &mut self,
+        point: (i64, i64),
+        kind: super::tip::TipList,
+    ) -> Option<u64> {
+        if self.tip_for == Some(point) && self.tip_kind == kind {
+            return None;
+        }
+        self.tip_for = Some(point);
+        self.tip_kind = kind;
+        self.tip_generation = self.tip_generation.wrapping_add(1);
+        Some(self.tip_generation)
+    }
+
     /// Drops transient render caches and hover/glide scratch when leaving the history page.
     pub(in crate::frontend) fn release_detached(&mut self) {
         self.table_cache = None;
         self.gliding = None;
         self.glides.clear();
         self.glides.shrink_to_fit();
+        self.hover = None;
         self.tip = None;
         self.tip_for = None;
         self.picker = None;
@@ -628,7 +644,6 @@ impl Default for HistoryState {
             next_lane: 2,
             pin: None,
             pin_lane: None,
-            tip_kind: super::tip::TipList::Nothing,
             overlays_seen: Default::default(),
             overlay_fades: Default::default(),
             selection: None,
@@ -680,6 +695,8 @@ impl Default for HistoryState {
             selected: None,
             tip: None,
             tip_for: None,
+            tip_kind: super::tip::TipList::Nothing,
+            tip_generation: 0,
             trends: None,
             curve: None,
             curves: Default::default(),
@@ -1313,6 +1330,29 @@ mod tests {
     use std::time::Duration;
 
     const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn changing_lanes_at_the_same_time_supersedes_the_pending_tooltip() {
+        use super::super::tip::TipList;
+        let point = (NOW, MINUTE);
+        let mut state = HistoryState::default();
+        state.hover = Some(super::Hover {
+            position: Default::default(),
+            lane: 1,
+            at: NOW,
+        });
+        let cpu = state.request_tip(point, TipList::Processes("cpu")).unwrap();
+        assert_eq!(state.request_tip(point, TipList::Processes("cpu")), None);
+        let programs = state.request_tip(point, TipList::Programs).unwrap();
+        assert_ne!(cpu, programs);
+        state.release_detached();
+        assert!(state.hover.is_none());
+        assert!(state.tip_for.is_none());
+        assert_ne!(
+            state.request_tip(point, TipList::Programs).unwrap(),
+            programs
+        );
+    }
 
     #[test]
     fn names_keep_the_category_they_were_seen_in() {

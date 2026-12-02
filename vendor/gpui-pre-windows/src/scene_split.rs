@@ -3,6 +3,64 @@
 //! compose the cached prefix behind themselves.
 use super::*;
 
+/// At one spatial draw order GPUI emits solid geometry and glyphs before
+/// polychrome sprites. Keep those pixels under a moving image, even where
+/// its clip extends beyond the ink currently drawn by that image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ChartBoundary {
+    pub order: DrawOrder,
+    images_first: bool,
+}
+
+impl ChartBoundary {
+    pub(super) fn for_scene(scene: &Scene) -> Option<Self> {
+        // A full interaction paint can precede its first bounds-only update.
+        let order = scene.animated_order.or_else(|| {
+            if !scene
+                .polychrome_sprites
+                .iter()
+                .any(|s| s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER)
+            {
+                return None;
+            }
+            scene
+                .polychrome_sprites
+                .iter()
+                .filter(|s| s.has_retained_bounds())
+                .map(|s| s.order)
+                .chain(scene.retained_bars.keys().map(|&i| scene.quads[i].order))
+                .min()
+        })?;
+        Some(Self::new(scene, order))
+    }
+
+    pub(super) fn new(scene: &Scene, order: DrawOrder) -> Self {
+        let images_first = scene
+            .polychrome_sprites
+            .iter()
+            .any(|s| s.order == order && s.has_retained_bounds())
+            && !scene
+                .retained_bars
+                .keys()
+                .any(|&i| scene.quads.get(i).is_some_and(|q| q.order <= order));
+        Self {
+            order,
+            images_first,
+        }
+    }
+
+    pub(super) fn starts_suffix(self, scene: &Scene, batch: &PrimitiveBatch) -> bool {
+        let last = batch_last_order(scene, batch);
+        last > self.order
+            || (last == self.order
+                && (!self.images_first
+                    || matches!(
+                        batch,
+                        PrimitiveBatch::PolychromeSprites { .. } | PrimitiveBatch::Surfaces(_)
+                    )))
+    }
+}
+
 pub(super) fn split_batches(scene: &Scene, boundary: Option<DrawOrder>) -> Vec<PrimitiveBatch> {
     split_primitive_batches(scene, scene.batches(), boundary)
 }

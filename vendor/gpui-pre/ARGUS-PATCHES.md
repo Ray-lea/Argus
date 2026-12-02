@@ -1,5 +1,7 @@
 # Argus patches
 
+`Window::paint_image_subpixel_static` area-filters a straight-alpha sprite at fractional coordinates and reserves its painted bounds. Readout dots and settings arrows use this path. Only images with retained bounds contribute to the scene's animated draw order.
+
 `Image::cached_render_image` (`src/elements/img/argus_cached_image.rs`) reads an existing completed decode from GPUI's asset cache. Sampling the test instance's icon memory can inspect decoded frame bytes without starting a load or subscribing a view.
 
 On Windows, `RenderImage::from_coverage` stores a frame as an R8 mask and a straight sRGB tint. Image lookup, bounds-only motion and tile removal retain its atlas format. Polychrome scene primitives carry the tint to the renderer. See `src/assets/argus_coverage.rs` and `src/window/argus_retained.rs`.

@@ -98,6 +98,22 @@ impl Window {
         self.paint_filtered_image(bounds, data, frame_index, PolychromeSprite::AREA_FILTER)
     }
 
+    /// Area-filter a straight-alpha image without reserving a layer for animation.
+    pub fn paint_image_subpixel_static(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        data: Arc<RenderImage>,
+        frame_index: usize,
+    ) -> Result<()> {
+        self.paint_filtered_image(
+            bounds,
+            data,
+            frame_index,
+            PolychromeSprite::STATIC_AREA_FILTER,
+        )?;
+        Ok(())
+    }
+
     /// Paint a premultiplied BGRA image with subpixel area filtering on Windows.
     /// Use a separate RenderImage from any straight-alpha representation.
     pub fn paint_image_subpixel_premultiplied(
@@ -160,6 +176,10 @@ impl Window {
             #[cfg(target_os = "windows")]
             coverage_tint: data.coverage_tint(),
         };
+        if !sprite.has_retained_bounds() {
+            self.next_frame.scene.insert_primitive(sprite);
+            return Ok(None);
+        }
         // Reserve the full clip region so subsequent translations cannot change
         // this image's ordering relative to other primitives.
         let region = self.content_mask().bounds;

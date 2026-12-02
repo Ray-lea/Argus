@@ -290,7 +290,7 @@ impl Desktop {
                             let snap = |v: Pixels| px((f32::from(v) * s).round() / s);
                             let size = size(px(15.), px(9.));
                             let origin = bounds.center() - point(size.width / 2., size.height / 2.);
-                            let _ = window.paint_image_subpixel(
+                            let _ = window.paint_image_subpixel_static(
                                 Bounds::new(point(snap(origin.x), snap(origin.y)), size),
                                 arrow,
                                 0,

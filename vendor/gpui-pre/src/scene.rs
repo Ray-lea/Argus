@@ -285,7 +285,7 @@ impl Scene {
         for order in self
             .polychrome_sprites
             .iter()
-            .filter(|s| s.pad != 0)
+            .filter(|s| s.has_retained_bounds())
             .map(|s| s.order)
             .chain(self.retained_bars.keys().map(|i| self.quads[*i].order))
         {
