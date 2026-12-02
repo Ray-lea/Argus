@@ -1335,12 +1335,14 @@ mod tests {
     fn changing_lanes_at_the_same_time_supersedes_the_pending_tooltip() {
         use super::super::tip::TipList;
         let point = (NOW, MINUTE);
-        let mut state = HistoryState::default();
-        state.hover = Some(super::Hover {
-            position: Default::default(),
-            lane: 1,
-            at: NOW,
-        });
+        let mut state = HistoryState {
+            hover: Some(super::Hover {
+                position: Default::default(),
+                lane: 1,
+                at: NOW,
+            }),
+            ..HistoryState::default()
+        };
         let cpu = state.request_tip(point, TipList::Processes("cpu")).unwrap();
         assert_eq!(state.request_tip(point, TipList::Processes("cpu")), None);
         let programs = state.request_tip(point, TipList::Programs).unwrap();
