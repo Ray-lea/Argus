@@ -179,7 +179,14 @@ impl Desktop {
             let mut layout = json!({"event":"ui-layout","label":label,"page":self.nav.page,"device":self.perf.device,
                 "vitals":self.vitals_band_state(),
                 "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(&self.nav.page),false),
-                    "pids":self.process.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| row.members().map(|p| p.pid)).collect::<std::collections::BTreeSet<_>>()},
+                    // A connection stands for the process that owns it; the
+                    // other rows for the processes they hold.
+                    "pids":self.process.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| {
+                        let owner = matches!(row.kind, model::RowKind::Connection(_) | model::RowKind::ConnectionGroup { .. })
+                            .then(|| row.pid())
+                            .flatten();
+                        row.members().map(|p| p.pid).chain(owner)
+                    }).collect::<std::collections::BTreeSet<_>>()},
                 "processTree":{"view":self.process.view,"visibleRows":self.process.rows.len(),"visibleChildren":self.process.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.process.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":!self.process.query.trim().is_empty(),"titles":self.process.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.table_chrome.held_order},
                 "selectedRow":self.process.rows.iter().find(|row|self.process.selected.get(&self.nav.page)==Some(&row.key)).map(|row|row.title.as_str()),
                 "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
