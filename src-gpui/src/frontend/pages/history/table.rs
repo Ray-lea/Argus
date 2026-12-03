@@ -1585,11 +1585,7 @@ impl Desktop {
                         })),
                 )
         });
-        let recording_off = self
-            .data
-            .get(&Answer::Settings)
-            .and_then(|s| s["history"].as_bool())
-            == Some(false);
+        let recording_off = !self.held.settings.history;
         let foot = div()
             .flex()
             .flex_wrap()

@@ -27,10 +27,8 @@ impl Desktop {
     /// Argus acts with administrator rights: elevated itself, or through a
     /// running privileged service authorized for this account.
     pub(in crate::frontend) fn privileged(&self) -> bool {
-        boolean(&self.data[&Answer::Info], "elevated")
-            || self.data.get(&Answer::Privilege).is_some_and(|s| {
-                text(s, "state") == "running" && boolean(s, "authorized") && s["error"].is_null()
-            })
+        let service = self.held.privilege.get();
+        self.held.info.elevated || service.is_some_and(widgets::service_connected)
     }
 
     /// Whether a request for `answer` is in flight.
@@ -55,7 +53,7 @@ impl Desktop {
         let standing = command_backend::Standing {
             cached: cache
                 .as_ref()
-                .is_some_and(|key| self.data.contains_key(key)),
+                .is_some_and(|key| self.held.has(key) || self.data.contains_key(key)),
             skipped: &mut self.trace.skipped_request,
         };
         match self.backend.dispatch(command, &meta, standing, cx) {
@@ -149,26 +147,23 @@ impl Desktop {
             }
             Ok(reply) => {
                 let cmd_name = pending.command.command_name();
-                let cache_val = reply.cache_value();
                 // Polling keeps external state current; identical read results do
                 // not invalidate the process table or the rest of the desktop.
                 if polled(cmd_name)
-                    && let (Some(key), Some(val)) = (pending.cache.as_ref(), cache_val.as_ref())
-                    && self.data.get(key) == Some(val)
+                    && let Some(key) = pending.cache.as_ref()
+                    && self.held.says_the_same(key, &reply)
                 {
                     return;
                 }
                 let is_settings_reply = matches!(reply, AppReply::Settings(_));
                 let settings = pending.cache == Some(Answer::Settings)
                     || (pending.command.is_setter() && is_settings_reply);
-                if let (Some(key), Some(val)) = (pending.cache.as_ref(), cache_val.as_ref()) {
-                    self.data.insert(key.clone(), val.clone());
+                if let Some(key) = pending.cache.as_ref() {
+                    self.held.keep(key, &reply);
                 }
                 if let PendingCommand::WatchProcess { op } = &pending.command {
                     self.perf.watch_error = None;
-                    if let Some(val) = cache_val.as_ref() {
-                        self.data.insert(Answer::ProcessWatch, val.clone());
-                    }
+                    self.held.keep(&Answer::ProcessWatch, &reply);
                     // The lanes draw the run the answer names.
                     self.watch_sync_run();
                     if self.nav.page == Page::History && self.perf.history_page == "watch" {
@@ -179,8 +174,8 @@ impl Desktop {
                         self.act(FrontendAction::Page(Page::History), window, cx);
                     }
                 }
-                if is_settings_reply && let Some(val) = cache_val {
-                    self.data.insert(Answer::Settings, val);
+                if is_settings_reply {
+                    self.held.keep(&Answer::Settings, &reply);
                 }
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
@@ -258,9 +253,8 @@ impl Desktop {
                 .flatten();
             match event {
                 HostEvent::UpdateStatus(status) => {
-                    let value = serde_json::to_value(status).expect("serializable update status");
-                    changed |= self.data.get(&Answer::Updates) != Some(&value);
-                    self.data.insert(Answer::Updates, value);
+                    changed |= self.held.updates.get() != Some(&status);
+                    self.held.updates = held::Heard::Told(status);
                     self.refresh_tray(cx);
                 }
                 HostEvent::ThemeChanged { dark } => {
@@ -464,7 +458,7 @@ impl Desktop {
                 | Page::About
                 | Page::History
         ) || (self.nav.page == Page::Settings
-            && values(&self.data[&Answer::Settings]["rules"]).is_empty());
+            && self.held.settings.rules.is_empty());
         let visible = self.host.get_window("main").is_some_and(|window| {
             window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
         });

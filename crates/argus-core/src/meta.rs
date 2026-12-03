@@ -414,7 +414,7 @@ pub(crate) fn windows_component(path: &str, version: &VersionInfo, system_root: 
 }
 
 /// String fields from an executable's version resource.
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionInfo {
     pub description: Option<String>,

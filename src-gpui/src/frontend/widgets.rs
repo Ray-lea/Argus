@@ -212,35 +212,38 @@ fn remember(
     }
 }
 
-/// The privileged service's state in a few words (also used by the onboarding).
-pub(in crate::frontend) fn service_state(status: &Value) -> String {
-    if status.is_null() {
+/// The privileged service's state in a few words (also used by the
+/// onboarding); `None` while it is not known.
+pub(in crate::frontend) fn service_state(status: Option<&argus_service::ServiceStatus>) -> String {
+    use argus_service::ServiceState;
+    let Some(status) = status else {
         return label("settings.privilege.state.unknown");
-    }
-    let state = text(status, "state");
-    let key = match state {
-        "notInstalled" => "notInstalled",
-        "running" if boolean(status, "authorized") && status["error"].is_null() => {
+    };
+    let key = match status.state {
+        ServiceState::NotInstalled => "notInstalled",
+        ServiceState::Running if service_connected(status) => {
             return tr!(
                 "settings.privilege.state.connected",
-                version = text(status, "version")
+                version = status.version.as_deref().unwrap_or_default()
             );
         }
-        "running" if boolean(status, "incompatible") => "incompatible",
-        "running" => "unreachable",
-        "stopped" => "stopped",
-        "startPending" => "startPending",
-        "stopPending" => "stopPending",
-        "broken" => "broken",
-        "deletePending" => "deletePending",
-        _ => "unavailable",
+        ServiceState::Running if status.incompatible => "incompatible",
+        ServiceState::Running => "unreachable",
+        ServiceState::Stopped => "stopped",
+        ServiceState::StartPending => "startPending",
+        ServiceState::StopPending => "stopPending",
+        ServiceState::Broken => "broken",
+        ServiceState::DeletePending => "deletePending",
+        ServiceState::Unavailable => "unavailable",
     };
     label(&format!("settings.privilege.state.{key}"))
 }
 
 /// The service runs, answers and is ours.
-pub(in crate::frontend) fn service_connected(status: &Value) -> bool {
-    text(status, "state") == "running" && boolean(status, "authorized") && status["error"].is_null()
+pub(in crate::frontend) fn service_connected(status: &argus_service::ServiceStatus) -> bool {
+    status.state == argus_service::ServiceState::Running
+        && status.authorized
+        && status.error.is_none()
 }
 
 /// The colour without its transparency (surfaces drawn without blur).

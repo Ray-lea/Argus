@@ -240,16 +240,24 @@ impl Desktop {
                     .map(|row| row.title.as_str())
                     .collect::<Vec<_>>()
             );
-            let watch_lanes = self.watch_lanes_inspect();
-            layout["watch"] = json!(self.data.get(&Answer::ProcessWatch).map(|watch| json!({
-                "pid": watch["pid"],
-                "state": watch["state"],
-                "runs": values(&watch["runs"]).len(),
-                "liveRuns": watch["liveRuns"],
-                "points": values(&watch["points"]).len(),
-                "missing": values(&watch["points"]).iter().filter(|point| point["memory"].is_null()).count(),
-                "lanes": watch_lanes,
-            })));
+            // Null until the observation is told. Told that nothing is
+            // observed, the lanes are listed still, with no process or state.
+            let watch = self.held.process_watch.get();
+            layout["watch"] = if self.held.process_watch.came() {
+                json!({
+                    "pid": watch.map(|watch| watch.pid),
+                    "state": watch.map(|watch| watch.state.as_str()),
+                    "runs": watch.map_or(0, |watch| watch.runs.len()),
+                    "liveRuns": watch.map(|watch| watch.live_runs),
+                    "points": watch.map_or(0, |watch| watch.points.len()),
+                    "missing": watch.map_or(0, |watch| {
+                        watch.points.iter().filter(|point| point.memory.is_none()).count()
+                    }),
+                    "lanes": self.watch_lanes_inspect(),
+                })
+            } else {
+                Value::Null
+            };
             layout["watchAction"] = json!(self.trace.watch_action);
             // What a copy put in place of the clipboard (`Desktop::copy_text`).
             layout["lastCopy"] = json!(

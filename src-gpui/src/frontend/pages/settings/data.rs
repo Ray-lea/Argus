@@ -4,14 +4,15 @@
 //! history's own cards are in `history::settings`.
 use super::*;
 use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
+use crate::settings::Settings;
 
-/// The setting that holds the background interval for `away`
-/// ("minimized" or "tray").
-fn background_field(away: &str) -> &'static str {
+/// The background interval the settings hold for `away` ("minimized" or
+/// "tray"), ms.
+fn background_interval(settings: &Settings, away: &str) -> u64 {
     if away == "minimized" {
-        "minimizedInterval"
+        settings.minimized_interval
     } else {
-        "trayInterval"
+        settings.tray_interval
     }
 }
 
@@ -20,7 +21,6 @@ impl Desktop {
 
     pub(super) fn data_cards(
         &mut self,
-        settings: &Value,
         cards: &mut Vec<AnyElement>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -144,7 +144,7 @@ impl Desktop {
             "settings.data.netUnit.desc",
             vec![units],
         ));
-        self.history_setting_cards(settings, cards, window, cx);
+        self.history_cards(cards, window, cx);
     }
 
     pub(in crate::frontend) fn clear_history(
@@ -153,10 +153,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let size = theme::bytes(
-            self.data
-                .get(&Answer::HistoryUsage)
-                .map(|v| number(v, "bytes"))
-                .unwrap_or(0.),
+            self.held
+                .history_usage
+                .get()
+                .map_or(0., |usage| usage.usage.bytes as f64),
             false,
         );
         self.ask(
@@ -193,8 +193,7 @@ impl Desktop {
         superseded: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let settings = &self.data[&Answer::Settings];
-        let current = settings[background_field(away)].as_u64();
+        let current = background_interval(&self.held.settings, away);
         let choices = crate::settings::BACKGROUND_INTERVALS;
         self.select_superseded(
             format!("{place}-background-{away}"),
@@ -208,16 +207,15 @@ impl Desktop {
                     )
                 })
                 .collect(),
-            choices.iter().position(|ms| Some(*ms) == current),
+            choices.iter().position(|ms| *ms == current),
             superseded,
             move |this, index, window, cx| {
                 let ms = choices[index];
                 let save = move |this: &mut Desktop,
                                  window: &mut Window,
                                  cx: &mut Context<Desktop>| {
-                    let settings = &this.data[&Answer::Settings];
-                    let mut minimized = settings["minimizedInterval"].as_u64().unwrap_or(10000);
-                    let mut tray = settings["trayInterval"].as_u64().unwrap_or(10000);
+                    let mut minimized = this.held.settings.minimized_interval;
+                    let mut tray = this.held.settings.tray_interval;
                     if away == "minimized" {
                         minimized = ms;
                     } else {
@@ -284,15 +282,14 @@ impl Desktop {
     /// and so keeps sampling at the refresh interval instead of `away`'s;
     /// none while that is the refresh interval anyway.
     fn background_superseded(&self, away: &str) -> Option<(bool, bool)> {
-        let settings = &self.data[&Answer::Settings];
-        if settings[background_field(away)].as_u64() == Some(self.interval) {
+        let settings = &self.held.settings;
+        if background_interval(settings, away) == self.interval {
             return None;
         }
         // As `sync_monitors` and `shell::apply_taskbar_monitor` decide.
-        let desktop = &settings["desktopMonitor"];
-        let desktop = desktop["enabled"].as_bool() == Some(true)
-            && desktop["metrics"].as_array().is_some_and(|m| !m.is_empty());
-        let taskbar = settings["taskbarMonitor"]["enabled"].as_bool() == Some(true);
+        let desktop =
+            settings.desktop_monitor.enabled && !settings.desktop_monitor.metrics.is_empty();
+        let taskbar = settings.taskbar_monitor.enabled;
         (desktop || taskbar).then_some((desktop, taskbar))
     }
 

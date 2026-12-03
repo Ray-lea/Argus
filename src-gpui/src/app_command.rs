@@ -846,43 +846,15 @@ impl AppReply {
         }
     }
 
-    /// Serializes variants that feed `Desktop::data` caches; returns `None` for uncached replies.
-    pub fn cache_value(&self) -> Option<Value> {
-        Some(match self {
-            Self::DesktopShell(v) => serde_json::to_value(v).expect("serializable desktop shell"),
-            Self::TaskManagerStatus(v) => {
-                serde_json::to_value(v).expect("serializable taskmgr status")
-            }
-            Self::ProcessDetails(v) => {
-                serde_json::to_value(v).expect("serializable process details")
-            }
-            Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
-            Self::OptionalText(Some(v)) => Value::String(v.clone()),
-            Self::OptionalText(None) => Value::Null,
-            Self::Settings(v) => serde_json::to_value(v).expect("serializable settings view"),
-            Self::PrivilegedServiceStatus(v) => {
-                serde_json::to_value(v).expect("serializable service status")
-            }
-            Self::AdministratorStatus(v) => {
-                serde_json::to_value(v).expect("serializable admin status")
-            }
-            Self::RuleStats(v) => serde_json::to_value(v).expect("serializable rule stats"),
-            Self::HistoryUsage(v) => serde_json::to_value(v).expect("serializable history usage"),
-            Self::WatchProcess(v) => serde_json::to_value(v).expect("serializable watch view"),
-            Self::UpdateStatus(v) => serde_json::to_value(v).expect("serializable update status"),
-            Self::Services(v) => serde_json::to_value(v).expect("serializable services"),
-            Self::Startup(v) => serde_json::to_value(v).expect("serializable startup items"),
-            Self::LockReport(v) => serde_json::to_value(v).expect("serializable lock report"),
-            _ => return None,
-        })
-    }
-
     /// ACL boundary deserializing `--test` `resolve` JSON payloads into typed replies.
     pub fn from_resolve(command: &str, value: Value) -> Result<Self, HostActionError> {
         let decode_err = || HostActionError::Message(argus_core::tr!("app.invalidRequest"));
         match command {
             "desktop_shell" => serde_json::from_value(value)
                 .map(Self::DesktopShell)
+                .map_err(|_| decode_err()),
+            "process_details" => serde_json::from_value(value)
+                .map(Self::ProcessDetails)
                 .map_err(|_| decode_err()),
             "disk_details" => serde_json::from_value::<DiskDetails>(value)
                 .map(|d| Self::DiskDetails(Box::new(d)))
@@ -969,8 +941,8 @@ impl AppReply {
             // Replies whose types only serialize: there is nothing to read
             // one back with. Refused, where the payload would be dropped and
             // the command complete as if it had answered nothing.
-            "process_details" | "history_points" | "watch_points" | "history_events"
-            | "history_frame" | "history_table" => {
+            "history_points" | "watch_points" | "history_events" | "history_frame"
+            | "history_table" => {
                 log::warn!("resolve: the reply of {command} cannot be read from JSON");
                 Err(decode_err())
             }
@@ -1683,17 +1655,17 @@ mod tests {
     }
 
     #[test]
-    fn optional_text_replies_populate_cache_for_some_and_none() {
+    fn optional_text_replies_read_a_text_and_none() {
         let present = AppReply::from_resolve("registered_debugger", json!("vsjitdebugger.exe"))
             .expect("debugger string");
-        assert_eq!(
-            present.cache_value(),
-            Some(Value::String("vsjitdebugger.exe".into()))
-        );
+        assert!(matches!(
+            present,
+            AppReply::OptionalText(Some(text)) if text == "vsjitdebugger.exe"
+        ));
 
         let absent =
             AppReply::from_resolve("registered_debugger", Value::Null).expect("null debugger");
-        assert_eq!(absent.cache_value(), Some(Value::Null));
+        assert!(matches!(absent, AppReply::OptionalText(None)));
     }
 
     #[test]
@@ -1729,8 +1701,9 @@ mod tests {
             Ok(AppReply::HistoryFrame(None))
         ));
 
-        // What the rules did and what the history takes, as the fixtures
-        // give them: whatever is left out is the type's default.
+        // What the rules did, what the history takes and a process's details,
+        // as the fixtures give them: whatever is left out is the type's
+        // default.
         assert!(matches!(
             AppReply::from_resolve("rule_stats", json!({"game.exe": {"applied": 2}})),
             Ok(AppReply::RuleStats(stats)) if stats["game.exe"].applied == 2 && stats["game.exe"].denied == 0
@@ -1739,7 +1712,21 @@ mod tests {
             AppReply::from_resolve("history_usage", json!({"bytes": 4096, "custom": true})),
             Ok(AppReply::HistoryUsage(view)) if view.usage.bytes == 4096 && view.custom
         ));
-        for command in ["rule_stats", "history_usage"] {
+        assert!(matches!(
+            AppReply::from_resolve(
+                "process_details",
+                json!({"pid": 7, "accessible": true, "integrity": "high"})
+            ),
+            Ok(AppReply::ProcessDetails(details))
+                if details.pid == 7
+                    && details.accessible
+                    && details.integrity == Some(argus_core::details::Integrity::High)
+                    && details.architecture.is_none()
+        ));
+        assert!(
+            AppReply::from_resolve("process_details", json!({"integrity": "trusted"})).is_err()
+        );
+        for command in ["rule_stats", "history_usage", "process_details"] {
             assert!(
                 AppReply::from_resolve(command, Value::Null).is_err(),
                 "{command}"
@@ -1748,7 +1735,6 @@ mod tests {
 
         // A reply that cannot be read back, with a payload or without.
         for command in [
-            "process_details",
             "history_points",
             "watch_points",
             "history_events",

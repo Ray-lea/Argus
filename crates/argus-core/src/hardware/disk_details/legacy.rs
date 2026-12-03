@@ -52,6 +52,18 @@ pub enum SmartSource {
     Scsi,
 }
 
+impl SmartSource {
+    /// The source's name, as it is serialized.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Ata => "ata",
+            Self::Sat => "sat",
+            Self::Scsi => "scsi",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SmartHealth {

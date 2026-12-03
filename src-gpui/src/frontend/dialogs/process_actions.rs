@@ -389,12 +389,14 @@ impl Desktop {
         if name.is_empty() {
             return;
         }
-        let rules = values(&self.data[&Answer::Settings]["rules"]).to_vec();
-        if let Some(rule) = rules
+        let rule = self
+            .held
+            .settings
+            .rules
             .iter()
-            .find(|r| model::same_executable_name(text(r, "name"), name))
-        {
-            self.nav.focus_rule = Some((text(rule, "id").to_owned(), Instant::now()));
+            .find(|rule| model::same_executable_name(&rule.name, name));
+        if let Some(id) = rule.map(|rule| rule.id.clone()) {
+            self.nav.focus_rule = Some((id, Instant::now()));
             self.set_settings_section("rules", window, cx);
             return;
         }
@@ -424,9 +426,7 @@ impl Desktop {
                     .unwrap_or_default()
                     .as_nanos()
             );
-            let mut rules: Vec<argus_core::rules::ProcessRule> =
-                serde_json::from_value(this.data[&Answer::Settings]["rules"].clone())
-                    .unwrap_or_default();
+            let mut rules = this.held.settings.rules.clone();
             let priority = process
                 .as_ref()
                 .and_then(model::priority_class)

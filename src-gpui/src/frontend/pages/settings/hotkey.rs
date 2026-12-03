@@ -2,8 +2,9 @@
 //! it, saving it or switching it off, and the timers of the recording.
 use super::*;
 use crate::frontend::recorder::{self, Effect, Mods, Verdict};
-use crate::frontend::recorder::{hotkey_error_text, issue_text};
+use crate::frontend::recorder::{hotkey_error_text, hotkey_failure_text, issue_text};
 use crate::frontend::widgets::{ButtonExt, HotkeyMessage, HotkeyMode, Tone};
+use crate::hotkey::HotkeyError;
 
 /// Settings in the update section, by the setting a notice points to.
 const HOTKEY_IDLE_MS: u64 = 15_000;
@@ -15,17 +16,13 @@ impl Desktop {
 
     /// The show/hide hotkey: the combination and a switch on top; below,
     /// while recording, confirming or refusing, what is going on.
-    pub(super) fn hotkey_card(
-        &self,
-        settings: &Value,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn hotkey_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let card = &self.overlay.hotkey;
         let mode = card.mode;
-        let hotkey = text(settings, "hotkey").to_owned();
-        let enabled = boolean(settings, "hotkeyEnabled");
+        let settings = &self.held.settings;
+        let hotkey = settings.hotkey.as_str();
+        let enabled = settings.hotkey_enabled;
         let flash = card
             .flash
             .map(|at| 1. - (at.elapsed().as_secs_f32() / 1.2).min(1.))
@@ -35,10 +32,10 @@ impl Desktop {
         }
         let error_text = match &card.message {
             None if mode == HotkeyMode::Idle && card.done.is_none() => {
-                hotkey_error_text(&settings["hotkeyError"])
+                settings.hotkey_error.as_ref().map(hotkey_error_text)
             }
             None => None,
-            Some(HotkeyMessage::Error(error)) => hotkey_error_text(error),
+            Some(HotkeyMessage::Error(error)) => hotkey_failure_text(error),
             Some(HotkeyMessage::Issue(issue, shortcut)) => Some(issue_text(issue, shortcut)),
             Some(HotkeyMessage::Hint(hint)) => match hint {
                 recorder::Hint::NoKey => Some(label("settings.hotkey.issue.noKey")),
@@ -83,8 +80,11 @@ impl Desktop {
         };
         let confirming =
             mode == HotkeyMode::Confirm || (mode == HotkeyMode::Saving && warning.is_some());
-        let failed =
-            enabled && matches!(text(&settings["hotkeyError"], "kind"), "taken" | "failed");
+        let failed = enabled
+            && matches!(
+                settings.hotkey_error,
+                Some(HotkeyError::Taken { .. } | HotkeyError::Failed { .. })
+            );
         let open = mode != HotkeyMode::Idle || card.done.is_some() || error_text.is_some();
         let idle = mode == HotkeyMode::Idle;
         let head = div()
@@ -120,7 +120,7 @@ impl Desktop {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(self.keycaps(&recorder::shortcut_keys(&hotkey), !enabled, flash))
+                    .child(self.keycaps(&recorder::shortcut_keys(hotkey), !enabled, flash))
                     .child(
                         self.btn(
                             "hotkey-change",
@@ -256,8 +256,8 @@ impl Desktop {
                 );
         }
         if mode == HotkeyMode::Recording {
-            let default = text(settings, "defaultHotkey").to_owned();
-            if !default.is_empty() && hotkey != default {
+            let default = settings.default_hotkey;
+            if hotkey != default {
                 controls = controls.child(
                     self.btn(
                         "hotkey-reset",
@@ -266,7 +266,7 @@ impl Desktop {
                         Tone::Plain,
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.save_hotkey(default.clone(), window, cx)
+                        this.save_hotkey(default.to_owned(), window, cx)
                     })),
                 );
             }

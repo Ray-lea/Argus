@@ -27,6 +27,16 @@ pub struct SettingsView<E> {
     pub graphics_adapters: Vec<SelectedAdapter>,
 }
 
+/// The stored settings read through the view, as its JSON tells them: on the
+/// same level as the live state.
+impl<E> std::ops::Deref for SettingsView<E> {
+    type Target = Settings;
+
+    fn deref(&self) -> &Settings {
+        &self.settings
+    }
+}
+
 impl<E> Default for SettingsView<E> {
     fn default() -> Self {
         Self {

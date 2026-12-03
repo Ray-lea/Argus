@@ -1,6 +1,7 @@
 //! Application layout uses the native component rhythm and theme roles.
 use super::units::ByteUnitExt as _;
 use super::*;
+use crate::updater::{UpdatePhase, UpdateStatus};
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::motion::MotionStatus;
 use gpui_kit::component::ActiveTheme;
@@ -252,10 +253,9 @@ impl Desktop {
         let hover = p.hover;
         let press = p.press;
         let hover_strong = p.hover_strong;
-        let update_waiting = self
-            .data
-            .get(&Answer::Updates)
-            .is_some_and(|s| matches!(text(s, "state"), "ready" | "available"));
+        let update_waiting = self.held.updates.get().is_some_and(|status| {
+            matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available)
+        });
         // The names fade in as the pane opens (`fade-in`, 167 ms linear).
         let fade_names = !cx.reduce_motion();
         let marker_width = theme::dimension("navigationIndicatorWidth");
@@ -1207,12 +1207,19 @@ impl Desktop {
         )
     }
     /// The update state the toolbar's update button shows, if it shows one.
-    fn update_button(&self) -> Option<&Value> {
-        self.data
-            .get(&Answer::Updates)
-            .filter(|s| matches!(text(s, "state"), "ready" | "available" | "downloading"))
-            .filter(|s| {
-                self.prefs.get::<String>("updateDismissed", String::new()) != text(s, "version")
+    fn update_button(&self) -> Option<&UpdateStatus> {
+        self.held
+            .updates
+            .get()
+            .filter(|status| {
+                matches!(
+                    status.state,
+                    UpdatePhase::Ready | UpdatePhase::Available | UpdatePhase::Downloading
+                )
+            })
+            .filter(|status| {
+                self.prefs.get::<String>("updateDismissed", String::new())
+                    != status.version.as_deref().unwrap_or_default()
             })
     }
     /// The narrowest the search box gets: its placeholder and the room around
@@ -1465,7 +1472,7 @@ impl Desktop {
                     .child(div().text_color(p.muted).child(value)),
             );
         }
-        let privilege = if boolean(&self.data[&Answer::Info], "elevated") {
+        let privilege = if self.held.info.elevated {
             "admin"
         } else if self.privileged() {
             "service"
@@ -1607,39 +1614,44 @@ impl Desktop {
     /// The version badge while an update waits: the download's progress
     /// fills it; ready to install, or a newer portable build out, it wears the
     /// accent. It opens the update; a right click offers to skip the version.
-    fn update_badge(&self, updates: &Value, cx: &mut Context<Self>) -> AnyElement {
+    fn update_badge(&self, updates: &UpdateStatus, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let state = text(updates, "state");
-        let version = text(updates, "version").to_owned();
-        let total = number(updates, "total");
-        let progress = if total > 0. {
-            (number(updates, "received") / total).clamp(0., 1.)
-        } else {
-            0.
-        };
-        let (title, hint) = match state {
-            "downloading" => (
-                if total > 0. {
-                    tr!(
+        let version = updates.version.clone().unwrap_or_default();
+        // The share received, once the installer's size is known.
+        let progress = updates
+            .total
+            .filter(|total| *total > 0)
+            .map(|total| (updates.received as f64 / total as f64).clamp(0., 1.));
+        let (title, hint) = match updates.state {
+            UpdatePhase::Downloading => (
+                match progress {
+                    Some(progress) => tr!(
                         "settings.update.status.downloadingPercent",
                         version = version,
                         percent = (progress * 100.).floor() as u64
-                    )
-                } else {
-                    tr!("settings.update.status.downloading", version = version)
+                    ),
+                    None => tr!("settings.update.status.downloading", version = version),
                 },
                 tr!("updates.button.downloadingTitle", version = version),
             ),
-            "available" => (
+            UpdatePhase::Available => (
                 tr!("updates.badge.available", version = version),
                 tr!("updates.button.availableTitle", version = version),
             ),
-            _ => (
+            // Of the rest, only a ready update has a button (`update_button`).
+            UpdatePhase::Ready
+            | UpdatePhase::Disabled
+            | UpdatePhase::Idle
+            | UpdatePhase::Checking
+            | UpdatePhase::UpToDate
+            | UpdatePhase::Installing
+            | UpdatePhase::Error => (
                 tr!("updates.badge.ready", version = version),
                 tr!("updates.button.title", version = version),
             ),
         };
-        let filled = state != "downloading";
+        let progress = progress.unwrap_or(0.);
+        let filled = updates.state != UpdatePhase::Downloading;
         let color = if filled { p.on_accent } else { p.ink };
         Button::new("update-status")
             .relative()

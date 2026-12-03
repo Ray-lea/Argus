@@ -1,6 +1,8 @@
 //! The file-lock dialog: paths dropped or picked, the processes holding them,
 //! and ending them (the desktop's own Explorer is restarted instead).
 use super::*;
+use crate::explorer::Identity;
+use argus_core::filelock::{LockReport, Locker};
 
 /// A locker's action button.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,12 +19,9 @@ struct LockerAction {
 
 /// The action for `locker`, given the desktop shell (`desktop_shell`) and
 /// whether an Explorer restart is under way.
-fn locker_action(locker: &Value, shell: Option<&Value>, restarting: bool) -> LockerAction {
-    let restart = shell.is_some_and(|shell| {
-        shell.is_object()
-            && shell["pid"] == locker["pid"]
-            && shell["createTime"] == locker["createTime"]
-    });
+fn locker_action(locker: &Locker, shell: Option<&Identity>, restarting: bool) -> LockerAction {
+    let restart = shell
+        .is_some_and(|shell| shell.pid == locker.pid && shell.create_time == locker.create_time);
     LockerAction {
         restart,
         text: match (restart, restarting) {
@@ -32,7 +31,7 @@ fn locker_action(locker: &Value, shell: Option<&Value>, restarting: bool) -> Loc
         },
         glyph: if restart { "RestartIcon" } else { "EndIcon" },
         danger: !restart,
-        disabled: number(locker, "createTime") <= 0. || (restart && restarting),
+        disabled: locker.create_time.raw() <= 0 || (restart && restarting),
     }
 }
 
@@ -85,7 +84,7 @@ impl Desktop {
             modal.error = None;
         }
         self.overlay.lock_searches += 1;
-        self.data.remove(&Answer::Lockers);
+        self.held.forget(&Answer::Lockers);
         self.request(
             crate::app_command::AppCommand::FindLockers { paths },
             Some(Answer::Lockers),
@@ -155,8 +154,11 @@ impl Desktop {
                     .text_color(p.danger)
                     .child(error),
             );
-        } else if let Some(report) = self.data.get(&Answer::Lockers).cloned() {
-            result = result.child(self.lock_report(&report, cx));
+        } else if self.held.lockers.came() {
+            // An answer that says nothing reads as a report of nothing found.
+            let nothing = LockReport::default();
+            let report = self.held.lockers.get().unwrap_or(&nothing);
+            result = result.child(self.lock_report(report, cx));
         }
         let has_paths = !paths.is_empty();
         // `.lock-pick`
@@ -314,9 +316,9 @@ impl Desktop {
 
     /// A finished search (`.lock-report`): how many processes use the paths,
     /// a card for each, and a boxed note per remark on what was checked.
-    pub(super) fn lock_report(&self, report: &Value, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn lock_report(&self, report: &LockReport, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let lockers = values(&report["lockers"]);
+        let lockers = &report.lockers;
         let mut column = div()
             .relative()
             .flex()
@@ -327,7 +329,7 @@ impl Desktop {
                 theme::counted("fileLock.found", lockers.len() as u64, &[])
             }));
         if !lockers.is_empty() {
-            let shell = self.data.get(&Answer::DesktopShell);
+            let shell = self.held.desktop_shell.get();
             let restarting = self.overlay.busy.contains("explorer");
             let scroll = scrollbar::fresh_handle("lockers", self.overlay.lock_searches);
             // `.locker-list`: scrolls past 260 px and keeps its gutter.
@@ -359,15 +361,15 @@ impl Desktop {
                 .text_color(p.muted)
                 .child(content)
         };
-        if let Some(handles) = report["handles"].as_object().map(|_| &report["handles"]) {
-            let detail = if boolean(handles, "available") {
+        if let Some(handles) = &report.handles {
+            let detail = if handles.available {
                 theme::counted(
-                    if boolean(handles, "viaService") {
+                    if handles.via_service {
                         "fileLock.handles.service"
                     } else {
                         "fileLock.handles.local"
                     },
-                    number(handles, "checked") as u64,
+                    handles.checked as u64,
                     &[],
                 )
             } else {
@@ -375,59 +377,52 @@ impl Desktop {
             };
             column = column.child(note(theme::counted(
                 "fileLock.checked",
-                number(report, "filesChecked") as u64,
+                report.files_checked as u64,
                 &[("handles", &detail)],
             )));
-            if number(handles, "deniedProcesses") > 0.
-                || number(handles, "skipped") > 0.
-                || number(handles, "timeouts") > 0.
-                || boolean(handles, "truncated")
+            if handles.denied_processes > 0
+                || handles.skipped > 0
+                || handles.timeouts > 0
+                || handles.truncated
             {
                 column = column.child(note(tr!(
                     "fileLock.incomplete",
-                    denied = handles["deniedProcesses"],
-                    skipped = handles["skipped"],
-                    timeouts = handles["timeouts"],
-                    limit = if boolean(handles, "truncated") {
+                    denied = handles.denied_processes,
+                    skipped = handles.skipped,
+                    timeouts = handles.timeouts,
+                    limit = if handles.truncated {
                         label("fileLock.limitReached")
                     } else {
                         String::new()
                     }
                 )));
             }
-            let failure = serde_json::from_value::<Option<argus_core::handles::HandleFailure>>(
-                handles["error"].clone(),
-            )
-            .ok()
-            .flatten();
-            let service_asked = boolean(handles, "serviceAsked")
-                || failure
-                    .as_ref()
-                    .is_some_and(argus_core::handles::HandleFailure::involves_service);
+            let service_asked = handles
+                .error
+                .as_ref()
+                .is_some_and(argus_core::handles::HandleFailure::involves_service);
             // When the service was asked and failed, the error below names it.
-            if !boolean(handles, "viaService") && !service_asked && !boolean(handles, "elevated") {
+            if !handles.via_service && !service_asked && !handles.elevated {
                 column = column.child(note(label("fileLock.serviceHint")));
             }
-            if let Some(error) = crate::errors::format_handle_failure_value(&handles["error"]) {
-                column = column.child(note(error));
+            if let Some(error) = &handles.error {
+                column = column.child(note(crate::errors::format_handle_failure(error)));
             }
         }
-        if let Some(error) =
-            crate::errors::format_restart_manager_error_value(&report["restartError"])
-        {
-            column = column.child(note(error));
+        if let Some(error) = &report.restart_error {
+            column = column.child(note(crate::errors::format_restart_manager_error(error)));
         }
-        if number(report, "unchecked") > 0. {
+        if report.unchecked > 0 {
             column = column.child(note(theme::counted(
                 "fileLock.unchecked",
-                number(report, "unchecked") as u64,
+                report.unchecked as u64,
                 &[],
             )));
         }
-        if boolean(report, "truncated") {
+        if report.truncated {
             column = column.child(note(theme::counted(
                 "fileLock.truncated",
-                (number(report, "filesChecked") + number(report, "unchecked")) as u64,
+                (report.files_checked + report.unchecked) as u64,
                 &[],
             )));
         }
@@ -451,23 +446,22 @@ impl Desktop {
     pub(super) fn locker_row(
         &self,
         index: usize,
-        locker: &Value,
-        shell: Option<&Value>,
+        locker: &Locker,
+        shell: Option<&Identity>,
         restarting: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let p = self.nav.palette;
+        let (pid, create_time) = (locker.pid, locker.create_time);
         let process = self.snapshot.as_ref().and_then(|s| {
-            let pid = locker["pid"].as_u64()? as u32;
-            let create = locker["createTime"].as_i64()?;
             s.processes
                 .iter()
-                .find(|q| q.pid == pid && q.create_time.0 == create)
+                .find(|q| q.pid == pid && q.create_time == create_time)
         });
         let action = locker_action(locker, shell, restarting);
-        let kind = text(locker, "kind");
-        let handles = number(locker, "handleCount");
-        let app = text(locker, "appName").to_owned();
+        let kind = locker.kind.as_ref();
+        let handles = locker.handle_count;
+        let app = locker.app_name.clone();
         let description = process
             .and_then(|q| q.description.as_deref())
             .filter(|d| !d.is_empty())
@@ -476,11 +470,10 @@ impl Desktop {
         let exe = process
             .map(|q| q.name.to_string())
             .unwrap_or_else(|| app.clone());
-        let service = text(locker, "service");
         // The interface's source has an ideographic space here, but its JSX
         // compiler turns it into a plain one, which is what it shows.
-        let mut identity = format!("{exe} PID {}", locker["pid"]);
-        if !service.is_empty() {
+        let mut identity = format!("{exe} PID {pid}");
+        if let Some(service) = locker.service.as_deref().filter(|name| !name.is_empty()) {
             identity.push(' ');
             identity.push_str(&tr!("fileLock.service", name = service));
         }
@@ -514,7 +507,6 @@ impl Desktop {
                 .whitespace_nowrap()
                 .child(content)
         };
-        let reveal = locker.clone();
         let ending = locker.clone();
         div()
             .flex()
@@ -539,8 +531,9 @@ impl Desktop {
                             .child(identity),
                     )
                     .when_some(
-                        locker["handlePath"]
-                            .as_str()
+                        locker
+                            .handle_path
+                            .as_deref()
                             .filter(|path| !path.is_empty()),
                         |d, path| {
                             d.child(
@@ -556,7 +549,7 @@ impl Desktop {
                 matches!(kind, "service" | "explorer" | "console" | "critical"),
                 |d| d.child(tag(label(&format!("fileLock.kind.{kind}")))),
             )
-            .when(handles > 0., |d| {
+            .when(handles > 0, |d| {
                 d.child(tag(theme::counted(
                     "fileLock.handleCount",
                     handles as u64,
@@ -575,7 +568,11 @@ impl Desktop {
                 .tooltip(|window, cx| widgets::tooltip(label("fileLock.showProcess"), window, cx))
                 .inert(process.is_none())
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.reveal_process_payload(reveal.clone(), window, cx);
+                    this.reveal_process_payload(
+                        json!({"pid": pid, "createTime": create_time}),
+                        window,
+                        cx,
+                    );
                 })),
             )
             .child(
@@ -594,11 +591,10 @@ impl Desktop {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if action.restart {
                         // Confirmed, the restart checks the paths again.
-                        let mut shell = ending.clone();
-                        shell["locker"] = json!(true);
+                        let shell = json!({"pid": pid, "createTime": create_time, "locker": true});
                         this.open_dialog("restartExplorer", shell, window, cx);
                     } else {
-                        this.end_locker(ending.clone(), window, cx);
+                        this.end_locker(&ending, window, cx);
                     }
                 })),
             )
@@ -625,22 +621,20 @@ impl Desktop {
     /// Ends a locker after asking, then checks again.
     pub(super) fn end_locker(
         &mut self,
-        locker: Value,
+        locker: &Locker,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let (pid, create_time) = (locker.pid, locker.create_time);
         let process = self.snapshot.as_ref().and_then(|s| {
-            let pid = locker["pid"].as_u64()? as u32;
-            let create = locker["createTime"].as_i64()?;
             s.processes
                 .iter()
-                .find(|q| q.pid == pid && q.create_time.0 == create)
+                .find(|q| q.pid == pid && q.create_time == create_time)
         });
         let name = process
             .map(|q| q.name.to_string())
-            .unwrap_or_else(|| text(&locker, "appName").to_owned());
-        let pid = locker["pid"].as_u64().unwrap_or(0) as u32;
-        let create = locker["createTime"].as_i64().unwrap_or(0);
+            .unwrap_or_else(|| locker.app_name.clone());
+        let create = create_time.raw();
         let label_name = name.clone();
         self.ask(
             tr!("actions.end.title", name = name),
@@ -679,13 +673,28 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{Value, json, locker_action};
+    use super::{Identity, Locker, locker_action};
+    use argus_core::ProcessBirthMs;
+
+    fn shell() -> Identity {
+        Identity {
+            pid: 8844,
+            create_time: ProcessBirthMs(1792249514645),
+        }
+    }
+
+    fn locker(pid: u32, create_time: i64) -> Locker {
+        Locker {
+            pid,
+            create_time: ProcessBirthMs(create_time),
+            ..Default::default()
+        }
+    }
 
     #[test]
     fn the_desktop_shell_is_restarted_instead_of_ended() {
-        let shell = json!({"pid":8844,"createTime":1792249514645_i64});
-        let explorer =
-            json!({"pid":8844,"createTime":1792249514645_i64,"appName":"Windows 资源管理器"});
+        let shell = shell();
+        let explorer = locker(8844, 1792249514645);
         let action = locker_action(&explorer, Some(&shell), false);
         assert!(action.restart);
         assert_eq!(action.text, "tasks.explorer.restart");
@@ -699,13 +708,10 @@ mod tests {
 
     #[test]
     fn other_lockers_and_other_explorers_are_ended() {
-        let shell = json!({"pid":8844,"createTime":1792249514645_i64});
+        let shell = shell();
         // Another Explorer process (a separate window process), or the same PID reused.
-        for locker in [
-            json!({"pid":9100,"createTime":1792249514645_i64}),
-            json!({"pid":8844,"createTime":1792249600000_i64}),
-        ] {
-            let action = locker_action(&locker, Some(&shell), true);
+        for other in [locker(9100, 1792249514645), locker(8844, 1792249600000)] {
+            let action = locker_action(&other, Some(&shell), true);
             assert!(!action.restart);
             assert_eq!(action.text, "fileLock.end");
             assert_eq!(action.glyph, "EndIcon");
@@ -713,10 +719,9 @@ mod tests {
         }
         // Without a known shell (none found, or not asked yet) nothing is spared
         // here; the host still refuses to end the desktop's Explorer.
-        let explorer = json!({"pid":8844,"createTime":1792249514645_i64});
+        let explorer = locker(8844, 1792249514645);
         assert!(!locker_action(&explorer, None, false).restart);
-        assert!(!locker_action(&explorer, Some(&Value::Null), false).restart);
         // A process whose start time is unknown cannot be ended safely.
-        assert!(locker_action(&json!({"pid":4,"createTime":0}), Some(&shell), false).disabled);
+        assert!(locker_action(&locker(4, 0), Some(&shell), false).disabled);
     }
 }

@@ -7,7 +7,6 @@ use argus_core::handles::{HandleFailure, HandleScanIssue};
 use argus_core::tr;
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
 use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
-use serde_json::Value;
 
 pub(crate) fn win32_message(code: u32) -> String {
     let raw = windows::core::Error::from_hresult(
@@ -138,29 +137,10 @@ fn join_local(note: String, local: Option<&HandleFailure>) -> String {
     }
 }
 
-pub(crate) fn format_handle_failure_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<HandleFailure>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|failure| format_handle_failure(&failure))
-}
-
 pub(crate) fn format_restart_manager_error(error: &RestartManagerError) -> String {
     match error {
         RestartManagerError::Failed => tr!("core.fileLock.restartManagerFailed"),
     }
-}
-
-/// The error is told by its name, a text: one that is no error's name is
-/// not shown as if it were words for the reader.
-pub(crate) fn format_restart_manager_error_value(value: &Value) -> Option<String> {
-    serde_json::from_value::<Option<RestartManagerError>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|error| format_restart_manager_error(&error))
 }
 
 pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
@@ -231,16 +211,6 @@ pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     }
 }
 
-pub(crate) fn format_service_issue_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<ServiceIssue>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|issue| format_service_issue(&issue))
-}
-
 pub(crate) fn format_driver_error(error: &DriverError) -> String {
     match error {
         DriverError::Unsupported => {
@@ -286,16 +256,6 @@ pub(crate) fn format_admin_error(error: &AdminError) -> String {
         AdminError::Service { issue } => format_service_issue(issue),
         AdminError::Text { message } => message.clone(),
     }
-}
-
-pub(crate) fn format_admin_error_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<AdminError>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|error| format_admin_error(&error))
 }
 
 pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
@@ -507,13 +467,4 @@ pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
         TaskmgrDetail::Service { issue } => format_service_issue(issue),
         TaskmgrDetail::Text { message } => message.clone(),
     }
-}
-
-pub(crate) fn format_taskmgr_detail_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<TaskmgrDetail>(value.clone())
-        .ok()
-        .map(|detail| format_taskmgr_detail(&detail))
 }

@@ -1,10 +1,12 @@
 //! Disk details SMART/health assessment, attribute table formatting, and
 //! responsive multi-table [`Sheet`] layout solver.
 
+use argus_core::hardware::disk_details::{
+    AtaHealth, AtaMetric, DiskCounter, DiskDetails, NvmeHealth, PcieLinkRate, SmartHealth,
+    SmartSource,
+};
 use argus_core::tr;
-use serde_json::Value;
 
-use crate::model::{boolean, text, values};
 use crate::regional;
 use crate::units::{ByteUnit, ByteUnitExt};
 
@@ -34,12 +36,43 @@ pub fn missing() -> String {
     argus_core::i18n::text("format.missing")
 }
 
+/// A text a device is identified by, which several of its identities may tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentityText {
+    Model,
+    SerialNumber,
+    FirmwareRevision,
+}
+
 /// Protocol identity describes the manufacturer's device. Windows' generic
 /// serial can be a namespace identifier (NGUID/EUI64), so it is the fallback.
-pub fn identity_text<'a>(details: &'a Value, field: &str) -> Option<&'a str> {
-    ["nvmeIdentity", "ataIdentity", "scsiIdentity", "identity"]
-        .into_iter()
-        .filter_map(|source| details[source][field].as_str())
+pub fn identity_text(details: &DiskDetails, text: IdentityText) -> Option<&str> {
+    let nvme = details.nvme_identity.as_ref();
+    let ata = details.ata_identity.as_ref();
+    let scsi = details.scsi_identity.as_ref();
+    let generic = details.identity.as_ref();
+    let told = match text {
+        IdentityText::Model => [
+            nvme.and_then(|identity| identity.model.as_deref()),
+            ata.and_then(|identity| identity.model.as_deref()),
+            None,
+            generic.and_then(|identity| identity.model.as_deref()),
+        ],
+        IdentityText::SerialNumber => [
+            nvme.and_then(|identity| identity.serial_number.as_deref()),
+            ata.and_then(|identity| identity.serial_number.as_deref()),
+            scsi.and_then(|identity| identity.serial_number.as_deref()),
+            generic.and_then(|identity| identity.serial_number.as_deref()),
+        ],
+        IdentityText::FirmwareRevision => [
+            nvme.and_then(|identity| identity.firmware_revision.as_deref()),
+            ata.and_then(|identity| identity.firmware_revision.as_deref()),
+            None,
+            generic.and_then(|identity| identity.firmware_revision.as_deref()),
+        ],
+    };
+    told.into_iter()
+        .flatten()
         .map(str::trim)
         .find(|value| !value.is_empty())
 }
@@ -92,70 +125,61 @@ pub const WARNINGS: [(u64, &str, Condition); 6] = [
 /// Bits the NVMe revisions so far leave reserved.
 pub const RESERVED_WARNINGS: u64 = !0x3f;
 
-/// A 128-bit counter, sent as a decimal string.
-pub fn counter(value: &Value) -> Option<f64> {
-    value.as_str().and_then(|digits| digits.parse().ok())
+/// A 128-bit counter as a number to scale.
+pub fn counter(value: DiskCounter) -> f64 {
+    value.0 as f64
 }
 
-/// A counter in the regional grouping pattern, exact at any length.
-pub fn grouped(value: &Value) -> String {
-    let digits = match value {
-        Value::String(digits)
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            digits.clone()
-        }
-        Value::Number(number) if number.is_u64() => number.to_string(),
-        _ => return missing(),
-    };
-    regional::digits(&digits)
+/// A count in the regional grouping pattern, exact at any length.
+pub fn grouped(value: impl Into<u128>) -> String {
+    regional::digits(&value.into().to_string())
+}
+
+/// A count as `grouped`, or the mark for one the drive does not tell.
+pub fn grouped_known(value: Option<impl Into<u128>>) -> String {
+    value.map(grouped).unwrap_or_else(missing)
 }
 
 /// A raw field as the attribute tables show it: decimal in the regional
 /// grouping, or hexadecimal where the reader asked for it (`diskRawHex`).
-pub fn raw_number(value: &Value, hex: bool) -> String {
-    if !hex {
-        return grouped(value);
-    }
-    let number = match value {
-        Value::String(digits) if digits.bytes().all(|b| b.is_ascii_digit()) => {
-            digits.parse::<u128>().ok()
-        }
-        Value::Number(number) => number.as_u64().map(u128::from),
-        _ => None,
-    };
-    number.map_or_else(missing, |number| format!("0x{number:X}"))
-}
-
-pub fn with_unit(value: String, unit: &str) -> String {
-    if value == missing() {
-        value
+pub fn raw_number(value: impl Into<u128>, hex: bool) -> String {
+    let value = value.into();
+    if hex {
+        format!("0x{value:X}")
     } else {
-        format!(
-            "{value} {}",
-            argus_core::i18n::text(&format!("performance.disk.unit.{unit}"))
-        )
+        grouped(value)
     }
 }
 
-pub fn percent(value: &Value) -> String {
+/// A raw field as `raw_number`, or the mark for one the drive does not tell.
+pub fn raw_known(value: Option<impl Into<u128>>, hex: bool) -> String {
     value
-        .as_u64()
-        .map(|v| format!("{v}%"))
+        .map(|value| raw_number(value, hex))
         .unwrap_or_else(missing)
 }
 
-pub fn sata_link(value: &Value) -> Option<String> {
-    value.as_f64().map(|speed| format!("SATA {speed} Gb/s"))
+pub fn with_unit(value: String, unit: &str) -> String {
+    format!(
+        "{value} {}",
+        argus_core::i18n::text(&format!("performance.disk.unit.{unit}"))
+    )
 }
 
-pub fn udma_link(value: &Value) -> Option<String> {
-    let rate = [16, 25, 33, 44, 66, 100, 133].get(value.as_u64()? as usize)?;
+pub fn percent(value: u8) -> String {
+    format!("{value}%")
+}
+
+pub fn sata_link(speed: Option<f32>) -> Option<String> {
+    speed.map(|speed| format!("SATA {} Gb/s", f64::from(speed)))
+}
+
+pub fn udma_link(mode: Option<u8>) -> Option<String> {
+    let rate = [16, 25, 33, 44, 66, 100, 133].get(usize::from(mode?))?;
     Some(format!("UDMA/{rate}"))
 }
 
-pub fn ata_standard(value: &Value) -> Option<String> {
-    match value.as_u64()? {
+pub fn ata_standard(version: Option<u8>) -> Option<String> {
+    match version? {
         version @ 1..=7 => Some(format!("ATA/ATAPI-{version}")),
         8 => Some("ATA8-ACS".into()),
         version @ 9..=12 => Some(format!("ACS-{}", version - 7)),
@@ -163,10 +187,9 @@ pub fn ata_standard(value: &Value) -> Option<String> {
     }
 }
 
-pub fn celsius(value: &Value) -> String {
+pub fn celsius(value: Option<f32>) -> String {
     value
-        .as_f64()
-        .map(|v| format!("{} °C", v.round()))
+        .map(|v| format!("{} °C", f64::from(v).round()))
         .unwrap_or_else(missing)
 }
 
@@ -175,10 +198,9 @@ pub fn sector(bytes: u64) -> String {
 }
 
 /// "PCIe 4.0 ×4" from a link's generation and width.
-pub fn link(rate: &Value) -> Option<String> {
-    let generation = rate["generation"].as_u64().filter(|g| *g > 0)?;
-    let lanes = rate["lanes"].as_u64().filter(|l| *l > 0)?;
-    Some(format!("PCIe {generation}.0 ×{lanes}"))
+pub fn link(rate: Option<PcieLinkRate>) -> Option<String> {
+    let rate = rate.filter(|rate| rate.generation > 0 && rate.lanes > 0)?;
+    Some(format!("PCIe {}.0 ×{}", rate.generation, rate.lanes))
 }
 
 pub fn interface(bus: &str) -> String {
@@ -213,8 +235,8 @@ pub fn time_of_day(ms: u64) -> String {
 /// `performance.disk.reason`: the controller's critical warnings, spare
 /// below its threshold, unrecovered media errors and a worn-out endurance
 /// estimate. The warning bits are kept apart from the remaining life.
-pub fn assess(health: &Value) -> (Condition, Vec<&'static str>) {
-    let bits = health["criticalWarning"].as_u64().unwrap_or(0);
+pub fn assess(health: &NvmeHealth) -> (Condition, Vec<&'static str>) {
+    let bits = u64::from(health.critical_warning);
     let mut condition = Condition::Good;
     let mut reasons = Vec::new();
     let mut note = |reason, level| {
@@ -230,20 +252,17 @@ pub fn assess(health: &Value) -> (Condition, Vec<&'static str>) {
     if bits & RESERVED_WARNINGS != 0 {
         note("other", Condition::Caution);
     }
-    let below = health["availableSparePercent"]
-        .as_u64()
-        .zip(health["spareThresholdPercent"].as_u64())
+    let below = health
+        .available_spare_percent
+        .zip(health.spare_threshold_percent)
         .is_some_and(|(spare, threshold)| spare < threshold);
     if below && bits & 0x01 == 0 {
         note("spare", Condition::Bad);
     }
-    if counter(&health["mediaErrors"]).is_some_and(|errors| errors > 0.) {
+    if health.media_errors.0 > 0 {
         note("mediaErrors", Condition::Caution);
     }
-    if health["remainingLifePercent"]
-        .as_u64()
-        .is_some_and(|life| life <= WORN_PERCENT)
-    {
+    if u64::from(health.remaining_life_percent) <= WORN_PERCENT {
         note("worn", Condition::Caution);
     }
     (condition, reasons)
@@ -396,9 +415,9 @@ pub fn attribute(key: &str, value: String, raw: String) -> Attribute {
 
 /// The SMART/health log's fields in three groups: health, usage and
 /// temperature, raw values in hexadecimal where `hex`.
-pub fn attributes(health: &Value, hex: bool) -> Vec<(&'static str, Vec<Attribute>)> {
-    let bits = health["criticalWarning"].as_u64().unwrap_or(0);
-    let raw = |key: &str| raw_number(&health[key], hex);
+pub fn attributes(health: &NvmeHealth, hex: bool) -> Vec<(&'static str, Vec<Attribute>)> {
+    let bits = u64::from(health.critical_warning);
+    let raw = |counter: DiskCounter| raw_number(counter.0, hex);
     let warnings = WARNINGS
         .iter()
         .filter(|(bit, ..)| bits & bit != 0)
@@ -412,11 +431,9 @@ pub fn attributes(health: &Value, hex: bool) -> Vec<(&'static str, Vec<Attribute
         argus_core::i18n::text("performance.disk.health.noWarnings")
     };
     let warning_raw = if hex {
-        health["criticalWarning"]
-            .as_u64()
-            .map_or_else(missing, |b| format!("0x{b:02X}"))
+        format!("0x{:02X}", health.critical_warning)
     } else {
-        raw("criticalWarning")
+        raw_number(health.critical_warning, hex)
     };
     let mut state = vec![Attribute {
         name: argus_core::i18n::text("performance.disk.attribute.criticalWarning"),
@@ -424,128 +441,136 @@ pub fn attributes(health: &Value, hex: bool) -> Vec<(&'static str, Vec<Attribute
         raw: warning_raw,
         alert: bits != 0,
     }];
-    let spare = health["availableSparePercent"].as_u64();
-    let threshold = health["spareThresholdPercent"].as_u64();
+    let spare = health.available_spare_percent;
+    let threshold = health.spare_threshold_percent;
     state.push(Attribute {
         name: argus_core::i18n::text("performance.disk.attribute.availableSpare"),
-        value: percent(&health["availableSparePercent"]),
-        raw: raw("availableSparePercent"),
+        value: spare.map(percent).unwrap_or_else(missing),
+        raw: raw_known(spare, hex),
         alert: spare.zip(threshold).is_some_and(|(s, t)| s < t),
     });
     state.push(attribute(
         "spareThreshold",
-        percent(&health["spareThresholdPercent"]),
-        raw("spareThresholdPercent"),
+        threshold.map(percent).unwrap_or_else(missing),
+        raw_known(threshold, hex),
     ));
     state.push(Attribute {
         name: argus_core::i18n::text("performance.disk.attribute.percentageUsed"),
-        value: percent(&health["percentageUsed"]),
-        raw: raw("percentageUsed"),
-        alert: health["remainingLifePercent"]
-            .as_u64()
-            .is_some_and(|life| life <= WORN_PERCENT),
+        value: percent(health.percentage_used),
+        raw: raw_number(health.percentage_used, hex),
+        alert: u64::from(health.remaining_life_percent) <= WORN_PERCENT,
     });
     state.push(Attribute {
         name: argus_core::i18n::text("performance.disk.attribute.mediaErrors"),
-        value: grouped(&health["mediaErrors"]),
-        raw: raw("mediaErrors"),
-        alert: counter(&health["mediaErrors"]).is_some_and(|errors| errors > 0.),
+        value: grouped(health.media_errors.0),
+        raw: raw(health.media_errors),
+        alert: health.media_errors.0 > 0,
     });
     state.push(attribute(
         "errorLogEntries",
-        grouped(&health["errorLogEntries"]),
-        raw("errorLogEntries"),
+        grouped(health.error_log_entries.0),
+        raw(health.error_log_entries),
     ));
     let units = ByteUnit::current();
-    let bytes = |key: &str| {
-        counter(&health[key])
-            .map(|v| units.size(v))
+    let bytes = |value: Option<DiskCounter>| {
+        value
+            .map(|value| units.size(counter(value)))
             .unwrap_or_else(missing)
     };
     let usage = vec![
         attribute(
             "dataUnitsRead",
-            bytes("hostReadBytes"),
-            raw("dataUnitsRead"),
+            bytes(health.host_read_bytes),
+            raw(health.data_units_read),
         ),
         attribute(
             "dataUnitsWritten",
-            bytes("hostWrittenBytes"),
-            raw("dataUnitsWritten"),
+            bytes(health.host_written_bytes),
+            raw(health.data_units_written),
         ),
         attribute(
             "hostReadCommands",
-            raw("hostReadCommands"),
-            raw("hostReadCommands"),
+            raw(health.host_read_commands),
+            raw(health.host_read_commands),
         ),
         attribute(
             "hostWriteCommands",
-            raw("hostWriteCommands"),
-            raw("hostWriteCommands"),
+            raw(health.host_write_commands),
+            raw(health.host_write_commands),
         ),
         attribute(
             "controllerBusyTime",
-            with_unit(raw("controllerBusyMinutes"), "minutes"),
-            raw("controllerBusyMinutes"),
+            with_unit(raw(health.controller_busy_minutes), "minutes"),
+            raw(health.controller_busy_minutes),
         ),
-        attribute("powerCycles", raw("powerCycles"), raw("powerCycles")),
+        attribute(
+            "powerCycles",
+            raw(health.power_cycles),
+            raw(health.power_cycles),
+        ),
         attribute(
             "powerOnHours",
-            with_unit(raw("powerOnHours"), "hours"),
-            raw("powerOnHours"),
+            with_unit(raw(health.power_on_hours), "hours"),
+            raw(health.power_on_hours),
         ),
         attribute(
             "unsafeShutdowns",
-            raw("unsafeShutdowns"),
-            raw("unsafeShutdowns"),
+            raw(health.unsafe_shutdowns),
+            raw(health.unsafe_shutdowns),
         ),
     ];
     let mut temperature = vec![attribute(
         "compositeTemperature",
-        celsius(&health["temperature"]["celsius"]),
-        raw_number(&health["temperature"]["kelvin"], hex),
+        celsius(health.temperature.celsius),
+        raw_number(health.temperature.kelvin, hex),
     )];
     // Slots the drive leaves unreported are left out; their numbers stay.
-    for (slot, sensor) in values(&health["temperatureSensors"]).iter().enumerate() {
-        if sensor["celsius"].is_number() {
+    for (slot, sensor) in health.temperature_sensors.iter().enumerate() {
+        if sensor.celsius.is_some() {
             temperature.push(Attribute {
                 name: tr!("performance.disk.attribute.sensor", index = slot + 1),
-                value: celsius(&sensor["celsius"]),
-                raw: raw_number(&sensor["kelvin"], hex),
+                value: celsius(sensor.celsius),
+                raw: raw_number(sensor.kelvin, hex),
                 alert: false,
             });
         }
     }
-    temperature.push(attribute(
-        "warningTemperatureTime",
-        with_unit(raw("warningTemperatureMinutes"), "minutes"),
-        raw("warningTemperatureMinutes"),
-    ));
-    temperature.push(attribute(
-        "criticalTemperatureTime",
-        with_unit(raw("criticalTemperatureMinutes"), "minutes"),
-        raw("criticalTemperatureMinutes"),
-    ));
-    let thermal = &health["thermalManagement"];
-    if thermal.is_object() {
-        for level in [1, 2] {
-            let field = format!("threshold{level}Transitions");
+    for (key, minutes) in [
+        ("warningTemperatureTime", health.warning_temperature_minutes),
+        (
+            "criticalTemperatureTime",
+            health.critical_temperature_minutes,
+        ),
+    ] {
+        temperature.push(attribute(
+            key,
+            with_unit(raw_number(minutes, hex), "minutes"),
+            raw_number(minutes, hex),
+        ));
+    }
+    if let Some(thermal) = &health.thermal_management {
+        for (level, transitions) in [
+            (1, thermal.threshold1_transitions),
+            (2, thermal.threshold2_transitions),
+        ] {
             temperature.push(Attribute {
                 name: tr!(
                     "performance.disk.attribute.thermalTransitions",
                     index = level
                 ),
-                value: grouped(&thermal[&field]),
-                raw: raw_number(&thermal[&field], hex),
+                value: grouped(transitions),
+                raw: raw_number(transitions, hex),
                 alert: false,
             });
         }
-        for level in [1, 2] {
-            let field = format!("threshold{level}Seconds");
+        for (level, seconds) in [
+            (1, thermal.threshold1_seconds),
+            (2, thermal.threshold2_seconds),
+        ] {
             temperature.push(Attribute {
                 name: tr!("performance.disk.attribute.thermalTime", index = level),
-                value: with_unit(grouped(&thermal[&field]), "seconds"),
-                raw: raw_number(&thermal[&field], hex),
+                value: with_unit(grouped(seconds), "seconds"),
+                raw: raw_number(seconds, hex),
                 alert: false,
             });
         }
@@ -562,17 +587,7 @@ pub fn attributes(health: &Value, hex: bool) -> Vec<(&'static str, Vec<Attribute
 /// An ATA attribute's six raw bytes (least significant first) as one
 /// number: all twelve digits in hexadecimal, or decimal in the regional
 /// grouping, as CrystalDiskInfo reads them.
-pub fn raw_bytes(value: &Value, hex: bool) -> String {
-    let Some(bytes) = value.as_array().filter(|bytes| bytes.len() == 6) else {
-        return missing();
-    };
-    let Some(bytes) = bytes
-        .iter()
-        .map(|byte| byte.as_u64().filter(|byte| *byte <= 255))
-        .collect::<Option<Vec<_>>>()
-    else {
-        return missing();
-    };
+pub fn raw_bytes(bytes: &[u8; 6], hex: bool) -> String {
     if hex {
         format!(
             "0x{}",
@@ -583,33 +598,35 @@ pub fn raw_bytes(value: &Value, hex: bool) -> String {
                 .collect::<String>()
         )
     } else {
-        let number = bytes.iter().rev().fold(0u64, |sum, byte| (sum << 8) | byte);
+        let number = bytes
+            .iter()
+            .rev()
+            .fold(0u64, |sum, byte| (sum << 8) | u64::from(*byte));
         regional::digits(&number.to_string())
     }
 }
 
-pub fn ata_name(id: u64, details: &Value) -> String {
-    if let Some(source) = values(&details["ataHealth"]["attributes"])
-        .iter()
-        .find(|source| source["id"].as_u64() == Some(id))
-    {
-        let key = match text(source, "metric") {
-            "remainingLife" => "performance.disk.ata.lifeIndicator",
-            "availableSpare" => "performance.disk.spare",
-            "hostRead" => "performance.disk.totalRead",
-            "hostWritten" => "performance.disk.totalWritten",
-            "powerOnHours" => "performance.disk.powerOnHours",
-            "powerCycles" => "performance.disk.powerCycles",
-            "unsafeShutdowns" => "performance.disk.unsafeShutdowns",
-            "uncorrectableErrors" => "performance.disk.uncorrectableErrors",
-            "temperature" => "performance.disk.ata.temperature",
-            "startStopCount" => "performance.disk.ata.startStop",
-            "loadCycleCount" => "performance.disk.ata.loadCycles",
-            "reallocatedSectors" => "performance.disk.ata.reallocated",
-            "pendingSectors" => "performance.disk.ata.pending",
-            "offlineUncorrectable" => "performance.disk.ata.offlineUncorrectable",
-            "interfaceCrcErrors" => "performance.disk.ata.crc",
-            _ => "performance.disk.ata.vendor",
+/// The name of the ATA attribute `id`: the reading the drive's family is
+/// known to keep there (`health`), else what the number usually stands for.
+pub fn ata_name(id: u8, health: Option<&AtaHealth>) -> String {
+    let source = health.and_then(|health| health.attributes.iter().find(|source| source.id == id));
+    if let Some(source) = source {
+        let key = match source.metric {
+            AtaMetric::RemainingLife => "performance.disk.ata.lifeIndicator",
+            AtaMetric::AvailableSpare => "performance.disk.spare",
+            AtaMetric::HostRead => "performance.disk.totalRead",
+            AtaMetric::HostWritten => "performance.disk.totalWritten",
+            AtaMetric::PowerOnHours => "performance.disk.powerOnHours",
+            AtaMetric::PowerCycles => "performance.disk.powerCycles",
+            AtaMetric::UnsafeShutdowns => "performance.disk.unsafeShutdowns",
+            AtaMetric::UncorrectableErrors => "performance.disk.uncorrectableErrors",
+            AtaMetric::Temperature => "performance.disk.ata.temperature",
+            AtaMetric::StartStopCount => "performance.disk.ata.startStop",
+            AtaMetric::LoadCycleCount => "performance.disk.ata.loadCycles",
+            AtaMetric::ReallocatedSectors => "performance.disk.ata.reallocated",
+            AtaMetric::PendingSectors => "performance.disk.ata.pending",
+            AtaMetric::OfflineUncorrectable => "performance.disk.ata.offlineUncorrectable",
+            AtaMetric::InterfaceCrcErrors => "performance.disk.ata.crc",
         };
         return argus_core::i18n::text(key);
     }
@@ -645,45 +662,52 @@ pub fn ata_name(id: u64, details: &Value) -> String {
 /// attribute check stands in, since the drive fails SMART exactly when a
 /// pre-failure attribute reaches its threshold (`failing`). Without any
 /// threshold there is nothing to check against.
-pub fn predicted_failure(health: &Value) -> Option<bool> {
-    health["predictFailure"].as_bool().or_else(|| {
-        let attributes = values(&health["attributes"]);
+pub fn predicted_failure(health: &SmartHealth) -> Option<bool> {
+    health.predict_failure.or_else(|| {
+        let attributes = &health.attributes;
         attributes
             .iter()
-            .any(|attribute| attribute["threshold"].is_u64())
-            .then(|| {
-                attributes
-                    .iter()
-                    .any(|attribute| boolean(attribute, "failing"))
-            })
+            .any(|attribute| attribute.threshold.is_some())
+            .then(|| attributes.iter().any(|attribute| attribute.failing))
     })
 }
 
-pub fn assess_legacy(health: &Value, summary: &Value) -> (&'static str, Vec<&'static str>) {
+/// The condition of a drive read over ATA or SCSI and the reasons for it,
+/// from its own verdict (`health`) and the readings decoded for its family
+/// (`summary`), where there are any.
+pub fn assess_legacy(
+    health: &SmartHealth,
+    summary: Option<&AtaHealth>,
+) -> (&'static str, Vec<&'static str>) {
     let mut reasons = Vec::new();
-    let spare_low = summary["availableSparePercent"]
-        .as_u64()
-        .zip(summary["spareThresholdPercent"].as_u64())
-        .is_some_and(|(spare, threshold)| spare < threshold);
+    let counted = |count: Option<DiskCounter>| count.is_some_and(|count| count.0 > 0);
+    let spare_low = summary.is_some_and(|summary| {
+        summary
+            .available_spare_percent
+            .zip(summary.spare_threshold_percent)
+            .is_some_and(|(spare, threshold)| spare < threshold)
+    });
     if spare_low {
         reasons.push("spare");
     }
-    if summary["remainingLifePercent"]
-        .as_u64()
-        .is_some_and(|life| life <= WORN_PERCENT)
-    {
-        reasons.push("worn");
-    }
-    if counter(&summary["uncorrectableErrors"]).is_some_and(|count| count > 0.) {
-        reasons.push("uncorrectableErrors");
-    }
-    for (field, reason) in [
-        ("reallocatedSectors", "reallocated"),
-        ("pendingSectors", "pending"),
-        ("offlineUncorrectable", "offlineUncorrectable"),
-    ] {
-        if counter(&summary[field]).is_some_and(|count| count > 0.) {
-            reasons.push(reason);
+    if let Some(summary) = summary {
+        if summary
+            .remaining_life_percent
+            .is_some_and(|life| u64::from(life) <= WORN_PERCENT)
+        {
+            reasons.push("worn");
+        }
+        if counted(summary.uncorrectable_errors) {
+            reasons.push("uncorrectableErrors");
+        }
+        for (count, reason) in [
+            (summary.reallocated_sectors, "reallocated"),
+            (summary.pending_sectors, "pending"),
+            (summary.offline_uncorrectable, "offlineUncorrectable"),
+        ] {
+            if counted(count) {
+                reasons.push(reason);
+            }
         }
     }
     let predicted = predicted_failure(health);
@@ -699,47 +723,78 @@ pub fn assess_legacy(health: &Value, summary: &Value) -> (&'static str, Vec<&'st
     (state, reasons)
 }
 
-pub fn source(health: &Value) -> String {
-    let key = match text(health, "source") {
-        "ata" => "ata",
-        "sat" => "sat",
-        "scsi" => "scsi",
-        _ => "windows",
-    };
-    argus_core::i18n::text(&format!("performance.disk.sources.{key}"))
+/// What the health readings were read through, as the cards say it.
+pub fn source(source: SmartSource) -> String {
+    argus_core::i18n::text(&format!("performance.disk.sources.{}", source.as_str()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use argus_core::hardware::disk_details::{AtaAttribute, NvmeTemperature};
     use serde_json::json;
 
     #[test]
     fn manufacturer_serial_precedes_namespace_and_bridge_identity() {
-        let mut details = json!({"identity": {"serialNumber": "0000_0000_0000_0000_0123_4567_89AB_CDEF."},
-            "nvmeIdentity": {"serialNumber": "  0000FactorySN  "}, "ataIdentity": {"serialNumber": "AtaSN"}});
-        assert_eq!(
-            identity_text(&details, "serialNumber"),
-            Some("0000FactorySN")
-        );
-        details["nvmeIdentity"]["serialNumber"] = json!(" ");
-        assert_eq!(identity_text(&details, "serialNumber"), Some("AtaSN"));
-        details["ataIdentity"] = Value::Null;
-        assert_eq!(
-            identity_text(&details, "serialNumber"),
-            details["identity"]["serialNumber"].as_str()
-        );
+        let windows = "0000_0000_0000_0000_0123_4567_89AB_CDEF.";
+        let mut details: DiskDetails = serde_json::from_value(json!({
+            "identity": {"serialNumber": windows},
+            "nvmeIdentity": {
+                "serialNumber": "  0000FactorySN  ",
+                "volatileWriteCache": false,
+                "datasetManagement": false,
+            },
+            "ataIdentity": {"serialNumber": "AtaSN"},
+        }))
+        .unwrap();
+        let serial = IdentityText::SerialNumber;
+        assert_eq!(identity_text(&details, serial), Some("0000FactorySN"));
+        details.nvme_identity.as_mut().unwrap().serial_number = Some(" ".into());
+        assert_eq!(identity_text(&details, serial), Some("AtaSN"));
+        details.ata_identity = None;
+        assert_eq!(identity_text(&details, serial), Some(windows));
     }
 
-    fn healthy() -> Value {
-        json!({
-            "criticalWarning": 0,
-            "availableSparePercent": 100,
-            "spareThresholdPercent": 1,
-            "percentageUsed": 2,
-            "remainingLifePercent": 98,
-            "mediaErrors": "0",
-        })
+    /// A log with nothing to say against the drive, its counters at zero and
+    /// no sensor reporting.
+    fn healthy() -> NvmeHealth {
+        let zero = DiskCounter(0);
+        let unreported = NvmeTemperature {
+            kelvin: 0,
+            celsius: None,
+        };
+        NvmeHealth {
+            scope: "controller".into(),
+            critical_warning: 0,
+            temperature: unreported,
+            available_spare_percent: Some(100),
+            spare_threshold_percent: Some(1),
+            percentage_used: 2,
+            remaining_life_percent: 98,
+            data_units_read: zero,
+            data_units_written: zero,
+            host_read_bytes: None,
+            host_written_bytes: None,
+            host_read_commands: zero,
+            host_write_commands: zero,
+            controller_busy_minutes: zero,
+            power_cycles: zero,
+            power_on_hours: zero,
+            unsafe_shutdowns: zero,
+            media_errors: zero,
+            error_log_entries: zero,
+            warning_temperature_minutes: 0,
+            critical_temperature_minutes: 0,
+            temperature_sensors: [unreported; 8],
+            thermal_management: None,
+        }
+    }
+
+    fn reading(kelvin: u16, celsius: f32) -> NvmeTemperature {
+        NvmeTemperature {
+            kelvin,
+            celsius: Some(celsius),
+        }
     }
 
     #[test]
@@ -775,29 +830,29 @@ mod tests {
     #[test]
     fn warnings_are_weighed_apart_from_remaining_life() {
         let mut health = healthy();
-        health["criticalWarning"] = json!(0x02);
+        health.critical_warning = 0x02;
         assert_eq!(assess(&health), (Condition::Caution, vec!["temperature"]));
-        health["criticalWarning"] = json!(0x0c);
+        health.critical_warning = 0x0c;
         assert_eq!(
             assess(&health),
             (Condition::Bad, vec!["reliability", "readOnly"])
         );
-        health["criticalWarning"] = json!(0x40);
+        health.critical_warning = 0x40;
         assert_eq!(assess(&health), (Condition::Caution, vec!["other"]));
     }
 
     #[test]
     fn spare_errors_and_wear_are_read_from_the_counters() {
         let mut health = healthy();
-        health["availableSparePercent"] = json!(0);
-        health["spareThresholdPercent"] = json!(10);
+        health.available_spare_percent = Some(0);
+        health.spare_threshold_percent = Some(10);
         assert_eq!(assess(&health), (Condition::Bad, vec!["spare"]));
         // The drive's own bit names the spare once.
-        health["criticalWarning"] = json!(0x01);
+        health.critical_warning = 0x01;
         assert_eq!(assess(&health), (Condition::Bad, vec!["spare"]));
         let mut health = healthy();
-        health["mediaErrors"] = json!("3");
-        health["remainingLifePercent"] = json!(0);
+        health.media_errors = DiskCounter(3);
+        health.remaining_life_percent = 0;
         assert_eq!(
             assess(&health),
             (Condition::Caution, vec!["mediaErrors", "worn"])
@@ -806,16 +861,16 @@ mod tests {
 
     #[test]
     fn counters_group_exactly_beyond_double_precision() {
-        assert_eq!(grouped(&json!("0")), "0");
+        assert_eq!(grouped(0u8), "0");
+        assert_eq!(grouped(1_195_008_152u32), regional::digits("1195008152"));
         assert_eq!(
-            grouped(&json!("1195008152")),
-            regional::digits("1195008152")
-        );
-        assert_eq!(
-            grouped(&json!(u128::MAX.to_string())),
+            grouped(u128::MAX),
             regional::digits("340282366920938463463374607431768211455")
         );
-        assert_eq!(grouped(&json!(3799)), regional::digits("3799"));
+        assert_eq!(grouped(3799u16), regional::digits("3799"));
+        // A count the drive does not tell is marked, not shown as none.
+        assert_eq!(grouped_known(Some(3799u16)), grouped(3799u16));
+        assert_eq!(grouped_known(None::<u8>), missing());
     }
 
     #[test]
@@ -891,12 +946,10 @@ mod tests {
 
     #[test]
     fn links_name_the_generation_and_width() {
-        assert_eq!(
-            link(&json!({"generation": 4, "lanes": 4})).as_deref(),
-            Some("PCIe 4.0 ×4")
-        );
-        assert!(link(&json!({"generation": 0, "lanes": 4})).is_none());
-        assert!(link(&Value::Null).is_none());
+        let rate = |generation, lanes| Some(PcieLinkRate { generation, lanes });
+        assert_eq!(link(rate(4, 4)).as_deref(), Some("PCIe 4.0 ×4"));
+        assert!(link(rate(0, 4)).is_none());
+        assert!(link(None).is_none());
         assert_eq!(sector(512), "512 B");
         assert_eq!(sector(4096), "4 KB");
     }
@@ -904,12 +957,9 @@ mod tests {
     #[test]
     fn unreported_sensor_slots_are_left_out() {
         let mut health = healthy();
-        health["temperature"] = json!({"kelvin": 324, "celsius": 50.85});
-        health["temperatureSensors"] = json!([
-            {"kelvin": 324, "celsius": 50.85},
-            {"kelvin": 0, "celsius": null},
-            {"kelvin": 316, "celsius": 42.85},
-        ]);
+        health.temperature = reading(324, 50.85);
+        health.temperature_sensors[0] = reading(324, 50.85);
+        health.temperature_sensors[2] = reading(316, 42.85);
         let groups = attributes(&health, false);
         let (_, temperature) = &groups[2];
         let raw = temperature
@@ -923,8 +973,8 @@ mod tests {
     #[test]
     fn raw_values_read_in_either_radix_exactly() {
         let mut health = healthy();
-        health["temperature"] = json!({"kelvin": 316, "celsius": 42.85});
-        health["dataUnitsRead"] = json!(u128::MAX.to_string());
+        health.temperature = reading(316, 42.85);
+        health.data_units_read = DiskCounter(u128::MAX);
         let raw = |hex: bool| {
             attributes(&health, hex)
                 .into_iter()
@@ -941,128 +991,147 @@ mod tests {
         assert!(decimal.contains(&regional::digits(&u128::MAX.to_string())));
         assert!(hexadecimal.contains(&format!("0x{:X}", u128::MAX)));
         assert!(decimal.contains(&"316".to_owned()) && hexadecimal.contains(&"0x13C".to_owned()));
-        assert_eq!(raw_number(&json!("12"), true), "0xC");
-        assert_eq!(raw_number(&json!(255), true), "0xFF");
-        for value in [json!(null), json!("-1"), json!("1e3"), json!(-1)] {
-            assert_eq!(raw_number(&value, true), missing(), "{value}");
+        assert_eq!(raw_number(12u8, true), "0xC");
+        assert_eq!(raw_number(255u8, true), "0xFF");
+        assert_eq!(raw_known(Some(255u8), true), "0xFF");
+        for hex in [false, true] {
+            assert_eq!(raw_known(None::<u8>, hex), missing(), "{hex}");
         }
     }
 
     #[test]
     fn raw_bytes_keep_all_six_bytes_and_leading_zeroes() {
-        assert_eq!(
-            raw_bytes(&json!([1, 2, 3, 4, 0, 0]), true),
-            "0x000004030201"
-        );
-        assert_eq!(
-            raw_bytes(&json!([255, 255, 255, 255, 255, 255]), true),
-            "0xFFFFFFFFFFFF"
-        );
+        assert_eq!(raw_bytes(&[1, 2, 3, 4, 0, 0], true), "0x000004030201");
+        assert_eq!(raw_bytes(&[255; 6], true), "0xFFFFFFFFFFFF");
         // Decimal reads all six bytes as one number, least significant first
         // (CrystalDiskInfo's 206158954529 for 0x003000080021).
         let digits = |number: u64| regional::digits(&number.to_string());
         assert_eq!(
-            raw_bytes(&json!([0x21, 0, 8, 0, 0x30, 0]), false),
+            raw_bytes(&[0x21, 0, 8, 0, 0x30, 0], false),
             digits(206_158_954_529)
         );
-        assert_eq!(
-            raw_bytes(&json!([255, 255, 255, 255, 255, 255]), false),
-            digits(0xFFFF_FFFF_FFFF)
-        );
-        assert_eq!(raw_bytes(&json!([0, 0, 0, 0, 0, 0]), false), "0");
-        for value in [json!([1, 2, 3]), json!([256, 0, 0, 0, 0, 0]), json!(null)] {
-            assert_eq!(raw_bytes(&value, false), missing(), "{value}");
+        assert_eq!(raw_bytes(&[255; 6], false), digits(0xFFFF_FFFF_FFFF));
+        assert_eq!(raw_bytes(&[0; 6], false), "0");
+    }
+
+    /// What a drive says of itself, with nothing but its verdict.
+    fn verdict(predict_failure: Option<bool>) -> SmartHealth {
+        SmartHealth {
+            source: SmartSource::Ata,
+            predict_failure,
+            temperature_celsius: None,
+            temperature_limit_celsius: None,
+            attributes: Vec::new(),
+            counters: Vec::new(),
+            scsi_asc: None,
+            scsi_ascq: None,
+        }
+    }
+
+    fn life(percent: u8) -> AtaHealth {
+        AtaHealth {
+            remaining_life_percent: Some(percent),
+            ..Default::default()
         }
     }
 
     #[test]
     fn sata_health_preserves_unknown_state_and_separates_wear_from_failure() {
-        let passed = json!({"predictFailure": false});
-        assert_eq!(
-            assess_legacy(&passed, &json!({"remainingLifePercent": 90})).0,
-            "good"
-        );
-        assert_eq!(
-            assess_legacy(&json!({}), &json!({"remainingLifePercent": 90})).0,
-            "unknown"
-        );
-        for life in [0, 10] {
+        let passed = verdict(Some(false));
+        assert_eq!(assess_legacy(&passed, Some(&life(90))).0, "good");
+        assert_eq!(assess_legacy(&verdict(None), Some(&life(90))).0, "unknown");
+        for percent in [0, 10] {
             assert_eq!(
-                assess_legacy(&passed, &json!({"remainingLifePercent": life})),
+                assess_legacy(&passed, Some(&life(percent))),
                 ("caution", vec!["worn"])
             );
         }
         assert_eq!(
-            assess_legacy(
-                &json!({"predictFailure": true}),
-                &json!({"remainingLifePercent": 90})
-            )
-            .0,
+            assess_legacy(&verdict(Some(true)), Some(&life(90))).0,
             "bad"
         );
+        let spare = AtaHealth {
+            available_spare_percent: Some(5),
+            spare_threshold_percent: Some(10),
+            ..Default::default()
+        };
+        assert_eq!(assess_legacy(&passed, Some(&spare)), ("bad", vec!["spare"]));
+        let errors = AtaHealth {
+            uncorrectable_errors: Some(DiskCounter(2)),
+            ..Default::default()
+        };
         assert_eq!(
-            assess_legacy(
-                &passed,
-                &json!({"availableSparePercent": 5, "spareThresholdPercent": 10})
-            ),
-            ("bad", vec!["spare"])
-        );
-        assert_eq!(
-            assess_legacy(&passed, &json!({"uncorrectableErrors": "2"})),
+            assess_legacy(&passed, Some(&errors)),
             ("caution", vec!["uncorrectableErrors"])
         );
     }
 
     #[test]
     fn hdd_sector_warnings_do_not_turn_cable_counters_into_media_failures() {
-        let passed = json!({"predictFailure": false});
+        let passed = verdict(Some(false));
+        let cable = AtaHealth {
+            interface_crc_errors: Some(DiskCounter(100)),
+            power_on_hours: Some(DiskCounter(80_000)),
+            ..Default::default()
+        };
+        assert_eq!(assess_legacy(&passed, Some(&cable)), ("good", vec![]));
+        let sectors = AtaHealth {
+            reallocated_sectors: Some(DiskCounter(3)),
+            pending_sectors: Some(DiskCounter(2)),
+            offline_uncorrectable: Some(DiskCounter(1)),
+            ..Default::default()
+        };
         assert_eq!(
-            assess_legacy(
-                &passed,
-                &json!({"interfaceCrcErrors": "100", "powerOnHours": "80000"})
-            ),
-            ("good", vec![])
-        );
-        let sectors =
-            json!({"reallocatedSectors": "3", "pendingSectors": "2", "offlineUncorrectable": "1"});
-        assert_eq!(
-            assess_legacy(&passed, &sectors),
+            assess_legacy(&passed, Some(&sectors)),
             (
                 "caution",
                 vec!["reallocated", "pending", "offlineUncorrectable"]
             )
         );
-        assert_eq!(
-            assess_legacy(&json!({"predictFailure": true}), &sectors).0,
-            "bad"
-        );
+        assert_eq!(assess_legacy(&verdict(Some(true)), Some(&sectors)).0, "bad");
     }
 
     #[test]
     fn without_the_drives_verdict_the_thresholds_decide() {
+        let attribute = |id, current, threshold, failing| AtaAttribute {
+            id,
+            flags: 0,
+            current,
+            worst: current,
+            threshold,
+            raw: [0; 6],
+            failing,
+        };
         // A USB bridge that returned the attributes and thresholds but not
         // the registers of SMART RETURN STATUS.
-        let attributes = |failing: bool| {
-            json!({"predictFailure": null, "attributes": [
-                {"id": 5, "current": 100, "worst": 100, "threshold": 5, "failing": false},
-                {"id": 1, "current": 10, "worst": 10, "threshold": 16, "failing": failing},
-            ]})
+        let attributes = |failing: bool| SmartHealth {
+            attributes: vec![
+                attribute(5, 100, Some(5), false),
+                attribute(1, 10, Some(16), failing),
+            ],
+            ..verdict(None)
         };
-        assert_eq!(assess_legacy(&attributes(false), &json!({})).0, "good");
-        assert_eq!(assess_legacy(&attributes(true), &json!({})).0, "bad");
-        let sectors = json!({"reallocatedSectors": "1"});
+        assert_eq!(assess_legacy(&attributes(false), None).0, "good");
+        assert_eq!(assess_legacy(&attributes(true), None).0, "bad");
+        let sectors = AtaHealth {
+            reallocated_sectors: Some(DiskCounter(1)),
+            ..Default::default()
+        };
         assert_eq!(
-            assess_legacy(&attributes(false), &sectors),
+            assess_legacy(&attributes(false), Some(&sectors)),
             ("caution", vec!["reallocated"])
         );
         // Without thresholds nothing says the drive passes.
-        let bare = json!({"attributes": [
-            {"id": 5, "current": 100, "worst": 100, "threshold": null, "failing": false},
-        ]});
-        assert_eq!(assess_legacy(&bare, &json!({})).0, "unknown");
+        let bare = SmartHealth {
+            attributes: vec![attribute(5, 100, None, false)],
+            ..verdict(None)
+        };
+        assert_eq!(assess_legacy(&bare, None).0, "unknown");
         // The drive's own verdict is not overruled.
-        let mut failed = attributes(false);
-        failed["predictFailure"] = json!(true);
-        assert_eq!(assess_legacy(&failed, &json!({})).0, "bad");
+        let failed = SmartHealth {
+            predict_failure: Some(true),
+            ..attributes(false)
+        };
+        assert_eq!(assess_legacy(&failed, None).0, "bad");
     }
 }

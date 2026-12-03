@@ -1,9 +1,9 @@
 //! Issue-report text assembled on demand from already available UI data.
 //! Keep the field allowlist explicit: settings and snapshots contain private data.
-use super::{Answer, Desktop, theme, theme::label, widgets};
+use super::held::Held;
+use super::{Desktop, theme, theme::label, widgets};
+use argus_app::config::BuildKind;
 use gpui_kit::{App, Window};
-use serde_json::Value;
-use std::collections::HashMap;
 
 struct ViewState {
     display: Option<(f32, f32)>,
@@ -30,7 +30,7 @@ impl Desktop {
             interval: self.interval,
             paused: self.paused,
         };
-        summary(&self.data, self.snapshot.as_deref(), &view)
+        summary(&self.held, self.snapshot.as_deref(), &view)
     }
 }
 
@@ -65,20 +65,12 @@ fn string_opt(value: Option<&str>) -> String {
         .unwrap_or_else(unknown)
 }
 
-fn string(value: &Value) -> String {
-    string_opt(value.as_str())
-}
-
-fn switch(value: Option<bool>) -> String {
-    value
-        .map(|on| {
-            label(if on {
-                "common.enabled"
-            } else {
-                "common.disabled"
-            })
-        })
-        .unwrap_or_else(unknown)
+fn switch(on: bool) -> String {
+    label(if on {
+        "common.enabled"
+    } else {
+        "common.disabled"
+    })
 }
 
 fn dimension(size: (f32, f32), scale: f32) -> String {
@@ -90,21 +82,17 @@ fn dimension(size: (f32, f32), scale: f32) -> String {
     }
 }
 
-fn milliseconds(value: &Value) -> String {
-    value
-        .as_u64()
-        .filter(|&ms| ms > 0)
-        .map(|ms| format!("{ms} ms"))
-        .unwrap_or_else(unknown)
+fn milliseconds(ms: u64) -> String {
+    if ms > 0 {
+        format!("{ms} ms")
+    } else {
+        unknown()
+    }
 }
 
-fn summary(
-    data: &HashMap<Answer, Value>,
-    snapshot: Option<&argus_core::Snapshot>,
-    view: &ViewState,
-) -> String {
-    let info = data.get(&Answer::Info).unwrap_or(&Value::Null);
-    let settings = data.get(&Answer::Settings).unwrap_or(&Value::Null);
+fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewState) -> String {
+    let info = &held.info;
+    let settings = &held.settings;
     let hardware = snapshot.map(|s| &s.hardware);
     let mut lines = Vec::new();
     let mut row = |key: &str, value: String| {
@@ -114,77 +102,52 @@ fn summary(
             value = clean(&value)
         ));
     };
-    let build = info["build"]
-        .as_str()
-        .filter(|build| !build.trim().is_empty())
-        .map(clean)
-        .unwrap_or_else(|| string(&info["version"]));
+    // The version shown, or the release's when that is blank.
+    let build = if info.build.trim().is_empty() {
+        string_opt(Some(&info.version))
+    } else {
+        clean(&info.build)
+    };
     row("settings.about.diagnostics.version", build);
     row(
         "settings.about.diagnostics.windows",
-        string(&info["windows"]),
+        string_opt(info.windows.as_deref()),
     );
     row(
         "settings.about.diagnostics.build",
-        match info["buildKind"].as_str() {
-            Some("development") => label("common.build.development"),
-            Some("test") => label("common.build.test"),
-            Some("stable") => label("common.build.stable"),
-            _ => unknown(),
-        },
+        label(info.build_kind.label_key()),
     );
     row(
         "settings.about.diagnostics.installation",
-        if info["buildKind"] == "development" {
-            label("settings.about.diagnostics.source")
-        } else {
-            info["portable"]
-                .as_bool()
-                .map(|portable| {
-                    label(if portable {
-                        "settings.about.diagnostics.portable"
-                    } else {
-                        "settings.about.diagnostics.installed"
-                    })
-                })
-                .unwrap_or_else(unknown)
-        },
+        label(match info.build_kind {
+            BuildKind::Development => "settings.about.diagnostics.source",
+            BuildKind::Test | BuildKind::Stable if info.portable => {
+                "settings.about.diagnostics.portable"
+            }
+            BuildKind::Test | BuildKind::Stable => "settings.about.diagnostics.installed",
+        }),
     );
     row(
         "settings.about.diagnostics.permission",
-        info["elevated"]
-            .as_bool()
-            .map(|elevated| {
-                label(if elevated {
-                    "settings.about.diagnostics.administrator"
-                } else {
-                    "settings.about.diagnostics.standard"
-                })
-            })
-            .unwrap_or_else(unknown),
+        label(if info.elevated {
+            "settings.about.diagnostics.administrator"
+        } else {
+            "settings.about.diagnostics.standard"
+        }),
     );
     row(
         "common.privilegedService",
-        widgets::service_state(data.get(&Answer::Privilege).unwrap_or(&Value::Null)),
+        widgets::service_state(held.privilege.get()),
     );
     row(
         "settings.taskManager.title",
-        match data.get(&Answer::Taskmgr).and_then(|v| v["state"].as_str()) {
-            Some(state @ ("enabled" | "disabled" | "revoked" | "conflict" | "recoveryNeeded")) => {
-                label(&format!("settings.taskManager.state.{state}"))
-            }
-            _ => unknown(),
+        match held.taskmgr.get() {
+            Some(status) => label(&format!("settings.taskManager.state.{}", status.state)),
+            None => unknown(),
         },
     );
-    let sensors_supported = data
-        .get(&Answer::Info)
-        .and_then(|info| info["kernelSensorsSupported"].as_bool())
-        .unwrap_or(crate::platform::KERNEL_SENSORS_SUPPORTED);
-    if sensors_supported {
-        row(
-            "settings.sensors.title",
-            switch(settings["kernelSensors"].as_bool()),
-        );
+    if info.kernel_sensors_supported {
+        row("settings.sensors.title", switch(settings.kernel_sensors));
         row(
             "settings.about.diagnostics.sensorReadings",
             match hardware
@@ -292,16 +255,13 @@ fn summary(
     );
     row(
         "settings.data.minimized.title",
-        milliseconds(&settings["minimizedInterval"]),
+        milliseconds(settings.minimized_interval),
     );
     row(
         "settings.data.tray.title",
-        milliseconds(&settings["trayInterval"]),
+        milliseconds(settings.tray_interval),
     );
-    row(
-        "settings.about.diagnostics.paused",
-        switch(Some(view.paused)),
-    );
+    row("settings.about.diagnostics.paused", switch(view.paused));
     format!(
         "{}\n\n```text\n{}\n```",
         label("settings.about.diagnostics.title"),
@@ -311,9 +271,32 @@ fn summary(
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, ViewState, clean, dimension, summary, switch, unknown};
+    use super::{ViewState, clean, dimension, summary, switch, unknown};
+    use crate::frontend::held::{Heard, Held};
+    use crate::settings::SettingsView;
+    use argus_app::commands::AppInfo;
+    use argus_app::config::BuildKind;
+    use argus_service::taskmgr::{TaskmgrDetail, TaskmgrState};
     use serde_json::json;
-    use std::collections::HashMap;
+
+    /// What is held when a test build starts: fresh settings, and no answer
+    /// yet of the privileged service or the task manager replacement.
+    fn held() -> Held {
+        Held::new(
+            SettingsView::default(),
+            AppInfo {
+                version: "0.5.0".into(),
+                build: "0.5.0+800.g123abcd".into(),
+                build_kind: BuildKind::Test,
+                windows: Some("Windows 11 24H2 (26100.4061)".into()),
+                elevated: false,
+                updated: false,
+                task_manager: false,
+                portable: false,
+                kernel_sensors_supported: true,
+            },
+        )
+    }
 
     fn view() -> ViewState {
         ViewState {
@@ -330,20 +313,25 @@ mod tests {
     #[test]
     fn report_uses_current_values_and_omits_private_snapshot_and_settings_fields() {
         crate::catalog::register();
-        let data = HashMap::from([
-            (
-                Answer::Info,
-                json!({"version":"0.5.0", "build":"0.5.0+800.g123abcd", "windows":"Windows 11 24H2 (26100.4061)", "elevated":false}),
-            ),
-            (
-                Answer::Settings,
-                json!({"kernelSensors":false, "minimizedInterval":10000, "trayInterval":5000, "updateProxy":"private-proxy", "rules":["private-rule"]}),
-            ),
-            (
-                Answer::Taskmgr,
-                json!({"state":"conflict", "detail":"private-error", "recoveryPath":"private-path"}),
-            ),
-        ]);
+        let mut held = held();
+        let settings = &mut held.settings.settings;
+        settings.minimized_interval = 10000;
+        settings.tray_interval = 5000;
+        settings.update_proxy = "private-proxy".into();
+        settings.rules = vec![argus_core::rules::ProcessRule {
+            id: "private-rule".into(),
+            name: "private-rule.exe".into(),
+            enabled: true,
+            priority: None,
+            efficiency: None,
+        }];
+        let mut replacement = argus_service::taskmgr::Status::default();
+        replacement.state = TaskmgrState::Conflict;
+        replacement.detail = TaskmgrDetail::Text {
+            message: "private-error".into(),
+        };
+        replacement.recovery_path = "private-path".into();
+        held.taskmgr = Heard::Told(replacement);
         let snapshot: argus_core::Snapshot = serde_json::from_value(json!({
             "hardware": {
                 "cpu": {"name": "Example CPU", "cores": 14, "logical": 20},
@@ -355,7 +343,7 @@ mod tests {
             "sessions": [{"name": "private-account"}]
         }))
         .unwrap();
-        let first = summary(&data, Some(&snapshot), &view());
+        let first = summary(&held, Some(&snapshot), &view());
         for expected in [
             "0.5.0+800.g123abcd",
             "26100.4061",
@@ -375,35 +363,36 @@ mod tests {
         assert!(!first.contains("private-"));
         let mut updated = snapshot.clone();
         std::sync::Arc::make_mut(&mut updated.hardware.cpu).name = "Changed CPU".into();
-        let second = summary(&data, Some(&updated), &view());
+        let second = summary(&held, Some(&updated), &view());
         assert!(second.contains("Changed CPU"));
         assert!(!second.contains("Example CPU"));
-        let mut x64_data = data;
-        x64_data.insert(
-            Answer::Info,
-            json!({"version":"0.5.0", "build":"0.5.0", "elevated":false, "kernelSensorsSupported":true}),
-        );
-        let x64_report = summary(&x64_data, Some(&updated), &view());
-        let mut arm_data = x64_data;
-        arm_data.insert(
-            Answer::Info,
-            json!({"version":"0.5.0", "build":"0.5.0", "elevated":false, "kernelSensorsSupported":false}),
-        );
-        let arm_report = summary(&arm_data, Some(&updated), &view());
+        held.info.kernel_sensors_supported = true;
+        let x64_report = summary(&held, Some(&updated), &view());
+        held.info.kernel_sensors_supported = false;
+        let arm_report = summary(&held, Some(&updated), &view());
         assert_eq!(arm_report.lines().count() + 2, x64_report.lines().count());
     }
 
     #[test]
     fn missing_states_stay_unknown_instead_of_becoming_disabled_or_zero() {
         crate::catalog::register();
-        assert_eq!(switch(None), unknown());
-        assert_ne!(switch(Some(false)), unknown());
+        assert_ne!(switch(false), unknown());
         assert_eq!(dimension((0., 100.), 1.), unknown());
-        let report = summary(&HashMap::new(), None, &view());
+        let mut held = held();
+        let report = summary(&held, None, &view());
         assert!(report.contains(&unknown()));
         assert!(!report.contains("0 / 0"));
         assert!(!report.contains("0 B"));
         assert!(!report.contains("1970-"));
+        // A status that could not be read says as little as one not asked
+        // for yet, and neither reads as the state a status starts from.
+        held.privilege = Heard::Nothing;
+        assert_eq!(summary(&held, None, &view()), report);
+        held.privilege = Heard::Told(argus_service::ServiceStatus::default());
+        assert_ne!(summary(&held, None, &view()), report);
+        held.privilege = Heard::NotYet;
+        held.taskmgr = Heard::Told(argus_service::taskmgr::Status::default());
+        assert_ne!(summary(&held, None, &view()), report);
     }
 
     #[test]
@@ -413,7 +402,7 @@ mod tests {
         assert_eq!(clean(&"x".repeat(512)).len(), 256);
         let mut snapshot = argus_core::Snapshot::default();
         std::sync::Arc::make_mut(&mut snapshot.hardware.cpu).name = "CPU\n```\nInjected".into();
-        let report = summary(&HashMap::new(), Some(&snapshot), &view());
+        let report = summary(&held(), Some(&snapshot), &view());
         assert_eq!(report.matches("```").count(), 2);
         assert!(!report.contains("\nInjected"));
     }

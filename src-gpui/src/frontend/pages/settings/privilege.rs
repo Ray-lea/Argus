@@ -1,5 +1,8 @@
 //! Privileges: running as administrator, the privileged service, the kernel
 //! sensors and the task manager replacement, with what each card offers.
+use argus_service::taskmgr::TaskmgrState;
+use argus_service::{ManageServiceAction, RepairAction, ServiceState};
+
 use super::*;
 use crate::frontend::widgets::{ButtonExt, ToastKind, Tone, service_connected, service_state};
 
@@ -19,19 +22,19 @@ pub(in crate::frontend) struct AdministratorView {
 /// `status` is the host's `admin::Status` (none before it arrives or after it
 /// failed); `loading` while it is being read, `busy` while a change runs.
 pub(in crate::frontend) fn administrator_view(
-    status: Option<&Value>,
+    status: Option<&argus_service::admin::Status>,
     loading: bool,
     busy: bool,
     onboarding: bool,
 ) -> AdministratorView {
-    let flag = |key: &str| status.is_some_and(|s| boolean(s, key));
+    let flag = |of: fn(&argus_service::admin::Status) -> bool| status.is_some_and(of);
     let (supported, enabled, ready, eligible) = (
-        flag("supported"),
-        flag("enabled"),
-        flag("ready"),
-        flag("eligible"),
+        flag(|s| s.supported),
+        flag(|s| s.enabled),
+        flag(|s| s.ready),
+        flag(|s| s.eligible),
     );
-    let failed = status.is_some_and(|s| !s["error"].is_null());
+    let failed = status.is_some_and(|s| s.error.is_some());
     let working = busy || loading;
     let state = if working {
         "settings.administrator.busy"
@@ -52,7 +55,7 @@ pub(in crate::frontend) fn administrator_view(
         "off"
     };
     let mut notes = vec![
-        if flag("elevated") {
+        if flag(|s| s.elevated) {
             "settings.administrator.currentAdmin"
         } else {
             "settings.administrator.currentStandard"
@@ -83,38 +86,38 @@ impl Desktop {
     // ---- Privileges -----------------------------------------------------------
 
     pub(super) fn service_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let status = self
-            .data
-            .get(&Answer::Privilege)
-            .cloned()
-            .unwrap_or(Value::Null);
+        // Nothing once the status could not be read: the card waits no longer.
+        let status = self.held.privilege.get();
         let busy = self.overlay.busy.contains("privilege");
-        let checking = !self.data.contains_key(&Answer::Privilege);
+        let checking = !self.held.privilege.came();
         let state = if busy {
             label("settings.privilege.state.busy")
         } else if checking {
             label("settings.privilege.state.checking")
         } else {
-            service_state(&status)
+            service_state(status)
         };
         let tone = if busy || checking {
             "busy"
-        } else if text(&status, "state") == "notInstalled" {
-            "off"
-        } else if service_connected(&status) {
-            "ok"
         } else {
-            "warn"
+            match status {
+                Some(status) if status.state == ServiceState::NotInstalled => "off",
+                Some(status) if service_connected(status) => "ok",
+                Some(_) | None => "warn",
+            }
         };
-        let app = text(&self.data[&Answer::Info], "version");
-        let outdated = status["version"]
-            .as_str()
+        let app = self.held.info.version.as_str();
+        let outdated = status
+            .and_then(|status| status.version.as_deref())
             .filter(|v| !app.is_empty() && *v != app)
             .map(|v| tr!("settings.privilege.outdated", service = v, app = app));
-        let service_error = if boolean(&status, "incompatible") {
-            Some(label("settings.privilege.incompatible"))
-        } else {
-            crate::errors::format_service_issue_value(&status["error"])
+        let service_error = match status {
+            Some(status) if status.incompatible => Some(label("settings.privilege.incompatible")),
+            Some(status) => status
+                .error
+                .as_ref()
+                .map(crate::errors::format_service_issue),
+            None => None,
         };
         let error = self
             .overlay
@@ -127,22 +130,31 @@ impl Desktop {
             .or_else(|| self.overlay.errors.get("privilegeStatus").cloned());
         // What brings a damaged installation back, where this account may:
         // an update, or a repair that authorizes anew and asks first.
-        let state_name = text(&status, "state");
-        let repair = match (state_name, status["repair"].as_str()) {
-            ("broken", Some("update")) => Some(argus_service::ManageServiceAction::Update),
-            ("broken", Some("repair")) => Some(argus_service::ManageServiceAction::Repair),
-            _ => None,
-        };
-        let note = label(match state_name {
-            "broken" if repair.is_some() => "settings.privilege.broken.repair",
-            "broken" => "settings.privilege.broken.remove",
-            "deletePending" => "settings.privilege.deletePending",
-            _ => "settings.privilege.statusDesc",
+        let repair = status
+            .filter(|status| status.state == ServiceState::Broken)
+            .and_then(|status| status.repair)
+            .map(|repair| match repair {
+                RepairAction::Update => ManageServiceAction::Update,
+                RepairAction::Repair => ManageServiceAction::Repair,
+            });
+        let note = label(match status.map(|status| status.state) {
+            Some(ServiceState::Broken) if repair.is_some() => "settings.privilege.broken.repair",
+            Some(ServiceState::Broken) => "settings.privilege.broken.remove",
+            Some(ServiceState::DeletePending) => "settings.privilege.deletePending",
+            Some(
+                ServiceState::NotInstalled
+                | ServiceState::Running
+                | ServiceState::Stopped
+                | ServiceState::StartPending
+                | ServiceState::StopPending
+                | ServiceState::Unavailable,
+            )
+            | None => "settings.privilege.statusDesc",
         });
         let action = |this: &Desktop,
                       id: &str,
                       key: &str,
-                      act: argus_service::ManageServiceAction,
+                      act: ManageServiceAction,
                       cx: &mut Context<Desktop>| {
             this.btn(format!("privilege-{id}"), label(key), None, Tone::Plain)
                 .inert(busy || checking)
@@ -162,7 +174,7 @@ impl Desktop {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.overlay.errors.remove("privilege");
                 this.overlay.errors.remove("privilegeStatus");
-                this.data.remove(&Answer::Privilege);
+                this.held.forget(&Answer::Privilege);
                 this.request(
                     crate::app_command::AppCommand::PrivilegedServiceStatus,
                     Some(Answer::Privilege),
@@ -173,60 +185,67 @@ impl Desktop {
             }))
             .into_any_element(),
         ];
-        if !status.is_null() {
-            if state_name == "notInstalled" {
-                controls.push(action(
+        if let Some(status) = status {
+            match status.state {
+                ServiceState::NotInstalled => controls.push(action(
                     self,
                     "install",
                     "settings.privilege.install.action",
-                    argus_service::ManageServiceAction::Install,
+                    ManageServiceAction::Install,
                     cx,
-                ));
-            } else if state_name == "broken" {
-                // Starting or updating cannot work on what is left; removing
-                // the registration always can.
-                if let Some(repair) = repair {
+                )),
+                ServiceState::Broken => {
+                    // Starting or updating cannot work on what is left;
+                    // removing the registration always can.
+                    if let Some(repair) = repair {
+                        controls.push(action(
+                            self,
+                            "repair",
+                            "settings.privilege.repair.action",
+                            repair,
+                            cx,
+                        ));
+                    }
                     controls.push(action(
                         self,
-                        "repair",
-                        "settings.privilege.repair.action",
-                        repair,
+                        "uninstall",
+                        "settings.privilege.uninstall.action",
+                        ManageServiceAction::Uninstall,
                         cx,
                     ));
                 }
-                controls.push(action(
-                    self,
-                    "uninstall",
-                    "settings.privilege.uninstall.action",
-                    argus_service::ManageServiceAction::Uninstall,
-                    cx,
-                ));
-            } else if state_name != "deletePending" {
-                if boolean(&status, "authorized") && text(&status, "state") == "stopped" {
+                ServiceState::DeletePending => {}
+                ServiceState::Running
+                | ServiceState::Stopped
+                | ServiceState::StartPending
+                | ServiceState::StopPending
+                | ServiceState::Unavailable => {
+                    if status.authorized && status.state == ServiceState::Stopped {
+                        controls.push(action(
+                            self,
+                            "start",
+                            "settings.privilege.start",
+                            ManageServiceAction::Start,
+                            cx,
+                        ));
+                    }
+                    if status.authorized {
+                        controls.push(action(
+                            self,
+                            "update",
+                            "settings.privilege.update",
+                            ManageServiceAction::Update,
+                            cx,
+                        ));
+                    }
                     controls.push(action(
                         self,
-                        "start",
-                        "settings.privilege.start",
-                        argus_service::ManageServiceAction::Start,
+                        "uninstall",
+                        "settings.privilege.uninstall.action",
+                        ManageServiceAction::Uninstall,
                         cx,
                     ));
                 }
-                if boolean(&status, "authorized") {
-                    controls.push(action(
-                        self,
-                        "update",
-                        "settings.privilege.update",
-                        argus_service::ManageServiceAction::Update,
-                        cx,
-                    ));
-                }
-                controls.push(action(
-                    self,
-                    "uninstall",
-                    "settings.privilege.uninstall.action",
-                    argus_service::ManageServiceAction::Uninstall,
-                    cx,
-                ));
             }
         }
         self.feature(
@@ -390,14 +409,9 @@ impl Desktop {
         );
     }
 
-    pub(super) fn sensors_card(
-        &self,
-        settings: &Value,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let enabled = boolean(settings, "kernelSensors");
+        let enabled = self.held.settings.kernel_sensors;
         let busy = self.overlay.busy.contains("sensors");
         let status = if busy {
             label("settings.sensors.preparing")
@@ -477,32 +491,31 @@ impl Desktop {
     }
 
     pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let status = self
-            .data
-            .get(&Answer::Taskmgr)
-            .cloned()
-            .unwrap_or(Value::Null);
+        let status = self.held.taskmgr.get();
         let busy = self.overlay.busy.contains("taskmgr");
         let opening = self.overlay.busy.contains("nativeTaskmgr");
-        let checking = !self.data.contains_key(&Answer::Taskmgr);
-        let state_name = text(&status, "state");
+        let checking = !self.held.taskmgr.came();
         let state = if busy {
             label("settings.taskManager.busy")
         } else if checking {
             label("settings.taskManager.checking")
-        } else if status.is_null() {
-            label("settings.taskManager.unknown")
         } else {
-            label(&format!("settings.taskManager.state.{state_name}"))
+            match status {
+                None => label("settings.taskManager.unknown"),
+                Some(status) => label(&format!("settings.taskManager.state.{}", status.state)),
+            }
         };
         let tone = if busy || checking {
             "busy"
-        } else if state_name == "enabled" {
-            "ok"
-        } else if state_name == "disabled" {
-            "off"
         } else {
-            "warn"
+            match status.map(|status| status.state) {
+                Some(TaskmgrState::Enabled) => "ok",
+                Some(TaskmgrState::Disabled) => "off",
+                Some(
+                    TaskmgrState::RecoveryNeeded | TaskmgrState::Conflict | TaskmgrState::Revoked,
+                )
+                | None => "warn",
+            }
         };
         let mut controls = vec![
             self.btn(
@@ -514,7 +527,7 @@ impl Desktop {
             .inert(busy || checking || opening)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.overlay.errors.remove("taskmgr");
-                this.data.remove(&Answer::Taskmgr);
+                this.held.forget(&Answer::Taskmgr);
                 this.request(
                     crate::app_command::AppCommand::TaskManagerStatus,
                     Some(Answer::Taskmgr),
@@ -525,7 +538,7 @@ impl Desktop {
             }))
             .into_any_element(),
         ];
-        if boolean(&status, "canEnable") {
+        if status.is_some_and(|status| status.can_enable) {
             controls.push(
                 self.btn(
                     "taskmgr-enable",
@@ -544,7 +557,8 @@ impl Desktop {
                 .into_any_element(),
             );
         }
-        if boolean(&status, "canRestore") {
+        let restorable = status.filter(|status| status.can_restore);
+        if restorable.is_some() {
             controls.push(
                 self.btn(
                     "taskmgr-restore",
@@ -600,8 +614,10 @@ impl Desktop {
                 }))
                 .into_any_element(),
         );
-        let note = crate::errors::format_taskmgr_detail_value(&status["detail"])
-            .unwrap_or_else(|| label("settings.taskManager.retry"));
+        let note = status.map_or_else(
+            || label("settings.taskManager.retry"),
+            |status| crate::errors::format_taskmgr_detail(&status.detail),
+        );
         self.feature(
             "taskManager",
             "KeyboardIcon",
@@ -612,12 +628,8 @@ impl Desktop {
             note.into_any_element(),
             self.overlay.errors.get("taskmgr").cloned(),
             controls,
-            boolean(&status, "canRestore").then(|| {
-                tr!(
-                    "settings.taskManager.recovery",
-                    path = text(&status, "recoveryPath")
-                )
-            }),
+            restorable
+                .map(|status| tr!("settings.taskManager.recovery", path = status.recovery_path)),
         )
     }
 
@@ -684,9 +696,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let status = self.data.get(&Answer::Administrator);
+        let status = self.held.administrator.get();
         let busy = self.overlay.busy.contains("administrator");
-        let loading = (status.is_none()
+        let loading = (!self.held.administrator.came()
             && !self.overlay.errors.contains_key("administratorStatus"))
             || self.overlay.busy.contains("administratorStatus");
         let view = administrator_view(status, loading, busy, onboarding);
@@ -700,7 +712,11 @@ impl Desktop {
             .errors
             .get("administrator")
             .cloned()
-            .or_else(|| status.and_then(|s| crate::errors::format_admin_error_value(&s["error"])))
+            .or_else(|| {
+                status
+                    .and_then(|status| status.error.as_ref())
+                    .map(crate::errors::format_admin_error)
+            })
             .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
         let mut controls = vec![];
         if view.repair {
@@ -813,17 +829,18 @@ mod tests {
             50_000
         ));
     }
-    use serde_json::{Value, json};
+    use argus_service::AdminError;
+    use argus_service::admin::Status;
 
-    fn status(enabled: bool, ready: bool, elevated: bool, error: Option<&str>) -> Value {
-        json!({
-            "supported": true,
-            "enabled": enabled,
-            "ready": ready,
-            "elevated": elevated,
-            "eligible": true,
-            "error": error,
-        })
+    fn status(enabled: bool, ready: bool, elevated: bool, error: Option<AdminError>) -> Status {
+        Status {
+            supported: true,
+            enabled,
+            ready,
+            elevated,
+            eligible: true,
+            error,
+        }
     }
 
     #[test]
@@ -871,7 +888,7 @@ mod tests {
         );
         // Ready, but this start fell back: repair stays offered.
         let fallback = administrator_view(
-            Some(&status(true, true, false, Some("fallback"))),
+            Some(&status(true, true, false, Some(AdminError::Fallback))),
             false,
             false,
             false,
@@ -903,17 +920,17 @@ mod tests {
         assert_eq!(busy.notes[1], "settings.administrator.afterOnboarding");
         // A development build: off and locked, with the reason.
         let mut development = status(false, false, false, None);
-        development["supported"] = json!(false);
+        development.supported = false;
         let view = administrator_view(Some(&development), false, false, false);
         assert!(view.disabled);
         assert!(view.notes.contains(&"settings.administrator.development"));
         // An enabled grant can still be turned off there, but not repaired.
-        development["enabled"] = json!(true);
+        development.enabled = true;
         let view = administrator_view(Some(&development), false, false, false);
         assert!(!view.disabled && !view.repair);
         // An account without an administrator identity.
         let mut standard = status(false, false, false, None);
-        standard["eligible"] = json!(false);
+        standard.eligible = false;
         let view = administrator_view(Some(&standard), false, false, false);
         assert!(view.disabled);
         assert!(

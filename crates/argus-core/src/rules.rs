@@ -26,7 +26,7 @@ pub struct ProcessRule {
 }
 
 /// What a rule has done since Argus started (or since it was last edited).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RuleStats {
     pub applied: u32,

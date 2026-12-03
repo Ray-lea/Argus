@@ -8,10 +8,10 @@
 //! refused: the interface would have read them as nothing at all, and the
 //! test would have failed far from the cause or not at all.
 //!
-//! The last arm of `answer` lists the answers that are not read yet. Their
-//! types have no way in from JSON (a process's details), or the page keeps
-//! the answer itself and reads the request's arguments out of the same entry
-//! (the history page).
+//! An answer read this way is kept as its type (`held`). The last arm of
+//! `answer` lists the answers that are not read yet and are kept as the JSON
+//! given: the history page keeps its answers itself and reads the request's
+//! arguments out of the same entry.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 
 use super::Desktop;
 use super::answers::Answer;
+use crate::app_command::AppReply;
 use argus_app::commands::{AppInfo, HistoryUsageView};
 use argus_app::config::{BuildKind, build_kind};
 use argus_core::connections::Connection;
@@ -74,8 +75,13 @@ enum Entry {
     Services(Vec<ServiceInfo>),
     Startup(Vec<StartupItem>),
     Connections(Vec<Connection>),
-    /// Kept among the host's answers, as the command would have answered.
-    Answer(Answer, Value),
+    /// What the application is, which no command answers.
+    Info(AppInfo),
+    /// Kept among the host's answers as the reply the command would have
+    /// given.
+    Reply(Answer, Box<AppReply>),
+    /// An answer that is not read yet, kept as given.
+    Unread(Answer, Value),
 }
 
 /// Whether a value says nothing: a type may leave such a field out when it
@@ -123,12 +129,14 @@ fn read<T: DeserializeOwned + Serialize>(given: &Value) -> Result<(T, Value), Re
     }
 }
 
-/// `given` as the host would have answered `answer` with a `T`.
+/// `given` as the reply the host would have answered `answer` with: a `T`,
+/// which `reply` wraps.
 fn answered<T: DeserializeOwned + Serialize>(
     answer: Answer,
     given: &Value,
+    reply: impl FnOnce(T) -> AppReply,
 ) -> Result<Entry, Refused> {
-    read::<T>(given).map(|(_, told)| Entry::Answer(answer, told))
+    read::<T>(given).map(|(told, _)| Entry::Reply(answer, Box::new(reply(told))))
 }
 
 /// What a fixture says of the application. It names what a test is about and
@@ -174,14 +182,14 @@ impl From<GivenInfo> for AppInfo {
 }
 
 fn info(given: &Value) -> Result<Entry, Refused> {
-    let read = GivenInfo::deserialize(given).map_err(|error| Refused::Value(error.to_string()))?;
-    serde_json::to_value(AppInfo::from(read))
-        .map(|told| Entry::Answer(Answer::Info, told))
+    GivenInfo::deserialize(given)
+        .map(|read| Entry::Info(read.into()))
         .map_err(|error| Refused::Value(error.to_string()))
 }
 
 /// What a fixture gives for `answer`, as the interface keeps it.
 fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
+    use argus_core::details::ProcessDetails;
     use argus_core::filelock::LockReport;
     use argus_core::hardware::disk_details::DiskDetails;
     use argus_core::rules::RuleStats;
@@ -190,22 +198,28 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::Services => read(given).map(|(list, _)| Entry::Services(list)),
         Answer::Startup => read(given).map(|(list, _)| Entry::Startup(list)),
         Answer::Connections => read(given).map(|(list, _)| Entry::Connections(list)),
-        Answer::Settings => answered::<crate::settings::SettingsView>(answer, given),
+        Answer::Settings => answered(answer, given, AppReply::Settings),
         Answer::Info => info(given),
-        Answer::Privilege => answered::<argus_service::ServiceStatus>(answer, given),
-        Answer::Updates => answered::<crate::updater::UpdateStatus>(answer, given),
-        Answer::Taskmgr => answered::<argus_service::taskmgr::Status>(answer, given),
-        Answer::Administrator => answered::<argus_service::admin::Status>(answer, given),
-        Answer::ProcessWatch => answered::<Option<WatchView>>(answer, given),
-        Answer::Lockers => answered::<LockReport>(answer, given),
-        Answer::DesktopShell => answered::<Option<crate::explorer::Identity>>(answer, given),
-        Answer::Debugger => answered::<Option<String>>(answer, given),
-        Answer::RuleStats => answered::<HashMap<String, RuleStats>>(answer, given),
-        Answer::HistoryUsage => answered::<HistoryUsageView>(answer, given),
-        Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given),
+        Answer::Privilege => answered(answer, given, AppReply::PrivilegedServiceStatus),
+        Answer::Updates => answered(answer, given, AppReply::UpdateStatus),
+        Answer::Taskmgr => answered(answer, given, AppReply::TaskManagerStatus),
+        Answer::Administrator => answered(answer, given, AppReply::AdministratorStatus),
+        Answer::ProcessWatch => {
+            answered::<Option<WatchView>>(answer, given, AppReply::WatchProcess)
+        }
+        Answer::Lockers => answered::<LockReport>(answer, given, AppReply::LockReport),
+        Answer::DesktopShell => answered(answer, given, AppReply::DesktopShell),
+        Answer::Debugger => answered(answer, given, AppReply::OptionalText),
+        Answer::RuleStats => {
+            answered::<HashMap<String, RuleStats>>(answer, given, AppReply::RuleStats)
+        }
+        Answer::HistoryUsage => answered::<HistoryUsageView>(answer, given, AppReply::HistoryUsage),
+        Answer::Details(_) => answered::<ProcessDetails>(answer, given, AppReply::ProcessDetails),
+        Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given, |details| {
+            AppReply::DiskDetails(Box::new(details))
+        }),
         // Kept as given, unread (see the module's note).
-        Answer::Details(_)
-        | Answer::HistoryRange
+        Answer::HistoryRange
         | Answer::HistoryDays
         | Answer::HistoryPoints
         | Answer::HistoryEvents
@@ -216,7 +230,7 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         | Answer::HistoryOverview
         | Answer::HistoryTrends
         | Answer::HistoryAhead(_)
-        | Answer::HistoryCurve(_) => Ok(Entry::Answer(answer, given.clone())),
+        | Answer::HistoryCurve(_) => Ok(Entry::Unread(answer, given.clone())),
     }
 }
 
@@ -261,8 +275,13 @@ impl Desktop {
             Entry::Connections(list) => {
                 self.set_connections(list.into_iter().map(Arc::new).collect());
             }
-            Entry::Answer(answer, told) => {
-                self.data.insert(answer, told);
+            Entry::Info(info) => self.held.info = info,
+            Entry::Reply(answer, reply) => {
+                let kept = self.held.keep(&answer, &reply);
+                debug_assert!(kept, "{answer:?} is read as the reply it is kept in");
+            }
+            Entry::Unread(answer, given) => {
+                self.data.insert(answer, given);
             }
         }
         Ok(())
@@ -279,8 +298,10 @@ mod tests {
     /// What the host would have answered for the entry `name`.
     fn told(name: &str, given: Value) -> Value {
         match entry(name, &given) {
-            Ok(Entry::Answer(_, told)) => told,
-            Ok(_) => panic!("`{name}` is no answer kept as told"),
+            Ok(Entry::Reply(_, reply)) => reply.into_value(),
+            Ok(Entry::Info(info)) => serde_json::to_value(info).unwrap(),
+            Ok(Entry::Unread(_, given)) => given,
+            Ok(_) => panic!("`{name}` is no answer of the host's"),
             Err(refused) => panic!("`{name}`: {refused:?}"),
         }
     }
@@ -336,6 +357,30 @@ mod tests {
             Refused::Value(_)
         ));
         assert_eq!(refused("privileges", json!({})), Refused::Name);
+    }
+
+    #[test]
+    fn the_details_of_a_process_are_read_as_the_host_tells_them() {
+        let details = told(
+            "details:42:1",
+            json!({"pid": 42, "integrity": "mediumPlus", "architecture": "arm64"}),
+        );
+        assert_eq!(details["pid"], 42);
+        assert_eq!(details["integrity"], "mediumPlus");
+        assert_eq!(details["architecture"], "arm64");
+        // Left out: unknown, and a process that could not be opened.
+        assert_eq!(details["accessible"], false);
+        assert!(details["priorityClass"].is_null());
+        assert!(details["version"]["fileVersion"].is_null());
+        // A level no token has, and a field the host does not tell.
+        assert!(matches!(
+            refused("details:42:1", json!({"integrity": "trusted"})),
+            Refused::Value(_)
+        ));
+        assert_eq!(
+            refused("details:42:1", json!({"version": {"copyright": "x"}})),
+            Refused::Field("version.copyright".into())
+        );
     }
 
     #[test]
@@ -436,10 +481,18 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let taken = |file: &std::path::Path, name: &str, value: &Value| {
-            if let Err(refused) = entry(name, value) {
-                panic!("{}: `{name}` is refused: {refused:?}", file.display());
+        let taken = |file: &std::path::Path, name: &str, value: &Value| match entry(name, value) {
+            // What is read as a reply is kept as the answer it is given for.
+            Ok(Entry::Reply(answer, reply)) => {
+                let mut held = crate::frontend::held::Held::fresh();
+                assert!(
+                    held.keep(&answer, &reply) && held.has(&answer),
+                    "{}: `{name}` is not kept",
+                    file.display()
+                );
             }
+            Ok(_) => {}
+            Err(refused) => panic!("{}: `{name}` is refused: {refused:?}", file.display()),
         };
         let fixtures = files("fixtures");
         let mut checked = 0;

@@ -1,7 +1,7 @@
 //! Motion: the interface motion switch, the chart animation choice (both
 //! shown in the onboarding as well), and the rendering GPU choice.
 use super::*;
-use crate::settings::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
+use crate::settings::{GraphicsAdapter, adapter_ordinals};
 
 fn clipped_gpu(name: &str) -> String {
     const MAX: usize = 56;
@@ -84,17 +84,10 @@ impl Desktop {
     /// is on (`set_graphics_adapter`). Faded (`superseded`) while hardware
     /// acceleration is off, yet still openable so the choice is ready when
     /// hardware acceleration is turned back on.
-    pub(super) fn gpu_select(
-        &self,
-        settings: &Value,
-        superseded: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let adapters: Vec<SelectedAdapter> =
-            serde_json::from_value(settings["graphicsAdapters"].clone()).unwrap_or_default();
-        let current: GraphicsAdapter =
-            serde_json::from_value(settings["graphicsAdapter"].clone()).unwrap_or_default();
-        let ordinals = adapter_ordinals(&adapters);
+    pub(super) fn gpu_select(&self, superseded: bool, cx: &mut Context<Self>) -> AnyElement {
+        let adapters = &self.held.settings.graphics_adapters;
+        let current = &self.held.settings.graphics_adapter;
+        let ordinals = adapter_ordinals(adapters);
         let mut choices = Vec::with_capacity(adapters.len() + 2);
         let mut labels = Vec::with_capacity(adapters.len() + 2);
         choices.push(GraphicsAdapter::Auto);
@@ -107,9 +100,9 @@ impl Desktop {
             });
             choices.push(GraphicsAdapter::Adapter(adapter.clone()));
         }
-        let selected = match &current {
+        let selected = match current {
             GraphicsAdapter::Auto => Some(0),
-            GraphicsAdapter::Adapter(saved) => match saved.select(&adapters) {
+            GraphicsAdapter::Adapter(saved) => match saved.select(adapters) {
                 Some(index) => Some(index + 1),
                 None => {
                     let fallback = if saved.name.is_empty() {

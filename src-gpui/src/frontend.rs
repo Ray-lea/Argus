@@ -13,6 +13,7 @@ mod dialogs;
 mod fixture;
 mod flip;
 mod gpu_usage;
+mod held;
 mod hundred;
 mod icon_motion;
 mod inline;
@@ -327,7 +328,9 @@ struct Desktop {
     /// A fixture fed made-up samples (`sample` test control): its chart clock
     /// runs as in a live session instead of standing still.
     fixture_samples: bool,
-    /// The host's answers the interface holds, as the commands gave them.
+    /// The host's answers the interface holds, each as its type.
+    held: held::Held,
+    /// The history page's answers, as the JSON they came in.
     data: HashMap<Answer, Value>,
     trace: state::FixtureTrace,
     pending: HashMap<u64, Pending>,
@@ -386,9 +389,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
-        let settings =
-            serde_json::to_value(crate::commands::get_settings(&host)).unwrap_or(Value::Null);
-        let info = serde_json::to_value(crate::commands::app_info(&host)).unwrap_or(Value::Null);
+        let held = held::Held::new(
+            crate::commands::get_settings(&host),
+            crate::commands::app_info(&host),
+        );
         let backend: Box<dyn command_backend::CommandBackend> = if options.fixture.is_some() {
             Box::new(command_backend::FixtureCommandBackend {
                 live: command_backend::LiveCommandBackend { host: host.clone() },
@@ -404,7 +408,7 @@ impl Desktop {
         // version, opens the process page.
         let page = if !options.page.is_empty() {
             Page::named(&options.page).unwrap_or_default()
-        } else if boolean(&info, "updated") {
+        } else if held.info.updated {
             Page::named(&prefs.get::<String>("page", String::new())).unwrap_or_default()
         } else {
             start_page(&prefs.get("startPage", Value::Null))
@@ -454,7 +458,8 @@ impl Desktop {
             fixture_icons: Vec::new(),
             fixture_raw: None,
             fixture_samples: false,
-            data: HashMap::from([(Answer::Settings, settings), (Answer::Info, info)]),
+            held,
+            data: HashMap::new(),
             trace: Default::default(),
             pending: HashMap::new(),
             next_request: 0,
@@ -751,8 +756,7 @@ impl Desktop {
                             // An administrator needs no service, but reads its state once:
                             // a damaged registration is reported whoever runs Argus.
                             if this.last_privilege.elapsed() >= Duration::from_secs(30)
-                                && (!boolean(&this.data[&Answer::Info], "elevated")
-                                    || !this.data.contains_key(&Answer::Privilege))
+                                && (!this.held.info.elevated || !this.held.privilege.came())
                             {
                                 this.last_privilege = Instant::now();
                                 this.request(

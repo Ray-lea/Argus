@@ -9,6 +9,17 @@ pub enum HistoryDetail {
     Minute30,
 }
 
+impl HistoryDetail {
+    /// The choice's name, as it is serialized.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Minute7 => "minute7",
+            Self::Minute30 => "minute30",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct RecordGroups {

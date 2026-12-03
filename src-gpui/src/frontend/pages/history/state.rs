@@ -3,7 +3,9 @@
 use super::readings::{Channel, Reading};
 use super::series::{DAY, HOUR, MINUTE, Points, SECOND, min_span};
 use super::transition::{Crossfade, OverlayFade, Reveal, ease_in_out, fade_in};
+use crate::frontend::held::Heard;
 use crate::frontend::theme::ease_out as ease;
+use argus_core::watch::WatchView;
 use gpui_kit::gpui::{Bounds, Pixels, Point};
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -447,7 +449,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) table_cache: Option<super::table::CachedHistoryTable>,
     /// Last fixture payloads parsed into `points`, avoiding repeated JSON walks on pan/zoom.
     pub(super) fixture_points: Option<Rc<Value>>,
-    pub(super) fixture_watch: Option<Rc<Value>>,
+    /// The observation a fixture's `points` were last made from.
+    pub(super) fixture_watch: Heard<WatchView>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
@@ -692,7 +695,7 @@ impl Default for HistoryState {
             table_scroll,
             table_cache: None,
             fixture_points: None,
-            fixture_watch: None,
+            fixture_watch: Heard::NotYet,
             selected: None,
             tip: None,
             tip_for: None,

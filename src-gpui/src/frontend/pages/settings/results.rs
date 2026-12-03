@@ -20,19 +20,24 @@ impl Desktop {
                 self.overlay.busy.remove("privilege");
                 self.note_service_action_end();
                 self.overlay.errors.remove("privilegeStatus");
-                let value = reply.cache_value().unwrap_or(Value::Null);
-                self.data.insert(Answer::Privilege, value.clone());
+                self.held.keep(&Answer::Privilege, reply);
+                let status = match reply {
+                    AppReply::PrivilegedServiceStatus(status) => Some(status),
+                    _ => None,
+                };
                 let action = self.overlay.privilege_action.take();
                 if action == Some(argus_service::ManageServiceAction::Uninstall) {
                     // A registration another program still holds is on its
                     // way out: the card says what it waits for.
-                    if text(&value, "state") == "notInstalled" {
+                    if status.is_some_and(|status| {
+                        status.state == argus_service::ServiceState::NotInstalled
+                    }) {
                         self.notify_toast(
                             ToastKind::Success,
                             label("settings.privilege.uninstalled"),
                         );
                     }
-                } else if service_connected(&value) {
+                } else if status.is_some_and(service_connected) {
                     self.notify_toast(ToastKind::Success, label("settings.privilege.ready"));
                 }
                 self.request(
@@ -48,9 +53,7 @@ impl Desktop {
             }
             "manage_task_manager" => {
                 self.overlay.busy.remove("taskmgr");
-                if let Some(value) = reply.cache_value() {
-                    self.data.insert(Answer::Taskmgr, value);
-                }
+                self.held.keep(&Answer::Taskmgr, reply);
                 let action = self.overlay.taskmgr_action.take();
                 self.notify_toast(
                     ToastKind::Success,
@@ -72,23 +75,21 @@ impl Desktop {
             }
             "set_administrator_mode" => {
                 self.overlay.busy.remove("administrator");
-                if let Some(value) = reply.cache_value() {
-                    self.data.insert(Answer::Administrator, value);
-                }
+                self.held.keep(&Answer::Administrator, reply);
             }
             "clear_history" => {
                 self.overlay.busy.remove("clearHistory");
                 // What the programs seen were goes with the records.
                 self.history_forget_kinds();
                 self.perf.watch_generation = Some(self.perf.watch_generation.unwrap_or(0) + 1);
-                self.data.insert(Answer::ProcessWatch, Value::Null);
+                self.held.process_watch = crate::frontend::held::Heard::Nothing;
                 self.perf.watch_error = None;
                 self.notify_toast_for(
                     ToastKind::Success,
                     label("settings.data.history.cleared"),
                     2500,
                 );
-                self.data.remove(&Answer::HistoryUsage);
+                self.held.forget(&Answer::HistoryUsage);
                 self.request(
                     AppCommand::HistoryUsage,
                     Some(Answer::HistoryUsage),
@@ -171,7 +172,7 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("privilege".into(), message.to_owned());
-                self.data.remove(&Answer::Privilege);
+                self.held.forget(&Answer::Privilege);
                 self.request(
                     AppCommand::PrivilegedServiceStatus,
                     Some(Answer::Privilege),
@@ -184,7 +185,7 @@ impl Desktop {
             // failure belongs on the card, which stops waiting for an answer,
             // not in a notice each time.
             "privileged_service_status" => {
-                self.data.insert(Answer::Privilege, Value::Null);
+                self.held.privilege = crate::frontend::held::Heard::Nothing;
                 self.overlay
                     .errors
                     .insert("privilegeStatus".into(), message.to_owned());
@@ -202,7 +203,7 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("taskmgr".into(), message.to_owned());
-                self.data.remove(&Answer::Taskmgr);
+                self.held.forget(&Answer::Taskmgr);
                 self.request(
                     AppCommand::TaskManagerStatus,
                     Some(Answer::Taskmgr),

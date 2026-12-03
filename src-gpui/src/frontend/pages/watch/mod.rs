@@ -4,28 +4,29 @@
 //! observation's own: the page before anything is observed, and the card of
 //! the program and its runs where the system's history lists processes.
 use super::*;
+use argus_core::watch::WatchState;
 use widgets::Tone;
 
 /// A run's row in the runs card.
 const RUN_ROW: f32 = 30.;
 
-fn status_color(state: &str, waiting: bool, p: Palette) -> Hsla {
+fn status_color(state: WatchState, waiting: bool, p: Palette) -> Hsla {
     if waiting {
         return p.io;
     }
     match state {
-        "recording" => p.network,
-        "gap" => p.io,
-        "interrupted" | "limit" => p.danger,
-        _ => p.muted,
+        WatchState::Recording => p.network,
+        WatchState::Gap => p.io,
+        WatchState::Interrupted | WatchState::Limit => p.danger,
+        WatchState::Exited | WatchState::Stopped => p.muted,
     }
 }
 
-fn status_label(state: &str, waiting: bool) -> String {
+fn status_label(state: WatchState, waiting: bool) -> String {
     if waiting {
         label("history.watch.waiting")
     } else {
-        label(&format!("history.watch.state.{state}"))
+        label(&format!("history.watch.state.{}", state.as_str()))
     }
 }
 
@@ -39,12 +40,11 @@ impl Desktop {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as i64;
-        let active = !self.data.contains_key(&Answer::ProcessWatch)
+        let active = !self.held.process_watch.came()
             || self.perf.watch_error.is_some()
-            || self
-                .data
-                .get(&Answer::ProcessWatch)
-                .is_some_and(|watch| matches!(text(watch, "state"), "recording" | "gap"));
+            || self.held.process_watch.get().is_some_and(|watch| {
+                matches!(watch.state, WatchState::Recording | WatchState::Gap)
+            });
         let last = self.perf.watch_query_at;
         if last.is_none()
             || (active && last.is_some_and(|at| now - at >= argus_core::watch::SAMPLE_MS))
@@ -76,8 +76,7 @@ impl Desktop {
             .use_keyed_state("watch-scroll", cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
-        let watch = self.data.get(&Answer::ProcessWatch).unwrap_or(&Value::Null);
-        let content = if !watch.is_object() {
+        let content = if self.held.process_watch.get().is_none() {
             if let Some(message) = self.perf.watch_error.as_deref() {
                 self.watch_invalid(message, cx)
             } else {
@@ -217,7 +216,7 @@ impl Desktop {
             .into_any_element()
     }
 
-    fn watch_status_pill(&self, state: &str, waiting: bool) -> AnyElement {
+    fn watch_status_pill(&self, state: WatchState, waiting: bool) -> AnyElement {
         let p = self.nav.palette;
         let dot = status_color(state, waiting, p);
         div()
@@ -246,21 +245,21 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let Some(watch) = self
-            .data
-            .get(&Answer::ProcessWatch)
-            .filter(|w| w.is_object())
-        else {
+        let Some(watch) = self.held.process_watch.get() else {
             return div().into_any_element();
         };
-        let state = text(watch, "state");
-        let active = matches!(state, "recording" | "gap");
-        let live_runs = watch["liveRuns"].as_u64().unwrap_or(0);
-        let waiting = watch["program"].is_object() && active && live_runs == 0;
-        let runs = values(&watch["runs"]);
-        let total_runs = watch["totalRuns"].as_u64().unwrap_or(runs.len() as u64);
-        let offset = watch["runOffset"].as_u64().unwrap_or(0);
-        let path = text(&watch["program"], "displayPath").to_owned();
+        let state = watch.state;
+        let active = matches!(state, WatchState::Recording | WatchState::Gap);
+        let live_runs = watch.live_runs;
+        let waiting = watch.program.is_some() && active && live_runs == 0;
+        let runs = &watch.runs;
+        let total_runs = watch.total_runs;
+        let offset = watch.run_offset;
+        let path = watch
+            .program
+            .as_ref()
+            .map(|program| program.display_path.clone())
+            .unwrap_or_default();
 
         // Stopping is offered while it records; deleting always.
         let actions = div()
@@ -317,7 +316,7 @@ impl Desktop {
                             .text_size(theme::font(14.))
                             .font_weight(theme::LABEL_WEIGHT)
                             .text_color(p.ink)
-                            .child(text(watch, "name").to_owned()),
+                            .child(watch.name.clone()),
                     )
                     .child(self.watch_status_pill(state, waiting))
                     .when(live_runs > 1, |d| {
@@ -345,14 +344,11 @@ impl Desktop {
             });
 
         let mut notices: Vec<String> = Vec::new();
-        if watch["damaged"] == true {
+        if watch.damaged {
             notices.push(label("history.watch.damaged"));
         }
-        if number(watch, "unconfirmed") > 0. {
-            notices.push(tr!(
-                "history.watch.unconfirmed",
-                count = watch["unconfirmed"]
-            ));
+        if watch.unconfirmed > 0 {
+            notices.push(tr!("history.watch.unconfirmed", count = watch.unconfirmed));
         }
         if let Some(message) = self.perf.watch_error.as_deref() {
             notices.push(message.to_owned());
@@ -412,12 +408,11 @@ impl Desktop {
             .rev()
             .enumerate()
             .map(|(index, run)| {
-                let selected =
-                    run["pid"] == watch["pid"] && run["createTime"] == watch["createTime"];
-                let run_state = text(run, "state");
-                let recording = run_state == "recording";
-                let first = run["firstTs"].as_i64().filter(|ts| *ts > 0);
-                let last = run["lastTs"].as_i64().filter(|ts| *ts > 0);
+                let selected = run.pid == watch.pid && run.create_time == watch.create_time;
+                let run_state = run.state;
+                let recording = run_state == WatchState::Recording;
+                let first = Some(run.first_ts).filter(|ts| *ts > 0);
+                let last = Some(run.last_ts).filter(|ts| *ts > 0);
                 let end = if recording {
                     now.max(last.unwrap_or(0))
                 } else {
@@ -431,8 +426,7 @@ impl Desktop {
                         .unwrap_or_else(|| label("format.missing"))
                 };
                 let dot = status_color(run_state, false, p);
-                let action =
-                    json!({"op":"selectRun","pid":run["pid"],"createTime":run["createTime"]});
+                let action = json!({"op":"selectRun","pid":run.pid,"createTime":run.create_time});
                 div()
                     .id(SharedString::from(format!("watch-run-row-{index}")))
                     .relative()
@@ -472,19 +466,19 @@ impl Desktop {
                             .child(div().size(px(7.)).rounded_full().bg(dot)),
                     )
                     .child(self.watch_anchor(format!("watch-run-{index}")))
-                    .child(cell(Some(96.), false).child(run["pid"].to_string()))
-                    .child(cell(None, false).child(date_time(number(run, "createTime"))))
+                    .child(cell(Some(96.), false).child(run.pid.to_string()))
+                    .child(cell(None, false).child(date_time(run.create_time.raw() as f64)))
                     .child(cell(None, false).text_color(p.muted).child(stamp(last)))
                     .child(cell(Some(112.), true).child(duration))
                     .child(
                         cell(Some(84.), true)
                             .text_color(p.muted)
-                            .child(crate::regional::count(number(run, "points"))),
+                            .child(crate::regional::count(run.points as f64)),
                     )
                     .child(
                         cell(Some(150.), false)
                             .text_color(if recording { p.ink } else { p.muted })
-                            .child(label(&format!("history.watch.state.{run_state}"))),
+                            .child(status_label(run_state, false)),
                     )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.dispatch_watch_process(action.clone(), window, cx);
@@ -512,7 +506,7 @@ impl Desktop {
             ));
 
         // What is shown of how many, and how long records are kept.
-        let paging = total_runs > runs.len() as u64;
+        let paging = total_runs > runs.len();
         let foot = div()
             .flex()
             .flex_wrap()
@@ -535,7 +529,7 @@ impl Desktop {
                         "history.watch.runSummary",
                         shown = runs.len(),
                         total = total_runs,
-                        points = watch["totalPoints"]
+                        points = watch.total_points
                     ))
                     .when(paging, |d| {
                         d.child(
@@ -546,7 +540,7 @@ impl Desktop {
                                 Tone::Plain,
                             )
                             .child(self.watch_anchor("watch-older-runs"))
-                            .disabled(offset + runs.len() as u64 >= total_runs)
+                            .disabled(offset + runs.len() >= total_runs)
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
                                     this.dispatch_watch_process(

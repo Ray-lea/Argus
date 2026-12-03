@@ -5,6 +5,7 @@ use super::{
     RISE_DISTANCE, RISE_LENGTH, RISE_STEP, RISE_STEPS, ROW_HOVER_MS, between, changelog, ease,
     offered_releases, tabular, version,
 };
+use crate::updater::{UpdatePhase, UpdateStatus};
 use gpui_kit::component::dialog::Dialog;
 use release_notes::{Kind, Note};
 use widgets::{ButtonExt, Tone};
@@ -40,12 +41,12 @@ impl Desktop {
     /// The channel and release date of `version` ("Stable · Released Oct 22").
     pub(in crate::frontend) fn update_subtitle(
         &self,
-        status: &Value,
+        status: Option<&UpdateStatus>,
         target: &str,
         offer: bool,
     ) -> String {
         let releases = if offer {
-            offered_releases(status)
+            status.map(offered_releases).unwrap_or_default()
         } else {
             changelog()
         };
@@ -152,13 +153,14 @@ impl Desktop {
     /// folded (all open with `open_all`). A release folds and unfolds by
     /// easing its own height, the dialog following at once; the count's row
     /// opens or folds them all. The parts come into the dialog `dialog` one
-    /// after another from step `first` (`rise`).
+    /// after another from step `first` (`rise`). The releases are those the
+    /// update `status` offers, or without one those of the app's changelog.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::frontend) fn release_reader(
         &self,
         dialog: u64,
         first: usize,
-        status: &Value,
+        status: Option<&UpdateStatus>,
         from: Option<&str>,
         to: &str,
         open_all: bool,
@@ -166,11 +168,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let offer = !status.is_null();
-        let all = if offer {
-            offered_releases(status)
-        } else {
-            changelog()
+        let offer = status.is_some();
+        let all = match status {
+            Some(status) => offered_releases(status),
+            None => changelog(),
         };
         let earlier = offer
             && !all.is_empty()
@@ -547,22 +548,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let status = self
-            .data
-            .get(&Answer::Updates)
-            .cloned()
-            .unwrap_or(Value::Null);
-        match text(&status, "state") {
-            "ready" => {
-                self.prefs
-                    .set("update.from", text(&self.data[&Answer::Info], "version"));
+        let Some(status) = self.held.updates.get() else {
+            return;
+        };
+        match status.state {
+            UpdatePhase::Ready => {
+                self.prefs.set("update.from", &self.held.info.version);
                 self.install_update(window, cx);
             }
-            "available" => {
+            UpdatePhase::Available => {
+                let version = status.version.clone().unwrap_or_default();
                 self.request(
-                    crate::app_command::AppCommand::OpenReleasePage {
-                        version: text(&status, "version").to_owned(),
-                    },
+                    crate::app_command::AppCommand::OpenReleasePage { version },
                     None,
                     crate::app_command::RequestMeta::default(),
                     window,
@@ -570,7 +567,13 @@ impl Desktop {
                 );
                 self.close_overlay(window, cx);
             }
-            _ => {}
+            UpdatePhase::Disabled
+            | UpdatePhase::Idle
+            | UpdatePhase::Checking
+            | UpdatePhase::UpToDate
+            | UpdatePhase::Downloading
+            | UpdatePhase::Installing
+            | UpdatePhase::Error => {}
         }
     }
 
@@ -584,25 +587,20 @@ impl Desktop {
         let p = self.nav.palette;
         let id = modal.id;
         let offer = modal.kind == super::super::dialogs::ModalKind::Update;
-        let status = self
-            .data
-            .get(&Answer::Updates)
-            .cloned()
-            .unwrap_or(Value::Null);
-        let state = if offer {
-            text(&status, "state").to_owned()
-        } else {
-            String::new()
-        };
+        let status = self.held.updates.get();
+        // The updater's state while the dialog offers an update; none before
+        // the status came.
+        let state = status.filter(|_| offer).map(|status| status.state);
         // The installed build: what the changelog inside it describes.
-        let current = text(&self.data[&Answer::Info], "version").to_owned();
-        let current = if current.is_empty() || !offer {
-            env!("CARGO_PKG_VERSION").to_owned()
+        let current = if offer {
+            self.held.info.version.clone()
         } else {
-            current
+            env!("CARGO_PKG_VERSION").to_owned()
         };
         let target = if offer {
-            text(&status, "version").to_owned()
+            status
+                .and_then(|status| status.version.clone())
+                .unwrap_or_default()
         } else {
             current.clone()
         };
@@ -612,29 +610,40 @@ impl Desktop {
             modal.args["from"].as_str().map(str::to_owned)
         };
         let starting = self.overlay.busy.contains("install");
-        let busy = starting || state == "installing";
+        let busy = starting || state == Some(UpdatePhase::Installing);
         let title = if !offer {
             tr!("updates.dialog.installed", version = target)
         } else {
-            match state.as_str() {
-                "available" => tr!("updates.dialog.available", version = target),
-                "checking" | "downloading" if !target.is_empty() => {
+            match state {
+                Some(UpdatePhase::Available) => tr!("updates.dialog.available", version = target),
+                Some(UpdatePhase::Checking | UpdatePhase::Downloading) if !target.is_empty() => {
                     tr!("updates.dialog.downloading", version = target)
                 }
-                "checking" | "downloading" => label("settings.update.status.checking"),
-                "installing" => label("updates.dialog.installing"),
-                "ready" => tr!("updates.dialog.ready", version = target),
-                other => label(&format!(
-                    "settings.update.status.{}",
-                    if other.is_empty() { "idle" } else { other }
-                )),
+                Some(UpdatePhase::Checking | UpdatePhase::Downloading) => {
+                    label("settings.update.status.checking")
+                }
+                Some(UpdatePhase::Installing) => label("updates.dialog.installing"),
+                Some(UpdatePhase::Ready) => tr!("updates.dialog.ready", version = target),
+                Some(
+                    other @ (UpdatePhase::Disabled
+                    | UpdatePhase::Idle
+                    | UpdatePhase::UpToDate
+                    | UpdatePhase::Error),
+                ) => label(&format!("settings.update.status.{}", other.as_str())),
+                // The updater has not told of itself yet.
+                None => label("settings.update.status.idle"),
             }
         };
-        let subtitle = self.update_subtitle(&status, &target, offer);
-        let can_install = offer && matches!(state.as_str(), "ready" | "installing");
-        let can_download = offer && state == "available";
-        let total = number(&status, "total");
-        let received = number(&status, "received");
+        let subtitle = self.update_subtitle(status, &target, offer);
+        let can_install =
+            offer && matches!(state, Some(UpdatePhase::Ready | UpdatePhase::Installing));
+        let can_download = offer && state == Some(UpdatePhase::Available);
+        // The installer's size, once known.
+        let total = status
+            .and_then(|status| status.total)
+            .filter(|total| *total > 0)
+            .map(|total| total as f64);
+        let received = status.map_or(0., |status| status.received as f64);
         let fact = |glyph: &str, text: String, color: Hsla| {
             div()
                 .flex()
@@ -647,10 +656,10 @@ impl Desktop {
         };
         let mut facts = div().flex().flex_wrap().gap(px(16.));
         if offer {
-            if total > 0. {
+            if let Some(total) = total {
                 facts = facts.child(fact(
                     "UpdateIcon",
-                    if state == "downloading" {
+                    if state == Some(UpdatePhase::Downloading) {
                         tr!(
                             "updates.dialog.progress",
                             received = theme::bytes(received, false),
@@ -669,7 +678,7 @@ impl Desktop {
                     p.network,
                 ));
             }
-            if let Some(source) = status["source"].as_str() {
+            if let Some(source) = status.and_then(|status| status.source.as_deref()) {
                 facts = facts.child(fact(
                     "GlobeIcon",
                     tr!("updates.dialog.source", source = source),
@@ -682,9 +691,12 @@ impl Desktop {
             .errors
             .get("install")
             .cloned()
-            .or_else(|| (state == "error").then(|| text(&status, "error").to_owned()))
+            .or_else(|| {
+                status
+                    .filter(|_| state == Some(UpdatePhase::Error))
+                    .and_then(|status| status.error.clone())
+            })
             .filter(|f| !f.is_empty());
-        let reader_status = if offer { status.clone() } else { Value::Null };
         let target_open = target.clone();
         let mut footer = self.dialog_footer().child(
             self.btn(
@@ -785,13 +797,16 @@ impl Desktop {
                             cx,
                         ))
                         .when(offer, |d| {
-                            let progress = matches!(state.as_str(), "downloading" | "checking")
-                                .then(|| {
-                                    self.progress_bar(
-                                        (total > 0.).then(|| (received / total).min(1.) as f32),
-                                        cx,
-                                    )
-                                });
+                            let progress = matches!(
+                                state,
+                                Some(UpdatePhase::Downloading | UpdatePhase::Checking)
+                            )
+                            .then(|| {
+                                self.progress_bar(
+                                    total.map(|total| (received / total).min(1.) as f32),
+                                    cx,
+                                )
+                            });
                             d.child(
                                 self.rise(
                                     "update-rise-facts",
@@ -812,7 +827,7 @@ impl Desktop {
                         .child(self.release_reader(
                             id,
                             3,
-                            &reader_status,
+                            status.filter(|_| offer),
                             from.as_deref(),
                             &target,
                             !offer,

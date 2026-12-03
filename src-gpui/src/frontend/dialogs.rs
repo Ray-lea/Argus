@@ -423,7 +423,7 @@ impl Desktop {
                 ),
                 ModalKind::FileLock => {
                     // Stale results never survive a reopening.
-                    self.data.remove(&Answer::Lockers);
+                    self.held.forget(&Answer::Lockers);
                 }
                 _ => {}
             }

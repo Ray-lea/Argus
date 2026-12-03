@@ -457,10 +457,10 @@ impl Desktop {
             }
             ModalKind::Update => {
                 !self.overlay.busy.contains("install")
-                    && text(
-                        self.data.get(&Answer::Updates).unwrap_or(&Value::Null),
-                        "state",
-                    ) != "installing"
+                    && !matches!(
+                        self.held.updates.get().map(|status| status.state),
+                        Some(crate::updater::UpdatePhase::Installing)
+                    )
             }
             _ => true,
         }

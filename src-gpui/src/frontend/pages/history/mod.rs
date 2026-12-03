@@ -21,7 +21,9 @@ mod table;
 mod tip;
 mod transition;
 
+use crate::frontend::held::Heard;
 use crate::frontend::motion;
+use argus_core::watch::WatchState;
 use readings::Reading;
 use series::{FRAME, HOUR, MINUTE, Points, SECOND};
 pub(in crate::frontend) use state::HistoryState;
@@ -91,12 +93,8 @@ pub(super) fn recorded_target(
 /// An observation's records (`WatchPoint`s) as `watch_points` answers them
 /// at one-second buckets: each with readings as one sample. For fixtures,
 /// whose observation is made up and never asked.
-fn watch_fixture_points(points: &[Value]) -> Points {
-    use argus_core::watch::{SeriesQuery, WatchPoint};
-    let points: Vec<WatchPoint> = points
-        .iter()
-        .filter_map(|p| serde_json::from_value(p.clone()).ok())
-        .collect();
+fn watch_fixture_points(points: &[argus_core::watch::WatchPoint]) -> Points {
+    use argus_core::watch::SeriesQuery;
     let first = points.first().map_or(0, |p| p.ts);
     let last = points.last().map_or(first, |p| p.ts);
     let query = SeriesQuery {
@@ -125,7 +123,7 @@ fn watch_fixture_points(points: &[Value]) -> Points {
         .map(str::to_owned)
         .to_vec(),
     };
-    let answer = json!(query.recorded(&points));
+    let answer = json!(query.recorded(points));
     Points::parse(
         &answer,
         &json!({"from": first - series::DAY, "to": last,
@@ -779,31 +777,36 @@ impl Desktop {
     /// run starts over at its newest readings.
     pub(in crate::frontend) fn watch_sync_run(&mut self) {
         let now = self.history_now();
-        let run = self.data.get(&Answer::ProcessWatch).and_then(|watch| {
-            let pid = watch["pid"].as_u64().filter(|pid| *pid > 0)? as u32;
-            let created = watch["createTime"].as_i64()?;
-            let listed = values(&watch["runs"])
-                .iter()
-                .find(|run| run["pid"] == watch["pid"] && run["createTime"] == watch["createTime"]);
-            let state = listed.map_or(text(watch, "state"), |run| text(run, "state"));
-            let live = matches!(state, "recording" | "gap") && watch["liveRuns"] != 0;
-            // A run with no record yet starts now.
-            let first = listed
-                .and_then(|run| run["firstTs"].as_i64())
-                .filter(|ts| *ts > 0)
-                .unwrap_or(now);
-            let last = listed
-                .and_then(|run| run["lastTs"].as_i64())
-                .filter(|ts| *ts > 0)
-                .unwrap_or(first);
-            Some(state::WatchRun {
-                pid,
-                created,
-                first,
-                last,
-                live,
-            })
-        });
+        let run = self
+            .held
+            .process_watch
+            .get()
+            .filter(|watch| watch.pid > 0)
+            .map(|watch| {
+                let listed = watch
+                    .runs
+                    .iter()
+                    .find(|run| run.pid == watch.pid && run.create_time == watch.create_time);
+                let state = listed.map_or(watch.state, |run| run.state);
+                let live = matches!(state, WatchState::Recording | WatchState::Gap)
+                    && watch.live_runs != 0;
+                // A run with no record yet starts now.
+                let first = listed
+                    .map(|run| run.first_ts)
+                    .filter(|ts| *ts > 0)
+                    .unwrap_or(now);
+                let last = listed
+                    .map(|run| run.last_ts)
+                    .filter(|ts| *ts > 0)
+                    .unwrap_or(first);
+                state::WatchRun {
+                    pid: watch.pid,
+                    created: watch.create_time.raw(),
+                    first,
+                    last,
+                    live,
+                }
+            });
         self.watch_state_mut().set_run(run);
     }
 
@@ -1344,11 +1347,16 @@ impl Desktop {
             // The observation's own records, as `watch_points` answers them.
             self.watch_sync_run();
             self.history_restore();
-            let raw_watch = self.data.get(&Answer::ProcessWatch);
-            if self.perf.history.fixture_watch.as_deref() != raw_watch {
-                self.perf.history.points =
-                    raw_watch.map(|watch| watch_fixture_points(values(&watch["points"])));
-                self.perf.history.fixture_watch = raw_watch.cloned().map(Rc::new);
+            let watch = &self.held.process_watch;
+            if self.perf.history.fixture_watch != *watch {
+                // Told that nothing is observed, the points are those of no
+                // records; there are none before that is told.
+                self.perf.history.points = match watch {
+                    Heard::NotYet => None,
+                    Heard::Nothing => Some(watch_fixture_points(&[])),
+                    Heard::Told(watch) => Some(watch_fixture_points(&watch.points)),
+                };
+                self.perf.history.fixture_watch = watch.clone();
             }
             let clock = self.history_clock();
             self.perf.history.anchor(clock);
@@ -2063,12 +2071,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // No observation yet, or one that cannot be read: what to do instead.
-        if self.perf.history.source == Source::Watch
-            && !self
-                .data
-                .get(&Answer::ProcessWatch)
-                .is_some_and(Value::is_object)
-        {
+        if self.perf.history.source == Source::Watch && self.held.process_watch.get().is_none() {
             return self.watch_view(window, cx);
         }
         self.history_restore();

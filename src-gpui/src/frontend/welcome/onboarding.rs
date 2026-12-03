@@ -1,6 +1,11 @@
 //! First-run onboarding wizard modal and permission-fallback announcement.
 use super::super::*;
 use super::configuration;
+use crate::hotkey::HotkeyError;
+use crate::settings::{UpdateChannel, UpdateRoute};
+use crate::updater::UpdatePhase;
+use argus_service::ServiceState;
+use argus_service::taskmgr::TaskmgrState;
 use gpui_kit::component::dialog::Dialog;
 use widgets::{ButtonExt, ToastKind, Tone};
 
@@ -97,11 +102,16 @@ impl Desktop {
         if self.overlay.administrator_announced {
             return false;
         }
-        let Some(status) = self.data.get(&Answer::Administrator) else {
+        if !self.held.administrator.came() {
             return false;
-        };
-        let Some(error) = crate::errors::format_admin_error_value(&status["error"])
-            .filter(|_| !boolean(status, "elevated"))
+        }
+        let Some(error) = self
+            .held
+            .administrator
+            .get()
+            .filter(|status| !status.elevated)
+            .and_then(|status| status.error.as_ref())
+            .map(crate::errors::format_admin_error)
         else {
             // Only the status at start counts.
             self.overlay.administrator_announced = true;
@@ -438,7 +448,7 @@ impl Desktop {
         let steps = self.onboarding_steps();
         let section = steps.get(step).copied().unwrap_or("tips");
         let last = step + 1 >= steps.len();
-        let settings = self.data[&Answer::Settings].clone();
+        let settings = &self.held.settings;
         let mut body = div().flex().flex_col().gap(px(12.));
         match section {
             "welcome" => {
@@ -549,22 +559,18 @@ impl Desktop {
                     );
             }
             "background" => {
-                let hotkey_error = &settings["hotkeyError"];
-                let problem = if text(hotkey_error, "kind") == "taken" {
-                    Some(tr!(
+                let problem = settings.hotkey_error.as_ref().map(|error| match error {
+                    HotkeyError::Taken { shortcut } => tr!(
                         "onboarding.background.hotkeyTaken",
-                        shortcut = recorder::shortcut_text(text(hotkey_error, "shortcut"))
-                    ))
-                } else {
-                    recorder::hotkey_error_text(hotkey_error).map(|problem| {
-                        if text(hotkey_error, "kind") == "saveFailed" {
-                            problem
-                        } else {
-                            tr!("onboarding.background.hotkeyProblem", problem = problem)
-                        }
-                    })
-                };
-                let keys = recorder::shortcut_keys(text(&settings, "hotkey"));
+                        shortcut = recorder::shortcut_text(shortcut)
+                    ),
+                    HotkeyError::SaveFailed => recorder::hotkey_error_text(error),
+                    HotkeyError::Invalid { .. } | HotkeyError::Failed { .. } => tr!(
+                        "onboarding.background.hotkeyProblem",
+                        problem = recorder::hotkey_error_text(error)
+                    ),
+                });
+                let keys = recorder::shortcut_keys(&settings.hotkey);
                 body = body
                     .child(self.onboarding_heading("TrayIcon", "background"))
                     .child(self.onboarding_row(
@@ -573,7 +579,7 @@ impl Desktop {
                         self.setting_toggle(
                             "onboarding-autostart",
                             "onboarding.background.autostart",
-                            boolean(&settings, "autostart"),
+                            settings.autostart,
                             |enabled| crate::app_command::AppCommand::SetAutostart { enabled },
                             window,
                             cx,
@@ -585,7 +591,7 @@ impl Desktop {
                         self.setting_toggle(
                             "onboarding-tray",
                             "onboarding.background.closeToTray",
-                            boolean(&settings, "closeToTray"),
+                            settings.close_to_tray,
                             |enabled| crate::app_command::AppCommand::SetCloseToTray { enabled },
                             window,
                             cx,
@@ -603,7 +609,7 @@ impl Desktop {
                     ))
                     .child(match problem {
                         Some(problem) => self.onboarding_note(problem, true),
-                        None if boolean(&settings, "hotkeyEnabled") && !keys.is_empty() => div()
+                        None if settings.hotkey_enabled && !keys.is_empty() => div()
                             .text_size(theme::font(12.))
                             .text_color(p.muted)
                             .child(self.rich(
@@ -622,13 +628,14 @@ impl Desktop {
                         this.preference(key, value.clone(), window, cx)
                     }
                 };
-                let channel = text(&settings, "updateChannel").to_owned();
-                let routes = ["auto", "direct", "proxy"];
-                let route = text(&settings, "updateRoute").to_owned();
+                let channel = settings.update_channel;
+                let routes = [UpdateRoute::Auto, UpdateRoute::Direct, UpdateRoute::Proxy];
+                let route = settings.update_route;
                 let disabled = self
-                    .data
-                    .get(&Answer::Updates)
-                    .is_some_and(|s| text(s, "state") == "disabled");
+                    .held
+                    .updates
+                    .get()
+                    .filter(|status| status.state == UpdatePhase::Disabled);
                 let save_check = save("updateCheck", Value::Null);
                 let _ = save_check;
                 body = body
@@ -639,7 +646,7 @@ impl Desktop {
                         self.toggle(
                             "onboarding-check",
                             label("onboarding.update.check"),
-                            boolean(&settings, "updateCheck"),
+                            settings.update_check,
                             false,
                             |this, on, window, cx| {
                                 this.preference("updateCheck", json!(on), window, cx)
@@ -651,14 +658,18 @@ impl Desktop {
                     .child(
                         self.onboarding_row(
                             label("onboarding.update.channel"),
-                            (channel == "beta").then(|| label("onboarding.update.betaHint")),
+                            (channel == UpdateChannel::Beta)
+                                .then(|| label("onboarding.update.betaHint")),
                             self.segments(
                                 "onboarding-channel",
-                                ["stable", "beta"]
+                                [UpdateChannel::Stable, UpdateChannel::Beta]
                                     .into_iter()
                                     .map(|value| {
                                         (
-                                            label(&format!("onboarding.update.{value}")),
+                                            label(match value {
+                                                UpdateChannel::Stable => "onboarding.update.stable",
+                                                UpdateChannel::Beta => "onboarding.update.beta",
+                                            }),
                                             None,
                                             FrontendAction::Preference(
                                                 "updateChannel".into(),
@@ -692,13 +703,12 @@ impl Desktop {
                         ),
                     ))
                     .child(self.onboarding_note(label("onboarding.update.proxyNotice"), false))
-                    .when(disabled, |d| {
+                    .when_some(disabled, |d, status| {
                         d.child(
                             self.onboarding_note(
-                                self.data
-                                    .get(&Answer::Updates)
-                                    .and_then(|s| s["error"].as_str())
-                                    .map(str::to_owned)
+                                status
+                                    .error
+                                    .clone()
                                     .unwrap_or_else(|| label("onboarding.update.unavailable")),
                                 false,
                             ),
@@ -719,25 +729,29 @@ impl Desktop {
                     );
             }
             "privilege" => {
-                let status = self
-                    .data
-                    .get(&Answer::Privilege)
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                // Nothing once the status could not be read: the state is
+                // then unknown, and nothing is offered.
+                let status = self.held.privilege.get();
                 let busy = self.overlay.busy.contains("privilege");
-                let checking = !self.data.contains_key(&Answer::Privilege);
-                let connected = widgets::service_connected(&status);
-                let action = match text(&status, "state") {
-                    "notInstalled" => Some("install"),
-                    "stopped" if boolean(&status, "authorized") => Some("start"),
-                    _ => None,
-                };
+                let checking = !self.held.privilege.came();
+                let connected = status.is_some_and(widgets::service_connected);
+                let action = status.and_then(|status| match status.state {
+                    ServiceState::NotInstalled => Some("install"),
+                    ServiceState::Stopped if status.authorized => Some("start"),
+                    ServiceState::Stopped
+                    | ServiceState::Running
+                    | ServiceState::StartPending
+                    | ServiceState::StopPending
+                    | ServiceState::Broken
+                    | ServiceState::DeletePending
+                    | ServiceState::Unavailable => None,
+                });
                 let state = if busy {
                     label("settings.privilege.state.busy")
                 } else if checking {
                     label("settings.privilege.state.checking")
                 } else {
-                    widgets::service_state(&status)
+                    widgets::service_state(status)
                 };
                 let sensors_supported = self.kernel_sensors_supported();
                 let hint = if connected && sensors_supported {
@@ -784,7 +798,7 @@ impl Desktop {
                         ),
                     )
                     .child(self.onboarding_note(label("onboarding.privilege.risk"), true))
-                    .when(boolean(&self.data[&Answer::Info], "elevated"), |d| {
+                    .when(self.held.info.elevated, |d| {
                         d.child(self.onboarding_note(label("onboarding.privilege.elevated"), false))
                     })
                     .child(
@@ -798,16 +812,15 @@ impl Desktop {
                     });
             }
             "sensors" => {
-                let status = self
-                    .data
-                    .get(&Answer::Privilege)
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                let ready = widgets::service_connected(&status);
-                let enabled = boolean(&settings, "kernelSensors");
+                let ready = self
+                    .held
+                    .privilege
+                    .get()
+                    .is_some_and(widgets::service_connected);
+                let enabled = settings.kernel_sensors;
                 let busy = self.overlay.busy.contains("sensors");
-                let checking = !self.data.contains_key(&Answer::Privilege)
-                    || self.overlay.busy.contains("privilege");
+                let checking =
+                    !self.held.privilege.came() || self.overlay.busy.contains("privilege");
                 let state = if busy {
                     label("settings.sensors.preparing")
                 } else if checking {
@@ -867,46 +880,43 @@ impl Desktop {
                     });
             }
             "taskManager" => {
-                let service = self
-                    .data
-                    .get(&Answer::Privilege)
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                let ready = widgets::service_connected(&service);
-                let status = self
-                    .data
-                    .get(&Answer::Taskmgr)
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                let ready = self
+                    .held
+                    .privilege
+                    .get()
+                    .is_some_and(widgets::service_connected);
+                let status = self.held.taskmgr.get();
                 let busy = self.overlay.busy.contains("taskmgr");
-                let checking = !self.data.contains_key(&Answer::Taskmgr)
-                    || !self.data.contains_key(&Answer::Privilege);
-                let enabled = text(&status, "state") == "enabled";
+                let checking = !self.held.taskmgr.came() || !self.held.privilege.came();
+                let enabled = status.is_some_and(|status| status.state == TaskmgrState::Enabled);
+                let revoked = status.is_some_and(|status| status.state == TaskmgrState::Revoked);
+                let can_enable = status.is_some_and(|status| status.can_enable);
                 let state = if busy {
                     label("settings.taskManager.busy")
                 } else if checking {
                     label("settings.taskManager.checking")
                 } else if !ready {
                     label("settings.privilege.state.notInstalled")
-                } else if status.is_null() {
-                    label("settings.taskManager.unknown")
                 } else {
-                    label(&format!(
-                        "settings.taskManager.state.{}",
-                        text(&status, "state")
-                    ))
+                    match status {
+                        Some(status) => {
+                            label(&format!("settings.taskManager.state.{}", status.state))
+                        }
+                        None => label("settings.taskManager.unknown"),
+                    }
                 };
-                let detail = crate::errors::format_taskmgr_detail_value(&status["detail"]);
+                let detail =
+                    status.map(|status| crate::errors::format_taskmgr_detail(&status.detail));
                 let hint = if !ready {
                     label("onboarding.taskManager.needsService")
-                } else if enabled || text(&status, "state") == "revoked" {
+                } else if enabled || revoked {
                     detail.clone().unwrap_or_default()
-                } else if boolean(&status, "canEnable") || busy {
+                } else if can_enable || busy {
                     label("onboarding.taskManager.later")
                 } else {
                     detail.unwrap_or_else(|| label("settings.taskManager.retry"))
                 };
-                let control = (ready && boolean(&status, "canEnable")).then(|| {
+                let control = (ready && can_enable).then(|| {
                     self.btn(
                         "onboarding-taskmgr",
                         label("settings.taskManager.enable"),

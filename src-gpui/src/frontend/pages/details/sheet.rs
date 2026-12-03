@@ -2,6 +2,7 @@
 //! "Copy details" (Ctrl+Shift+C) puts on the clipboard as text. Both read
 //! the same list, so the copy never leaves out a fact the pane shows.
 use super::*;
+use argus_core::details::{Architecture, ProcessDetails};
 
 /// How the pane shows a fact's text.
 pub(super) enum Look {
@@ -117,7 +118,12 @@ pub(super) fn sheet_text(head: &[String], sections: &[(String, Vec<String>)]) ->
 }
 
 impl Desktop {
-    pub(super) fn details_sheet(&self, picked: &Picked<'_>, info: Option<&Value>) -> Sheet {
+    /// The row's facts, with the details asked for it when they have come.
+    pub(super) fn details_sheet(
+        &self,
+        picked: &Picked<'_>,
+        info: Option<&ProcessDetails>,
+    ) -> Sheet {
         let Some(process) = picked.process else {
             return Sheet {
                 process: Vec::new(),
@@ -160,18 +166,18 @@ impl Desktop {
         // details query adds what it could not, and the product name.
         let command_line = (!picked.group)
             .then(|| {
-                info.and_then(|info| info["commandLine"].as_str())
+                info.and_then(|info| info.command_line.as_deref())
                     .or(process.facts.command_line.as_deref())
             })
             .flatten()
             .filter(|command| !command.is_empty())
             .map(str::to_owned);
-        let version = info.map(|info| &info["version"]);
+        let version = info.map(|info| &info.version);
         let product = version
-            .and_then(|v| v["productName"].as_str())
+            .and_then(|v| v.product_name.as_deref())
             .filter(|s| !s.is_empty());
         let file_version = version
-            .and_then(|v| v["fileVersion"].as_str())
+            .and_then(|v| v.file_version.as_deref())
             .or(process.version.as_deref())
             .filter(|s| !s.is_empty());
         let mut version = Vec::new();
@@ -202,7 +208,7 @@ impl Desktop {
     fn details_process_fact_list(
         &self,
         process: &argus_core::ProcessRow,
-        info: Option<&Value>,
+        info: Option<&ProcessDetails>,
     ) -> Vec<Fact> {
         let missing = || label("format.missing");
         let parent = self.snapshot.as_ref().and_then(|s| {
@@ -226,17 +232,19 @@ impl Desktop {
                 Look::Faint,
             ),
         };
-        let localized = |field: &str, namespace: &str| {
-            info.and_then(|info| info[field].as_str())
-                .map(|value| label(&format!("{namespace}.{value}")))
-                .unwrap_or_else(missing)
-        };
+        let integrity = info
+            .and_then(|info| info.integrity)
+            .map(|level| label(&format!("details.integrityLevel.{}", level.as_str())))
+            .unwrap_or_else(missing);
         // The snapshot reads the architecture itself; the details query
         // stands in until it has.
         let architecture = process
             .facts
             .architecture
-            .or_else(|| info.and_then(|info| info["architecture"].as_str()))
+            .or_else(|| {
+                info.and_then(|info| info.architecture)
+                    .map(Architecture::as_str)
+            })
             .map(|value| label(&format!("details.arch.{value}")))
             .unwrap_or_else(missing);
         let priority = tables::base_priority(process).unwrap_or_else(missing);
@@ -284,15 +292,10 @@ impl Desktop {
             Fact::selectable(
                 "details-user",
                 label("details.user"),
-                info.and_then(|info| info["user"].as_str())
-                    .map(str::to_owned)
+                info.and_then(|info| info.user.clone())
                     .unwrap_or_else(missing),
             ),
-            Fact::selectable(
-                "details-integrity",
-                label("details.integrity"),
-                localized("integrity", "details.integrityLevel"),
-            ),
+            Fact::selectable("details-integrity", label("details.integrity"), integrity),
             Fact::selectable(
                 "details-architecture",
                 label("details.architecture"),
@@ -706,10 +709,7 @@ impl Desktop {
     pub(in crate::frontend) fn details_text(&self, key: &str) -> Option<String> {
         let picked = self.details_pick(key)?;
         let process = picked.process?;
-        let info = self
-            .data
-            .get(&Answer::Details(key.to_owned()))
-            .filter(|info| info.is_object());
+        let info = self.held.details.get(key);
         let sheet = self.details_sheet(&picked, info);
         let missing = label("format.missing");
         let lines = |facts: &[Fact]| {

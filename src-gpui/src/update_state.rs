@@ -39,7 +39,23 @@ pub enum UpdatePhase {
     Error,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+impl UpdatePhase {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Disabled => "disabled",
+            Self::Idle => "idle",
+            Self::Checking => "checking",
+            Self::UpToDate => "upToDate",
+            Self::Available => "available",
+            Self::Downloading => "downloading",
+            Self::Ready => "ready",
+            Self::Installing => "installing",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UpdateStatus {
     pub state: UpdatePhase,

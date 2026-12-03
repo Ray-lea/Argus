@@ -443,25 +443,25 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut rules = values(&self.data[&Answer::Settings]["rules"]).to_vec();
+        let mut rules = self.held.settings.rules.clone();
+        // A rule's id is a text: anything else names none of them.
+        let id = id.as_str();
         if delete {
-            rules.retain(|r| r["id"] != id);
+            rules.retain(|rule| Some(rule.id.as_str()) != id);
         } else {
             for rule in &mut rules {
-                if rule["id"] == id {
-                    rule["enabled"] = json!(!boolean(rule, "enabled"));
+                if Some(rule.id.as_str()) == id {
+                    rule.enabled = !rule.enabled;
                 }
             }
         }
-        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
-            self.request(
-                crate::app_command::AppCommand::SetRules { rules },
-                Some(Answer::Settings),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
-        }
+        self.request(
+            crate::app_command::AppCommand::SetRules { rules },
+            Some(Answer::Settings),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
     }
 
     pub(in crate::frontend) fn open_details_key(
@@ -655,18 +655,28 @@ impl Desktop {
                 }
             }
             "updateCheck" | "updateChannel" | "updateRoute" | "updateProxy" => {
-                let mut settings = self.data[&Answer::Settings].clone();
-                settings[key] = value;
-                if let (Ok(channel), Ok(route)) = (
-                    serde_json::from_value(settings["updateChannel"].clone()),
-                    serde_json::from_value(settings["updateRoute"].clone()),
-                ) {
+                // The update settings are saved together: those held, with
+                // the one named changed.
+                let settings = &self.held.settings;
+                let mut check = settings.update_check;
+                let mut channel = Some(settings.update_channel);
+                let mut route = Some(settings.update_route);
+                let mut proxy = settings.update_proxy.clone();
+                match key {
+                    "updateCheck" => check = value.as_bool().unwrap_or(false),
+                    "updateChannel" => channel = serde_json::from_value(value).ok(),
+                    "updateRoute" => route = serde_json::from_value(value).ok(),
+                    // "updateProxy", the last of the four.
+                    _ => proxy = value.as_str().unwrap_or_default().to_owned(),
+                }
+                // A channel or a route that is none saves nothing.
+                if let (Some(channel), Some(route)) = (channel, route) {
                     self.request(
                         crate::app_command::AppCommand::SetUpdateSettings {
-                            check: boolean(&settings, "updateCheck"),
+                            check,
                             channel,
                             route,
-                            proxy: text(&settings, "updateProxy").to_owned(),
+                            proxy,
                         },
                         Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),

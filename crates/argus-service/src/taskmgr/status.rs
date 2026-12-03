@@ -14,7 +14,7 @@ use super::state::{Journal, Observation, Phase, Result, Store, Value};
 use super::{LAUNCHER, RECOVER, machine, replacement, valid_image};
 use crate::security;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Status {
     pub state: TaskmgrState,

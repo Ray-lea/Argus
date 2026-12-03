@@ -82,7 +82,21 @@ pub enum WatchState {
     Limit,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+impl WatchState {
+    /// The state's name, as it is serialized.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Recording => "recording",
+            Self::Gap => "gap",
+            Self::Exited => "exited",
+            Self::Stopped => "stopped",
+            Self::Interrupted => "interrupted",
+            Self::Limit => "limit",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchPoint {
     pub ts: i64,
@@ -180,7 +194,7 @@ impl WatchPoint {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchRun {
     pub pid: u32,
@@ -191,7 +205,7 @@ pub struct WatchRun {
     pub state: WatchState,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchView {
     pub version: u32,

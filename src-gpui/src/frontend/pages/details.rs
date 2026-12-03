@@ -305,19 +305,13 @@ impl Desktop {
             .and_then(|picked| picked.process)
             .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
         if let Some((pid, path)) = target {
-            let cache_key = Answer::Details(key.to_owned());
-            let stale_count = self
-                .data
-                .keys()
-                .filter(|k| matches!(k, Answer::Details(_)))
-                .count();
-            if stale_count > 8 {
-                self.data
-                    .retain(|k, _| !matches!(k, Answer::Details(_)) || k == &cache_key);
+            // Past the latest few, only this row's details stay.
+            if self.held.details.len() > 8 {
+                self.held.details.retain(|held, _| held == key);
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails { pid, path },
-                Some(cache_key),
+                Some(Answer::Details(key.to_owned())),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -546,10 +540,7 @@ impl Desktop {
         let Some(process) = picked.process else {
             return div().into_any_element();
         };
-        let info = self
-            .data
-            .get(&Answer::Details(key.to_owned()))
-            .filter(|info| info.is_object());
+        let info = self.held.details.get(key);
         let mono = theme::mono_font(cx);
         let mut subtitle = div().mt(px(2.)).text_color(p.muted).child(if picked.group {
             format!(
@@ -730,7 +721,7 @@ impl Desktop {
                 .child(self.details_section_title(label("details.section.commandLine")))
                 .child(self.details_code("process-command", command, &mono));
         }
-        if !picked.group && info.is_some_and(|info| !boolean(info, "accessible")) {
+        if !picked.group && info.is_some_and(|info| !info.accessible) {
             body = body.child(
                 div()
                     .mt(px(14.))
@@ -858,6 +849,7 @@ impl Desktop {
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
     pub(in crate::frontend) fn missing_disk_hint(&self, requests: bool) -> String {
+        use argus_service::ServiceState;
         let processes = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
         let bytes = processes.iter().any(|p| {
             p.disk_read.is_some()
@@ -871,30 +863,23 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|e| e.disk_read_ops_total.is_some())
         });
-        let elevated = self
-            .data
-            .get(&Answer::Info)
-            .is_some_and(|info| boolean(info, "elevated"));
-        let service = self.data.get(&Answer::Privilege).filter(|s| s.is_object());
-        let reason = match service {
+        let info = &self.held.info;
+        let reason = match self.held.privilege.get() {
             // A privileged service from before requests were reported.
             _ if requests && bytes && !ops_total => "requests",
             _ if bytes => "pending",
             None => "unavailable",
-            _ if elevated => "unavailable",
-            Some(service) if text(service, "state") == "notInstalled" => "enable",
+            _ if info.elevated => "unavailable",
+            Some(service) if service.state == ServiceState::NotInstalled => "enable",
             Some(service) => {
-                let version = text(service, "version");
-                let app = self
-                    .data
-                    .get(&Answer::Info)
-                    .map(|info| text(info, "version"))
-                    .unwrap_or_default();
-                if boolean(service, "incompatible")
+                // A version that is not known is not taken for another one.
+                let version = service.version.as_deref().unwrap_or_default();
+                let app = info.version.as_str();
+                if service.incompatible
                     || (!version.is_empty() && !app.is_empty() && version != app)
                 {
                     "update"
-                } else if text(service, "state") == "stopped" && boolean(service, "authorized") {
+                } else if service.state == ServiceState::Stopped && service.authorized {
                     "start"
                 } else {
                     "service"

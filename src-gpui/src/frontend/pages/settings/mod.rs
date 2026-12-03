@@ -9,6 +9,7 @@
 use super::section_rail::RailEntry;
 use super::*;
 use crate::frontend::widgets::Tone;
+use crate::updater::UpdatePhase;
 
 mod animation;
 mod cards;
@@ -171,19 +172,17 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let settings = self.data[&Answer::Settings].clone();
         if self.nav.located.is_some() || self.nav.focus_rule.is_some() {
             window.request_animation_frame();
         }
         let sections = SECTIONS
             .into_iter()
             .enumerate()
-            .map(|(index, section)| {
-                self.settings_section_view(index, section, &settings, window, cx)
-            })
+            .map(|(index, section)| self.settings_section_view(index, section, window, cx))
             .collect();
-        let pending_update = self.data.get(&Answer::Updates).is_some_and(|s| {
-            matches!(text(s, "state"), "ready" | "available") && s["version"].is_string()
+        let pending_update = self.held.updates.get().is_some_and(|status| {
+            matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available)
+                && status.version.is_some()
         });
         let entries = SECTIONS
             .map(|section| RailEntry {
@@ -207,7 +206,6 @@ impl Desktop {
         &mut self,
         index: usize,
         section: &str,
-        settings: &Value,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -225,6 +223,7 @@ impl Desktop {
                 ));
                 let themes = ["system", "light", "dark"]
                     .map(|value| (value, label(&format!("settings.theme.{value}"))));
+                let theme = String::from(self.held.settings.theme);
                 cards.push(self.setting(
                     "theme",
                     self.glyph("ThemeIcon"),
@@ -233,7 +232,7 @@ impl Desktop {
                     None,
                     vec![self.setting_choices(
                         "theme",
-                        text(settings, "theme"),
+                        &theme,
                         &themes,
                         Some(|theme| crate::app_command::UiCommand::SetTheme {
                             theme: serde_json::from_value(json!(theme)).unwrap_or_default(),
@@ -332,7 +331,7 @@ impl Desktop {
                 let autostart = self.setting_toggle(
                     "autostart",
                     "settings.startup.autostart.title",
-                    boolean(settings, "autostart"),
+                    self.held.settings.autostart,
                     |enabled| crate::app_command::AppCommand::SetAutostart { enabled },
                     window,
                     cx,
@@ -349,7 +348,7 @@ impl Desktop {
                 cards.push(self.components_link(cx));
             }
             "hotkey" => {
-                cards.push(self.hotkey_card(settings, window, cx));
+                cards.push(self.hotkey_card(window, cx));
                 let view = self
                     .btn(
                         "shortcuts",
@@ -374,7 +373,7 @@ impl Desktop {
                 cards.push(self.administrator_card(false, window, cx));
                 cards.push(self.service_card(cx));
                 if self.kernel_sensors_supported() {
-                    cards.push(self.sensors_card(settings, window, cx));
+                    cards.push(self.sensors_card(window, cx));
                 }
                 cards.push(self.task_manager_card(cx));
             }
@@ -418,11 +417,10 @@ impl Desktop {
                     "settings.motion.chart.desc",
                     vec![chart],
                 ));
-                let acceleration_on = settings["hardwareAcceleration"].as_bool().unwrap_or(true);
+                let acceleration_on = self.held.settings.hardware_acceleration;
                 let acceleration = self.toggle(
                     "hardwareAcceleration",
                     label("settings.motion.acceleration.title"),
-                    // Until the settings are read, as saved settings without it.
                     acceleration_on,
                     false,
                     |this, on, window, cx| {
@@ -444,7 +442,7 @@ impl Desktop {
                     "settings.motion.acceleration.desc",
                     vec![acceleration],
                 ));
-                let gpu = self.gpu_select(settings, !acceleration_on, cx);
+                let gpu = self.gpu_select(!acceleration_on, cx);
                 cards.push(self.setting_text(
                     "graphicsAdapter",
                     "GpuIcon",
@@ -453,9 +451,9 @@ impl Desktop {
                     vec![gpu],
                 ));
             }
-            "data" => self.data_cards(settings, &mut cards, window, cx),
-            "rules" => self.rule_cards(settings, &mut cards, window, cx),
-            "update" => self.update_cards(settings, &mut cards, window, cx),
+            "data" => self.data_cards(&mut cards, window, cx),
+            "rules" => self.rule_cards(&mut cards, window, cx),
+            "update" => self.update_cards(&mut cards, window, cx),
             _ => {}
         }
         div()

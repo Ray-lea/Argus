@@ -116,6 +116,21 @@ pub enum DiskQueryState {
     ServiceUnavailable,
 }
 
+impl DiskQueryState {
+    /// The state's name, as it is serialized.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Unsupported => "unsupported",
+            Self::AccessDenied => "accessDenied",
+            Self::Unavailable => "unavailable",
+            Self::InvalidData => "invalidData",
+            Self::ServiceOutdated => "serviceOutdated",
+            Self::ServiceUnavailable => "serviceUnavailable",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiskQueryStatus {

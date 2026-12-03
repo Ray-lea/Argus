@@ -170,8 +170,13 @@ impl Desktop {
             self.show_portable_notice();
         }
         if self.options.fixture.is_some() && control["updateNotice"].as_bool() == Some(true) {
-            let status = self.data.get(&Answer::Updates).cloned().unwrap_or_default();
-            self.show_update_notice(text(&status, "state"), text(&status, "version"));
+            // With no status told, the notice of an update ready to install.
+            let status = self.held.updates.get();
+            let state = status.map_or(crate::updater::UpdatePhase::Ready, |status| status.state);
+            let version = status
+                .and_then(|status| status.version.clone())
+                .unwrap_or_default();
+            self.show_update_notice(state, &version);
         }
         if control["recordHotkey"].as_bool() == Some(true) {
             self.begin_hotkey(window, cx);

@@ -175,6 +175,22 @@ pub enum Issue {
     Editing,
 }
 
+impl Issue {
+    /// The name the issue is told by, which the page's texts are keyed by.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Invalid => "invalid",
+            Self::NoKey => "noKey",
+            Self::Unsupported => "unsupported",
+            Self::LockKey => "lockKey",
+            Self::NeedsModifier => "needsModifier",
+            Self::Reserved => "reserved",
+            Self::TaskManager => "taskManager",
+            Self::Editing => "editing",
+        }
+    }
+}
+
 /// Reads a stored or hand-written combination: any case, a few aliases, and
 /// `NumpadEnter` as `Enter` (the same key to Windows).
 pub fn parse(text: &str) -> Result<Accelerator, Issue> {

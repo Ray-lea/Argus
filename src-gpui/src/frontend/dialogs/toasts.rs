@@ -36,12 +36,12 @@ impl Desktop {
             return;
         }
         let away = if tray { "tray" } else { "minimized" };
-        let field = if tray {
-            "trayInterval"
+        let (field, hidden) = if tray {
+            ("trayInterval", self.held.settings.tray_interval)
         } else {
-            "minimizedInterval"
+            ("minimizedInterval", self.held.settings.minimized_interval)
         };
-        let hidden = number(&self.data[&Answer::Settings], field);
+        let hidden = hidden as f64;
         let shown = self.interval as f64;
         if hidden <= shown || (info.away_ms as f64) <= shown {
             return;

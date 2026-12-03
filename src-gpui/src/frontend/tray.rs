@@ -19,7 +19,9 @@ use super::monitors::TaskbarPanel;
 use super::pages::components::TaskbarChoice;
 use super::units::{ByteUnit, ByteUnitExt, GIGA};
 use super::*;
+use crate::settings::TrayMenu;
 use crate::shell::{Anchor, WindowHandle};
+use crate::updater::UpdatePhase;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::frontend) enum Kind {
@@ -1183,7 +1185,7 @@ impl Desktop {
     /// What the flyouts show now. `full_panel` adds the four 60-sample curves
     /// and the three busiest processes that only the quick panel displays.
     fn tray_readings(&self, full_panel: bool) -> Readings {
-        let menu = self.data[&Answer::Settings]["trayMenu"].as_str() == Some("menu");
+        let menu = self.held.settings.tray_menu == TrayMenu::Menu;
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Readings {
                 paused: self.paused,
@@ -1221,11 +1223,11 @@ impl Desktop {
         let rx_text = rate(received);
         let tx_text = rate(sent);
         let update = self
-            .data
-            .get(&Answer::Updates)
-            .filter(|s| matches!(text(s, "state"), "ready" | "available"))
-            .and_then(|s| s["version"].as_str())
-            .map(str::to_owned);
+            .held
+            .updates
+            .get()
+            .filter(|status| matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available))
+            .and_then(|status| status.version.clone());
         if !full_panel {
             return Readings {
                 cpu: f64::from(sys.cpu),
@@ -1349,10 +1351,10 @@ impl Desktop {
     /// Whether a flyout is used at all: the tray's hover card, the quick
     /// panel on a right click, or the taskbar monitor's panel.
     fn tray_flyouts_used(&self) -> bool {
-        let settings = &self.data[&Answer::Settings];
-        settings["trayCard"].as_bool().unwrap_or(true)
-            || settings["trayMenu"].as_str() != Some("menu")
-            || settings["taskbarMonitor"]["enabled"].as_bool() == Some(true)
+        let settings = &self.held.settings;
+        settings.tray_card
+            || settings.tray_menu == TrayMenu::Panel
+            || settings.taskbar_monitor.enabled
     }
 
     /// Makes the flyout window, hidden, unless it exists: a flyout then only
