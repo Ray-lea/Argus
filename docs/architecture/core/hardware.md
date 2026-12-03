@@ -177,6 +177,8 @@ IGCL 的温度、频率、电压及芯片能量不依赖电源域枚举。各项
 
 NVML 的初始化会唤醒全部 NVIDIA 适配器，因此推迟到首个 NVIDIA 适配器允许查询时加载。核心利用率用于覆盖部分驱动原生节点计时遗漏的 CUDA 等负载，不替代单独的 Windows 引擎曲线。
 
+驱动存储中的 `nvml.dll` 有一个 20 MiB 的数据节，初始化时被整体写入，其中只有约 0.3 MiB 不是零；此后的功耗与利用率查询只用到其中几十 KiB。初始化完成后，`nvml.rs` 把 NVML 映像的可写页移出工作集，进程的私有工作集因此少约 20 MiB。再次访问的页由 Windows 换回。
+
 ## NPU
 
 `npu.rs` 从 System32 加载 `dxcore.dll`，按 `DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU` 枚举硬件 NPU 适配器。枚举排除软件与 GPU 适配器，并从 `gpu.rs` 的显卡列表中扣除同一 LUID 的设备。
