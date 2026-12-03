@@ -1,8 +1,8 @@
 //! Reading a day's frames back, and the frame nearest a moment.
 use super::*;
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct FrameProcess {
     pub name: String,
     pub pid: u32,
@@ -20,12 +20,13 @@ pub struct FrameProcess {
     pub handles: Option<u32>,
 }
 /// How many processes a program ran in a frame.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct ProgramCount {
     pub name: String,
     pub count: u32,
 }
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct HistoryFrame {
     pub ts: i64,
     pub span: i64,

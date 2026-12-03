@@ -51,9 +51,7 @@ impl Desktop {
         }
         let pending_cmd = command.pending();
         let standing = command_backend::Standing {
-            cached: cache
-                .as_ref()
-                .is_some_and(|key| self.held.has(key) || self.data.contains_key(key)),
+            cached: cache.as_ref().is_some_and(|key| self.held.has(key)),
             skipped: &mut self.trace.skipped_request,
         };
         match self.backend.dispatch(command, &meta, standing, cx) {

@@ -2,13 +2,15 @@
 //! absolute time, and the gaps between recordings.
 use super::*;
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Column {
     pub mean: Vec<Option<f64>>,
     pub low: Vec<Option<f64>>,
     pub high: Vec<Option<f64>>,
 }
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct HistorySeries {
     /// UTC midnight of each sealed day contributing to this query, independent of bucket width.
     #[serde(rename = "mergedDays")]

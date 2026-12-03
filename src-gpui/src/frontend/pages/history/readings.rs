@@ -7,7 +7,6 @@ use crate::frontend::theme::{self, Palette, label};
 use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA};
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
-use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Unit {
@@ -438,24 +437,16 @@ pub(super) struct Channel {
     pub(super) service: bool,
 }
 
-pub(super) fn parse_channels(answer: &Value) -> Vec<Channel> {
+/// What the page keeps of the channels `history_channels` answers with.
+pub(super) fn channels(answer: &[argus_core::history::HistoryChannel]) -> Vec<Channel> {
     answer
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .filter_map(|channel| {
-                    Some(Channel {
-                        key: channel["key"].as_str()?.to_owned(),
-                        label: channel["label"]
-                            .as_str()
-                            .filter(|l| !l.is_empty())
-                            .map(str::to_owned),
-                        service: channel["service"].as_bool().unwrap_or(false),
-                    })
-                })
-                .collect()
+        .iter()
+        .map(|channel| Channel {
+            key: channel.key.clone(),
+            label: (!channel.label.is_empty()).then(|| channel.label.clone()),
+            service: channel.service,
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 /// The device part of a per-device key (`gpu.<id>.util` → `<id>`), whose ids

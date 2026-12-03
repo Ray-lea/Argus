@@ -330,8 +330,6 @@ struct Desktop {
     fixture_samples: bool,
     /// The host's answers the interface holds, each as its type.
     held: held::Held,
-    /// The history page's answers, as the JSON they came in.
-    data: HashMap<Answer, Value>,
     trace: state::FixtureTrace,
     pending: HashMap<u64, Pending>,
     next_request: u64,
@@ -459,7 +457,6 @@ impl Desktop {
             fixture_raw: None,
             fixture_samples: false,
             held,
-            data: HashMap::new(),
             trace: Default::default(),
             pending: HashMap::new(),
             next_request: 0,

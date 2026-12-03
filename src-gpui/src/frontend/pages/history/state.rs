@@ -3,8 +3,9 @@
 use super::readings::{Channel, Reading};
 use super::series::{DAY, HOUR, MINUTE, Points, SECOND, min_span};
 use super::transition::{Crossfade, OverlayFade, Reveal, ease_in_out, fade_in};
-use crate::frontend::held::Heard;
+use crate::frontend::held::{GivenPoints, Heard};
 use crate::frontend::theme::ease_out as ease;
+use argus_core::history::{HistoryFrame, HistoryTable};
 use argus_core::watch::WatchView;
 use gpui_kit::gpui::{Bounds, Pixels, Point};
 use serde_json::{Value, json};
@@ -397,9 +398,10 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) axes: std::collections::HashMap<u64, super::axes::AxisEase>,
     /// Whether an axis was easing in the last draw.
     pub(super) axes_moving: bool,
-    /// The table's processes: of a moment (`history_frame`), or of a range (`history_table`).
-    pub(super) frame: Option<Rc<Value>>,
-    pub(super) table: Option<Rc<Value>>,
+    /// The table's processes: of a moment (`history_frame`; nothing when no
+    /// frame is recorded there), or of a range (`history_table`).
+    pub(super) frame: Heard<Rc<HistoryFrame>>,
+    pub(super) table: Option<Rc<HistoryTable>>,
     /// The earliest record, for "All".
     pub(super) first: Option<i64>,
     /// A short note over the lanes ("Back to the latest"), and when it shows until.
@@ -447,24 +449,24 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) table_scroll: gpui_kit::gpui::UniformListScrollHandle,
     /// Memoized grouped/sorted rows of the history process table.
     pub(super) table_cache: Option<super::table::CachedHistoryTable>,
-    /// Last fixture payloads parsed into `points`, avoiding repeated JSON walks on pan/zoom.
-    pub(super) fixture_points: Option<Rc<Value>>,
+    /// The fixture's points that `points` were last made from.
+    pub(super) fixture_points: Option<Rc<GivenPoints>>,
     /// The observation a fixture's `points` were last made from.
     pub(super) fixture_watch: Heard<WatchView>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
-    pub(super) tip: Option<((i64, i64), Value)>,
+    pub(super) tip: Option<((i64, i64), super::tip::TipAnswer)>,
     pub(super) tip_for: Option<(i64, i64)>,
     tip_kind: super::tip::TipList,
     /// Distinguishes different process lists requested at the same time.
     pub(super) tip_generation: u64,
     /// Each process's trend over the window, for the table in moment mode.
-    pub(super) trends: Option<Rc<Value>>,
+    pub(super) trends: Option<Rc<HistoryTable>>,
     /// The process drawn on the lanes as a dashed curve, by name, and its
     /// readings over the window by trend key.
     pub(super) curve: Option<String>,
-    pub(super) curves: std::collections::HashMap<&'static str, Value>,
+    pub(super) curves: std::collections::HashMap<&'static str, Trends>,
     /// What each range-table query was last sent for, and when.
     pub(super) ranges_asked:
         std::collections::HashMap<crate::frontend::answers::Answer, (RangeAsked, Instant)>,
@@ -473,6 +475,14 @@ pub(in crate::frontend) struct HistoryState {
 /// A range-table query's window and trend: from, to, the trend's reading and
 /// how many points it has.
 pub(super) type RangeAsked = (i64, i64, &'static str, usize);
+
+/// A range table with the window it was asked for, which the answer does
+/// not name: each process's trend spreads evenly across it.
+pub(super) struct Trends {
+    pub(super) from: i64,
+    pub(super) to: i64,
+    pub(super) table: Rc<HistoryTable>,
+}
 
 /// The process page's categories, which the table takes when sorted by name.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -668,7 +678,7 @@ impl Default for HistoryState {
             reveal_moving: false,
             axes: Default::default(),
             axes_moving: false,
-            frame: None,
+            frame: Heard::NotYet,
             table: None,
             first: None,
             toast: None,

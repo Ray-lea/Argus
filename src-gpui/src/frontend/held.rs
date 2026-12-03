@@ -2,15 +2,21 @@
 //! in.
 //!
 //! `Answer` names an answer and `Held` keeps it. Not kept here are the lists
-//! the tables show (`NetworkLists`) and the history page's answers, which
-//! `Desktop::data` holds as the JSON they came in.
+//! the tables show (`NetworkLists`) and what the history page asks about the
+//! window it shows: the page keeps those with what it asked (`HistoryState`).
+//! A fixture gives them unasked, and they wait here for the page
+//! (`GivenHistory`).
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use argus_app::commands::{AppInfo, HistoryUsageView};
 use argus_core::details::ProcessDetails;
 use argus_core::filelock::LockReport;
 use argus_core::hardware::disk_details::DiskDetails;
+use argus_core::history::{
+    HistoryChannel, HistoryEvents, HistoryFrame, HistorySeries, HistoryTable,
+};
 use argus_core::rules::RuleStats;
 use argus_core::watch::WatchView;
 use argus_service::ServiceStatus;
@@ -66,6 +72,37 @@ impl<T> From<Option<T>> for Heard<T> {
     }
 }
 
+/// A fixture's points: the series the host would have answered with, and
+/// the window and the buckets' origin it would have been asked for.
+pub(in crate::frontend) struct GivenPoints {
+    pub(in crate::frontend) from: i64,
+    pub(in crate::frontend) to: i64,
+    pub(in crate::frontend) origin: i64,
+    pub(in crate::frontend) series: HistorySeries,
+}
+
+/// A fixture's range table, and the window it would have been asked for.
+pub(in crate::frontend) struct GivenTable {
+    pub(in crate::frontend) from: i64,
+    pub(in crate::frontend) to: i64,
+    pub(in crate::frontend) table: Rc<HistoryTable>,
+}
+
+/// What a fixture gives in place of the history page's queries about the
+/// window it shows. Each is shared as given, so that the page tells a newer
+/// one by its being another.
+#[derive(Default)]
+pub(in crate::frontend) struct GivenHistory {
+    pub(in crate::frontend) points: Option<Rc<GivenPoints>>,
+    pub(in crate::frontend) channels: Option<Vec<HistoryChannel>>,
+    /// The frame of every moment; nothing when none is recorded.
+    pub(in crate::frontend) frame: Heard<Rc<HistoryFrame>>,
+    /// The table of every range.
+    pub(in crate::frontend) table: Option<GivenTable>,
+    /// The first and the last record; nothing while nothing is recorded.
+    pub(in crate::frontend) range: Heard<(i64, i64)>,
+}
+
 /// The answers held.
 pub(in crate::frontend) struct Held {
     /// The settings and what goes with them, read at start and told again by
@@ -85,6 +122,12 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) debugger: Heard<String>,
     pub(in crate::frontend) rule_stats: Heard<HashMap<String, RuleStats>>,
     pub(in crate::frontend) history_usage: Heard<HistoryUsageView>,
+    /// The range picker's hours: the days recorded, in buckets of an hour.
+    pub(in crate::frontend) history_days: Heard<HistorySeries>,
+    /// The range picker's events.
+    pub(in crate::frontend) history_events: Heard<HistoryEvents>,
+    /// A fixture's answers to the history page's own queries.
+    pub(in crate::frontend) history_given: GivenHistory,
     /// Each process's details, by the key of its row: those asked for
     /// lately, as the details pane drops the rest (`details_track`).
     pub(in crate::frontend) details: HashMap<String, ProcessDetails>,
@@ -107,6 +150,9 @@ impl Held {
             debugger: Heard::NotYet,
             rule_stats: Heard::NotYet,
             history_usage: Heard::NotYet,
+            history_days: Heard::NotYet,
+            history_events: Heard::NotYet,
+            history_given: GivenHistory::default(),
             details: HashMap::new(),
             disk_details: HashMap::new(),
         }
@@ -169,6 +215,12 @@ impl Held {
             (Answer::HistoryUsage, AppReply::HistoryUsage(told)) => {
                 self.history_usage = Heard::Told(told.clone());
             }
+            (Answer::HistoryDays, AppReply::Series(told)) => {
+                self.history_days = Heard::Told(told.clone());
+            }
+            (Answer::HistoryEvents, AppReply::HistoryEvents(told)) => {
+                self.history_events = Heard::Told(told.clone());
+            }
             (Answer::Details(key), AppReply::ProcessDetails(told)) => {
                 self.details.insert(key.clone(), told.clone());
             }
@@ -194,6 +246,8 @@ impl Held {
             Answer::Debugger => self.debugger = Heard::NotYet,
             Answer::RuleStats => self.rule_stats = Heard::NotYet,
             Answer::HistoryUsage => self.history_usage = Heard::NotYet,
+            Answer::HistoryDays => self.history_days = Heard::NotYet,
+            Answer::HistoryEvents => self.history_events = Heard::NotYet,
             Answer::Details(key) => {
                 self.details.remove(key);
             }
@@ -204,9 +258,11 @@ impl Held {
         }
     }
 
-    /// Whether `answer` has come, whatever it said. False for an answer
+    /// Whether `answer` has come, whatever it said: for one of the history
+    /// page's own queries, whether a fixture gave it. False for an answer
     /// that is not kept here.
     pub(in crate::frontend) fn has(&self, answer: &Answer) -> bool {
+        let given = &self.history_given;
         match answer {
             Answer::Settings | Answer::Info => true,
             Answer::Privilege => self.privilege.came(),
@@ -219,6 +275,13 @@ impl Held {
             Answer::Debugger => self.debugger.came(),
             Answer::RuleStats => self.rule_stats.came(),
             Answer::HistoryUsage => self.history_usage.came(),
+            Answer::HistoryDays => self.history_days.came(),
+            Answer::HistoryEvents => self.history_events.came(),
+            Answer::HistoryPoints => given.points.is_some(),
+            Answer::HistoryChannels => given.channels.is_some(),
+            Answer::HistoryFrame => given.frame.came(),
+            Answer::HistoryTable => given.table.is_some(),
+            Answer::HistoryRange => given.range.came(),
             Answer::Details(key) => self.details.contains_key(key),
             Answer::DiskDetails(index) => self.disk_details.contains_key(index),
             _ => false,
@@ -277,10 +340,73 @@ mod tests {
         let mut held = Held::fresh();
         assert!(!held.keep(&Answer::Privilege, &debugger(None)));
         assert!(!held.has(&Answer::Privilege));
-        // The lists and the history page's answers are kept elsewhere.
         assert!(!held.keep(&Answer::HistoryDays, &debugger(None)));
         assert!(!held.has(&Answer::HistoryDays));
+        // The lists are kept elsewhere, and so is what the history page
+        // asks about its window: its reply is the page's to take.
         assert!(!held.has(&Answer::Services));
+        let table = AppReply::HistoryTable(Default::default());
+        for answer in [Answer::HistoryTable, Answer::HistoryTrends] {
+            assert!(!held.keep(&answer, &table));
+            assert!(!held.has(&answer));
+        }
+    }
+
+    #[test]
+    fn the_range_pickers_hours_and_events_are_held() {
+        let mut held = Held::fresh();
+        let hours = AppReply::Series(argus_core::history::HistorySeries {
+            ts: vec![3_600_000],
+            ..Default::default()
+        });
+        assert!(held.keep(&Answer::HistoryDays, &hours));
+        assert_eq!(
+            held.history_days.get().map(|hours| hours.ts.as_slice()),
+            Some(&[3_600_000][..])
+        );
+        // No event in the days asked for is an answer too.
+        assert!(held.keep(
+            &Answer::HistoryEvents,
+            &AppReply::HistoryEvents(Default::default())
+        ));
+        assert!(held.has(&Answer::HistoryDays) && held.has(&Answer::HistoryEvents));
+        held.forget(&Answer::HistoryEvents);
+        assert!(!held.has(&Answer::HistoryEvents));
+    }
+
+    #[test]
+    fn what_a_fixture_gives_the_history_page_counts_as_answered() {
+        use std::rc::Rc;
+        let mut held = Held::fresh();
+        let queries = [
+            Answer::HistoryPoints,
+            Answer::HistoryChannels,
+            Answer::HistoryFrame,
+            Answer::HistoryTable,
+            Answer::HistoryRange,
+        ];
+        for answer in &queries {
+            assert!(!held.has(answer), "{answer:?}");
+        }
+        let given = &mut held.history_given;
+        given.points = Some(Rc::new(super::GivenPoints {
+            from: 0,
+            to: 1,
+            origin: 0,
+            series: Default::default(),
+        }));
+        given.channels = Some(Vec::new());
+        // That no frame is recorded, and that nothing is, are answers.
+        given.frame = Heard::Nothing;
+        given.table = Some(super::GivenTable {
+            from: 0,
+            to: 1,
+            table: Rc::default(),
+        });
+        given.range = Heard::Nothing;
+        for answer in &queries {
+            assert!(held.has(answer), "{answer:?}");
+        }
     }
 
     #[test]

@@ -909,7 +909,19 @@ impl AppReply {
             "history_channels" => serde_json::from_value(value)
                 .map(Self::HistoryChannels)
                 .map_err(|_| decode_err()),
-            "history_frame" if value.is_null() => Ok(Self::HistoryFrame(None)),
+            "history_points" | "watch_points" => serde_json::from_value(value)
+                .map(Self::Series)
+                .map_err(|_| decode_err()),
+            "history_events" => serde_json::from_value(value)
+                .map(Self::HistoryEvents)
+                .map_err(|_| decode_err()),
+            // No frame at the moment asked for is told as null.
+            "history_frame" => serde_json::from_value(value)
+                .map(Self::HistoryFrame)
+                .map_err(|_| decode_err()),
+            "history_table" => serde_json::from_value(value)
+                .map(Self::HistoryTable)
+                .map_err(|_| decode_err()),
             "watch_process" => serde_json::from_value(value)
                 .map(Self::WatchProcess)
                 .map_err(|_| decode_err()),
@@ -938,14 +950,6 @@ impl AppReply {
             "history_usage" => serde_json::from_value(value)
                 .map(Self::HistoryUsage)
                 .map_err(|_| decode_err()),
-            // Replies whose types only serialize: there is nothing to read
-            // one back with. Refused, where the payload would be dropped and
-            // the command complete as if it had answered nothing.
-            "history_points" | "watch_points" | "history_events" | "history_frame"
-            | "history_table" => {
-                log::warn!("resolve: the reply of {command} cannot be read from JSON");
-                Err(decode_err())
-            }
             // A command that answers nothing. One given a payload is either
             // misnamed in the step file or missing above.
             _ if value.is_null() => Ok(Self::Unit),
@@ -1733,7 +1737,32 @@ mod tests {
             );
         }
 
-        // A reply that cannot be read back, with a payload or without.
+        // What the history page asks about its window: read as told, with
+        // whatever is left out the type's default; never without a payload,
+        // and not with what the history does not tell.
+        for command in ["history_points", "watch_points"] {
+            let series = json!({"bucket": 1000, "ts": [1000], "series": {"cpu": {"mean": [2.5]}}});
+            assert!(matches!(
+                AppReply::from_resolve(command, series),
+                Ok(AppReply::Series(series))
+                    if series.ts == [1000] && series.series["cpu"].mean == [Some(2.5)]
+            ));
+        }
+        let events = json!({"events": [{"kind": "gap", "from": 1, "to": 2, "reason": "sleep"}]});
+        assert!(matches!(
+            AppReply::from_resolve("history_events", events),
+            Ok(AppReply::HistoryEvents(events)) if events.events.len() == 1 && !events.truncated
+        ));
+        let table = json!({"recorded": 60_000, "processes": [{"name": "a.exe", "pid": 4}]});
+        assert!(matches!(
+            AppReply::from_resolve("history_table", table),
+            Ok(AppReply::HistoryTable(table))
+                if table.recorded == 60_000 && table.processes[0].pid == 4
+        ));
+        assert!(matches!(
+            AppReply::from_resolve("history_frame", json!({"ts": 5000, "span": 5000})),
+            Ok(AppReply::HistoryFrame(Some(frame))) if frame.ts == 5000 && frame.processes.is_empty()
+        ));
         for command in [
             "history_points",
             "watch_points",
@@ -1741,15 +1770,12 @@ mod tests {
             "history_table",
         ] {
             assert!(
-                AppReply::from_resolve(command, json!({})).is_err(),
-                "{command}"
-            );
-            assert!(
                 AppReply::from_resolve(command, Value::Null).is_err(),
                 "{command}"
             );
         }
-        assert!(AppReply::from_resolve("history_frame", json!({})).is_err());
+        let gap = json!({"events": [{"kind": "gap", "from": 1, "to": 2, "reason": "asleep"}]});
+        assert!(AppReply::from_resolve("history_events", gap).is_err());
 
         // A command that answers nothing takes no payload.
         assert!(matches!(

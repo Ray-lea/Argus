@@ -5,6 +5,7 @@
 //! lanes, goes to the live process or copies its name and PIDs.
 use super::state::{Section, TableMode};
 use super::*;
+use argus_core::history::{FrameProcess, HistoryFrame, HistoryTable, TableProcess};
 use widgets::Tone;
 
 /// Points in each process's trend.
@@ -117,29 +118,110 @@ pub(super) fn shown_columns(saved: &Value, mode: TableMode) -> Vec<&'static str>
     }
 }
 
+/// A recorded process: one of a moment's frame, or of a range's table.
+pub(super) trait Recorded {
+    fn name(&self) -> &str;
+    fn pid(&self) -> u32;
+    fn create_time(&self) -> Option<i64>;
+    /// Its reading by a column's key, as recorded; none where the column is
+    /// not recorded for it.
+    fn reading(&self, key: &str) -> Option<f64>;
+}
+
+/// A reading that is a number.
+fn finite(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
+}
+
+impl Recorded for FrameProcess {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn create_time(&self) -> Option<i64> {
+        self.create_time
+    }
+
+    fn reading(&self, key: &str) -> Option<f64> {
+        match key {
+            "cpu" => finite(f64::from(self.cpu)),
+            "mem" => Some(self.mem as f64),
+            "diskRead" => self.disk_read.and_then(finite),
+            "diskWrite" => self.disk_write.and_then(finite),
+            "io" => finite(self.io),
+            "net" => finite(self.net),
+            "gpu" => finite(f64::from(self.gpu)),
+            "gpuMem" => self.gpu_mem.map(|bytes| bytes as f64),
+            "power" => self.power.and_then(finite),
+            "threads" => self.threads.map(f64::from),
+            "handles" => self.handles.map(f64::from),
+            _ => None,
+        }
+    }
+}
+
+impl Recorded for TableProcess {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn create_time(&self) -> Option<i64> {
+        self.create_time
+    }
+
+    fn reading(&self, key: &str) -> Option<f64> {
+        let bytes = |bytes: u64| bytes as f64;
+        match key {
+            "cpu" => finite(self.cpu),
+            "cpuMax" => finite(self.cpu_max),
+            "mem" => Some(bytes(self.mem)),
+            "disk" => self.disk.map(bytes),
+            "diskRead" => self.disk_read.map(bytes),
+            "diskWrite" => self.disk_write.map(bytes),
+            "io" => Some(bytes(self.io)),
+            "net" => self.net.map(bytes),
+            "gpu" => finite(self.gpu),
+            "gpuMem" => self.gpu_mem.map(bytes),
+            "power" => self.power.and_then(finite),
+            "seen" => Some(self.seen as f64),
+            "threads" => self.threads.map(f64::from),
+            "handles" => self.handles.map(f64::from),
+            _ => None,
+        }
+    }
+}
+
 /// A process's value in a column; a disk total is its read and write together.
-fn value_of(process: &Value, key: &str) -> Option<f64> {
+fn value_of(process: &dyn Recorded, key: &str) -> Option<f64> {
     if key == "disk" {
-        let read = process["diskRead"].as_f64();
-        let write = process["diskWrite"].as_f64();
-        return match (read, write) {
-            (None, None) => process["disk"].as_f64(),
+        return match (process.reading("diskRead"), process.reading("diskWrite")) {
+            (None, None) => process.reading("disk"),
             (a, b) => Some(a.unwrap_or(0.) + b.unwrap_or(0.)),
         };
     }
-    process[key].as_f64()
+    process.reading(key)
 }
 
 /// A process's reading for the trend or tooltip key: CPU and GPU in percent,
 /// memory in bytes, disk and network in bytes per second (a range's totals
 /// divided by `seconds`).
-pub(super) fn process_value(process: &Value, key: &str, seconds: Option<f64>) -> Option<f64> {
+pub(super) fn process_value(
+    process: &dyn Recorded,
+    key: &str,
+    seconds: Option<f64>,
+) -> Option<f64> {
     let value = match key {
         "disk" => value_of(process, "disk"),
-        "net" => process["net"].as_f64(),
-        "mem" => process["mem"].as_f64(),
-        "gpu" => process["gpu"].as_f64(),
-        _ => process["cpu"].as_f64(),
+        "net" | "mem" | "gpu" => process.reading(key),
+        _ => process.reading("cpu"),
     }?;
     Some(match (key, seconds) {
         ("disk" | "net", Some(seconds)) => value / seconds.max(1.),
@@ -160,42 +242,32 @@ pub(super) fn format_process(key: &str, value: f64, bits: bool) -> String {
 #[derive(Clone, Copy)]
 enum ProcRef<'a> {
     Live(&'a argus_core::ProcessRow),
-    Recorded(&'a Value),
+    Recorded(&'a dyn Recorded),
 }
 
 impl<'a> ProcRef<'a> {
     fn name(self) -> &'a str {
         match self {
             Self::Live(p) => p.name.as_ref(),
-            Self::Recorded(v) => text(v, "name"),
+            Self::Recorded(p) => p.name(),
         }
     }
 
-    fn pid_i64(self) -> Option<i64> {
+    fn pid(self) -> u32 {
         match self {
-            Self::Live(p) => Some(i64::from(p.pid)),
-            Self::Recorded(v) => v["pid"].as_i64(),
-        }
-    }
-
-    fn pid_u32(self) -> Option<u32> {
-        match self {
-            Self::Live(p) => Some(p.pid),
-            Self::Recorded(v) => v["pid"].as_u64().and_then(|n| u32::try_from(n).ok()),
+            Self::Live(p) => p.pid,
+            Self::Recorded(p) => p.pid(),
         }
     }
 
     fn pid_display(self) -> String {
-        match self {
-            Self::Live(p) => p.pid.to_string(),
-            Self::Recorded(v) => v["pid"].to_string(),
-        }
+        self.pid().to_string()
     }
 
     fn create_time(self) -> Option<i64> {
         match self {
             Self::Live(p) => Some(p.create_time.0),
-            Self::Recorded(v) => v["createTime"].as_i64(),
+            Self::Recorded(p) => p.create_time(),
         }
     }
 
@@ -203,21 +275,23 @@ impl<'a> ProcRef<'a> {
         match self {
             // The process table's reading of the same quantity.
             Self::Live(p) => series::live_process_value(p, key),
-            Self::Recorded(v) => value_of(v, key),
+            Self::Recorded(p) => value_of(p, key),
         }
     }
 
+    /// What kind of program it is, which only a running process tells; a
+    /// recorded one's name is looked up instead (`Kinds::section`).
     fn app_window(self) -> bool {
         match self {
             Self::Live(p) => p.app_window,
-            Self::Recorded(v) => boolean(v, "appWindow"),
+            Self::Recorded(_) => false,
         }
     }
 
     fn windows_process(self) -> bool {
         match self {
             Self::Live(p) => p.windows_process,
-            Self::Recorded(v) => boolean(v, "windowsProcess"),
+            Self::Recorded(_) => false,
         }
     }
 
@@ -227,7 +301,7 @@ impl<'a> ProcRef<'a> {
         if created >= end {
             return None;
         }
-        let pid = self.pid_u32()?;
+        let pid = self.pid();
         let name = self.name();
         match self {
             Self::Live(_) => Some(json!({
@@ -315,12 +389,50 @@ struct PreparedTable {
     rows: Vec<PreparedRow>,
 }
 
+/// What the table lists when it is not the running processes.
+#[derive(Clone)]
+enum Listed {
+    /// The frame of a moment; none when no frame is recorded there.
+    Moment(Option<Rc<HistoryFrame>>),
+    /// The table of a range.
+    Range(Rc<HistoryTable>),
+}
+
+impl Listed {
+    /// Whether both are one answer, not only alike: a newer answer is listed
+    /// anew.
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Moment(Some(a)), Self::Moment(Some(b))) => Rc::ptr_eq(a, b),
+            (Self::Moment(None), Self::Moment(None)) => true,
+            (Self::Range(a), Self::Range(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// The moment's frame, when one is recorded there.
+    fn frame(&self) -> Option<&HistoryFrame> {
+        match self {
+            Self::Moment(frame) => frame.as_deref(),
+            Self::Range(_) => None,
+        }
+    }
+
+    /// The range's table.
+    fn table(&self) -> Option<&HistoryTable> {
+        match self {
+            Self::Moment(_) => None,
+            Self::Range(table) => Some(table),
+        }
+    }
+}
+
 struct TableCacheKey {
     mode: TableMode,
     live: bool,
     snapshot: Option<Arc<argus_core::Snapshot>>,
-    answer: Option<Rc<Value>>,
-    trends: Option<Rc<Value>>,
+    answer: Option<Listed>,
+    trends: Option<Rc<HistoryTable>>,
     frame: Option<i64>,
     seconds_bits: u64,
     bits: bool,
@@ -342,7 +454,12 @@ impl PartialEq for TableCacheKey {
             (None, None) => true,
             _ => false,
         };
-        let same_rc = |left: &Option<Rc<Value>>, right: &Option<Rc<Value>>| match (left, right) {
+        let same_answer = match (&self.answer, &other.answer) {
+            (Some(a), Some(b)) => a.same(b),
+            (None, None) => true,
+            _ => false,
+        };
+        let same_trends = match (&self.trends, &other.trends) {
             (Some(a), Some(b)) => Rc::ptr_eq(a, b),
             (None, None) => true,
             _ => false,
@@ -350,8 +467,8 @@ impl PartialEq for TableCacheKey {
         self.mode == other.mode
             && self.live == other.live
             && same_arc
-            && same_rc(&self.answer, &other.answer)
-            && same_rc(&self.trends, &other.trends)
+            && same_answer
+            && same_trends
             && self.frame == other.frame
             && self.seconds_bits == other.seconds_bits
             && self.bits == other.bits
@@ -451,12 +568,8 @@ impl Desktop {
                     .perf
                     .history
                     .frame
-                    .as_ref()
-                    .and_then(|frame| {
-                        frame["ts"]
-                            .as_i64()
-                            .or_else(|| frame["system"]["ts"].as_i64())
-                    })
+                    .get()
+                    .map(|frame| frame.ts)
                     .unwrap_or_else(|| self.history_moment());
                 let time = with_offset(moment_label(at, true), at, self.history_offsets_differ());
                 if self.perf.history.pin.is_none() && self.perf.history.follow {
@@ -498,8 +611,12 @@ impl Desktop {
         let live = mode == TableMode::Moment && self.history_table_live();
         let answer = match mode {
             TableMode::Moment if live => None,
-            TableMode::Moment => self.perf.history.frame.clone(),
-            TableMode::Range => self.perf.history.table.clone(),
+            TableMode::Moment => match &self.perf.history.frame {
+                Heard::NotYet => None,
+                Heard::Nothing => Some(Listed::Moment(None)),
+                Heard::Told(frame) => Some(Listed::Moment(Some(frame.clone()))),
+            },
+            TableMode::Range => self.perf.history.table.clone().map(Listed::Range),
         };
         let no_answer = answer.is_none();
         // Live processes are the running ones: any of them can be gone to.
@@ -508,7 +625,8 @@ impl Desktop {
         } else {
             answer
                 .as_ref()
-                .and_then(|a| a["ts"].as_i64().or_else(|| a["system"]["ts"].as_i64()))
+                .and_then(Listed::frame)
+                .map(|frame| frame.ts)
         };
         let seconds = match mode {
             TableMode::Moment => 1.,
@@ -516,7 +634,8 @@ impl Desktop {
                 let (from, to) = self.history_table_range();
                 answer
                     .as_ref()
-                    .and_then(|a| a["recorded"].as_f64())
+                    .and_then(Listed::table)
+                    .map(|table| table.recorded as f64)
                     .unwrap_or((to - from) as f64)
                     .max(1000.)
                     / 1000.
@@ -594,42 +713,47 @@ impl Desktop {
             cached.data.clone()
         } else {
             let live_slice = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
+            let recorded = |process| ProcRef::Recorded(process);
             let processes: Vec<ProcRef<'_>> = if live {
                 live_slice.iter().map(ProcRef::Live).collect()
             } else {
-                answer
-                    .as_deref()
-                    .map(|a| {
-                        values(&a["processes"])
-                            .iter()
-                            .map(ProcRef::Recorded)
-                            .collect()
-                    })
-                    .unwrap_or_default()
+                match &answer {
+                    Some(Listed::Moment(Some(frame))) => frame
+                        .processes
+                        .iter()
+                        .map(|process| recorded(process))
+                        .collect(),
+                    Some(Listed::Range(table)) => table
+                        .processes
+                        .iter()
+                        .map(|process| recorded(process))
+                        .collect(),
+                    Some(Listed::Moment(None)) | None => Vec::new(),
+                }
             };
             // Trends: a range's own; in moment mode, each process over the window.
-            let trend_source: &[Value] = match mode {
+            let trend_source: &[TableProcess] = match mode {
                 TableMode::Range => answer
-                    .as_deref()
-                    .map_or(&[][..], |a| values(&a["processes"])),
+                    .as_ref()
+                    .and_then(Listed::table)
+                    .map_or(&[][..], |table| &table.processes),
                 TableMode::Moment => moment_trends
                     .as_deref()
-                    .map_or(&[][..], |t| values(&t["processes"])),
+                    .map_or(&[][..], |trends| &trends.processes),
             };
-            let trend_of = |process: &Value| -> Option<Rc<Vec<Option<f64>>>> {
-                process["trend"]
-                    .as_array()
-                    .map(|list| Rc::new(list.iter().map(Value::as_f64).collect()))
-            };
-            type InstanceKey = (String, Option<i64>, Option<i64>);
+            type InstanceKey = (String, u32, Option<i64>);
             type SharedTrend = Rc<Vec<Option<f64>>>;
             let mut trend_by_name: HashMap<String, Vec<Option<f64>>> = HashMap::new();
             let mut trend_by_instance: HashMap<InstanceKey, SharedTrend> = HashMap::new();
             for process in trend_source {
-                let Some(trend) = trend_of(process) else {
-                    continue;
-                };
-                let name = text(process, "name").to_lowercase();
+                let trend: SharedTrend = Rc::new(
+                    process
+                        .trend
+                        .iter()
+                        .map(|value| value.and_then(finite))
+                        .collect(),
+                );
+                let name = process.name.to_lowercase();
                 let sum = trend_by_name.entry(name.clone()).or_default();
                 if sum.len() < trend.len() {
                     sum.resize(trend.len(), None);
@@ -639,14 +763,7 @@ impl Desktop {
                         sum[i] = Some(sum[i].unwrap_or(0.) + v);
                     }
                 }
-                trend_by_instance.insert(
-                    (
-                        name,
-                        process["pid"].as_i64(),
-                        process["createTime"].as_i64(),
-                    ),
-                    trend,
-                );
+                trend_by_instance.insert((name, process.pid, process.create_time), trend);
             }
             let trend_by_name: HashMap<String, Rc<Vec<Option<f64>>>> = trend_by_name
                 .into_iter()
@@ -654,11 +771,7 @@ impl Desktop {
                 .collect();
             let instance_trend = |process: ProcRef<'_>, name_lower: &str| {
                 trend_by_instance
-                    .get(&(
-                        name_lower.to_owned(),
-                        process.pid_i64(),
-                        process.create_time(),
-                    ))
+                    .get(&(name_lower.to_owned(), process.pid(), process.create_time()))
                     .cloned()
             };
             // Per-process network needs the privileged service under a standard user.

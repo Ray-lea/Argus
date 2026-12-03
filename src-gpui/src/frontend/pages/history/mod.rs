@@ -27,7 +27,7 @@ use argus_core::watch::WatchState;
 use readings::Reading;
 use series::{FRAME, HOUR, MINUTE, Points, SECOND};
 pub(in crate::frontend) use state::HistoryState;
-use state::{Range, Source, TableMode};
+use state::{Range, Source, TableMode, Trends};
 
 /// Commands from the page's menus and buttons.
 #[derive(Clone, Debug)]
@@ -123,11 +123,13 @@ fn watch_fixture_points(points: &[argus_core::watch::WatchPoint]) -> Points {
         .map(str::to_owned)
         .to_vec(),
     };
-    let answer = json!(query.recorded(points));
-    Points::parse(
-        &answer,
-        &json!({"from": first - series::DAY, "to": last,
-        "bucket": SECOND, "origin": 0, "keys": query.keys}),
+    Points::from_series(
+        query.recorded(points),
+        first - series::DAY,
+        last,
+        SECOND,
+        0,
+        query.keys,
     )
 }
 
@@ -1362,39 +1364,40 @@ impl Desktop {
             self.perf.history.anchor(clock);
             return;
         }
-        let raw_points = self.data.get(&Answer::HistoryPoints);
-        if self.perf.history.fixture_points.as_deref() != raw_points {
-            self.perf.history.points = raw_points.map(|answer| {
-                let keys = answer["series"]
-                    .as_object()
-                    .map(|series| series.keys().cloned().collect::<Vec<_>>())
-                    .unwrap_or_default();
-                let args = json!({"from": answer["from"], "to": answer["to"], "bucket": answer["bucket"],
-                    "origin": answer["origin"], "keys": keys});
-                Points::parse(answer, &args)
+        // What the fixture gives is shared as given: newer points are told
+        // by their being others, and the frame and the table keep the
+        // table's rows for as long as they are the same.
+        let given = &self.held.history_given;
+        let made = match (&self.perf.history.fixture_points, &given.points) {
+            (Some(made), Some(given)) => Rc::ptr_eq(made, given),
+            (None, None) => true,
+            _ => false,
+        };
+        if !made {
+            self.perf.history.points = given.points.as_deref().map(|given| {
+                // The readings the series holds are those asked for.
+                let keys = given.series.series.keys().cloned().collect();
+                Points::from_series(
+                    given.series.clone(),
+                    given.from,
+                    given.to,
+                    FRAME,
+                    given.origin,
+                    keys,
+                )
             });
-            self.perf.history.fixture_points = raw_points.cloned().map(Rc::new);
+            self.perf.history.fixture_points = given.points.clone();
         }
-        if let Some(answer) = self.data.get(&Answer::HistoryChannels) {
-            let channels = readings::parse_channels(answer);
-            if channels.len() != self.perf.history.channels.len() {
-                self.perf.history.channels = channels;
-                self.history_catalogue();
-                self.history_restore_default_overlay();
-            }
+        self.perf.history.frame = given.frame.clone();
+        self.perf.history.table = given.table.as_ref().map(|given| given.table.clone());
+        self.perf.history.first = given.range.get().map(|(first, _)| *first);
+        if let Some(channels) = given.channels.as_deref().map(readings::channels)
+            && channels.len() != self.perf.history.channels.len()
+        {
+            self.perf.history.channels = channels;
+            self.history_catalogue();
+            self.history_restore_default_overlay();
         }
-        let raw_frame = self.data.get(&Answer::HistoryFrame);
-        if self.perf.history.frame.as_deref() != raw_frame {
-            self.perf.history.frame = raw_frame.cloned().map(Rc::new);
-        }
-        let raw_table = self.data.get(&Answer::HistoryTable);
-        if self.perf.history.table.as_deref() != raw_table {
-            self.perf.history.table = raw_table.cloned().map(Rc::new);
-        }
-        self.perf.history.first = self
-            .data
-            .get(&Answer::HistoryRange)
-            .and_then(|range| range[0].as_i64());
         let clock = self.history_clock();
         self.perf.history.anchor(clock);
     }
@@ -1456,16 +1459,7 @@ impl Desktop {
         // The range picker's hours and events: kept for it as they come.
         if let Some(key @ (Answer::HistoryDays | Answer::HistoryEvents)) = cache {
             if let Ok(reply) = result {
-                let answer = match reply {
-                    AppReply::Series(series) => {
-                        serde_json::to_value(series).expect("serializable history series")
-                    }
-                    AppReply::HistoryEvents(events) => {
-                        serde_json::to_value(events).expect("serializable history events")
-                    }
-                    _ => Value::Null,
-                };
-                self.data.insert(key.clone(), answer);
+                self.held.keep(key, reply);
             }
             self.history_redraw(window, cx);
             return true;
@@ -1481,13 +1475,13 @@ impl Desktop {
             {
                 if let Ok(reply) = result {
                     let answer = match reply {
-                        AppReply::HistoryFrame(frame) => {
-                            serde_json::to_value(frame).expect("serializable history frame")
+                        AppReply::HistoryFrame(Some(frame)) => {
+                            tip::TipAnswer::Frame(Rc::new(frame.clone()))
                         }
                         AppReply::HistoryTable(table) => {
-                            serde_json::to_value(table).expect("serializable history table")
+                            tip::TipAnswer::Table(Rc::new(table.clone()))
                         }
-                        _ => Value::Null,
+                        _ => tip::TipAnswer::Nothing,
                     };
                     self.perf.history.tip = Some((point, answer));
                     self.redraw_region_alone(regions::RegionKind::HistoryChart, window);
@@ -1619,8 +1613,7 @@ impl Desktop {
                 }
             }
             (PendingCommand::Unit("history_channels"), AppReply::HistoryChannels(channels)) => {
-                let val = serde_json::to_value(channels).expect("serializable history channels");
-                let channels = readings::parse_channels(&val);
+                let channels = readings::channels(channels);
                 if channels.len() != self.perf.history.channels.len()
                     || channels
                         .iter()
@@ -1636,9 +1629,7 @@ impl Desktop {
             }
             (PendingCommand::HistoryFrame { ts }, AppReply::HistoryFrame(frame)) => {
                 if Some(*ts) == self.perf.history.frame_at {
-                    self.perf.history.frame = Some(Rc::new(
-                        serde_json::to_value(frame).expect("serializable history frame"),
-                    ));
+                    self.perf.history.frame = frame.clone().map(Rc::new).into();
                 }
             }
             (
@@ -1647,22 +1638,23 @@ impl Desktop {
                 },
                 AppReply::HistoryTable(table),
             ) => {
-                let val = serde_json::to_value(table).expect("serializable history table");
+                let table = Rc::new(table.clone());
                 match cache {
-                    Some(Answer::HistoryTrends) => self.perf.history.trends = Some(Rc::new(val)),
+                    Some(Answer::HistoryTrends) => self.perf.history.trends = Some(table),
                     Some(Answer::HistoryCurve(_)) => {
                         if let Some(key) = ["cpu", "mem", "disk", "net", "gpu"]
                             .into_iter()
                             .find(|k| *k == trend.as_str())
                         {
                             // The answer holds no window of its own: kept with the one asked.
-                            let mut val = val;
-                            val["from"] = json!(*from);
-                            val["to"] = json!(*to);
-                            self.perf.history.curves.insert(key, val);
+                            let (from, to) = (*from, *to);
+                            self.perf
+                                .history
+                                .curves
+                                .insert(key, Trends { from, to, table });
                         }
                     }
-                    _ => self.perf.history.table = Some(Rc::new(val)),
+                    _ => self.perf.history.table = Some(table),
                 }
             }
             (PendingCommand::Unit("history_range"), AppReply::HistoryRange(range)) => {

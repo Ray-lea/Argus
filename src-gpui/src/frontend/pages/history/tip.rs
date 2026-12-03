@@ -28,6 +28,17 @@ pub(super) enum TipList {
     Nothing,
 }
 
+/// What the tooltip's list was answered with for its point.
+#[derive(Clone)]
+pub(super) enum TipAnswer {
+    /// The frame of a moment.
+    Frame(Rc<argus_core::history::HistoryFrame>),
+    /// The range table over a bucket.
+    Table(Rc<argus_core::history::HistoryTable>),
+    /// No frame is recorded there.
+    Nothing,
+}
+
 /// The sampling cadence a sample `span` after the one before it shows, to
 /// the half second, so that a sampler waking a little early or late reads
 /// as its cadence: 1 s, or a background one of 5 s.
@@ -69,21 +80,33 @@ impl Desktop {
         let Some((_, answer)) = &self.perf.history.tip else {
             return Vec::new();
         };
-        // A range answer holds totals over the time recorded.
-        let seconds = answer["recorded"].as_f64().map(|ms| ms / 1000.);
         let mut by_name: Vec<(String, f64)> = Vec::new();
-        for process in values(&answer["processes"]) {
-            let Some(value) = table::process_value(process, key, seconds) else {
-                continue;
+        let mut add = |name: &str, value: Option<f64>| {
+            let Some(value) = value else {
+                return;
             };
-            let name = text(process, "name").to_owned();
             match by_name
                 .iter_mut()
-                .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+                .find(|(n, _)| n.eq_ignore_ascii_case(name))
             {
                 Some((_, sum)) => *sum += value,
-                None => by_name.push((name, value)),
+                None => by_name.push((name.to_owned(), value)),
             }
+        };
+        match answer {
+            TipAnswer::Frame(frame) => {
+                for process in &frame.processes {
+                    add(&process.name, table::process_value(process, key, None));
+                }
+            }
+            TipAnswer::Table(table) => {
+                // A range answer holds totals over the time recorded.
+                let seconds = Some(table.recorded as f64 / 1000.);
+                for process in &table.processes {
+                    add(&process.name, table::process_value(process, key, seconds));
+                }
+            }
+            TipAnswer::Nothing => {}
         }
         by_name.retain(|(_, v)| *v > 0.);
         by_name.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -122,12 +145,20 @@ impl Desktop {
         }
         if self.options.fixture.is_some() {
             // A fixture holds one frame and one range table.
+            let given = &self.held.history_given;
             let answer = if frame_of {
-                self.data.get(&Answer::HistoryFrame)
+                match &given.frame {
+                    Heard::NotYet => None,
+                    Heard::Nothing => Some(TipAnswer::Nothing),
+                    Heard::Told(frame) => Some(TipAnswer::Frame(frame.clone())),
+                }
             } else {
-                self.data.get(&Answer::HistoryTable)
+                given
+                    .table
+                    .as_ref()
+                    .map(|given| TipAnswer::Table(given.table.clone()))
             };
-            self.perf.history.tip = answer.map(|answer| (point, answer.clone()));
+            self.perf.history.tip = answer.map(|answer| (point, answer));
             return;
         }
         if frame_of {
@@ -390,23 +421,16 @@ impl Desktop {
                         // while the one for this point is on its way, as the
                         // processes' ranking is, so the rows do not empty and
                         // fill again with every step of the pointer.
-                        let answer = self
-                            .perf
-                            .history
-                            .tip
-                            .as_ref()
-                            .map(|(_, answer)| answer)
-                            .filter(|answer| answer["system"].is_object());
+                        let answer = match &self.perf.history.tip {
+                            Some((_, TipAnswer::Frame(frame))) => Some(frame),
+                            _ => None,
+                        };
                         let programs: Vec<(String, u64)> = answer
-                            .map(|answer| {
-                                values(&answer["programs"])
+                            .map(|frame| {
+                                frame
+                                    .programs
                                     .iter()
-                                    .filter_map(|program| {
-                                        Some((
-                                            text(program, "name").to_owned(),
-                                            program["count"].as_u64()?,
-                                        ))
-                                    })
+                                    .map(|program| (program.name.clone(), u64::from(program.count)))
                                     .collect()
                             })
                             .unwrap_or_default();
@@ -425,9 +449,15 @@ impl Desktop {
                             // The other programs, and the processes they have:
                             // a row of its own, kept while not known, so the
                             // tooltip keeps its height.
-                            let rest = answer.and_then(|answer| {
-                                let distinct = answer["programCount"].as_u64().unwrap_or(0);
-                                let total = answer["system"]["processes"].as_f64().unwrap_or(0.);
+                            let rest = answer.and_then(|frame| {
+                                let distinct = u64::from(frame.program_count);
+                                let total = frame
+                                    .system
+                                    .get("processes")
+                                    .copied()
+                                    .flatten()
+                                    .filter(|processes| processes.is_finite())
+                                    .unwrap_or(0.);
                                 let listed: u64 = programs[..shown].iter().map(|(_, n)| n).sum();
                                 (distinct > shown as u64).then(|| {
                                     (distinct - shown as u64, (total - listed as f64).max(0.))

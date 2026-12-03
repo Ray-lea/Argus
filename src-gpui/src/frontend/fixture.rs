@@ -8,12 +8,15 @@
 //! refused: the interface would have read them as nothing at all, and the
 //! test would have failed far from the cause or not at all.
 //!
-//! An answer read this way is kept as its type (`held`). The last arm of
-//! `answer` lists the answers that are not read yet and are kept as the JSON
-//! given: the history page keeps its answers itself and reads the request's
-//! arguments out of the same entry.
+//! An answer read this way is kept as its type (`held`). The history page
+//! keeps what it asks about the window it shows with what it asked, so a
+//! fixture's points and range table name their window beside the answer
+//! (`PointsGiven`, `TableGiven`), and wait for the page in
+//! `Held::history_given`. The answers the page asks for one moment, lane or
+//! range only (the last arm of `answer`) cannot be given.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
@@ -22,10 +25,14 @@ use serde_json::{Value, json};
 
 use super::Desktop;
 use super::answers::Answer;
+use super::held::{GivenPoints, GivenTable};
 use crate::app_command::AppReply;
 use argus_app::commands::{AppInfo, HistoryUsageView};
 use argus_app::config::{BuildKind, build_kind};
 use argus_core::connections::Connection;
+use argus_core::history::{
+    HistoryChannel, HistoryEvents, HistoryFrame, HistorySeries, HistoryTable,
+};
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
 
@@ -80,8 +87,12 @@ enum Entry {
     /// Kept among the host's answers as the reply the command would have
     /// given.
     Reply(Answer, Box<AppReply>),
-    /// An answer that is not read yet, kept as given.
-    Unread(Answer, Value),
+    /// The history page's own queries, answered for whatever it asks.
+    HistoryPoints(GivenPoints),
+    HistoryChannels(Vec<HistoryChannel>),
+    HistoryFrame(Option<HistoryFrame>),
+    HistoryTable(GivenTable),
+    HistoryRange(Option<(i64, i64)>),
 }
 
 /// Whether a value says nothing: a type may leave such a field out when it
@@ -187,6 +198,35 @@ fn info(given: &Value) -> Result<Entry, Refused> {
         .map_err(|error| Refused::Value(error.to_string()))
 }
 
+/// A fixture's points as it writes them: the series `history_points` would
+/// have answered, with the window and the buckets' origin of the request
+/// beside its fields.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct PointsGiven {
+    from: i64,
+    to: i64,
+    origin: i64,
+    #[serde(flatten)]
+    series: HistorySeries,
+}
+
+/// A fixture's range table as it writes it: what `history_table` would have
+/// answered, with the window of the request beside its fields.
+#[derive(Default, Deserialize, Serialize)]
+#[serde(default)]
+struct TableGiven {
+    from: i64,
+    to: i64,
+    #[serde(flatten)]
+    table: HistoryTable,
+}
+
+/// Why an answer the history page asks for one moment, lane or range only
+/// is not taken.
+const ASKED_ONLY: &str = "the history page keeps this answer with what it asked: \
+                          a fixture gives historyPoints, historyFrame and historyTable instead";
+
 /// What a fixture gives for `answer`, as the interface keeps it.
 fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
     use argus_core::details::ProcessDetails;
@@ -218,19 +258,32 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given, |details| {
             AppReply::DiskDetails(Box::new(details))
         }),
-        // Kept as given, unread (see the module's note).
-        Answer::HistoryRange
-        | Answer::HistoryDays
-        | Answer::HistoryPoints
-        | Answer::HistoryEvents
-        | Answer::HistoryChannels
-        | Answer::HistoryFrame
-        | Answer::HistoryTable
-        | Answer::HistoryTip
+        Answer::HistoryDays => answered::<HistorySeries>(answer, given, AppReply::Series),
+        Answer::HistoryEvents => answered::<HistoryEvents>(answer, given, AppReply::HistoryEvents),
+        Answer::HistoryPoints => read::<PointsGiven>(given).map(|(read, _)| {
+            Entry::HistoryPoints(GivenPoints {
+                from: read.from,
+                to: read.to,
+                origin: read.origin,
+                series: read.series,
+            })
+        }),
+        Answer::HistoryChannels => read(given).map(|(list, _)| Entry::HistoryChannels(list)),
+        Answer::HistoryFrame => read(given).map(|(frame, _)| Entry::HistoryFrame(frame)),
+        Answer::HistoryTable => read::<TableGiven>(given).map(|(read, _)| {
+            Entry::HistoryTable(GivenTable {
+                from: read.from,
+                to: read.to,
+                table: Rc::new(read.table),
+            })
+        }),
+        Answer::HistoryRange => read(given).map(|(range, _)| Entry::HistoryRange(range)),
+        // Asked for one moment, lane or range (see the module's note).
+        Answer::HistoryTip
         | Answer::HistoryOverview
         | Answer::HistoryTrends
         | Answer::HistoryAhead(_)
-        | Answer::HistoryCurve(_) => Ok(Entry::Unread(answer, given.clone())),
+        | Answer::HistoryCurve(_) => Err(Refused::Value(ASKED_ONLY.into())),
     }
 }
 
@@ -280,9 +333,17 @@ impl Desktop {
                 let kept = self.held.keep(&answer, &reply);
                 debug_assert!(kept, "{answer:?} is read as the reply it is kept in");
             }
-            Entry::Unread(answer, given) => {
-                self.data.insert(answer, given);
+            Entry::HistoryPoints(points) => {
+                self.held.history_given.points = Some(Rc::new(points));
             }
+            Entry::HistoryChannels(channels) => {
+                self.held.history_given.channels = Some(channels);
+            }
+            Entry::HistoryFrame(frame) => {
+                self.held.history_given.frame = frame.map(Rc::new).into();
+            }
+            Entry::HistoryTable(table) => self.held.history_given.table = Some(table),
+            Entry::HistoryRange(range) => self.held.history_given.range = range.into(),
         }
         Ok(())
     }
@@ -300,7 +361,6 @@ mod tests {
         match entry(name, &given) {
             Ok(Entry::Reply(_, reply)) => reply.into_value(),
             Ok(Entry::Info(info)) => serde_json::to_value(info).unwrap(),
-            Ok(Entry::Unread(_, given)) => given,
             Ok(_) => panic!("`{name}` is no answer of the host's"),
             Err(refused) => panic!("`{name}`: {refused:?}"),
         }
@@ -405,6 +465,100 @@ mod tests {
             refused("info", json!({"version": "0.1.0", "elevate": true})),
             Refused::Value(_)
         ));
+    }
+
+    #[test]
+    fn the_history_page_is_given_its_answers_with_their_window() {
+        let points = json!({
+            "from": 1000, "to": 4000, "origin": 0, "bucket": 1000,
+            "ts": [1000, 2000], "series": {"cpu": {"mean": [1.5, null]}}, "settled": 2000,
+        });
+        let Ok(Entry::HistoryPoints(points)) = entry("historyPoints", &points) else {
+            panic!("the points are taken");
+        };
+        assert_eq!((points.from, points.to, points.origin), (1000, 4000, 0));
+        assert_eq!(points.series.bucket, 1000);
+        assert_eq!(points.series.series["cpu"].mean, [Some(1.5), None]);
+        // Left out: no band around the mean, and no gap.
+        assert!(points.series.series["cpu"].high.is_empty());
+        assert!(points.series.gaps.is_empty());
+        let table = json!({
+            "from": 0, "to": 60_000, "recorded": 30_000,
+            "processes": [{"name": "a.exe", "pid": 4, "cpu": 2.5, "trend": [1, null]}],
+        });
+        let Ok(Entry::HistoryTable(table)) = entry("historyTable", &table) else {
+            panic!("the range table is taken");
+        };
+        assert_eq!((table.from, table.to), (0, 60_000));
+        assert_eq!(table.table.recorded, 30_000);
+        assert_eq!(table.table.processes[0].trend, [Some(1.), None]);
+        assert_eq!(table.table.processes[0].net, None);
+        // That no frame is recorded at a moment, and that nothing is
+        // recorded at all, are answers.
+        assert!(matches!(
+            entry("historyFrame", &Value::Null),
+            Ok(Entry::HistoryFrame(None))
+        ));
+        assert!(matches!(
+            entry("historyRange", &Value::Null),
+            Ok(Entry::HistoryRange(None))
+        ));
+        assert!(matches!(
+            entry("historyRange", &json!([5, 9])),
+            Ok(Entry::HistoryRange(Some((5, 9))))
+        ));
+        // The range picker's events come back as they were given.
+        let events = json!({"truncated": false, "events": [
+            {"kind": "temp", "from": 1, "to": 2, "peak": 96.5, "peakAt": 1, "top": null},
+            {"kind": "gap", "from": 3, "to": 4, "reason": "sleep"},
+        ]});
+        assert_eq!(told("historyEvents", events.clone()), events);
+    }
+
+    #[test]
+    fn what_the_history_does_not_tell_is_refused() {
+        // A total a frame's process does not have, a gap for a reason
+        // nothing tells and an event of no kind.
+        let frame = json!({"ts": 1, "processes": [{"name": "a.exe", "disk": 4}]});
+        assert_eq!(
+            refused("historyFrame", frame),
+            Refused::Field("processes[0].disk".into())
+        );
+        let gap = json!({"gaps": [{"from": 1, "to": 2, "reason": "asleep"}]});
+        assert!(matches!(refused("historyPoints", gap), Refused::Value(_)));
+        let event = json!({"events": [{"kind": "pause", "from": 1, "to": 2}]});
+        assert!(matches!(refused("historyEvents", event), Refused::Value(_)));
+        // A channel is read as the records define it, whole: its device goes
+        // by `deviceId`.
+        let channel = |device: &str| {
+            let mut channel = json!({
+                "key": "disk.0.active", "unit": "%", "group": "disk", "label": "Contoso SSD",
+                "service": false, "first": 1, "last": 2,
+            });
+            channel[device] = json!("0");
+            json!([channel])
+        };
+        assert!(matches!(
+            entry("historyChannels", &channel("deviceId")),
+            Ok(Entry::HistoryChannels(list)) if list[0].device.as_deref() == Some("0")
+        ));
+        assert_eq!(
+            refused("historyChannels", channel("device")),
+            Refused::Field("[0].device".into())
+        );
+        // What the page asks for one moment, lane or range only.
+        for name in [
+            "historyTip",
+            "historyOverview",
+            "historyTrends",
+            "historyAhead.week",
+            "historyCurve.cpu",
+        ] {
+            assert!(
+                matches!(refused(name, json!({})), Refused::Value(_)),
+                "{name}"
+            );
+        }
     }
 
     #[test]

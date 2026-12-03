@@ -2,13 +2,14 @@
 //! their trends, from the summaries where whole ones fit.
 use super::*;
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct HistoryTable {
     pub recorded: i64,
     pub processes: Vec<TableProcess>,
 }
-#[derive(Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct TableProcess {
     pub name: String,
     pub pid: u32,

@@ -49,8 +49,8 @@ export function historyData(fixture) {
   const hw = fixture.snapshot.hardware;
   const first = now - 6 * DAY;
 
-  // Channels: what was recorded, with device labels.
-  const channel = (key, unit, group, label = null, device = null) => ({ key, unit, group, label, device, service: false, first, last: now });
+  // Channels: what was recorded, with device labels (a system reading has none).
+  const channel = (key, unit, group, label = "", deviceId = null) => ({ key, unit, group, label, deviceId, service: false, first, last: now });
   const channels = [
     ["cpu", "percent", "cpu"],
     ["cpuPeak", "percent", "cpu"],
@@ -134,12 +134,13 @@ export function historyData(fixture) {
   const points = { bucket: BUCKET, origin: now - (now % DAY), from: start, to: now, ts, span, frame, series, gaps: [], settled: ts.at(-1) };
 
   // The newest frame's processes. The frame's own processes (everything but
-  // EXTRA) are the input: their name, PID and readings stay as they are.
+  // EXTRA) are the input: their name, PID and readings stay as they are, the
+  // memory in whole bytes as the history records it.
   const created = now - 3 * 3600000;
   const added = new Set(EXTRA.map(([name, pid]) => `${name}/${pid}`));
   const base = fixture.historyFrame.processes
     .filter((p) => !added.has(`${p.name}/${p.pid}`))
-    .map(({ name, pid, cpu, mem, io, gpu, net }, i) => ({ name, pid, cpu, mem, io, gpu, net, createTime: created - i * 60000 }));
+    .map(({ name, pid, cpu, mem, io, gpu, net }, i) => ({ name, pid, cpu, mem: Math.round(mem), io, gpu, net, createTime: created - i * 60000 }));
   const processes = base
     .concat(
       EXTRA.map(([name, pid, cpu, mem], i) => ({

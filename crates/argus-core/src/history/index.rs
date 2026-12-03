@@ -16,6 +16,39 @@ pub struct Gap {
     pub to: i64,
     pub reason: &'static str,
 }
+/// Every reason a gap is told with: the recorder's (`gap`, `minute`), a
+/// range with recording switched off (`series`) and an observation's missing
+/// samples (`watch::series`).
+const GAP_REASONS: &[&str] = &[
+    "off",
+    "unknown",
+    "shutdown",
+    "sleep",
+    "notRunning",
+    "missing",
+];
+/// Read back as told: a reason no gap is told with is refused.
+impl<'de> serde::Deserialize<'de> for Gap {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize)]
+        struct Told {
+            from: i64,
+            to: i64,
+            reason: String,
+        }
+        let told = Told::deserialize(deserializer)?;
+        let reason = GAP_REASONS
+            .iter()
+            .copied()
+            .find(|known| *known == told.reason)
+            .ok_or_else(|| serde::de::Error::unknown_variant(&told.reason, GAP_REASONS))?;
+        Ok(Self {
+            from: told.from,
+            to: told.to,
+            reason,
+        })
+    }
+}
 pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
     let from = a.ts.checked_add(a.span)?;
     if b.ts <= from {
