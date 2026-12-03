@@ -415,7 +415,12 @@ fn damaged_files_through_queries_and_reopen() {
                             file.set_len(0).unwrap();
                             file.write_all(&bytes).unwrap();
                         }
-                        INDEXES.lock().unwrap().remove(&path);
+                        // The cache is the process's: another test's panic
+                        // must not fail this one.
+                        INDEXES
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .remove(&path);
                         exercise(&dir);
                         // This is the same repairing open used by HistoryRecorder::open.
                         drop(open_day(&dir, DAY));

@@ -501,33 +501,49 @@ mod tests {
             rec.record(&snapshot(day_start + FRAME_MS, 12., vec![]));
             drop(rec);
         }
-        let queried = series(
-            &dir,
-            base,
-            base + 15 * DAY_MS + FRAME_MS,
-            3_600_000,
-            0,
-            &["cpu".into()],
-        );
-        assert!(!queried.ts.is_empty());
-        let cached_before = INDEXES
-            .lock()
-            .unwrap()
-            .keys()
-            .filter(|p| p.parent() == Some(dir.as_path()))
-            .count();
-        assert!(cached_before >= 16);
+        // The cache is the process's: count only this test's days, and never
+        // hold the lock across an assertion (a panic would poison it for
+        // every other test).
+        let own = || {
+            INDEXES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .keys()
+                .filter(|p| p.parent() == Some(dir.as_path()))
+                .count()
+        };
+        // Another test opening a day of its own while these days are read
+        // (`forget` moves the cache's generation on) keeps them out of the
+        // cache: read the range again until every day is in.
+        let mut cached_before = 0;
+        for _ in 0..100 {
+            let queried = series(
+                &dir,
+                base,
+                base + 15 * DAY_MS + FRAME_MS,
+                3_600_000,
+                0,
+                &["cpu".into()],
+            );
+            assert!(!queried.ts.is_empty());
+            cached_before = own();
+            if cached_before >= 16 {
+                break;
+            }
+        }
+        assert!(cached_before >= 16, "{cached_before} days cached");
 
-        sweep_index_cache_at(
-            std::time::Instant::now() + INDEX_IDLE_TTL + std::time::Duration::from_secs(1),
-        );
-        let guard = INDEXES.lock().unwrap();
-        let cached_after = guard
-            .keys()
-            .filter(|p| p.parent() == Some(dir.as_path()))
-            .count();
+        // The sweep skips a turn while another thread holds the cache
+        // (`try_lock`): repeat it until it has run, as the sampler's would.
+        let idle = std::time::Instant::now() + INDEX_IDLE_TTL + std::time::Duration::from_secs(1);
+        let give_up = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let mut cached_after = cached_before;
+        while cached_after > 0 && std::time::Instant::now() < give_up {
+            sweep_index_cache_at(idle);
+            cached_after = own();
+            std::thread::yield_now();
+        }
         assert_eq!(cached_after, 0);
-        drop(guard);
         let _ = fs::remove_dir_all(dir);
     }
 }
