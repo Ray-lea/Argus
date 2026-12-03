@@ -85,7 +85,7 @@ pub fn save_change(app: &Host, unsaved: &Unsaved, command: &'static str) {
     if let Err(error) = app.settings().save(unsaved) {
         app.emit(HostEvent::SettingsNotSaved {
             command,
-            error: error.to_string(),
+            error: argus_core::os_message::io_error(&error),
         });
     }
 }

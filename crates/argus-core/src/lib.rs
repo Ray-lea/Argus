@@ -34,6 +34,7 @@ pub mod monitors;
 pub mod net_process;
 #[cfg(windows)]
 mod nt;
+pub mod os_message;
 #[cfg(windows)]
 mod package;
 #[cfg(windows)]

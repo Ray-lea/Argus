@@ -75,7 +75,8 @@ pub fn open_url(url: &str) -> Result<(), String> {
         nShow: SW_SHOWNORMAL.0,
         ..Default::default()
     };
-    let opened = unsafe { ShellExecuteExW(&mut info) }.map_err(|e| e.to_string());
+    let opened = unsafe { ShellExecuteExW(&mut info) }
+        .map_err(|e| argus_core::os_message::hresult_text(e.code().0 as u32));
     if com.is_ok() {
         unsafe { CoUninitialize() };
     }

@@ -39,7 +39,7 @@ pub fn set_update_settings(
             s.update_route = route;
             s.update_proxy = proxy;
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| argus_core::os_message::io_error(&e))?;
     // A downloaded update belongs to the old channel; look at the new one now.
     if previous != channel {
         updater::reset(app);

@@ -21,7 +21,7 @@ use super::{
     replacement, valid_image,
 };
 use crate::security;
-use crate::util::wide;
+use crate::util::{ServiceIssue, wide};
 
 /// The launcher and recovery program this build carries, kept by `run_mode`
 /// for a service update to bring an enabled replacement along (`follow_update`).
@@ -294,7 +294,6 @@ pub(super) fn read_failure(path: &Path, since: SystemTime) -> Option<Failure> {
 
 fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>> {
     let helper = |error| Box::new(Failure::new(Step::Helper, error));
-    let install_dir = crate::layout::root().ok();
     let started = SystemTime::now();
     let params = args
         .iter()
@@ -312,11 +311,13 @@ fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>>
         collect_label: None,
     })
     .map_err(|err| match err {
-        crate::uac::Error::ShellMessage(message) | crate::uac::Error::ExitCodeMessage(message) => {
-            helper(TaskmgrError::Text { message })
-        }
+        // Windows's words for the code, as the system message this used to
+        // carry said (a declined prompt included), but in the interface
+        // language.
         crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => {
-            helper(TaskmgrError::service_code(code, install_dir.as_deref()))
+            helper(TaskmgrError::Service {
+                issue: ServiceIssue::Os { code },
+            })
         }
         crate::uac::Error::NoProcessHandle => helper(TaskmgrError::HelperNotStarted),
         crate::uac::Error::Timeout => helper(TaskmgrError::HelperBusy),

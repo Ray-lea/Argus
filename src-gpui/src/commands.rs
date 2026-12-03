@@ -20,7 +20,7 @@ use argus_app::ports::{
 };
 use argus_core::actions::ActionError;
 use argus_core::handles::HandleReport;
-use argus_core::tr;
+use argus_core::{os_message, tr};
 use argus_service::{Operation, Reply, Routed};
 
 pub use dispatch::{OnMain, execute, execute_on_main};
@@ -80,7 +80,7 @@ impl ShellPort for HostShellPort<'_> {
             .raw_arg(format!("/select,\"{path}\""))
             .spawn()
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| os_message::io_error(&e))
     }
 
     fn open_services_console(&self) -> Result<(), String> {
@@ -88,7 +88,7 @@ impl ShellPort for HostShellPort<'_> {
             .arg("services.msc")
             .spawn()
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| os_message::io_error(&e))
     }
 
     fn pick_path(&self, folder: bool, task: Option<bool>) -> Option<String> {
@@ -269,7 +269,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
 }
 
 fn open_folder(dir: &std::path::Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| os_message::io_error(&e))?;
     let explorer = argus_app::explorer::system_explorer().map_err(|_| tr!("host.fileMissing"))?;
     let quote = argus_app::tasks::quote;
     let command = format!(
@@ -278,7 +278,7 @@ fn open_folder(dir: &std::path::Path) -> Result<(), String> {
         quote(dir.to_str().ok_or_else(|| tr!("host.fileMissing"))?)
     );
     argus_app::tasks::launch(0, command, false)
-        .map_err(|e| std::io::Error::from_raw_os_error(e.code as i32).to_string())
+        .map_err(|e| os_message::io_error(&std::io::Error::from_raw_os_error(e.code as i32)))
 }
 
 pub fn quit(app: &Host) {

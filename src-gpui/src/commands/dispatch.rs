@@ -69,9 +69,9 @@ impl OnMain {
         match self {
             OnMain::Done(reply) => reply,
             OnMain::Saving { reply, unsaved, .. } => {
-                host.settings()
-                    .save(&unsaved)
-                    .map_err(|error| HostActionError::Message(error.to_string()))?;
+                host.settings().save(&unsaved).map_err(|error| {
+                    HostActionError::Message(argus_core::os_message::io_error(&error))
+                })?;
                 reply
             }
             OnMain::Hotkey(change) => {

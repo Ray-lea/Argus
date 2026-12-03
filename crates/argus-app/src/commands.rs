@@ -28,7 +28,7 @@ use argus_core::services::{ServiceAction, ServiceCatalog, ServiceInfo, StartType
 #[cfg(windows)]
 use argus_core::startup;
 use argus_core::startup::StartupItem;
-use argus_core::{ProcessBirthMs, tr};
+use argus_core::{ProcessBirthMs, os_message, tr};
 
 use crate::config::{BuildKind, manifest};
 use crate::explorer::{self, RestartError};
@@ -695,21 +695,21 @@ pub fn set_theme(store: &SettingsStore, shell: &dyn ShellPort, theme: Theme) -> 
 pub fn complete_onboarding(store: &SettingsStore, version: u32) -> Result<(), String> {
     store
         .update(|s| s.onboarding = s.onboarding.max(version))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
 pub fn set_whats_new(store: &SettingsStore, enabled: bool) -> Result<(), String> {
     store
         .update(|s| s.whats_new = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
 pub fn set_update_notify(store: &SettingsStore, enabled: bool) -> Result<(), String> {
     store
         .update(|s| s.update_notify = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
@@ -720,7 +720,7 @@ pub fn set_hardware_acceleration(
 ) -> Result<(), String> {
     let updated = store
         .update(|s| s.hardware_acceleration = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     log::info!("hardware acceleration set; enabled={enabled}");
     graphics.apply(&updated);
     Ok(())
@@ -734,7 +734,7 @@ pub fn set_graphics_adapter(
 ) -> Result<(), String> {
     let updated = store
         .update(|s| s.graphics_adapter = adapter)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     log::info!("graphics adapter set; adapter={log_id}");
     graphics.apply(&updated);
     Ok(())
@@ -744,7 +744,7 @@ pub fn note_version_seen(store: &SettingsStore, version: &str) -> Result<(), Str
     if store.get().seen_version != version {
         store
             .update(|s| s.seen_version = version.into())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| os_message::io_error(&e))?;
     }
     Ok(())
 }
@@ -752,7 +752,7 @@ pub fn note_version_seen(store: &SettingsStore, version: &str) -> Result<(), Str
 pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), String> {
     store
         .update(|s| s.close_to_tray = value)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
@@ -775,7 +775,7 @@ pub fn set_tray(
                 s.tray_menu = menu;
             }
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     shell.apply_tray(&saved);
     Ok(())
 }
@@ -789,7 +789,7 @@ pub fn set_desktop_monitor(
     }
     store
         .update(|s| patch.apply(&mut s.desktop_monitor))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
@@ -803,7 +803,7 @@ pub fn set_taskbar_monitor(
     }
     let saved = store
         .update(|s| patch.apply(&mut s.taskbar_monitor))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     shell.apply_taskbar_monitor(&saved.taskbar_monitor);
     Ok(())
 }
@@ -825,7 +825,7 @@ pub fn set_background_intervals(
             s.minimized_interval = minimized;
             s.tray_interval = tray;
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     sampler.send(saved.background_intervals());
     Ok(())
 }
@@ -838,7 +838,7 @@ pub fn set_rules(
 ) -> Result<(), String> {
     store
         .update(|s| s.rules = rules.clone())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     apply_rules(rules);
     sampler.send(Control::Refresh);
     Ok(())
@@ -964,7 +964,7 @@ pub fn set_history_enabled(
     let path = location.write();
     store
         .update(|s| s.history = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     sampler.send(Control::SetHistoryDir(
         (enabled && location.recording_allowed).then(|| path.clone()),
     ));
@@ -1096,7 +1096,7 @@ pub fn set_kernel_sensors(
     }
     store
         .update(|s| s.kernel_sensors = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     sampler.send(Control::SetKernelSensors(enabled));
     Ok(())
 }

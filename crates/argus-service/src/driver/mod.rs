@@ -510,8 +510,6 @@ fn elevate_and_prepare(install_dir: Option<&Path>) -> std::result::Result<(), Dr
         .map_err(|err| match err {
             crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
             crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
-            crate::uac::Error::ShellMessage(message)
-            | crate::uac::Error::ExitCodeMessage(message) => DriverError::Text { message },
         })?;
         if code != 0 {
             return Err(map_code(code));

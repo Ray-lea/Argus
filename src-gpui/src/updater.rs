@@ -765,7 +765,7 @@ fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String>
     let name = file_name(&pending.version).ok_or_else(|| tr!("updater.invalidVersion"))?;
     fs::create_dir_all(&dir).map_err(|e| {
         argus_core::diagnostics::file_failure("update cache directory creation", &dir, &e);
-        e.to_string()
+        argus_core::os_message::io_error(&e)
     })?;
     let path = dir.join(&name);
     write_new(&path, bytes)?;
@@ -808,7 +808,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
                 ),
             );
             let _ = fs::remove_file(&partial);
-            e.to_string()
+            argus_core::os_message::io_error(&e)
         })
 }
 
@@ -978,18 +978,20 @@ enum Failure {
 
 impl Failure {
     /// An io error's text carries its code ("(os error 5)") in any language.
+    /// What it shows is looked up in the interface language where Windows has
+    /// it; what it logs keeps only the code.
     fn io(e: &std::io::Error) -> Self {
-        let shown = e.to_string();
         Self::Other {
-            logged: argus_core::diagnostics::failure(&shown),
-            shown,
+            logged: argus_core::diagnostics::failure(&e.to_string()),
+            shown: argus_core::os_message::io_error(e),
         }
     }
 
     /// A Windows error's message is in the system's language; its code is not.
     fn system(e: &windows::core::Error) -> Self {
+        let code = e.code().0 as u32;
         Self::Other {
-            shown: e.message(),
+            shown: argus_core::os_message::message(code).unwrap_or_else(|| format!("{code:#010X}")),
             logged: argus_core::diagnostics::failure(&format!("{:#010x}", e.code().0 as u32)),
         }
     }

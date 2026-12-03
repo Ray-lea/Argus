@@ -341,8 +341,6 @@ pub fn manage(action: ManageServiceAction) -> std::result::Result<ServiceStatus,
         .map_err(|err| match err {
             crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
             crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
-            crate::uac::Error::ShellMessage(message)
-            | crate::uac::Error::ExitCodeMessage(message) => ServiceIssue::Text { message },
         })?;
         if exit != 0 {
             return Err(map_code(exit));

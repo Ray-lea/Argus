@@ -70,6 +70,8 @@
 
 `i18n.rs` 在编译时嵌入 `locales/*/native.json`，向外提供 `tr!` 宏按当前语言查找文案。进程级语言默认取父进程通过 `ARGUS_LOCALE` 传入的值，否则为 Windows 显示语言，宿主再按设置覆盖。
 
+`os_message.rs` 按错误码查询 Windows 系统消息，优先使用界面语言，查询顺序见[系统消息](../development/i18n.md#系统消息)。
+
 `argus-core` 自身的操作与扫描模块不直接调用 `tr!`，而是返回结构化的 `ActionError`、`HandleScanIssue` 与 `HandleFailure` 枚举。这些枚举仅提供诊断描述方法，在宿主与界面的边界统一译为本地化提示。
 
 ## hardware/

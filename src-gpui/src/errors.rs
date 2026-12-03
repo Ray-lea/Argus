@@ -4,20 +4,17 @@
 use argus_core::actions::ActionError;
 use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
-use argus_core::tr;
+use argus_core::{os_message, tr};
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
 use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
 
+/// Windows's words for a Win32 code in the interface language where Windows
+/// has them (`os_message`), with the code after them; the code alone where
+/// the system has no message for it.
 pub(crate) fn win32_message(code: u32) -> String {
-    let raw = windows::core::Error::from_hresult(
-        windows::Win32::Foundation::WIN32_ERROR(code).to_hresult(),
-    )
-    .message();
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        format!("0x{code:08x}")
-    } else {
-        tr!("service.osError", error = trimmed, code = code)
+    match os_message::message(os_message::win32_to_hresult(code)) {
+        Some(message) => tr!("service.osError", error = message, code = code),
+        None => format!("0x{code:08x}"),
     }
 }
 
@@ -63,10 +60,10 @@ pub(crate) fn format_action_error(error: &ActionError) -> Option<String> {
 
 /// Windows's own words for an HRESULT with the code after them, as
 /// `windows::core::Error` prints itself; the code alone where the system has
-/// no message for it. Looked up here, so in the language of whoever reads it
-/// and not that of the service's account.
+/// no message for it. Looked up here, so in the interface language where
+/// Windows has it and never in that of the service's account.
 pub(crate) fn hresult_message(code: u32) -> String {
-    windows::core::Error::from_hresult(windows::core::HRESULT(code as i32)).to_string()
+    os_message::hresult_text(code)
 }
 
 /// A code of `SHFileOperationW`'s own, for which the system has no message.
@@ -402,9 +399,17 @@ pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
         Error::ChangedBeforeRestore => tr!("taskManager.changedBeforeRestore"),
         Error::VerifyFailed => tr!("taskManager.verifyFailed"),
         Error::Service { issue } => format_service_issue(issue),
-        Error::Io { message, .. } | Error::Hresult { message, .. } | Error::Text { message } => {
-            message.clone()
+        // The text beside a code was formatted where the error arose, perhaps
+        // in an elevated helper; the code is looked up again here.
+        Error::Io {
+            code: Some(code), ..
+        } => win32_message(*code),
+        Error::Hresult { code, .. } => hresult_message(*code as u32),
+        Error::Io {
+            code: None,
+            message,
         }
+        | Error::Text { message } => message.clone(),
     }
 }
 

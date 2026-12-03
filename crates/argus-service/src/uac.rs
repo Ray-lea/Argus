@@ -23,13 +23,13 @@ pub(crate) struct Request<'a> {
     pub collect_label: Option<&'static str>,
 }
 
+/// Codes only: the system's message for one is looked up where it is shown,
+/// in the interface language (`argus_core::os_message`).
 pub(crate) enum Error {
     Shell(u32),
-    ShellMessage(String),
     NoProcessHandle,
     Timeout,
     ExitCode(u32),
-    ExitCodeMessage(String),
 }
 
 pub(crate) fn run(req: &Request<'_>) -> Result<u32, Error> {
@@ -50,14 +50,9 @@ pub(crate) fn run(req: &Request<'_>) -> Result<u32, Error> {
     };
     let shell_result = unsafe { ShellExecuteExW(&mut info) };
     if let Err(error) = shell_result {
-        let message = error.to_string();
         let code = win(error);
         let _ = crate::util::file_stage(req.shell_stage, req.exe, Err::<(), u32>(code));
-        return Err(if req.exit_stage.is_some() {
-            Error::Shell(code)
-        } else {
-            Error::ShellMessage(message)
-        });
+        return Err(Error::Shell(code));
     }
     if info.hProcess == HANDLE::default() {
         return Err(Error::NoProcessHandle);
@@ -68,13 +63,11 @@ pub(crate) fn run(req: &Request<'_>) -> Result<u32, Error> {
     }
     let mut exit = 0;
     if let Err(error) = unsafe { GetExitCodeProcess(process.0, &mut exit) } {
-        let message = error.to_string();
         let code = win(error);
         if let Some(exit_stage) = req.exit_stage {
             let _ = crate::util::stage(exit_stage, Err::<(), u32>(code));
-            return Err(Error::ExitCode(code));
         }
-        return Err(Error::ExitCodeMessage(message));
+        return Err(Error::ExitCode(code));
     }
     if let Some(label) = req.collect_label {
         crate::diagnostics::collect(label, process.0, exit);
