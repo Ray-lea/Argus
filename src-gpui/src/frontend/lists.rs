@@ -601,8 +601,11 @@ impl Desktop {
             marks: self.marks_of(page),
             locale: argus_core::i18n::locale(),
             visibility: self.visibility_rules(page),
-            grouped: page == Page::Network && self.net_lists.connection_view == "apps",
-            opened: if page == Page::Network && self.net_lists.connection_view == "apps" {
+            grouped: page == Page::Network
+                && self.net_lists.connection_view == ConnectionView::Apps,
+            opened: if page == Page::Network
+                && self.net_lists.connection_view == ConnectionView::Apps
+            {
                 self.net_lists.connection_folds.clone()
             } else {
                 HashSet::new()

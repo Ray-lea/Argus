@@ -13,6 +13,7 @@ use super::{
 use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
 use crate::gpu_usage::{self, GpuUsage};
+use crate::views::ProcessView;
 
 /// "DNS Client, DHCP Client and 3 more services": at most two names.
 pub fn summarize_services(names: &[String]) -> String {
@@ -53,7 +54,7 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
             };
             if !names.is_empty() && p.name.eq_ignore_ascii_case("svchost.exe") {
                 row.detail = p.name.as_ref().to_owned();
-            } else if !(options.mode == "apps" && row.depth == 0) {
+            } else if !(options.mode == ProcessView::Apps && row.depth == 0) {
                 row.detail = summarize_services(names);
             }
         }
@@ -268,7 +269,7 @@ pub(super) fn group_rows(
     };
     let mut top = Vec::new();
     match options.mode {
-        "apps" => {
+        ProcessView::Apps => {
             let mut order = Vec::new();
             let mut groups: HashMap<String, Vec<u32>> = HashMap::new();
             for &idx in indices {
@@ -370,7 +371,7 @@ pub(super) fn group_rows(
                 });
             }
         }
-        "tree" => {
+        ProcessView::Tree => {
             return tree_rows(
                 snapshot,
                 indices,
@@ -381,7 +382,7 @@ pub(super) fn group_rows(
                 user.is_some(),
             );
         }
-        _ => {
+        ProcessView::List => {
             top = indices
                 .iter()
                 .copied()

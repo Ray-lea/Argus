@@ -1248,7 +1248,7 @@ impl NativeTable {
         let processes = self.page == Page::Processes;
         // Connections gathered under their programs fold as process groups do.
         let grouped = self.page == Page::Network
-            && app.is_some_and(|desktop| desktop.net_lists.connection_view == "apps");
+            && app.is_some_and(|desktop| desktop.net_lists.connection_view == ConnectionView::Apps);
         let mut element = element.gap_2();
         if processes || grouped {
             element = element.pl(px(6. + inset + row.depth as f32 * 20.));

@@ -66,11 +66,15 @@ impl Desktop {
         if control["dismiss"].as_bool() == Some(true) {
             self.act(FrontendAction::CloseOverlay, window, cx);
         }
-        if let Some(view) = control["view"].as_str() {
-            self.act(FrontendAction::View(view.into()), window, cx);
+        // A name that is none of the choices leaves the view as it is.
+        if let Some(view) = control["view"].as_str().and_then(ProcessView::named) {
+            self.act(FrontendAction::View(view), window, cx);
         }
-        if let Some(view) = control["connectionView"].as_str() {
-            self.act(FrontendAction::ConnectionView(view.into()), window, cx);
+        if let Some(view) = control["connectionView"]
+            .as_str()
+            .and_then(ConnectionView::named)
+        {
+            self.act(FrontendAction::ConnectionView(view), window, cx);
         }
         if let Some(device) = control["device"].as_str() {
             self.act(FrontendAction::Device(device.into()), window, cx);
@@ -97,8 +101,13 @@ impl Desktop {
                 self.act(FrontendAction::Device(device), window, cx);
             }
         }
+        // A view of the CPU's overview, or "details" for its other page.
         if let Some(mode) = control["cpuMode"].as_str() {
-            self.act(FrontendAction::CpuMode(mode.into()), window, cx);
+            if let Some(mode) = CpuMode::named(mode) {
+                self.act(FrontendAction::CpuMode(mode), window, cx);
+            } else if DevicePage::named(mode) == Some(DevicePage::Details) {
+                self.act(FrontendAction::CpuPage(DevicePage::Details), window, cx);
+            }
         }
         if !control["details"].is_null() {
             self.process.details_mode = DetailsMode::parse(&control["details"]);

@@ -327,11 +327,10 @@ impl Desktop {
 
     pub(in crate::frontend) fn set_history_page_and_load(
         &mut self,
-        next: &str,
+        next: history::Source,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let next = if next == "watch" { "watch" } else { "system" };
         if self.set_history_page(next) && self.nav.page == Page::History {
             self.load_history(window, cx);
         }
@@ -635,9 +634,12 @@ impl Desktop {
                 window.refresh();
                 return;
             }
-            "diskPage" => self.perf.disk_page = value.as_str().unwrap_or("overview").into(),
+            "diskPage" => {
+                self.perf.disk_page = DevicePage::saved(value.as_str().unwrap_or_default());
+            }
             "historyPage" => {
-                self.set_history_page_and_load(value.as_str().unwrap_or("system"), window, cx);
+                let page = history::Source::named(value.as_str().unwrap_or_default());
+                self.set_history_page_and_load(page, window, cx);
                 return;
             }
             DISK_RAW_HEX => self.perf.disk_raw_hex = value.as_bool().unwrap_or(false),
@@ -721,9 +723,9 @@ impl Desktop {
         }
         let app = self.app_row_key(process);
         let identity = model::identity(process);
-        if self.process.view == "apps" {
+        if self.process.view == ProcessView::Apps {
             self.process.expanded.insert(app);
-        } else if self.process.view == "tree"
+        } else if self.process.view == ProcessView::Tree
             && let Some(snapshot) = self.snapshot.as_ref()
         {
             let mut child = process;

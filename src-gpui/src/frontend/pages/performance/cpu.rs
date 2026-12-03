@@ -160,13 +160,13 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let logical = self.perf.cpu_mode == "logical";
-        let mut items = ["overall", "logical"]
-            .into_iter()
-            .map(|mode| {
+        let logical = self.perf.cpu_mode == CpuMode::Logical;
+        let mut items = CpuMode::ALL
+            .iter()
+            .map(|&mode| {
                 MenuItem::new(
                     label(&format!("performance.cpu.view.{mode}")),
-                    FrontendAction::CpuMode(mode.into()),
+                    FrontendAction::CpuMode(mode),
                 )
                 .checked(self.perf.cpu_mode == mode)
             })
@@ -212,17 +212,13 @@ impl Desktop {
         let cpu = &hw.cpu;
         let pages = self.segments(
             "cpu-page",
-            ["overview", "details"]
-                .into_iter()
-                .map(|page| {
+            DevicePage::ALL
+                .iter()
+                .map(|&page| {
                     (
                         label(&format!("performance.cpu.page.{page}")),
                         None,
-                        FrontendAction::CpuMode(if page == "details" {
-                            "details".into()
-                        } else {
-                            self.perf.cpu_mode.clone()
-                        }),
+                        FrontendAction::CpuPage(page),
                         self.perf.cpu_page == page,
                     )
                 })
@@ -235,7 +231,7 @@ impl Desktop {
             Some(pages),
             cx,
         )];
-        if self.perf.cpu_page == "details" {
+        if self.perf.cpu_page == DevicePage::Details {
             out.push(self.cpu_details(hw, window, cx));
             return out;
         }
@@ -244,7 +240,7 @@ impl Desktop {
         let kinds = CoreKind::present(cpu);
         let hybrid = !kinds.is_empty();
         let filter = self.core_filter(&kinds);
-        let logical = self.perf.cpu_mode == "logical";
+        let logical = self.perf.cpu_mode == CpuMode::Logical;
         out.push(self.cpu_graphs(logical, hybrid, &filter, window, cx));
         // Live figures.
         let mut stats = vec![

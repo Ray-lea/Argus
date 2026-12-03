@@ -54,6 +54,9 @@ use crate::{Options, native_runtime::Host};
 use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
+pub(in crate::frontend) use argus_view_logic::views::{
+    ConnectionView, CpuMode, DevicePage, ProcessView,
+};
 use gpui_kit::base::Button;
 use gpui_kit::component::{
     ThemeMode, TitleBar,
@@ -113,9 +116,8 @@ fn tray_page(
 pub(in crate::frontend) enum FrontendAction {
     Sort(String),
     Page(Page),
-    View(String),
-    /// How the connection list shows ("list" or "apps").
-    ConnectionView(String),
+    View(ProcessView),
+    ConnectionView(ConnectionView),
     Select(String),
     /// Process rows picked with Ctrl or Shift, or all of them (`picks`).
     Pick(picks::Pick),
@@ -127,7 +129,9 @@ pub(in crate::frontend) enum FrontendAction {
     Pause,
     Interval(u64),
     Device(String),
-    CpuMode(String),
+    /// What the CPU graphs draw; choosing it returns to the CPU's overview.
+    CpuMode(CpuMode),
+    CpuPage(DevicePage),
     Invoke(crate::app_command::UiCommand),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
@@ -186,7 +190,7 @@ pub(in crate::frontend) enum FrontendAction {
         choice: String,
     },
     /// Switches between system and watch history subpages.
-    HistoryPage(String),
+    HistoryPage(pages::history::Source),
     /// Text to copy and the locale key naming it in the confirmation.
     Copy(String, &'static str),
     /// Text to copy and its name in the confirmation.
@@ -430,8 +434,11 @@ impl Desktop {
             .get::<Vec<String>>(model::USER_FOLDS, vec![])
             .into_iter()
             .collect();
-        let view = prefs.get("view", "apps".into());
-        let connection_view = prefs.get("connectionView", "list".into());
+        // A name that is no choice, saved by another version, reads as the
+        // default of each.
+        let saved = |key: &str| prefs.get::<String>(key, String::new());
+        let view = ProcessView::saved(&saved("view"));
+        let connection_view = ConnectionView::saved(&saved("connectionView"));
         let connection_folds: HashSet<String> = prefs
             .get::<Vec<String>>("openedConnectionApps", vec![])
             .into_iter()
@@ -441,9 +448,9 @@ impl Desktop {
             f32::from(theme::dimension("deviceRailWidth")),
         );
         let device = prefs.get("perfDevice", "cpu".into());
-        let cpu_mode = prefs.get("cpuMode", "overall".into());
-        let cpu_page = prefs.get("cpuPage", "overview".into());
-        let disk_page = prefs.get("diskPage", "overview".into());
+        let cpu_mode = CpuMode::saved(&saved("cpuMode"));
+        let cpu_page = DevicePage::saved(&saved("cpuPage"));
+        let disk_page = DevicePage::saved(&saved("diskPage"));
         let disk_raw_hex = prefs.get(DISK_RAW_HEX, false);
         let interval = prefs.get("interval", 1000);
         let mut this = Self {
@@ -537,7 +544,6 @@ impl Desktop {
                 core_columns: Cell::new(0),
                 core_caption: Cell::new(model::CoreCaption::Full),
                 readings_order: Default::default(),
-                history_page: "system".into(),
                 history: Default::default(),
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,

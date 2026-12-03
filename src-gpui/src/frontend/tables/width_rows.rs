@@ -23,7 +23,7 @@ pub(in crate::frontend) struct WidthRows {
 /// chosen, the language and the byte units.
 #[derive(PartialEq)]
 struct WidthShape {
-    view: String,
+    view: ProcessView,
     sections: bool,
     users: model::UserGrouping,
     columns: Vec<String>,
@@ -51,7 +51,7 @@ impl WidthSource {
         let rows = model::process_rows(
             snapshot,
             model::ProcessOptions {
-                mode: &self.shape.view,
+                mode: self.shape.view,
                 query: "",
                 sort: self.sort,
                 descending: false,
@@ -84,7 +84,7 @@ impl Desktop {
         let mut keys = columns.selected.clone();
         keys.sort();
         WidthShape {
-            view: self.process.view.clone(),
+            view: self.process.view,
             sections: self.process.sort == "name",
             users: self.user_grouping(),
             columns: keys,

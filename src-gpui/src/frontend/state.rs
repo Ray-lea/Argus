@@ -7,7 +7,7 @@ use super::*;
 /// Process list state: rows, query/view/sort/folds, row selection/picks,
 /// details pane sizing, process icons, and window picker tracking.
 pub(in crate::frontend) struct ProcessPageState {
-    pub view: String,
+    pub view: ProcessView,
     pub sort: String,
     pub descending: bool,
     pub sorts: HashMap<Page, (String, bool)>,
@@ -64,9 +64,9 @@ pub(in crate::frontend) struct NetworkListState {
     pub owners_read: u64,
     /// The sample and list read the owners were last taken from.
     pub owners_sequence: Option<(u64, u64)>,
-    /// How the connection list shows: `"list"`, or `"apps"` gathered under
-    /// their programs, of which `connection_folds` are opened.
-    pub connection_view: String,
+    /// How the connection list shows: every connection on its own, or
+    /// gathered under their programs, of which `connection_folds` are opened.
+    pub connection_view: ConnectionView,
     pub connection_folds: HashSet<String>,
     /// Network page rows as last built, shown or not.
     pub connection_rows: Option<lists::ConnectionRows>,
@@ -79,9 +79,9 @@ pub(in crate::frontend) struct NetworkListState {
 /// Performance, vitals, and history/watch page state.
 pub(in crate::frontend) struct PerformanceState {
     pub device: String,
-    pub cpu_mode: String,
-    pub cpu_page: String,
-    pub disk_page: String,
+    pub cpu_mode: CpuMode,
+    pub cpu_page: DevicePage,
+    pub disk_page: DevicePage,
     /// Whether SMART raw values display in hexadecimal rather than decimal.
     pub disk_raw_hex: bool,
     /// Currently open disk details subpage, if one is open.
@@ -97,7 +97,8 @@ pub(in crate::frontend) struct PerformanceState {
     pub core_caption: Cell<model::CoreCaption>,
     /// Kind of reading or individual reading dragged on Components to arrange a monitor.
     pub readings_order: reorder::Reorder,
-    pub history_page: String,
+    /// The history subpage shown, the system's or the observation's
+    /// (`HistoryState::source`).
     pub history: pages::history::HistoryState,
     /// Inactive history subpage (system or watch) preserved across switches.
     pub history_parked: pages::history::HistoryState,

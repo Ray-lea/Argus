@@ -647,8 +647,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let details = match device.kind {
-            "cpu" => self.perf.cpu_page == "details",
-            "disk" => self.perf.disk_page == "details",
+            "cpu" => self.perf.cpu_page == DevicePage::Details,
+            "disk" => self.perf.disk_page == DevicePage::Details,
             _ => false,
         };
         let body = div()

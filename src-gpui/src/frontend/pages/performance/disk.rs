@@ -63,12 +63,12 @@ impl Desktop {
             return Vec::new();
         };
         let info = &disk.info;
-        let details = self.perf.disk_page == "details";
+        let details = self.perf.disk_page == DevicePage::Details;
         let pages = self.segments(
             "disk-page",
-            ["overview", "details"]
-                .into_iter()
-                .map(|page| {
+            DevicePage::ALL
+                .iter()
+                .map(|&page| {
                     (
                         label(&format!("performance.disk.page.{page}")),
                         None,

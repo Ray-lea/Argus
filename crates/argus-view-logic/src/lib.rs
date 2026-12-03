@@ -25,4 +25,5 @@ pub mod selection;
 pub mod taskbar_layout;
 pub mod units;
 pub mod update_notice;
+pub mod views;
 pub mod visibility;

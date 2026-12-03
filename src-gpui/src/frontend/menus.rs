@@ -1157,7 +1157,7 @@ impl Desktop {
         let identity_ready = members.iter().all(|member| member.create_time.0 >= 0);
         let args = json!({"members": &members, "name": row.title});
         let mut items = Vec::new();
-        if self.process.view == "tree" && row.expandable {
+        if self.process.view == ProcessView::Tree && row.expandable {
             for (expand, name, glyph) in [
                 (true, "common.expand", "ChevronDown"),
                 (false, "common.collapse", "ChevronRight"),
@@ -1236,7 +1236,7 @@ impl Desktop {
             .disabled(watch_target.is_none()),
         );
         items.push(MenuItem::separator());
-        if row.expandable && self.process.view != "tree" {
+        if row.expandable && self.process.view != ProcessView::Tree {
             items.push(MenuItem::new(
                 label(if row.expanded {
                     "common.collapse"

@@ -2,6 +2,7 @@
 use crate::collation::{self, SortKey};
 use crate::columns::{Format, ProcessColumn};
 use crate::gpu_usage::GpuUsage;
+use crate::views::ProcessView;
 use argus_core::connections::Connection;
 use argus_core::hardware::DiskStats;
 use argus_core::services::ServiceInfo;
@@ -779,7 +780,7 @@ impl Row {
 }
 
 pub struct ProcessOptions<'a> {
-    pub mode: &'a str,
+    pub mode: ProcessView,
     pub query: &'a str,
     pub sort: ProcessColumn,
     pub descending: bool,
@@ -1088,6 +1089,9 @@ mod tests {
     fn col(key: &str) -> ProcessColumn {
         ProcessColumn::from_key(key).unwrap_or_else(|| panic!("unknown column {key}"))
     }
+    fn shown(view: &str) -> ProcessView {
+        ProcessView::named(view).unwrap_or_else(|| panic!("unknown view {view}"))
+    }
 
     #[test]
     fn optional_process_columns_keep_instance_identity_and_group_resource_totals() {
@@ -1213,7 +1217,7 @@ mod tests {
         process_rows(
             &snap,
             ProcessOptions {
-                mode,
+                mode: shown(mode),
                 query,
                 sort: col(sort),
                 descending,
@@ -1247,12 +1251,12 @@ mod tests {
         let rules = crate::visibility::Rules::default();
         let empty = HashSet::new();
         let hosted = HashMap::new();
-        for mode in ["apps", "tree", "list"] {
+        for mode in ProcessView::ALL {
             for query in ["", "svchost"] {
                 let rows = process_rows(
                     &snap,
                     ProcessOptions {
-                        mode,
+                        mode: *mode,
                         query,
                         sort: ProcessColumn::Pid,
                         descending: false,
@@ -1388,7 +1392,7 @@ mod tests {
             process_rows(
                 &snap,
                 ProcessOptions {
-                    mode: "tree",
+                    mode: ProcessView::Tree,
                     query: "",
                     sort: ProcessColumn::Name,
                     descending: false,
@@ -1434,7 +1438,7 @@ mod tests {
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
-                mode: "tree",
+                mode: ProcessView::Tree,
                 query: "",
                 sort: ProcessColumn::Pid,
                 descending: false,
@@ -1497,7 +1501,7 @@ mod tests {
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
-                mode: "apps",
+                mode: ProcessView::Apps,
                 query: "",
                 sort: ProcessColumn::Name,
                 descending: false,
@@ -1530,7 +1534,7 @@ mod tests {
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
-                mode: "apps",
+                mode: ProcessView::Apps,
                 query: "",
                 sort: ProcessColumn::Cpu,
                 descending: true,
@@ -1639,7 +1643,7 @@ mod tests {
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
-                mode: "apps",
+                mode: ProcessView::Apps,
                 query: "42",
                 sort: ProcessColumn::Cpu,
                 descending: true,
@@ -1982,7 +1986,7 @@ mod tests {
         ])
     }
     struct Grouped<'a> {
-        mode: &'a str,
+        mode: ProcessView,
         query: &'a str,
         sort: &'a str,
         descending: bool,
@@ -1994,7 +1998,7 @@ mod tests {
     impl Default for Grouped<'_> {
         fn default() -> Self {
             Self {
-                mode: "list",
+                mode: ProcessView::List,
                 query: "",
                 sort: "cpu",
                 descending: true,
@@ -2222,7 +2226,7 @@ mod tests {
     #[test]
     fn every_view_lists_each_users_processes_under_one_heading() {
         let processes = user_processes();
-        for mode in ["apps", "tree", "list"] {
+        for &mode in ProcessView::ALL {
             let rows = grouped_rows(
                 &processes,
                 &two_users(),
@@ -2245,9 +2249,9 @@ mod tests {
             // A process whose parent belongs to another user is a root of its
             // own user's tree; folded branches and app members stay folded.
             let expected: [&[u32]; 3] = match mode {
-                "list" => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
-                "apps" => [&[20, 22], &[30], &[4, 10, 40, 41]],
-                _ => [&[20, 22], &[30], &[4, 40, 41]],
+                ProcessView::List => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
+                ProcessView::Apps => [&[20, 22], &[30], &[4, 10, 40, 41]],
+                ProcessView::Tree => [&[20, 22], &[30], &[4, 40, 41]],
             };
             for (group, expected) in groups.iter().zip(expected) {
                 assert_eq!(group.1, expected, "{mode} {}", group.0);
@@ -2286,7 +2290,7 @@ mod tests {
             &processes,
             &two_users(),
             Grouped {
-                mode: "apps",
+                mode: ProcessView::Apps,
                 ..Default::default()
             },
         );
@@ -2320,7 +2324,7 @@ mod tests {
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
-                mode: "apps",
+                mode: ProcessView::Apps,
                 query: "",
                 sort: ProcessColumn::Cpu,
                 descending: true,
@@ -2381,7 +2385,7 @@ mod tests {
                 &processes,
                 &two_users(),
                 Grouped {
-                    mode: "apps",
+                    mode: ProcessView::Apps,
                     sort: "name",
                     descending: false,
                     sections,
@@ -2461,10 +2465,10 @@ mod tests {
         let processes = user_processes();
         let every = processes.iter().map(|p| p.pid).collect::<HashSet<_>>();
         for (mode, sort) in [
-            ("apps", "name"),
-            ("apps", "pid"),
-            ("tree", "pid"),
-            ("list", "name"),
+            (ProcessView::Apps, "name"),
+            (ProcessView::Apps, "pid"),
+            (ProcessView::Tree, "pid"),
+            (ProcessView::List, "name"),
         ] {
             // Every user, category, app and branch folded.
             let view = |open| Grouped {
@@ -2491,7 +2495,7 @@ mod tests {
             &processes,
             &two_users(),
             Grouped {
-                mode: "apps",
+                mode: ProcessView::Apps,
                 sort: "pid",
                 descending: false,
                 open: true,
@@ -2504,7 +2508,7 @@ mod tests {
     #[test]
     fn a_folded_user_shows_only_a_heading_with_its_totals() {
         let processes = user_processes();
-        for mode in ["apps", "tree", "list"] {
+        for &mode in ProcessView::ALL {
             let rows = grouped_rows(
                 &processes,
                 &two_users(),
@@ -2537,7 +2541,7 @@ mod tests {
         let empty = HashSet::new();
         let hosted = HashMap::new();
         let options = |users| ProcessOptions {
-            mode: "list",
+            mode: ProcessView::List,
             query: "",
             sort: ProcessColumn::Pid,
             descending: false,

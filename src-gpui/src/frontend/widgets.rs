@@ -721,12 +721,15 @@ impl Desktop {
         for (index, (name, glyph, action, _)) in choices.into_iter().enumerate() {
             let chosen = index == selected;
             let icon_only = name.is_empty();
-            let accessible = if icon_only
-                && let FrontendAction::View(mode) | FrontendAction::ConnectionView(mode) = &action
-            {
-                label(&format!("shell.viewMode.{mode}.label"))
-            } else {
-                name.clone()
+            // The views of the two lists share the names of their modes.
+            let mode = match &action {
+                FrontendAction::View(mode) => Some(mode.as_str()),
+                FrontendAction::ConnectionView(mode) => Some(mode.as_str()),
+                _ => None,
+            };
+            let accessible = match mode {
+                Some(mode) if icon_only => label(&format!("shell.viewMode.{mode}.label")),
+                _ => name.clone(),
             };
             let color = if chosen { p.ink } else { p.muted };
             let hover = p.hover;

@@ -957,21 +957,22 @@ impl Desktop {
         let row = match self.nav.page {
             Page::Processes => {
                 // Icons only: the names are in the tooltips.
-                let views = [
-                    ("apps", "AppsIcon"),
-                    ("tree", "TreeIcon"),
-                    ("list", "ListIcon"),
-                ]
-                .into_iter()
-                .map(|(mode, glyph)| {
-                    (
-                        String::new(),
-                        Some(glyph),
-                        FrontendAction::View(mode.into()),
-                        self.process.view == mode,
-                    )
-                })
-                .collect();
+                let views = ProcessView::ALL
+                    .iter()
+                    .map(|&mode| {
+                        let glyph = match mode {
+                            ProcessView::Apps => "AppsIcon",
+                            ProcessView::Tree => "TreeIcon",
+                            ProcessView::List => "ListIcon",
+                        };
+                        (
+                            String::new(),
+                            Some(glyph),
+                            FrontendAction::View(mode),
+                            self.process.view == mode,
+                        )
+                    })
+                    .collect();
                 row.child(self.segments("process-view", views, cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
@@ -979,13 +980,17 @@ impl Desktop {
             Page::Services => row.child(self.service_actions(cx)),
             Page::Network => {
                 // Every connection on its own, or gathered under its program.
-                let views = [("apps", "AppsIcon"), ("list", "ListIcon")]
-                    .into_iter()
-                    .map(|(mode, glyph)| {
+                let views = ConnectionView::ALL
+                    .iter()
+                    .map(|&mode| {
+                        let glyph = match mode {
+                            ConnectionView::Apps => "AppsIcon",
+                            ConnectionView::List => "ListIcon",
+                        };
                         (
                             String::new(),
                             Some(glyph),
-                            FrontendAction::ConnectionView(mode.into()),
+                            FrontendAction::ConnectionView(mode),
                             self.net_lists.connection_view == mode,
                         )
                     })

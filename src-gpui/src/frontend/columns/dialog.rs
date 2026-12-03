@@ -83,7 +83,7 @@ impl Desktop {
     ) {
         let preferences = Preferences::load(&self.prefs);
         let mut items = Vec::new();
-        if self.process.view == "tree" {
+        if self.process.view == ProcessView::Tree {
             let searching = !self.process.query.trim().is_empty();
             for (expand, title, glyph) in [
                 (true, "processes.tree.expandAll", "ExpandAllIcon"),

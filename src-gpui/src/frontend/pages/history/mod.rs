@@ -26,8 +26,8 @@ use crate::frontend::motion;
 use argus_core::watch::WatchState;
 use readings::Reading;
 use series::{FRAME, HOUR, MINUTE, Points, SECOND};
-pub(in crate::frontend) use state::HistoryState;
-use state::{Range, Source, TableMode, Trends};
+pub(in crate::frontend) use state::{HistoryState, Source};
+use state::{Range, TableMode, Trends};
 
 /// Commands from the page's menus and buttons.
 #[derive(Clone, Debug)]
@@ -734,12 +734,10 @@ impl Desktop {
     /// Shows the system's history or the observation: each keeps a state of
     /// its own (window, lanes, readings), the other one waits. Whether the
     /// page changed.
-    pub(in crate::frontend) fn set_history_page(&mut self, page: &str) -> bool {
-        let next = if page == "watch" { "watch" } else { "system" };
-        if self.perf.history_page == next {
+    pub(in crate::frontend) fn set_history_page(&mut self, page: Source) -> bool {
+        if self.perf.history.source == page {
             return false;
         }
-        self.perf.history_page = next.into();
         std::mem::swap(&mut self.perf.history, &mut self.perf.history_parked);
         self.perf.history.hover = None;
         self.perf.history.drag = None;
@@ -1945,20 +1943,21 @@ impl Desktop {
         let p = self.nav.palette;
         let pages = self.segments(
             "history-page",
-            [
-                ("system", label("history.page.system")),
-                ("watch", label("history.watch.title")),
-            ]
-            .into_iter()
-            .map(|(page, title)| {
-                (
-                    title,
-                    None,
-                    FrontendAction::HistoryPage(page.to_owned()),
-                    self.perf.history_page == page,
-                )
-            })
-            .collect(),
+            Source::ALL
+                .into_iter()
+                .map(|page| {
+                    let title = match page {
+                        Source::System => label("history.page.system"),
+                        Source::Watch => label("history.watch.title"),
+                    };
+                    (
+                        title,
+                        None,
+                        FrontendAction::HistoryPage(page),
+                        self.perf.history.source == page,
+                    )
+                })
+                .collect(),
             cx,
         );
         let mut row = div().flex().items_center().gap(px(8.));
@@ -2034,7 +2033,7 @@ impl Desktop {
     pub(in crate::frontend) fn history_inspect(&self, cx: &App) -> Value {
         let h = &self.perf.history;
         json!({
-            "page": self.perf.history_page,
+            "page": h.source.as_str(),
             "follow": h.follow,
             "picker": h.picker.is_some(),
             "chooser": self.history_chooser_state(cx),

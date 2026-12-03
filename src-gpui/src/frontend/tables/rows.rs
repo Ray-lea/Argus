@@ -44,7 +44,7 @@ impl Desktop {
                 model::process_rows(
                     snapshot,
                     model::ProcessOptions {
-                        mode: &self.process.view,
+                        mode: self.process.view,
                         query: &self.process.query,
                         sort: columns::ProcessColumn::from_key(&self.process.sort)
                             .unwrap_or(columns::ProcessColumn::Name),

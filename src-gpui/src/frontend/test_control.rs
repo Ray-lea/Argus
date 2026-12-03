@@ -71,9 +71,9 @@ impl Desktop {
             "settingsSection" => {
                 FrontendAction::SettingsSection(value.as_str().unwrap_or_default().to_owned())
             }
-            "historyPage" => {
-                FrontendAction::HistoryPage(value.as_str().unwrap_or("system").to_owned())
-            }
+            "historyPage" => FrontendAction::HistoryPage(pages::history::Source::named(
+                value.as_str().unwrap_or_default(),
+            )),
             pages::performance::rail::HIDE => FrontendAction::SetDeviceHidden(value),
             pages::performance::rail::RESTORE => FrontendAction::RestoreDevices,
             pages::performance::rail::DISK_ORDER => FrontendAction::SetDiskOrder(

@@ -164,11 +164,13 @@ impl Desktop {
                     self.held.keep(&Answer::ProcessWatch, &reply);
                     // The lanes draw the run the answer names.
                     self.watch_sync_run();
-                    if self.nav.page == Page::History && self.perf.history_page == "watch" {
+                    if self.nav.page == Page::History
+                        && self.perf.history.source() == pages::history::Source::Watch
+                    {
                         self.load_history(window, cx);
                     }
                     if *op == "start" {
-                        self.set_history_page("watch");
+                        self.set_history_page(pages::history::Source::Watch);
                         self.act(FrontendAction::Page(Page::History), window, cx);
                     }
                 }
@@ -317,7 +319,7 @@ impl Desktop {
                 let sort = columns::ProcessColumn::from_key(&self.process.sort)
                     .unwrap_or(columns::ProcessColumn::Cpu);
                 let options = (
-                    self.process.view.clone(),
+                    self.process.view,
                     self.process.query.clone(),
                     sort,
                     self.process.descending,
@@ -341,7 +343,7 @@ impl Desktop {
                         model::process_rows(
                             &snapshot,
                             model::ProcessOptions {
-                                mode: &options.0,
+                                mode: options.0,
                                 query: &options.1,
                                 sort: options.2,
                                 descending: options.3,
@@ -969,13 +971,12 @@ impl Desktop {
             }
             FrontendAction::View(view) => {
                 self.process.view = view;
-                self.prefs.set("view", &self.process.view);
+                self.prefs.set("view", view);
                 self.rebuild_rows(false, cx);
             }
             FrontendAction::ConnectionView(view) => {
                 self.net_lists.connection_view = view;
-                self.prefs
-                    .set("connectionView", &self.net_lists.connection_view);
+                self.prefs.set("connectionView", view);
                 if self.nav.page == Page::Network {
                     self.refresh_connections(cx);
                 }
@@ -1076,7 +1077,7 @@ impl Desktop {
                         "collapsedSections",
                         self.process.sections.iter().collect::<Vec<_>>(),
                     );
-                } else if self.process.view == "tree" {
+                } else if self.process.view == ProcessView::Tree {
                     if let Some(row) = self
                         .process
                         .rows
@@ -1097,7 +1098,7 @@ impl Desktop {
             }
             FrontendAction::TreeExpand(key, expand) => {
                 if self.nav.page != Page::Processes
-                    || self.process.view != "tree"
+                    || self.process.view != ProcessView::Tree
                     || !self.process.query.trim().is_empty()
                     || !self
                         .process
@@ -1116,7 +1117,7 @@ impl Desktop {
             }
             FrontendAction::TreeExpandAll(expand) => {
                 if self.nav.page != Page::Processes
-                    || self.process.view != "tree"
+                    || self.process.view != ProcessView::Tree
                     || !self.process.query.trim().is_empty()
                 {
                     return;
@@ -1170,14 +1171,14 @@ impl Desktop {
                 }
             }
             FrontendAction::CpuMode(mode) => {
-                if mode == "details" {
-                    self.perf.cpu_page = "details".into();
-                } else {
-                    self.perf.cpu_page = "overview".into();
-                    self.perf.cpu_mode = mode;
-                    self.prefs.set("cpuMode", &self.perf.cpu_mode);
-                }
-                self.prefs.set("cpuPage", &self.perf.cpu_page);
+                self.perf.cpu_mode = mode;
+                self.prefs.set("cpuMode", mode);
+                self.perf.cpu_page = DevicePage::Overview;
+                self.prefs.set("cpuPage", DevicePage::Overview);
+            }
+            FrontendAction::CpuPage(page) => {
+                self.perf.cpu_page = page;
+                self.prefs.set("cpuPage", page);
             }
             FrontendAction::Invoke(cmd) => match cmd {
                 UiCommand::SetDesktopMonitor(patch) => self.change_monitor(
@@ -1236,7 +1237,7 @@ impl Desktop {
                 self.set_filter(preference, &choice, cx);
             }
             FrontendAction::HistoryPage(page) => {
-                self.set_history_page_and_load(&page, window, cx);
+                self.set_history_page_and_load(page, window, cx);
             }
             FrontendAction::Copy(value, what) => self.copy_text(value, label(what), cx),
             FrontendAction::CopyAs(value, what) => self.copy_text(value, what, cx),
@@ -1452,7 +1453,8 @@ impl Desktop {
         }
         if matches!(key, "left" | "right")
             && (self.nav.page == Page::Processes
-                || (self.nav.page == Page::Network && self.net_lists.connection_view == "apps"))
+                || (self.nav.page == Page::Network
+                    && self.net_lists.connection_view == ConnectionView::Apps))
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();

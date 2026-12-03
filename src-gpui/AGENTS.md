@@ -36,7 +36,7 @@
 - 打开页面即发往存储或显卡驱动的新按需查询：照 `commands::disk_details`（`commands/process.rs`）放在标记文件之间（`disk_reads`，机制见 `docs/architecture/host.md`），标记的读写不放到界面线程，界面只读 `disk_reads::held`。等待请求的画面用 `data` 控制的 `diskReadsHeld` 核对（`disk-details-held.json`，模拟快照不读取磁盘）。
 - 宿主命令与错误翻译：前端经 `app_command::AppCommand` / `AppReply` 与 `frontend/command_backend.rs` 强类型分发（无动态字符串桥接；轮询的可选文本命令把 `None` 记为 `Heard::Nothing`，以防未配置时逐拍重查），业务用例在 `argus_app::commands`，`commands/dispatch.rs` 的 `execute` 把命令交给 `commands/{history,process,services,settings,updates}.rs`，它们与 `shell/{desk,displays,flyout,foreground,gdi_icon,hotkey,main_wndproc,taskbar,taskbar_draw,tray,tray_icon,tray_identity}.rs` 负责宿主与 Win32 适配；`argus-core` 和 `argus-service` 的结构化错误统一在 `src-gpui/src/errors.rs` 译为界面文案。
 - 页面与宿主的回答：
-  - 按页面分支的代码对 `Page` 做匹配，能列全就不写兜底分支；不要把页面取成名称再比较字符串。名称（`Page::as_str`）只用于偏好键、文案键、控件标识与测试输出。
+  - 按页面分支的代码对 `Page` 做匹配，能列全就不写兜底分支；不要把页面取成名称再比较字符串。名称（`Page::as_str`）只用于偏好键、文案键、控件标识与测试输出。页面内的视图、模式与子页同理（`argus_view_logic::views` 的 `ProcessView`、`ConnectionView`、`CpuMode`、`DevicePage`，历史页的 `Source`）：新增一种选择时加进枚举，不在状态里保存名称。
   - 新保存的宿主回答在 `frontend/answers.rs` 的 `Answer` 登记，并在 `frontend/held.rs` 的 `Held` 加一个该回答类型的字段，在 `keep`、`forget` 与 `has` 里登记；`request` 的缓存参数用 `Answer`。界面从 `self.held` 读取类型的字段，不把回答转成 JSON 再读；可能尚未回答的项用 `Heard`，以 `came()` 判断是否已回答、`get()` 取内容。界面自己的状态放进 `state.rs` 的对应结构，不放进 `Held`。历史页针对当前窗口的查询与提问时的窗口有关，回答连同所问的窗口保存在 `HistoryState`（同样是宿主的类型）；模拟快照给出的这几项放在 `Held::history_given`。
   - 步骤文件的 `data` 控制与模拟快照文件按 `Answer::named` 的名称注入，值经 `frontend/fixture.rs` 按宿主的回答类型读取：省略的字段取类型默认值，宿主不会给出的字段被拒绝。单元测试核对仓库里的每一项都读得进。
   - 回答的类型新增或改名字段后，同步用到它的步骤文件与 `fixtures/desktop.json`；新的回答在 `fixture.rs` 的 `answer` 里登记读取它的类型，不要按原样保存。界面读取处不为测试数据写回退：缺省值与兼容的旧形式都放在 `fixture.rs` 或类型的读取规则里。

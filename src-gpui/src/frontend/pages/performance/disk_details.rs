@@ -136,7 +136,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let index = device
-            .filter(|device| device.kind == "disk" && self.perf.disk_page == "details")
+            .filter(|device| device.kind == "disk" && self.perf.disk_page == DevicePage::Details)
             .and_then(|device| {
                 self.snapshot
                     .as_deref()

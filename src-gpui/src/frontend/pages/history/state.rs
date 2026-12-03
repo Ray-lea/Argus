@@ -34,6 +34,25 @@ pub(in crate::frontend) enum Source {
 }
 
 impl Source {
+    /// Both, in the order the page's control offers them.
+    pub(in crate::frontend) const ALL: [Source; 2] = [Source::System, Source::Watch];
+
+    /// The name test controls and the page's control know the source by.
+    pub(in crate::frontend) const fn as_str(self) -> &'static str {
+        match self {
+            Source::System => "system",
+            Source::Watch => "watch",
+        }
+    }
+
+    /// The source of that name: the system's history for any other.
+    pub(in crate::frontend) fn named(name: &str) -> Source {
+        Source::ALL
+            .into_iter()
+            .find(|source| source.as_str() == name)
+            .unwrap_or_default()
+    }
+
     /// Where this source keeps preference `name` ("range", "lanes", "band",
     /// "split"): the system history's keys as they always were, the
     /// observation's under `watch.`.
@@ -720,6 +739,11 @@ impl Default for HistoryState {
 }
 
 impl HistoryState {
+    /// Whose readings these are.
+    pub(in crate::frontend) fn source(&self) -> Source {
+        self.source
+    }
+
     /// The observation's state: a lane of the private working set with the
     /// private commit over it, over the whole run.
     pub(in crate::frontend) fn watch() -> Self {
