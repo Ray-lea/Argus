@@ -125,7 +125,9 @@
 - `data`：`{ "键": 值 }`，顶层键如 `services`、`info`、`updates`。
 - `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
 - `hold`：`{ "command", "cache"?, "args"? }`。
-- `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码；无返回值的命令只接受 `null`。回复类型不能从 JSON 读回的命令以失败完成，包括 `app_info`、`process_details`、`rule_stats` 与历史页的多数查询。
+- `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码；无返回值的命令只接受 `null`。回复类型不能从 JSON 读回的命令以失败完成，包括 `process_details`、`rule_stats` 与历史页的多数查询。
+- `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
+- 需要挂起或构造其他命令时，在该函数中加入它，单元测试核对步骤文件里的每条命令都能构造。命令不在其中时，测试实例输出 `ui-control-refused` 并忽略该键。
 - `restored`：`{ "from", "firstShow", "awayMs" }`，用于核对页面策略。
 - `chartTime`：数值，输出 `ui-chart-step`。
 - `freezeChartGroups`：组为 `vitals`、`details`、`other`。

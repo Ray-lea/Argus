@@ -48,7 +48,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::task_manager_ready(host);
             Ok(AppReply::Unit)
         }
-        AppCommand::AppInfo => Ok(AppReply::AppInfo(commands::app_info(host))),
         AppCommand::SetInterval { ms } => {
             commands::set_interval(app, ms);
             Ok(AppReply::Unit)
@@ -69,51 +68,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             force,
         } => {
             commands::kill_process(app, pid, create_time, force)?;
-            Ok(AppReply::Unit)
-        }
-        AppCommand::KillProcessTree { pid, create_time } => Ok(AppReply::TreeKill(
-            commands::kill_process_tree(app, pid, create_time)?,
-        )),
-        AppCommand::SetPriority {
-            pid,
-            create_time,
-            priority,
-        } => Ok(AppReply::Priority(commands::set_priority(
-            app,
-            pid,
-            create_time,
-            priority,
-        )?)),
-        AppCommand::SetEfficiencyMode {
-            pid,
-            create_time,
-            on,
-        } => {
-            commands::set_efficiency_mode(app, pid, create_time, on)?;
-            Ok(AppReply::Unit)
-        }
-        AppCommand::SetIoPriority {
-            pid,
-            create_time,
-            priority,
-        } => {
-            commands::set_io_priority(app, pid, create_time, priority)?;
-            Ok(AppReply::Unit)
-        }
-        AppCommand::SetMemoryPriority {
-            pid,
-            create_time,
-            priority,
-        } => {
-            commands::set_memory_priority(app, pid, create_time, priority)?;
-            Ok(AppReply::Unit)
-        }
-        AppCommand::SetSuspended {
-            pid,
-            create_time,
-            suspend,
-        } => {
-            commands::set_suspended(app, pid, create_time, suspend)?;
             Ok(AppReply::Unit)
         }
         AppCommand::CreateDump { pid, create_time } => Ok(AppReply::Text(commands::create_dump(

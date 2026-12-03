@@ -459,7 +459,6 @@ pub enum AppCommand {
         action: argus_service::taskmgr::ManageTaskmgrAction,
     },
     TaskManagerReady,
-    AppInfo,
     SetInterval {
         ms: u64,
     },
@@ -477,35 +476,6 @@ pub enum AppCommand {
         pid: u32,
         create_time: i64,
         force: bool,
-    },
-    KillProcessTree {
-        pid: u32,
-        create_time: i64,
-    },
-    SetPriority {
-        pid: u32,
-        create_time: i64,
-        priority: Priority,
-    },
-    SetEfficiencyMode {
-        pid: u32,
-        create_time: i64,
-        on: bool,
-    },
-    SetIoPriority {
-        pid: u32,
-        create_time: i64,
-        priority: IoPriority,
-    },
-    SetMemoryPriority {
-        pid: u32,
-        create_time: i64,
-        priority: MemoryPriority,
-    },
-    SetSuspended {
-        pid: u32,
-        create_time: i64,
-        suspend: bool,
     },
     CreateDump {
         pid: u32,
@@ -789,11 +759,8 @@ pub enum AppReply {
     Unit,
     DesktopShell(Option<crate::explorer::Identity>),
     TaskManagerStatus(argus_service::taskmgr::Status),
-    AppInfo(argus_app::commands::AppInfo),
     ProcessDetails(ProcessDetails),
     DiskDetails(Box<DiskDetails>),
-    TreeKill(#[allow(dead_code)] TreeKillReport),
-    Priority(#[allow(dead_code)] Priority),
     Text(String),
     OptionalText(Option<String>),
     Settings(SettingsView),
@@ -826,13 +793,10 @@ impl AppReply {
             Self::TaskManagerStatus(v) => {
                 serde_json::to_value(v).expect("serializable taskmgr status")
             }
-            Self::AppInfo(v) => serde_json::to_value(v).expect("serializable app info"),
             Self::ProcessDetails(v) => {
                 serde_json::to_value(v).expect("serializable process details")
             }
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
-            Self::TreeKill(v) => serde_json::to_value(v).expect("serializable tree kill report"),
-            Self::Priority(v) => serde_json::to_value(v).expect("serializable priority"),
             Self::Text(v) => Value::String(v),
             Self::OptionalText(v) => serde_json::to_value(v).expect("serializable optional text"),
             Self::Settings(v) => serde_json::to_value(v).expect("serializable settings view"),
@@ -889,7 +853,6 @@ impl AppReply {
             Self::TaskManagerStatus(v) => {
                 serde_json::to_value(v).expect("serializable taskmgr status")
             }
-            Self::AppInfo(v) => serde_json::to_value(v).expect("serializable app info"),
             Self::ProcessDetails(v) => {
                 serde_json::to_value(v).expect("serializable process details")
             }
@@ -923,12 +886,6 @@ impl AppReply {
                 .map_err(|_| decode_err()),
             "disk_details" => serde_json::from_value::<DiskDetails>(value)
                 .map(|d| Self::DiskDetails(Box::new(d)))
-                .map_err(|_| decode_err()),
-            "kill_process_tree" => serde_json::from_value(value)
-                .map(Self::TreeKill)
-                .map_err(|_| decode_err()),
-            "set_priority" => serde_json::from_value(value)
-                .map(Self::Priority)
                 .map_err(|_| decode_err()),
             "create_dump" => serde_json::from_value(value)
                 .map(Self::Text)
@@ -1006,7 +963,7 @@ impl AppReply {
             // Replies whose types only serialize: there is nothing to read
             // one back with. Refused, where the payload would be dropped and
             // the command complete as if it had answered nothing.
-            "app_info" | "process_details" | "rule_stats" | "history_points" | "watch_points"
+            "process_details" | "rule_stats" | "history_points" | "watch_points"
             | "history_events" | "history_frame" | "history_table" | "history_usage" => {
                 log::warn!("resolve: the reply of {command} cannot be read from JSON");
                 Err(decode_err())
@@ -1034,18 +991,11 @@ impl AppCommand {
             Self::OpenNativeTaskManager => "open_native_task_manager",
             Self::ManageTaskManager { .. } => "manage_task_manager",
             Self::TaskManagerReady => "task_manager_ready",
-            Self::AppInfo => "app_info",
             Self::SetInterval { .. } => "set_interval",
             Self::SetPaused { .. } => "set_paused",
             Self::ProcessDetails { .. } => "process_details",
             Self::DiskDetails { .. } => "disk_details",
             Self::KillProcess { .. } => "kill_process",
-            Self::KillProcessTree { .. } => "kill_process_tree",
-            Self::SetPriority { .. } => "set_priority",
-            Self::SetEfficiencyMode { .. } => "set_efficiency_mode",
-            Self::SetIoPriority { .. } => "set_io_priority",
-            Self::SetMemoryPriority { .. } => "set_memory_priority",
-            Self::SetSuspended { .. } => "set_suspended",
             Self::CreateDump { .. } => "create_dump",
             Self::RegisteredDebugger => "registered_debugger",
             Self::DebugProcess { .. } => "debug_process",
@@ -1129,7 +1079,6 @@ impl AppCommand {
         matches!(
             self,
             Self::GetSettings
-                | Self::AppInfo
                 | Self::SetTheme { .. }
                 | Self::SetLanguage { .. }
                 | Self::SetInterval { .. }
@@ -1287,7 +1236,6 @@ impl AppCommand {
         matches!(
             self,
             Self::GetSettings
-                | Self::AppInfo
                 | Self::SetInterval { .. }
                 | Self::SetPaused { .. }
                 | Self::UpdateStatus
@@ -1320,30 +1268,6 @@ impl AppCommand {
         match self {
             Self::KillProcess { pid, .. } => PendingCommand::Pid {
                 command: "kill_process",
-                pid: *pid,
-            },
-            Self::KillProcessTree { pid, .. } => PendingCommand::Pid {
-                command: "kill_process_tree",
-                pid: *pid,
-            },
-            Self::SetPriority { pid, .. } => PendingCommand::Pid {
-                command: "set_priority",
-                pid: *pid,
-            },
-            Self::SetEfficiencyMode { pid, .. } => PendingCommand::Pid {
-                command: "set_efficiency_mode",
-                pid: *pid,
-            },
-            Self::SetIoPriority { pid, .. } => PendingCommand::Pid {
-                command: "set_io_priority",
-                pid: *pid,
-            },
-            Self::SetMemoryPriority { pid, .. } => PendingCommand::Pid {
-                command: "set_memory_priority",
-                pid: *pid,
-            },
-            Self::SetSuspended { pid, .. } => PendingCommand::Pid {
-                command: "set_suspended",
                 pid: *pid,
             },
             Self::CreateDump { pid, create_time } => PendingCommand::CreateDump {
@@ -1448,34 +1372,6 @@ impl AppCommand {
                 create_time,
                 force,
             } => json!({ "pid": pid, "createTime": create_time, "force": force }),
-            Self::KillProcessTree { pid, create_time } => {
-                json!({ "pid": pid, "createTime": create_time })
-            }
-            Self::SetPriority {
-                pid,
-                create_time,
-                priority,
-            } => json!({ "pid": pid, "createTime": create_time, "priority": priority }),
-            Self::SetEfficiencyMode {
-                pid,
-                create_time,
-                on,
-            } => json!({ "pid": pid, "createTime": create_time, "on": on }),
-            Self::SetIoPriority {
-                pid,
-                create_time,
-                priority,
-            } => json!({ "pid": pid, "createTime": create_time, "priority": priority }),
-            Self::SetMemoryPriority {
-                pid,
-                create_time,
-                priority,
-            } => json!({ "pid": pid, "createTime": create_time, "priority": priority }),
-            Self::SetSuspended {
-                pid,
-                create_time,
-                suspend,
-            } => json!({ "pid": pid, "createTime": create_time, "suspend": suspend }),
             Self::CreateDump { pid, create_time } => {
                 json!({ "pid": pid, "createTime": create_time })
             }
@@ -1586,6 +1482,11 @@ impl AppCommand {
     }
 
     /// ACL boundary deserializing `--test` `hold` / `resolve` JSON commands into typed `(AppCommand, RequestMeta)`.
+    ///
+    /// Only the commands a step file, a scenario or a script holds or
+    /// resolves are here, not every command: a test that needs another adds
+    /// its arm. A unit test reads the step files and refuses one that names a
+    /// command this cannot build.
     pub fn from_test_control(
         command: &str,
         args: &Value,
@@ -1605,34 +1506,11 @@ impl AppCommand {
         }
         let meta = RequestMeta::from_json(args);
         let cmd = match command {
-            "desktop_shell" => Self::DesktopShell,
-            "restart_explorer" => Self::RestartExplorer {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-            },
             "run_task" => Self::RunTask(arg_or_default(args, "options")),
-            "open_user_accounts" => Self::OpenUserAccounts,
             "sign_out_user" => Self::SignOutUser {
                 user: arg_or_default(args, "user"),
                 domain: arg_or_default(args, "domain"),
                 sessions: arg_or_default(args, "sessions"),
-            },
-            "task_manager_status" => Self::TaskManagerStatus,
-            "open_native_task_manager" => Self::OpenNativeTaskManager,
-            "manage_task_manager" => Self::ManageTaskManager {
-                action: arg(args, "action")?,
-            },
-            "task_manager_ready" => Self::TaskManagerReady,
-            "app_info" => Self::AppInfo,
-            "set_interval" => Self::SetInterval {
-                ms: arg(args, "ms")?,
-            },
-            "set_paused" => Self::SetPaused {
-                paused: arg(args, "paused")?,
-            },
-            "process_details" => Self::ProcessDetails {
-                pid: arg_or_default(args, "pid"),
-                path: arg_or_default(args, "path"),
             },
             "disk_details" => Self::DiskDetails {
                 index: arg_or_default(args, "index"),
@@ -1642,53 +1520,11 @@ impl AppCommand {
                 create_time: arg_or_default(args, "createTime"),
                 force: arg_or_default(args, "force"),
             },
-            "kill_process_tree" => Self::KillProcessTree {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-            },
-            "set_priority" => Self::SetPriority {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-                priority: args
-                    .get("priority")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or(Priority::Normal),
-            },
-            "set_efficiency_mode" => Self::SetEfficiencyMode {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-                on: arg_or_default(args, "on"),
-            },
-            "set_io_priority" => Self::SetIoPriority {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-                priority: args
-                    .get("priority")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or(IoPriority::Normal),
-            },
-            "set_memory_priority" => Self::SetMemoryPriority {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-                priority: args
-                    .get("priority")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or(MemoryPriority::Normal),
-            },
-            "set_suspended" => Self::SetSuspended {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-                suspend: arg_or_default(args, "suspend"),
-            },
             "create_dump" => Self::CreateDump {
                 pid: arg_or_default(args, "pid"),
                 create_time: arg_or_default(args, "createTime"),
             },
             "registered_debugger" => Self::RegisteredDebugger,
-            "debug_process" => Self::DebugProcess {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-            },
             "control_process_window" => Self::ControlProcessWindow {
                 pid: arg_or_default(args, "pid"),
                 create_time: arg_or_default(args, "createTime"),
@@ -1697,195 +1533,19 @@ impl AppCommand {
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or(WindowAction::BringToFront),
             },
-            "reveal_in_explorer" => Self::RevealInExplorer {
-                path: arg(args, "path")?,
-            },
-            "get_settings" => Self::GetSettings,
             "privileged_service_status" => Self::PrivilegedServiceStatus,
-            "manage_privileged_service" => Self::ManagePrivilegedService {
-                action: arg(args, "action")?,
-            },
-            "set_language" => Self::SetLanguage {
-                language: arg(args, "language")?,
-            },
-            "set_theme" => Self::SetTheme {
-                theme: arg(args, "theme")?,
-            },
-            "administrator_status" => Self::AdministratorStatus,
-            "set_administrator_mode" => Self::SetAdministratorMode {
-                enabled: arg(args, "enabled")?,
-                defer: arg(args, "defer")?,
-                repair: arg_or_default(args, "repair"),
-            },
-            "apply_administrator_mode" => Self::ApplyAdministratorMode,
-            "complete_onboarding" => Self::CompleteOnboarding {
-                version: arg(args, "version")?,
-            },
-            "set_whats_new" => Self::SetWhatsNew {
-                enabled: arg(args, "enabled")?,
-            },
-            "set_update_notify" => Self::SetUpdateNotify {
-                enabled: arg(args, "enabled")?,
-            },
-            "set_hardware_acceleration" => Self::SetHardwareAcceleration {
-                enabled: arg(args, "enabled")?,
-            },
-            "set_graphics_adapter" => Self::SetGraphicsAdapter {
-                adapter: arg(args, "adapter")?,
-            },
-            "note_version_seen" => Self::NoteVersionSeen,
-            "set_close_to_tray" => Self::SetCloseToTray {
-                enabled: arg(args, "enabled")?,
-            },
-            "set_tray" => Self::SetTray {
-                icon: arg_or_default(args, "icon"),
-                card: arg_or_default(args, "card"),
-                menu: arg_or_default(args, "menu"),
-            },
-            "set_desktop_monitor" => Self::SetDesktopMonitor(
-                serde_json::from_value(args.clone())
-                    .map_err(|_| HostActionError::Message(argus_core::tr!("app.invalidRequest")))?,
-            ),
-            "set_taskbar_monitor" => Self::SetTaskbarMonitor(
-                serde_json::from_value(args.clone())
-                    .map_err(|_| HostActionError::Message(argus_core::tr!("app.invalidRequest")))?,
-            ),
-            "set_background_intervals" => Self::SetBackgroundIntervals {
-                minimized: arg(args, "minimized")?,
-                tray: arg(args, "tray")?,
-            },
-            "set_hotkey" => Self::SetHotkey {
-                hotkey: arg(args, "hotkey")?,
-            },
-            "set_hotkey_enabled" => Self::SetHotkeyEnabled {
-                enabled: arg(args, "enabled")?,
-            },
-            "suspend_hotkey" => Self::SuspendHotkey,
-            "resume_hotkey" => Self::ResumeHotkey,
-            "set_autostart" => Self::SetAutostart {
-                enabled: arg(args, "enabled")?,
-            },
-            "set_rules" => Self::SetRules {
-                rules: arg(args, "rules")?,
-            },
-            "rule_stats" => Self::RuleStats,
-            "history_range" => Self::HistoryRange,
-            "history_points" => Self::HistoryPoints {
-                from: arg(args, "from")?,
-                to: arg(args, "to")?,
-                bucket: arg(args, "bucket")?,
-                origin: arg(args, "origin")?,
-                keys: arg(args, "keys")?,
-            },
-            "history_events" => Self::HistoryEvents {
-                from: arg(args, "from")?,
-                to: arg(args, "to")?,
-            },
-            "history_channels" => Self::HistoryChannels {
-                from: arg(args, "from")?,
-                to: arg(args, "to")?,
-            },
-            "history_frame" => Self::HistoryFrame {
-                ts: arg(args, "ts")?,
-            },
-            "history_table" => Self::HistoryTable {
-                from: arg(args, "from")?,
-                to: arg(args, "to")?,
-                trend: arg(args, "trend")?,
-                points: arg(args, "points")?,
-            },
-            "history_usage" => Self::HistoryUsage,
             "watch_process" => Self::WatchProcess {
                 action: arg(args, "action")?,
-            },
-            "watch_points" => Self::WatchPoints {
-                pid: arg_or_default(args, "pid"),
-                create_time: arg_or_default(args, "createTime"),
-                from: arg(args, "from")?,
-                to: arg(args, "to")?,
-                bucket: arg(args, "bucket")?,
-                origin: arg(args, "origin")?,
-                keys: arg(args, "keys")?,
-            },
-            "set_history_enabled" => Self::SetHistoryEnabled {
-                enabled: arg(args, "enabled")?,
-            },
-            "set_history_options" => Self::SetHistoryOptions {
-                options: arg(args, "options")?,
-            },
-            "history_move" => Self::HistoryMove {
-                dir: arg(args, "dir")?,
-                move_records: arg(args, "moveRecords")?,
-            },
-            "history_reset_dir" => Self::HistoryResetDir {
-                move_records: arg(args, "moveRecords")?,
-            },
-            "history_open_dir" => Self::HistoryOpenDir,
-            "set_kernel_sensors" => Self::SetKernelSensors {
-                enabled: arg(args, "enabled")?,
-            },
-            "clear_history" => Self::ClearHistory,
-            "quit" => Self::Quit,
-            "update_status" => Self::UpdateStatus,
-            "check_update" => Self::CheckUpdate,
-            "install_update" => Self::InstallUpdate,
-            "set_update_settings" => Self::SetUpdateSettings {
-                check: arg(args, "check")?,
-                channel: arg(args, "channel")?,
-                route: arg(args, "route")?,
-                proxy: arg(args, "proxy")?,
-            },
-            "open_release_page" => Self::OpenReleasePage {
-                version: arg(args, "version")?,
-            },
-            "open_sensor_driver_page" => Self::OpenSensorDriverPage,
-            "open_homepage" => Self::OpenHomepage,
-            "open_repository" => Self::OpenRepository,
-            "open_download_page" => Self::OpenDownloadPage,
-            "open_project_page" => Self::OpenProjectPage {
-                page: arg(args, "page")?,
-            },
-            "open_latest_release" => Self::OpenLatestRelease,
-            "open_community" => Self::OpenCommunity,
-            "open_channel" => Self::OpenChannel,
-            "open_log_dir" => Self::OpenLogDir,
-            "list_services" => Self::ListServices,
-            "control_service" => Self::ControlService {
-                name: arg_or_default(args, "name"),
-                action: arg(args, "action")?,
-            },
-            "set_service_start_type" => Self::SetServiceStartType {
-                name: arg_or_default(args, "name"),
-                start_type: args
-                    .get("startType")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or(StartType::Manual),
             },
             "delete_service" => Self::DeleteService {
                 name: arg_or_default(args, "name"),
             },
-            "set_service_start_type_registry" => Self::SetServiceStartTypeRegistry {
-                name: arg_or_default(args, "name"),
-                start_type: args
-                    .get("startType")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or(StartType::Manual),
-            },
-            "open_services_console" => Self::OpenServicesConsole,
-            "list_startup" => Self::ListStartup,
             "set_startup_enabled" => Self::SetStartupEnabled {
                 id: arg_or_default(args, "id"),
                 enabled: arg_or_default(args, "enabled"),
             },
             "delete_startup_item" => Self::DeleteStartupItem {
                 id: arg_or_default(args, "id"),
-            },
-            "list_connections" => Self::ListConnections,
-            "close_connection" => Self::CloseConnection {
-                local_address: arg_or_default(args, "localAddress"),
-                local_port: arg_or_default(args, "localPort"),
-                remote_address: arg_or_default(args, "remoteAddress"),
-                remote_port: arg_or_default(args, "remotePort"),
             },
             "find_lockers" => Self::FindLockers {
                 paths: arg_or_default(args, "paths"),
@@ -1915,8 +1575,56 @@ impl AppCommand {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppReply, HostActionError};
+    use super::{AppCommand, AppReply, HostActionError};
     use serde_json::{Value, json};
+
+    /// Every `hold` and `resolve` inside a step file: the command and its
+    /// arguments.
+    fn held(value: &Value, found: &mut Vec<(String, Value)>) {
+        match value {
+            Value::Array(items) => items.iter().for_each(|item| held(item, found)),
+            Value::Object(fields) => {
+                for key in ["hold", "resolve"] {
+                    if let Some(command) = value[key]["command"].as_str() {
+                        found.push((command.to_owned(), value[key]["args"].clone()));
+                    }
+                }
+                fields.values().for_each(|inner| held(inner, found));
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn every_command_a_step_file_holds_or_resolves_can_be_built() {
+        let steps =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/window-probe/steps");
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(&steps).expect("step files") {
+            let path = entry.unwrap().path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "json")
+            {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let before = found.len();
+                held(
+                    &serde_json::from_str(&text).expect("a step file"),
+                    &mut found,
+                );
+                for (command, args) in &found[before..] {
+                    assert!(
+                        AppCommand::from_test_control(command, args).is_ok(),
+                        "{}: add `{command}` to AppCommand::from_test_control",
+                        path.display()
+                    );
+                }
+            }
+        }
+        assert!(!found.is_empty());
+        // A command nothing holds is refused, not built from defaults.
+        assert!(AppCommand::from_test_control("quit", &json!({})).is_err());
+    }
 
     #[test]
     fn a_replayed_failure_reads_back_the_host_s_own_errors() {
@@ -2017,7 +1725,6 @@ mod tests {
 
         // A reply that cannot be read back, with a payload or without.
         for command in [
-            "app_info",
             "process_details",
             "rule_stats",
             "history_points",

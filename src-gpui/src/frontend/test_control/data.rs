@@ -3,6 +3,16 @@
 //! notices a test never gets on its own.
 use super::*;
 
+/// Says that a control named a command `AppCommand::from_test_control` does
+/// not build or could not read the arguments of. The key is then left out,
+/// and a step that waits on it would otherwise fail far from the cause.
+fn refused(control: &str, command: &str) {
+    println!(
+        "{}",
+        json!({"event": "ui-control-refused", "control": control, "command": command})
+    );
+}
+
 impl Desktop {
     /// `data`, `sample`, `hold` and `resolve`. True when a sample was all the
     /// control held: it has then been shown, and nothing else follows.
@@ -67,18 +77,24 @@ impl Desktop {
         // view shows what it shows while waiting, until `resolve` answers it.
         if self.options.fixture.is_some()
             && let Some(command) = control["hold"]["command"].as_str()
-            && let Ok((cmd, meta)) =
-                crate::app_command::AppCommand::from_test_control(command, &control["hold"]["args"])
         {
-            self.next_request += 1;
-            self.pending.insert(
-                self.next_request,
-                Pending {
-                    command: cmd.pending(),
-                    cache: control["hold"]["cache"].as_str().map(str::to_owned),
-                    meta,
-                },
-            );
+            match crate::app_command::AppCommand::from_test_control(
+                command,
+                &control["hold"]["args"],
+            ) {
+                Ok((cmd, meta)) => {
+                    self.next_request += 1;
+                    self.pending.insert(
+                        self.next_request,
+                        Pending {
+                            command: cmd.pending(),
+                            cache: control["hold"]["cache"].as_str().map(str::to_owned),
+                            meta,
+                        },
+                    );
+                }
+                Err(_) => refused("hold", command),
+            }
         }
         // Answers a held command, or one made up here, through the normal
         // completion path (fixture only): nothing is ended or restarted.
@@ -93,20 +109,29 @@ impl Desktop {
                 .map(|(id, _)| *id);
             let id = match held {
                 Some(id) => Some(id),
-                None => crate::app_command::AppCommand::from_test_control(command, &answer["args"])
-                    .ok()
-                    .map(|(cmd, meta)| {
-                        self.next_request += 1;
-                        self.pending.insert(
-                            self.next_request,
-                            Pending {
-                                command: cmd.pending(),
-                                cache: answer["cache"].as_str().map(str::to_owned),
-                                meta,
-                            },
-                        );
-                        self.next_request
-                    }),
+                None => {
+                    match crate::app_command::AppCommand::from_test_control(
+                        command,
+                        &answer["args"],
+                    ) {
+                        Ok((cmd, meta)) => {
+                            self.next_request += 1;
+                            self.pending.insert(
+                                self.next_request,
+                                Pending {
+                                    command: cmd.pending(),
+                                    cache: answer["cache"].as_str().map(str::to_owned),
+                                    meta,
+                                },
+                            );
+                            Some(self.next_request)
+                        }
+                        Err(_) => {
+                            refused("resolve", command);
+                            None
+                        }
+                    }
+                }
             };
             if let Some(id) = id {
                 let value = answer["value"].clone();
