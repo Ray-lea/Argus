@@ -1239,12 +1239,59 @@ struct PolychromeSprite {
     uint coverage_tint;
 };
 
+// The straight sRGB ink of a coverage image's packed tint.
+float3 coverage_ink(uint tint) {
+    return float3((tint >> 16) & 255u, (tint >> 8) & 255u, tint & 255u) / 255.0;
+}
+
 // A chart with one ink stores its alpha in R8. Tint after filtering so that
 // all area samples, including the transparent border, have the same weights.
 float4 tint_coverage(float4 filtered, uint tint) {
     if (tint == 0u) return filtered;
-    float3 rgb = float3((tint >> 16) & 255u, (tint >> 8) & 255u, tint & 255u) / 255.0;
-    return float4(rgb * filtered.r, filtered.r);
+    return float4(coverage_ink(tint) * filtered.r, filtered.r);
+}
+
+// The nearest 8-bit level. Shader output to an 8-bit target may pass through
+// half precision first, which turns a value 0.014 above a half step (a fill
+// row of 48.514) to the level below where the blender keeps it above.
+float4 to_unorm8(float4 color) {
+    return round(saturate(color) * 255.0) / 255.0;
+}
+
+// A coverage image's filtered alpha as the 8-bit level the blender receives.
+// Two texel rows of a 2x raster average to half a level at each step of a
+// fill; the bias settles those ties alike in every filter, whose sums differ
+// in the last bits, rather than leaving them to the output conversion.
+float coverage_alpha(float alpha) {
+    return floor(saturate(alpha) * 255.0 + (0.5 - 1.0 / 256.0)) / 255.0;
+}
+
+// Source-over of a coverage image's ink with its `coverage_alpha`, as the
+// straight-alpha blend state for its batches computes it (`coverage_blend` in
+// directx_renderer.rs). The blender converts its source to the target's 8 bits
+// first: a premultiplied ink rounded apart from its alpha made a fill's
+// gradient step back and forth between rows. The exact ink leaves one rounding.
+float4 over_coverage(float3 ink, float alpha, float4 below) {
+    precise float4 result = float4(ink * alpha + below.rgb * (1.0 - alpha), alpha + below.a * (1.0 - alpha));
+    return to_unorm8(result);
+}
+
+// The ink a coverage image blends with on target row `row`, moved so that the
+// blend lands up to a level away from its exact value before rounding. A
+// fill's gradient spans a few dozen levels over hundreds of rows, and rounded
+// alike on every row it showed as bands. The thresholds follow the
+// bit-reversed row (an ordered dither over 256 rows) and none depends on the
+// column, so a composed strip and a complete paint agree wherever the strip
+// moves. The ink carries the offset: the blender's other input, the pixel
+// below, is unknown here, and one 8-bit alpha step moves a channel by less
+// than a level. Each channel moves into its range, down from a light ink and
+// up from a dark one, so that an ink at 255 or 0 is not clipped to half the
+// dither; the fill shifts by half a level on average. Opaque ink stays exact.
+float3 dithered_ink(float3 ink, float alpha, uint row) {
+    if (alpha >= 1.0) return ink;
+    float threshold = (float(reversebits(row) >> 24) + 0.5) / 256.0;
+    float3 offset = threshold - step(0.5, ink);
+    return to_unorm8(float4(ink + offset / (255.0 * max(alpha, 1.0 / 255.0)), 0.0)).rgb;
 }
 
 // Integrate the 2x chart raster on the target pixel rows. Quarter-pixel X
@@ -1346,10 +1393,20 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     if (precompose != 0u) {
         int3 screen = int3(chart_backdrop_x + column, chart_screen_y + pixel.y, 0);
         float3 backdrop = t_prefix.Load(screen).rgb;
-        float3 result = filtered.rgb + backdrop * (1.0 - filtered.a);
+        // Blend as a complete paint does, so that the two never alternate
+        // between differently rounded pixels.
+        float3 result;
+        if (chart_coverage_tint != 0u) {
+            float alpha = coverage_alpha(filtered.a);
+            float3 ink = dithered_ink(coverage_ink(chart_coverage_tint), alpha, uint(screen.y));
+            result = over_coverage(ink, alpha, float4(backdrop, 1.0)).rgb;
+        } else {
+            precise float4 source = to_unorm8(filtered);
+            result = to_unorm8(float4(source.rgb + backdrop * (1.0 - source.a), 1.0)).rgb;
+        }
         if ((chart_precompose & 0x80000000u) != 0u) {
             float4 foreground = t_foreground.Load(int3(screen.xy - chart_foreground_origin, 0));
-            result = foreground.rgb + result * (1.0 - foreground.a);
+            result = to_unorm8(float4(foreground.rgb + result * (1.0 - foreground.a), 1.0)).rgb;
         }
         return float4(result, 1.0);
     }
@@ -1542,6 +1599,15 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
         color = float4(grayscale, color.a);
     }
     color *= sprite.opacity * saturate(0.5 - distance);
+    if (sprite.coverage_tint != 0u) {
+        // Coverage batches use straight-alpha blending: see `over_coverage`.
+        float3 ink = coverage_ink(sprite.coverage_tint);
+        if (sprite.grayscale != 0u) ink = dot(ink, GRAYSCALE_FACTORS);
+        float alpha = coverage_alpha(color.a);
+        ink = dithered_ink(ink, alpha, uint(input.position.y));
+        if (compose_prefix != 0u) return over_coverage(ink, alpha, prefix);
+        return float4(ink, alpha);
+    }
     if (compose_prefix != 0u) {
         // Use the same premultiplied source-over operation as the normal draw.
         precise float4 source = round(saturate(color) * 255.0) / 255.0;

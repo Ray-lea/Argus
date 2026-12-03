@@ -214,6 +214,8 @@ struct FrameWork {
 
 struct DirectXGlobalElements {
     replacement_blend: ID3D11BlendState,
+    /// Straight-alpha source-over for R8 coverage images (`over_coverage` in shaders.hlsl).
+    coverage_blend: ID3D11BlendState,
     last_params: Option<GlobalParams>,
     global_params_buffer: Option<ID3D11Buffer>,
     batch_params: BatchConstants,
@@ -1498,6 +1500,7 @@ impl DirectXRenderer {
         texture_view: Option<[Option<ID3D11ShaderResourceView>; 1]>,
         start: usize,
         len: usize,
+        coverage: bool,
         rebind: bool,
     ) -> Result<()> {
         if len == 0 {
@@ -1507,16 +1510,18 @@ impl DirectXRenderer {
         let Some(texture_view) = texture_view else {
             return Ok(());
         };
+        let blend = if self.resources.as_ref().is_some_and(|r| r.compose_prefix) {
+            Some(&self.globals.replacement_blend)
+        } else {
+            coverage.then_some(&self.globals.coverage_blend)
+        };
         self.pipelines.poly_sprites.draw_range_with_texture(
             &devices.device_context,
             &texture_view,
             &self.globals.batch_params,
             start as u32,
             len as u32,
-            self.resources
-                .as_ref()
-                .is_some_and(|r| r.compose_prefix)
-                .then_some(&self.globals.replacement_blend),
+            blend,
             rebind,
         )
     }
@@ -1955,6 +1960,7 @@ impl DirectXGlobalElements {
         Ok(Self {
             last_params: None,
             replacement_blend: replacement_blend.context("replacement blend state")?,
+            coverage_blend: create_blend_state(device)?,
             global_params_buffer,
             batch_params,
             sampler,

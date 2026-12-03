@@ -895,11 +895,24 @@ impl DirectXRenderer {
                         .resources
                         .as_ref()
                         .is_some_and(|r| r.compose_prefix);
-                    let pid = if compose { 6 } else { 5 };
+                    // Coverage batches blend straight alpha: see `coverage_blend`.
+                    let coverage = texture_id.kind == AtlasTextureKind::Coverage;
+                    let pid = if compose {
+                        6
+                    } else if coverage {
+                        7
+                    } else {
+                        5
+                    };
                     let rebind = bound_pipeline != Some(pid);
                     let drew = range.len() > 0 && view.is_some();
-                    let res =
-                        self.draw_polychrome_sprites_fast(view, range.start, range.len(), rebind);
+                    let res = self.draw_polychrome_sprites_fast(
+                        view,
+                        range.start,
+                        range.len(),
+                        coverage,
+                        rebind,
+                    );
                     if drew {
                         bound_pipeline = Some(pid);
                     }
