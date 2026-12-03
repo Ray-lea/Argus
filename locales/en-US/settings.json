@@ -38,14 +38,14 @@
   },
   "language": {
     "title": "Display language",
-    "error": "Couldn't change the language: {error}"
+    "notSaved": "The language was changed but couldn't be saved; Argus may return to the previous language the next time it starts. {error}"
   },
   "theme": {
     "title": "Theme",
     "system": "Same as Windows",
     "light": "Light",
     "dark": "Dark",
-    "error": "Couldn't change the theme: {error}"
+    "notSaved": "The theme was changed but couldn't be saved; Argus may return to the previous theme the next time it starts. {error}"
   },
   "navigation": {
     "title": "Navigation position",

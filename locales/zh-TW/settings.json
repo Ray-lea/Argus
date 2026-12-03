@@ -16,14 +16,14 @@
   "refreshStatus": "重新整理狀態",
   "language": {
     "title": "介面語言",
-    "error": "無法切換語言：{error}"
+    "notSaved": "已切換語言，但無法儲存此設定，下次啟動 Argus 時可能恢復原本的語言。{error}"
   },
   "theme": {
     "title": "佈景主題",
     "system": "跟隨系統",
     "light": "淺色",
     "dark": "深色",
-    "error": "無法切換佈景主題：{error}"
+    "notSaved": "已切換佈景主題，但無法儲存此設定，下次啟動 Argus 時可能恢復原本的佈景主題。{error}"
   },
   "navigation": {
     "title": "導覽列位置",

@@ -311,10 +311,12 @@ impl Desktop {
                         .insert("install".into(), message.to_owned());
                 }
             }
+            // Both take effect before they are saved (`OnMain::Saving`): a
+            // failure here is the save alone, the switch stands.
             "set_language" => {
-                self.notify_toast(ToastKind::Error, wrapped("settings.language.error"))
+                self.notify_toast(ToastKind::Error, wrapped("settings.language.notSaved"))
             }
-            "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.error")),
+            "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.notSaved")),
             "set_autostart" => self.notify_toast(
                 ToastKind::Error,
                 wrapped("settings.startup.autostart.error"),

@@ -38,14 +38,14 @@
   },
   "language": {
     "title": "Langue d’affichage",
-    "error": "Impossible de changer la langue : {error}"
+    "notSaved": "La langue a été changée, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être à la langue précédente au prochain démarrage. {error}"
   },
   "theme": {
     "title": "Thème",
     "system": "Comme Windows",
     "light": "Clair",
     "dark": "Sombre",
-    "error": "Impossible de changer le thème : {error}"
+    "notSaved": "Le thème a été changé, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être au thème précédent au prochain démarrage. {error}"
   },
   "navigation": {
     "title": "Position de navigation",

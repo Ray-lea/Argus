@@ -38,14 +38,14 @@
   },
   "language": {
     "title": "Anzeigesprache",
-    "error": "Die Sprache konnte nicht geändert werden: {error}"
+    "notSaved": "Die Sprache wurde geändert, konnte aber nicht gespeichert werden; beim nächsten Start verwendet Argus möglicherweise wieder die vorherige Sprache. {error}"
   },
   "theme": {
     "title": "Design",
     "system": "Wie Windows",
     "light": "Hell",
     "dark": "Dunkel",
-    "error": "Das Design konnte nicht geändert werden: {error}"
+    "notSaved": "Das Design wurde geändert, konnte aber nicht gespeichert werden; beim nächsten Start verwendet Argus möglicherweise wieder das vorherige Design. {error}"
   },
   "navigation": {
     "title": "Navigationsposition",

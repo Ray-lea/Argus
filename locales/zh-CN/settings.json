@@ -38,14 +38,14 @@
   },
   "language": {
     "title": "界面语言",
-    "error": "无法切换语言：{error}"
+    "notSaved": "已切换语言，但未能保存此设置，下次启动 Argus 时可能恢复原语言。{error}"
   },
   "theme": {
     "title": "主题",
     "system": "跟随系统",
     "light": "浅色",
     "dark": "深色",
-    "error": "无法切换主题：{error}"
+    "notSaved": "已切换主题，但未能保存此设置，下次启动 Argus 时可能恢复原主题。{error}"
   },
   "navigation": {
     "title": "导航栏位置",

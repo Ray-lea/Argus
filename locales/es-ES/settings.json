@@ -38,14 +38,14 @@
   },
   "language": {
     "title": "Idioma de la interfaz",
-    "error": "No se pudo cambiar el idioma: {error}"
+    "notSaved": "Se cambió el idioma, pero no se pudo guardar; es posible que Argus vuelva al idioma anterior la próxima vez que se inicie. {error}"
   },
   "theme": {
     "title": "Tema",
     "system": "Igual que Windows",
     "light": "Claro",
     "dark": "Oscuro",
-    "error": "No se pudo cambiar el tema: {error}"
+    "notSaved": "Se cambió el tema, pero no se pudo guardar; es posible que Argus vuelva al tema anterior la próxima vez que se inicie. {error}"
   },
   "navigation": {
     "title": "Posición de navegación",

@@ -38,14 +38,14 @@
   },
   "language": {
     "title": "표시 언어",
-    "error": "언어를 변경하지 못했습니다: {error}"
+    "notSaved": "언어를 변경했지만 설정을 저장하지 못했습니다. 다음에 Argus를 시작하면 이전 언어로 돌아갈 수 있습니다. {error}"
   },
   "theme": {
     "title": "테마",
     "system": "Windows 설정 따르기",
     "light": "밝게",
     "dark": "어둡게",
-    "error": "테마를 변경하지 못했습니다: {error}"
+    "notSaved": "테마를 변경했지만 설정을 저장하지 못했습니다. 다음에 Argus를 시작하면 이전 테마로 돌아갈 수 있습니다. {error}"
   },
   "navigation": {
     "title": "탐색 모음 위치",
