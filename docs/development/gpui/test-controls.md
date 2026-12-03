@@ -6,7 +6,7 @@
 
 步骤的 `control` 向测试实例发送控制，写法见[步骤的键](verification.md#步骤的键)。一个控制是一个 JSON 对象，可同时带多个键；未知的键被忽略，不报错。以下各节按类别列出控制，表格之后是取值与限制。
 
-同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。
+同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。顺序即 `src-gpui/src/frontend/test_control.rs` 中 `Desktop::test_control` 依次调用各组键的顺序，各组的实现在 `test_control/` 下按类别分文件。
 
 标注“仅模拟快照”的控制在实时数据（`--live`）下不生效。模拟快照下只执行以下几类命令：读取设置与应用信息、刷新间隔与暂停、更新状态、主题、语言、硬件加速、渲染 GPU 和两个监控的设置。其余命令不执行，最近一次被跳过的命令及其参数记在 `inspectLayout.skippedRequest`；各页面定时轮询的读取（如进程页的 `desktop_shell`、`list_services`）不记录，以免覆盖测试控制触发的命令。
 
