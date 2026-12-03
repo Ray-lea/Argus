@@ -38,7 +38,8 @@
 - 页面与宿主的回答：
   - 按页面分支的代码对 `Page` 做匹配，能列全就不写兜底分支；不要把页面取成名称再比较字符串。名称（`Page::as_str`）只用于偏好键、文案键、控件标识与测试输出。
   - 新保存的宿主回答在 `frontend/answers.rs` 的 `Answer` 登记，`request` 的缓存参数与 `Desktop::data` 的键都用它。界面自己的状态放进 `state.rs` 的对应结构，不放进 `data`。
-  - 步骤文件的 `data` 控制与模拟快照文件按 `Answer::named` 的名称注入，单元测试核对其中的每个键都有对应项。
+  - 步骤文件的 `data` 控制与模拟快照文件按 `Answer::named` 的名称注入，值经 `frontend/fixture.rs` 按宿主的回答类型读取：省略的字段取类型默认值，宿主不会给出的字段被拒绝。单元测试核对仓库里的每一项都读得进。
+  - 回答的类型新增或改名字段后，同步用到它的步骤文件与 `fixtures/desktop.json`；新的回答在 `fixture.rs` 的 `answer` 里登记读取它的类型，不要按原样保存。界面读取处不为测试数据写回退：缺省值与兼容的旧形式都放在 `fixture.rs` 或类型的读取规则里。
 - 隐藏至托盘的资源回收（`process_icons.rs`、`memory_pressure.rs`）：窗口相关的隐藏图标与预览图集在主窗口回调内直接释放；后台堆压缩只对 `GetProcessHeap()` 调用 `HeapCompact` 与 `HeapOptimizeResources`，不要枚举和压缩进程内的私有堆（避免与后台线程销毁私有堆竞态）。
 
 ## 约束

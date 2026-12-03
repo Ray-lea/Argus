@@ -2,7 +2,8 @@
 //! is kept under, and what a request for it is known by while in flight.
 //!
 //! A fixture and the `data` test control name an answer by `Answer::named`,
-//! the same names the layout report prints.
+//! the same names the layout report prints; `fixture` reads what they give
+//! for it.
 
 /// An answer the interface holds.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -136,78 +137,5 @@ mod tests {
         for unknown in ["", "setting", "diskDetails.x", "diskReadsHeld"] {
             assert_eq!(Answer::named(unknown), None, "{unknown}");
         }
-    }
-
-    /// The entries `Desktop::inject` takes as the interface's own state.
-    const STATE: [&str; 4] = [
-        "diskReadsHeld",
-        "skippedRequest",
-        "historyMoveTo",
-        "historyMoveRecords",
-    ];
-    /// What a fixture file holds for the scripts that read it too.
-    const NOT_FOR_THE_INTERFACE: [&str; 4] = ["snapshot", "snapshots", "icons", "historySeries"];
-
-    /// The entries a `data` control gives and the names a held or resolved
-    /// command is cached by, anywhere inside a step file.
-    fn given(value: &serde_json::Value, names: &mut Vec<String>) {
-        match value {
-            serde_json::Value::Array(items) => items.iter().for_each(|item| given(item, names)),
-            serde_json::Value::Object(fields) => {
-                if let Some(data) = value["control"]["data"].as_object() {
-                    names.extend(data.keys().cloned());
-                }
-                for key in ["hold", "resolve"] {
-                    if let Some(cache) = value[key]["cache"].as_str() {
-                        names.push(cache.to_owned());
-                    }
-                }
-                fields.values().for_each(|inner| given(inner, names));
-            }
-            _ => {}
-        }
-    }
-
-    #[test]
-    fn every_name_a_step_file_or_a_fixture_gives_is_known() {
-        let probe = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/window-probe");
-        let files = |folder: &str| {
-            std::fs::read_dir(probe.join(folder))
-                .expect("the probe's folder")
-                .map(|entry| entry.unwrap().path())
-                .filter(|path| {
-                    path.extension()
-                        .is_some_and(|extension| extension == "json")
-                })
-                .map(|path| {
-                    let text = std::fs::read_to_string(&path).unwrap();
-                    let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-                    (path, value)
-                })
-                .collect::<Vec<_>>()
-        };
-        let known = |name: &str| STATE.contains(&name) || Answer::named(name).is_some();
-        let mut checked = 0;
-        for (path, steps) in files("steps") {
-            let mut names = Vec::new();
-            given(&steps, &mut names);
-            for name in names {
-                assert!(known(&name), "{}: nothing reads `{name}`", path.display());
-                checked += 1;
-            }
-        }
-        for (path, fixture) in files("fixtures") {
-            for name in fixture
-                .as_object()
-                .into_iter()
-                .flat_map(|fields| fields.keys())
-            {
-                if !NOT_FOR_THE_INTERFACE.contains(&name.as_str()) {
-                    assert!(known(name), "{}: nothing reads `{name}`", path.display());
-                    checked += 1;
-                }
-            }
-        }
-        assert!(checked > 0);
     }
 }

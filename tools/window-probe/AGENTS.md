@@ -24,6 +24,7 @@
 - 窗口截图四周各带 1 个设备像素的窗口边框：图像坐标 = 客户区坐标 + 1。
 - 模拟快照只有一份采样，曲线不会移动，图表合成与前缀缓存等路径也不会进入：需要它们时每秒发一次 `{"sample":{"at":0,"set":{}}}`，或改用实时数据。
 - 实时数据下的测试实例默认不写历史（`ARGUS_TEST_HISTORY=1` 才写）。要看带真实历史的历史页，先把一份历史目录复制到测试标识的 `%LOCALAPPDATA%\<标识>\history`，再以实时数据运行。
+- `data` 控制与模拟快照文件给出的每一项都按宿主的回答类型读取（`docs/development/gpui/test-controls.md#数据与命令`）：只写测试关心的字段，其余取类型的默认值。字段名写错或写了宿主不会给出的字段时，该项被拒绝，`ui-shots` 把这次运行记为失败，失败信息给出字段路径；不要为了让它通过去放宽读取规则，先核对界面实际读的是哪个字段。
 - `fixtures/desktop.json` 中历史页的数据与 `steps/history-picker.json` 由 `fixtures/history.mjs`、`fixtures/history-picker.mjs` 生成，不要手改生成的部分；改生成脚本后重新运行，脚本测试核对两者一致。
 - `scenarios/` 中的 7 个固定场景文件（`sampling.json`、`process-scroll.json`、`stationary-pages.json`、`high-speed-scroll.json`、`live-history-glide.json`、`tray-monitors.json`、`page-churn.json`）与 `chart-memory.mjs` 场景生成脚本供 `perf-native.mjs` 与 `perf-ab.mjs` 使用。指针与滚轮操作带上 `passive`，否则每次控制都重绘整个窗口，测到的不是真实输入的开销。
 

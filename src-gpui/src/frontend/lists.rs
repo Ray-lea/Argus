@@ -531,26 +531,6 @@ pub(super) struct ConnectionRows {
 }
 
 impl Desktop {
-    /// Moves service, startup, and connection lists given as fixture/test-control
-    /// `data` to their typed fields on `Desktop`.
-    pub(in crate::frontend) fn take_list_data(&mut self) {
-        if let Some(val) = self.data.remove(&Answer::Services)
-            && let Ok(list) = serde_json::from_value::<Vec<ServiceInfo>>(val)
-        {
-            self.set_services(list.into_iter().map(Arc::new).collect());
-        }
-        if let Some(val) = self.data.remove(&Answer::Startup)
-            && let Ok(list) = serde_json::from_value::<Vec<StartupItem>>(val)
-        {
-            self.set_startup(list.into_iter().map(Arc::new).collect());
-        }
-        if let Some(val) = self.data.remove(&Answer::Connections)
-            && let Ok(list) = serde_json::from_value::<Vec<Connection>>(val)
-        {
-            self.set_connections(list.into_iter().map(Arc::new).collect());
-        }
-    }
-
     pub(in crate::frontend) fn set_services(&mut self, list: Vec<Arc<ServiceInfo>>) -> bool {
         if self.net_lists.services.as_ref().is_some_and(|existing| {
             existing.len() == list.len() && existing.iter().zip(&list).all(|(a, b)| a == b)

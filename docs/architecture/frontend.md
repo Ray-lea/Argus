@@ -34,6 +34,8 @@
 
 宿主的回答保存在 `Desktop::data` 中，以 `answers.rs` 的 `Answer` 为键，值仍是回答的 JSON。同一枚举也标识在途的请求（`Desktop::awaits`），按进程和按磁盘的回答各带自己的参数。界面自己的状态不放在这里：进程观察与历史迁移的状态在 `PerformanceState`，模拟快照下代替剪贴板、导出文件与磁盘读取标记的记录在 `FixtureTrace`。
 
+模拟快照文件与 `data` 测试控制给出的回答经 `fixture.rs` 进入界面。它按宿主回答该项所用的类型读取每一项，再以宿主给出的形式保存：省略的字段取类型的默认值，宿主不会给出的字段与类型容不下的取值被拒绝。测试数据因此不会显示出应用实际不会出现的状态。历史页的回答与进程详情暂按原样保存。
+
 `model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。表格列定义与排序使用 `ProcessColumn` 枚举，各页面独立保存选择、筛选和排序。
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。

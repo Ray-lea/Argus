@@ -10,6 +10,7 @@ mod columns;
 mod command_backend;
 mod diagnostic_summary;
 mod dialogs;
+mod fixture;
 mod flip;
 mod gpu_usage;
 mod hundred;
@@ -655,16 +656,17 @@ impl Desktop {
                         .iter()
                         .map(|value| Some(STANDARD.decode(value.as_str()?).ok()?.into()))
                         .collect();
-                    if let Some(data) = fixture.as_object() {
-                        for (key, value) in data {
+                    for (key, value) in fixture.as_object().into_iter().flatten() {
+                        if matches!(key.as_str(), "snapshot" | "snapshots" | "icons") {
+                            continue;
+                        }
+                        match this.inject(key, value) {
                             // An entry that is no answer's is for the
                             // scripts that read the same file.
-                            if !matches!(key.as_str(), "snapshot" | "snapshots" | "icons") {
-                                this.inject(key, value);
-                            }
+                            Ok(()) | Err(fixture::Refused::Name) => {}
+                            Err(refused) => println!("{}", refused.event("fixture", key)),
                         }
                     }
-                    this.take_list_data();
                     for raw in values(&fixture["snapshots"]) {
                         if let Ok(snap) =
                             serde_json::from_value::<argus_core::Snapshot>(raw.clone())

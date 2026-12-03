@@ -26,8 +26,8 @@ pub struct ProcessRule {
 }
 
 /// What a rule has done since Argus started (or since it was last edited).
-#[derive(Debug, Clone, Copy, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct RuleStats {
     pub applied: u32,
     /// Processes it could not change without administrator rights.

@@ -98,16 +98,18 @@ impl AppActionError {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// What the application is, which the host knows of itself. The strings are
+/// owned: a test's fixture names a version and a system of its own.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     /// The release version, for comparisons.
-    pub version: &'static str,
+    pub version: String,
     /// The version shown: a build that is not of a release adds its commit
     /// (`build-support/build-version.rs`).
-    pub build: &'static str,
+    pub build: String,
     pub build_kind: BuildKind,
-    pub windows: Option<&'static str>,
+    pub windows: Option<String>,
     pub elevated: bool,
     /// Relaunched by the installer of an update.
     pub updated: bool,
@@ -132,8 +134,8 @@ pub struct ServiceDeletion {
 
 /// What the history keeps, and where: the settings show the folder and
 /// whether it is the default one.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct HistoryUsageView {
     #[serde(flatten)]
     pub usage: HistoryUsage,

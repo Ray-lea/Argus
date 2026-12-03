@@ -276,10 +276,10 @@ pub fn reveal_in_explorer(path: String) -> Result<(), String> {
 pub fn app_info(app: &Host) -> argus_app::commands::AppInfo {
     let state = app.app();
     argus_app::commands::AppInfo {
-        version: env!("CARGO_PKG_VERSION"),
-        build: env!("ARGUS_VERSION"),
+        version: env!("CARGO_PKG_VERSION").into(),
+        build: env!("ARGUS_VERSION").into(),
         build_kind: argus_app::config::build_kind(env!("ARGUS_VERSION"), cfg!(debug_assertions)),
-        windows: crate::diagnostics::windows_version(),
+        windows: crate::diagnostics::windows_version().map(str::to_owned),
         elevated: state.elevated,
         updated: std::env::args().any(|a| a == updater::UPDATED_ARG),
         task_manager: state.task_manager_start,

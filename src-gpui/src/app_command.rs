@@ -960,11 +960,17 @@ impl AppReply {
                 .map(Self::Connections)
                 .map_err(|_| decode_err()),
             "batch" => BatchReply::from_resolve(value).map(Self::Batch),
+            "rule_stats" => serde_json::from_value(value)
+                .map(Self::RuleStats)
+                .map_err(|_| decode_err()),
+            "history_usage" => serde_json::from_value(value)
+                .map(Self::HistoryUsage)
+                .map_err(|_| decode_err()),
             // Replies whose types only serialize: there is nothing to read
             // one back with. Refused, where the payload would be dropped and
             // the command complete as if it had answered nothing.
-            "process_details" | "rule_stats" | "history_points" | "watch_points"
-            | "history_events" | "history_frame" | "history_table" | "history_usage" => {
+            "process_details" | "history_points" | "watch_points" | "history_events"
+            | "history_frame" | "history_table" => {
                 log::warn!("resolve: the reply of {command} cannot be read from JSON");
                 Err(decode_err())
             }
@@ -1723,15 +1729,30 @@ mod tests {
             Ok(AppReply::HistoryFrame(None))
         ));
 
+        // What the rules did and what the history takes, as the fixtures
+        // give them: whatever is left out is the type's default.
+        assert!(matches!(
+            AppReply::from_resolve("rule_stats", json!({"game.exe": {"applied": 2}})),
+            Ok(AppReply::RuleStats(stats)) if stats["game.exe"].applied == 2 && stats["game.exe"].denied == 0
+        ));
+        assert!(matches!(
+            AppReply::from_resolve("history_usage", json!({"bytes": 4096, "custom": true})),
+            Ok(AppReply::HistoryUsage(view)) if view.usage.bytes == 4096 && view.custom
+        ));
+        for command in ["rule_stats", "history_usage"] {
+            assert!(
+                AppReply::from_resolve(command, Value::Null).is_err(),
+                "{command}"
+            );
+        }
+
         // A reply that cannot be read back, with a payload or without.
         for command in [
             "process_details",
-            "rule_stats",
             "history_points",
             "watch_points",
             "history_events",
             "history_table",
-            "history_usage",
         ] {
             assert!(
                 AppReply::from_resolve(command, json!({})).is_err(),

@@ -14,28 +14,6 @@ fn refused(control: &str, command: &str) {
 }
 
 impl Desktop {
-    /// Takes one entry of a fixture file or of the `data` test control. What
-    /// stands in for the interface's own state goes to where that is kept;
-    /// the rest is held as the answer a command would give (`Answer::named`).
-    /// False for a name that is neither, which nothing would ever read.
-    pub(in crate::frontend) fn inject(&mut self, key: &str, value: &Value) -> bool {
-        match key {
-            "diskReadsHeld" => self.trace.disk_reads_held = value.as_bool() == Some(true),
-            "skippedRequest" => self.trace.skipped_request = Some(value.clone()),
-            "historyMoveTo" => self.perf.history_move_to = value.as_str().map(str::to_owned),
-            "historyMoveRecords" => {
-                self.perf.history_move_records = value.as_bool().unwrap_or(true)
-            }
-            _ => {
-                let Some(answer) = Answer::named(key) else {
-                    return false;
-                };
-                self.data.insert(answer, value.clone());
-            }
-        }
-        true
-    }
-
     /// `data`, `sample`, `hold` and `resolve`. True when a sample was all the
     /// control held: it has then been shown, and nothing else follows.
     pub(super) fn control_data(
@@ -47,15 +25,12 @@ impl Desktop {
         if self.options.fixture.is_some()
             && let Some(data) = control["data"].as_object()
         {
+            // Each entry as the host would have given it (`fixture`).
             for (key, value) in data {
-                if !self.inject(key, value) {
-                    println!(
-                        "{}",
-                        json!({"event": "ui-control-refused", "control": "data", "key": key})
-                    );
+                if let Err(refused) = self.inject(key, value) {
+                    println!("{}", refused.event("data", key));
                 }
             }
-            self.take_list_data();
         }
         // A sample made up from the current one (fixture only), accepted as a
         // collected one: taken `at` ms from now on the wall clock, with `set`
