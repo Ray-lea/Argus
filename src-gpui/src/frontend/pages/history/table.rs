@@ -439,7 +439,7 @@ struct TableCacheKey {
     byte_unit: crate::frontend::units::ByteUnit,
     locale: argus_core::i18n::Locale,
     shown_keys: Vec<&'static str>,
-    sort_key: String,
+    sort_key: &'static str,
     descending: bool,
     search: String,
     folded: Vec<String>,
@@ -673,11 +673,12 @@ impl Desktop {
         let searching = !search.is_empty();
         // The order survives restarts (`tableSort.history`).
         let (sort_key, descending) = {
-            let saved = tables::saved_sort(Page::History, &self.prefs);
-            if saved.0 == "name" || shown.iter().any(|c| c.key == saved.0) {
-                saved
-            } else {
-                ("cpu".to_owned(), true)
+            let saved = tables::Sort::saved(Page::History, &self.prefs)
+                .map(|sort| (sort.key.field(), sort.descending));
+            match saved {
+                Some(saved) if saved.0 == "name" || shown.iter().any(|c| c.key == saved.0) => saved,
+                // A column this source does not show orders nothing.
+                _ => ("cpu", true),
             }
         };
         let mut folded_vec: Vec<String> = self.perf.history.folded.iter().cloned().collect();
@@ -696,7 +697,7 @@ impl Desktop {
             byte_unit: crate::frontend::units::ByteUnit::current(),
             locale: argus_core::i18n::locale(),
             shown_keys: shown_keys.clone(),
-            sort_key: sort_key.clone(),
+            sort_key,
             descending,
             search: search.clone(),
             folded: folded_vec,
@@ -1065,7 +1066,7 @@ impl Desktop {
                 "name",
                 label("common.name"),
                 None,
-                &sort_key,
+                sort_key,
                 descending,
                 false,
                 cx,
@@ -1092,7 +1093,7 @@ impl Desktop {
                 column.key,
                 column_name(column.key),
                 Some(column.width),
-                &sort_key,
+                sort_key,
                 descending,
                 column.key == "net" && net_missing,
                 cx,
@@ -1864,8 +1865,13 @@ impl Desktop {
             })
             .child(div().truncate().child(format!("{name}{arrow}")))
             .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some((key, value)) = tables::sort_preference(Page::History, key, next) {
-                    this.prefs.set(&key, value);
+                if let Some(key) = tables::SortColumn::of(Page::History, key) {
+                    let order = tables::Sort {
+                        key,
+                        descending: next,
+                    };
+                    let (preference, value) = order.preference();
+                    this.prefs.set(&preference, value);
                 }
                 this.history_table_redraw(window, cx);
             }))

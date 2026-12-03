@@ -35,6 +35,8 @@
 
 `model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。表格列定义与排序使用 `ProcessColumn` 枚举，各页面独立保存选择、筛选和排序。
 
+各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
+
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
 `collation` 经 `CollationProvider` 在 Windows 上调用 ICU 按界面语言生成排序键并缓存，数字按数值比较，字母忽略大小写与重音；列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。

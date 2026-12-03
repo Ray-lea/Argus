@@ -13,6 +13,8 @@
 - 在表格滚动的视图之外按滚动偏移绘制的内容（悬浮标题、定位到行的覆盖层）：滑动期间自行请求隔离帧，照 `scrollbar::Scrollbar` 在 `ScrollHandle::gliding()` 期间的做法。逐帧核对：临时在 `smooth_scroll::advance` 打印每步偏移，与读取方绘制时读到的偏移（`scrollTrace` 测试控制）在同一帧一致。
 - 需要越过相邻单元格绘制（如列换位动画）：用 `flip::escaping`，不要为此改动或 vendor 组件。
 
+- 让列表多按一列排序：在 `tables/sorting.rs` 该表的排序列枚举里加一项（列键与保存用的列标识，已有的标识不要改名，它写在 `tableSort.<表>` 偏好里），再在 `lists.rs` 对应的 `*_order` 里给出比较值；编译器会指出漏掉的一处。不要另写按列键比较字符串的分支。
+
 **重绘范围**
 - 表格（`table_view`）与详情窗格里随指针变化的内容：自行请求重绘（`tips` 在指针于一行停留 250 ms 后通知表格），或给元素一个不止改底色的悬停样式（`icon_probe`）。这两处标记了 `hover_fills_in_place`，只改底色的悬停不重绘视图。
 - 标题栏、导航显示的状态：改变时通知桌面或刷新对应区域；采样只重绘内容随之变化的区域（`Desktop::notify_snapshot`）。历史页进程表以 `uniform_list` 虚拟化并独立为缓存区域 `RegionKind::HistoryTable`（`regions.rs`、`pages/history/table.rs`，不套 `ScrollBounce` 以保留纵向 `scroll_copy` 加速），滚动时外围通道与工具栏重放。

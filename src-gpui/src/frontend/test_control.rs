@@ -32,11 +32,14 @@ impl Desktop {
             }
             "processColumnsReset" => FrontendAction::ProcessColumnsReset,
             "processSort" => {
-                let Some(col) = value["key"].as_str() else {
+                let Some(column) = value["key"]
+                    .as_str()
+                    .and_then(columns::ProcessColumn::from_key)
+                else {
                     return;
                 };
                 FrontendAction::ProcessSort {
-                    key: col.to_owned(),
+                    column,
                     desc: value["desc"].as_bool().unwrap_or(false),
                 }
             }

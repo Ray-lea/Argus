@@ -161,7 +161,9 @@ impl Desktop {
                 .as_deref()
                 .map(columns::Sources::of)
                 .unwrap_or_default();
-            let sort = (self.process.sort.as_str(), self.process.descending);
+            // The header of the column the list is ordered by shows the direction.
+            let (sorted_by, descending) = self.sort_report();
+            let sort = (sorted_by.unwrap_or_default(), descending);
             let column_preferences = columns::Preferences::load(&self.prefs);
             let totals = self.process_column_totals(&column_preferences);
             let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
@@ -457,7 +459,9 @@ impl Desktop {
             .as_deref()
             .map(columns::Sources::of)
             .unwrap_or_default();
-        let sort = (self.process.sort.as_str(), self.process.descending);
+        // The header of the column the list is ordered by shows the direction.
+        let (sorted_by, descending) = self.sort_report();
+        let sort = (sorted_by.unwrap_or_default(), descending);
         let column_preferences = columns::Preferences::load(&self.prefs);
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         let scope = (self.process.view.as_str(), self.process.query.as_str());

@@ -8,9 +8,8 @@ use super::*;
 /// details pane sizing, process icons, and window picker tracking.
 pub(in crate::frontend) struct ProcessPageState {
     pub view: ProcessView,
-    pub sort: String,
-    pub descending: bool,
-    pub sorts: HashMap<Page, (String, bool)>,
+    /// The order of each list page, the process list's among them.
+    pub sorts: tables::Sorts,
     pub query: String,
     pub queries: HashMap<Page, String>,
     pub search: Entity<InputState>,

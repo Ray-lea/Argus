@@ -65,10 +65,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let (sort, descending) = self.sort_report();
         if let Some(label) = control["inspectLayout"].as_str() {
             println!(
                 "{}",
-                json!({"event":"ui-render-counts","label":label,"desktop":self.nav.render_count.get(),"chartTicks":self.charts.frame,"sort":self.process.sort,"descending":self.process.descending})
+                json!({"event":"ui-render-counts","label":label,"desktop":self.nav.render_count.get(),"chartTicks":self.charts.frame,"sort":sort,"descending":descending})
             );
         }
         // The page's rows as built, to inspect titles and ordering.
@@ -100,11 +101,15 @@ impl Desktop {
                 .collect();
             println!(
                 "{}",
-                json!({"event":"rows","label":label,"page":self.nav.page,"view":self.process.view,"sort":self.process.sort,"descending":self.process.descending,"rows":rows})
+                json!({"event":"rows","label":label,"page":self.nav.page,"view":self.process.view,"sort":sort,"descending":descending,"rows":rows})
             );
         }
-        if let Some(key) = control["sort"].as_str() {
-            self.act(FrontendAction::Sort(key.into()), window, cx);
+        // A column the table shown does not sort by leaves the order as it is.
+        if let Some(key) = control["sort"]
+            .as_str()
+            .and_then(|key| tables::SortColumn::of(self.nav.page, key))
+        {
+            self.act(FrontendAction::Sort(key), window, cx);
         }
         if let Some(index) = control["foldRow"].as_u64()
             && let Some(row) = self.process.rows.get(index as usize)

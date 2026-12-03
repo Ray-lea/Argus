@@ -316,13 +316,12 @@ impl Desktop {
                 let processes = self.nav.page == Page::Processes;
                 // The list the column widths measure, now and then.
                 let measure = self.width_source(Some(tables::WIDTH_ROWS_EVERY));
-                let sort = columns::ProcessColumn::from_key(&self.process.sort)
-                    .unwrap_or(columns::ProcessColumn::Cpu);
+                let (sort, descending) = self.process.sorts.processes;
                 let options = (
                     self.process.view,
                     self.process.query.clone(),
                     sort,
-                    self.process.descending,
+                    descending,
                     self.process.expanded.clone(),
                     self.process.tree_expanded.clone(),
                     self.process.sections.clone(),
@@ -877,26 +876,15 @@ impl Desktop {
         );
         match action {
             FrontendAction::Sort(key) => {
-                if !tables::sortable(self.nav.page, &key) {
+                // A column of another page's table orders nothing here.
+                if key.page() != self.nav.page {
                     return;
                 }
-                self.process.descending = if self.process.sort == key {
-                    !self.process.descending
-                } else {
-                    tables::descending_first(self.nav.page, &key)
+                let descending = match self.sort_of(self.nav.page) {
+                    Some(sort) if sort.key == key => !sort.descending,
+                    _ => key.descending_first(),
                 };
-                self.process.sort = key;
-                self.process.sorts.insert(
-                    self.nav.page,
-                    (self.process.sort.clone(), self.process.descending),
-                );
-                if let Some((key, value)) = tables::sort_preference(
-                    self.nav.page,
-                    &self.process.sort,
-                    self.process.descending,
-                ) {
-                    self.prefs.set(&key, value);
-                }
+                self.set_sort(tables::Sort { key, descending });
                 self.rebuild_rows(false, cx);
             }
             FrontendAction::Page(page) => {
@@ -907,30 +895,10 @@ impl Desktop {
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
                 }
-                self.process.sorts.insert(
-                    self.nav.page,
-                    (self.process.sort.clone(), self.process.descending),
-                );
                 self.process
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
-                let saved = self
-                    .process
-                    .sorts
-                    .get(&self.nav.page)
-                    .cloned()
-                    .unwrap_or_else(|| {
-                        if self.nav.page == Page::Processes {
-                            let sort: Value =
-                                self.prefs.get("sort", json!({"key":"cpu","desc":true}));
-                            (text(&sort, "key").into(), boolean(&sort, "desc"))
-                        } else {
-                            tables::saved_sort(self.nav.page, &self.prefs)
-                        }
-                    });
-                self.process.sort = saved.0;
-                self.process.descending = saved.1;
                 self.table_chrome.table = self
                     .table_chrome
                     .tables
@@ -1205,7 +1173,7 @@ impl Desktop {
             FrontendAction::ProcessColumnsReset => {
                 self.set_process_columns(columns::Preferences::default(), cx);
             }
-            FrontendAction::ProcessSort { key, desc } => self.sort_processes(&key, desc, cx),
+            FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
             FrontendAction::ColumnsCategory(category) => {
                 self.column_category(&category, window, cx);

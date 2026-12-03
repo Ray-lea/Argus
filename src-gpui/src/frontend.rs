@@ -114,7 +114,9 @@ fn tray_page(
 }
 #[derive(Clone)]
 pub(in crate::frontend) enum FrontendAction {
-    Sort(String),
+    /// Orders the list shown by this column of its table, or turns the order
+    /// round when it is ordered by it already.
+    Sort(tables::SortColumn),
     Page(Page),
     View(ProcessView),
     ConnectionView(ConnectionView),
@@ -141,9 +143,9 @@ pub(in crate::frontend) enum FrontendAction {
     FitProcessColumn(String),
     /// Resets process columns to defaults.
     ProcessColumnsReset,
-    /// Explicitly sorts the process list (`key`, `desc`).
+    /// Orders the process list by a column, in the direction given.
     ProcessSort {
-        key: String,
+        column: columns::ProcessColumn,
         desc: bool,
     },
     /// Toggles visibility of a process column.
@@ -403,7 +405,8 @@ impl Desktop {
             Box::new(command_backend::LiveCommandBackend { host: host.clone() })
         };
         let palette = Palette::current(cx);
-        let saved_sort: Value = prefs.get("sort", json!({"key":"cpu","desc":true}));
+        // Every list opens in its saved order, before its first rows are built.
+        let sorts = tables::Sorts::saved(&prefs);
         let tips = tips::Tips::default();
         let tip_layer = cx.new(|cx| tips::TipLayer::new(tips.clone(), cx));
         // A name that is no page's, on the command line or saved by another
@@ -486,9 +489,7 @@ impl Desktop {
             monitors: monitors::Monitors::default(),
             process: state::ProcessPageState {
                 view,
-                sort: saved_sort["key"].as_str().unwrap_or("cpu").into(),
-                descending: saved_sort["desc"].as_bool().unwrap_or(true),
-                sorts: HashMap::new(),
+                sorts,
                 query: String::new(),
                 queries: HashMap::new(),
                 search: search.clone(),
@@ -629,11 +630,6 @@ impl Desktop {
             },
             overlay: state::OverlayModalState::default(),
         };
-        // A list page opens in its saved order, before the first rows are built.
-        if this.nav.page != Page::Processes {
-            (this.process.sort, this.process.descending) =
-                tables::saved_sort(this.nav.page, &this.prefs);
-        }
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {

@@ -46,9 +46,8 @@ impl Desktop {
                     model::ProcessOptions {
                         mode: self.process.view,
                         query: &self.process.query,
-                        sort: columns::ProcessColumn::from_key(&self.process.sort)
-                            .unwrap_or(columns::ProcessColumn::Name),
-                        descending: self.process.descending,
+                        sort: self.process.sorts.processes.0,
+                        descending: self.process.sorts.processes.1,
                         expanded: &self.process.expanded,
                         tree_expanded: &self.process.tree_expanded,
                         sections: &self.process.sections,
@@ -64,7 +63,7 @@ impl Desktop {
             }
         } else {
             let page = self.nav.page;
-            let spec = self.list_spec(page, first_column(page));
+            let spec = self.list_spec(page);
             match page {
                 Page::Network => {
                     let (source, owners) = self.connection_source();

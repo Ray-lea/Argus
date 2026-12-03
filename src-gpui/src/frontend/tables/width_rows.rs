@@ -85,7 +85,7 @@ impl Desktop {
         keys.sort();
         WidthShape {
             view: self.process.view,
-            sections: self.process.sort == "name",
+            sections: self.process.sorts.processes.0 == columns::ProcessColumn::Name,
             users: self.user_grouping(),
             columns: keys,
             locale: argus_core::i18n::locale(),
@@ -113,8 +113,7 @@ impl Desktop {
         });
         due.then(|| WidthSource {
             shape,
-            sort: columns::ProcessColumn::from_key(&self.process.sort)
-                .unwrap_or(columns::ProcessColumn::Cpu),
+            sort: self.process.sorts.processes.0,
             hosted: self.hosted_services(),
             visibility: self.visibility_rules(Page::Processes),
             leaks: self.leak_filter(),

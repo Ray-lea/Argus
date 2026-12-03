@@ -225,20 +225,16 @@ impl TableDelegate for NativeTable {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        let key = self.fields[index].key.to_owned();
-        if !sortable(self.page, &key) {
+        let Some(key) = SortColumn::of(self.page, self.fields[index].key) else {
             return;
-        }
+        };
         let owner = self.owner.clone();
         window.defer(cx, move |_, cx| {
             let _ = owner.update(cx, |this, cx| {
-                this.process.sort = key;
-                this.process.descending = sort == ColumnSort::Descending;
-                if let Some((key, value)) =
-                    sort_preference(this.nav.page, &this.process.sort, this.process.descending)
-                {
-                    this.prefs.set(&key, value);
-                }
+                this.set_sort(Sort {
+                    key,
+                    descending: sort == ColumnSort::Descending,
+                });
                 this.rebuild_rows(false, cx);
                 cx.notify();
             });
@@ -536,13 +532,18 @@ impl TableDelegate for NativeTable {
         }
         let owner = self.owner.clone();
         let key = field.key.to_owned();
+        // The column a click orders the list by; none for a column the table
+        // does not sort by.
+        let sort_key = SortColumn::of(self.page, field.key);
+        let page = self.page;
         let sort = owner
             .upgrade()
             .map(|owner| {
                 let app = owner.read(cx);
+                let order = app.sort_of(page);
                 (
-                    app.process.sort == key,
-                    app.process.descending,
+                    order.is_some_and(|order| Some(order.key) == sort_key),
+                    order.is_some_and(|order| order.descending),
                     app.table_chrome.held_order,
                 )
             })
@@ -590,7 +591,7 @@ impl TableDelegate for NativeTable {
         let measured_key = key.clone();
         // A column the table cannot sort by has a disabled header: no
         // hover or press fill, and a click does nothing (`.th:disabled`).
-        let sortable = sortable(self.page, &key);
+        let sortable = sort_key.is_some();
         // While a column edge is dragged, the headers it passes over stay
         // quiet: no hover fill and no description.
         let resizing = self.resizing.is_some();
@@ -626,8 +627,10 @@ impl TableDelegate for NativeTable {
             })
             .child(cell.child(label))
             .on_click(move |_, window, cx| {
+                let Some(key) = sort_key else {
+                    return;
+                };
                 let owner = owner.clone();
-                let key = key.clone();
                 window.defer(cx, move |window, cx| {
                     let _ = owner.update(cx, |this, cx| {
                         this.act(FrontendAction::Sort(key), window, cx)

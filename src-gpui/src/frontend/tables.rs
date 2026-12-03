@@ -46,7 +46,9 @@ pub(in crate::frontend) use rows::HOLD_ORDER;
 use rows::row_mark;
 pub(super) use schema::fills;
 use schema::{CellKind, Field, Track, cell_labels, fields, process_fields};
-pub(super) use sorting::{descending_first, first_column, saved_sort, sort_preference, sortable};
+pub(super) use sorting::{
+    ConnectionSort, ServiceSort, Sort, SortColumn, Sorts, StartupSort, first_column,
+};
 pub(super) use tracks::list_widths_preference;
 use tracks::{ListEntries, TableLayout, WidthGlide};
 pub(super) use view::TableFrame;
@@ -56,7 +58,7 @@ pub(in crate::frontend) use widths::WidthRow;
 // Still at the paths they had when this file held them, though nothing names
 // them there.
 #[allow(unused_imports)]
-pub(super) use {filters::COLUMN_FILTER, sorting::initial_sort, width_rows::WidthSource};
+pub(super) use {filters::COLUMN_FILTER, width_rows::WidthSource};
 /// Header and row geometry of the tables.
 const ROW_HEIGHT: f32 = 30.;
 const ROW_INSET: f32 = 4.;

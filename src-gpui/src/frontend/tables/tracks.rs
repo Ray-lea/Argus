@@ -726,7 +726,7 @@ impl Desktop {
         });
         json!({"page":page,"listWidths":self.list_widths(page),
             "preferences":columns::Preferences::load(&self.prefs),"visible":visible,"anchors":anchors,
-            "scroll":scroll,"sort":{"key":self.process.sort,"desc":self.process.descending},"groups":groups,
+            "scroll":scroll,"sort":{"key":self.sort_report().0,"desc":self.sort_report().1},"groups":groups,
             "popup":self.overlay.popup.is_some(),"modal":self.overlay.modal.as_ref().filter(|modal|modal.kind == dialogs::ModalKind::Columns).map(|modal|&modal.args)})
     }
 

@@ -107,12 +107,9 @@ impl Desktop {
             }
             items.push(MenuItem::separator());
         }
-        if let Some(key) = column
-            .as_deref()
-            .and_then(definition)
-            .map(|column| column.key)
-        {
-            let sortable = tables::sortable(Page::Processes, key);
+        if let Some(column) = column.as_deref().and_then(definition) {
+            let key = column.key;
+            // The process list sorts by every column it has.
             for (descending, text, glyph) in [
                 (
                     false,
@@ -129,12 +126,11 @@ impl Desktop {
                     MenuItem::new(
                         label(text),
                         FrontendAction::ProcessSort {
-                            key: key.to_owned(),
+                            column: column.col,
                             desc: descending,
                         },
                     )
-                    .icon(glyph)
-                    .disabled(!sortable),
+                    .icon(glyph),
                 );
             }
             items.push(
@@ -201,25 +197,17 @@ impl Desktop {
         }
     }
 
-    /// Sorts the process list by `key` in the given direction.
+    /// Sorts the process list by `column` in the given direction.
     pub(in crate::frontend) fn sort_processes(
         &mut self,
-        key: &str,
+        column: ProcessColumn,
         descending: bool,
         cx: &mut Context<Self>,
     ) {
-        if !tables::sortable(Page::Processes, key) {
-            return;
-        }
-        self.process.sort = key.into();
-        self.process.descending = descending;
-        self.process.sorts.insert(
-            Page::Processes,
-            (self.process.sort.clone(), self.process.descending),
-        );
-        if let Some((key, value)) = tables::sort_preference(Page::Processes, key, descending) {
-            self.prefs.set(&key, value);
-        }
+        self.set_sort(tables::Sort {
+            key: tables::SortColumn::Process(column),
+            descending,
+        });
         self.rebuild_rows(false, cx);
         cx.notify();
     }
@@ -260,15 +248,16 @@ impl Desktop {
         preferences: Preferences,
         cx: &mut Context<Self>,
     ) {
+        // A list ordered by a column that is no longer shown goes back to the
+        // order by name.
+        let sorted_by = self.process.sorts.processes.0.key();
         if self.nav.page == Page::Processes
-            && !preferences
-                .selected
-                .iter()
-                .any(|key| key == &self.process.sort)
+            && !preferences.selected.iter().any(|key| key == sorted_by)
         {
-            self.process.sort = "name".into();
-            self.process.descending = false;
-            self.prefs.set("sort", json!({"key":"name","desc":false}));
+            self.set_sort(tables::Sort {
+                key: tables::SortColumn::Process(ProcessColumn::Name),
+                descending: false,
+            });
             self.rebuild_rows(false, cx);
         }
         self.prefs.set(PREFERENCE, preferences);
