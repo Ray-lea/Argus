@@ -170,12 +170,12 @@ impl Desktop {
                     }
                     // The lanes draw the run the answer names.
                     self.watch_sync_run();
-                    if self.nav.page == "history" && self.perf.history_page == "watch" {
+                    if self.nav.page == Page::History && self.perf.history_page == "watch" {
                         self.load_history(window, cx);
                     }
                     if *op == "start" {
                         self.set_history_page("watch");
-                        self.act(FrontendAction::Page("history".into()), window, cx);
+                        self.act(FrontendAction::Page(Page::History), window, cx);
                     }
                 }
                 if is_settings_reply && let Some(val) = cache_val {
@@ -188,7 +188,7 @@ impl Desktop {
                     self.sync_monitors(Some(window), cx);
                 }
                 self.command_completed(&pending.command, &pending.meta, &reply, window, cx);
-                if self.nav.page == "network" {
+                if self.nav.page == Page::Network {
                     // Its rows follow the list, its owners and how the page
                     // shows them: rebuilt only when one of those changed.
                     self.refresh_connections(cx);
@@ -223,7 +223,8 @@ impl Desktop {
         if self.overlay.modal.is_some() {
             window.refresh();
         }
-        if self.nav.page == "history" && (self.nav.page_enter_pending || self.page_entering(cx)) {
+        if self.nav.page == Page::History && (self.nav.page_enter_pending || self.page_entering(cx))
+        {
             // As the page's own answers (`history_redraw`): drawn once its
             // slide is over, which drawing the whole page would hold still.
             self.after_entrance(cx);
@@ -317,7 +318,7 @@ impl Desktop {
                 self.snapshot_pending = true;
                 let epoch = self.process.rows_epoch;
                 let locale = argus_core::i18n::locale();
-                let processes = self.nav.page == "processes";
+                let processes = self.nav.page == Page::Processes;
                 // The list the column widths measure, now and then.
                 let measure = self.width_source(Some(tables::WIDTH_ROWS_EVERY));
                 let sort = columns::ProcessColumn::from_key(&self.process.sort)
@@ -331,7 +332,7 @@ impl Desktop {
                     self.process.tree_expanded.clone(),
                     self.process.sections.clone(),
                     self.hosted_services(),
-                    self.visibility_rules("processes"),
+                    self.visibility_rules(Page::Processes),
                     self.user_grouping(),
                     self.process.user_folds.clone(),
                 );
@@ -454,9 +455,14 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let status_only = matches!(
-            self.nav.page.as_str(),
-            "services" | "startup" | "network" | "components" | "about" | "history"
-        ) || (self.nav.page == "settings"
+            self.nav.page,
+            Page::Services
+                | Page::Startup
+                | Page::Network
+                | Page::Components
+                | Page::About
+                | Page::History
+        ) || (self.nav.page == Page::Settings
             && values(&self.data["settings"]["rules"]).is_empty());
         let visible = self.host.get_window("main").is_some_and(|window| {
             window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
@@ -472,7 +478,7 @@ impl Desktop {
             // The sample shows in the page, with the regions inside it, and in
             // the status bar. The toolbar and the navigation read none of it:
             // they replay.
-            if self.nav.page == "processes" {
+            if self.nav.page == Page::Processes {
                 // The page places its regions and draws the list's scrollbar.
                 // The list was told when its rows were installed; the cards
                 // show every sample, the details pane what it follows.
@@ -565,7 +571,7 @@ impl Desktop {
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
         self.sync_extra_counters(false);
-        if self.nav.page == "processes" {
+        if self.nav.page == Page::Processes {
             // The list the column widths measure: built with the rows off
             // the UI thread when it was due, else here with each sample that
             // brought no rows (test samples, or rows dropped as stale).
@@ -575,15 +581,15 @@ impl Desktop {
                 None => {}
             }
             self.rebuild_rows_prepared(self.holds_order(), rows, cx);
-        } else if self.nav.page == "network" {
+        } else if self.nav.page == Page::Network {
             // Connections take their owners' names and icons from the sample:
             // rebuilt off the UI thread, and only when those changed.
             self.refresh_connections(cx);
         }
         if let Some((pid, create_time)) = self.process.pending_window_pick.take() {
             if let Some(process) = self.find_picked_process(pid, create_time) {
-                if self.nav.page != "processes" {
-                    self.act(FrontendAction::Page("processes".into()), window, cx);
+                if self.nav.page != Page::Processes {
+                    self.act(FrontendAction::Page(Page::Processes), window, cx);
                 }
                 self.reveal(&process, window, cx);
                 self.nav.focus.focus(window, cx);
@@ -608,9 +614,9 @@ impl Desktop {
     }
     /// How often the visible page re-reads its list.
     pub(in crate::frontend) fn poll_interval(&self) -> Duration {
-        Duration::from_millis(match self.nav.page.as_str() {
-            "services" | "processes" => 3000,
-            "startup" => 10000,
+        Duration::from_millis(match self.nav.page {
+            Page::Services | Page::Processes => 3000,
+            Page::Startup => 10000,
             _ => 2000,
         })
     }
@@ -679,8 +685,8 @@ impl Desktop {
         }
     }
     pub(in crate::frontend) fn poll_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.nav.page.as_str() {
-            "processes" => {
+        match self.nav.page {
+            Page::Processes => {
                 self.request(
                     AppCommand::DesktopShell,
                     Some("desktopShell"),
@@ -704,39 +710,39 @@ impl Desktop {
                     cx,
                 );
             }
-            "services" => self.request(
+            Page::Services => self.request(
                 AppCommand::ListServices,
                 Some("services"),
                 RequestMeta::default(),
                 window,
                 cx,
             ),
-            "startup" => self.request(
+            Page::Startup => self.request(
                 AppCommand::ListStartup,
                 Some("startup"),
                 RequestMeta::default(),
                 window,
                 cx,
             ),
-            "network" => self.request(
+            Page::Network => self.request(
                 AppCommand::ListConnections,
                 Some("connections"),
                 RequestMeta::default(),
                 window,
                 cx,
             ),
-            "settings" => self.poll_settings(window, cx),
-            "about" => self.poll_about(window, cx),
-            "history" => self.load_history(window, cx),
+            Page::Settings => self.poll_settings(window, cx),
+            Page::About => self.poll_about(window, cx),
+            Page::History => self.load_history(window, cx),
             _ => {}
         }
     }
     /// The locale key of the search box placeholder on the current page.
     pub(in crate::frontend) fn search_placeholder(&self) -> &'static str {
-        match self.nav.page.as_str() {
-            "services" => "services.search",
-            "startup" => "startup.search",
-            "network" => "connections.search",
+        match self.nav.page {
+            Page::Services => "services.search",
+            Page::Startup => "startup.search",
+            Page::Network => "connections.search",
             _ => "shell.search.processes",
         }
     }
@@ -876,21 +882,21 @@ impl Desktop {
         );
         match action {
             FrontendAction::Sort(key) => {
-                if !tables::sortable(&self.nav.page, &key) {
+                if !tables::sortable(self.nav.page, &key) {
                     return;
                 }
                 self.process.descending = if self.process.sort == key {
                     !self.process.descending
                 } else {
-                    tables::descending_first(&self.nav.page, &key)
+                    tables::descending_first(self.nav.page, &key)
                 };
                 self.process.sort = key;
                 self.process.sorts.insert(
-                    self.nav.page.clone(),
+                    self.nav.page,
                     (self.process.sort.clone(), self.process.descending),
                 );
                 if let Some((key, value)) = tables::sort_preference(
-                    &self.nav.page,
+                    self.nav.page,
                     &self.process.sort,
                     self.process.descending,
                 ) {
@@ -899,24 +905,20 @@ impl Desktop {
                 self.rebuild_rows(false, cx);
             }
             FrontendAction::Page(page) => {
-                if !PAGES.iter().any(|p| p.0 == page) {
-                    return;
-                }
                 if self.nav.page != page {
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
-                    let index = |name: &str| PAGES.iter().position(|p| p.0 == name).unwrap_or(0);
                     self.nav.page_direction =
-                        (index(&page) as f32 - index(&self.nav.page) as f32).signum();
+                        (page.index() as f32 - self.nav.page.index() as f32).signum();
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
                 }
                 self.process.sorts.insert(
-                    self.nav.page.clone(),
+                    self.nav.page,
                     (self.process.sort.clone(), self.process.descending),
                 );
                 self.process
                     .queries
-                    .insert(self.nav.page.clone(), self.process.query.clone());
+                    .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
                 let saved = self
                     .process
@@ -924,12 +926,12 @@ impl Desktop {
                     .get(&self.nav.page)
                     .cloned()
                     .unwrap_or_else(|| {
-                        if self.nav.page == "processes" {
+                        if self.nav.page == Page::Processes {
                             let sort: Value =
                                 self.prefs.get("sort", json!({"key":"cpu","desc":true}));
                             (text(&sort, "key").into(), boolean(&sort, "desc"))
                         } else {
-                            tables::saved_sort(&self.nav.page, &self.prefs)
+                            tables::saved_sort(self.nav.page, &self.prefs)
                         }
                     });
                 self.process.sort = saved.0;
@@ -944,7 +946,7 @@ impl Desktop {
                     .tables
                     .get(&self.nav.page)
                     .map(|table| table.1.clone());
-                self.prefs.set("page", &self.nav.page);
+                self.prefs.set("page", self.nav.page);
                 self.process.query = self
                     .process
                     .queries
@@ -959,14 +961,14 @@ impl Desktop {
                 // The network page shows its last rows when they were built for
                 // how it shows them now, without building thousands of rows
                 // while it enters; newer ones replace them after the entrance.
-                if !(self.nav.page == "network" && self.show_kept_connections(cx)) {
+                if !(self.nav.page == Page::Network && self.show_kept_connections(cx)) {
                     self.rebuild_rows(false, cx);
                 }
                 self.table_chrome.list.scroll_to(ListOffset {
                     item_ix: 0,
                     offset_in_item: px(0.),
                 });
-                if self.nav.page == "history" {
+                if self.nav.page == Page::History {
                     self.history_enter();
                 }
                 self.last_poll = Instant::now();
@@ -981,20 +983,20 @@ impl Desktop {
                 self.net_lists.connection_view = view;
                 self.prefs
                     .set("connectionView", &self.net_lists.connection_view);
-                if self.nav.page == "network" {
+                if self.nav.page == Page::Network {
                     self.refresh_connections(cx);
                 }
             }
             FrontendAction::Select(key) => {
                 // A plain click or move ends a multiple selection: the row
                 // is then selected alone, also when it was selected before.
-                let picking = self.nav.page == "processes" && self.picking();
-                if self.nav.page == "processes" {
+                let picking = self.nav.page == Page::Processes && self.picking();
+                if self.nav.page == Page::Processes {
                     self.end_picks(Some(&key).filter(|key| !key.is_empty()).map(String::as_str));
                 }
                 // A click on the selected process row deselects it; the
                 // keyboard clears `last_select` first and never does.
-                let clicked_again = self.nav.page == "processes"
+                let clicked_again = self.nav.page == Page::Processes
                     && !picking
                     && !key.is_empty()
                     && self.process.selected.get(&self.nav.page) == Some(&key)
@@ -1036,18 +1038,16 @@ impl Desktop {
                     }
                 } else {
                     self.process.deselect_due = None;
-                    self.process
-                        .selected
-                        .insert(self.nav.page.clone(), key.clone());
+                    self.process.selected.insert(self.nav.page, key.clone());
                     self.process.last_select = Some((key.clone(), Instant::now()));
-                    if self.nav.page == "processes" {
+                    if self.nav.page == Page::Processes {
                         self.details_track(&key, window, cx);
                     }
                 }
             }
             FrontendAction::Pick(pick) => self.pick(pick, window, cx),
             FrontendAction::Fold(key) => {
-                if self.nav.page == "network" {
+                if self.nav.page == Page::Network {
                     // A program's connections; every match shows while searching.
                     let Some(app) = key.strip_prefix(lists::APP_PREFIX) else {
                         return;
@@ -1103,7 +1103,7 @@ impl Desktop {
                 self.rebuild_rows(self.holds_order(), cx);
             }
             FrontendAction::TreeExpand(key, expand) => {
-                if self.nav.page != "processes"
+                if self.nav.page != Page::Processes
                     || self.process.view != "tree"
                     || !self.process.query.trim().is_empty()
                     || !self
@@ -1122,7 +1122,7 @@ impl Desktop {
                 self.rebuild_rows(self.holds_order(), cx);
             }
             FrontendAction::TreeExpandAll(expand) => {
-                if self.nav.page != "processes"
+                if self.nav.page != Page::Processes
                     || self.process.view != "tree"
                     || !self.process.query.trim().is_empty()
                 {
@@ -1172,8 +1172,8 @@ impl Desktop {
                 self.reveal_device(&device);
                 self.perf.device = device;
                 self.prefs.set("perfDevice", &self.perf.device);
-                if self.nav.page != "performance" {
-                    self.act(FrontendAction::Page("performance".into()), window, cx);
+                if self.nav.page != Page::Performance {
+                    self.act(FrontendAction::Page(Page::Performance), window, cx);
                 }
             }
             FrontendAction::CpuMode(mode) => {
@@ -1275,7 +1275,7 @@ impl Desktop {
                     return;
                 };
                 task.detach();
-                this.process.selected.remove("processes");
+                this.process.selected.remove(&Page::Processes);
                 this.process.last_select = None;
                 cx.notify();
             });
@@ -1295,7 +1295,7 @@ impl Desktop {
             cx.stop_propagation();
             return;
         }
-        if self.nav.page == "history"
+        if self.nav.page == Page::History
             && self.overlay.modal.is_none()
             && self.overlay.popup.is_none()
             && self.history_key(key, m.shift, window, cx)
@@ -1328,7 +1328,7 @@ impl Desktop {
                 cx.notify();
             } else {
                 self.process.selected.remove(&self.nav.page);
-                if self.nav.page == "processes" {
+                if self.nav.page == Page::Processes {
                     self.end_picks(None);
                 }
                 cx.notify();
@@ -1343,7 +1343,7 @@ impl Desktop {
         // Ctrl+1–9 also while typing in the search box.
         if key == "tab" && m.control && !m.alt && !m.platform {
             self.act(
-                FrontendAction::Page(cycle_page(&self.nav.page, m.shift).into()),
+                FrontendAction::Page(self.nav.page.cycle(m.shift)),
                 window,
                 cx,
             );
@@ -1355,7 +1355,7 @@ impl Desktop {
                 && index > 0
                 && index <= PAGES.len()
             {
-                self.act(FrontendAction::Page(PAGES[index - 1].0.into()), window, cx);
+                self.act(FrontendAction::Page(PAGES[index - 1].0), window, cx);
                 cx.stop_propagation();
                 return;
             }
@@ -1388,10 +1388,7 @@ impl Desktop {
             }
             return;
         }
-        let list_page = matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "startup" | "network"
-        );
+        let list_page = self.nav.page.is_list();
         let selected = self
             .process
             .selected
@@ -1447,7 +1444,7 @@ impl Desktop {
                 // With Shift they take the rows from the anchor on the process
                 // list, with Ctrl too besides those picked.
                 self.process.last_select = None;
-                let action = if m.shift && self.nav.page == "processes" {
+                let action = if m.shift && self.nav.page == Page::Processes {
                     FrontendAction::Pick(picks::Pick::Range(key, m.control))
                 } else {
                     FrontendAction::Select(key)
@@ -1461,8 +1458,8 @@ impl Desktop {
             return;
         }
         if matches!(key, "left" | "right")
-            && (self.nav.page == "processes"
-                || (self.nav.page == "network" && self.net_lists.connection_view == "apps"))
+            && (self.nav.page == Page::Processes
+                || (self.nav.page == Page::Network && self.net_lists.connection_view == "apps"))
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
@@ -1512,7 +1509,7 @@ impl Desktop {
         }
         // Ctrl+A picks every row the process list shows, unless text is
         // selected, as Ctrl+C below leaves that to the window.
-        if self.nav.page == "processes"
+        if self.nav.page == Page::Processes
             && key == "a"
             && m.control
             && !m.shift
@@ -1528,7 +1525,7 @@ impl Desktop {
         // details, unless text is selected: the window copies that instead.
         // A process's details are the details pane's, another list's the
         // columns it shows (`list_copy`).
-        if list_copy::LISTS.contains(&self.nav.page.as_str())
+        if self.nav.page.is_list()
             && key == "c"
             && m.control
             && !m.alt
@@ -1536,7 +1533,7 @@ impl Desktop {
             && !gpui_kit::base::TextSelection::has_selection(window, cx)
         {
             // Rows picked together copy a line each.
-            if self.nav.page == "processes" && self.picking() {
+            if self.nav.page == Page::Processes && self.picking() {
                 self.copy_picked(m.shift, window, cx);
                 cx.stop_propagation();
                 return;
@@ -1545,7 +1542,7 @@ impl Desktop {
                 .and_then(|index| self.process.rows.get(index))
                 .filter(|row| row.section.is_none())
             {
-                let action = if m.shift && self.nav.page == "processes" {
+                let action = if m.shift && self.nav.page == Page::Processes {
                     FrontendAction::CopyDetails(row.key.clone())
                 } else if m.shift {
                     let Some(details) = self.cells_text(row, cx) else {
@@ -1560,7 +1557,9 @@ impl Desktop {
             }
             return;
         }
-        if self.nav.page == "processes" && (key == "delete" || (m.alt && !m.shift && key == "e")) {
+        if self.nav.page == Page::Processes
+            && (key == "delete" || (m.alt && !m.shift && key == "e"))
+        {
             self.open_selected_action("end", window, cx);
             if key == "delete" && m.shift {
                 self.confirm_dialog(window, cx);
@@ -1573,7 +1572,7 @@ impl Desktop {
             return;
         }
         // Typing a letter or digit on the process list starts or extends a search.
-        if self.nav.page == "processes"
+        if self.nav.page == Page::Processes
             && !m.control
             && !m.alt
             && !m.platform
@@ -1610,8 +1609,8 @@ impl Desktop {
     }
     /// Ctrl+F and "/": the process search, with its text selected.
     fn focus_process_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != "processes" {
-            self.act(FrontendAction::Page("processes".into()), window, cx);
+        if self.nav.page != Page::Processes {
+            self.act(FrontendAction::Page(Page::Processes), window, cx);
         }
         self.process
             .search
@@ -1627,12 +1626,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match self.nav.page.as_str() {
-            "processes" => {
+        match self.nav.page {
+            Page::Processes => {
                 self.reveal_details();
                 cx.notify();
             }
-            "startup" => {
+            Page::Startup => {
                 if let Some(item) = row.startup_info()
                     && item.blocked.is_none()
                 {
@@ -1648,7 +1647,7 @@ impl Desktop {
                 }
             }
             // A program's heading folds its connections.
-            "network" if row.expandable => {
+            Page::Network if row.expandable => {
                 self.act(FrontendAction::Fold(row.key.clone()), window, cx);
             }
             _ => {
@@ -1669,7 +1668,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let paused = event.modifiers.control
-            && matches!(self.nav.page.as_str(), "processes" | "performance")
+            && matches!(self.nav.page, Page::Processes | Page::Performance)
             && self.overlay.modal.is_none()
             && !self
                 .process
@@ -1756,12 +1755,12 @@ impl Desktop {
                 self.act(FrontendAction::CloseOverlay, window, cx);
                 if let Some(process) = self.find_picked_process(pid, create_time) {
                     self.process.pending_window_pick = None;
-                    self.act(FrontendAction::Page("processes".into()), window, cx);
+                    self.act(FrontendAction::Page(Page::Processes), window, cx);
                     self.reveal(&process, window, cx);
                     self.nav.focus.focus(window, cx);
                 } else if self.options.fixture.is_none() {
                     self.process.pending_window_pick = Some((pid, create_time));
-                    self.act(FrontendAction::Page("processes".into()), window, cx);
+                    self.act(FrontendAction::Page(Page::Processes), window, cx);
                     self.host
                         .app()
                         .sampler

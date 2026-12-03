@@ -1954,7 +1954,7 @@ impl Desktop {
     ) {
         // The history page's curves glide on a tick of their own.
         self.schedule_history_glide(window, cx);
-        let active = matches!(self.nav.page.as_str(), "processes" | "performance")
+        let active = matches!(self.nav.page, Page::Processes | Page::Performance)
             && self.overlay.modal.is_none()
             && (self.options.fixture.is_none() || self.fixture_samples)
             && self.host.get_window("main").is_some_and(|w| {

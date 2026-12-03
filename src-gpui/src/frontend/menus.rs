@@ -977,7 +977,7 @@ impl Desktop {
         }
         // A right press on one of the rows picked together keeps them and
         // opens what acts on all of them; on another row it picks that one.
-        if self.nav.page == "processes" && row.section.is_none() && self.is_picked(&row.key) {
+        if self.nav.page == Page::Processes && row.section.is_none() && self.is_picked(&row.key) {
             self.process.deselect_due = None;
             let items = self.selection_menu(column, cx);
             self.open_popup(items, window, cx);
@@ -986,16 +986,13 @@ impl Desktop {
         }
         if row.section.is_none() {
             self.process.deselect_due = None;
-            if self.nav.page == "processes" {
+            if self.nav.page == Page::Processes {
                 self.end_picks(Some(&row.key));
             }
-            let before = self
-                .process
-                .selected
-                .insert(self.nav.page.clone(), row.key.clone());
+            let before = self.process.selected.insert(self.nav.page, row.key.clone());
             // The details pane shows the row now: read what it lists, as a
             // left press does.
-            if self.nav.page == "processes" && before.as_ref() != Some(&row.key) {
+            if self.nav.page == Page::Processes && before.as_ref() != Some(&row.key) {
                 self.details_track(&row.key, window, cx);
                 self.sync_extra_counters(true);
             }
@@ -1007,7 +1004,7 @@ impl Desktop {
         let details = self.cells_text(&row, cx);
         // Their name column is what Ctrl+C copies; it gets its own item, as
         // the process list's copy submenu has "Name".
-        let first = tables::first_column(&self.nav.page);
+        let first = tables::first_column(self.nav.page);
         let name_cell = details
             .is_some()
             .then(|| self.cell_copy(&row, first, cx))
@@ -1015,7 +1012,7 @@ impl Desktop {
         let cell = column
             .filter(|key| {
                 row.section.is_none()
-                    && list_copy::LISTS.contains(&self.nav.page.as_str())
+                    && self.nav.page.is_list()
                     && !(name_cell.is_some() && *key == first)
             })
             .and_then(|key| self.cell_copy(&row, key, cx));
@@ -1077,10 +1074,10 @@ impl Desktop {
             items.extend(self.user_menu(row));
             return items;
         }
-        let mut items = match self.nav.page.as_str() {
-            "processes" => self.process_menu(row),
-            "services" => self.service_menu(row),
-            "startup" => {
+        let mut items = match self.nav.page {
+            Page::Processes => self.process_menu(row),
+            Page::Services => self.service_menu(row),
+            Page::Startup => {
                 let Some(item) = row.startup_info() else {
                     return Vec::new();
                 };
@@ -1142,11 +1139,11 @@ impl Desktop {
                     MenuItem::separator(),
                 ]
             }
-            "network" => self.connection_menu(row),
+            Page::Network => self.connection_menu(row),
             _ => vec![],
         };
         // A program's heading has no mark of its own: its connections do.
-        if self.nav.page != "processes" && !(self.nav.page == "network" && row.expandable) {
+        if self.nav.page != Page::Processes && !(self.nav.page == Page::Network && row.expandable) {
             items.extend(self.mark_menu(row));
         }
         items

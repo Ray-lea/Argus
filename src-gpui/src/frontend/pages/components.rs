@@ -244,8 +244,8 @@ impl Desktop {
         if let Some(index) = SECTIONS.iter().position(|key| *key == section) {
             self.nav.components_rail.open_at(index);
         }
-        if self.nav.page != "components" {
-            self.act(FrontendAction::Page("components".into()), window, cx);
+        if self.nav.page != Page::Components {
+            self.act(FrontendAction::Page(Page::Components), window, cx);
         }
         cx.notify();
     }
@@ -1754,7 +1754,7 @@ impl Desktop {
                 Tone::Plain,
             )
             .on_click(cx.listener(|this, _, window, cx| {
-                this.act(FrontendAction::Page("components".into()), window, cx)
+                this.act(FrontendAction::Page(Page::Components), window, cx)
             }))
             .into_any_element();
         self.setting_text(

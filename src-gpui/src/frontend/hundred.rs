@@ -316,7 +316,7 @@ impl Render for HundredLayer {
             let place = self.place.borrow();
             match place.shown {
                 Some(shown)
-                    if desktop.nav.page == "about"
+                    if desktop.nav.page == Page::About
                         && place.epoch == Some(desktop.nav.page_epoch) =>
                 {
                     shown

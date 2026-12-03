@@ -304,12 +304,12 @@ impl Desktop {
                     cx,
                 )
             });
-        let entry = |index: usize, page: &'static str, glyph: &'static str| {
+        let entry = |index: usize, page: Page, glyph: &'static str| {
             let name = &names[index];
             let chosen = index == selected;
             let control = SharedString::from(format!("page-nav-{page}"));
             let title = tr!("shell.pageTitle", page = name.clone(), key = index + 1);
-            let has_dot = page == "settings" && update_waiting;
+            let has_dot = page == Page::Settings && update_waiting;
             let dot =
                 move || has_dot.then(|| div().absolute().size(px(6.)).rounded_full().bg(p.accent));
             gpui_kit::base::Tab::new(("page", index))
@@ -350,9 +350,9 @@ impl Desktop {
                     }
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.act(FrontendAction::Page(page.into()), window, cx);
+                    this.act(FrontendAction::Page(page), window, cx);
                 }))
-                .when(page == "history", |tab| {
+                .when(page == Page::History, |tab| {
                     tab.on_hover(cx.listener(|this, hovered: &bool, window, cx| {
                         if *hovered {
                             this.history_prefetch(window, cx);
@@ -494,7 +494,7 @@ impl Desktop {
                     PAGES
                         .iter()
                         .enumerate()
-                        .map(|(index, (page, glyph))| entry(index, page, glyph)),
+                        .map(|(index, (page, glyph))| entry(index, *page, glyph)),
                 )
                 .when_some(marker, |tabs, marker_x| {
                     tabs.child(
@@ -534,10 +534,10 @@ impl Desktop {
             ));
         for (index, (page, glyph)) in PAGES.iter().enumerate() {
             // Components, Settings and About sit apart at the end.
-            if *page == "components" {
+            if *page == Page::Components {
                 items = items.child(div().flex_1());
             }
-            items = items.child(entry(index, page, glyph));
+            items = items.child(entry(index, *page, glyph));
         }
         if let Some(marker_y) = marker {
             items = items.child(
@@ -954,8 +954,8 @@ impl Desktop {
         let row = div().flex().items_center().gap_2().flex_shrink_0();
         // The services and connections filters are in their columns' headers
         // (`NativeTable::header_filter`).
-        let row = match self.nav.page.as_str() {
-            "processes" => {
+        let row = match self.nav.page {
+            Page::Processes => {
                 // Icons only: the names are in the tooltips.
                 let views = [
                     ("apps", "AppsIcon"),
@@ -976,8 +976,8 @@ impl Desktop {
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
-            "services" => row.child(self.service_actions(cx)),
-            "network" => {
+            Page::Services => row.child(self.service_actions(cx)),
+            Page::Network => {
                 // Every connection on its own, or gathered under its program.
                 let views = [("apps", "AppsIcon"), ("list", "ListIcon")]
                     .into_iter()
@@ -1115,10 +1115,7 @@ impl Desktop {
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
         ];
-        if matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "startup" | "network"
-        ) {
+        if self.nav.page.is_list() {
             items.push(
                 MenuItem::new(
                     label("shell.more.exportCsv"),
@@ -1128,11 +1125,11 @@ impl Desktop {
                 .disabled(self.exportable_table(cx).is_none()),
             );
         }
-        if self.nav.page == "history" {
+        if self.nav.page == Page::History {
             items.push(MenuItem::separator());
             items.extend(self.history_more_items());
         }
-        if self.nav.page == "services" {
+        if self.nav.page == Page::Services {
             items.push(
                 MenuItem::new(
                     label("services.control.openConsoleTitle"),
@@ -1142,7 +1139,7 @@ impl Desktop {
             );
         }
         // On the history page the chart's keys and gestures come open.
-        let open = if self.nav.page == "history" {
+        let open = if self.nav.page == Page::History {
             json!({ "open": { "history": true, "historyMouse": true } })
         } else {
             json!({})
@@ -1164,7 +1161,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(filter) = tables::column_filter(&self.nav.page, column) else {
+        let Some(filter) = tables::column_filter(self.nav.page, column) else {
             return;
         };
         let items = self.filter_menu(filter);
@@ -1200,16 +1197,13 @@ impl Desktop {
         self.anchor_menu(anchor);
     }
     pub(in crate::frontend) fn has_search(&self) -> bool {
-        matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "startup" | "network"
-        )
+        self.nav.page.is_list()
     }
     /// Pages with controls of their own in the page bar (`.page-controls`).
     fn has_controls(&self) -> bool {
         matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "network" | "history"
+            self.nav.page,
+            Page::Processes | Page::Services | Page::Network | Page::History
         )
     }
     /// The update state the toolbar's update button shows, if it shows one.
@@ -1261,7 +1255,7 @@ impl Desktop {
             self.nav.nav_top,
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
-            self.nav.page == "history" && self.history_follows()
+            self.nav.page == Page::History && self.history_follows()
         );
         let regions = *self.nav.bar_regions.borrow();
         // The bar's room: the window, less the side navigation beside it.
@@ -1367,7 +1361,7 @@ impl Desktop {
         let selected = self
             .process
             .selected
-            .get("services")
+            .get(&Page::Services)
             .and_then(|name| services.iter().find(|s| text(s, "name") == name));
         let pending = selected.is_none_or(|s| text(s, "state").ends_with("Pending"));
         let mut row = div().flex().items_center().gap_2();

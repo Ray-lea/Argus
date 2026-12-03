@@ -460,7 +460,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let shown = self.nav.page == "history"
+        let shown = self.nav.page == Page::History
             && self.overlay.modal.is_none()
             && self.perf.history.gliding.is_some()
             && self.host.get_window("main").is_some_and(|w| {
@@ -487,7 +487,7 @@ impl Desktop {
     /// when a texture cannot move (the window drew since, or one is still on
     /// its way).
     fn history_glide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != "history" || !self.history_flowing(cx) {
+        if self.nav.page != Page::History || !self.history_flowing(cx) {
             self.perf.history.gliding = None;
             return;
         }
@@ -533,7 +533,7 @@ impl Desktop {
             cx.background_executor().timer(delay).await;
             let _ = this.update_in(cx, |this, window, _| {
                 this.perf.history_pixel_timer = None;
-                if this.nav.page == "history" {
+                if this.nav.page == Page::History {
                     this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                 }
             });
@@ -958,7 +958,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.nav.page != "history" && self.options.fixture.is_none() {
+        if self.nav.page != Page::History && self.options.fixture.is_none() {
             self.load_history(window, cx);
         }
     }
@@ -981,7 +981,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.nav.page == "history" && self.perf.history.follow && self.options.fixture.is_none()
+        if self.nav.page == Page::History
+            && self.perf.history.follow
+            && self.options.fixture.is_none()
         {
             self.load_history(window, cx);
         }
@@ -1468,7 +1470,7 @@ impl Desktop {
             return true;
         }
         if cache == Some("historyTip") {
-            if self.nav.page != "history" || self.perf.history.hover.is_none() {
+            if self.nav.page != Page::History || self.perf.history.hover.is_none() {
                 self.perf.history.tip_for = None;
                 return true;
             }
@@ -1528,7 +1530,7 @@ impl Desktop {
                 ));
                 // Chosen while on its way: taken up now (the window waiting
                 // for it eases).
-                if self.nav.page == "history" {
+                if self.nav.page == Page::History {
                     let before = self
                         .perf
                         .history
@@ -1679,7 +1681,7 @@ impl Desktop {
     /// pages do. Drawing the whole page mid-entrance held the slide still for
     /// as long as that took.
     fn history_redraw(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.nav.page != "history" {
+        if self.nav.page != Page::History {
             return;
         }
         if self.nav.page_enter_pending || self.page_entering(cx) {
@@ -1809,7 +1811,7 @@ impl Desktop {
             }
             Command::Settings => {
                 self.act(FrontendAction::SettingsSection("data".into()), window, cx);
-                self.act(FrontendAction::Page("settings".into()), window, cx);
+                self.act(FrontendAction::Page(Page::Settings), window, cx);
                 return;
             }
             Command::Picker => {

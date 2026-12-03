@@ -49,6 +49,7 @@ mod welcome;
 mod widgets;
 use crate::{Options, native_runtime::Host};
 use argus_core::tr;
+pub(in crate::frontend) use argus_view_logic::page::Page;
 use gpui_kit::base::Button;
 use gpui_kit::component::{
     ThemeMode, TitleBar,
@@ -73,41 +74,26 @@ const DISK_RAW_HEX: &str = "diskRawHex";
 /// Minutes hidden before the window gives its memory back; 0 for never.
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
-const PAGES: [(&str, &str); 9] = [
-    ("processes", "ProcessesIcon"),
-    ("performance", "PulseIcon"),
-    ("services", "ServicesIcon"),
-    ("startup", "PowerIcon"),
-    ("network", "GlobeIcon"),
-    ("history", "HistoryIcon"),
-    ("components", "ComponentsIcon"),
-    ("settings", "SettingsIcon"),
-    ("about", "InfoIcon"),
+/// The pages in the navigation's order (`Page::ALL`), each with its icon.
+const PAGES: [(Page, &str); 9] = [
+    (Page::Processes, "ProcessesIcon"),
+    (Page::Performance, "PulseIcon"),
+    (Page::Services, "ServicesIcon"),
+    (Page::Startup, "PowerIcon"),
+    (Page::Network, "GlobeIcon"),
+    (Page::History, "HistoryIcon"),
+    (Page::Components, "ComponentsIcon"),
+    (Page::Settings, "SettingsIcon"),
+    (Page::About, "InfoIcon"),
 ];
-/// The pages a start can open on (the `startPage` preference): all but
-/// Components, Settings and About.
-fn start_pages() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    PAGES
-        .iter()
-        .filter(|(page, _)| !matches!(*page, "components" | "settings" | "about"))
-}
-/// The page after `page` in the navigation's order (Ctrl+Tab), or before it
-/// with `back` (Ctrl+Shift+Tab), going round at either end.
-fn cycle_page(page: &str, back: bool) -> &'static str {
-    let at = PAGES
-        .iter()
-        .position(|(name, _)| *name == page)
-        .unwrap_or(0);
-    let step = if back { PAGES.len() - 1 } else { 1 };
-    PAGES[(at + step) % PAGES.len()].0
+/// The pages a start can open on (the `startPage` preference).
+fn start_pages() -> impl Iterator<Item = &'static (Page, &'static str)> {
+    PAGES.iter().filter(|(page, _)| page.opens_at_start())
 }
 /// The page a start opens on: the saved `startPage` when it names one of
 /// `start_pages`, the process page otherwise.
-fn start_page(saved: &Value) -> &'static str {
-    saved
-        .as_str()
-        .and_then(|saved| start_pages().find(|(page, _)| *page == saved))
-        .map_or(PAGES[0].0, |(page, _)| page)
+fn start_page(saved: &Value) -> Page {
+    Page::at_start(saved.as_str())
 }
 /// Only a subsequent return from the tray can override the current page.
 /// The first show keeps startup's choice, including an update's saved page.
@@ -115,14 +101,14 @@ fn tray_page(
     mode: &str,
     saved: &Value,
     restored: &crate::native_runtime::RestoredInfo,
-) -> Option<&'static str> {
+) -> Option<Page> {
     (mode == "default" && restored.from == "tray" && restored.first_show == Some(false))
         .then(|| start_page(saved))
 }
 #[derive(Clone)]
 pub(in crate::frontend) enum FrontendAction {
     Sort(String),
-    Page(String),
+    Page(Page),
     View(String),
     /// How the connection list shows ("list" or "apps").
     ConnectionView(String),
@@ -408,12 +394,14 @@ impl Desktop {
         let saved_sort: Value = prefs.get("sort", json!({"key":"cpu","desc":true}));
         let tips = tips::Tips::default();
         let tip_layer = cx.new(|cx| tips::TipLayer::new(tips.clone(), cx));
+        // A name that is no page's, on the command line or saved by another
+        // version, opens the process page.
         let page = if !options.page.is_empty() {
-            options.page.clone()
+            Page::named(&options.page).unwrap_or_default()
         } else if boolean(&info, "updated") {
-            prefs.get("page", PAGES[0].0.into())
+            Page::named(&prefs.get::<String>("page", String::new())).unwrap_or_default()
         } else {
-            start_page(&prefs.get("startPage", Value::Null)).into()
+            start_page(&prefs.get("startPage", Value::Null))
         };
         let ui_scale = appearance::SCALE.load(&prefs);
         let font_size = appearance::FONT_SIZE.load(&prefs);
@@ -622,9 +610,9 @@ impl Desktop {
             overlay: state::OverlayModalState::default(),
         };
         // A list page opens in its saved order, before the first rows are built.
-        if this.nav.page != "processes" {
+        if this.nav.page != Page::Processes {
             (this.process.sort, this.process.descending) =
-                tables::saved_sort(&this.nav.page, &this.prefs);
+                tables::saved_sort(this.nav.page, &this.prefs);
         }
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
@@ -963,28 +951,14 @@ impl Render for DesktopRoot {
 
 #[cfg(test)]
 mod tests {
-    use super::{DetailsMode, PAGES, cycle_page, start_page, start_pages, tray_page};
+    use super::{DetailsMode, PAGES, Page, start_page, start_pages, tray_page};
     use serde_json::{Value, json};
 
     #[test]
-    fn ctrl_tab_steps_through_every_page_and_goes_round() {
-        let mut page = PAGES[0].0;
-        let mut forward = Vec::new();
-        for _ in 0..PAGES.len() {
-            page = cycle_page(page, false);
-            forward.push(page);
-        }
-        // Each page once, back where it started.
-        let mut expected = PAGES.iter().map(|(page, _)| *page).collect::<Vec<_>>();
-        expected.rotate_left(1);
-        assert_eq!(forward, expected);
-        // Backward undoes forward, round the first page too.
-        assert_eq!(cycle_page(PAGES[0].0, true), PAGES[PAGES.len() - 1].0);
-        for (page, _) in PAGES {
-            assert_eq!(cycle_page(cycle_page(page, false), true), page);
-        }
-        // An unknown page counts as the first.
-        assert_eq!(cycle_page("unknown", false), PAGES[1].0);
+    fn the_navigation_lists_every_page_in_its_own_order() {
+        // Ctrl+1–9 and the tabs count along `PAGES`; `Page::index` and
+        // `Page::cycle` along `Page::ALL`.
+        assert_eq!(PAGES.map(|(page, _)| page), Page::ALL);
     }
 
     #[test]
@@ -1006,19 +980,19 @@ mod tests {
         assert_eq!(
             choices,
             [
-                "processes",
-                "performance",
-                "services",
-                "startup",
-                "network",
-                "history"
+                Page::Processes,
+                Page::Performance,
+                Page::Services,
+                Page::Startup,
+                Page::Network,
+                Page::History
             ]
         );
         for page in &choices {
             assert_eq!(start_page(&json!(page)), *page);
         }
         // Anything else opens the process page.
-        assert_eq!(PAGES[0].0, "processes");
+        assert_eq!(PAGES[0].0, Page::Processes);
         for saved in [
             Value::Null,
             json!("settings"),
@@ -1028,7 +1002,7 @@ mod tests {
             json!(2),
             json!({"page": "history"}),
         ] {
-            assert_eq!(start_page(&saved), "processes", "{saved}");
+            assert_eq!(start_page(&saved), Page::Processes, "{saved}");
         }
     }
 
@@ -1047,7 +1021,7 @@ mod tests {
         }
         assert_eq!(
             tray_page("default", &json!("invalid-page"), &restored),
-            Some("processes")
+            Some(Page::Processes)
         );
     }
 

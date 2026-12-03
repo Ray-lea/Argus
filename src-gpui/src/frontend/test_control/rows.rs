@@ -79,7 +79,7 @@ impl Desktop {
                 .iter()
                 .map(|row| {
                     let count = if row.section.is_some()
-                        || (self.nav.page == "network" && row.expandable)
+                        || (self.nav.page == Page::Network && row.expandable)
                     {
                         json!(row.entry_count())
                     } else {

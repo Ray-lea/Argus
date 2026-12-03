@@ -20,7 +20,7 @@ impl Desktop {
             DetailsMode::Auto => self
                 .process
                 .selected
-                .get("processes")
+                .get(&Page::Processes)
                 .is_some_and(|key| !key.is_empty()),
         }
     }
@@ -260,7 +260,7 @@ impl Desktop {
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
         let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
             ExtraCounters::All
-        } else if self.nav.page == "processes" && self.details_shown() {
+        } else if self.nav.page == Page::Processes && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
                 members.map(|member| member.pid).collect()
             };
@@ -272,7 +272,7 @@ impl Desktop {
                 let key = self
                     .process
                     .selected
-                    .get("processes")
+                    .get(&Page::Processes)
                     .cloned()
                     .unwrap_or_default();
                 ExtraCounters::processes(
@@ -334,7 +334,7 @@ impl Desktop {
         let key = self
             .process
             .selected
-            .get("processes")
+            .get(&Page::Processes)
             .cloned()
             .unwrap_or_default();
         let picked = self.details_pick(&key);
@@ -1613,7 +1613,7 @@ impl Desktop {
         let key = self
             .process
             .selected
-            .get("processes")
+            .get(&Page::Processes)
             .cloned()
             .unwrap_or_default();
         if self.details_pick(&key).is_some() {

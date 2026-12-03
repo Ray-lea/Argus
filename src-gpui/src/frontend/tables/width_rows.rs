@@ -98,7 +98,7 @@ impl Desktop {
     /// while the process page sizes its columns automatically, and no build
     /// is under way.
     pub(in crate::frontend) fn width_source(&self, older: Option<Duration>) -> Option<WidthSource> {
-        if self.nav.page != "processes" || self.process.width_pending {
+        if self.nav.page != Page::Processes || self.process.width_pending {
             return None;
         }
         let columns = columns::Preferences::load(&self.prefs);
@@ -116,7 +116,7 @@ impl Desktop {
             sort: columns::ProcessColumn::from_key(&self.process.sort)
                 .unwrap_or(columns::ProcessColumn::Cpu),
             hosted: self.hosted_services(),
-            visibility: self.visibility_rules("processes"),
+            visibility: self.visibility_rules(Page::Processes),
             leaks: self.leak_filter(),
             columns,
             bits: self.prefs.get::<String>("netUnit", "bytes".into()) == "bits",
@@ -168,7 +168,7 @@ impl Desktop {
             let _ = this.update(cx, |this, cx| {
                 this.process.width_pending = false;
                 this.keep_width_rows(built);
-                if this.nav.page == "processes" {
+                if this.nav.page == Page::Processes {
                     this.configure_table(cx);
                 }
             });

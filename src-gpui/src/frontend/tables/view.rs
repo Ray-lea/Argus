@@ -56,7 +56,7 @@ impl Render for TableFrame {
         // scrolled. The rows Argus draws come with their own (`body`).
         let groups = self.state.update(cx, |state, cx| {
             let delegate = state.delegate_mut();
-            if own_rows || delegate.page != "processes" {
+            if own_rows || delegate.page != Page::Processes {
                 return None;
             }
             delegate.plan_groups(window, cx);
@@ -68,7 +68,7 @@ impl Render for TableFrame {
         let rows = state.vertical_scroll_handle.0.borrow().base_handle.clone();
         let table = self.state.entity_id();
         let dark = cx.theme().mode == ThemeMode::Dark;
-        let processes = state.delegate().page == "processes";
+        let processes = state.delegate().page == Page::Processes;
         let columns = state.horizontal_scroll_handle.as_ref().clone();
         use gpui_kit::base::actions::{
             SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectUp,
@@ -155,7 +155,7 @@ impl Desktop {
         // invalidates its parent during paint and rebuilds Desktop twice per sample.
         if let Some(table) = &self.table_chrome.table {
             let rows = self.process.rows.clone();
-            let page = self.nav.page.clone();
+            let page = self.nav.page;
             let sources = self
                 .snapshot
                 .as_deref()
@@ -172,8 +172,8 @@ impl Desktop {
                 .as_ref()
                 .map(|built| built.rows.clone());
             let leaks = self.process.leaks.clone();
-            let entries = self.list_entries(&page);
-            let list_widths = self.list_widths(&page);
+            let entries = self.list_entries(page);
+            let list_widths = self.list_widths(page);
             let selected = self
                 .process
                 .selected
@@ -189,7 +189,7 @@ impl Desktop {
                     state.delegate_mut().picked = Rc::new(picked);
                 }
                 if state.delegate_mut().configure(
-                    &page,
+                    page,
                     rows,
                     sources,
                     TableLayout {
@@ -294,7 +294,7 @@ impl Desktop {
                 |this, source, event, window, cx| match event {
                     TableEvent::MoveColumn(_, to) => {
                         let state = source.read(cx);
-                        if state.delegate().page != "processes" {
+                        if state.delegate().page != Page::Processes {
                             return;
                         }
                         let fields = &state.delegate().fields;
@@ -314,19 +314,19 @@ impl Desktop {
                             let delegate = state.delegate_mut();
                             let key = delegate.list_dragged.take()?;
                             let index = delegate.fields.iter().position(|f| f.key == key)?;
-                            Some((delegate.page.clone(), key, f32::from(*widths.get(index)?)))
+                            Some((delegate.page, key, f32::from(*widths.get(index)?)))
                         });
                         if let Some((page, key, width)) = dragged {
-                            let mut saved = this.list_widths(&page);
+                            let mut saved = this.list_widths(page);
                             saved.insert(key.into(), width.round().clamp(48., 1200.));
-                            this.prefs.set(&list_widths_preference(&page), saved);
+                            this.prefs.set(&list_widths_preference(page), saved);
                             cx.notify();
                             return;
                         }
                         let source = source.read(cx);
                         let delegate = source.delegate();
                         // Not a drag: a double-click just fitted a column.
-                        if delegate.page != "processes" || delegate.edge_fitted.is_some() {
+                        if delegate.page != Page::Processes || delegate.edge_fitted.is_some() {
                             return;
                         }
                         let mut preferences = columns::Preferences::load(&this.prefs);
@@ -369,7 +369,7 @@ impl Desktop {
                             // Ctrl or Shift with the click picks process rows
                             // together (`picks`).
                             let m = window.modifiers();
-                            let pick = (this.nav.page == "processes" && !m.alt && !m.platform)
+                            let pick = (this.nav.page == Page::Processes && !m.alt && !m.platform)
                                 .then(|| {
                                     if m.shift {
                                         Some(picks::Pick::Range(row.key.clone(), m.control))
@@ -394,7 +394,7 @@ impl Desktop {
                     TableEvent::DoubleClickedRow(index) => {
                         if let Some(row) = this.process.rows.get(*index) {
                             let row = row.clone();
-                            if this.nav.page == "processes" {
+                            if this.nav.page == Page::Processes {
                                 // A heading already folded on this press (`SelectRow`).
                                 if row.expandable && row.section.is_none() {
                                     this.act(FrontendAction::Fold(row.key.clone()), window, cx);
@@ -417,7 +417,7 @@ impl Desktop {
                             .is_some_and(|key| this.process.rows.iter().any(|row| &row.key == key))
                         {
                             this.process.selected.remove(&this.nav.page);
-                            if this.nav.page == "processes" {
+                            if this.nav.page == Page::Processes {
                                 this.end_picks(None);
                             }
                         }
@@ -437,7 +437,7 @@ impl Desktop {
                 .clone();
             self.table_chrome.table_frame = Some(cx.new(|_| TableFrame { state }));
             self.table_chrome.tables.insert(
-                self.nav.page.clone(),
+                self.nav.page,
                 (
                     self.table_chrome.table.as_ref().unwrap().clone(),
                     self.table_chrome.table_frame.as_ref().unwrap().clone(),
@@ -451,7 +451,7 @@ impl Desktop {
             .expect("table initialized")
             .clone();
         let rows = self.process.rows.clone();
-        let page = self.nav.page.clone();
+        let page = self.nav.page;
         let sources = self
             .snapshot
             .as_deref()
@@ -467,14 +467,16 @@ impl Desktop {
             .as_ref()
             .map(|built| built.rows.clone());
         let leaks = self.process.leaks.clone();
-        let list_widths = self.list_widths(&page);
+        let list_widths = self.list_widths(page);
         let available = window.viewport_size().width
             - px(24.)
-            - px(if self.nav.page == "processes" && self.details_shown() {
-                self.details_display_width(window)
-            } else {
-                0.
-            })
+            - px(
+                if self.nav.page == Page::Processes && self.details_shown() {
+                    self.details_display_width(window)
+                } else {
+                    0.
+                },
+            )
             - px(if self.nav.nav_top {
                 0.
             } else {
@@ -494,7 +496,7 @@ impl Desktop {
             let delegate = state.delegate();
             !Arc::ptr_eq(&delegate.rows, &rows)
                 || delegate.available != available
-                || (page == "processes" && delegate.process_columns != column_preferences)
+                || (page == Page::Processes && delegate.process_columns != column_preferences)
                 || delegate.list_widths != list_widths
                 || delegate.font_size != theme::font(12.)
                 || delegate.bits != bits
@@ -506,7 +508,7 @@ impl Desktop {
         } else {
             HashMap::new()
         };
-        let entries = self.list_entries(&page);
+        let entries = self.list_entries(page);
         let changed = table.update(cx, |state, cx| {
             let mut changed = false;
             // A column dragged to a width is drawn at it already: a glide to
@@ -520,7 +522,7 @@ impl Desktop {
             }
             if stale {
                 if state.delegate_mut().configure(
-                    &page,
+                    page,
                     rows,
                     sources,
                     TableLayout {
@@ -574,7 +576,7 @@ impl Desktop {
                 if !hovered {
                     this.table_chrome.tips.dismiss(window, cx);
                     // Only the process list holds its order under the pointer.
-                    if this.nav.page == "processes" {
+                    if this.nav.page == Page::Processes {
                         this.rebuild_rows(false, cx);
                     }
                 }
@@ -625,22 +627,20 @@ impl Desktop {
     /// What an empty table says, and the label of the button that clears its filter.
     pub(in crate::frontend) fn empty_message(&self) -> (String, Option<String>) {
         let query = self.process.query.trim();
-        if matches!(self.nav.page.as_str(), "processes" | "network")
-            && self
-                .prefs
-                .get(visibility::preference(&self.nav.page), false)
+        if matches!(self.nav.page, Page::Processes | Page::Network)
+            && self.prefs.get(visibility::preference(self.nav.page), false)
         {
             return (
                 label("processes.visibility.empty"),
                 Some(label("processes.visibility.clear")),
             );
         }
-        match self.nav.page.as_str() {
-            "processes" => (
+        match self.nav.page {
+            Page::Processes => (
                 tr!("processes.noMatch", query = query),
                 Some(label("shell.search.clear")),
             ),
-            "services"
+            Page::Services
                 if self
                     .net_lists
                     .services
@@ -649,16 +649,16 @@ impl Desktop {
             {
                 (label("services.loading"), None)
             }
-            "services" => (
+            Page::Services => (
                 label("services.noMatch"),
                 Some(label("services.clearFilter")),
             ),
-            "startup" if self.net_lists.startup.is_none() => (label("startup.loading"), None),
-            "startup" => (label("startup.noMatch"), None),
-            "network" if self.net_lists.connections.is_none() => {
+            Page::Startup if self.net_lists.startup.is_none() => (label("startup.loading"), None),
+            Page::Startup => (label("startup.noMatch"), None),
+            Page::Network if self.net_lists.connections.is_none() => {
                 (label("connections.loading"), None)
             }
-            "network" => (
+            Page::Network => (
                 if !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit()) {
                     tr!("connections.noMatchPort", port = query)
                 } else {

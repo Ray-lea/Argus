@@ -33,8 +33,9 @@ impl Desktop {
                 cx,
             );
         }
-        if let Some(page) = control["page"].as_str() {
-            self.act(FrontendAction::Page(page.into()), window, cx);
+        // A name that is no page's is left out, as an unknown key is.
+        if let Some(page) = control["page"].as_str().and_then(Page::named) {
+            self.act(FrontendAction::Page(page), window, cx);
         }
         if let Some(query) = control["query"].as_str() {
             self.process.query = query.into();

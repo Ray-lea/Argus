@@ -6,7 +6,7 @@ impl Desktop {
         &self,
         preferences: &columns::Preferences,
     ) -> HashMap<String, String> {
-        if self.nav.page != "processes" {
+        if self.nav.page != Page::Processes {
             return HashMap::new();
         }
         preferences
@@ -26,7 +26,7 @@ impl Desktop {
             "name" => {
                 let total = tr!("processes.total", count = sys.process_count as usize);
                 // With system processes hidden, how many of them the list leaves out.
-                let hidden = self.visibility_rules("processes").map_or(0, |rules| {
+                let hidden = self.visibility_rules(Page::Processes).map_or(0, |rules| {
                     processes
                         .iter()
                         .filter(|process| rules.hides_process(process))

@@ -554,7 +554,7 @@ impl Desktop {
         self.sync_desk_monitor(cx);
         self.refresh_taskbar_monitor();
         if self.data["settings"]["taskbarMonitor"]["enabled"].as_bool() != Some(true)
-            && self.nav.page != "components"
+            && self.nav.page != Page::Components
         {
             self.release_monitor_caches(false, window, cx);
         }

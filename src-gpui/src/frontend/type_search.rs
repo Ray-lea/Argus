@@ -50,8 +50,8 @@ pub(super) fn route_commit(composing: bool) -> Route {
 /// Whether the list stands in as the text input: on the process list, with no
 /// menu or dialog open and the search box not focused (it is its own input
 /// then). A focused text input painted later replaces this one anyway.
-pub(super) fn armed(page: &str, overlay: bool, searching: bool) -> bool {
-    page == "processes" && !overlay && !searching
+pub(super) fn armed(page: Page, overlay: bool, searching: bool) -> bool {
+    page == Page::Processes && !overlay && !searching
 }
 
 /// Where a composition starts, in UTF-16 units: after the query, where a typed
@@ -230,7 +230,7 @@ impl Desktop {
             .focus_handle(cx)
             .is_focused(window);
         if !armed(
-            &self.nav.page,
+            self.nav.page,
             self.overlay.popup.is_some() || self.overlay.modal.is_some(),
             searching,
         ) {
@@ -330,7 +330,7 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Not a glob: GPUI's `test` attribute would replace the standard one.
-    use super::{Route, Settled, armed, end_of, route_commit, route_marked, settled};
+    use super::{Page, Route, Settled, armed, end_of, route_commit, route_marked, settled};
 
     #[test]
     fn a_composition_starts_the_search() {
@@ -355,18 +355,11 @@ mod tests {
 
     #[test]
     fn the_list_stands_in_only_where_typing_starts_a_search() {
-        assert!(armed("processes", false, false));
-        assert!(!armed("processes", true, false));
-        assert!(!armed("processes", false, true));
-        for page in [
-            "performance",
-            "services",
-            "startup",
-            "network",
-            "history",
-            "settings",
-        ] {
-            assert!(!armed(page, false, false), "{page}");
+        assert!(armed(Page::Processes, false, false));
+        assert!(!armed(Page::Processes, true, false));
+        assert!(!armed(Page::Processes, false, true));
+        for page in Page::ALL {
+            assert_eq!(armed(page, false, false), page == Page::Processes, "{page}");
         }
     }
 

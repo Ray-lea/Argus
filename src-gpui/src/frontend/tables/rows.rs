@@ -38,7 +38,7 @@ impl Desktop {
         let started = Instant::now();
         let mut rows = if let Some(rows) = prepared {
             rows
-        } else if self.nav.page == "processes" {
+        } else if self.nav.page == Page::Processes {
             if let Some(snapshot) = self.snapshot.as_ref() {
                 let users = self.user_groups();
                 model::process_rows(
@@ -53,7 +53,7 @@ impl Desktop {
                         tree_expanded: &self.process.tree_expanded,
                         sections: &self.process.sections,
                         hosted: &self.hosted_services(),
-                        visibility: self.visibility_rules("processes").as_ref(),
+                        visibility: self.visibility_rules(Page::Processes).as_ref(),
                         users: users.as_ref(),
                         user_folds: &self.process.user_folds,
                         open: false,
@@ -63,10 +63,10 @@ impl Desktop {
                 Vec::new()
             }
         } else {
-            let page = self.nav.page.clone();
-            let spec = self.list_spec(&page, first_column(&page));
-            match page.as_str() {
-                "network" => {
+            let page = self.nav.page;
+            let spec = self.list_spec(page, first_column(page));
+            match page {
+                Page::Network => {
                     let (source, owners) = self.connection_source();
                     lists::list_rows(
                         &spec,
@@ -76,7 +76,7 @@ impl Desktop {
                         &owners,
                     )
                 }
-                "services" => lists::list_rows(
+                Page::Services => lists::list_rows(
                     &spec,
                     lists::ListSource::Services(
                         self.net_lists
@@ -87,7 +87,7 @@ impl Desktop {
                     ),
                     &HashMap::new(),
                 ),
-                "startup" => lists::list_rows(
+                Page::Startup => lists::list_rows(
                     &spec,
                     lists::ListSource::Startup(
                         self.net_lists
@@ -102,13 +102,13 @@ impl Desktop {
             }
         };
         // The other lists come with their marks, pinned rows first.
-        if self.nav.page == "processes" {
+        if self.nav.page == Page::Processes {
             self.mark_rows(&mut rows);
             // A search, a fold or another order leaves the measured list as
             // it is; another view or grouping builds it again.
             self.refresh_width_rows(None, cx);
         }
-        if hold && self.nav.page == "processes" {
+        if hold && self.nav.page == Page::Processes {
             let order: HashMap<_, _> = self
                 .process
                 .rows
@@ -138,7 +138,7 @@ impl Desktop {
         }
         let rows = Arc::new(rows);
         self.install_rows(rows.clone(), cx);
-        if self.nav.page == "network" {
+        if self.nav.page == Page::Network {
             self.keep_connection_rows(rows);
         }
         super::trace_work(
@@ -177,9 +177,9 @@ impl Desktop {
         self.follow_picks();
         self.configure_table(cx);
         let mut detached_rows = Vec::new();
-        let active_page = self.nav.page.as_str();
+        let active_page = self.nav.page;
         for (table_page, (state, _)) in &self.table_chrome.tables {
-            if table_page != active_page {
+            if *table_page != active_page {
                 let released = state.update(cx, |state, _| state.delegate_mut().release_detached());
                 if let Some(released) = released {
                     detached_rows.push(released);
@@ -197,17 +197,17 @@ impl Desktop {
         }
     }
     pub(in crate::frontend) fn marks(&self) -> Value {
-        self.marks_of(&self.nav.page)
+        self.marks_of(self.nav.page)
     }
     /// A page's row marks, under the interface's preference.
-    pub(in crate::frontend) fn marks_of(&self, page: &str) -> Value {
+    pub(in crate::frontend) fn marks_of(&self, page: Page) -> Value {
         self.prefs.get(
             &format!(
                 "rowMarks.{}",
-                if page == "network" {
+                if page == Page::Network {
                     "connections"
                 } else {
-                    page
+                    page.as_str()
                 }
             ),
             json!({}),
@@ -228,10 +228,10 @@ impl Desktop {
         self.prefs.set(
             &format!(
                 "rowMarks.{}",
-                if self.nav.page == "network" {
+                if self.nav.page == Page::Network {
                     "connections"
                 } else {
-                    &self.nav.page
+                    self.nav.page.as_str()
                 }
             ),
             marks,

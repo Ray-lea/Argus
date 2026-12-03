@@ -64,7 +64,7 @@ impl Desktop {
                     "delayed": delayed,
                     "delaySupported": cfg!(debug_assertions),
                     "cpuPoints": self.charts.timeline.points(&model::SeriesKey::SystemCpu).map_or(0, |p| p.len()),
-                    "selected": self.process.selected.get("processes"),
+                    "selected": self.process.selected.get(&Page::Processes),
                     "count": processes.len(),
                     "roster": processes.iter().filter(|p| p.listed_by_roster).count(),
                     "reused": processes.iter().filter(|p| p.sample_reused).count(),

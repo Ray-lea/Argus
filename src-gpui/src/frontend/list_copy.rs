@@ -6,13 +6,11 @@
 //! table shows, read through the table so they keep its units and language.
 use super::*;
 
-/// The lists whose rows copy their cells. The process list copies its own
-/// details (`Desktop::details_text`) but shares the column copy.
-pub(super) const LISTS: [&str; 4] = ["processes", "services", "startup", "network"];
-
-/// Whether `page` copies its details from the table's cells.
-pub(super) fn copies_cells(page: &str) -> bool {
-    LISTS.contains(&page) && page != "processes"
+/// Whether `page` copies its details from the table's cells: the lists
+/// (`Page::is_list`) but for the process list, which copies its own details
+/// (`Desktop::details_text`) and shares only the column copy.
+pub(super) fn copies_cells(page: Page) -> bool {
+    page.is_list() && page != Page::Processes
 }
 
 /// The cells worth copying: text a reader can use, without empty cells or
@@ -88,7 +86,7 @@ impl Desktop {
     /// The details of `row` on a list that copies its cells: every column
     /// the table shows. None when there is nothing to copy.
     pub(in crate::frontend) fn cells_text(&self, row: &Row, cx: &App) -> Option<String> {
-        if !copies_cells(&self.nav.page) || row.section.is_some() {
+        if !copies_cells(self.nav.page) || row.section.is_some() {
             return None;
         }
         let lines = cell_lines(self.row_cells(row, cx), &label("format.missing"));
@@ -104,7 +102,7 @@ impl Desktop {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        FrontendAction, MenuItem, cell_lines, copies_cells, copy_position, gather_copies,
+        FrontendAction, MenuItem, Page, cell_lines, copies_cells, copy_position, gather_copies,
         lines_text,
     };
 
@@ -169,10 +167,10 @@ mod tests {
 
     #[test]
     fn only_the_other_lists_copy_their_cells() {
-        for page in ["services", "startup", "network"] {
+        for page in [Page::Services, Page::Startup, Page::Network] {
             assert!(copies_cells(page));
         }
-        for page in ["processes", "performance", "history"] {
+        for page in [Page::Processes, Page::Performance, Page::History] {
             assert!(!copies_cells(page));
         }
     }

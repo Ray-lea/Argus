@@ -24,7 +24,7 @@ impl Desktop {
         {
             self.overlay.select = None;
             self.overlay.select_leaving = None;
-            self.act(FrontendAction::Page(page.into()), window, cx);
+            self.act(FrontendAction::Page(page), window, cx);
         }
         let tray = info.from == "tray";
         let quiet = if tray {

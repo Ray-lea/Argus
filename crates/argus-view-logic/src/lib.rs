@@ -18,6 +18,7 @@ pub mod gpu_usage;
 pub mod history_series;
 pub mod model;
 pub mod monitor_projection;
+pub mod page;
 pub mod prefs;
 pub mod regional;
 pub mod selection;

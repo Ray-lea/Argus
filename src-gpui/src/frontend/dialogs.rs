@@ -29,7 +29,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         // Rows picked together: the action takes all of them.
-        if self.nav.page == "processes" && self.picking() {
+        if self.nav.page == Page::Processes && self.picking() {
             let args = Self::selection_args(&self.picked_rows());
             self.open_dialog(kind, args, window, cx);
             return;

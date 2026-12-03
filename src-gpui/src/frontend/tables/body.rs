@@ -63,7 +63,7 @@ impl NativeTable {
     ) -> Option<AnyElement> {
         let vertical = self.vertical.clone()?;
         let list = self.list.clone()?;
-        let processes = self.page == "processes";
+        let processes = self.page == Page::Processes;
         // The rows render here, also in frames that draw them alone: the
         // first one settles which reports its hints (`render_tr`).
         self.near_due = self.tips.begin(window);
@@ -828,7 +828,7 @@ impl NativeTable {
                 // The rows a page holds: the table's height below its header
                 // row, as the component counts them.
                 let delegate = state.delegate();
-                let header = if delegate.page == "processes" {
+                let header = if delegate.page == Page::Processes {
                     process_header_band()
                 } else {
                     px(34.) + theme::text_growth(12., 1.4)

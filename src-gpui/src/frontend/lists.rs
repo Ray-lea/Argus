@@ -98,7 +98,7 @@ pub(super) enum ListSource<'a> {
 /// What a list page shows its source with.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ListSpec {
-    pub page: String,
+    pub page: Page,
     /// The first column's key: it sorts by title (connections: by owner).
     pub first: &'static str,
     pub query: String,
@@ -584,14 +584,14 @@ impl Desktop {
     }
 
     /// What a list page's rows are shown with.
-    pub(in crate::frontend) fn list_spec(&self, page: &str, first: &'static str) -> ListSpec {
+    pub(in crate::frontend) fn list_spec(&self, page: Page, first: &'static str) -> ListSpec {
         ListSpec {
-            page: page.to_owned(),
+            page,
             first,
             query: if page == self.nav.page {
                 self.process.query.clone()
             } else {
-                self.process.queries.get(page).cloned().unwrap_or_default()
+                self.process.queries.get(&page).cloned().unwrap_or_default()
             },
             filters: super::tables::column_filters(page)
                 .iter()
@@ -605,7 +605,7 @@ impl Desktop {
             } else {
                 self.process
                     .sorts
-                    .get(page)
+                    .get(&page)
                     .map(|sort| sort.0.clone())
                     .unwrap_or_else(|| super::tables::saved_sort(page, &self.prefs).0)
             },
@@ -614,15 +614,15 @@ impl Desktop {
             } else {
                 self.process
                     .sorts
-                    .get(page)
+                    .get(&page)
                     .map(|sort| sort.1)
                     .unwrap_or_else(|| super::tables::saved_sort(page, &self.prefs).1)
             },
             marks: self.marks_of(page),
             locale: argus_core::i18n::locale(),
             visibility: self.visibility_rules(page),
-            grouped: page == "network" && self.net_lists.connection_view == "apps",
-            opened: if page == "network" && self.net_lists.connection_view == "apps" {
+            grouped: page == Page::Network && self.net_lists.connection_view == "apps",
+            opened: if page == Page::Network && self.net_lists.connection_view == "apps" {
                 self.net_lists.connection_folds.clone()
             } else {
                 HashSet::new()
@@ -660,7 +660,7 @@ impl Desktop {
         ConnectionInputs {
             read: self.net_lists.connections_read,
             owners: self.net_lists.owners_read,
-            spec: self.list_spec("network", super::tables::first_column("network")),
+            spec: self.list_spec(Page::Network, super::tables::first_column(Page::Network)),
         }
     }
     /// The connections and owners for a build on the UI thread.
@@ -686,7 +686,7 @@ impl Desktop {
     /// shows now (perhaps from an earlier read or sample, which a build off the
     /// UI thread then replaces). Returns whether it did.
     pub(in crate::frontend) fn show_kept_connections(&mut self, cx: &mut Context<Self>) -> bool {
-        let spec = self.list_spec("network", super::tables::first_column("network"));
+        let spec = self.list_spec(Page::Network, super::tables::first_column(Page::Network));
         let Some(rows) = self
             .net_lists
             .connection_rows
@@ -714,7 +714,7 @@ impl Desktop {
             .as_ref()
             .is_some_and(|kept| kept.inputs == inputs);
         if current || self.net_lists.connection_building.as_ref() == Some(&inputs) {
-            if current && self.nav.page == "network" {
+            if current && self.nav.page == Page::Network {
                 self.install_kept_connections(cx);
             }
             return;
@@ -741,7 +741,7 @@ impl Desktop {
                     inputs,
                     rows: Arc::new(rows),
                 });
-                if this.nav.page == "network" {
+                if this.nav.page == Page::Network {
                     this.install_kept_connections(cx);
                 }
             });
@@ -783,8 +783,10 @@ impl Desktop {
     /// which changes nothing there but the status bar) would stall the entrance
     /// for as long as the whole table takes to draw.
     pub(in crate::frontend) fn list_page_entering(&self, cx: &App) -> bool {
-        matches!(self.nav.page.as_str(), "services" | "startup" | "network")
-            && (self.nav.page_enter_pending || self.page_entering(cx))
+        matches!(
+            self.nav.page,
+            Page::Services | Page::Startup | Page::Network
+        ) && (self.nav.page_enter_pending || self.page_entering(cx))
     }
     /// Draws the desktop again (and installs the connection rows built
     /// meanwhile) once the page's entrance is over.
@@ -806,13 +808,13 @@ impl Desktop {
                 // The entrance restarts with its first frames (`hold_entrance`):
                 // the history page, which waits for it too, may still be sliding.
                 if this.list_page_entering(cx)
-                    || (this.nav.page == "history" && this.page_entering(cx))
+                    || (this.nav.page == Page::History && this.page_entering(cx))
                 {
                     // Another page change: wait for its entrance instead.
                     this.after_entrance(cx);
                     return;
                 }
-                if this.nav.page == "network" {
+                if this.nav.page == Page::Network {
                     this.install_kept_connections(cx);
                 }
                 cx.notify();
@@ -825,7 +827,7 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Not the glob: the frontend's imports bring GPUI's own `test` attribute.
-    use super::{ListSource, ListSpec, Row, list_rows, owners};
+    use super::{ListSource, ListSpec, Page, Row, list_rows, owners};
     use argus_core::ProcessRow;
     use argus_core::connections::Connection;
     use argus_core::services::ServiceInfo;
@@ -836,7 +838,7 @@ mod tests {
 
     fn spec(sort: &str, descending: bool, query: &str, marks: Value) -> ListSpec {
         ListSpec {
-            page: "network".into(),
+            page: Page::Network,
             first: "name",
             query: query.into(),
             filters: Vec::new(),
@@ -902,7 +904,7 @@ mod tests {
         })
         .collect();
         let spec = ListSpec {
-            page: "services".into(),
+            page: Page::Services,
             first: "displayName",
             ..spec("startType", false, "", json!({}))
         };
@@ -1212,7 +1214,7 @@ mod tests {
         .collect();
         let shown = |choice: &str| {
             let mut list_spec = spec("name", false, "", json!({}));
-            list_spec.page = "startup".into();
+            list_spec.page = Page::Startup;
             list_spec.filters = vec![("location", choice.into())];
             list_rows(
                 &list_spec,

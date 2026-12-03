@@ -10,9 +10,9 @@ pub(in crate::frontend) struct ProcessPageState {
     pub view: String,
     pub sort: String,
     pub descending: bool,
-    pub sorts: HashMap<String, (String, bool)>,
+    pub sorts: HashMap<Page, (String, bool)>,
     pub query: String,
-    pub queries: HashMap<String, String>,
+    pub queries: HashMap<Page, String>,
     pub search: Entity<InputState>,
     pub composing: Option<type_search::ComposedSearch>,
     pub expanded: HashSet<String>,
@@ -29,7 +29,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// Full process page height, independent of whether the overview band
     /// exists; `None` until the page area was first laid out.
     pub page_height: Rc<Cell<Option<Pixels>>>,
-    pub selected: HashMap<String, String>,
+    pub selected: HashMap<Page, String>,
     /// Process rows picked together with the selected one (`picks`).
     pub picks: argus_view_logic::selection::Picks,
     pub last_select: Option<(String, Instant)>,
@@ -136,7 +136,7 @@ pub(in crate::frontend) struct ChartRuntime {
 pub(in crate::frontend) struct TableChromeState {
     pub table: Option<Entity<gpui_kit::component::table::TableState<tables::NativeTable>>>,
     pub table_frame: Option<Entity<tables::TableFrame>>,
-    pub tables: HashMap<String, TablePair>,
+    pub tables: HashMap<Page, TablePair>,
     pub list: ListState,
     /// Column filters in force by preference key (`tables::ColumnFilter`).
     pub filters: HashMap<&'static str, String>,
@@ -156,7 +156,7 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub palette: Palette,
     pub ui_scale: u32,
     pub font_size: u32,
-    pub page: String,
+    pub page: Page,
     pub page_epoch: u64,
     /// Where the last page change came from: -1, 0 (start-up), or 1.
     pub page_direction: f32,

@@ -73,7 +73,7 @@ impl Desktop {
                     // band. Only crossing the fixed budget needs a new page render.
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |this, cx| {
-                            if this.nav.page == "processes" {
+                            if this.nav.page == Page::Processes {
                                 cx.notify();
                             }
                         });
@@ -149,8 +149,8 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn vitals_band_state(&self) -> Value {
-        let shown = self.nav.page == "processes" && self.show_vitals_band();
-        let height = if self.nav.page == "processes" {
+        let shown = self.nav.page == Page::Processes && self.show_vitals_band();
+        let height = if self.nav.page == Page::Processes {
             self.nav
                 .anchors
                 .borrow()

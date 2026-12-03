@@ -518,7 +518,7 @@ pub(super) fn fill(columns: &[Share], room: f32) -> (Vec<f32>, Vec<f32>) {
 /// What a list column's header takes besides its label: the sort arrow, the
 /// cell's padding, the table's inset at its right (`HEADER_INSET`) and a
 /// filter's button in place of the right padding.
-pub(super) fn header_extra(page: &str, key: &str) -> f32 {
+pub(super) fn header_extra(page: Page, key: &str) -> f32 {
     let right = if column_filter(page, key).is_some() {
         FILTER_BUTTON + 4.
     } else {
@@ -948,7 +948,7 @@ impl AutoWidths {
     /// free text take what most rows need (`Natural::typical`); labels and
     /// figures what every row needs; the last column (`Track::Fill`) records
     /// what its longest value needs.
-    pub fn apply_list(&mut self, page: &str, fields: &[Field], entries: ListEntries<'_>, cx: &App) {
+    pub fn apply_list(&mut self, page: Page, fields: &[Field], entries: ListEntries<'_>, cx: &App) {
         self.epoch = self.epoch.wrapping_add(1);
         let system = gpui_kit::gpui::WindowTextSystem::new(cx.text_system().clone());
         let measure_entry = |widths: &mut Self, shown: &str, field: &Field| {

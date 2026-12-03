@@ -17,12 +17,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.nav.page != "history" {
+        if self.nav.page != Page::History {
             self.perf.history.release_detached();
             self.perf.history_parked.release_detached();
         }
-        match self.nav.page.as_str() {
-            "processes" => {
+        match self.nav.page {
+            Page::Processes => {
                 if self.snapshot.is_none() {
                     return div()
                         .flex_1()
@@ -169,15 +169,15 @@ impl Desktop {
                     )
                     .into_any_element()
             }
-            "performance" => self.performance_view(window, cx),
-            "history" => self.history_view(window, cx),
-            "components" => self.components_view(window, cx),
-            "settings" => self.settings_view(window, cx),
-            "about" => self.about_view(window, cx),
-            "services" | "startup" | "network" => {
+            Page::Performance => self.performance_view(window, cx),
+            Page::History => self.history_view(window, cx),
+            Page::Components => self.components_view(window, cx),
+            Page::Settings => self.settings_view(window, cx),
+            Page::About => self.about_view(window, cx),
+            Page::Services | Page::Startup | Page::Network => {
                 let table = self.table_view(window, cx);
-                let footer = match self.nav.page.as_str() {
-                    "services" => {
+                let footer = match self.nav.page {
+                    Page::Services => {
                         let items = self
                             .net_lists
                             .services
@@ -190,7 +190,7 @@ impl Desktop {
                             label("services.manageHint"),
                         ))
                     }
-                    "startup" => {
+                    Page::Startup => {
                         let items = self
                             .net_lists
                             .startup
@@ -203,7 +203,7 @@ impl Desktop {
                             label("startup.note"),
                         ))
                     }
-                    "network" => {
+                    Page::Network => {
                         let items = self
                             .net_lists
                             .connections
@@ -265,7 +265,6 @@ impl Desktop {
                     })
                     .into_any_element()
             }
-            _ => div().into_any_element(),
         }
     }
     /// A column filter of the page's list as its header menu offers it: each
@@ -300,7 +299,7 @@ impl Desktop {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.nav.page == "history" {
+        if self.nav.page == Page::History {
             return self.history_controls(cx);
         }
         div().into_any_element()
@@ -333,7 +332,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let next = if next == "watch" { "watch" } else { "system" };
-        if self.set_history_page(next) && self.nav.page == "history" {
+        if self.set_history_page(next) && self.nav.page == Page::History {
             self.load_history(window, cx);
         }
         cx.notify();
@@ -384,12 +383,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.act(FrontendAction::Page("services".into()), window, cx);
+        self.act(FrontendAction::Page(Page::Services), window, cx);
         // Like showService: a remembered search or filter must not
         // hide the service being shown.
         self.clear_search(window, cx);
         self.set_filter("services", "all", cx);
-        self.process.selected.insert("services".into(), name.into());
+        self.process.selected.insert(Page::Services, name.into());
     }
 
     pub(in crate::frontend) fn clear_search(
@@ -433,7 +432,7 @@ impl Desktop {
         });
         if let Some(process) = found {
             self.act(FrontendAction::CloseOverlay, window, cx);
-            self.act(FrontendAction::Page("processes".into()), window, cx);
+            self.act(FrontendAction::Page(Page::Processes), window, cx);
             self.reveal(&process, window, cx);
         } else {
             self.notify_toast(
@@ -509,8 +508,8 @@ impl Desktop {
         if let Some(index) = settings::SECTIONS.iter().position(|s| *s == section) {
             self.nav.settings_rail.open_at(index);
         }
-        if self.nav.page != "settings" {
-            self.act(FrontendAction::Page("settings".into()), window, cx);
+        if self.nav.page != Page::Settings {
+            self.act(FrontendAction::Page(Page::Settings), window, cx);
         }
     }
 
@@ -536,7 +535,7 @@ impl Desktop {
             tables::HOLD_ORDER => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Turned off under the pointer: the rows re-sort at once.
-                if self.nav.page == "processes" {
+                if self.nav.page == Page::Processes {
                     self.rebuild_rows(self.holds_order(), cx);
                 }
                 cx.notify();
@@ -702,10 +701,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if self
-            .visibility_rules("processes")
+            .visibility_rules(Page::Processes)
             .is_some_and(|rules| rules.hides_process(process))
         {
-            self.prefs.set(visibility::preference("processes"), false);
+            self.prefs
+                .set(visibility::preference(Page::Processes), false);
         }
         self.process.query.clear();
         self.process

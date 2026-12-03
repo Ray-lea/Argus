@@ -178,7 +178,7 @@ impl Desktop {
             });
             let mut layout = json!({"event":"ui-layout","label":label,"page":self.nav.page,"device":self.perf.device,
                 "vitals":self.vitals_band_state(),
-                "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(&self.nav.page),false),
+                "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(self.nav.page),false),
                     // A connection stands for the process that owns it; the
                     // other rows for the processes they hold.
                     "pids":self.process.rows.iter().filter(|row|row.section.is_none()).flat_map(|row| {

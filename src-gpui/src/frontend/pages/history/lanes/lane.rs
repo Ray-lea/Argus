@@ -900,7 +900,7 @@ impl Desktop {
                                 window,
                                 cx,
                             );
-                            this.act(FrontendAction::Page("settings".into()), window, cx);
+                            this.act(FrontendAction::Page(Page::Settings), window, cx);
                         })),
                 )
             })

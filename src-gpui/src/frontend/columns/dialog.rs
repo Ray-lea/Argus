@@ -112,7 +112,7 @@ impl Desktop {
             .and_then(definition)
             .map(|column| column.key)
         {
-            let sortable = tables::sortable("processes", key);
+            let sortable = tables::sortable(Page::Processes, key);
             for (descending, text, glyph) in [
                 (
                     false,
@@ -208,16 +208,16 @@ impl Desktop {
         descending: bool,
         cx: &mut Context<Self>,
     ) {
-        if !tables::sortable("processes", key) {
+        if !tables::sortable(Page::Processes, key) {
             return;
         }
         self.process.sort = key.into();
         self.process.descending = descending;
         self.process.sorts.insert(
-            "processes".into(),
+            Page::Processes,
             (self.process.sort.clone(), self.process.descending),
         );
-        if let Some((key, value)) = tables::sort_preference("processes", key, descending) {
+        if let Some((key, value)) = tables::sort_preference(Page::Processes, key, descending) {
             self.prefs.set(&key, value);
         }
         self.rebuild_rows(false, cx);
@@ -260,7 +260,7 @@ impl Desktop {
         preferences: Preferences,
         cx: &mut Context<Self>,
     ) {
-        if self.nav.page == "processes"
+        if self.nav.page == Page::Processes
             && !preferences
                 .selected
                 .iter()
@@ -311,7 +311,7 @@ impl Desktop {
         let width = self
             .table_chrome
             .tables
-            .get("processes")
+            .get(&Page::Processes)
             .and_then(|(table, _)| {
                 table.update(cx, |state, cx| {
                     cx.notify();

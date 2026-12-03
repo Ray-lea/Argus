@@ -422,7 +422,7 @@ impl Desktop {
     }
 
     fn history_table_redraw(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.nav.page != "history" {
+        if self.nav.page != Page::History {
             return;
         }
         if self.nav.page_enter_pending || self.page_entering(cx) {
@@ -554,7 +554,7 @@ impl Desktop {
         let searching = !search.is_empty();
         // The order survives restarts (`tableSort.history`).
         let (sort_key, descending) = {
-            let saved = tables::saved_sort("history", &self.prefs);
+            let saved = tables::saved_sort(Page::History, &self.prefs);
             if saved.0 == "name" || shown.iter().any(|c| c.key == saved.0) {
                 saved
             } else {
@@ -1581,7 +1581,7 @@ impl Desktop {
                                 window,
                                 cx,
                             );
-                            this.act(FrontendAction::Page("settings".into()), window, cx);
+                            this.act(FrontendAction::Page(Page::Settings), window, cx);
                         })),
                 )
         });
@@ -1755,7 +1755,7 @@ impl Desktop {
             })
             .child(div().truncate().child(format!("{name}{arrow}")))
             .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some((key, value)) = tables::sort_preference("history", key, next) {
+                if let Some((key, value)) = tables::sort_preference(Page::History, key, next) {
                     this.prefs.set(&key, value);
                 }
                 this.history_table_redraw(window, cx);

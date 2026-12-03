@@ -62,7 +62,7 @@ impl Desktop {
     fn process_focus(&self) -> Option<&str> {
         self.process
             .selected
-            .get("processes")
+            .get(&Page::Processes)
             .map(String::as_str)
             .filter(|key| !key.is_empty())
     }
@@ -80,7 +80,7 @@ impl Desktop {
     /// The rows picked together, with their places in the list, in its
     /// order; none unless two or more are.
     fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
-        let picked: HashSet<&str> = if self.nav.page == "processes" && self.picking() {
+        let picked: HashSet<&str> = if self.nav.page == Page::Processes && self.picking() {
             self.process
                 .picks
                 .keys()
@@ -118,7 +118,7 @@ impl Desktop {
     /// Picks process rows as `pick` says, and selects the row it leaves
     /// selected.
     pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != "processes" {
+        if self.nav.page != Page::Processes {
             return;
         }
         let focus = self.process_focus().map(str::to_owned);
@@ -136,12 +136,10 @@ impl Desktop {
         self.process.last_select = None;
         match &next {
             Some(key) => {
-                self.process
-                    .selected
-                    .insert("processes".into(), key.clone());
+                self.process.selected.insert(Page::Processes, key.clone());
             }
             None => {
-                self.process.selected.remove("processes");
+                self.process.selected.remove(&Page::Processes);
             }
         }
         if let Some(key) = next.filter(|key| Some(key) != focus.as_ref()) {
@@ -153,7 +151,7 @@ impl Desktop {
     /// or a process that exited takes rows out of the picks, so that what
     /// acts on them acts on what shows picked.
     pub(super) fn follow_picks(&mut self) {
-        if self.nav.page != "processes" || !self.picking() {
+        if self.nav.page != Page::Processes || !self.picking() {
             return;
         }
         let shown: HashSet<&str> = pickable(&self.process.rows).into_iter().collect();
@@ -164,7 +162,7 @@ impl Desktop {
             .retain(focus.as_deref(), |key| shown.contains(key))
             .filter(|key| Some(key) != focus.as_ref())
         {
-            self.process.selected.insert("processes".into(), key);
+            self.process.selected.insert(Page::Processes, key);
         }
     }
 

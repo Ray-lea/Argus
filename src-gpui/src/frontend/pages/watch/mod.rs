@@ -161,7 +161,7 @@ impl Desktop {
                         Tone::Plain,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.act(FrontendAction::Page("processes".into()), window, cx);
+                        this.act(FrontendAction::Page(Page::Processes), window, cx);
                     })),
                 ),
             )
