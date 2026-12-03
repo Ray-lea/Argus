@@ -41,6 +41,7 @@
   },
   "error": {
     "accessDenied": "No se pudo finalizar {name}: acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Los procesos protegidos pueden seguir restringidos.",
+    "accessDeniedPrivileged": "Windows se negó a finalizar {name}, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
     "notFound": "{name} ya ha finalizado.",
     "critical": "{name} es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
     "refused": "{name} no se puede finalizar.",
@@ -62,6 +63,7 @@
     "done": "La prioridad de {name} se ha establecido en {priority}.",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar la prioridad de los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
       "refused": "Argus no permite este cambio en este proceso.",
       "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
     }
@@ -70,6 +72,7 @@
     "failed": "No se pudo cambiar la prioridad de I/O de {name}. {error}",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar la prioridad de I/O de los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
       "refused": "Argus no permite este cambio en este proceso.",
       "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "notFound": "{name} ya ha finalizado."
@@ -85,6 +88,7 @@
     "failed": "No se pudo cambiar la prioridad de memoria de {name}. {error}",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los procesos protegidos pueden seguir sin estar disponibles.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
       "refused": "Argus no permite este cambio en este proceso.",
       "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "notFound": "{name} ya ha finalizado."
@@ -117,6 +121,7 @@
     },
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar el modo de eficiencia de los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
       "refused": "Argus no permite este cambio en este proceso.",
       "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
     }
@@ -132,6 +137,7 @@
     "confirm": "Suspender",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los procesos protegidos pueden seguir sin estar disponibles.",
+      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
       "refused": "Es un proceso del sistema, está congelado por Windows o, si se suspende, la pantalla o Argus dejarían de responder.",
       "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "critical": "{name} es un proceso crítico del sistema. Suspenderlo haría que Windows dejara de responder, por lo que se ha bloqueado la operación.",

@@ -36,6 +36,7 @@
   },
   "error": {
     "accessDenied": "{name} konnte nicht beendet werden: Zugriff verweigert. Den privilegierten Dienst in den Einstellungen aktivieren oder Argus als Administrator ausführen. Geschützte Prozesse können weiterhin eingeschränkt sein.",
+    "accessDeniedPrivileged": "Windows hat das Beenden von {name} auch mit Administratorrechten abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Prozess.",
     "notFound": "{name} wurde bereits beendet.",
     "critical": "{name} ist ein kritischer Systemprozess. Das Beenden würde Windows zum Absturz bringen; die Aktion wurde blockiert.",
     "refused": "{name} kann nicht beendet werden.",
@@ -56,6 +57,7 @@
     "done": "Die Priorität von {name} wurde auf {priority} gesetzt.",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus. Die Priorität geschützter Prozesse lässt sich möglicherweise weiterhin nicht ändern.",
+      "accessDeniedPrivileged": "Windows hat die Änderung auch mit Administratorrechten abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Prozess.",
       "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut."
     }
@@ -64,6 +66,7 @@
     "failed": "Die I/O-Priorität von {name} konnte nicht geändert werden. {error}",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus. Die I/O-Priorität geschützter Prozesse lässt sich möglicherweise weiterhin nicht ändern.",
+      "accessDeniedPrivileged": "Windows hat die Änderung auch mit Administratorrechten abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Prozess.",
       "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
       "notFound": "{name} wurde bereits beendet."
@@ -78,6 +81,7 @@
     "failed": "Die Speicherpriorität von {name} konnte nicht geändert werden. {error}",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus; geschützte Prozesse bleiben möglicherweise unerreichbar.",
+      "accessDeniedPrivileged": "Windows hat die Änderung auch mit Administratorrechten abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Prozess.",
       "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
       "notFound": "{name} wurde bereits beendet."
@@ -107,6 +111,7 @@
     },
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus. Der Effizienzmodus geschützter Prozesse lässt sich möglicherweise weiterhin nicht ändern.",
+      "accessDeniedPrivileged": "Windows hat die Änderung auch mit Administratorrechten abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Prozess.",
       "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut."
     }
@@ -121,6 +126,7 @@
     "confirm": "Anhalten",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus; geschützte Prozesse bleiben möglicherweise unerreichbar.",
+      "accessDeniedPrivileged": "Windows hat den Vorgang auch mit Administratorrechten abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Prozess.",
       "refused": "Es handelt sich um einen Systemprozess, Windows hat ihn eingefroren, oder beim Anhalten würden der Bildschirm oder Argus nicht mehr reagieren.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
       "critical": "{name} ist ein kritischer Systemprozess. Das Anhalten würde Windows einfrieren; die Aktion wurde blockiert.",

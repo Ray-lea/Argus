@@ -302,18 +302,12 @@ pub fn privileged<T>(
     local: impl FnOnce() -> Result<T, ActionError>,
 ) -> Result<T, AppActionError> {
     let name = operation_name(&operation);
-    let service = matches!(
-        operation,
-        PrivilegedOperation::ControlService { .. }
-            | PrivilegedOperation::DeleteService { .. }
-            | PrivilegedOperation::ServiceStartType { .. }
-            | PrivilegedOperation::ServiceStartTypeRegistry { .. }
-    );
+    let guards = guards_itself(&operation);
     if elevated {
         return action_result(
             name,
             "local elevated",
-            guarded(service, local().map_err(AppActionError::from)),
+            guarded(guards, local().map_err(AppActionError::from)),
         );
     }
     let routed = router.route(&operation).map_err(AppActionError::Routing);
@@ -324,7 +318,28 @@ pub fn privileged<T>(
         PrivilegedRoute::Replied(_) => ("privileged service", true),
     };
     let result = settle(routed, replied, local);
-    action_result(name, source, guarded(service && with_rights, result))
+    action_result(name, source, guarded(guards && with_rights, result))
+}
+
+/// Whether a denial of `operation` with administrator rights (elevated, or
+/// through the service) means the target guards itself
+/// ([`AppActionError::AccessDeniedPrivileged`]): processes and services,
+/// which have texts that say so instead of suggesting rights already held.
+/// Closing a connection keeps the general denial.
+fn guards_itself(operation: &PrivilegedOperation) -> bool {
+    match operation {
+        PrivilegedOperation::Terminate { .. }
+        | PrivilegedOperation::Priority { .. }
+        | PrivilegedOperation::Efficiency { .. }
+        | PrivilegedOperation::IoPriority { .. }
+        | PrivilegedOperation::MemoryPriority { .. }
+        | PrivilegedOperation::Suspend { .. }
+        | PrivilegedOperation::ControlService { .. }
+        | PrivilegedOperation::ServiceStartType { .. }
+        | PrivilegedOperation::DeleteService { .. }
+        | PrivilegedOperation::ServiceStartTypeRegistry { .. } => true,
+        PrivilegedOperation::CloseConnection { .. } => false,
+    }
 }
 
 /// What an action answers where nothing carries it out: never a success,
@@ -1550,6 +1565,118 @@ mod tests {
             Err(AppActionError::Action(ActionError::NotFound))
         ));
         assert!(matches!(guarded(true, Ok(())), Ok(())));
+    }
+
+    /// A router that answers every operation with `route`.
+    struct Routes(PrivilegedRoute);
+
+    impl PrivilegeRouter for Routes {
+        fn is_own_service(&self, _: &str) -> bool {
+            false
+        }
+        fn validate_operation(&self, _: &PrivilegedOperation) -> Result<(), ActionError> {
+            Ok(())
+        }
+        fn route(&self, _: &PrivilegedOperation) -> Result<PrivilegedRoute, String> {
+            Ok(self.0.clone())
+        }
+        fn ensure_kernel_sensors_ready(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn kernel_sensors_diagnostic_status(&self) -> String {
+            String::new()
+        }
+        fn find_handle_lockers(&self, _: Vec<String>) -> argus_core::handles::HandleReport {
+            argus_core::handles::HandleReport::default()
+        }
+    }
+
+    /// A process action denied with administrator rights in hand, elevated
+    /// or through the service, says the target guards itself; without them,
+    /// or with an outdated service, the usual guidance stands.
+    #[test]
+    fn a_process_action_denied_with_administrator_rights_says_so() {
+        let birth = ProcessBirthMs::from_raw(1);
+        let operations = [
+            PrivilegedOperation::Terminate {
+                pid: 4,
+                create_time: birth,
+            },
+            PrivilegedOperation::Priority {
+                pid: 4,
+                create_time: birth,
+                priority: Priority::High,
+            },
+            PrivilegedOperation::Efficiency {
+                pid: 4,
+                create_time: birth,
+                on: true,
+            },
+            PrivilegedOperation::IoPriority {
+                pid: 4,
+                create_time: birth,
+                priority: IoPriority::Low,
+            },
+            PrivilegedOperation::MemoryPriority {
+                pid: 4,
+                create_time: birth,
+                priority: MemoryPriority::Low,
+            },
+            PrivilegedOperation::Suspend {
+                pid: 4,
+                create_time: birth,
+                suspend: false,
+            },
+        ];
+        let replied_denial = || {
+            Routes(PrivilegedRoute::Replied(Box::new(PrivilegedReply::Error(
+                ActionError::AccessDenied,
+            ))))
+        };
+        for operation in operations {
+            let run = |elevated: bool, router: &dyn PrivilegeRouter| {
+                privileged(elevated, router, operation.clone(), done, denied)
+            };
+            assert!(
+                matches!(
+                    run(false, &replied_denial()),
+                    Err(AppActionError::AccessDeniedPrivileged)
+                ),
+                "{operation:?} through the service"
+            );
+            assert!(
+                matches!(
+                    run(true, &Routes(PrivilegedRoute::Absent)),
+                    Err(AppActionError::AccessDeniedPrivileged)
+                ),
+                "{operation:?} elevated"
+            );
+            assert!(
+                matches!(
+                    run(false, &Routes(PrivilegedRoute::Absent)),
+                    Err(AppActionError::Action(ActionError::AccessDenied))
+                ),
+                "{operation:?} without the service"
+            );
+            assert!(
+                matches!(
+                    run(false, &Routes(PrivilegedRoute::Outdated)),
+                    Err(AppActionError::ServiceOutdated)
+                ),
+                "{operation:?} with an outdated service"
+            );
+        }
+        // Closing a connection keeps the general denial.
+        let close = PrivilegedOperation::CloseConnection {
+            local_address: "192.0.2.1".into(),
+            local_port: 1,
+            remote_address: "198.51.100.1".into(),
+            remote_port: 2,
+        };
+        assert!(matches!(
+            privileged(false, &replied_denial(), close, done, denied),
+            Err(AppActionError::Action(ActionError::AccessDenied))
+        ));
     }
 
     #[test]

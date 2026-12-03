@@ -41,6 +41,7 @@
   },
   "error": {
     "accessDenied": "Impossible de terminer {name} : accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Les processus protégés peuvent rester inaccessibles.",
+    "accessDeniedPrivileged": "Windows a refusé de terminer {name}, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
     "notFound": "{name} est déjà terminé.",
     "critical": "{name} est un processus système critique. Son arrêt ferait planter Windows ; l’opération a été bloquée.",
     "refused": "{name} ne peut pas être terminé.",
@@ -62,6 +63,7 @@
     "done": "La priorité de {name} a été définie sur {priority}.",
     "error": {
       "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. La priorité des processus protégés peut rester impossible à modifier.",
+      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
       "refused": "Argus n’autorise pas cette modification pour ce processus.",
       "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez."
     }
@@ -70,6 +72,7 @@
     "failed": "Impossible de modifier la priorité d’I/O de {name}. {error}",
     "error": {
       "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. La priorité d’I/O des processus protégés peut rester impossible à modifier.",
+      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
       "refused": "Argus n’autorise pas cette modification pour ce processus.",
       "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
       "notFound": "{name} est déjà terminé."
@@ -85,6 +88,7 @@
     "failed": "Impossible de modifier la priorité mémoire de {name}. {error}",
     "error": {
       "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur ; les processus protégés peuvent rester inaccessibles.",
+      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
       "refused": "Argus n’autorise pas cette modification pour ce processus.",
       "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
       "notFound": "{name} est déjà terminé."
@@ -117,6 +121,7 @@
     },
     "error": {
       "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Le mode d’efficacité des processus protégés peut rester impossible à modifier.",
+      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
       "refused": "Argus n’autorise pas cette modification pour ce processus.",
       "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez."
     }
@@ -132,6 +137,7 @@
     "confirm": "Suspendre",
     "error": {
       "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur ; les processus protégés peuvent rester inaccessibles.",
+      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
       "refused": "Il s’agit d’un processus système, d’un processus gelé par Windows, ou d’un processus dont la suspension empêcherait l’écran ou Argus de répondre.",
       "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
       "critical": "{name} est un processus système critique. Le suspendre bloquerait Windows ; l’opération a été bloquée.",

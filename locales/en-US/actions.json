@@ -36,6 +36,7 @@
   },
   "error": {
     "accessDenied": "Couldn't end {name}: access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still not end.",
+    "accessDeniedPrivileged": "Windows refused to end {name}, even with administrator rights. Windows or security software may protect this process.",
     "notFound": "{name} has already exited.",
     "critical": "{name} is a critical system process. Ending it would crash Windows, so the action was blocked.",
     "refused": "{name} can't be ended.",
@@ -56,6 +57,7 @@
     "done": "The priority of {name} has been set to “{priority}”.",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their priority.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
       "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
     }
@@ -64,6 +66,7 @@
     "failed": "Couldn't change the I/O priority of {name}. {error}",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their I/O priority.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
       "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "notFound": "{name} has already exited."
@@ -78,6 +81,7 @@
     "failed": "Couldn't change the memory priority of {name}. {error}",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator; protected processes may still be out of reach.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
       "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "notFound": "{name} has already exited."
@@ -107,6 +111,7 @@
     },
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their Efficiency mode.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
       "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
     }
@@ -121,6 +126,7 @@
     "confirm": "Suspend",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator; protected processes may still be out of reach.",
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights. Windows or security software may protect this process.",
       "refused": "It is a system process, frozen by Windows, or one whose suspension would stop the screen or Argus from responding.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "critical": "{name} is a critical system process. Suspending it would make Windows stop responding, so the action was blocked.",

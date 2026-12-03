@@ -21,6 +21,7 @@
   },
   "error": {
     "accessDenied": "没有权限结束 {name}。可在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法结束。",
+    "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝结束 {name}。该进程可能受系统或安全软件保护。",
     "notFound": "{name} 已经退出。",
     "critical": "{name} 是系统关键进程，结束该进程会导致系统崩溃，操作已阻止。",
     "refused": "不能结束 {name}。",
@@ -38,6 +39,7 @@
     "done": "{name} 的优先级已设为“{priority}”。",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改优先级。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
       "refused": "Argus 不允许对该进程执行此项更改。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。"
     }
@@ -46,6 +48,7 @@
     "failed": "无法更改 {name} 的 I/O 优先级。{error}",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改 I/O 优先级。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
       "refused": "Argus 不允许对该进程执行此项更改。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
       "notFound": "{name} 已经退出。"
@@ -57,6 +60,7 @@
     "failed": "无法更改 {name} 的内存优先级。{error}",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改内存优先级。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
       "refused": "Argus 不允许对该进程执行此项更改。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
       "notFound": "{name} 已经退出。"
@@ -77,6 +81,7 @@
     },
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改效率模式。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
       "refused": "Argus 不允许对该进程执行此项更改。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。"
     }
@@ -88,6 +93,7 @@
     "confirm": "暂停",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法暂停或恢复。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。该进程可能受系统或安全软件保护。",
       "refused": "该进程为系统进程、已由 Windows 冻结，或暂停后屏幕或 Argus 会停止响应。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
       "critical": "{name} 是系统关键进程，暂停该进程会使 Windows 停止响应，操作已阻止。",
