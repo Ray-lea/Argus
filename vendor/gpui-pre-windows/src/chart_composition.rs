@@ -804,6 +804,21 @@ fn viewport(x: f32, y: f32, w: u32, h: u32) -> D3D11_VIEWPORT {
     }
 }
 
+/// The quad of a chart filter or column scan pass, as a triangle strip of
+/// five vertices: `chart_filter_vertex` puts the fifth on the fourth, so the
+/// extra triangle has no area.
+///
+/// NVIDIA's Direct3D 11 driver takes a draw of exactly four strip vertices,
+/// instanced or not, for a full-screen pass. For one that reads a texture
+/// written shortly before, it records the versions of the target and of
+/// those textures in about 21 KiB of its own heap blocks, and it released
+/// none of them in half an hour. The strips and scans of one sample left
+/// several: the process page grew by megabytes an hour (driver 32.0.16.2140,
+/// RTX 4060 Laptop). No record is made for five vertices.
+fn draw_filter_quad(ctx: &ID3D11DeviceContext) {
+    unsafe { ctx.Draw(5, 0) }
+}
+
 struct Filter {
     vertex: ID3D11VertexShader,
     pixel: ID3D11PixelShader,
@@ -891,7 +906,7 @@ impl Filter {
                         samples as i32,
                     ],
                 )?;
-                ctx.Draw(4, 0);
+                draw_filter_quad(ctx);
                 x += width as i32;
                 Ok(())
             };
@@ -986,7 +1001,7 @@ impl Filter {
                     (bounds.right - bounds.left) as u32,
                     (bounds.bottom - bounds.top) as u32,
                 )]));
-                ctx.Draw(4, 0);
+                draw_filter_quad(ctx);
             });
             ctx.PSSetShaderResources(2, Some(&[None]));
             ctx.PSSetShaderResources(3, Some(&[None]));
@@ -3039,6 +3054,24 @@ mod tests {
             }
         }
         assert!(super::split_by_clips(bounds, &clips, 3).is_none());
+    }
+
+    #[test]
+    fn no_pass_draws_a_strip_of_exactly_four_vertices() {
+        // `draw_filter_quad` explains what such a draw costs on an NVIDIA card.
+        let lone_quad = format!(".Draw({}", 4);
+        let sources = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        for entry in std::fs::read_dir(sources).expect("renderer sources") {
+            let path = entry.expect("source file").path();
+            if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = std::fs::read_to_string(&path).expect("source text");
+                assert!(
+                    !text.contains(&lone_quad),
+                    "{} draws a quad of four vertices: use draw_filter_quad",
+                    path.display()
+                );
+            }
+        }
     }
 
     #[test]

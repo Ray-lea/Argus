@@ -1264,7 +1264,10 @@ cbuffer ChartFilterParams : register(b2) {
     uint chart_samples_per_pixel;
 };
 
+// A strip of five vertices, the last two at one corner: `draw_filter_quad`
+// in chart_composition.rs explains why the quad is not drawn with four.
 float4 chart_filter_vertex(uint id : SV_VertexID) : SV_Position {
+    id = min(id, 3u);
     return float4((id & 1u) ? 1.0 : -1.0, (id & 2u) ? -1.0 : 1.0, 0.0, 1.0);
 }
 

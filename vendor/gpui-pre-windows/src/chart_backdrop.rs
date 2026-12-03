@@ -544,7 +544,7 @@ impl Scan {
                         (r.right - r.left) as u32,
                         bands,
                     )]));
-                    ctx.Draw(4, 0);
+                    draw_filter_quad(ctx);
                     first_row += bands;
                 }
                 Ok(())
