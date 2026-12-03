@@ -7,7 +7,14 @@
     "osCode": "Error code {code}",
     "sentences": "{first} {second}",
     "unexplained": "The cause is unknown.",
-    "failed": "The operation couldn't be completed; the cause is unknown."
+    "failed": "The operation couldn't be completed; the cause is unknown.",
+    "io": {
+      "notFound": "The file or folder wasn't found.",
+      "permissionDenied": "Access is denied.",
+      "invalidData": "The data is invalid.",
+      "unexpectedEof": "The data is incomplete.",
+      "timedOut": "The operation timed out."
+    }
   },
   "installer": {
     "title": "Argus Setup",
@@ -52,13 +59,14 @@
   },
   "host": {
     "desktopShellTerminate": "Desktop Explorer cannot be ended directly. Use Restart instead.",
-    "serviceReply": "The privileged service returned an unrecognized result; update the service",
-    "fileMissing": "The file doesn't exist",
-    "noLogFolder": "Couldn't find the log folder",
-    "samplerStalled": "The sampling thread isn't responding",
+    "serviceReply": "The privileged service returned an unrecognized result; update the service.",
+    "fileMissing": "The file doesn't exist.",
+    "noLogFolder": "Couldn't find the log folder.",
+    "samplerStalled": "The sampling thread isn't responding.",
     "pickFolder": "Select a folder to check",
     "pickFile": "Select a file to check",
     "pickTask": "Choose an app or file to run",
+    "pickFailed": "Couldn't open the dialog for choosing a file or folder.",
     "invalidInterval": "This refresh interval isn't supported",
     "autostartNotInstalled": "This window was opened by the Task Manager replacement and no installed Argus was found, so starting at sign-in can't be turned on here. Quit Argus, run it directly, then turn this on."
   },
@@ -68,23 +76,29 @@
     "proxyInvalid": "Invalid proxy address",
     "proxyNotHttps": "The proxy address must start with https://",
     "proxyQuery": "The proxy address can't contain ? or #",
+    "addressInvalid": "Invalid update address",
     "signatureFailed": "The update failed signature verification and was discarded",
     "notFound": "No update information found",
     "timeout": "Connection timed out",
     "connectFailed": "Couldn't connect",
+    "dnsFailed": "Couldn't resolve the server address",
+    "httpStatus": "The server returned an error (HTTP {code})",
+    "interrupted": "The transfer was interrupted",
+    "redirects": "Too many redirects",
+    "requestFailed": "The request couldn't be completed",
     "sourceFailed": "{source}: {error}",
     "downloadFailed": "Couldn't download the update: {error}",
-    "nothingReady": "No update is ready to install",
+    "nothingReady": "No update is ready to install.",
     "installerFailed": "Couldn't start the installer: {error}",
     "invalidVersion": "Invalid version number",
     "noDataFolder": "Couldn't find the folder for downloaded updates",
     "saveFailed": "Couldn't save the downloaded update: {error}",
-    "keptChanged": "The downloaded update was changed or removed; it will be downloaded again",
-    "cancelled": "Administrator permission was declined; the update wasn't installed"
+    "keptChanged": "The downloaded update was changed or removed; it will be downloaded again.",
+    "cancelled": "Administrator permission was declined; the update wasn't installed."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Only IPv4 TCP connections can be closed"
+      "ipv4Only": "Only IPv4 TCP connections can be closed."
     },
     "fileLock": {
       "restartManagerFailed": "Couldn't finish checking the files; the results come only from a handle search"

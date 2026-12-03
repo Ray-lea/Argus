@@ -7,7 +7,14 @@
     "osCode": "Code d’erreur {code}",
     "sentences": "{first} {second}",
     "unexplained": "La cause est inconnue.",
-    "failed": "Impossible d’effectuer l’opération ; la cause est inconnue."
+    "failed": "Impossible d’effectuer l’opération ; la cause est inconnue.",
+    "io": {
+      "notFound": "Le fichier ou le dossier est introuvable.",
+      "permissionDenied": "Accès refusé.",
+      "invalidData": "Les données ne sont pas valides.",
+      "unexpectedEof": "Les données sont incomplètes.",
+      "timedOut": "Le délai d’attente de l’opération a expiré."
+    }
   },
   "installer": {
     "title": "Installation d’Argus",
@@ -53,13 +60,14 @@
   },
   "host": {
     "desktopShellTerminate": "L’Explorateur qui gère le bureau ne peut pas être arrêté directement. Utilisez « Redémarrer ».",
-    "serviceReply": "Le service privilégié a renvoyé un résultat non reconnu ; mettre à jour le service",
-    "fileMissing": "Le fichier n’existe pas",
-    "noLogFolder": "Dossier des journaux introuvable",
-    "samplerStalled": "Le thread d’échantillonnage ne répond pas",
+    "serviceReply": "Le service privilégié a renvoyé un résultat non reconnu ; mettez à jour le service.",
+    "fileMissing": "Le fichier n’existe pas.",
+    "noLogFolder": "Dossier des journaux introuvable.",
+    "samplerStalled": "Le thread d’échantillonnage ne répond pas.",
     "pickFolder": "Sélectionnez un dossier à vérifier",
     "pickFile": "Sélectionnez un fichier à vérifier",
     "pickTask": "Choisissez une application ou un fichier à exécuter",
+    "pickFailed": "Impossible d’ouvrir la boîte de dialogue de sélection d’un fichier ou d’un dossier.",
     "invalidInterval": "Cet intervalle d’actualisation n’est pas pris en charge",
     "autostartNotInstalled": "Cette fenêtre a été ouverte par le remplacement du Gestionnaire des tâches, mais aucune installation d’Argus n’a été trouvée. Le lancement à l’ouverture de session ne peut pas être activé ici. Quittez Argus, lancez-le directement, puis activez cette option."
   },
@@ -69,23 +77,29 @@
     "proxyInvalid": "Adresse proxy invalide",
     "proxyNotHttps": "L’adresse proxy doit commencer par https://",
     "proxyQuery": "L’adresse du proxy ne doit contenir ni « ? » ni « # ».",
+    "addressInvalid": "Adresse de mise à jour invalide",
     "signatureFailed": "La mise à jour a échoué dans la vérification de la signature et a été rejetée",
     "notFound": "Aucune information de mise à jour trouvée",
     "timeout": "Délai de connexion expiré",
     "connectFailed": "Impossible de se connecter",
+    "dnsFailed": "Impossible de résoudre l’adresse du serveur",
+    "httpStatus": "Le serveur a renvoyé une erreur (HTTP {code})",
+    "interrupted": "Le transfert a été interrompu",
+    "redirects": "Trop de redirections",
+    "requestFailed": "Impossible de terminer la requête",
     "sourceFailed": "{source} : {error}",
     "downloadFailed": "Impossible de télécharger la mise à jour : {error}",
-    "nothingReady": "Aucune mise à jour n’est prête à être installée",
+    "nothingReady": "Aucune mise à jour n’est prête à être installée.",
     "installerFailed": "Impossible de démarrer le programme d’installation : {error}",
     "invalidVersion": "Numéro de version invalide",
     "noDataFolder": "Impossible de trouver le dossier des mises à jour téléchargées",
     "saveFailed": "Impossible d’enregistrer la mise à jour téléchargée : {error}",
-    "keptChanged": "Le paquet de mise à jour téléchargé a été modifié ou supprimé ; il sera téléchargé à nouveau",
-    "cancelled": "L’autorisation d’administrateur a été refusée ; la mise à jour n’a pas été installée"
+    "keptChanged": "Le paquet de mise à jour téléchargé a été modifié ou supprimé ; il sera téléchargé à nouveau.",
+    "cancelled": "L’autorisation d’administrateur a été refusée ; la mise à jour n’a pas été installée."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Seules les connexions IPv4 TCP peuvent être fermées"
+      "ipv4Only": "Seules les connexions IPv4 TCP peuvent être fermées."
     },
     "fileLock": {
       "restartManagerFailed": "La vérification des fichiers n’a pas pu aboutir ; les résultats proviennent uniquement de la recherche de handles"

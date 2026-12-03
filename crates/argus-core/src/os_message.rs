@@ -109,12 +109,27 @@ pub fn win32_text(code: u32) -> String {
     hresult_text(win32_to_hresult(code))
 }
 
-/// [`hresult_text`] for an I/O error's OS code. Errors without an OS code
-/// keep their own text.
+/// [`hresult_text`] for an I/O error's OS code. One without (settings that
+/// do not serialize, a write cut short) is told by its kind in the interface
+/// language: Rust's own text for it is English and may quote what it read.
 pub fn io_error(error: &std::io::Error) -> String {
     match error.raw_os_error() {
         Some(code) => win32_text(code as u32),
-        None => error.to_string(),
+        None => i18n::text(io_kind_text(error.kind())),
+    }
+}
+
+/// The text for an I/O error of `kind` that carries no OS code; kinds with
+/// no text of their own say the operation failed for a reason unknown.
+fn io_kind_text(kind: std::io::ErrorKind) -> &'static str {
+    use std::io::ErrorKind;
+    match kind {
+        ErrorKind::NotFound => "app.io.notFound",
+        ErrorKind::PermissionDenied => "app.io.permissionDenied",
+        ErrorKind::InvalidData => "app.io.invalidData",
+        ErrorKind::UnexpectedEof => "app.io.unexpectedEof",
+        ErrorKind::TimedOut => "app.io.timedOut",
+        _ => "app.failed",
     }
 }
 
@@ -300,10 +315,34 @@ mod tests {
         assert_eq!(win32_to_hresult(0), 0);
     }
 
+    /// An I/O error without an OS code is told by its kind, in every
+    /// language, and never in Rust's words, which may quote data.
     #[test]
-    fn non_os_io_errors_keep_their_own_text() {
-        let error = std::io::Error::other("kept");
-        assert_eq!(io_error(&error), "kept");
+    fn non_os_io_errors_are_told_by_their_kind() {
+        use std::io::ErrorKind;
+        let own = [
+            ErrorKind::NotFound,
+            ErrorKind::PermissionDenied,
+            ErrorKind::InvalidData,
+            ErrorKind::UnexpectedEof,
+            ErrorKind::TimedOut,
+        ]
+        .map(io_kind_text);
+        for (i, key) in own.iter().enumerate() {
+            assert!(!own[..i].contains(key), "{key} twice");
+        }
+        assert!(!own.contains(&"app.failed"));
+        assert_eq!(io_kind_text(ErrorKind::Other), "app.failed");
+        assert_eq!(io_kind_text(ErrorKind::WriteZero), "app.failed");
+        for locale in Locale::ALL {
+            for key in own.into_iter().chain(["app.failed"]) {
+                assert_ne!(i18n::text_in(locale, key), key, "{key} in {locale:?}");
+            }
+        }
+        let error = std::io::Error::new(ErrorKind::InvalidData, "Contoso secret");
+        assert!(!io_error(&error).contains("Contoso"));
+        let error = std::io::Error::other("Contoso secret");
+        assert!(!io_error(&error).contains("Contoso"));
     }
 
     /// Every interface language ends with Windows's own order, which always

@@ -7,7 +7,14 @@
     "osCode": "エラー コード {code}",
     "sentences": "{first}{second}",
     "unexplained": "原因は不明です。",
-    "failed": "操作を完了できませんでした。原因は不明です。"
+    "failed": "操作を完了できませんでした。原因は不明です。",
+    "io": {
+      "notFound": "ファイルまたはフォルダーが見つかりません。",
+      "permissionDenied": "アクセスが拒否されました。",
+      "invalidData": "データが無効です。",
+      "unexpectedEof": "データが不完全です。",
+      "timedOut": "操作がタイムアウトしました。"
+    }
   },
   "installer": {
     "title": "Argusセットアップ",
@@ -52,12 +59,13 @@
   "host": {
     "desktopShellTerminate": "デスクトップのエクスプローラーは直接終了できません。「再起動」を使用してください。",
     "serviceReply": "特権サービスが認識できない結果を返しました。サービスを更新してください。",
-    "fileMissing": "ファイルが存在しません",
-    "noLogFolder": "ログフォルダーが見つかりません",
-    "samplerStalled": "サンプリング スレッドが応答しません",
+    "fileMissing": "ファイルが存在しません。",
+    "noLogFolder": "ログフォルダーが見つかりません。",
+    "samplerStalled": "サンプリング スレッドが応答しません。",
     "pickFolder": "確認するフォルダーを選択してください",
     "pickFile": "確認するファイルを選択してください",
     "pickTask": "実行するアプリまたはファイルを選択してください",
+    "pickFailed": "ファイルまたはフォルダーを選択するダイアログを開けませんでした。",
     "invalidInterval": "この更新間隔はサポートされていません",
     "autostartNotInstalled": "このウィンドウは タスク マネージャーの置き換えによって開かれ、インストールされている Argus が見つからないため、ここでサインイン時の起動をオンにすることはできません。Argus を終了し、直接実行してから、これをオンにします。"
   },
@@ -67,23 +75,29 @@
     "proxyInvalid": "プロキシアドレスが無効です",
     "proxyNotHttps": "プロキシ アドレスは https:// で始まる必要があります",
     "proxyQuery": "プロキシのアドレスに「?」または「#」は使用できません。",
+    "addressInvalid": "更新アドレスが無効です",
     "signatureFailed": "アップデートは署名検証に失敗し、破棄されました",
     "notFound": "アップデート情報が見つかりませんでした。",
     "timeout": "接続がタイムアウトしました",
     "connectFailed": "接続できませんでした",
+    "dnsFailed": "サーバーのアドレスを解決できませんでした",
+    "httpStatus": "サーバーがエラーを返しました（HTTP {code}）",
+    "interrupted": "転送が中断されました",
+    "redirects": "リダイレクトが多すぎます",
+    "requestFailed": "要求を完了できませんでした",
     "sourceFailed": "{source}：{error}",
     "downloadFailed": "アップデートをダウンロードできませんでした：{error}",
-    "nothingReady": "インストールできるアップデートがありません",
+    "nothingReady": "インストールできるアップデートがありません。",
     "installerFailed": "インストーラーを起動できませんでした：{error}",
     "invalidVersion": "バージョン番号が無効です",
     "noDataFolder": "ダウンロードしたアップデート用のフォルダーが見つかりませんでした",
     "saveFailed": "ダウンロードしたアップデートを保存できませんでした：{error}",
-    "keptChanged": "ダウンロードされたアップデートが変更または削除されました。再度ダウンロードされます",
+    "keptChanged": "ダウンロードされたアップデートが変更または削除されました。再度ダウンロードされます。",
     "cancelled": "管理者の承認がキャンセルされたため、更新はインストールされませんでした。"
   },
   "core": {
     "connections": {
-      "ipv4Only": "IPv4 TCP 接続のみを閉じることができます"
+      "ipv4Only": "IPv4 TCP 接続のみを閉じることができます。"
     },
     "fileLock": {
       "restartManagerFailed": "ファイルの確認を完了できませんでした。結果はハンドル検索のみによるものです。"

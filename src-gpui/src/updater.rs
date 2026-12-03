@@ -330,8 +330,14 @@ fn sources(route: UpdateRoute, proxy: &str) -> Vec<ReleaseSource> {
     }
 }
 
+/// `url`, through the proxy prefix `source` if there is one. A prefix that
+/// makes no address was written into the settings by hand: Argus saves only
+/// those `normalize_proxy` accepts.
 fn via(url: &str, source: Option<&str>) -> Result<Url, String> {
-    Url::parse(&format!("{}{url}", source.unwrap_or_default())).map_err(|e| e.to_string())
+    Url::parse(&format!("{}{url}", source.unwrap_or_default())).map_err(|_| match source {
+        Some(_) => tr!("updater.proxyInvalid"),
+        None => tr!("updater.addressInvalid"),
+    })
 }
 
 /// Checks that a proxy prefix is an https URL the GitHub URL can follow.
@@ -357,9 +363,57 @@ fn describe(e: &Error) -> String {
             tr!("updater.signatureFailed")
         }
         Error::ReleaseNotFound => tr!("updater.notFound"),
-        Error::Reqwest(e) if e.is_timeout() => tr!("updater.timeout"),
-        Error::Reqwest(e) if e.is_connect() => tr!("updater.connectFailed"),
-        other => other.to_string(),
+        Error::Reqwest(e) => RequestFailure::of(e).text(),
+    }
+}
+
+/// What kept a request to a release source from its answer, as far as
+/// reqwest tells it: said in the interface's words, never in reqwest's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestFailure {
+    Timeout,
+    /// The server's name did not resolve.
+    Dns,
+    /// No connection, a failed TLS handshake included: reqwest tells the
+    /// two apart only through the TLS crate's own error type.
+    Connect,
+    /// The server answered with an error status.
+    Status(u16),
+    /// The answer broke off or could not be read.
+    Interrupted,
+    Redirects,
+    Other,
+}
+
+impl RequestFailure {
+    fn of(e: &reqwest::Error) -> Self {
+        if e.is_timeout() {
+            Self::Timeout
+        } else if e.is_dns() {
+            Self::Dns
+        } else if e.is_connect() {
+            Self::Connect
+        } else if let Some(status) = e.status() {
+            Self::Status(status.as_u16())
+        } else if e.is_body() || e.is_decode() {
+            Self::Interrupted
+        } else if e.is_redirect() {
+            Self::Redirects
+        } else {
+            Self::Other
+        }
+    }
+
+    fn text(self) -> String {
+        match self {
+            Self::Timeout => tr!("updater.timeout"),
+            Self::Dns => tr!("updater.dnsFailed"),
+            Self::Connect => tr!("updater.connectFailed"),
+            Self::Status(code) => tr!("updater.httpStatus", code = code),
+            Self::Interrupted => tr!("updater.interrupted"),
+            Self::Redirects => tr!("updater.redirects"),
+            Self::Other => tr!("updater.requestFailed"),
+        }
     }
 }
 
@@ -1152,6 +1206,85 @@ mod tests {
             "gh-proxy.com"
         );
         assert_eq!(ReleaseSource::GitHub.label(), "GitHub");
+    }
+
+    /// A proxy written into the settings by hand that makes no address is
+    /// told in the interface's words, not the URL parser's.
+    #[test]
+    fn a_proxy_that_makes_no_address_is_told_as_such() {
+        crate::catalog::register();
+        let source = ReleaseSource::Proxy("contoso proxy/".into());
+        let error = source.manifest(UpdateChannel::Stable).unwrap_err();
+        assert_eq!(error, tr!("updater.proxyInvalid"));
+        assert_ne!(error, "updater.proxyInvalid");
+        assert_eq!(source.label(), "proxy");
+    }
+
+    /// Every kind of failed request has a text of its own in the interface's
+    /// words, an error status with its code, never reqwest's English.
+    #[test]
+    fn a_failed_request_is_told_in_the_interfaces_words() {
+        crate::catalog::register();
+        let kinds = [
+            RequestFailure::Timeout,
+            RequestFailure::Dns,
+            RequestFailure::Connect,
+            RequestFailure::Status(404),
+            RequestFailure::Interrupted,
+            RequestFailure::Redirects,
+            RequestFailure::Other,
+        ];
+        let texts = kinds.map(RequestFailure::text);
+        for (i, (kind, text)) in kinds.iter().zip(&texts).enumerate() {
+            assert!(!text.starts_with("updater."), "{kind:?} has no text");
+            assert!(!texts[..i].contains(text), "{kind:?} is told like another");
+        }
+        assert!(RequestFailure::Status(503).text().contains("503"));
+        // A request that cannot be built fails at once, offline.
+        let error = reqwest::Client::new()
+            .get("not an address")
+            .build()
+            .unwrap_err();
+        assert_eq!(RequestFailure::of(&error), RequestFailure::Other);
+        let error = Error::Reqwest(error);
+        assert_ne!(describe(&error), error.to_string());
+    }
+
+    /// An error status from the server, as a proxy that lacks a file
+    /// answers, is told by its code.
+    #[test]
+    fn an_error_status_is_told_by_its_code() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+        });
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = runtime.block_on(async {
+            reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(format!("http://{address}/"))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(RequestFailure::of(&error), RequestFailure::Status(404));
     }
 
     #[test]

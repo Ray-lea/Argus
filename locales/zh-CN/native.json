@@ -7,7 +7,14 @@
     "osCode": "错误代码 {code}",
     "sentences": "{first}{second}",
     "unexplained": "原因未知。",
-    "failed": "操作未能完成，原因未知。"
+    "failed": "操作未能完成，原因未知。",
+    "io": {
+      "notFound": "找不到文件或文件夹。",
+      "permissionDenied": "拒绝访问。",
+      "invalidData": "数据无效。",
+      "unexpectedEof": "数据不完整。",
+      "timedOut": "操作超时。"
+    }
   },
   "installer": {
     "title": "Argus 安装",
@@ -49,13 +56,14 @@
   },
   "host": {
     "desktopShellTerminate": "无法直接结束桌面资源管理器，请使用“重新启动”。",
-    "serviceReply": "特权服务返回了无法识别的结果，请更新服务",
-    "fileMissing": "文件不存在",
-    "noLogFolder": "找不到日志文件夹",
-    "samplerStalled": "采样线程没有响应",
+    "serviceReply": "特权服务返回了无法识别的结果，请更新服务。",
+    "fileMissing": "文件不存在。",
+    "noLogFolder": "找不到日志文件夹。",
+    "samplerStalled": "采样线程没有响应。",
     "pickFolder": "选择要检查的文件夹",
     "pickFile": "选择要检查的文件",
     "pickTask": "选择要运行的程序或文件",
+    "pickFailed": "无法打开选择文件或文件夹的对话框。",
     "invalidInterval": "不支持此刷新间隔",
     "autostartNotInstalled": "此窗口由任务管理器替换打开，未找到已安装的 Argus，无法在此开启开机启动。请退出 Argus，直接运行 Argus 后再开启。"
   },
@@ -65,23 +73,29 @@
     "proxyInvalid": "代理地址无效",
     "proxyNotHttps": "代理地址必须以 https:// 开头",
     "proxyQuery": "代理地址不能包含 ? 或 #",
+    "addressInvalid": "更新地址无效",
     "signatureFailed": "更新包签名校验失败，已丢弃",
     "notFound": "未找到更新信息",
     "timeout": "连接超时",
     "connectFailed": "无法连接",
+    "dnsFailed": "无法解析服务器地址",
+    "httpStatus": "服务器返回错误（HTTP {code}）",
+    "interrupted": "传输中断",
+    "redirects": "重定向次数过多",
+    "requestFailed": "请求未能完成",
     "sourceFailed": "{source}：{error}",
     "downloadFailed": "下载失败：{error}",
-    "nothingReady": "没有可安装的更新",
+    "nothingReady": "没有可安装的更新。",
     "installerFailed": "无法启动安装程序：{error}",
     "invalidVersion": "版本号无效",
     "noDataFolder": "找不到保存更新的文件夹",
     "saveFailed": "无法保存下载的更新：{error}",
-    "keptChanged": "已下载的更新包已被修改或删除，将重新下载",
-    "cancelled": "已取消管理员授权，未安装更新"
+    "keptChanged": "已下载的更新包已被修改或删除，将重新下载。",
+    "cancelled": "已取消管理员授权，未安装更新。"
   },
   "core": {
     "connections": {
-      "ipv4Only": "只能关闭 IPv4 TCP 连接"
+      "ipv4Only": "只能断开 IPv4 TCP 连接。"
     },
     "fileLock": {
       "restartManagerFailed": "未能完成文件检查，结果仅来自句柄查询"

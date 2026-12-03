@@ -57,11 +57,10 @@ impl CommandBackend for LiveCommandBackend {
                 .spawn(move || {
                     let _ = tx.send_blocking(execute(&host, command));
                 });
+            // No answer: the thread did not start, or the dialog panicked.
             let task = cx.foreground_executor().spawn(async move {
                 rx.recv().await.unwrap_or_else(|_| {
-                    Err(HostActionError::Message(argus_core::tr!(
-                        "app.invalidRequest"
-                    )))
+                    Err(HostActionError::Message(argus_core::tr!("host.pickFailed")))
                 })
             });
             return DispatchOutcome::Deferred(task);

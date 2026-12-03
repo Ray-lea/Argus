@@ -7,7 +7,14 @@
     "osCode": "Código de error {code}",
     "sentences": "{first} {second}",
     "unexplained": "Se desconoce la causa.",
-    "failed": "No se pudo completar la operación; se desconoce la causa."
+    "failed": "No se pudo completar la operación; se desconoce la causa.",
+    "io": {
+      "notFound": "No se encontró el archivo o la carpeta.",
+      "permissionDenied": "Acceso denegado.",
+      "invalidData": "Los datos no son válidos.",
+      "unexpectedEof": "Los datos están incompletos.",
+      "timedOut": "Se agotó el tiempo de espera de la operación."
+    }
   },
   "installer": {
     "title": "Instalación de Argus",
@@ -53,13 +60,14 @@
   },
   "host": {
     "desktopShellTerminate": "El Explorador que gestiona el escritorio no se puede finalizar directamente. Utilice «Reiniciar».",
-    "serviceReply": "El servicio privilegiado ha devuelto un resultado no reconocido; actualice el servicio",
-    "fileMissing": "El archivo no existe",
-    "noLogFolder": "No se encontró la carpeta de registro",
-    "samplerStalled": "El subproceso de muestreo no responde",
+    "serviceReply": "El servicio privilegiado ha devuelto un resultado no reconocido; actualice el servicio.",
+    "fileMissing": "El archivo no existe.",
+    "noLogFolder": "No se encontró la carpeta de registro.",
+    "samplerStalled": "El subproceso de muestreo no responde.",
     "pickFolder": "Seleccione una carpeta para verificar",
     "pickFile": "Seleccione un archivo para verificar",
     "pickTask": "Elija una aplicación o archivo para ejecutar",
+    "pickFailed": "No se pudo abrir el cuadro de diálogo para elegir un archivo o una carpeta.",
     "invalidInterval": "Este intervalo de actualización no es compatible",
     "autostartNotInstalled": "Esta ventana se ha abierto mediante la sustitución del Administrador de tareas y no se ha encontrado una instalación de Argus. No se puede activar aquí el inicio automático al iniciar sesión. Cierre Argus, ejecútelo directamente y vuelva a activar esta opción."
   },
@@ -69,23 +77,29 @@
     "proxyInvalid": "Dirección proxy no válida",
     "proxyNotHttps": "La dirección del proxy debe comenzar con https://",
     "proxyQuery": "La dirección del proxy no puede contener «?» ni «#».",
+    "addressInvalid": "Dirección de actualización no válida",
     "signatureFailed": "La actualización falló en la verificación de firma y fue descartada",
     "notFound": "No se encontró información de actualización",
     "timeout": "Se agotó el tiempo de conexión",
     "connectFailed": "No se pudo conectar",
+    "dnsFailed": "No se pudo resolver la dirección del servidor",
+    "httpStatus": "El servidor devolvió un error (HTTP {code})",
+    "interrupted": "Se interrumpió la transferencia",
+    "redirects": "Demasiadas redirecciones",
+    "requestFailed": "No se pudo completar la solicitud",
     "sourceFailed": "{source}: {error}",
     "downloadFailed": "No se pudo descargar la actualización: {error}",
-    "nothingReady": "No hay ninguna actualización lista para instalar",
+    "nothingReady": "No hay ninguna actualización lista para instalar.",
     "installerFailed": "No se pudo iniciar el instalador: {error}",
     "invalidVersion": "Número de versión no válido",
     "noDataFolder": "No se pudo encontrar la carpeta para las actualizaciones descargadas",
     "saveFailed": "No se pudo guardar la actualización descargada: {error}",
-    "keptChanged": "La actualización descargada fue modificada o eliminada; se descargará nuevamente",
-    "cancelled": "Se rechazó el permiso del administrador; la actualización no se instaló"
+    "keptChanged": "La actualización descargada fue modificada o eliminada; se descargará nuevamente.",
+    "cancelled": "Se rechazó el permiso del administrador; la actualización no se instaló."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Solo se pueden cerrar las conexiones IPv4 TCP"
+      "ipv4Only": "Solo se pueden cerrar las conexiones IPv4 TCP."
     },
     "fileLock": {
       "restartManagerFailed": "No se pudo completar la comprobación de los archivos; los resultados proceden solo de la consulta de identificadores"
