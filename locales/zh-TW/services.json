@@ -80,5 +80,12 @@
     "stop": "無法停止服務 {name}：{error}",
     "restart": "無法重新啟動服務 {name}：{error}",
     "startType": "無法變更服務 {name} 的啟動類型：{error}"
+  },
+  "cause": {
+    "accessDenied": "權限不足。可在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus。",
+    "notFound": "找不到該服務。",
+    "refused": "Argus 不允許對該服務執行此操作。",
+    "serviceOutdated": "存取遭拒。特殊權限服務版本不相容，請更新服務後再試一次。",
+    "accessDeniedPrivileged": "Windows 拒絕了此操作。該服務可能受到系統或安全性軟體保護。"
   }
 }

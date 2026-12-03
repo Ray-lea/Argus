@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "リクエストパラメータが不正です。",
     "devTitle": "Argus 開発版",
-    "join": "{first}；{second}"
+    "join": "{first}；{second}",
+    "unexplained": "原因は不明です。",
+    "failed": "操作を完了できませんでした。原因は不明です。"
   },
   "installer": {
     "title": "Argusセットアップ",
@@ -48,6 +50,7 @@
     "desktopShellTerminate": "デスクトップのエクスプローラーは直接終了できません。「再起動」を使用してください。",
     "serviceReply": "特権サービスが認識できない結果を返しました。サービスを更新してください。",
     "fileMissing": "ファイルが存在しません",
+    "noLogFolder": "ログフォルダーが見つかりません",
     "samplerStalled": "サンプリング スレッドが応答しません",
     "pickFolder": "確認するフォルダーを選択してください",
     "pickFile": "確認するファイルを選択してください",

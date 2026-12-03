@@ -80,5 +80,12 @@
     "stop": "Dienst {name} konnte nicht beendet werden: {error}",
     "restart": "Dienst {name} konnte nicht neu gestartet werden: {error}",
     "startType": "Der Starttyp des Dienstes {name} konnte nicht geändert werden: {error}"
+  },
+  "cause": {
+    "accessDenied": "Keine Berechtigung. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus.",
+    "notFound": "Der Dienst wurde nicht gefunden.",
+    "refused": "Argus lässt diesen Vorgang für den Dienst nicht zu.",
+    "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
+    "accessDeniedPrivileged": "Windows hat den Vorgang abgelehnt. Möglicherweise schützt Windows oder eine Sicherheitssoftware diesen Dienst."
   }
 }

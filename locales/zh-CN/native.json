@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "请求参数无效。",
     "devTitle": "Argus 开发版",
-    "join": "{first}；{second}"
+    "join": "{first}；{second}",
+    "unexplained": "原因未知。",
+    "failed": "操作未能完成，原因未知。"
   },
   "installer": {
     "title": "Argus 安装",
@@ -46,6 +48,7 @@
     "desktopShellTerminate": "无法直接结束桌面资源管理器，请使用“重新启动”。",
     "serviceReply": "特权服务返回了无法识别的结果，请更新服务",
     "fileMissing": "文件不存在",
+    "noLogFolder": "找不到日志文件夹",
     "samplerStalled": "采样线程没有响应",
     "pickFolder": "选择要检查的文件夹",
     "pickFile": "选择要检查的文件",

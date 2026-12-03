@@ -21,6 +21,7 @@
   "copyName": "Copiar nombre",
   "copyPath": "Copiar ruta",
   "openFileLocation": "Abrir ubicación del archivo",
+  "openFileLocationFailed": "No se pudo abrir la ubicación del archivo: {error}",
   "goToProcess": "Ir al proceso",
   "endProcess": "Finalizar tarea",
   "endProcessTree": "Finalizar árbol de procesos",

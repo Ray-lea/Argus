@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "Les paramètres de la demande ne sont pas valides.",
     "devTitle": "Argus (développement)",
-    "join": "{first} ; {second}"
+    "join": "{first} ; {second}",
+    "unexplained": "La cause est inconnue.",
+    "failed": "Impossible d’effectuer l’opération ; la cause est inconnue."
   },
   "installer": {
     "title": "Installation d’Argus",
@@ -50,6 +52,7 @@
     "desktopShellTerminate": "L’Explorateur qui gère le bureau ne peut pas être arrêté directement. Utilisez « Redémarrer ».",
     "serviceReply": "Le service privilégié a renvoyé un résultat non reconnu ; mettre à jour le service",
     "fileMissing": "Le fichier n’existe pas",
+    "noLogFolder": "Dossier des journaux introuvable",
     "samplerStalled": "Le thread d’échantillonnage ne répond pas",
     "pickFolder": "Sélectionnez un dossier à vérifier",
     "pickFile": "Sélectionnez un fichier à vérifier",

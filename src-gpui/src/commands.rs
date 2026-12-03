@@ -287,7 +287,10 @@ pub fn quit(app: &Host) {
 
 /// Opens the folder with `argus.log`, for attaching to bug reports.
 pub fn open_log_dir(app: &Host) -> Result<(), String> {
-    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    let dir = app
+        .path()
+        .app_log_dir()
+        .map_err(|_| tr!("host.noLogFolder"))?;
     app_commands::open_log_dir(&HostShellPort(None), &dir)
 }
 

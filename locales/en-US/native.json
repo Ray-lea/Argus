@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "The request parameters are invalid.",
     "devTitle": "Argus Dev",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "unexplained": "The cause is unknown.",
+    "failed": "The operation couldn't be completed; the cause is unknown."
   },
   "installer": {
     "title": "Argus Setup",
@@ -49,6 +51,7 @@
     "desktopShellTerminate": "Desktop Explorer cannot be ended directly. Use Restart instead.",
     "serviceReply": "The privileged service returned an unrecognized result; update the service",
     "fileMissing": "The file doesn't exist",
+    "noLogFolder": "Couldn't find the log folder",
     "samplerStalled": "The sampling thread isn't responding",
     "pickFolder": "Select a folder to check",
     "pickFile": "Select a file to check",

@@ -298,6 +298,13 @@ impl Desktop {
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            // The host's message is Windows's words alone: say what failed.
+            PendingCommand::Unit("reveal_in_explorer") => {
+                self.notify_toast(
+                    ToastKind::Error,
+                    tr!("common.openFileLocationFailed", error = message.trim()),
+                );
+            }
             PendingCommand::Unit("open_user_accounts") => {
                 self.notify_toast(ToastKind::Error, label("processes.user.manageFailed"));
             }

@@ -256,6 +256,38 @@ mod tests {
         assert!(!changes_service("delete_service"));
     }
 
+    /// A service's operation is named before a cause of Argus's own too
+    /// (`services.cause.<kind>`), and a denial with administrator rights has
+    /// a text for every process action that can meet it.
+    #[test]
+    fn causes_of_argus_own_have_texts_wherever_the_notice_names_the_action() {
+        crate::catalog::register();
+        for locale in Locale::ALL {
+            for kind in [
+                "accessDenied",
+                "notFound",
+                "refused",
+                "serviceOutdated",
+                "accessDeniedPrivileged",
+            ] {
+                let cause = format!("services.cause.{kind}");
+                assert!(exists(locale, &cause), "{cause} missing in {locale:?}");
+            }
+            for key in [
+                "actions.error.accessDeniedPrivileged",
+                "actions.priority.error.accessDeniedPrivileged",
+                "actions.ioPriority.error.accessDeniedPrivileged",
+                "actions.memoryPriority.error.accessDeniedPrivileged",
+                "actions.efficiency.error.accessDeniedPrivileged",
+                "actions.suspend.error.accessDeniedPrivileged",
+                "app.unexplained",
+                "app.failed",
+            ] {
+                assert!(exists(locale, key), "{key} missing in {locale:?}");
+            }
+        }
+    }
+
     /// What failed and why read as one notice in each language: the cause
     /// follows with the language's own punctuation, never a second mark
     /// after the first part's.

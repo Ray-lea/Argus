@@ -867,12 +867,13 @@ impl Desktop {
             );
         }
         let service = failure_texts::changes_service(command);
+        // Which of a service's operations failed, said before the cause.
+        let service_failure = service
+            .then(|| failure_texts::service_failure(command, meta.service_action))
+            .flatten();
         if let Some(message) = error.localized_message() {
-            // A service says which of its operations failed before the
-            // cause in Windows's or the host's words.
-            if service
-                && let Some(key) = failure_texts::service_failure(command, meta.service_action)
-            {
+            // The cause in Windows's or the host's words.
+            if let Some(key) = service_failure {
                 let message = message.trim();
                 return argus_core::i18n::format(
                     key,
@@ -882,6 +883,17 @@ impl Desktop {
             return message.into_owned();
         }
         let kind = error.kind();
+        // A cause of Argus's own, worded not to repeat the operation.
+        if let Some(key) = service_failure {
+            let cause = format!("services.cause.{kind}");
+            let text = argus_core::i18n::text(&cause);
+            if text != cause {
+                return argus_core::i18n::format(
+                    key,
+                    &[("name", &service_name(meta)), ("error", &text)],
+                );
+            }
+        }
         if let HostActionError::Hotkey(err) = error
             && command.contains("hotkey")
         {
@@ -928,14 +940,28 @@ impl Desktop {
             }
         );
         let result = argus_core::i18n::format(&key, &[("name", &name)]);
-        if result == key {
-            error
-                .localized_message()
-                .map(std::borrow::Cow::into_owned)
-                .unwrap_or_else(|| tr!("app.invalidRequest"))
-        } else {
-            result
+        if result != key {
+            return result;
         }
+        // No text of Argus's tells this cause (a failure Windows gave no
+        // code for, say): what failed, where the notice names it.
+        let unexplained = tr!("app.unexplained");
+        if let Some(key) = service_failure.or_else(|| failure_texts::process_failure(command)) {
+            return argus_core::i18n::format(key, &[("name", &name), ("error", &unexplained)]);
+        }
+        match failure_texts::own_error_texts(command) {
+            // Shown alone (`single_error` without a cause in other words).
+            Some(group @ ("dump" | "debug")) => {
+                return argus_core::i18n::format(
+                    &format!("actions.{group}.failed"),
+                    &[("name", &name), ("error", &unexplained)],
+                );
+            }
+            // Its notice names the action (`actions.<action>.failed`).
+            Some(_) => return unexplained,
+            None => {}
+        }
+        tr!("app.failed")
     }
     pub(in crate::frontend) fn act(
         &mut self,

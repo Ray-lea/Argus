@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "Die Anforderungsparameter sind ungültig.",
     "devTitle": "Argus (Entwicklung)",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "unexplained": "Die Ursache ist unbekannt.",
+    "failed": "Der Vorgang konnte nicht abgeschlossen werden; die Ursache ist unbekannt."
   },
   "installer": {
     "title": "Argus-Setup",
@@ -49,6 +51,7 @@
     "desktopShellTerminate": "Der Desktop-Explorer kann nicht direkt beendet werden. Verwenden Sie „Neu starten“.",
     "serviceReply": "Der privilegierte Dienst hat ein unbekanntes Ergebnis zurückgegeben. Aktualisieren Sie den Dienst",
     "fileMissing": "Die Datei existiert nicht",
+    "noLogFolder": "Der Protokollordner wurde nicht gefunden",
     "samplerStalled": "Der Sampling-Thread antwortet nicht",
     "pickFolder": "Wählen Sie einen zu überprüfenden Ordner aus",
     "pickFile": "Wählen Sie eine zu überprüfende Datei aus",

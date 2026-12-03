@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "請求參數無效。",
     "devTitle": "Argus 開發版",
-    "join": "{first}；{second}"
+    "join": "{first}；{second}",
+    "unexplained": "原因不明。",
+    "failed": "無法完成操作，原因不明。"
   },
   "installer": {
     "title": "Argus 安裝",
@@ -46,6 +48,7 @@
     "desktopShellTerminate": "無法直接結束桌面檔案總管，請使用「重新啟動」。",
     "serviceReply": "特殊權限服務傳回了無法識別的結果，請更新服務",
     "fileMissing": "檔案不存在",
+    "noLogFolder": "找不到記錄檔資料夾",
     "samplerStalled": "取樣執行緒沒有回應",
     "pickFolder": "選取要檢查的資料夾",
     "pickFile": "選取要檢查的檔案",

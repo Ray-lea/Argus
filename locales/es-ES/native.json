@@ -2,7 +2,9 @@
   "app": {
     "invalidRequest": "Los parámetros de solicitud no son válidos.",
     "devTitle": "Argus (desarrollo)",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "unexplained": "Se desconoce la causa.",
+    "failed": "No se pudo completar la operación; se desconoce la causa."
   },
   "installer": {
     "title": "Instalación de Argus",
@@ -50,6 +52,7 @@
     "desktopShellTerminate": "El Explorador que gestiona el escritorio no se puede finalizar directamente. Utilice «Reiniciar».",
     "serviceReply": "El servicio privilegiado ha devuelto un resultado no reconocido; actualice el servicio",
     "fileMissing": "El archivo no existe",
+    "noLogFolder": "No se encontró la carpeta de registro",
     "samplerStalled": "El subproceso de muestreo no responde",
     "pickFolder": "Seleccione una carpeta para verificar",
     "pickFile": "Seleccione un archivo para verificar",
