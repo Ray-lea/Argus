@@ -555,6 +555,8 @@
     "noLimit": "未触发",
     "limitActive": "正在触发",
     "limitOccurred": "曾触发",
+    "limitDetail": "{reason}：{state}",
+    "limitDetailOccurred": "{reason}：{state}（{occurred}）",
     "limitReasons": {
       "power": "功耗限制",
       "thermal": "温度限制",

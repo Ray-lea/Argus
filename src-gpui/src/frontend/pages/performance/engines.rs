@@ -1133,16 +1133,24 @@ impl Desktop {
                     } else {
                         "performance.gpu.noLimit"
                     });
-                    let occurred = if limit.occurred {
-                        format!(" ({})", label("performance.gpu.limitOccurred"))
-                    } else {
-                        String::new()
-                    };
                     let reason = label(&format!(
                         "performance.gpu.limitReasons.{}",
                         limit.reason.as_str()
                     ));
-                    format!("{reason}: {state}{occurred}")
+                    if limit.occurred {
+                        tr!(
+                            "performance.gpu.limitDetailOccurred",
+                            reason = reason,
+                            state = state,
+                            occurred = label("performance.gpu.limitOccurred")
+                        )
+                    } else {
+                        tr!(
+                            "performance.gpu.limitDetail",
+                            reason = reason,
+                            state = state
+                        )
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join("\n");

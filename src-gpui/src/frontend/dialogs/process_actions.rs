@@ -116,15 +116,19 @@ impl Desktop {
             .filter(|r| r.result.is_err())
             .collect::<Vec<_>>();
         let total = results.len();
-        let first_error = failed
+        let meta = crate::app_command::RequestMeta {
+            target_name: Some(name.clone()),
+            ..Default::default()
+        };
+        // The first failure's cause alone, for the texts that say what failed
+        // themselves, and as a whole notice, for those that do not (ending).
+        let (first_error, first_notice) = failed
             .first()
             .and_then(|r| {
                 r.result.as_ref().err().map(|error| {
-                    self.action_error(
-                        command,
-                        Some(r.pid),
-                        &crate::app_command::RequestMeta::default(),
-                        error,
+                    (
+                        self.action_cause(command, Some(r.pid), &meta, error),
+                        self.action_error(command, Some(r.pid), &meta, error),
                     )
                 })
             })
@@ -161,7 +165,7 @@ impl Desktop {
                         ToastKind::Error,
                         tr!(
                             "actions.endGroup.partial",
-                            error = first_error,
+                            error = first_notice,
                             count = failed.len()
                         ),
                         5000,
@@ -176,7 +180,7 @@ impl Desktop {
                         2500,
                     )
                 } else {
-                    (ToastKind::Error, first_error, 5000)
+                    (ToastKind::Error, first_notice, 5000)
                 }
             }
             "endTree" => {
@@ -185,7 +189,7 @@ impl Desktop {
                     _ => None,
                 });
                 if !failed.is_empty() {
-                    (ToastKind::Error, first_error, 5000)
+                    (ToastKind::Error, first_notice, 5000)
                 } else if let Some(report) = report.filter(|r| r.criticality_unknown > 0) {
                     (
                         ToastKind::Error,
@@ -229,12 +233,9 @@ impl Desktop {
                 if failed.len() == total {
                     (
                         ToastKind::Error,
-                        format!(
-                            "{}：{first_error}",
-                            argus_core::i18n::format(
-                                &format!("{scope}.priority.failed"),
-                                &[("name", &name)]
-                            )
+                        argus_core::i18n::format(
+                            &format!("{scope}.priority.failed"),
+                            &[("name", &name), ("error", &first_error)],
                         ),
                         5000,
                     )
@@ -329,12 +330,9 @@ impl Desktop {
                 if failed.len() == total {
                     (
                         ToastKind::Error,
-                        format!(
-                            "{}：{first_error}",
-                            argus_core::i18n::format(
-                                &format!("{scope}.{action}.{state}.failed"),
-                                &[("name", &name)]
-                            )
+                        argus_core::i18n::format(
+                            &format!("{scope}.{action}.{state}.failed"),
+                            &[("name", &name), ("error", &first_error)],
                         ),
                         5000,
                     )
@@ -656,7 +654,11 @@ impl Desktop {
         };
         let mut message = label(&kind_key);
         if let Some(code) = code {
-            message = format!("{message} 0x{code:08X}");
+            message = tr!(
+                "tasks.explorer.errorCode",
+                error = message,
+                code = format!("0x{code:08X}")
+            );
         }
         let actions: Vec<(String, Handler)> = if shell_missing {
             vec![(

@@ -555,6 +555,8 @@
     "noLimit": "적용 안 됨",
     "limitActive": "적용 중",
     "limitOccurred": "이전 적용 기록 있음",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "전력 제한",
       "thermal": "온도 제한",

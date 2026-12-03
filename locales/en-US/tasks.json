@@ -19,6 +19,7 @@
     "restarting": "Restarting Windows Explorer…",
     "done": "Windows Explorer restarted. The desktop and taskbar are ready.",
     "recover": "Run Windows Explorer",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "Windows Explorer has exited or changed. Refresh the list and try again.",
       "unsupported": "This Explorer instance does not support a safe restart. It was not closed.",

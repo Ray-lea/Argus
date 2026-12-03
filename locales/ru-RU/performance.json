@@ -580,6 +580,8 @@
     "noLimit": "Нет активных ограничений",
     "limitActive": "Активен",
     "limitOccurred": "Срабатывало ранее",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "Ограничение мощности",
       "thermal": "Температурный предел",

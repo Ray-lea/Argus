@@ -19,6 +19,7 @@
     "restarting": "Windows エクスプローラーを再起動しています…",
     "done": "Windows エクスプローラーを再起動し、デスクトップとタスクバーを復元しました。",
     "recover": "Windows エクスプローラーを実行",
+    "errorCode": "{error}（{code}）",
     "error": {
       "stale": "Windows エクスプローラーが終了または変更されました。リストを更新して再試行してください。",
       "unsupported": "現在のエクスプローラーは安全な再起動に対応していないため、終了していません。",

@@ -31,7 +31,8 @@
       "one": "Beendete Prozesse: {count}; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet).",
       "other": "Beendete Prozesse: {count}; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet)."
     },
-    "unchecked": "{count} Prozesse beendet; {failed} nicht beendet, davon {unchecked} mit ungeprüftem kritischem Status."
+    "unchecked": "{count} Prozesse beendet; {failed} nicht beendet, davon {unchecked} mit ungeprüftem kritischem Status.",
+    "failed": "Die Prozessstruktur von {name} konnte nicht beendet werden: {error}"
   },
   "error": {
     "accessDenied": "{name} konnte nicht beendet werden: Zugriff verweigert. Den privilegierten Dienst in den Einstellungen aktivieren oder Argus als Administrator ausführen. Geschützte Prozesse können weiterhin eingeschränkt sein.",
@@ -46,7 +47,7 @@
     "confirmTitle": "Priorität von {name} auf Echtzeit setzen?",
     "confirmBody": "Echtzeitprozesse werden vor Systemaufgaben ausgeführt. Wenn sie die gesamte Prozessorzeit belegen, können Maus und Tastatur nicht mehr reagieren.",
     "confirm": "Auf Echtzeit setzen",
-    "failed": "Die Priorität von {name} konnte nicht geändert werden",
+    "failed": "Die Priorität von {name} konnte nicht geändert werden. {error}",
     "downgraded": "Für die Echtzeitpriorität sind Administratorrechte erforderlich, daher wurde stattdessen „Hoch“ eingestellt.",
     "partial": {
       "one": "Priorität bei {count} Prozess geändert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet).",
@@ -89,7 +90,7 @@
   },
   "efficiency": {
     "on": {
-      "failed": "Der Effizienzmodus konnte für {name} nicht aktiviert werden",
+      "failed": "Der Effizienzmodus konnte für {name} nicht aktiviert werden. {error}",
       "partial": {
         "one": "Effizienzmodus für {count} Prozess aktiviert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet).",
         "other": "Effizienzmodus für {count} Prozesse aktiviert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet)."
@@ -97,7 +98,7 @@
       "done": "Effizienzmodus für {name} aktiviert."
     },
     "off": {
-      "failed": "Der Effizienzmodus für {name} konnte nicht deaktiviert werden",
+      "failed": "Der Effizienzmodus für {name} konnte nicht deaktiviert werden. {error}",
       "partial": {
         "one": "Effizienzmodus für {count} Prozess deaktiviert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet).",
         "other": "Effizienzmodus für {count} Prozesse deaktiviert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet)."
@@ -126,7 +127,7 @@
       "stillSuspended": "{name} ist möglicherweise noch angehalten: Einige Threads konnten nicht fortgesetzt oder ihr Zustand nicht gelesen werden. Versuchen Sie es erneut."
     },
     "on": {
-      "failed": "{name} konnte nicht angehalten werden",
+      "failed": "{name} konnte nicht angehalten werden. {error}",
       "partial": {
         "one": "{count} Prozess angehalten; nicht angehalten: {failed}. {error}",
         "other": "{count} Prozesse angehalten; nicht angehalten: {failed}. {error}"
@@ -134,7 +135,7 @@
       "done": "{name} angehalten."
     },
     "off": {
-      "failed": "{name} konnte nicht fortgesetzt werden",
+      "failed": "{name} konnte nicht fortgesetzt werden. {error}",
       "partial": {
         "one": "{count} Prozess fortgesetzt; nicht fortgesetzt: {failed}. {error}",
         "other": "{count} Prozesse fortgesetzt; nicht fortgesetzt: {failed}. {error}"
@@ -201,14 +202,14 @@
       },
       "body": "Umfasst {names}. Sie werden angehalten, bis sie fortgesetzt werden. Ihre Fenster reagieren nicht mehr und Netzwerkverbindungen können ablaufen; manche Programme (Spiele, Apps mit Anti-Cheat oder Selbstschutz) können dadurch fehlschlagen.",
       "on": {
-        "failed": "Die ausgewählten Prozesse konnten nicht angehalten werden",
+        "failed": "Die ausgewählten Prozesse konnten nicht angehalten werden. {error}",
         "done": {
           "one": "{count} Prozess angehalten.",
           "other": "{count} Prozesse angehalten."
         }
       },
       "off": {
-        "failed": "Die ausgewählten Prozesse konnten nicht fortgesetzt werden",
+        "failed": "Die ausgewählten Prozesse konnten nicht fortgesetzt werden. {error}",
         "done": {
           "one": "{count} Prozess fortgesetzt.",
           "other": "{count} Prozesse fortgesetzt."
@@ -220,7 +221,7 @@
         "one": "Priorität von {count} ausgewählten Prozess auf Echtzeit setzen?",
         "other": "Priorität von {count} ausgewählten Prozessen auf Echtzeit setzen?"
       },
-      "failed": "Die Priorität der ausgewählten Prozesse konnte nicht geändert werden",
+      "failed": "Die Priorität der ausgewählten Prozesse konnte nicht geändert werden. {error}",
       "done": {
         "one": "Die Priorität von {count} Prozess wurde auf {priority} gesetzt.",
         "other": "Die Priorität von {count} Prozessen wurde auf {priority} gesetzt."
@@ -242,14 +243,14 @@
     },
     "efficiency": {
       "on": {
-        "failed": "Der Effizienzmodus konnte für die ausgewählten Prozesse nicht aktiviert werden",
+        "failed": "Der Effizienzmodus konnte für die ausgewählten Prozesse nicht aktiviert werden. {error}",
         "done": {
           "one": "Effizienzmodus für {count} Prozess aktiviert.",
           "other": "Effizienzmodus für {count} Prozesse aktiviert."
         }
       },
       "off": {
-        "failed": "Der Effizienzmodus für die ausgewählten Prozesse konnte nicht deaktiviert werden",
+        "failed": "Der Effizienzmodus für die ausgewählten Prozesse konnte nicht deaktiviert werden. {error}",
         "done": {
           "one": "Effizienzmodus für {count} Prozess deaktiviert.",
           "other": "Effizienzmodus für {count} Prozesse deaktiviert."
@@ -258,6 +259,7 @@
     }
   },
   "window": {
+    "failed": "Das Fenster von {name} konnte nicht gesteuert werden: {error}",
     "error": {
       "accessDenied": "Der Zugriff auf das Fenster von {name} wurde verweigert. Führen Sie Argus als Administrator aus und versuchen Sie es erneut.",
       "accessDeniedPrivileged": "Das Fenster von {name} konnte nicht gesteuert werden: Das Fenster hat den Vorgang abgelehnt.",

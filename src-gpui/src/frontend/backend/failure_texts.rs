@@ -1,6 +1,8 @@
 //! Which locale texts a failed action's notice is made of, apart from the
 //! state the notice reads names from.
 
+use crate::app_command::HostActionError;
+use argus_core::actions::ActionError;
 use argus_core::services::ServiceAction;
 
 /// The group of a process action with its own `actions.<group>.error.<kind>`
@@ -18,6 +20,27 @@ pub(super) fn own_error_texts(command: &str) -> Option<&'static str> {
         "control_process_window" => Some("window"),
         _ => None,
     }
+}
+
+/// The text that names which process action failed, before a cause in
+/// Windows's or the host's words, for the actions whose notice is the
+/// failure alone. Batches that name the action themselves
+/// (`actions.<group>.failed`) and dumps and debugging (`single_error`) are
+/// not here, so that no notice says it twice.
+pub(super) fn process_failure(command: &str) -> Option<&'static str> {
+    match command {
+        "kill_process" => Some("actions.error.generic"),
+        "kill_process_tree" => Some("actions.endTree.failed"),
+        "control_process_window" => Some("actions.window.failed"),
+        _ => None,
+    }
+}
+
+/// Whether the cause of `error` is in Windows's or the host's words, which
+/// do not say what failed. Ending the desktop's Explorer has its own
+/// sentence that does.
+pub(super) fn names_no_action(error: &HostActionError) -> bool {
+    error.cause().is_some() && !matches!(error, HostActionError::Action(ActionError::DesktopShell))
 }
 
 /// Whether `command` changes a Windows service (and names it by the display
@@ -50,7 +73,11 @@ pub(super) fn service_failure(
 
 #[cfg(test)]
 mod tests {
-    use super::{changes_service, own_error_texts, service_failure};
+    use super::{
+        changes_service, names_no_action, own_error_texts, process_failure, service_failure,
+    };
+    use crate::app_command::HostActionError;
+    use argus_core::actions::ActionError;
     use argus_core::i18n::{Locale, format_in, text_in};
     use argus_core::services::ServiceAction;
 
@@ -142,6 +169,59 @@ mod tests {
         }
     }
 
+    /// A process action that fails for a reason in Windows's words names
+    /// the process and the action first, unless its notice already does.
+    #[test]
+    fn a_failed_process_action_names_the_process_and_the_cause() {
+        crate::catalog::register();
+        let keys = [
+            "kill_process",
+            "kill_process_tree",
+            "control_process_window",
+        ]
+        .map(|command| process_failure(command).expect("a process action"));
+        for (i, key) in keys.iter().enumerate() {
+            assert!(!keys[..i].contains(key), "{key} twice");
+            for locale in Locale::ALL {
+                assert!(exists(locale, key), "{key} missing in {locale:?}");
+                let text = format_in(locale, key, &[("name", &"x.exe"), ("error", &"0x80070005")]);
+                assert!(text.contains("x.exe"), "{key} in {locale:?}");
+                assert!(text.contains("0x80070005"), "{key} in {locale:?}");
+            }
+        }
+        // Their notices name the action themselves (`actions.<group>.failed`,
+        // `single_error`).
+        for command in [
+            "set_priority",
+            "set_efficiency_mode",
+            "set_suspended",
+            "set_io_priority",
+            "set_memory_priority",
+            "create_dump",
+            "debug_process",
+            "control_service",
+        ] {
+            assert_eq!(process_failure(command), None, "{command}");
+        }
+    }
+
+    #[test]
+    fn only_a_cause_in_other_words_gets_the_action_named() {
+        assert!(names_no_action(&HostActionError::Action(ActionError::Os {
+            code: 0x80070005
+        })));
+        assert!(names_no_action(&HostActionError::Routing("x".into())));
+        // Argus's own sentences say what failed.
+        assert!(!names_no_action(&HostActionError::Action(
+            ActionError::DesktopShell
+        )));
+        assert!(!names_no_action(&HostActionError::Action(
+            ActionError::AccessDenied
+        )));
+        assert!(!names_no_action(&HostActionError::ServiceOutdated));
+        assert!(!names_no_action(&HostActionError::Message("x".into())));
+    }
+
     #[test]
     fn a_service_failure_names_the_operation() {
         crate::catalog::register();
@@ -174,5 +254,46 @@ mod tests {
         assert_eq!(service_failure("set_io_priority", None), None);
         assert!(changes_service("control_service"));
         assert!(!changes_service("delete_service"));
+    }
+
+    /// What failed and why read as one notice in each language: the cause
+    /// follows with the language's own punctuation, never a second mark
+    /// after the first part's.
+    #[test]
+    fn a_failure_and_its_cause_read_as_one_notice() {
+        crate::catalog::register();
+        let mut keys = vec![];
+        for scope in ["actions", "actions.selection"] {
+            for group in ["priority", "ioPriority", "memoryPriority"] {
+                keys.push(format!("{scope}.{group}.failed"));
+            }
+            for group in ["efficiency", "suspend"] {
+                for state in ["on", "off"] {
+                    keys.push(format!("{scope}.{group}.{state}.failed"));
+                }
+            }
+        }
+        const MARKS: [char; 8] = ['.', '。', ':', '：', '!', '！', '?', '？'];
+        for locale in Locale::ALL {
+            for key in &keys {
+                assert!(exists(locale, key), "{key} missing in {locale:?}");
+                let text = format_in(
+                    locale,
+                    key,
+                    &[("name", &"x.exe"), ("error", &"Contoso error.")],
+                );
+                assert!(text.contains("Contoso error."), "{key} in {locale:?}");
+                let marks = text
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect::<Vec<_>>();
+                assert!(
+                    !marks
+                        .windows(2)
+                        .any(|pair| MARKS.contains(&pair[0]) && MARKS.contains(&pair[1])),
+                    "{key} in {locale:?}: {text}"
+                );
+            }
+        }
     }
 }

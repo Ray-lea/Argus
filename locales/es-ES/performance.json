@@ -575,6 +575,8 @@
     "noLimit": "No activo",
     "limitActive": "Activo",
     "limitOccurred": "Anteriormente activo",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "Límite de potencia",
       "thermal": "Límite térmico",

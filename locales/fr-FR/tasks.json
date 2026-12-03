@@ -19,6 +19,7 @@
     "restarting": "Redémarrage de l’explorateur Windows…",
     "done": "L’Explorateur Windows a redémarré. Le bureau et la barre des tâches sont restaurés.",
     "recover": "Exécuter l’Explorateur Windows",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "L’Explorateur Windows a été fermé ou modifié. Actualisez la liste et réessayez.",
       "unsupported": "Cette instance de l’Explorateur ne permet pas un redémarrage sécurisé. Elle n’a pas été fermée.",

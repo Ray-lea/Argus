@@ -754,7 +754,48 @@ impl Desktop {
             _ => "shell.search.processes",
         }
     }
+    /// The notice for a failed request. A process action whose cause is in
+    /// Windows's or the host's words says first which process and which
+    /// action failed (`failure_texts::process_failure`); its own texts for a
+    /// cause say so themselves.
     pub(in crate::frontend) fn action_error(
+        &self,
+        command: &str,
+        pid: Option<u32>,
+        meta: &RequestMeta,
+        error: &HostActionError,
+    ) -> String {
+        let cause = self.action_cause(command, pid, meta, error);
+        match failure_texts::process_failure(command) {
+            Some(key) if failure_texts::names_no_action(error) => argus_core::i18n::format(
+                key,
+                &[
+                    ("name", &self.process_name(pid, meta)),
+                    ("error", &cause.trim()),
+                ],
+            ),
+            _ => cause,
+        }
+    }
+
+    /// The process a notice names: as the list shows it, else by the name
+    /// the request carried (it may have exited meanwhile).
+    fn process_name(&self, pid: Option<u32>, meta: &RequestMeta) -> String {
+        pid.and_then(|pid| {
+            self.snapshot
+                .as_deref()?
+                .processes
+                .iter()
+                .find(|p| p.pid == pid)
+                .map(model::title)
+        })
+        .unwrap_or_else(|| meta.target_name.clone().unwrap_or_default())
+    }
+
+    /// Why a request failed, for the notices that say what failed themselves
+    /// (`actions.<action>.failed` and the like): Windows's or the host's
+    /// words, or a text of Argus's own for the cause.
+    pub(in crate::frontend) fn action_cause(
         &self,
         command: &str,
         pid: Option<u32>,
@@ -825,16 +866,7 @@ impl Desktop {
                 return message;
             }
         }
-        let name = pid
-            .and_then(|pid| {
-                self.snapshot
-                    .as_deref()?
-                    .processes
-                    .iter()
-                    .find(|p| p.pid == pid)
-                    .map(model::title)
-            })
-            .unwrap_or_else(|| meta.target_name.clone().unwrap_or_default());
+        let name = self.process_name(pid, meta);
         if let Some(action) = failure_texts::own_error_texts(command) {
             let key = format!("actions.{action}.error.{kind}");
             let result = argus_core::i18n::format(&key, &[("name", &name)]);

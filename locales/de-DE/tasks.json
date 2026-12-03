@@ -19,6 +19,7 @@
     "restarting": "Windows-Explorer wird neu gestartet…",
     "done": "Windows-Explorer wurde neu gestartet. Desktop und Taskleiste wurden wiederhergestellt.",
     "recover": "Windows-Explorer ausführen",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "Windows-Explorer wurde beendet oder geändert. Aktualisieren Sie die Liste und versuchen Sie es erneut.",
       "unsupported": "Diese Explorer-Instanz unterstützt keinen sicheren Neustart. Sie wurde nicht beendet.",

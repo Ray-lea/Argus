@@ -36,7 +36,8 @@
       "many": "Processus terminés : {count} ; échecs : {failed} (accès refusé ou processus déjà terminés).",
       "other": "Processus terminés : {count} ; échecs : {failed} (accès refusé ou processus déjà terminés)."
     },
-    "unchecked": "Processus arrêtés : {count} ; non arrêtés : {failed}, dont {unchecked} avec un état critique non vérifié."
+    "unchecked": "Processus arrêtés : {count} ; non arrêtés : {failed}, dont {unchecked} avec un état critique non vérifié.",
+    "failed": "Impossible de terminer l’arborescence des processus de {name} : {error}"
   },
   "error": {
     "accessDenied": "Impossible de terminer {name} : accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Les processus protégés peuvent rester inaccessibles.",
@@ -51,7 +52,7 @@
     "confirmTitle": "Définir la priorité de {name} sur Temps réel ?",
     "confirmBody": "Les processus en temps réel passent avant les tâches système. S’ils occupent tout le temps processeur, la souris et le clavier peuvent cesser de répondre.",
     "confirm": "Définir sur Temps réel",
-    "failed": "Impossible de modifier la priorité de {name}",
+    "failed": "Impossible de modifier la priorité de {name}. {error}",
     "downgraded": "La priorité « Temps réel » nécessite des droits d’administrateur. La priorité a été définie sur « Haute ».",
     "partial": {
       "one": "Priorité modifiée pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés).",
@@ -97,7 +98,7 @@
   },
   "efficiency": {
     "on": {
-      "failed": "Impossible d’activer le mode d’efficacité pour {name}",
+      "failed": "Impossible d’activer le mode d’efficacité pour {name}. {error}",
       "partial": {
         "one": "Mode d’efficacité activé pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés).",
         "many": "Mode d’efficacité activé pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés).",
@@ -106,7 +107,7 @@
       "done": "Mode d’efficacité activé pour {name}."
     },
     "off": {
-      "failed": "Impossible de désactiver le mode d’efficacité pour {name}",
+      "failed": "Impossible de désactiver le mode d’efficacité pour {name}. {error}",
       "partial": {
         "one": "Mode d’efficacité désactivé pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés).",
         "many": "Mode d’efficacité désactivé pour {count} processus ; échecs : {failed} (accès refusé ou processus déjà terminés).",
@@ -137,7 +138,7 @@
       "stillSuspended": "{name} est peut-être encore suspendu : certains threads n’ont pas pu être repris ou leur état n’a pas pu être lu. Réessayez."
     },
     "on": {
-      "failed": "Impossible de suspendre {name}",
+      "failed": "Impossible de suspendre {name}. {error}",
       "partial": {
         "one": "{count} processus suspendu ; non suspendus : {failed}. {error}",
         "many": "{count} processus suspendus ; non suspendus : {failed}. {error}",
@@ -146,7 +147,7 @@
       "done": "{name} suspendu."
     },
     "off": {
-      "failed": "Impossible de reprendre {name}",
+      "failed": "Impossible de reprendre {name}. {error}",
       "partial": {
         "one": "{count} processus repris ; non repris : {failed}. {error}",
         "many": "{count} processus repris ; non repris : {failed}. {error}",
@@ -217,7 +218,7 @@
       },
       "body": "Comprend {names}. Ils seront suspendus jusqu’à leur reprise. Leurs fenêtres ne répondront plus et les connexions réseau peuvent expirer ; certains programmes (jeux, applications avec anti-triche ou autoprotection) peuvent échouer.",
       "on": {
-        "failed": "Impossible de suspendre les processus sélectionnés",
+        "failed": "Impossible de suspendre les processus sélectionnés. {error}",
         "done": {
           "one": "{count} processus suspendu.",
           "many": "{count} processus suspendus.",
@@ -225,7 +226,7 @@
         }
       },
       "off": {
-        "failed": "Impossible de reprendre les processus sélectionnés",
+        "failed": "Impossible de reprendre les processus sélectionnés. {error}",
         "done": {
           "one": "{count} processus repris.",
           "many": "{count} processus repris.",
@@ -239,7 +240,7 @@
         "many": "Définir la priorité des {count} processus sélectionnés sur Temps réel ?",
         "other": "Définir la priorité des {count} processus sélectionnés sur Temps réel ?"
       },
-      "failed": "Impossible de modifier la priorité des processus sélectionnés",
+      "failed": "Impossible de modifier la priorité des processus sélectionnés. {error}",
       "done": {
         "one": "La priorité de {count} processus a été définie sur {priority}.",
         "many": "La priorité de {count} processus a été définie sur {priority}.",
@@ -264,7 +265,7 @@
     },
     "efficiency": {
       "on": {
-        "failed": "Impossible d’activer le mode d’efficacité pour les processus sélectionnés",
+        "failed": "Impossible d’activer le mode d’efficacité pour les processus sélectionnés. {error}",
         "done": {
           "one": "Mode d’efficacité activé pour {count} processus.",
           "many": "Mode d’efficacité activé pour {count} processus.",
@@ -272,7 +273,7 @@
         }
       },
       "off": {
-        "failed": "Impossible de désactiver le mode d’efficacité pour les processus sélectionnés",
+        "failed": "Impossible de désactiver le mode d’efficacité pour les processus sélectionnés. {error}",
         "done": {
           "one": "Mode d’efficacité désactivé pour {count} processus.",
           "many": "Mode d’efficacité désactivé pour {count} processus.",
@@ -282,6 +283,7 @@
     }
   },
   "window": {
+    "failed": "Impossible de contrôler la fenêtre de {name} : {error}",
     "error": {
       "accessDenied": "L’accès à la fenêtre de {name} a été refusé. Exécutez Argus en tant qu’administrateur et réessayez.",
       "accessDeniedPrivileged": "Impossible de contrôler la fenêtre de {name} : la fenêtre a refusé l’opération.",

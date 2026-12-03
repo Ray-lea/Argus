@@ -19,6 +19,7 @@
     "restarting": "Reiniciando el Explorador de Windows…",
     "done": "El Explorador de Windows se ha reiniciado. El escritorio y la barra de tareas se han restaurado.",
     "recover": "Ejecutar el Explorador de Windows",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "El Explorador de Windows ha finalizado o cambiado. Actualice la lista y vuelva a intentarlo.",
       "unsupported": "Esta instancia del Explorador de Windows no permite un reinicio seguro. No se ha cerrado.",

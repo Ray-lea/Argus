@@ -565,6 +565,8 @@
     "noLimit": "アクティブではありません",
     "limitActive": "アクティブ",
     "limitOccurred": "発生履歴あり",
+    "limitDetail": "{reason}：{state}",
+    "limitDetailOccurred": "{reason}：{state}（{occurred}）",
     "limitReasons": {
       "power": "消費電力制限",
       "thermal": "サーマルリミット",

@@ -16,7 +16,8 @@
     "bodyAlone": "PID {pid} 沒有子處理程序，僅結束該處理程序。",
     "done": "已結束 {count} 個處理程序。",
     "partial": "已結束 {count} 個處理程序，{failed} 個沒有權限或已結束。",
-    "unchecked": "已結束 {count} 個處理程序；{failed} 個未結束，其中 {unchecked} 個無法檢查關鍵處理程序狀態。"
+    "unchecked": "已結束 {count} 個處理程序；{failed} 個未結束，其中 {unchecked} 個無法檢查關鍵處理程序狀態。",
+    "failed": "無法結束 {name} 的處理程序樹：{error}"
   },
   "error": {
     "accessDenied": "沒有權限結束 {name}。可在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法結束。",
@@ -31,7 +32,7 @@
     "confirmTitle": "將 {name} 設為即時優先順序？",
     "confirmBody": "即時優先順序的處理程序會優先於系統工作執行，佔滿處理器時滑鼠和鍵盤可能會失去回應。",
     "confirm": "設為即時",
-    "failed": "無法變更 {name} 的優先順序",
+    "failed": "無法變更 {name} 的優先順序。{error}",
     "downgraded": "即時優先順序需要系統管理員權限，已改為「高」。",
     "partial": "已變更 {count} 個處理程序的優先順序，{failed} 個沒有權限或已結束。",
     "done": "{name} 的優先順序已設為「{priority}」。",
@@ -65,12 +66,12 @@
   },
   "efficiency": {
     "on": {
-      "failed": "無法為 {name} 開啟效率模式",
+      "failed": "無法為 {name} 開啟效率模式。{error}",
       "partial": "已為 {count} 個處理程序開啟效率模式，{failed} 個沒有權限或已結束。",
       "done": "已為 {name} 開啟效率模式。"
     },
     "off": {
-      "failed": "無法為 {name} 關閉效率模式",
+      "failed": "無法為 {name} 關閉效率模式。{error}",
       "partial": "已為 {count} 個處理程序關閉效率模式，{failed} 個沒有權限或已結束。",
       "done": "已為 {name} 關閉效率模式。"
     },
@@ -93,12 +94,12 @@
       "stillSuspended": "{name} 可能仍處於暫停狀態：部分執行緒未能繼續，或無法讀取其狀態。請重試。"
     },
     "on": {
-      "failed": "無法暫停 {name}",
+      "failed": "無法暫停 {name}。{error}",
       "partial": "已暫停 {count} 個處理程序，{failed} 個未能暫停：{error}",
       "done": "已暫停 {name}。"
     },
     "off": {
-      "failed": "無法繼續 {name}",
+      "failed": "無法繼續 {name}。{error}",
       "partial": "已繼續 {count} 個處理程序，{failed} 個未能繼續：{error}",
       "done": "已繼續 {name}。"
     }
@@ -153,17 +154,17 @@
       "title": "暫停所選的 {count} 個處理程序？",
       "body": "包括 {names}。這些處理程序將停止執行，直到繼續。其視窗會停止回應，網路連線可能逾時；部分程式（如遊戲、具有防作弊或自我保護機制的軟體）可能因此出錯。",
       "on": {
-        "failed": "無法暫停所選的處理程序",
+        "failed": "無法暫停所選的處理程序。{error}",
         "done": "已暫停 {count} 個處理程序。"
       },
       "off": {
-        "failed": "無法繼續所選的處理程序",
+        "failed": "無法繼續所選的處理程序。{error}",
         "done": "已繼續 {count} 個處理程序。"
       }
     },
     "priority": {
       "confirmTitle": "將所選的 {count} 個處理程序設為即時優先順序？",
-      "failed": "無法變更所選處理程序的優先順序",
+      "failed": "無法變更所選處理程序的優先順序。{error}",
       "done": "已將 {count} 個處理程序的優先順序設為「{priority}」。"
     },
     "ioPriority": {
@@ -176,16 +177,17 @@
     },
     "efficiency": {
       "on": {
-        "failed": "無法為所選的處理程序開啟效率模式",
+        "failed": "無法為所選的處理程序開啟效率模式。{error}",
         "done": "已為 {count} 個處理程序開啟效率模式。"
       },
       "off": {
-        "failed": "無法為所選的處理程序關閉效率模式",
+        "failed": "無法為所選的處理程序關閉效率模式。{error}",
         "done": "已為 {count} 個處理程序關閉效率模式。"
       }
     }
   },
   "window": {
+    "failed": "無法操作 {name} 的視窗：{error}",
     "error": {
       "accessDenied": "沒有權限操作 {name} 的視窗。可改為以系統管理員身分執行 Argus 後重試。",
       "accessDeniedPrivileged": "無法操作 {name} 的視窗：目標視窗拒絕了此操作。",

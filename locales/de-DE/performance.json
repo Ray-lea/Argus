@@ -570,6 +570,8 @@
     "noLimit": "Nicht aktiv",
     "limitActive": "Aktiv",
     "limitOccurred": "Zuvor aktiv",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "Leistungsbegrenzung",
       "thermal": "Thermische Grenze",
