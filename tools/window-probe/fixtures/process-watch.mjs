@@ -1,6 +1,16 @@
-// Native-window fixture: commands are mocked; actual identity/collector is tested in Rust.
+// Writes target/process-watch.json (desktop.json with one observed process)
+// and target/process-watch-steps.json: starting, browsing, stopping and
+// deleting a process observation, with each answer made up by `resolve`.
+// Commands are mocked; actual identity/collector is tested in Rust.
 // The observation's records are relative to the fixture sample's time, which
-// is the clock the history page's lanes follow under a fixture.
+// is the clock the history page's lanes follow under a fixture. Run from the
+// repository root, then the steps:
+//
+//   node tools/window-probe/fixtures/process-watch.mjs [<saved WatchView.json>]
+//   node scripts/ui-shots.mjs <label> target/process-watch-steps.json --fixture target/process-watch.json
+//
+// With a saved view (the `watch_process` reply of a real observation) it also
+// writes target/process-watch-real-steps.json, which shows that view.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 const fixture=JSON.parse(readFileSync(new URL('desktop.json',import.meta.url),'utf8'));
 const now=fixture.snapshot.timestamp;
@@ -58,14 +68,21 @@ fixture.processWatch=null;
 const second={...view,pid:older,createTime:olderCreated,totalPoints:done.length,points:done};
 const waiting={...view,liveRuns:0,runs:runs.map(run=>({...run,state:'exited'})),points:live.concat([point(now,null,'exited')])};
 const stopped={...waiting,state:'stopped'};
-const answer=(op,value,generation)=>({resolve:{command:'watch_process',args:{action:{op},generation},ok:true,value}});
+// A fixture carries no command out, so nothing waits on these answers: each
+// `resolve` makes up the command from `args`, which must then be the whole
+// `WatchAction` the interface sent, and the request's generation.
+const start={op:'start',pid,createTime:created,name:'same.exe'};
+const selectOlder={op:'selectRun',pid:older,createTime:olderCreated};
+const answer=(action,value,generation)=>({resolve:{command:'watch_process',args:{action,generation},ok:true,value}});
+// What `inspectLayout` reads back of the action the interface sent.
+const sent=action=>Object.fromEntries(Object.entries(action).map(([k,v])=>[`watchAction.${k}`,v]));
 const steps=[
  {control:{page:'processes',view:'list',selectRow:0,pointerOutside:true},wait:700,capture:'details-watch-button'},
  {control:{hoverAnchor:'details-watch'},wait:400,capture:'details-watch-hover'},
  {control:{rowMenu:0},wait:400,inspect:'menu',label:'row-menu-watch',expect:{'state.open':true,'state.items.9':'观察进程','state.disabled.9':false},capture:'row-menu'},
  {control:{keys:['escape']},wait:300},
- {control:{clickAnchor:'details-watch'},wait:250,inspect:'layout',label:'start-action',expect:{'watchAction.op':'start','watchAction.pid':pid}},
- {control:answer('start',view,1),wait:900,inspect:'layout',label:'watch-history',expect:{page:'history','history.page':'watch','history.range':'Last(300000)','watch.runs':2,'watch.pid':pid,'watch.lanes.0.reading':'memory','watch.lanes.0.overlay':'commit'},capture:'first-launch'},
+ {control:{clickAnchor:'details-watch'},wait:250,inspect:'layout',label:'start-action',expect:sent(start)},
+ {control:answer(start,view,1),wait:900,inspect:'layout',label:'watch-history',expect:{page:'history','history.page':'watch','history.range':'Last(300000)','watch.runs':2,'watch.pid':pid,'watch.lanes.0.reading':'memory','watch.lanes.0.overlay':'commit'},capture:'first-launch'},
  {control:{mouse:{type:'move',x:760,y:300}},wait:500,capture:'hover'},
  {control:{pointerOutside:true,clickAnchor:'history-lane-name-1'},wait:500,inspect:'layout',label:'lane-chooser',expect:{'history.chooser.open':true},capture:'lane-chooser'},
  {control:{formValues:{historyReadingSearch:'CPU'}},wait:400},
@@ -77,16 +94,16 @@ const steps=[
  {control:{clickAnchor:'seg:history-page:1'},wait:700,inspect:'layout',label:'switch-to-watch',expect:{page:'history','history.page':'watch','watch.lanes.length':2},capture:'back-to-watch'},
  {control:{clickAnchor:'history-range'},wait:400,capture:'ranges'},
  {control:{keys:['escape']},wait:300},
- {control:{clickAnchor:'watch-run-1'},wait:300,inspect:'layout',label:'choose-older',expect:{'watchAction.op':'selectRun','watchAction.pid':older}},
- {control:answer('selectRun',second,2),wait:900,inspect:'layout',label:'older-run',expect:{'watch.pid':older},capture:'older-run'},
- {control:answer('status',waiting,2),wait:600,inspect:'layout',label:'waiting',expect:{'watch.state':'recording','watch.liveRuns':0},capture:'waiting'},
+ {control:{clickAnchor:'watch-run-1'},wait:300,inspect:'layout',label:'choose-older',expect:sent(selectOlder)},
+ {control:answer(selectOlder,second,2),wait:900,inspect:'layout',label:'older-run',expect:{'watch.pid':older},capture:'older-run'},
+ {control:answer({op:'status'},waiting,2),wait:600,inspect:'layout',label:'waiting',expect:{'watch.state':'recording','watch.liveRuns':0},capture:'waiting'},
  {control:{contentZoom:1.5,theme:'light'},probe:'size 900 700',wait:900,capture:'small-150'},
  {control:{contentZoom:1,theme:'dark'},probe:'size 1200 900',wait:700},
  {control:{clickAnchor:'watch-stop'},wait:200,inspect:'layout',label:'stop-action',expect:{'watchAction.op':'stop'}},
- {control:answer('stop',stopped,3),wait:500,inspect:'layout',label:'stopped',expect:{'watch.state':'stopped'},capture:'stopped'},
+ {control:answer({op:'stop'},stopped,3),wait:500,inspect:'layout',label:'stopped',expect:{'watch.state':'stopped'},capture:'stopped'},
  {control:{clickAnchor:'watch-delete'},wait:200,inspect:'layout',label:'delete-action',expect:{'watchAction.op':'delete'}},
- {control:answer('delete',null,4),wait:400,inspect:'layout',label:'deleted',expect:{'watch.state':null},capture:'deleted'},
- {control:answer('status',view,3),wait:250,inspect:'layout',label:'stale-rejected',expect:{'watch.state':null}}
+ {control:answer({op:'delete'},null,4),wait:400,inspect:'layout',label:'deleted',expect:{'watch.state':null},capture:'deleted'},
+ {control:answer({op:'status'},view,3),wait:250,inspect:'layout',label:'stale-rejected',expect:{'watch.state':null}}
 ];
 mkdirSync('target',{recursive:true});
 writeFileSync('target/process-watch.json',JSON.stringify(fixture));
@@ -95,7 +112,7 @@ if(process.argv[2]){
  const real=JSON.parse(readFileSync(process.argv[2],'utf8'));
  const realSteps=[
   {control:{page:'history',historyPage:'watch',pointerOutside:true},wait:400},
-  {control:answer('status',real,0),wait:900,inspect:'layout',label:'real-runs',expect:{'watch.runs':real.runs.length},capture:'real-recording'},
+  {control:answer({op:'status'},real,0),wait:900,inspect:'layout',label:'real-runs',expect:{'watch.runs':real.runs.length},capture:'real-recording'},
   {control:{contentZoom:1.5,theme:'light'},probe:'size 900 700',wait:700,capture:'real-small-150'},
   {control:{contentZoom:1,theme:'dark'},probe:'size 1200 900',wait:500},
  ];
