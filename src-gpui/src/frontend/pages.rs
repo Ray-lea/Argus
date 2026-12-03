@@ -352,16 +352,10 @@ impl Desktop {
         }) {
             return;
         }
-        let generation = self
-            .data
-            .get("watchGeneration")
-            .and_then(Value::as_u64)
-            .unwrap_or(0)
-            + 1;
-        self.data
-            .insert("watchGeneration".into(), json!(generation));
+        let generation = self.perf.watch_generation.unwrap_or(0) + 1;
+        self.perf.watch_generation = Some(generation);
         if self.options.fixture.is_some() {
-            self.data.insert("watchLastAction".into(), value.clone());
+            self.trace.watch_action = Some(value.clone());
         }
         if let Ok(action) = serde_json::from_value::<argus_core::watch::WatchAction>(value) {
             self.request(

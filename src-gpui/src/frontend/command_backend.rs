@@ -1,7 +1,5 @@
 //! Live and `--fixture` command execution backends for the GPUI frontend.
 
-use std::collections::HashMap;
-
 use gpui_kit::gpui::{App, Task};
 use serde_json::{Value, json};
 
@@ -15,13 +13,21 @@ pub(in crate::frontend) enum DispatchOutcome {
     Deferred(Task<Result<AppReply, HostActionError>>),
 }
 
+/// What a fixture needs of the interface to stand in for a command: the live
+/// backend looks at none of it.
+pub(in crate::frontend) struct Standing<'a> {
+    /// Whether the answer the command would give is already held.
+    pub cached: bool,
+    /// Where a command that is not carried out is noted, with its arguments.
+    pub skipped: &'a mut Option<Value>,
+}
+
 pub(in crate::frontend) trait CommandBackend {
     fn dispatch(
         &self,
         command: AppCommand,
         meta: &RequestMeta,
-        cache: Option<&str>,
-        data: &mut HashMap<String, Value>,
+        standing: Standing<'_>,
         cx: &App,
     ) -> DispatchOutcome;
 }
@@ -35,8 +41,7 @@ impl CommandBackend for LiveCommandBackend {
         &self,
         command: AppCommand,
         _meta: &RequestMeta,
-        _cache: Option<&str>,
-        _data: &mut HashMap<String, Value>,
+        _standing: Standing<'_>,
         cx: &App,
     ) -> DispatchOutcome {
         if command.is_main_thread() {
@@ -77,25 +82,21 @@ impl CommandBackend for FixtureCommandBackend {
         &self,
         command: AppCommand,
         meta: &RequestMeta,
-        cache: Option<&str>,
-        data: &mut HashMap<String, Value>,
+        standing: Standing<'_>,
         cx: &App,
     ) -> DispatchOutcome {
-        if !command.is_setter() && cache.is_some_and(|key| data.contains_key(key)) {
+        if !command.is_setter() && standing.cached {
             return DispatchOutcome::Handled;
         }
         if !command.is_fixture_allowed() {
             if !command.is_fixture_polled_skip() {
-                data.insert(
-                    "skippedRequest".into(),
-                    json!({
-                        "command": command.command_name(),
-                        "args": command.skipped_args(meta),
-                    }),
-                );
+                *standing.skipped = Some(json!({
+                    "command": command.command_name(),
+                    "args": command.skipped_args(meta),
+                }));
             }
             return DispatchOutcome::Handled;
         }
-        self.live.dispatch(command, meta, cache, data, cx)
+        self.live.dispatch(command, meta, standing, cx)
     }
 }

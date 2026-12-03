@@ -121,7 +121,7 @@ impl Desktop {
     /// fixture reads nothing; a test sets `diskReadsHeld` to see the page so.
     fn disk_reads_held(&self) -> bool {
         if self.options.fixture.is_some() {
-            self.data.get("diskReadsHeld").and_then(Value::as_bool) == Some(true)
+            self.trace.disk_reads_held
         } else {
             crate::disk_reads::held()
         }

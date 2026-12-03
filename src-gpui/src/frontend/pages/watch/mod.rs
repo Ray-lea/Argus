@@ -40,24 +40,24 @@ impl Desktop {
             .unwrap_or_default()
             .as_millis() as i64;
         let active = !self.data.contains_key("processWatch")
-            || self.data.contains_key("watchError")
+            || self.perf.watch_error.is_some()
             || self
                 .data
                 .get("processWatch")
                 .is_some_and(|watch| matches!(text(watch, "state"), "recording" | "gap"));
-        let last = self.data.get("watchQueryAt").and_then(Value::as_i64);
+        let last = self.perf.watch_query_at;
         if last.is_none()
             || (active && last.is_some_and(|at| now - at >= argus_core::watch::SAMPLE_MS))
             || last.is_some_and(|at| now < at || now - at >= 60_000)
         {
-            self.data.insert("watchQueryAt".into(), json!(now));
+            self.perf.watch_query_at = Some(now);
             self.request(
                 crate::app_command::AppCommand::WatchProcess {
                     action: argus_core::watch::WatchAction::Status,
                 },
                 Some("processWatch"),
                 crate::app_command::RequestMeta {
-                    generation: self.data.get("watchGeneration").and_then(Value::as_u64),
+                    generation: self.perf.watch_generation,
                     ..Default::default()
                 },
                 window,
@@ -78,7 +78,7 @@ impl Desktop {
             .clone();
         let watch = self.data.get("processWatch").unwrap_or(&Value::Null);
         let content = if !watch.is_object() {
-            if let Some(message) = self.data.get("watchError").and_then(Value::as_str) {
+            if let Some(message) = self.perf.watch_error.as_deref() {
                 self.watch_invalid(message, cx)
             } else {
                 self.watch_empty(cx)
@@ -350,7 +350,7 @@ impl Desktop {
                 count = watch["unconfirmed"]
             ));
         }
-        if let Some(message) = self.data.get("watchError").and_then(Value::as_str) {
+        if let Some(message) = self.perf.watch_error.as_deref() {
             notices.push(message.to_owned());
         }
         let notices = notices.into_iter().map(|notice| {

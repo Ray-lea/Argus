@@ -122,10 +122,7 @@ impl Desktop {
             let mut bytes = Vec::new();
             export.write_to(&mut bytes).expect("write CSV to memory");
             let content = String::from_utf8(bytes).expect("CSV is UTF-8");
-            self.data.insert(
-                "tableCsv".into(),
-                serde_json::json!({ "name": name, "content": content }),
-            );
+            self.trace.table_csv = Some(serde_json::json!({ "name": name, "content": content }));
             return;
         }
         let picker = rfd::AsyncFileDialog::new()

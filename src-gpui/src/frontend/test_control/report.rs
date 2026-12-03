@@ -217,9 +217,9 @@ impl Desktop {
                 "tray":self.tray_test_state(cx),
                 "monitors":self.monitors_test_state(cx),
                 "toasts":self.overlay.toasts.iter().filter(|toast| toast.leaving.is_none()).map(|toast| toast.text.as_str()).collect::<Vec<_>>(),
-                "diagnosticCopy":if self.options.fixture.is_some() { self.data.get("diagnosticCopy") } else { None },
-                "diagnosticCopyReady":self.options.fixture.is_some() && self.data.contains_key("diagnosticCopy"),
-                "skippedRequest":self.data.get("skippedRequest"),
+                "diagnosticCopy":if self.options.fixture.is_some() { self.trace.diagnostic_copy.as_deref() } else { None },
+                "diagnosticCopyReady":self.options.fixture.is_some() && self.trace.diagnostic_copy.is_some(),
+                "skippedRequest":self.trace.skipped_request,
                 "performance":self.performance_test_state(),
                 "star":self.star_test_state(),
                 "history":self.history_inspect(cx),
@@ -250,12 +250,20 @@ impl Desktop {
                 "missing": values(&watch["points"]).iter().filter(|point| point["memory"].is_null()).count(),
                 "lanes": watch_lanes,
             })));
-            layout["watchAction"] = json!(self.data.get("watchLastAction"));
+            layout["watchAction"] = json!(self.trace.watch_action);
             // What a copy put in place of the clipboard (`Desktop::copy_text`).
-            layout["lastCopy"] =
-                json!(self.options.fixture.as_ref().and(self.data.get("lastCopy")));
-            layout["tableCsv"] =
-                json!(self.options.fixture.as_ref().and(self.data.get("tableCsv")));
+            layout["lastCopy"] = json!(
+                self.options
+                    .fixture
+                    .as_ref()
+                    .and(self.trace.last_copy.as_deref())
+            );
+            layout["tableCsv"] = json!(
+                self.options
+                    .fixture
+                    .as_ref()
+                    .and(self.trace.table_csv.as_ref())
+            );
             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
             let (level, tab_icons) = self.bar_state();
             let anchors = self.nav.anchors.borrow();

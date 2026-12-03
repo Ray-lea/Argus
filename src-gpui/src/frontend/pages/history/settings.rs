@@ -557,27 +557,23 @@ impl Desktop {
                 )
                 .inert(busy)
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.data.insert("historyMoveTo".into(), json!(""));
-                    this.data.insert("historyMoveRecords".into(), json!(true));
+                    this.perf.history_move_to = Some(String::new());
+                    this.perf.history_move_records = true;
                     cx.notify();
                 }))
                 .into_any_element(),
             );
         }
-        let body = self
-            .data
-            .get("historyMoveTo")
-            .and_then(Value::as_str)
-            .map(|to| {
-                let to = if to.is_empty() {
-                    usage
-                        .map(|u| text(u, "defaultDir").to_owned())
-                        .unwrap_or_default()
-                } else {
-                    to.to_owned()
-                };
-                self.history_move_panel(to, usage, busy, cx)
-            });
+        let body = self.perf.history_move_to.as_deref().map(|to| {
+            let to = if to.is_empty() {
+                usage
+                    .map(|u| text(u, "defaultDir").to_owned())
+                    .unwrap_or_default()
+            } else {
+                to.to_owned()
+            };
+            self.history_move_panel(to, usage, busy, cx)
+        });
         self.setting_card(
             "historyPlace",
             self.glyph("FolderIcon"),
@@ -598,11 +594,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let along = self
-            .data
-            .get("historyMoveRecords")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        let along = self.perf.history_move_records;
         let size = theme::bytes(usage.map(|u| number(u, "bytes")).unwrap_or(0.), false);
         let cancel = self
             .btn(
@@ -613,7 +605,7 @@ impl Desktop {
             )
             .inert(busy)
             .on_click(cx.listener(|this, _, _, cx| {
-                this.data.remove("historyMoveTo");
+                this.perf.history_move_to = None;
                 cx.notify();
             }))
             .into_any_element();
@@ -630,12 +622,7 @@ impl Desktop {
             )
             .inert(busy)
             .on_click(cx.listener(move |this, _, window, cx| {
-                let Some(to) = this
-                    .data
-                    .get("historyMoveTo")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-                else {
+                let Some(to) = this.perf.history_move_to.clone() else {
                     return;
                 };
                 let command = if to.is_empty() {
@@ -689,7 +676,7 @@ impl Desktop {
                     .child(div().pt(px(1.)).child(self.check_box(along, false)))
                     .child(tr!("settings.data.history.place.records", size = size))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.data.insert("historyMoveRecords".into(), json!(!along));
+                        this.perf.history_move_records = !along;
                         cx.notify();
                     })),
             )

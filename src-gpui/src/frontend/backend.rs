@@ -49,10 +49,11 @@ impl Desktop {
             return;
         }
         let pending_cmd = command.pending();
-        match self
-            .backend
-            .dispatch(command, &meta, cache, &mut self.data, cx)
-        {
+        let standing = command_backend::Standing {
+            cached: cache.is_some_and(|key| self.data.contains_key(key)),
+            skipped: &mut self.trace.skipped_request,
+        };
+        match self.backend.dispatch(command, &meta, standing, cx) {
             DispatchOutcome::Handled => {}
             DispatchOutcome::Immediate(result) => {
                 self.next_request += 1;
@@ -99,12 +100,7 @@ impl Desktop {
             return;
         };
         if matches!(pending.command, PendingCommand::WatchProcess { .. })
-            && pending.meta.generation.unwrap_or(0)
-                != self
-                    .data
-                    .get("watchGeneration")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
+            && pending.meta.generation.unwrap_or(0) != self.perf.watch_generation.unwrap_or(0)
         {
             return;
         }
@@ -164,7 +160,7 @@ impl Desktop {
                     self.data.insert(key.clone(), val.clone());
                 }
                 if let PendingCommand::WatchProcess { op } = &pending.command {
-                    self.data.remove("watchError");
+                    self.perf.watch_error = None;
                     if let Some(val) = cache_val.as_ref() {
                         self.data.insert("processWatch".into(), val.clone());
                     }
@@ -213,7 +209,7 @@ impl Desktop {
                     pending.command,
                     PendingCommand::WatchProcess { op: "status" }
                 ) {
-                    self.data.insert("watchError".into(), json!(message));
+                    self.perf.watch_error = Some(message);
                     cx.notify();
                     return;
                 }
@@ -1597,7 +1593,7 @@ impl Desktop {
     /// `inspectLayout.lastCopy` instead.
     fn copy_text(&mut self, value: String, what: String, cx: &mut Context<Self>) {
         if self.options.fixture.is_some() {
-            self.data.insert("lastCopy".into(), json!(value));
+            self.trace.last_copy = Some(value);
         } else {
             cx.write_to_clipboard(ClipboardItem::new_string(value));
         }

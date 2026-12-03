@@ -14,6 +14,24 @@ fn refused(control: &str, command: &str) {
 }
 
 impl Desktop {
+    /// Takes one entry of a fixture file or of the `data` test control. What
+    /// stands in for the interface's own state goes to where that is kept;
+    /// the rest is held as the answer a command would give, under the key
+    /// the answer is cached by.
+    pub(in crate::frontend) fn inject(&mut self, key: &str, value: &Value) {
+        match key {
+            "diskReadsHeld" => self.trace.disk_reads_held = value.as_bool() == Some(true),
+            "skippedRequest" => self.trace.skipped_request = Some(value.clone()),
+            "historyMoveTo" => self.perf.history_move_to = value.as_str().map(str::to_owned),
+            "historyMoveRecords" => {
+                self.perf.history_move_records = value.as_bool().unwrap_or(true)
+            }
+            _ => {
+                self.data.insert(key.to_owned(), value.clone());
+            }
+        }
+    }
+
     /// `data`, `sample`, `hold` and `resolve`. True when a sample was all the
     /// control held: it has then been shown, and nothing else follows.
     pub(super) fn control_data(
@@ -26,7 +44,7 @@ impl Desktop {
             && let Some(data) = control["data"].as_object()
         {
             for (key, value) in data {
-                self.data.insert(key.clone(), value.clone());
+                self.inject(key, value);
             }
             self.take_list_data();
         }

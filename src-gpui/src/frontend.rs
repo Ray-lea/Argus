@@ -324,6 +324,7 @@ struct Desktop {
     /// runs as in a live session instead of standing still.
     fixture_samples: bool,
     data: HashMap<String, Value>,
+    trace: state::FixtureTrace,
     pending: HashMap<u64, Pending>,
     next_request: u64,
     interval: u64,
@@ -449,6 +450,7 @@ impl Desktop {
             fixture_raw: None,
             fixture_samples: false,
             data: HashMap::from([("settings".into(), settings), ("info".into(), info)]),
+            trace: Default::default(),
             pending: HashMap::new(),
             next_request: 0,
             interval,
@@ -533,6 +535,11 @@ impl Desktop {
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,
                 history_pixel_timer: None,
+                history_move_to: None,
+                history_move_records: true,
+                watch_error: None,
+                watch_generation: None,
+                watch_query_at: None,
                 hundred_place: Rc::default(),
             },
             charts: state::ChartRuntime {
@@ -647,7 +654,7 @@ impl Desktop {
                     if let Some(data) = fixture.as_object() {
                         for (key, value) in data {
                             if !matches!(key.as_str(), "snapshot" | "snapshots" | "icons") {
-                                this.data.insert(key.clone(), value.clone());
+                                this.inject(key, value);
                             }
                         }
                     }

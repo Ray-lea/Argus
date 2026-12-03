@@ -145,8 +145,8 @@ impl Desktop {
                     }
                     // A folder for the history, from its settings card.
                     None if self.overlay.busy.remove("pickHistory") => {
-                        self.data.insert("historyMoveTo".into(), json!(path));
-                        self.data.insert("historyMoveRecords".into(), json!(true));
+                        self.perf.history_move_to = Some(path.to_owned());
+                        self.perf.history_move_records = true;
                     }
                     _ => {}
                 }

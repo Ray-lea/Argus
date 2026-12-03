@@ -80,16 +80,9 @@ impl Desktop {
                 self.overlay.busy.remove("clearHistory");
                 // What the programs seen were goes with the records.
                 self.history_forget_kinds();
-                let generation = self
-                    .data
-                    .get("watchGeneration")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
-                    + 1;
-                self.data
-                    .insert("watchGeneration".into(), json!(generation));
+                self.perf.watch_generation = Some(self.perf.watch_generation.unwrap_or(0) + 1);
                 self.data.insert("processWatch".into(), Value::Null);
-                self.data.remove("watchError");
+                self.perf.watch_error = None;
                 self.notify_toast_for(
                     ToastKind::Success,
                     label("settings.data.history.cleared"),
@@ -116,7 +109,7 @@ impl Desktop {
             }
             "history_move" | "history_reset_dir" => {
                 self.overlay.busy.remove("historyMove");
-                self.data.remove("historyMoveTo");
+                self.perf.history_move_to = None;
                 self.notify_toast(
                     ToastKind::Success,
                     label("settings.data.history.place.moved"),

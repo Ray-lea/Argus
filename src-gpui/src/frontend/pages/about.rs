@@ -252,7 +252,7 @@ impl Desktop {
                     let summary = this.diagnostic_summary(window, cx);
                     if this.options.fixture.is_some() {
                         // Fixture input must not overwrite the user's clipboard.
-                        this.data.insert("diagnosticCopy".into(), json!(summary));
+                        this.trace.diagnostic_copy = Some(summary);
                     } else {
                         cx.write_to_clipboard(ClipboardItem::new_string(summary));
                     }

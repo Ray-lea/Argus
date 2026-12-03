@@ -103,8 +103,39 @@ pub(in crate::frontend) struct PerformanceState {
     pub history_parked: pages::history::HistoryState,
     pub history_glide_queued: bool,
     pub history_pixel_timer: Option<Task<()>>,
+    /// Where the history is about to move, while its card asks: an empty
+    /// path for the default folder.
+    pub history_move_to: Option<String>,
+    /// Whether the records move along with it.
+    pub history_move_records: bool,
+    /// Why the process watch's last status query failed.
+    pub watch_error: Option<String>,
+    /// Counts the watch actions sent, so that the answer to an earlier one
+    /// is dropped; none until the first.
+    pub watch_generation: Option<u64>,
+    /// When the watch was last asked for its status, Unix ms.
+    pub watch_query_at: Option<i64>,
     /// Where the About page left room for the hundred dots (`hundred`).
     pub hundred_place: Rc<RefCell<hundred::Place>>,
+}
+
+/// What a fixture run keeps in place of an effect on the system, or is told
+/// in place of the system's state. The layout report reads it; the interface
+/// itself only `disk_reads_held`.
+#[derive(Default)]
+pub(in crate::frontend) struct FixtureTrace {
+    /// The diagnostic summary a copy would have put on the clipboard.
+    pub diagnostic_copy: Option<String>,
+    /// What any other copy would have put there (`Desktop::copy_text`).
+    pub last_copy: Option<String>,
+    /// The CSV an export would have written, with its suggested name.
+    pub table_csv: Option<Value>,
+    /// The last command a fixture did not carry out, with its arguments.
+    pub skipped_request: Option<Value>,
+    /// The last process watch action sent.
+    pub watch_action: Option<Value>,
+    /// Stands in for `disk_reads::held` (the `diskReadsHeld` test control).
+    pub disk_reads_held: bool,
 }
 
 /// Retained chart runtime: timeline, sensor masks, clocks, sprites, and active transforms.
