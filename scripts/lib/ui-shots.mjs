@@ -229,6 +229,21 @@ export function unlike(event, expectSame, earlier) {
     .map(([path, label, want, got]) => `${path}: expected ${JSON.stringify(want)} as in ${label}, got ${JSON.stringify(got)}`);
 }
 
+/**
+ * What the instance refused of what it was given, as messages: an entry of
+ * the fixture or of a `data` control it could not take (`key`), or a command
+ * of a `hold` or `resolve` it could not build (`command`). The steps after
+ * such a refusal ran without it, so the run fails even where they passed.
+ */
+export function refusals(events) {
+  return events
+    .filter((event) => event.event === "ui-control-refused")
+    .map(({ control, key, command, reason, detail }) => {
+      const why = [reason, detail].filter(Boolean).join(": ");
+      return `${control} refused ${JSON.stringify(key ?? command)}${why ? ` (${why})` : ""}`;
+    });
+}
+
 /** Which of `count` frames a sheet shows: every `every`th, the last always, at most `limit`. */
 export function pickFrames(count, every, limit) {
   const picked = [];

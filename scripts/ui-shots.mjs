@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
-import { INSPECTIONS, aboutOf, parseSteps, pickFrames, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
+import { INSPECTIONS, aboutOf, parseSteps, pickFrames, refusals, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
 import { windowProbe } from "./lib/window-probe.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -221,6 +221,7 @@ try {
   child.stdin.write("stop\n");
   for (let i = 0; i < 400 && !exited; i++) await sleep(50);
   if (!exited) child.kill();
+  failures.push(...refusals(events));
   // `inspections` and `captures` first: what a reader looks up by name (docs/development/gpui/verification.md#输出与结果).
   const record = { identifier, live, ...summary(steps, results), unsettled, results, failures, events, stderr: error, exitCode };
   writeFileSync(join(output, "results.json"), JSON.stringify(record, null, 2));

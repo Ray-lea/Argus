@@ -74,6 +74,8 @@ cargo build --release -p argus-window-probe --features capture
 
 有断言未满足时，脚本以退出码 1 结束。测试实例因 panic 中止（退出码 `0xc0000409`）时，失败信息附带日志中的 `panic at` 一行。
 
+测试实例拒绝了模拟快照文件或测试控制中的某一项时（事件 `ui-control-refused`），这次运行同样记为失败，即使其后的断言都已满足。被拒绝的项没有生效，之后的步骤核对的不是步骤文件所写的状态。
+
 `results.json` 的字段：
 
 | 字段 | 内容 |

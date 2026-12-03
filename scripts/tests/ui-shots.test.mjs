@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutOf, parseSteps, pickFrames, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
+import { aboutOf, parseSteps, pickFrames, refusals, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
 import { windowProbe } from "../lib/window-probe.mjs";
 
 test("results name each inspection and every image a run wrote", () => {
@@ -140,6 +140,18 @@ test("a listed failure is expected, and its passing is not", () => {
 
 test("the run lasts as long as its waits and recordings", () => {
   assert.equal(runSeconds(parseSteps([{ wait: 2000 }, { record: { name: "r", ms: 1500 } }])), 67);
+});
+
+test("what the instance refused of a fixture or a control fails the run", () => {
+  assert.deepEqual(refusals([{ event: "ui-settled", label: "start" }, { event: "ui-layout", label: "x" }]), []);
+  assert.deepEqual(
+    refusals([
+      { event: "ui-control-refused", control: "data", key: "privileges", reason: "name" },
+      { event: "ui-control-refused", control: "fixture", key: "updates", reason: "field", detail: "notes" },
+      { event: "ui-control-refused", control: "hold", command: "set_priority" },
+    ]),
+    ['data refused "privileges" (name)', 'fixture refused "updates" (field: notes)', 'hold refused "set_priority"'],
+  );
 });
 
 test("steps settle after what can change the window, with a fixture or where they ask", () => {
