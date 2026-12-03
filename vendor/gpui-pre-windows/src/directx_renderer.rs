@@ -914,8 +914,10 @@ impl DirectXRenderer {
         }
         if let Some(comp) = &mut self.direct_composition {
             comp.charts.release_unused_surfaces(scene);
+            // Detaching dropped the chart output after its commit: without
+            // another one its surfaces stay allocated while frames only flip.
             comp.charts
-                .commit_surface_releases(&comp.comp_device, false)?;
+                .commit_surface_releases(&comp.comp_device, restore_root)?;
         }
         Ok(())
     }
