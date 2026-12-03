@@ -153,6 +153,24 @@ impl Desktop {
         }
     }
 
+    /// A change that took effect at once (theme, language) was not saved:
+    /// told as the failure of the command that made it, as when the save ran
+    /// before the command answered.
+    pub(in crate::frontend) fn settings_not_saved(
+        &mut self,
+        command: &str,
+        error: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let failure = crate::app_command::HostActionError::Message(error.clone());
+        if !self.settings_failed(command, &failure, &error, window, cx) {
+            self.notify_toast(ToastKind::Error, error);
+        }
+        window.refresh();
+        cx.notify();
+    }
+
     /// Shows a settings command's failure on its card; false when it is not one.
     pub(in crate::frontend) fn settings_failed(
         &mut self,

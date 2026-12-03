@@ -54,15 +54,35 @@ pub struct SettingsStore {
     pub(super) path: PathBuf,
     #[cfg(not(test))]
     path: PathBuf,
-    /// Locked only to copy the settings out or to put new ones in, never
-    /// while the file is written: a reader does not wait for a save to reach
-    /// the disk, which takes longer than a frame. The window procedure and
-    /// the interface read the settings on the main thread.
-    current: Mutex<Settings>,
-    /// Held by a change from reading the settings to putting the changed
-    /// ones in their place, so that one change does not undo another's.
-    saving: Mutex<()>,
+    /// Locked only to copy the settings out or to change them in memory,
+    /// never while the file is written: a reader does not wait for a save to
+    /// reach the disk, which takes longer than a frame. The window procedure
+    /// and the interface read and change the settings on the main thread.
+    current: Mutex<Current>,
+    /// Held from copying the settings to write them until the file is
+    /// written (and, for `update`, the result put in place), so that saves
+    /// follow one another; holds the revision the file has reached.
+    saving: Mutex<u64>,
 }
+
+struct Current {
+    settings: Settings,
+    /// Counts the changes made with `change`; the file has reached the
+    /// revision `saving` holds.
+    revision: u64,
+    /// The changes made in memory since the save in progress copied the
+    /// settings: `update` makes them again on what it puts in place, so that
+    /// a save from an older copy does not undo them.
+    since_copy: Vec<Change>,
+}
+
+/// A change to the settings, kept to make it again.
+type Change = Box<dyn Fn(&mut Settings) + Send>;
+
+/// A change made in memory that the file has yet to reach: `save` writes it.
+#[must_use = "a change is saved with `SettingsStore::save`"]
+#[derive(Debug)]
+pub struct Unsaved(u64);
 
 impl SettingsStore {
     pub fn load(path: PathBuf) -> Self {
@@ -75,31 +95,85 @@ impl SettingsStore {
     pub(super) fn holding(path: PathBuf, current: Settings) -> Self {
         Self {
             path,
-            current: Mutex::new(current),
-            saving: Mutex::new(()),
+            current: Mutex::new(Current {
+                settings: current,
+                revision: 0,
+                since_copy: Vec::new(),
+            }),
+            saving: Mutex::new(0),
         }
     }
 
     pub fn get(&self) -> Settings {
-        self.current.lock().unwrap().clone()
+        self.current.lock().unwrap().settings.clone()
     }
 
     /// Saves the settings as `f` changes them, and only then lets readers see
-    /// the change: a failed save leaves them as they were.
+    /// the change: a failed save leaves them as they were. Takes as long as
+    /// the file takes to reach the disk: not for the interface thread.
     pub fn update(&self, f: impl FnOnce(&mut Settings)) -> std::io::Result<Settings> {
-        let _saving = self.saving.lock().unwrap();
-        let mut next = self.get();
+        let mut written = self.saving.lock().unwrap();
+        let (mut next, revision) = self.copy();
         f(&mut next);
         write(&self.path, &saved(&next)?)?;
-        *self.current.lock().unwrap() = next.clone();
+        *written = revision;
+        let mut current = self.current.lock().unwrap();
+        for change in current.since_copy.drain(..) {
+            change(&mut next);
+        }
+        current.settings = next.clone();
         Ok(next)
     }
 
+    /// Changes the settings at once, in memory, for the interface thread:
+    /// readers see the change before it is saved. `save` writes it, off that
+    /// thread; a save in progress does not undo it.
+    pub fn change(&self, f: impl Fn(&mut Settings) + Send + 'static) -> Unsaved {
+        let mut current = self.current.lock().unwrap();
+        f(&mut current.settings);
+        current.since_copy.push(Box::new(f));
+        current.revision += 1;
+        Unsaved(current.revision)
+    }
+
+    /// Writes the settings unless the file already holds `change`: with every
+    /// change made before it, so saves started in any order end with the
+    /// latest settings on disk. A failure leaves the change in memory, and
+    /// the next save writes it.
+    pub fn save(&self, change: &Unsaved) -> std::io::Result<()> {
+        let mut written = self.saving.lock().unwrap();
+        if *written >= change.0 {
+            return Ok(());
+        }
+        let (settings, revision) = self.copy();
+        write(&self.path, &saved(&settings)?)?;
+        *written = revision;
+        Ok(())
+    }
+
+    /// Writes what `change` has changed and the file has yet to reach, as
+    /// the process ends; waits for a save in progress.
+    pub fn flush(&self) -> std::io::Result<()> {
+        let revision = self.current.lock().unwrap().revision;
+        self.save(&Unsaved(revision))
+    }
+
     /// Changes the settings in memory without saving them: the change
-    /// reaches the file with the next `update`.
-    pub fn amend(&self, f: impl FnOnce(&mut Settings)) {
-        let _saving = self.saving.lock().unwrap();
-        f(&mut self.current.lock().unwrap());
+    /// reaches the file with the next save. Does not wait for one in
+    /// progress.
+    pub fn amend(&self, f: impl Fn(&mut Settings) + Send + 'static) {
+        let mut current = self.current.lock().unwrap();
+        f(&mut current.settings);
+        current.since_copy.push(Box::new(f));
+    }
+
+    /// The settings to write and the revision they hold. Only the holder of
+    /// `saving` copies, so the changes made before are in the copy and no
+    /// longer needed on top of it.
+    fn copy(&self) -> (Settings, u64) {
+        let mut current = self.current.lock().unwrap();
+        current.since_copy.clear();
+        (current.settings.clone(), current.revision)
     }
 }
 
@@ -234,3 +308,6 @@ fn write_with_stage(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std:
     }
     result
 }
+
+#[cfg(test)]
+mod tests;

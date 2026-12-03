@@ -16,9 +16,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::WM_HOTKEY;
 
-use crate::hotkey::{Accelerator, HotkeyError, RegisterError, Registrar, parse};
+use crate::hotkey::{Accelerator, HotkeyError, RegisterError, Registrar, Staged, parse};
 use crate::native_runtime::{Host, HostEvent, NativeWindow};
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, Unsaved};
 
 /// A suspended hotkey comes back on its own after this, should the page that
 /// suspended it never resume it.
@@ -73,7 +73,7 @@ pub fn init(app: &Host, window: &NativeWindow) {
     // A hand-written value reads the same from now on; it is written back
     // with the next change.
     if let Ok(a) = parse(&saved) {
-        store.amend(|settings| settings.hotkey = a.canonical());
+        store.amend(move |settings| settings.hotkey = a.canonical());
     }
     let state = app.hotkey();
     let mut hotkey = state.0.lock().unwrap();
@@ -112,44 +112,107 @@ pub fn error(app: &Host) -> Option<HotkeyError> {
     app.hotkey().0.lock().unwrap().error().cloned()
 }
 
-/// Replaces the hotkey with `text`, turns it on and saves it.
-pub fn set(app: &Host, text: &str) -> Result<(), HotkeyError> {
-    let store = app.settings();
-    let state = app.hotkey();
-    let result = state
-        .0
-        .lock()
-        .unwrap()
-        .change(&mut System(app), text, |value| {
-            store
-                .update(|s| {
-                    s.hotkey = value.into();
-                    s.hotkey_enabled = true;
-                })
-                .map(|_| ())
-        });
-    if let Err(e) = &result {
-        log::warn!("hotkey not changed: {}", e.summary());
-    }
-    result
+/// A hotkey change registered and made in the settings: `unsaved` is saved
+/// off the main thread, then `finish` completes the change on it.
+pub struct HotkeyChange {
+    pub unsaved: Unsaved,
+    pub finish: HotkeyFinish,
 }
 
-/// Turns the hotkey on or off and saves that; the combination stays.
-pub fn set_enabled(app: &Host, enabled: bool) -> Result<(), HotkeyError> {
-    let store = app.settings();
-    let saved = store.get().hotkey;
-    let state = app.hotkey();
-    let result = state
+/// What completes a hotkey change once its save is over.
+pub struct HotkeyFinish {
+    staged: Staged,
+    /// The combination and whether it is on, before and after the change.
+    before: (String, bool),
+    after: (String, bool),
+    what: &'static str,
+}
+
+impl HotkeyChange {
+    fn new(app: &Host, staged: Staged, after: (String, bool), what: &'static str) -> Self {
+        let store = app.settings();
+        let settings = store.get();
+        let before = (settings.hotkey, settings.hotkey_enabled);
+        let value = after.clone();
+        let unsaved = store.change(move |s| {
+            s.hotkey.clone_from(&value.0);
+            s.hotkey_enabled = value.1;
+        });
+        Self {
+            unsaved,
+            finish: HotkeyFinish {
+                staged,
+                before,
+                after,
+                what,
+            },
+        }
+    }
+}
+
+impl HotkeyFinish {
+    /// On the main thread, after the save: the old combination goes, or,
+    /// if the save failed, the new one, and the settings change back. That
+    /// change back is returned to save in turn.
+    pub fn run(
+        self,
+        app: &Host,
+        saved: std::io::Result<()>,
+    ) -> (Result<(), HotkeyError>, Option<Unsaved>) {
+        let result =
+            app.hotkey()
+                .0
+                .lock()
+                .unwrap()
+                .finish(&mut System(app), self.staged, saved.is_ok());
+        let Err(e) = &result else {
+            return (result, None);
+        };
+        log::warn!("hotkey not {}: {}", self.what, e.summary());
+        let (before, after) = (self.before, self.after);
+        // Unless a later change replaced these values meanwhile.
+        let undo = app.settings().change(move |s| {
+            if s.hotkey == after.0 && s.hotkey_enabled == after.1 {
+                s.hotkey.clone_from(&before.0);
+                s.hotkey_enabled = before.1;
+            }
+        });
+        (result, Some(undo))
+    }
+}
+
+/// Replaces the hotkey with `text` and turns it on: registered at once,
+/// left to save.
+pub fn set(app: &Host, text: &str) -> Result<HotkeyChange, HotkeyError> {
+    let staged = app
+        .hotkey()
         .0
         .lock()
         .unwrap()
-        .set_enabled(&mut System(app), enabled, &saved, || {
-            store.update(|s| s.hotkey_enabled = enabled).map(|_| ())
-        });
-    if let Err(e) = &result {
-        log::warn!("hotkey not turned on or off: {}", e.summary());
-    }
-    result
+        .stage_change(&mut System(app), text);
+    let (staged, canonical) =
+        staged.inspect_err(|e| log::warn!("hotkey not changed: {}", e.summary()))?;
+    Ok(HotkeyChange::new(app, staged, (canonical, true), "changed"))
+}
+
+/// Turns the hotkey on or off, keeping the combination: registered or
+/// unregistered at once, left to save.
+pub fn set_enabled(app: &Host, enabled: bool) -> Result<HotkeyChange, HotkeyError> {
+    let saved = app.settings().get().hotkey;
+    let staged = app
+        .hotkey()
+        .0
+        .lock()
+        .unwrap()
+        .stage_enabled(&mut System(app), enabled, &saved);
+    let staged =
+        staged.inspect_err(|e| log::warn!("hotkey not turned on or off: {}", e.summary()))?;
+    Ok(HotkeyChange::new(
+        app,
+        staged,
+        (saved, enabled),
+        "turned on or off",
+    ))
 }
 
 /// Unregisters the hotkey while the page records a new one; it comes back

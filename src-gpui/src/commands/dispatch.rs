@@ -8,11 +8,93 @@ use crate::app_command::{
 };
 use crate::commands;
 use crate::native_runtime::Host;
+use crate::settings::Unsaved;
+use crate::shell::hotkey::HotkeyChange;
+
+/// A command carried out on the interface thread
+/// (`AppCommand::is_main_thread`), with the save it leaves to do off it.
+pub enum OnMain {
+    /// Carried out.
+    Done(Result<AppReply, HostActionError>),
+    /// Answered, with the change in effect; [`commands::save_change`]
+    /// saves it.
+    Saving {
+        reply: Result<AppReply, HostActionError>,
+        unsaved: Unsaved,
+        command: &'static str,
+    },
+    /// The hotkey, registered and changed in memory: answered once
+    /// `unsaved` is saved and [`commands::finish_hotkey`] has completed it.
+    Hotkey(HotkeyChange),
+}
+
+/// Carries out a command on the interface thread, leaving what writes the
+/// settings to do off it.
+pub fn execute_on_main(host: &Host, command: AppCommand) -> OnMain {
+    match command {
+        AppCommand::SetLanguage { language } => {
+            let (view, unsaved) = commands::set_language(host, language);
+            OnMain::Saving {
+                reply: Ok(AppReply::Settings(view)),
+                unsaved,
+                command: "set_language",
+            }
+        }
+        AppCommand::SetTheme { theme } => {
+            let (view, unsaved) = commands::set_theme(host, theme);
+            OnMain::Saving {
+                reply: Ok(AppReply::Settings(view)),
+                unsaved,
+                command: "set_theme",
+            }
+        }
+        AppCommand::SetHotkey { hotkey } => match commands::set_hotkey(host, hotkey) {
+            Ok(change) => OnMain::Hotkey(change),
+            Err(error) => OnMain::Done(Err(error.into())),
+        },
+        AppCommand::SetHotkeyEnabled { enabled } => {
+            match commands::set_hotkey_enabled(host, enabled) {
+                Ok(change) => OnMain::Hotkey(change),
+                Err(error) => OnMain::Done(Err(error.into())),
+            }
+        }
+        command => OnMain::Done(execute(host, command)),
+    }
+}
+
+impl OnMain {
+    /// Completes the command on this thread, saves included, for callers
+    /// that are not the interface thread.
+    fn complete(self, host: &Host) -> Result<AppReply, HostActionError> {
+        match self {
+            OnMain::Done(reply) => reply,
+            OnMain::Saving { reply, unsaved, .. } => {
+                host.settings()
+                    .save(&unsaved)
+                    .map_err(|error| HostActionError::Message(error.to_string()))?;
+                reply
+            }
+            OnMain::Hotkey(change) => {
+                let saved = host.settings().save(&change.unsaved);
+                let (result, undo) = commands::finish_hotkey(host, change.finish, saved);
+                if let Some(undo) = undo {
+                    // A failure is logged where the file is written.
+                    let _ = host.settings().save(&undo);
+                }
+                Ok(AppReply::Settings(result?))
+            }
+        }
+    }
+}
 
 pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionError> {
     let app = host.app();
     let dir = host.history_dir();
     match command {
+        command @ (AppCommand::SetLanguage { .. }
+        | AppCommand::SetTheme { .. }
+        | AppCommand::SetHotkey { .. }
+        | AppCommand::SetHotkeyEnabled { .. }) => execute_on_main(host, command).complete(host),
         AppCommand::DesktopShell => Ok(AppReply::DesktopShell(commands::desktop_shell())),
         AppCommand::RestartExplorer { pid, create_time } => {
             commands::restart_explorer(pid, create_time)?;
@@ -101,10 +183,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::ManagePrivilegedService { action } => Ok(AppReply::PrivilegedServiceStatus(
             commands::manage_privileged_service(app, action)?,
         )),
-        AppCommand::SetLanguage { language } => {
-            Ok(AppReply::Settings(commands::set_language(host, language)?))
-        }
-        AppCommand::SetTheme { theme } => Ok(AppReply::Settings(commands::set_theme(host, theme)?)),
         AppCommand::AdministratorStatus => Ok(AppReply::AdministratorStatus(
             commands::administrator_status(host),
         )),
@@ -149,12 +227,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         )),
         AppCommand::SetBackgroundIntervals { minimized, tray } => Ok(AppReply::Settings(
             commands::set_background_intervals(host, minimized, tray)?,
-        )),
-        AppCommand::SetHotkey { hotkey } => {
-            Ok(AppReply::Settings(commands::set_hotkey(host, hotkey)?))
-        }
-        AppCommand::SetHotkeyEnabled { enabled } => Ok(AppReply::Settings(
-            commands::set_hotkey_enabled(host, enabled)?,
         )),
         AppCommand::SuspendHotkey => {
             commands::suspend_hotkey(host);

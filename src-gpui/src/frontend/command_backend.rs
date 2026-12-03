@@ -4,7 +4,7 @@ use gpui_kit::gpui::{App, Task};
 use serde_json::{Value, json};
 
 use crate::app_command::{AppCommand, AppReply, HostActionError, RequestMeta};
-use crate::commands::execute;
+use crate::commands::{self, OnMain, execute};
 use crate::native_runtime::Host;
 
 pub(in crate::frontend) enum DispatchOutcome {
@@ -45,7 +45,7 @@ impl CommandBackend for LiveCommandBackend {
         cx: &App,
     ) -> DispatchOutcome {
         if command.is_main_thread() {
-            return DispatchOutcome::Immediate(execute(&self.host, command));
+            return self.dispatch_on_main(command, cx);
         }
         let host = self.host.clone();
         if matches!(command, AppCommand::PickPath { .. }) {
@@ -70,6 +70,54 @@ impl CommandBackend for LiveCommandBackend {
             .background_executor()
             .spawn(async move { execute(&host, command) });
         DispatchOutcome::Deferred(task)
+    }
+}
+
+impl LiveCommandBackend {
+    /// A command that acts on the interface thread: what it changes takes
+    /// effect there at once, and the settings it changed are written on the
+    /// background executor, as other settings commands write them. Theme
+    /// and language answer at once (a request for the settings is never in
+    /// flight for them); the hotkey answers once saved, as a failed save
+    /// unregisters it again.
+    fn dispatch_on_main(&self, command: AppCommand, cx: &App) -> DispatchOutcome {
+        match commands::execute_on_main(&self.host, command) {
+            OnMain::Done(result) => DispatchOutcome::Immediate(result),
+            OnMain::Saving {
+                reply,
+                unsaved,
+                command,
+            } => {
+                let host = self.host.clone();
+                cx.background_executor()
+                    .spawn(async move { commands::save_change(&host, &unsaved, command) })
+                    .detach();
+                DispatchOutcome::Immediate(reply)
+            }
+            OnMain::Hotkey(change) => {
+                let host = self.host.clone();
+                let background = cx.background_executor().clone();
+                let unsaved = change.unsaved;
+                let saved = background.spawn({
+                    let host = host.clone();
+                    async move { host.settings().save(&unsaved) }
+                });
+                let task = cx.foreground_executor().spawn(async move {
+                    let (result, undo) = commands::finish_hotkey(&host, change.finish, saved.await);
+                    if let Some(undo) = undo {
+                        let host = host.clone();
+                        background
+                            .spawn(async move {
+                                // A failure is logged where the file is written.
+                                let _ = host.settings().save(&undo);
+                            })
+                            .detach();
+                    }
+                    Ok(AppReply::Settings(result?))
+                });
+                DispatchOutcome::Deferred(task)
+            }
+        }
     }
 }
 

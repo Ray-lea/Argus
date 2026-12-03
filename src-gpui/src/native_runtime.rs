@@ -125,6 +125,12 @@ pub enum HostEvent {
     FilesDropped(Vec<String>),
     TaskManagerReady,
     WindowPicked(WindowPickOutcome),
+    /// A change `command` made in effect at once was not saved (saved off
+    /// the interface thread, after the command answered).
+    SettingsNotSaved {
+        command: &'static str,
+        error: String,
+    },
     TestControl(serde_json::Value),
 }
 
@@ -147,6 +153,7 @@ impl HostEvent {
             Self::FilesDropped(_) => "argus-files-dropped",
             Self::TaskManagerReady => "argus-taskmgr-ready",
             Self::WindowPicked(_) => "argus-window-picked",
+            Self::SettingsNotSaved { .. } => "argus-settings-not-saved",
             Self::TestControl(_) => "test-control",
         }
     }

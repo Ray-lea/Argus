@@ -38,7 +38,7 @@ use crate::ports::{
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language,
-    SettingsStore, TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu,
+    SettingsStore, TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -670,26 +670,26 @@ pub fn reveal_in_explorer(shell: &dyn ShellPort, path: String) -> Result<(), Str
     shell.reveal_in_explorer(&path)
 }
 
+/// Switches the language at once; the change is left to save
+/// (`SettingsStore::save`) off the interface thread.
 pub fn set_language(
     store: &SettingsStore,
     shell: &dyn ShellPort,
     language: Language,
     apply_catalog: impl FnOnce(Locale),
-) -> Result<(), String> {
-    store
-        .update(|s| s.language = language)
-        .map_err(|e| e.to_string())?;
+) -> Unsaved {
+    let unsaved = store.change(move |s| s.language = language);
     apply_catalog(language.resolve());
     shell.apply_language();
-    Ok(())
+    unsaved
 }
 
-pub fn set_theme(store: &SettingsStore, shell: &dyn ShellPort, theme: Theme) -> Result<(), String> {
-    store
-        .update(|s| s.theme = theme)
-        .map_err(|e| e.to_string())?;
+/// Switches the theme at once; the change is left to save
+/// (`SettingsStore::save`) off the interface thread.
+pub fn set_theme(store: &SettingsStore, shell: &dyn ShellPort, theme: Theme) -> Unsaved {
+    let unsaved = store.change(move |s| s.theme = theme);
     shell.apply_theme(theme);
-    Ok(())
+    unsaved
 }
 
 pub fn complete_onboarding(store: &SettingsStore, version: u32) -> Result<(), String> {

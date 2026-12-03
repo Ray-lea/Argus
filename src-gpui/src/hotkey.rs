@@ -331,6 +331,17 @@ pub(crate) struct Hotkey {
     /// Bumped on every change, so a stale suspension timeout does nothing.
     generation: u64,
     error: Option<HotkeyError>,
+    /// While a change waits for its save: the combination it registered
+    /// besides the current one, if any.
+    pending: Option<Option<Accelerator>>,
+}
+
+/// A change registered but not yet saved: [`Hotkey::finish`] completes it,
+/// or undoes it if the save failed.
+#[derive(Debug)]
+#[must_use = "a staged change is completed with `Hotkey::finish`"]
+pub(crate) struct Staged {
+    next: Option<Accelerator>,
 }
 
 impl Hotkey {
@@ -357,6 +368,10 @@ impl Hotkey {
     /// (`None`): at startup, after a suspension, on a retry. Returns whether
     /// anything changed.
     pub(crate) fn restore(&mut self, reg: &mut impl Registrar, saved: Option<&str>) -> bool {
+        // The change waiting for its save decides what stays registered.
+        if self.pending.is_some() {
+            return false;
+        }
         let before = (self.registered, self.suspended, self.error.clone());
         self.suspended = false;
         let target = saved
@@ -393,23 +408,21 @@ impl Hotkey {
     }
 
     /// Checks, registers and saves `text`, which also turns the hotkey on.
+    #[cfg(test)]
     pub(crate) fn change(
         &mut self,
         reg: &mut impl Registrar,
         text: &str,
         save: impl FnOnce(&str) -> std::io::Result<()>,
     ) -> Result<(), HotkeyError> {
-        let a = parse(text)
-            .and_then(|a| check(&a).map(|()| a))
-            .map_err(|issue| HotkeyError::Invalid {
-                shortcut: text.into(),
-                issue,
-            })?;
-        self.replace(reg, Some(a), || save(&a.canonical()))
+        let (staged, canonical) = self.stage_change(reg, text)?;
+        let saved = save(&canonical).is_ok();
+        self.finish(reg, staged, saved)
     }
 
     /// Turns the hotkey on (registering `saved`) or off; the combination
     /// stays saved either way.
+    #[cfg(test)]
     pub(crate) fn set_enabled(
         &mut self,
         reg: &mut impl Registrar,
@@ -417,6 +430,35 @@ impl Hotkey {
         saved: &str,
         save: impl FnOnce() -> std::io::Result<()>,
     ) -> Result<(), HotkeyError> {
+        let staged = self.stage_enabled(reg, enabled, saved)?;
+        let saved = save().is_ok();
+        self.finish(reg, staged, saved)
+    }
+
+    /// Checks and registers `text` for a change that turns the hotkey on;
+    /// returns it with the combination in its stored form, to save.
+    pub(crate) fn stage_change(
+        &mut self,
+        reg: &mut impl Registrar,
+        text: &str,
+    ) -> Result<(Staged, String), HotkeyError> {
+        let a = parse(text)
+            .and_then(|a| check(&a).map(|()| a))
+            .map_err(|issue| HotkeyError::Invalid {
+                shortcut: text.into(),
+                issue,
+            })?;
+        Ok((self.stage(reg, Some(a))?, a.canonical()))
+    }
+
+    /// Registers `saved` for turning the hotkey on, or nothing for turning
+    /// it off; the combination stays saved either way.
+    pub(crate) fn stage_enabled(
+        &mut self,
+        reg: &mut impl Registrar,
+        enabled: bool,
+        saved: &str,
+    ) -> Result<Staged, HotkeyError> {
         let target = if enabled {
             Some(parse(saved).map_err(|issue| HotkeyError::Invalid {
                 shortcut: saved.into(),
@@ -425,34 +467,50 @@ impl Hotkey {
         } else {
             None
         };
-        self.replace(reg, target, save)
+        self.stage(reg, target)
     }
 
-    /// Registers `next` and saves. The new combination is registered before
-    /// the old one goes, and dropped again if saving fails, so a failure
-    /// leaves everything as it was.
-    fn replace(
+    /// Registers `next` beside the current combination, which stays until
+    /// the change is saved ([`finish`](Self::finish)), so a failed save
+    /// leaves everything as it was. One change at a time: the interface
+    /// waits for the answer to one before it sends the next.
+    fn stage(
         &mut self,
         reg: &mut impl Registrar,
         next: Option<Accelerator>,
-        save: impl FnOnce() -> std::io::Result<()>,
-    ) -> Result<(), HotkeyError> {
+    ) -> Result<Staged, HotkeyError> {
+        if self.pending.is_some() {
+            return Err(HotkeyError::SaveFailed);
+        }
         let fresh = next.filter(|a| self.registered != Some(*a));
         if let Some(a) = fresh {
             reg.register(&a).map_err(|e| e.for_shortcut(&a))?;
         }
-        if save().is_err() {
+        self.pending = Some(fresh);
+        Ok(Staged { next })
+    }
+
+    /// Completes a staged change once its save is over: the old combination
+    /// goes if it was saved, the new one if not.
+    pub(crate) fn finish(
+        &mut self,
+        reg: &mut impl Registrar,
+        staged: Staged,
+        saved: bool,
+    ) -> Result<(), HotkeyError> {
+        let fresh = self.pending.take().flatten();
+        if !saved {
             if let Some(a) = fresh {
                 reg.unregister(&a);
             }
             return Err(HotkeyError::SaveFailed);
         }
         if let Some(old) = self.registered
-            && Some(old) != next
+            && Some(old) != staged.next
         {
             reg.unregister(&old);
         }
-        self.registered = next;
+        self.registered = staged.next;
         self.suspended = false;
         self.error = None;
         self.generation += 1;
@@ -792,6 +850,42 @@ mod tests {
         assert!(matches!(error, HotkeyError::Taken { .. }));
         assert_eq!(fake.registered, ["Ctrl+Alt+Escape"]);
         assert_eq!(hotkey.registered, parse("Ctrl+Alt+Escape").ok());
+    }
+
+    #[test]
+    fn a_change_waiting_for_its_save_keeps_the_old_combination_until_done() {
+        let (mut hotkey, mut fake) = started("Ctrl+Alt+Escape");
+        let (staged, canonical) = hotkey.stage_change(&mut fake, "Ctrl+Alt+KeyK").unwrap();
+        assert_eq!(canonical, "Ctrl+Alt+KeyK");
+        // Both are registered while the save runs; the change in progress
+        // decides what stays, so a resume or a retry meanwhile does nothing,
+        // and a second change waits its turn.
+        assert_eq!(fake.registered, ["Ctrl+Alt+Escape", "Ctrl+Alt+KeyK"]);
+        assert!(!hotkey.restore(&mut fake, Some("Ctrl+Alt+KeyK")));
+        assert!(!hotkey.restore(&mut fake, Some("Ctrl+Alt+Escape")));
+        assert_eq!(
+            hotkey
+                .stage_enabled(&mut fake, false, "Ctrl+Alt+Escape")
+                .unwrap_err(),
+            HotkeyError::SaveFailed
+        );
+        assert_eq!(fake.registered, ["Ctrl+Alt+Escape", "Ctrl+Alt+KeyK"]);
+        hotkey.finish(&mut fake, staged, true).unwrap();
+        assert_eq!(fake.registered, ["Ctrl+Alt+KeyK"]);
+        assert_eq!(hotkey.registered, parse("Ctrl+Alt+KeyK").ok());
+
+        // Saved or not, the next change may start once one is done.
+        let (staged, _) = hotkey.stage_change(&mut fake, "Ctrl+Alt+KeyJ").unwrap();
+        assert_eq!(
+            hotkey.finish(&mut fake, staged, false).unwrap_err(),
+            HotkeyError::SaveFailed
+        );
+        assert_eq!(fake.registered, ["Ctrl+Alt+KeyK"]);
+        let staged = hotkey
+            .stage_enabled(&mut fake, false, "Ctrl+Alt+KeyK")
+            .unwrap();
+        hotkey.finish(&mut fake, staged, true).unwrap();
+        assert!(fake.registered.is_empty());
     }
 
     #[test]

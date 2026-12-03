@@ -8,11 +8,12 @@ use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
 use crate::autostart;
 use crate::hotkey::HotkeyError;
-use crate::native_runtime::Host;
+use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, graphics_adapter_log,
+    TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
 };
+use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
 pub(super) fn settings_view(app: &Host) -> SettingsView {
     settings_view_with(app, false)
@@ -59,16 +60,34 @@ pub fn manage_privileged_service(
     Ok(status)
 }
 
-pub fn set_language(app: &Host, language: Language) -> Result<SettingsView, String> {
-    app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
-        crate::catalog::set_locale(loc);
-    })?;
-    Ok(settings_view(app))
+/// Switches the language at once; the change is returned to save off the
+/// interface thread ([`save_change`]).
+pub fn set_language(app: &Host, language: Language) -> (SettingsView, Unsaved) {
+    let unsaved =
+        app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
+            crate::catalog::set_locale(loc);
+        });
+    (settings_view(app), unsaved)
 }
 
-pub fn set_theme(app: &Host, theme: Theme) -> Result<SettingsView, String> {
-    app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme)?;
-    Ok(settings_view(app))
+/// Switches the theme at once; the change is returned to save off the
+/// interface thread ([`save_change`]).
+pub fn set_theme(app: &Host, theme: Theme) -> (SettingsView, Unsaved) {
+    let unsaved = app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme);
+    (settings_view(app), unsaved)
+}
+
+/// Saves a change the interface thread made, off that thread. A failure
+/// reaches the interface as the failure of `command`, the command that made
+/// the change (`HostEvent::SettingsNotSaved`); the change stays in effect,
+/// and the next save writes it.
+pub fn save_change(app: &Host, unsaved: &Unsaved, command: &'static str) {
+    if let Err(error) = app.settings().save(unsaved) {
+        app.emit(HostEvent::SettingsNotSaved {
+            command,
+            error: error.to_string(),
+        });
+    }
 }
 
 /// The administrator start's state, for settings and onboarding.
@@ -174,17 +193,29 @@ pub fn set_background_intervals(
     Ok(settings_view(app))
 }
 
-/// Replaces the show/hide hotkey and turns it on. On failure the old one
-/// stays.
-pub fn set_hotkey(app: &Host, hotkey: String) -> Result<SettingsView, HotkeyError> {
-    crate::shell::hotkey::set(app, &hotkey)?;
-    Ok(settings_view(app))
+/// Replaces the show/hide hotkey and turns it on: registers it, and leaves
+/// the change to save off the interface thread and then to complete on it
+/// ([`finish_hotkey`]). On failure the old one stays.
+pub fn set_hotkey(app: &Host, hotkey: String) -> Result<HotkeyChange, HotkeyError> {
+    crate::shell::hotkey::set(app, &hotkey)
 }
 
-/// Turns the hotkey on or off, keeping the combination.
-pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<SettingsView, HotkeyError> {
-    crate::shell::hotkey::set_enabled(app, enabled)?;
-    Ok(settings_view(app))
+/// Turns the hotkey on or off, keeping the combination; completed as
+/// [`set_hotkey`].
+pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<HotkeyChange, HotkeyError> {
+    crate::shell::hotkey::set_enabled(app, enabled)
+}
+
+/// Completes a hotkey change on the interface thread once its save is over:
+/// the settings it answers with, or why it failed, and the change back
+/// that a failure made, to save in turn.
+pub fn finish_hotkey(
+    app: &Host,
+    finish: HotkeyFinish,
+    saved: std::io::Result<()>,
+) -> (Result<SettingsView, HotkeyError>, Option<Unsaved>) {
+    let (result, undo) = finish.run(app, saved);
+    (result.map(|()| settings_view(app)), undo)
 }
 
 /// Frees the hotkey while the settings page records a new one.

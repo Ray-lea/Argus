@@ -919,6 +919,8 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 crate::window_state::flush();
                 // Preferences are written in the background: finish before exit.
                 prefs::flush(Duration::from_secs(2));
+                // So are the settings changed on the interface thread.
+                crate::flush_settings(&owner);
                 async {}
             })
             .detach();

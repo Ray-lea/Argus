@@ -297,6 +297,9 @@ impl Desktop {
                     self.window_picked(&outcome, window, cx);
                 }
                 HostEvent::TestControl(value) => self.test_control(&value, window, cx),
+                HostEvent::SettingsNotSaved { command, error } => {
+                    self.settings_not_saved(command, error, window, cx);
+                }
             }
             super::trace_work(trace_name, what.as_deref(), started);
         }
