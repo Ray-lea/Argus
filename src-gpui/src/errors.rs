@@ -154,10 +154,9 @@ pub(crate) fn format_restart_manager_error(error: &RestartManagerError) -> Strin
     }
 }
 
+/// The error is told by its name, a text: one that is no error's name is
+/// not shown as if it were words for the reader.
 pub(crate) fn format_restart_manager_error_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
     serde_json::from_value::<Option<RestartManagerError>>(value.clone())
         .ok()
         .flatten()
