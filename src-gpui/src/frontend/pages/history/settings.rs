@@ -69,7 +69,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let usage = self.data.get("historyUsage").cloned();
+        let usage = self.data.get(&Answer::HistoryUsage).cloned();
         cards.push(self.history_recording_card(settings, window, cx));
         cards.push(self.history_record_card(settings, usage.as_ref(), cx));
         cards.push(self.history_limit_card(settings, usage.as_ref(), cx));
@@ -81,8 +81,8 @@ impl Desktop {
     /// Whether readings that need the privileged service are read: Argus runs
     /// as administrator, or the service runs and lets it in.
     fn history_service_ready(&self) -> bool {
-        boolean(&self.data["info"], "elevated")
-            || self.data.get("privilege").is_some_and(|s| {
+        boolean(&self.data[&Answer::Info], "elevated")
+            || self.data.get(&Answer::Privilege).is_some_and(|s| {
                 text(s, "state") == "running" && boolean(s, "authorized") && s["error"].is_null()
             })
     }
@@ -92,7 +92,7 @@ impl Desktop {
         if let Ok(options) = serde_json::from_value(options) {
             self.request(
                 crate::app_command::AppCommand::SetHistoryOptions { options },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -638,7 +638,7 @@ impl Desktop {
                 this.overlay.busy.insert("historyMove".into());
                 this.request(
                     command,
-                    Some("settings"),
+                    Some(Answer::Settings),
                     crate::app_command::RequestMeta::default(),
                     window,
                     cx,

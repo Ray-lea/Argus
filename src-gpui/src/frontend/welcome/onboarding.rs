@@ -97,7 +97,7 @@ impl Desktop {
         if self.overlay.administrator_announced {
             return false;
         }
-        let Some(status) = self.data.get("administrator") else {
+        let Some(status) = self.data.get(&Answer::Administrator) else {
             return false;
         };
         let Some(error) = crate::errors::format_admin_error_value(&status["error"])
@@ -438,7 +438,7 @@ impl Desktop {
         let steps = self.onboarding_steps();
         let section = steps.get(step).copied().unwrap_or("tips");
         let last = step + 1 >= steps.len();
-        let settings = self.data["settings"].clone();
+        let settings = self.data[&Answer::Settings].clone();
         let mut body = div().flex().flex_col().gap(px(12.));
         match section {
             "welcome" => {
@@ -627,7 +627,7 @@ impl Desktop {
                 let route = text(&settings, "updateRoute").to_owned();
                 let disabled = self
                     .data
-                    .get("updates")
+                    .get(&Answer::Updates)
                     .is_some_and(|s| text(s, "state") == "disabled");
                 let save_check = save("updateCheck", Value::Null);
                 let _ = save_check;
@@ -696,7 +696,7 @@ impl Desktop {
                         d.child(
                             self.onboarding_note(
                                 self.data
-                                    .get("updates")
+                                    .get(&Answer::Updates)
                                     .and_then(|s| s["error"].as_str())
                                     .map(str::to_owned)
                                     .unwrap_or_else(|| label("onboarding.update.unavailable")),
@@ -719,9 +719,13 @@ impl Desktop {
                     );
             }
             "privilege" => {
-                let status = self.data.get("privilege").cloned().unwrap_or(Value::Null);
+                let status = self
+                    .data
+                    .get(&Answer::Privilege)
+                    .cloned()
+                    .unwrap_or(Value::Null);
                 let busy = self.overlay.busy.contains("privilege");
-                let checking = !self.data.contains_key("privilege");
+                let checking = !self.data.contains_key(&Answer::Privilege);
                 let connected = widgets::service_connected(&status);
                 let action = match text(&status, "state") {
                     "notInstalled" => Some("install"),
@@ -780,7 +784,7 @@ impl Desktop {
                         ),
                     )
                     .child(self.onboarding_note(label("onboarding.privilege.risk"), true))
-                    .when(boolean(&self.data["info"], "elevated"), |d| {
+                    .when(boolean(&self.data[&Answer::Info], "elevated"), |d| {
                         d.child(self.onboarding_note(label("onboarding.privilege.elevated"), false))
                     })
                     .child(
@@ -794,12 +798,16 @@ impl Desktop {
                     });
             }
             "sensors" => {
-                let status = self.data.get("privilege").cloned().unwrap_or(Value::Null);
+                let status = self
+                    .data
+                    .get(&Answer::Privilege)
+                    .cloned()
+                    .unwrap_or(Value::Null);
                 let ready = widgets::service_connected(&status);
                 let enabled = boolean(&settings, "kernelSensors");
                 let busy = self.overlay.busy.contains("sensors");
-                let checking =
-                    !self.data.contains_key("privilege") || self.overlay.busy.contains("privilege");
+                let checking = !self.data.contains_key(&Answer::Privilege)
+                    || self.overlay.busy.contains("privilege");
                 let state = if busy {
                     label("settings.sensors.preparing")
                 } else if checking {
@@ -859,12 +867,20 @@ impl Desktop {
                     });
             }
             "taskManager" => {
-                let service = self.data.get("privilege").cloned().unwrap_or(Value::Null);
+                let service = self
+                    .data
+                    .get(&Answer::Privilege)
+                    .cloned()
+                    .unwrap_or(Value::Null);
                 let ready = widgets::service_connected(&service);
-                let status = self.data.get("taskmgr").cloned().unwrap_or(Value::Null);
+                let status = self
+                    .data
+                    .get(&Answer::Taskmgr)
+                    .cloned()
+                    .unwrap_or(Value::Null);
                 let busy = self.overlay.busy.contains("taskmgr");
-                let checking =
-                    !self.data.contains_key("taskmgr") || !self.data.contains_key("privilege");
+                let checking = !self.data.contains_key(&Answer::Taskmgr)
+                    || !self.data.contains_key(&Answer::Privilege);
                 let enabled = text(&status, "state") == "enabled";
                 let state = if busy {
                     label("settings.taskManager.busy")

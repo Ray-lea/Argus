@@ -514,7 +514,7 @@ fn release_page_previews(
 
 impl Desktop {
     fn monitor_settings<T: for<'de> serde::Deserialize<'de> + Default>(&self, key: &str) -> T {
-        T::deserialize(&self.data["settings"][key]).unwrap_or_default()
+        T::deserialize(&self.data[&Answer::Settings][key]).unwrap_or_default()
     }
 
     fn bits(&self) -> bool {
@@ -548,12 +548,12 @@ impl Desktop {
         window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
-        if !self.data.contains_key("settings") {
+        if !self.data.contains_key(&Answer::Settings) {
             return;
         }
         self.sync_desk_monitor(cx);
         self.refresh_taskbar_monitor();
-        if self.data["settings"]["taskbarMonitor"]["enabled"].as_bool() != Some(true)
+        if self.data[&Answer::Settings]["taskbarMonitor"]["enabled"].as_bool() != Some(true)
             && self.nav.page != Page::Components
         {
             self.release_monitor_caches(false, window, cx);
@@ -565,7 +565,7 @@ impl Desktop {
     /// Shows, rearranges or closes the desktop monitor as the settings now
     /// say.
     fn sync_desk_monitor(&mut self, cx: &mut Context<Self>) {
-        if !self.data.contains_key("settings") {
+        if !self.data.contains_key(&Answer::Settings) {
             return;
         }
         let desktop: DesktopMonitor = self.monitor_settings("desktopMonitor");
@@ -664,7 +664,7 @@ impl Desktop {
     }
 
     fn refresh_taskbar_monitor(&self) {
-        if self.data["settings"]["taskbarMonitor"]["enabled"].as_bool() != Some(true) {
+        if self.data[&Answer::Settings]["taskbarMonitor"]["enabled"].as_bool() != Some(true) {
             return;
         }
         let taskbar: TaskbarMonitor = self.monitor_settings("taskbarMonitor");
@@ -712,7 +712,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let readings = values(&self.data["settings"][key]["metrics"])
+        let readings = values(&self.data[&Answer::Settings][key]["metrics"])
             .iter()
             .filter_map(|reading| reading.as_str().and_then(Reading::parse))
             .collect::<Vec<_>>();
@@ -744,19 +744,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(settings) = self.data.get_mut("settings") {
+        if let Some(settings) = self.data.get_mut(&Answer::Settings) {
             patch.apply_to_cache(settings);
         }
-        if self
-            .pending
-            .values()
-            .any(|pending| pending.cache.as_deref() == Some("settings"))
-        {
+        if self.awaits(&Answer::Settings) {
             self.monitors.queued.push(patch);
         } else {
             self.request(
                 patch.into_command(),
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -776,7 +772,7 @@ impl Desktop {
         if self.monitors.queued.is_empty() {
             return;
         }
-        if let Some(settings) = self.data.get_mut("settings") {
+        if let Some(settings) = self.data.get_mut(&Answer::Settings) {
             if let Some(desktop) = &self.monitors.queued.desktop {
                 MonitorPatch::Desktop(desktop.clone()).apply_to_cache(settings);
             }
@@ -787,7 +783,7 @@ impl Desktop {
         if let Some(patch) = self.monitors.queued.take_next() {
             self.request(
                 patch.into_command(),
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -882,7 +878,7 @@ impl Desktop {
         };
         self.request(
             crate::app_command::AppCommand::SetDesktopMonitor(patch),
-            Some("settings"),
+            Some(Answer::Settings),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -1036,7 +1032,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let key = "taskbarMonitor";
-        let saved = || super::pages::components::saved_order(&self.data["settings"][key]["order"]);
+        let saved =
+            || super::pages::components::saved_order(&self.data[&Answer::Settings][key]["order"]);
         match choice {
             TaskbarChoice::Style(style) => {
                 if let Ok(style) = serde_json::from_value(json!(style)) {
@@ -1084,7 +1081,7 @@ impl Desktop {
                         ..Default::default()
                     },
                 ),
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -1171,18 +1168,18 @@ impl Desktop {
         json!({
             "desktop": desk,
             "taskbar": crate::shell::taskbar_monitor_rect(),
-            "taskbarStyle": self.data["settings"]["taskbarMonitor"]["style"],
+            "taskbarStyle": self.data[&Answer::Settings]["taskbarMonitor"]["style"],
             "taskbarSize": String::from(taskbar.size),
             "taskbarRows": taskbar.rows,
             "taskbarColored": taskbar.colored,
             "taskbarOpacity": taskbar.opacity,
             // The kinds of reading as arranged, for each monitor.
             "kinds": {
-                "desktop": arranged(&super::pages::components::saved_order(&self.data["settings"]["desktopMonitor"]["order"])).iter().map(|kind| kind.key).collect::<Vec<_>>(),
-                "taskbar": arranged(&super::pages::components::saved_order(&self.data["settings"]["taskbarMonitor"]["order"])).iter().map(|kind| kind.key).collect::<Vec<_>>(),
+                "desktop": arranged(&super::pages::components::saved_order(&self.data[&Answer::Settings]["desktopMonitor"]["order"])).iter().map(|kind| kind.key).collect::<Vec<_>>(),
+                "taskbar": arranged(&super::pages::components::saved_order(&self.data[&Answer::Settings]["taskbarMonitor"]["order"])).iter().map(|kind| kind.key).collect::<Vec<_>>(),
             },
-            "taskbarMetrics": self.data["settings"]["taskbarMonitor"]["metrics"],
-            "taskbarDisplay": self.data["settings"]["taskbarMonitor"]["display"],
+            "taskbarMetrics": self.data[&Answer::Settings]["taskbarMonitor"]["metrics"],
+            "taskbarDisplay": self.data[&Answer::Settings]["taskbarMonitor"]["display"],
             "taskbarOn": crate::shell::taskbar_monitor_on().map(|(display, fallback)| json!({"display": display, "fallback": fallback})),
             "displays": crate::shell::displays::displays().iter().map(|display| display.key.clone()).collect::<Vec<_>>(),
             "taskbarPanel": self.taskbar_panel_kinds().iter().map(|kind| json!({

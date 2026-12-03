@@ -708,7 +708,7 @@ impl Desktop {
         let process = picked.process?;
         let info = self
             .data
-            .get(&format!("details:{key}"))
+            .get(&Answer::Details(key.to_owned()))
             .filter(|info| info.is_object());
         let sheet = self.details_sheet(&picked, info);
         let missing = label("format.missing");

@@ -291,7 +291,7 @@ impl Desktop {
                     this.overlay.hotkey.message = None;
                     this.request(
                         crate::app_command::AppCommand::ResumeHotkey,
-                        Some("settings"),
+                        Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),
                         window,
                         cx,
@@ -433,7 +433,7 @@ impl Desktop {
         if resume {
             self.request(
                 crate::app_command::AppCommand::ResumeHotkey,
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -471,7 +471,7 @@ impl Desktop {
         card.mode = HotkeyMode::Saving;
         self.request(
             crate::app_command::AppCommand::SetHotkey { hotkey },
-            Some("settings"),
+            Some(Answer::Settings),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -485,7 +485,7 @@ impl Desktop {
         self.overlay.hotkey.switching = true;
         self.request(
             crate::app_command::AppCommand::SetHotkeyEnabled { enabled: on },
-            Some("settings"),
+            Some(Answer::Settings),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -582,7 +582,7 @@ impl Desktop {
                 self.overlay.hotkey_off = true;
                 self.request(
                     crate::app_command::AppCommand::SetHotkeyEnabled { enabled: false },
-                    Some("settings"),
+                    Some(Answer::Settings),
                     crate::app_command::RequestMeta::default(),
                     window,
                     cx,
@@ -689,7 +689,7 @@ impl Desktop {
         }
         self.request(
             crate::app_command::AppCommand::GetSettings,
-            Some("settings"),
+            Some(Answer::Settings),
             crate::app_command::RequestMeta::default(),
             window,
             cx,

@@ -241,7 +241,7 @@ impl Desktop {
                     .collect::<Vec<_>>()
             );
             let watch_lanes = self.watch_lanes_inspect();
-            layout["watch"] = json!(self.data.get("processWatch").map(|watch| json!({
+            layout["watch"] = json!(self.data.get(&Answer::ProcessWatch).map(|watch| json!({
                 "pid": watch["pid"],
                 "state": watch["state"],
                 "runs": values(&watch["runs"]).len(),

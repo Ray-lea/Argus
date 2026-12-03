@@ -61,7 +61,7 @@ impl Desktop {
         {
             self.request(
                 crate::app_command::AppCommand::SetDesktopMonitor(patch),
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -95,7 +95,7 @@ impl Desktop {
         {
             self.request(
                 crate::app_command::AppCommand::SetTaskbarMonitor(patch),
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,

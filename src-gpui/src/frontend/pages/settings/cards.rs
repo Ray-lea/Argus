@@ -319,7 +319,7 @@ impl Desktop {
             move |this, on, window, cx| {
                 this.request(
                     make(on),
-                    Some("settings"),
+                    Some(Answer::Settings),
                     crate::app_command::RequestMeta::default(),
                     window,
                     cx,

@@ -1197,7 +1197,7 @@ impl Desktop {
                 .disabled(!identity_ready),
             );
         }
-        if self.data.get("desktopShell").is_some_and(|shell| {
+        if self.data.get(&Answer::DesktopShell).is_some_and(|shell| {
             members.iter().any(|member| {
                 shell["pid"].as_u64() == Some(u64::from(member.pid))
                     && shell["createTime"].as_i64() == Some(member.create_time.0)
@@ -1258,7 +1258,7 @@ impl Desktop {
             });
             // The System process and Idle have no program to debug or dump.
             let kernel = pid == 0 || pid == 4;
-            if let Some(debugger) = self.data.get("debugger").and_then(Value::as_str) {
+            if let Some(debugger) = self.data.get(&Answer::Debugger).and_then(Value::as_str) {
                 let mut args = target.clone();
                 args["debugger"] = json!(debugger);
                 items.push(
@@ -1326,7 +1326,7 @@ impl Desktop {
         if !group {
             let command = self
                 .data
-                .get(&format!("details:{}", row.key))
+                .get(&Answer::Details(row.key.clone()))
                 .and_then(|info| info["commandLine"].as_str())
                 .or(primary.facts.command_line.as_deref())
                 .filter(|command| !command.is_empty());

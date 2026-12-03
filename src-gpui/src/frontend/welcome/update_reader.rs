@@ -547,11 +547,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let status = self.data.get("updates").cloned().unwrap_or(Value::Null);
+        let status = self
+            .data
+            .get(&Answer::Updates)
+            .cloned()
+            .unwrap_or(Value::Null);
         match text(&status, "state") {
             "ready" => {
                 self.prefs
-                    .set("update.from", text(&self.data["info"], "version"));
+                    .set("update.from", text(&self.data[&Answer::Info], "version"));
                 self.install_update(window, cx);
             }
             "available" => {
@@ -580,14 +584,18 @@ impl Desktop {
         let p = self.nav.palette;
         let id = modal.id;
         let offer = modal.kind == super::super::dialogs::ModalKind::Update;
-        let status = self.data.get("updates").cloned().unwrap_or(Value::Null);
+        let status = self
+            .data
+            .get(&Answer::Updates)
+            .cloned()
+            .unwrap_or(Value::Null);
         let state = if offer {
             text(&status, "state").to_owned()
         } else {
             String::new()
         };
         // The installed build: what the changelog inside it describes.
-        let current = text(&self.data["info"], "version").to_owned();
+        let current = text(&self.data[&Answer::Info], "version").to_owned();
         let current = if current.is_empty() || !offer {
             env!("CARGO_PKG_VERSION").to_owned()
         } else {

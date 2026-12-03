@@ -83,9 +83,13 @@ impl Desktop {
     // ---- Privileges -----------------------------------------------------------
 
     pub(super) fn service_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let status = self.data.get("privilege").cloned().unwrap_or(Value::Null);
+        let status = self
+            .data
+            .get(&Answer::Privilege)
+            .cloned()
+            .unwrap_or(Value::Null);
         let busy = self.overlay.busy.contains("privilege");
-        let checking = !self.data.contains_key("privilege");
+        let checking = !self.data.contains_key(&Answer::Privilege);
         let state = if busy {
             label("settings.privilege.state.busy")
         } else if checking {
@@ -102,7 +106,7 @@ impl Desktop {
         } else {
             "warn"
         };
-        let app = text(&self.data["info"], "version");
+        let app = text(&self.data[&Answer::Info], "version");
         let outdated = status["version"]
             .as_str()
             .filter(|v| !app.is_empty() && *v != app)
@@ -158,10 +162,10 @@ impl Desktop {
             .on_click(cx.listener(|this, _, window, cx| {
                 this.overlay.errors.remove("privilege");
                 this.overlay.errors.remove("privilegeStatus");
-                this.data.remove("privilege");
+                this.data.remove(&Answer::Privilege);
                 this.request(
                     crate::app_command::AppCommand::PrivilegedServiceStatus,
-                    Some("privilege"),
+                    Some(Answer::Privilege),
                     crate::app_command::RequestMeta::default(),
                     window,
                     cx,
@@ -473,10 +477,14 @@ impl Desktop {
     }
 
     pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let status = self.data.get("taskmgr").cloned().unwrap_or(Value::Null);
+        let status = self
+            .data
+            .get(&Answer::Taskmgr)
+            .cloned()
+            .unwrap_or(Value::Null);
         let busy = self.overlay.busy.contains("taskmgr");
         let opening = self.overlay.busy.contains("nativeTaskmgr");
-        let checking = !self.data.contains_key("taskmgr");
+        let checking = !self.data.contains_key(&Answer::Taskmgr);
         let state_name = text(&status, "state");
         let state = if busy {
             label("settings.taskManager.busy")
@@ -506,10 +514,10 @@ impl Desktop {
             .inert(busy || checking || opening)
             .on_click(cx.listener(|this, _, window, cx| {
                 this.overlay.errors.remove("taskmgr");
-                this.data.remove("taskmgr");
+                this.data.remove(&Answer::Taskmgr);
                 this.request(
                     crate::app_command::AppCommand::TaskManagerStatus,
-                    Some("taskmgr"),
+                    Some(Answer::Taskmgr),
                     crate::app_command::RequestMeta::default(),
                     window,
                     cx,
@@ -676,7 +684,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let status = self.data.get("administrator");
+        let status = self.data.get(&Answer::Administrator);
         let busy = self.overlay.busy.contains("administrator");
         let loading = (status.is_none()
             && !self.overlay.errors.contains_key("administratorStatus"))

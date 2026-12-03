@@ -1,6 +1,6 @@
 //! Issue-report text assembled on demand from already available UI data.
 //! Keep the field allowlist explicit: settings and snapshots contain private data.
-use super::{Desktop, theme, theme::label, widgets};
+use super::{Answer, Desktop, theme, theme::label, widgets};
 use gpui_kit::{App, Window};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -99,12 +99,12 @@ fn milliseconds(value: &Value) -> String {
 }
 
 fn summary(
-    data: &HashMap<String, Value>,
+    data: &HashMap<Answer, Value>,
     snapshot: Option<&argus_core::Snapshot>,
     view: &ViewState,
 ) -> String {
-    let info = data.get("info").unwrap_or(&Value::Null);
-    let settings = data.get("settings").unwrap_or(&Value::Null);
+    let info = data.get(&Answer::Info).unwrap_or(&Value::Null);
+    let settings = data.get(&Answer::Settings).unwrap_or(&Value::Null);
     let hardware = snapshot.map(|s| &s.hardware);
     let mut lines = Vec::new();
     let mut row = |key: &str, value: String| {
@@ -165,11 +165,11 @@ fn summary(
     );
     row(
         "common.privilegedService",
-        widgets::service_state(data.get("privilege").unwrap_or(&Value::Null)),
+        widgets::service_state(data.get(&Answer::Privilege).unwrap_or(&Value::Null)),
     );
     row(
         "settings.taskManager.title",
-        match data.get("taskmgr").and_then(|v| v["state"].as_str()) {
+        match data.get(&Answer::Taskmgr).and_then(|v| v["state"].as_str()) {
             Some(state @ ("enabled" | "disabled" | "revoked" | "conflict" | "recoveryNeeded")) => {
                 label(&format!("settings.taskManager.state.{state}"))
             }
@@ -177,7 +177,7 @@ fn summary(
         },
     );
     let sensors_supported = data
-        .get("info")
+        .get(&Answer::Info)
         .and_then(|info| info["kernelSensorsSupported"].as_bool())
         .unwrap_or(crate::platform::KERNEL_SENSORS_SUPPORTED);
     if sensors_supported {
@@ -311,7 +311,7 @@ fn summary(
 
 #[cfg(test)]
 mod tests {
-    use super::{ViewState, clean, dimension, summary, switch, unknown};
+    use super::{Answer, ViewState, clean, dimension, summary, switch, unknown};
     use serde_json::json;
     use std::collections::HashMap;
 
@@ -332,15 +332,15 @@ mod tests {
         crate::catalog::register();
         let data = HashMap::from([
             (
-                "info".into(),
+                Answer::Info,
                 json!({"version":"0.5.0", "build":"0.5.0+800.g123abcd", "windows":"Windows 11 24H2 (26100.4061)", "elevated":false}),
             ),
             (
-                "settings".into(),
+                Answer::Settings,
                 json!({"kernelSensors":false, "minimizedInterval":10000, "trayInterval":5000, "updateProxy":"private-proxy", "rules":["private-rule"]}),
             ),
             (
-                "taskmgr".into(),
+                Answer::Taskmgr,
                 json!({"state":"conflict", "detail":"private-error", "recoveryPath":"private-path"}),
             ),
         ]);
@@ -380,13 +380,13 @@ mod tests {
         assert!(!second.contains("Example CPU"));
         let mut x64_data = data;
         x64_data.insert(
-            "info".into(),
+            Answer::Info,
             json!({"version":"0.5.0", "build":"0.5.0", "elevated":false, "kernelSensorsSupported":true}),
         );
         let x64_report = summary(&x64_data, Some(&updated), &view());
         let mut arm_data = x64_data;
         arm_data.insert(
-            "info".into(),
+            Answer::Info,
             json!({"version":"0.5.0", "build":"0.5.0", "elevated":false, "kernelSensorsSupported":false}),
         );
         let arm_report = summary(&arm_data, Some(&updated), &view());

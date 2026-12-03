@@ -16,9 +16,9 @@ fn refused(control: &str, command: &str) {
 impl Desktop {
     /// Takes one entry of a fixture file or of the `data` test control. What
     /// stands in for the interface's own state goes to where that is kept;
-    /// the rest is held as the answer a command would give, under the key
-    /// the answer is cached by.
-    pub(in crate::frontend) fn inject(&mut self, key: &str, value: &Value) {
+    /// the rest is held as the answer a command would give (`Answer::named`).
+    /// False for a name that is neither, which nothing would ever read.
+    pub(in crate::frontend) fn inject(&mut self, key: &str, value: &Value) -> bool {
         match key {
             "diskReadsHeld" => self.trace.disk_reads_held = value.as_bool() == Some(true),
             "skippedRequest" => self.trace.skipped_request = Some(value.clone()),
@@ -27,9 +27,13 @@ impl Desktop {
                 self.perf.history_move_records = value.as_bool().unwrap_or(true)
             }
             _ => {
-                self.data.insert(key.to_owned(), value.clone());
+                let Some(answer) = Answer::named(key) else {
+                    return false;
+                };
+                self.data.insert(answer, value.clone());
             }
         }
+        true
     }
 
     /// `data`, `sample`, `hold` and `resolve`. True when a sample was all the
@@ -44,7 +48,12 @@ impl Desktop {
             && let Some(data) = control["data"].as_object()
         {
             for (key, value) in data {
-                self.inject(key, value);
+                if !self.inject(key, value) {
+                    println!(
+                        "{}",
+                        json!({"event": "ui-control-refused", "control": "data", "key": key})
+                    );
+                }
             }
             self.take_list_data();
         }
@@ -106,7 +115,7 @@ impl Desktop {
                         self.next_request,
                         Pending {
                             command: cmd.pending(),
-                            cache: control["hold"]["cache"].as_str().map(str::to_owned),
+                            cache: control["hold"]["cache"].as_str().and_then(Answer::named),
                             meta,
                         },
                     );
@@ -138,7 +147,7 @@ impl Desktop {
                                 self.next_request,
                                 Pending {
                                     command: cmd.pending(),
-                                    cache: answer["cache"].as_str().map(str::to_owned),
+                                    cache: answer["cache"].as_str().and_then(Answer::named),
                                     meta,
                                 },
                             );
@@ -186,7 +195,7 @@ impl Desktop {
             self.show_portable_notice();
         }
         if self.options.fixture.is_some() && control["updateNotice"].as_bool() == Some(true) {
-            let status = self.data.get("updates").cloned().unwrap_or_default();
+            let status = self.data.get(&Answer::Updates).cloned().unwrap_or_default();
             self.show_update_notice(text(&status, "state"), text(&status, "version"));
         }
         if control["recordHotkey"].as_bool() == Some(true) {

@@ -142,12 +142,12 @@ impl Desktop {
     /// holds back (the welcome, the star card, the portable copy's notice)
     /// comes at a later start of its own.
     pub(in crate::frontend) fn holds_back(&self) -> bool {
-        boolean(&self.data["info"], "taskManager")
+        boolean(&self.data[&Answer::Info], "taskManager")
     }
 
     pub(in crate::frontend) fn kernel_sensors_supported(&self) -> bool {
         self.data
-            .get("info")
+            .get(&Answer::Info)
             .and_then(|info| info.get("kernelSensorsSupported"))
             .and_then(Value::as_bool)
             .unwrap_or(if self.options.fixture.is_some() {
@@ -180,19 +180,19 @@ impl Desktop {
         if self.holds_back() {
             return;
         }
-        if number(&self.data["settings"], "onboarding")
+        if number(&self.data[&Answer::Settings], "onboarding")
             < number(configuration(), "onboardingVersion")
         {
             self.open_dialog("onboarding", json!({"step":0}), window, cx);
             self.skip_star_this_run();
             return;
         }
-        if boolean(&self.data["info"], "updated")
-            && text(&self.data["settings"], "seenVersion") != env!("CARGO_PKG_VERSION")
+        if boolean(&self.data[&Answer::Info], "updated")
+            && text(&self.data[&Answer::Settings], "seenVersion") != env!("CARGO_PKG_VERSION")
         {
             let from = self.prefs.get::<Option<String>>("update.from", None);
             self.prefs.set("update.from", Value::Null);
-            if boolean(&self.data["settings"], "whatsNew") {
+            if boolean(&self.data[&Answer::Settings], "whatsNew") {
                 self.open_dialog("whatsnew", json!({"from":from}), window, cx);
             } else {
                 let args = json!({"from":from});
@@ -214,7 +214,7 @@ impl Desktop {
             }
             self.request(
                 crate::app_command::AppCommand::NoteVersionSeen,
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -222,7 +222,7 @@ impl Desktop {
             self.overlay.offer_service = true;
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -256,7 +256,7 @@ impl Desktop {
         if visible
             && self.overlay.modal.is_none()
             && self.overlay.offer_service
-            && let Some(service) = self.data.get("privilege").cloned()
+            && let Some(service) = self.data.get(&Answer::Privilege).cloned()
         {
             self.overlay.offer_service = false;
             let app = env!("CARGO_PKG_VERSION");
@@ -282,7 +282,7 @@ impl Desktop {
                 return;
             }
         }
-        let Some(status) = self.data.get("updates") else {
+        let Some(status) = self.data.get(&Answer::Updates) else {
             return;
         };
         let state = text(status, "state").to_owned();
@@ -299,7 +299,7 @@ impl Desktop {
             visible,
             active: visible && window.is_window_active(),
         };
-        let notify = boolean(&self.data["settings"], "updateNotify");
+        let notify = boolean(&self.data[&Answer::Settings], "updateNotify");
         let Some(notice) = update_notice::notice(offer, shown, notify) else {
             return;
         };

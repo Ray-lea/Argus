@@ -44,8 +44,8 @@ impl ConditionExt for Condition {
 }
 
 /// Where a disk's details are kept in `data`, by PhysicalDrive number.
-fn key(index: u64) -> String {
-    format!("diskDetails.{index}")
+fn key(index: u64) -> Answer {
+    Answer::DiskDetails(index)
 }
 
 /// The widest of `texts` as one line of interface text, with a pixel to
@@ -103,7 +103,7 @@ impl Desktop {
             crate::app_command::AppCommand::DiskDetails {
                 index: index as u32,
             },
-            Some(&key(index)),
+            Some(key(index)),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -111,10 +111,7 @@ impl Desktop {
     }
     /// Whether a read of the disk's details is in flight.
     fn reading_disk_details(&self, index: u64) -> bool {
-        let key = key(index);
-        self.pending
-            .values()
-            .any(|pending| pending.cache.as_deref() == Some(key.as_str()))
+        self.awaits(&key(index))
     }
     /// Whether details pages wait for a request instead of reading when they
     /// open: the last session ended with a read pending (`disk_reads`). A

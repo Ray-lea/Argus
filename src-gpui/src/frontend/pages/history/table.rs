@@ -1587,7 +1587,7 @@ impl Desktop {
         });
         let recording_off = self
             .data
-            .get("settings")
+            .get(&Answer::Settings)
             .and_then(|s| s["history"].as_bool())
             == Some(false);
         let foot = div()

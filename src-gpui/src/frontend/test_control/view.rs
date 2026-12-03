@@ -27,7 +27,7 @@ impl Desktop {
         {
             self.request(
                 crate::app_command::AppCommand::SetLanguage { language },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -111,7 +111,7 @@ impl Desktop {
         {
             self.request(
                 crate::app_command::AppCommand::SetTheme { theme },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,

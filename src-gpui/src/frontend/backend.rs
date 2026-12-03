@@ -27,30 +27,35 @@ impl Desktop {
     /// Argus acts with administrator rights: elevated itself, or through a
     /// running privileged service authorized for this account.
     pub(in crate::frontend) fn privileged(&self) -> bool {
-        boolean(&self.data["info"], "elevated")
-            || self.data.get("privilege").is_some_and(|s| {
+        boolean(&self.data[&Answer::Info], "elevated")
+            || self.data.get(&Answer::Privilege).is_some_and(|s| {
                 text(s, "state") == "running" && boolean(s, "authorized") && s["error"].is_null()
             })
+    }
+
+    /// Whether a request for `answer` is in flight.
+    pub(in crate::frontend) fn awaits(&self, answer: &Answer) -> bool {
+        self.pending
+            .values()
+            .any(|pending| pending.cache.as_ref() == Some(answer))
     }
 
     pub(in crate::frontend) fn request(
         &mut self,
         command: AppCommand,
-        cache: Option<&str>,
+        cache: Option<Answer>,
         meta: RequestMeta,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if cache.is_some_and(|key| {
-            self.pending
-                .values()
-                .any(|p| p.cache.as_deref() == Some(key))
-        }) {
+        if cache.as_ref().is_some_and(|key| self.awaits(key)) {
             return;
         }
         let pending_cmd = command.pending();
         let standing = command_backend::Standing {
-            cached: cache.is_some_and(|key| self.data.contains_key(key)),
+            cached: cache
+                .as_ref()
+                .is_some_and(|key| self.data.contains_key(key)),
             skipped: &mut self.trace.skipped_request,
         };
         match self.backend.dispatch(command, &meta, standing, cx) {
@@ -62,7 +67,7 @@ impl Desktop {
                     id,
                     Pending {
                         command: pending_cmd,
-                        cache: cache.map(str::to_owned),
+                        cache,
                         meta,
                     },
                 );
@@ -75,7 +80,7 @@ impl Desktop {
                     id,
                     Pending {
                         command: pending_cmd,
-                        cache: cache.map(str::to_owned),
+                        cache,
                         meta,
                     },
                 );
@@ -107,7 +112,7 @@ impl Desktop {
         // The history page keeps its answers itself.
         if self.history_complete(
             &pending.command,
-            pending.cache.as_deref(),
+            pending.cache.as_ref(),
             &pending.meta,
             &result,
             window,
@@ -154,7 +159,7 @@ impl Desktop {
                     return;
                 }
                 let is_settings_reply = matches!(reply, AppReply::Settings(_));
-                let settings = pending.cache.as_deref() == Some("settings")
+                let settings = pending.cache == Some(Answer::Settings)
                     || (pending.command.is_setter() && is_settings_reply);
                 if let (Some(key), Some(val)) = (pending.cache.as_ref(), cache_val.as_ref()) {
                     self.data.insert(key.clone(), val.clone());
@@ -162,7 +167,7 @@ impl Desktop {
                 if let PendingCommand::WatchProcess { op } = &pending.command {
                     self.perf.watch_error = None;
                     if let Some(val) = cache_val.as_ref() {
-                        self.data.insert("processWatch".into(), val.clone());
+                        self.data.insert(Answer::ProcessWatch, val.clone());
                     }
                     // The lanes draw the run the answer names.
                     self.watch_sync_run();
@@ -175,7 +180,7 @@ impl Desktop {
                     }
                 }
                 if is_settings_reply && let Some(val) = cache_val {
-                    self.data.insert("settings".into(), val);
+                    self.data.insert(Answer::Settings, val);
                 }
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
@@ -193,7 +198,7 @@ impl Desktop {
                 }
             }
             Err(error) => {
-                if pending.cache.as_deref() == Some("settings") {
+                if pending.cache == Some(Answer::Settings) {
                     self.send_queued_monitor_changes(window, cx);
                 }
                 let message = match &error {
@@ -254,8 +259,8 @@ impl Desktop {
             match event {
                 HostEvent::UpdateStatus(status) => {
                     let value = serde_json::to_value(status).expect("serializable update status");
-                    changed |= self.data.get("updates") != Some(&value);
-                    self.data.insert("updates".into(), value);
+                    changed |= self.data.get(&Answer::Updates) != Some(&value);
+                    self.data.insert(Answer::Updates, value);
                     self.refresh_tray(cx);
                 }
                 HostEvent::ThemeChanged { dark } => {
@@ -459,7 +464,7 @@ impl Desktop {
                 | Page::About
                 | Page::History
         ) || (self.nav.page == Page::Settings
-            && values(&self.data["settings"]["rules"]).is_empty());
+            && values(&self.data[&Answer::Settings]["rules"]).is_empty());
         let visible = self.host.get_window("main").is_some_and(|window| {
             window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
         });
@@ -666,13 +671,13 @@ impl Desktop {
         }
         self.prefetched = true;
         for (command, cache) in [
-            (AppCommand::ListServices, "services"),
-            (AppCommand::ListStartup, "startup"),
-            (AppCommand::ListConnections, "connections"),
+            (AppCommand::ListServices, Answer::Services),
+            (AppCommand::ListStartup, Answer::Startup),
+            (AppCommand::ListConnections, Answer::Connections),
         ] {
             let read = match cache {
-                "services" => self.net_lists.services.is_some(),
-                "startup" => self.net_lists.startup.is_some(),
+                Answer::Services => self.net_lists.services.is_some(),
+                Answer::Startup => self.net_lists.startup.is_some(),
                 _ => self.net_lists.connections.is_some(),
             };
             if !read {
@@ -685,14 +690,14 @@ impl Desktop {
             Page::Processes => {
                 self.request(
                     AppCommand::DesktopShell,
-                    Some("desktopShell"),
+                    Some(Answer::DesktopShell),
                     RequestMeta::default(),
                     window,
                     cx,
                 );
                 self.request(
                     AppCommand::ListServices,
-                    Some("services"),
+                    Some(Answer::Services),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -700,7 +705,7 @@ impl Desktop {
                 // The process menu's "Debug" follows a debugger installed or removed meanwhile.
                 self.request(
                     AppCommand::RegisteredDebugger,
-                    Some("debugger"),
+                    Some(Answer::Debugger),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -708,21 +713,21 @@ impl Desktop {
             }
             Page::Services => self.request(
                 AppCommand::ListServices,
-                Some("services"),
+                Some(Answer::Services),
                 RequestMeta::default(),
                 window,
                 cx,
             ),
             Page::Startup => self.request(
                 AppCommand::ListStartup,
-                Some("startup"),
+                Some(Answer::Startup),
                 RequestMeta::default(),
                 window,
                 cx,
             ),
             Page::Network => self.request(
                 AppCommand::ListConnections,
-                Some("connections"),
+                Some(Answer::Connections),
                 RequestMeta::default(),
                 window,
                 cx,

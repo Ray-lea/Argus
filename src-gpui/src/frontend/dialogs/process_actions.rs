@@ -389,7 +389,7 @@ impl Desktop {
         if name.is_empty() {
             return;
         }
-        let rules = values(&self.data["settings"]["rules"]).to_vec();
+        let rules = values(&self.data[&Answer::Settings]["rules"]).to_vec();
         if let Some(rule) = rules
             .iter()
             .find(|r| model::same_executable_name(text(r, "name"), name))
@@ -425,7 +425,8 @@ impl Desktop {
                     .as_nanos()
             );
             let mut rules: Vec<argus_core::rules::ProcessRule> =
-                serde_json::from_value(this.data["settings"]["rules"].clone()).unwrap_or_default();
+                serde_json::from_value(this.data[&Answer::Settings]["rules"].clone())
+                    .unwrap_or_default();
             let priority = process
                 .as_ref()
                 .and_then(model::priority_class)
@@ -444,7 +445,7 @@ impl Desktop {
             });
             this.request(
                 crate::app_command::AppCommand::SetRules { rules },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,

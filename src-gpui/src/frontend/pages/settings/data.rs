@@ -154,7 +154,7 @@ impl Desktop {
     ) {
         let size = theme::bytes(
             self.data
-                .get("historyUsage")
+                .get(&Answer::HistoryUsage)
                 .map(|v| number(v, "bytes"))
                 .unwrap_or(0.),
             false,
@@ -193,7 +193,7 @@ impl Desktop {
         superseded: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let settings = &self.data["settings"];
+        let settings = &self.data[&Answer::Settings];
         let current = settings[background_field(away)].as_u64();
         let choices = crate::settings::BACKGROUND_INTERVALS;
         self.select_superseded(
@@ -215,7 +215,7 @@ impl Desktop {
                 let save = move |this: &mut Desktop,
                                  window: &mut Window,
                                  cx: &mut Context<Desktop>| {
-                    let settings = &this.data["settings"];
+                    let settings = &this.data[&Answer::Settings];
                     let mut minimized = settings["minimizedInterval"].as_u64().unwrap_or(10000);
                     let mut tray = settings["trayInterval"].as_u64().unwrap_or(10000);
                     if away == "minimized" {
@@ -225,7 +225,7 @@ impl Desktop {
                     }
                     this.request(
                         crate::app_command::AppCommand::SetBackgroundIntervals { minimized, tray },
-                        Some("settings"),
+                        Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),
                         window,
                         cx,
@@ -284,7 +284,7 @@ impl Desktop {
     /// and so keeps sampling at the refresh interval instead of `away`'s;
     /// none while that is the refresh interval anyway.
     fn background_superseded(&self, away: &str) -> Option<(bool, bool)> {
-        let settings = &self.data["settings"];
+        let settings = &self.data[&Answer::Settings];
         if settings[background_field(away)].as_u64() == Some(self.interval) {
             return None;
         }

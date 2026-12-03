@@ -1,4 +1,5 @@
 //! Native views share the existing sampling and application services.
+mod answers;
 mod appearance;
 mod assets;
 mod backend;
@@ -48,6 +49,7 @@ mod visibility;
 mod welcome;
 mod widgets;
 use crate::{Options, native_runtime::Host};
+use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
 use gpui_kit::base::Button;
@@ -279,7 +281,8 @@ impl MenuItem {
 }
 struct Pending {
     command: crate::app_command::PendingCommand,
-    cache: Option<String>,
+    /// The answer the reply is held under, if it is held.
+    cache: Option<Answer>,
     meta: crate::app_command::RequestMeta,
 }
 /// A disk's details page as it was opened: each opening reads once.
@@ -323,7 +326,8 @@ struct Desktop {
     /// A fixture fed made-up samples (`sample` test control): its chart clock
     /// runs as in a live session instead of standing still.
     fixture_samples: bool,
-    data: HashMap<String, Value>,
+    /// The host's answers the interface holds, as the commands gave them.
+    data: HashMap<Answer, Value>,
     trace: state::FixtureTrace,
     pending: HashMap<u64, Pending>,
     next_request: u64,
@@ -449,7 +453,7 @@ impl Desktop {
             fixture_icons: Vec::new(),
             fixture_raw: None,
             fixture_samples: false,
-            data: HashMap::from([("settings".into(), settings), ("info".into(), info)]),
+            data: HashMap::from([(Answer::Settings, settings), (Answer::Info, info)]),
             trace: Default::default(),
             pending: HashMap::new(),
             next_request: 0,
@@ -653,6 +657,8 @@ impl Desktop {
                         .collect();
                     if let Some(data) = fixture.as_object() {
                         for (key, value) in data {
+                            // An entry that is no answer's is for the
+                            // scripts that read the same file.
                             if !matches!(key.as_str(), "snapshot" | "snapshots" | "icons") {
                                 this.inject(key, value);
                             }
@@ -688,7 +694,7 @@ impl Desktop {
         // Whether an administrator start fell back to standard permissions.
         this.request(
             crate::app_command::AppCommand::AdministratorStatus,
-            Some("administrator"),
+            Some(Answer::Administrator),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -743,13 +749,13 @@ impl Desktop {
                             // An administrator needs no service, but reads its state once:
                             // a damaged registration is reported whoever runs Argus.
                             if this.last_privilege.elapsed() >= Duration::from_secs(30)
-                                && (!boolean(&this.data["info"], "elevated")
-                                    || !this.data.contains_key("privilege"))
+                                && (!boolean(&this.data[&Answer::Info], "elevated")
+                                    || !this.data.contains_key(&Answer::Privilege))
                             {
                                 this.last_privilege = Instant::now();
                                 this.request(
                                     crate::app_command::AppCommand::PrivilegedServiceStatus,
-                                    Some("privilege"),
+                                    Some(Answer::Privilege),
                                     crate::app_command::RequestMeta::default(),
                                     window,
                                     cx,

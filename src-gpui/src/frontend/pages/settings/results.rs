@@ -21,7 +21,7 @@ impl Desktop {
                 self.note_service_action_end();
                 self.overlay.errors.remove("privilegeStatus");
                 let value = reply.cache_value().unwrap_or(Value::Null);
-                self.data.insert("privilege".into(), value.clone());
+                self.data.insert(Answer::Privilege, value.clone());
                 let action = self.overlay.privilege_action.take();
                 if action == Some(argus_service::ManageServiceAction::Uninstall) {
                     // A registration another program still holds is on its
@@ -37,7 +37,7 @@ impl Desktop {
                 }
                 self.request(
                     AppCommand::TaskManagerStatus,
-                    Some("taskmgr"),
+                    Some(Answer::Taskmgr),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -49,7 +49,7 @@ impl Desktop {
             "manage_task_manager" => {
                 self.overlay.busy.remove("taskmgr");
                 if let Some(value) = reply.cache_value() {
-                    self.data.insert("taskmgr".into(), value);
+                    self.data.insert(Answer::Taskmgr, value);
                 }
                 let action = self.overlay.taskmgr_action.take();
                 self.notify_toast(
@@ -73,7 +73,7 @@ impl Desktop {
             "set_administrator_mode" => {
                 self.overlay.busy.remove("administrator");
                 if let Some(value) = reply.cache_value() {
-                    self.data.insert("administrator".into(), value);
+                    self.data.insert(Answer::Administrator, value);
                 }
             }
             "clear_history" => {
@@ -81,17 +81,17 @@ impl Desktop {
                 // What the programs seen were goes with the records.
                 self.history_forget_kinds();
                 self.perf.watch_generation = Some(self.perf.watch_generation.unwrap_or(0) + 1);
-                self.data.insert("processWatch".into(), Value::Null);
+                self.data.insert(Answer::ProcessWatch, Value::Null);
                 self.perf.watch_error = None;
                 self.notify_toast_for(
                     ToastKind::Success,
                     label("settings.data.history.cleared"),
                     2500,
                 );
-                self.data.remove("historyUsage");
+                self.data.remove(&Answer::HistoryUsage);
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -101,7 +101,7 @@ impl Desktop {
             "set_history_options" => {
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -116,7 +116,7 @@ impl Desktop {
                 );
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -171,10 +171,10 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("privilege".into(), message.to_owned());
-                self.data.remove("privilege");
+                self.data.remove(&Answer::Privilege);
                 self.request(
                     AppCommand::PrivilegedServiceStatus,
-                    Some("privilege"),
+                    Some(Answer::Privilege),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -184,7 +184,7 @@ impl Desktop {
             // failure belongs on the card, which stops waiting for an answer,
             // not in a notice each time.
             "privileged_service_status" => {
-                self.data.insert("privilege".into(), Value::Null);
+                self.data.insert(Answer::Privilege, Value::Null);
                 self.overlay
                     .errors
                     .insert("privilegeStatus".into(), message.to_owned());
@@ -202,10 +202,10 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("taskmgr".into(), message.to_owned());
-                self.data.remove("taskmgr");
+                self.data.remove(&Answer::Taskmgr);
                 self.request(
                     AppCommand::TaskManagerStatus,
-                    Some("taskmgr"),
+                    Some(Answer::Taskmgr),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -232,7 +232,7 @@ impl Desktop {
                 self.overlay.busy.insert("administratorStatus".into());
                 self.request(
                     AppCommand::AdministratorStatus,
-                    Some("administrator"),
+                    Some(Answer::Administrator),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -250,7 +250,7 @@ impl Desktop {
                 );
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -316,7 +316,7 @@ impl Desktop {
                 self.notify_toast(ToastKind::Error, message.to_owned());
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,

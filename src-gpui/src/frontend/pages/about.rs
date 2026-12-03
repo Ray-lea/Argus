@@ -77,7 +77,7 @@ impl Desktop {
             self.nav.about_epoch = Some(epoch);
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -127,7 +127,11 @@ impl Desktop {
     fn about_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let manifest = argus_app::config::manifest();
-        let privilege = self.data.get("privilege").cloned().unwrap_or(Value::Null);
+        let privilege = self
+            .data
+            .get(&Answer::Privilege)
+            .cloned()
+            .unwrap_or(Value::Null);
         let group = text(&manifest["community"], "group").to_owned();
         let channel = text(&manifest["community"], "channel").to_owned();
         let line = |text: String| {
@@ -192,13 +196,15 @@ impl Desktop {
                             .text_size(theme::font(13.))
                             .child(label("settings.about.tagline")),
                     )
-                    .child(line(label(if boolean(&self.data["info"], "elevated") {
-                        "settings.about.admin"
-                    } else if service_connected(&privilege) {
-                        "settings.about.service"
-                    } else {
-                        "settings.about.standard"
-                    })))
+                    .child(line(label(
+                        if boolean(&self.data[&Answer::Info], "elevated") {
+                            "settings.about.admin"
+                        } else if service_connected(&privilege) {
+                            "settings.about.service"
+                        } else {
+                            "settings.about.standard"
+                        },
+                    )))
                     .child(line(format!("© 2026 {}", env!("CARGO_PKG_AUTHORS")))),
             )
             .child(

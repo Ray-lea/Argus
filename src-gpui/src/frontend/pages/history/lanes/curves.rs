@@ -180,7 +180,7 @@ impl Desktop {
         let name = self.perf.history.curve.as_deref()?;
         let key = reading.process?;
         let answer = if self.options.fixture.is_some() {
-            self.data.get("historyTable")?
+            self.data.get(&Answer::HistoryTable)?
         } else {
             self.perf.history.curves.get(key)?
         };

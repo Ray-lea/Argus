@@ -388,7 +388,7 @@ impl Desktop {
             None
         };
 
-        let host_elevated = boolean(&self.data["info"], "elevated");
+        let host_elevated = boolean(&self.data[&Answer::Info], "elevated");
         let context_hint: Option<(&str, bool)> = match identity {
             _ if high_risk => Some(("tasks.danger.hint", true)),
             "standard" if host_elevated => Some(("tasks.standardHint", false)),

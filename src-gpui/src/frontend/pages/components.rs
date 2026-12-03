@@ -165,7 +165,7 @@ impl Desktop {
             window.request_animation_frame();
         }
         let p = self.nav.palette;
-        let settings = self.data["settings"].clone();
+        let settings = self.data[&Answer::Settings].clone();
         let tray = self.tray_cards(&settings, window, cx);
         let desktop = self.desktop_cards(&settings, window, cx);
         let taskbar = self.taskbar_cards(&settings, window, cx);
@@ -277,7 +277,7 @@ impl Desktop {
                             card: None,
                             menu: None,
                         },
-                        Some("settings"),
+                        Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),
                         window,
                         cx,
@@ -530,7 +530,7 @@ impl Desktop {
     /// options of their own.
     pub(in crate::frontend) fn taskbar_panel_kinds(&self) -> Vec<PanelKind> {
         let monitor: TaskbarMonitor =
-            serde_json::from_value(self.data["settings"]["taskbarMonitor"].clone())
+            serde_json::from_value(self.data[&Answer::Settings]["taskbarMonitor"].clone())
                 .unwrap_or_default();
         let (chosen, order) = (&monitor.metrics, &monitor.order);
         let option = |row: &OptionRow, metric: Metric, text: String, tip: String| {
@@ -1080,7 +1080,7 @@ impl Desktop {
         if let Some(lift) = released
             && let Some(order) = lift.moved()
         {
-            let saved = saved_order(&self.data["settings"][settings_key]["order"]);
+            let saved = saved_order(&self.data[&Answer::Settings][settings_key]["order"]);
             let arranged = arranged_order(&lift, card, &saved, order);
             self.arrange_readings(settings_key, arranged, window, cx);
         }

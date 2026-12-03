@@ -408,7 +408,7 @@ impl Desktop {
                     origin: from,
                     keys,
                 },
-                Some("historyDays"),
+                Some(Answer::HistoryDays),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -420,7 +420,7 @@ impl Desktop {
                     from: start,
                     to: now,
                 },
-                Some("historyEvents"),
+                Some(Answer::HistoryEvents),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -549,7 +549,7 @@ impl Desktop {
     fn history_picker_derive(&mut self) {
         let heat = self.history_heat();
         let now = self.history_now();
-        let Some(answer) = self.data.get("historyDays") else {
+        let Some(answer) = self.data.get(&Answer::HistoryDays) else {
             return;
         };
         let Some(picker) = &mut self.perf.history.picker else {
@@ -1453,7 +1453,7 @@ impl Desktop {
         let filter = picker.filter;
         let day = date_of(picker.from).map_or(picker.from, midnight);
         let end = picker.to.max(day + DAY);
-        let answer = self.data.get("historyEvents");
+        let answer = self.data.get(&Answer::HistoryEvents);
         let all = answer
             .map(|a| values(&a["events"]).to_vec())
             .unwrap_or_default();

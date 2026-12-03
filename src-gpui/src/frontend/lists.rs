@@ -534,17 +534,17 @@ impl Desktop {
     /// Moves service, startup, and connection lists given as fixture/test-control
     /// `data` to their typed fields on `Desktop`.
     pub(in crate::frontend) fn take_list_data(&mut self) {
-        if let Some(val) = self.data.remove("services")
+        if let Some(val) = self.data.remove(&Answer::Services)
             && let Ok(list) = serde_json::from_value::<Vec<ServiceInfo>>(val)
         {
             self.set_services(list.into_iter().map(Arc::new).collect());
         }
-        if let Some(val) = self.data.remove("startup")
+        if let Some(val) = self.data.remove(&Answer::Startup)
             && let Ok(list) = serde_json::from_value::<Vec<StartupItem>>(val)
         {
             self.set_startup(list.into_iter().map(Arc::new).collect());
         }
-        if let Some(val) = self.data.remove("connections")
+        if let Some(val) = self.data.remove(&Answer::Connections)
             && let Ok(list) = serde_json::from_value::<Vec<Connection>>(val)
         {
             self.set_connections(list.into_iter().map(Arc::new).collect());

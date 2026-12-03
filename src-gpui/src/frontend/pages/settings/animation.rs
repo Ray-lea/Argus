@@ -135,7 +135,7 @@ impl Desktop {
                         crate::app_command::AppCommand::SetGraphicsAdapter {
                             adapter: choice.clone(),
                         },
-                        Some("settings"),
+                        Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),
                         window,
                         cx,

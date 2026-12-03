@@ -74,35 +74,35 @@ impl Desktop {
             self.nav.settings_epoch = Some(self.nav.page_epoch);
             self.request(
                 AppCommand::HistoryUsage,
-                Some("historyUsage"),
+                Some(Answer::HistoryUsage),
                 RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 AppCommand::TaskManagerStatus,
-                Some("taskmgr"),
+                Some(Answer::Taskmgr),
                 RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 AppCommand::AdministratorStatus,
-                Some("administrator"),
+                Some(Answer::Administrator),
                 RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 AppCommand::UpdateStatus,
-                Some("updates"),
+                Some(Answer::Updates),
                 RequestMeta::default(),
                 window,
                 cx,
@@ -110,7 +110,7 @@ impl Desktop {
         }
         self.request(
             crate::app_command::AppCommand::RuleStats,
-            Some("ruleStats"),
+            Some(Answer::RuleStats),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -171,7 +171,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let settings = self.data["settings"].clone();
+        let settings = self.data[&Answer::Settings].clone();
         if self.nav.located.is_some() || self.nav.focus_rule.is_some() {
             window.request_animation_frame();
         }
@@ -182,7 +182,7 @@ impl Desktop {
                 self.settings_section_view(index, section, &settings, window, cx)
             })
             .collect();
-        let pending_update = self.data.get("updates").is_some_and(|s| {
+        let pending_update = self.data.get(&Answer::Updates).is_some_and(|s| {
             matches!(text(s, "state"), "ready" | "available") && s["version"].is_string()
         });
         let entries = SECTIONS
@@ -428,7 +428,7 @@ impl Desktop {
                     |this, on, window, cx| {
                         this.request(
                             crate::app_command::AppCommand::SetHardwareAcceleration { enabled: on },
-                            Some("settings"),
+                            Some(Answer::Settings),
                             crate::app_command::RequestMeta::default(),
                             window,
                             cx,

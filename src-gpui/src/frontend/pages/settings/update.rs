@@ -14,7 +14,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut settings = self.data["settings"].clone();
+        let mut settings = self.data[&Answer::Settings].clone();
         settings[key] = value;
         if let (Ok(channel), Ok(route)) = (
             serde_json::from_value(settings["updateChannel"].clone()),
@@ -27,7 +27,7 @@ impl Desktop {
                     route,
                     proxy: text(&settings, "updateProxy").to_owned(),
                 },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -40,7 +40,7 @@ impl Desktop {
             return;
         };
         let proxy = input.read(cx).value().trim().to_owned();
-        if proxy.is_empty() || proxy == text(&self.data["settings"], "updateProxy") {
+        if proxy.is_empty() || proxy == text(&self.data[&Answer::Settings], "updateProxy") {
             return;
         }
         self.save_update("updateProxy", json!(proxy), window, cx);
@@ -54,7 +54,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let p = self.nav.palette;
-        let status = self.data.get("updates").cloned().unwrap_or(Value::Null);
+        let status = self
+            .data
+            .get(&Answer::Updates)
+            .cloned()
+            .unwrap_or(Value::Null);
         let state = text(&status, "state").to_owned();
         let version = text(&status, "version").to_owned();
         let busy = matches!(state.as_str(), "checking" | "downloading" | "installing");
@@ -345,7 +349,7 @@ impl Desktop {
                 false,
                 move |this, index, window, cx| {
                     if index >= presets.len() {
-                        let current = text(&this.data["settings"], "updateProxy").to_owned();
+                        let current = text(&this.data[&Answer::Settings], "updateProxy").to_owned();
                         let draft = if presets.contains(&current.as_str()) {
                             "https://".to_owned()
                         } else {
@@ -464,7 +468,7 @@ impl Desktop {
     /// The version shown for this build: a test build's names its commit
     /// (`0.3.4+583.g4c638d7`); comparisons use `info.version`.
     pub(in crate::frontend) fn shown_version(&self) -> &str {
-        let info = &self.data["info"];
+        let info = &self.data[&Answer::Info];
         Some(text(info, "build"))
             .filter(|build| !build.is_empty())
             .unwrap_or_else(|| text(info, "version"))
@@ -472,7 +476,7 @@ impl Desktop {
 
     pub(in crate::frontend) fn build_label(&self) -> String {
         use argus_app::config::{BuildKind, build_kind};
-        let kind = match text(&self.data["info"], "buildKind") {
+        let kind = match text(&self.data[&Answer::Info], "buildKind") {
             "development" => BuildKind::Development,
             "test" => BuildKind::Test,
             "stable" => BuildKind::Stable,

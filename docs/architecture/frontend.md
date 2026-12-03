@@ -13,6 +13,7 @@
 - `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影）
+- `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `catalog::register` 界面文案目录注册
 
 平台相关能力通过注入端口接入：
@@ -28,6 +29,10 @@
 ## 数据、排序与偏好
 
 `Desktop` 通过 `state.rs` 的七个内联子结构分组持有状态（进程、网络列表、性能、图表运行时、表格框架、导航外观与浮层弹窗），不增加热路径上的 `Entity` 间接层。交互与模态对话框由 `FrontendAction` 与 `ModalKind` 统一路由。
+
+当前页面是 `Page` 枚举。按页面分支的代码对它做穷举匹配，新增页面时由编译器指出每一处；页面的名称只用于偏好键、文案键、控件标识与测试输出。
+
+宿主的回答保存在 `Desktop::data` 中，以 `answers.rs` 的 `Answer` 为键，值仍是回答的 JSON。同一枚举也标识在途的请求（`Desktop::awaits`），按进程和按磁盘的回答各带自己的参数。界面自己的状态不放在这里：进程观察与历史迁移的状态在 `PerformanceState`，模拟快照下代替剪贴板、导出文件与磁盘读取标记的记录在 `FixtureTrace`。
 
 `model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。表格列定义与排序使用 `ProcessColumn` 枚举，各页面独立保存选择、筛选和排序。
 

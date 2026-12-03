@@ -123,9 +123,9 @@ impl Desktop {
         if self.options.fixture.is_some() {
             // A fixture holds one frame and one range table.
             let answer = if frame_of {
-                self.data.get("historyFrame")
+                self.data.get(&Answer::HistoryFrame)
             } else {
-                self.data.get("historyTable")
+                self.data.get(&Answer::HistoryTable)
             };
             self.perf.history.tip = answer.map(|answer| (point, answer.clone()));
             return;
@@ -134,7 +134,7 @@ impl Desktop {
             let ts = if frame > 0 { frame } else { point.0 };
             self.request(
                 crate::app_command::AppCommand::HistoryFrame { ts },
-                Some("historyTip"),
+                Some(Answer::HistoryTip),
                 crate::app_command::RequestMeta {
                     history_tip: Some(point),
                     generation: Some(generation),
@@ -159,7 +159,7 @@ impl Desktop {
                     trend: trend.to_owned(),
                     points: 1,
                 },
-                Some("historyTip"),
+                Some(Answer::HistoryTip),
                 crate::app_command::RequestMeta {
                     history_tip: Some(point),
                     generation: Some(generation),

@@ -691,7 +691,7 @@ impl Desktop {
         keys: Vec<String>,
         history_part: crate::app_command::HistoryPart,
         history_incremental: bool,
-        cache: &str,
+        cache: Answer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -779,7 +779,7 @@ impl Desktop {
     /// run starts over at its newest readings.
     pub(in crate::frontend) fn watch_sync_run(&mut self) {
         let now = self.history_now();
-        let run = self.data.get("processWatch").and_then(|watch| {
+        let run = self.data.get(&Answer::ProcessWatch).and_then(|watch| {
             let pid = watch["pid"].as_u64().filter(|pid| *pid > 0)? as u32;
             let created = watch["createTime"].as_i64()?;
             let listed = values(&watch["runs"])
@@ -893,7 +893,7 @@ impl Desktop {
                     from: from.min(now - series::DAY),
                     to: now + MINUTE,
                 },
-                Some("historyChannels"),
+                Some(Answer::HistoryChannels),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -910,7 +910,7 @@ impl Desktop {
             self.perf.history.range_asked = Some(asked);
             self.request(
                 crate::app_command::AppCommand::HistoryRange,
-                Some("historyRange"),
+                Some(Answer::HistoryRange),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -1019,11 +1019,7 @@ impl Desktop {
         }
         // One query at a time: asked again as soon as the one on its way
         // lands (`history_complete`), not a sample later.
-        if self
-            .pending
-            .values()
-            .any(|p| p.cache.as_deref() == Some("historyPoints"))
-        {
+        if self.awaits(&Answer::HistoryPoints) {
             self.perf.history.points_again = true;
             return;
         }
@@ -1049,7 +1045,7 @@ impl Desktop {
                 keys,
                 crate::app_command::HistoryPart::Points,
                 true,
-                "historyPoints",
+                Answer::HistoryPoints,
                 window,
                 cx,
             );
@@ -1057,10 +1053,7 @@ impl Desktop {
         }
         // The range's drop-down read this window ahead: taken up when it lands.
         let ahead = self.pending.values().any(|pending| {
-            pending
-                .cache
-                .as_deref()
-                .is_some_and(|key| key.starts_with(navigator::AHEAD))
+            matches!(pending.cache, Some(Answer::HistoryAhead(_)))
                 && matches!(
                     &pending.command,
                     crate::app_command::PendingCommand::HistoryPoints {
@@ -1090,7 +1083,7 @@ impl Desktop {
             keys,
             crate::app_command::HistoryPart::Points,
             false,
-            "historyPoints",
+            Answer::HistoryPoints,
             window,
             cx,
         );
@@ -1125,7 +1118,7 @@ impl Desktop {
         // The window's points on their way cover the range too: they draw it,
         // and the same days are not read twice at once.
         let coming = self.pending.values().any(|pending| {
-            pending.cache.as_deref() == Some("historyPoints")
+            pending.cache == Some(Answer::HistoryPoints)
                 && matches!(
                     &pending.command,
                     crate::app_command::PendingCommand::HistoryPoints { from, to, .. }
@@ -1170,7 +1163,7 @@ impl Desktop {
             keys,
             crate::app_command::HistoryPart::Overview,
             incremental,
-            "historyOverview",
+            Answer::HistoryOverview,
             window,
             cx,
         );
@@ -1240,7 +1233,7 @@ impl Desktop {
                 self.perf.history.frame_at = Some(moment);
                 self.request(
                     crate::app_command::AppCommand::HistoryFrame { ts: moment },
-                    Some("historyFrame"),
+                    Some(Answer::HistoryFrame),
                     crate::app_command::RequestMeta::default(),
                     window,
                     cx,
@@ -1251,7 +1244,7 @@ impl Desktop {
                 let trend = self.history_trend_key();
                 let moving = self.perf.history.follow && self.perf.history.selection.is_none();
                 self.history_ask_range(
-                    "historyTable",
+                    Answer::HistoryTable,
                     range,
                     trend,
                     table::TREND_POINTS,
@@ -1267,7 +1260,7 @@ impl Desktop {
             let follow = self.perf.history.follow;
             let view = self.perf.history.view;
             self.history_ask_range(
-                "historyTrends",
+                Answer::HistoryTrends,
                 view,
                 trend,
                 table::TREND_POINTS,
@@ -1289,8 +1282,8 @@ impl Desktop {
             let follow = self.perf.history.follow;
             let view = self.perf.history.view;
             for key in keys {
-                let cache = format!("historyCurve.{key}");
-                self.history_ask_range(&cache, view, key, CURVE_POINTS, follow, window, cx);
+                let cache = Answer::HistoryCurve(key.to_owned());
+                self.history_ask_range(cache, view, key, CURVE_POINTS, follow, window, cx);
             }
         }
     }
@@ -1305,7 +1298,7 @@ impl Desktop {
     #[allow(clippy::too_many_arguments)]
     fn history_ask_range(
         &mut self,
-        cache: &str,
+        cache: Answer,
         (from, to): (i64, i64),
         trend: &'static str,
         points: usize,
@@ -1317,7 +1310,7 @@ impl Desktop {
             return;
         }
         let key = (from, to, trend, points);
-        if let Some((asked, at)) = self.perf.history.ranges_asked.get(cache) {
+        if let Some((asked, at)) = self.perf.history.ranges_asked.get(&cache) {
             let same = asked.2 == trend
                 && asked.3 == points
                 && (moving || (asked.0, asked.1) == (from, to));
@@ -1329,7 +1322,7 @@ impl Desktop {
         self.perf
             .history
             .ranges_asked
-            .insert(cache.to_owned(), (key, Instant::now()));
+            .insert(cache.clone(), (key, Instant::now()));
         self.request(
             crate::app_command::AppCommand::HistoryTable {
                 from,
@@ -1351,7 +1344,7 @@ impl Desktop {
             // The observation's own records, as `watch_points` answers them.
             self.watch_sync_run();
             self.history_restore();
-            let raw_watch = self.data.get("processWatch");
+            let raw_watch = self.data.get(&Answer::ProcessWatch);
             if self.perf.history.fixture_watch.as_deref() != raw_watch {
                 self.perf.history.points =
                     raw_watch.map(|watch| watch_fixture_points(values(&watch["points"])));
@@ -1361,7 +1354,7 @@ impl Desktop {
             self.perf.history.anchor(clock);
             return;
         }
-        let raw_points = self.data.get("historyPoints");
+        let raw_points = self.data.get(&Answer::HistoryPoints);
         if self.perf.history.fixture_points.as_deref() != raw_points {
             self.perf.history.points = raw_points.map(|answer| {
                 let keys = answer["series"]
@@ -1374,7 +1367,7 @@ impl Desktop {
             });
             self.perf.history.fixture_points = raw_points.cloned().map(Rc::new);
         }
-        if let Some(answer) = self.data.get("historyChannels") {
+        if let Some(answer) = self.data.get(&Answer::HistoryChannels) {
             let channels = readings::parse_channels(answer);
             if channels.len() != self.perf.history.channels.len() {
                 self.perf.history.channels = channels;
@@ -1382,17 +1375,17 @@ impl Desktop {
                 self.history_restore_default_overlay();
             }
         }
-        let raw_frame = self.data.get("historyFrame");
+        let raw_frame = self.data.get(&Answer::HistoryFrame);
         if self.perf.history.frame.as_deref() != raw_frame {
             self.perf.history.frame = raw_frame.cloned().map(Rc::new);
         }
-        let raw_table = self.data.get("historyTable");
+        let raw_table = self.data.get(&Answer::HistoryTable);
         if self.perf.history.table.as_deref() != raw_table {
             self.perf.history.table = raw_table.cloned().map(Rc::new);
         }
         self.perf.history.first = self
             .data
-            .get("historyRange")
+            .get(&Answer::HistoryRange)
             .and_then(|range| range[0].as_i64());
         let clock = self.history_clock();
         self.perf.history.anchor(clock);
@@ -1402,7 +1395,7 @@ impl Desktop {
     pub(in crate::frontend) fn history_complete(
         &mut self,
         pending: &crate::app_command::PendingCommand,
-        cache: Option<&str>,
+        cache: Option<&Answer>,
         meta: &crate::app_command::RequestMeta,
         result: &Result<crate::app_command::AppReply, crate::app_command::HostActionError>,
         window: &mut Window,
@@ -1417,7 +1410,7 @@ impl Desktop {
                 | PendingCommand::HistoryTable { .. }
                 | PendingCommand::Unit("history_channels" | "history_events")
         ) && !(matches!(pending, PendingCommand::Unit("history_range"))
-            && cache == Some("historyRange"))
+            && cache == Some(&Answer::HistoryRange))
         {
             return false;
         }
@@ -1437,7 +1430,7 @@ impl Desktop {
         };
         if source != self.perf.history.source || other_run {
             let parked = &mut self.perf.history_parked;
-            if cache == Some("historyTip") {
+            if cache == Some(&Answer::HistoryTip) {
                 parked.tip_for = None;
                 return true;
             }
@@ -1453,7 +1446,7 @@ impl Desktop {
             return true;
         }
         // The range picker's hours and events: kept for it as they come.
-        if let Some(key @ ("historyDays" | "historyEvents")) = cache {
+        if let Some(key @ (Answer::HistoryDays | Answer::HistoryEvents)) = cache {
             if let Ok(reply) = result {
                 let answer = match reply {
                     AppReply::Series(series) => {
@@ -1464,12 +1457,12 @@ impl Desktop {
                     }
                     _ => Value::Null,
                 };
-                self.data.insert(key.into(), answer);
+                self.data.insert(key.clone(), answer);
             }
             self.history_redraw(window, cx);
             return true;
         }
-        if cache == Some("historyTip") {
+        if cache == Some(&Answer::HistoryTip) {
             if self.nav.page != Page::History || self.perf.history.hover.is_none() {
                 self.perf.history.tip_for = None;
                 return true;
@@ -1500,7 +1493,7 @@ impl Desktop {
         }
         // A range's points read ahead while the drop-down is open: kept for
         // when it is chosen.
-        if cache.is_some_and(|key| key.starts_with(navigator::AHEAD)) {
+        if matches!(cache, Some(Answer::HistoryAhead(_))) {
             if let (
                 Ok(AppReply::Series(series)),
                 PendingCommand::HistoryPoints {
@@ -1648,8 +1641,8 @@ impl Desktop {
             ) => {
                 let val = serde_json::to_value(table).expect("serializable history table");
                 match cache {
-                    Some("historyTrends") => self.perf.history.trends = Some(Rc::new(val)),
-                    Some(curve) if curve.starts_with("historyCurve.") => {
+                    Some(Answer::HistoryTrends) => self.perf.history.trends = Some(Rc::new(val)),
+                    Some(Answer::HistoryCurve(_)) => {
                         if let Some(key) = ["cpu", "mem", "disk", "net", "gpu"]
                             .into_iter()
                             .find(|k| *k == trend.as_str())
@@ -1807,7 +1800,7 @@ impl Desktop {
                 self.perf
                     .history
                     .ranges_asked
-                    .retain(|cache, _| !cache.starts_with("historyCurve."));
+                    .retain(|cache, _| !matches!(cache, Answer::HistoryCurve(_)));
             }
             Command::Settings => {
                 self.act(FrontendAction::SettingsSection("data".into()), window, cx);
@@ -2071,7 +2064,10 @@ impl Desktop {
     ) -> AnyElement {
         // No observation yet, or one that cannot be read: what to do instead.
         if self.perf.history.source == Source::Watch
-            && !self.data.get("processWatch").is_some_and(Value::is_object)
+            && !self
+                .data
+                .get(&Answer::ProcessWatch)
+                .is_some_and(Value::is_object)
         {
             return self.watch_view(window, cx);
         }

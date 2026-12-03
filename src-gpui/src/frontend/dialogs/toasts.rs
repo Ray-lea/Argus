@@ -41,7 +41,7 @@ impl Desktop {
         } else {
             "minimizedInterval"
         };
-        let hidden = number(&self.data["settings"], field);
+        let hidden = number(&self.data[&Answer::Settings], field);
         let shown = self.interval as f64;
         if hidden <= shown || (info.away_ms as f64) <= shown {
             return;

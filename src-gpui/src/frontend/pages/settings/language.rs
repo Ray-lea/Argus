@@ -17,7 +17,7 @@ impl Desktop {
                     .map(|locale| locale.tag()),
             )
             .collect::<Vec<_>>();
-        let current = text(&self.data["settings"], "language");
+        let current = text(&self.data[&Answer::Settings], "language");
         self.select(
             id.to_owned(),
             label("settings.language.title"),
@@ -37,7 +37,7 @@ impl Desktop {
                 if let Ok(language) = serde_json::from_value(json!(values[index])) {
                     this.request(
                         crate::app_command::AppCommand::SetLanguage { language },
-                        Some("settings"),
+                        Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),
                         window,
                         cx,

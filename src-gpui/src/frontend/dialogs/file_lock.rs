@@ -85,10 +85,10 @@ impl Desktop {
             modal.error = None;
         }
         self.overlay.lock_searches += 1;
-        self.data.remove("lockers");
+        self.data.remove(&Answer::Lockers);
         self.request(
             crate::app_command::AppCommand::FindLockers { paths },
-            Some("lockers"),
+            Some(Answer::Lockers),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -96,7 +96,7 @@ impl Desktop {
         // The desktop's own Explorer is offered a restart instead of an end.
         self.request(
             crate::app_command::AppCommand::DesktopShell,
-            Some("desktopShell"),
+            Some(Answer::DesktopShell),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -138,10 +138,7 @@ impl Desktop {
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        let searching = self
-            .pending
-            .values()
-            .any(|pending| pending.cache.as_deref() == Some("lockers"));
+        let searching = self.awaits(&Answer::Lockers);
         // `.lock-result`: kept 48 px high so the dialog does not jump while
         // the search starts and ends.
         let mut result = div().mt(px(16.)).min_h(px(48.)).flex().flex_col();
@@ -158,7 +155,7 @@ impl Desktop {
                     .text_color(p.danger)
                     .child(error),
             );
-        } else if let Some(report) = self.data.get("lockers").cloned() {
+        } else if let Some(report) = self.data.get(&Answer::Lockers).cloned() {
             result = result.child(self.lock_report(&report, cx));
         }
         let has_paths = !paths.is_empty();
@@ -330,7 +327,7 @@ impl Desktop {
                 theme::counted("fileLock.found", lockers.len() as u64, &[])
             }));
         if !lockers.is_empty() {
-            let shell = self.data.get("desktopShell");
+            let shell = self.data.get(&Answer::DesktopShell);
             let restarting = self.overlay.busy.contains("explorer");
             let scroll = scrollbar::fresh_handle("lockers", self.overlay.lock_searches);
             // `.locker-list`: scrolls past 260 px and keeps its gutter.

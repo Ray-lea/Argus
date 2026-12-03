@@ -254,7 +254,7 @@ impl Desktop {
         let hover_strong = p.hover_strong;
         let update_waiting = self
             .data
-            .get("updates")
+            .get(&Answer::Updates)
             .is_some_and(|s| matches!(text(s, "state"), "ready" | "available"));
         // The names fade in as the pane opens (`fade-in`, 167 ms linear).
         let fade_names = !cx.reduce_motion();
@@ -1209,7 +1209,7 @@ impl Desktop {
     /// The update state the toolbar's update button shows, if it shows one.
     fn update_button(&self) -> Option<&Value> {
         self.data
-            .get("updates")
+            .get(&Answer::Updates)
             .filter(|s| matches!(text(s, "state"), "ready" | "available" | "downloading"))
             .filter(|s| {
                 self.prefs.get::<String>("updateDismissed", String::new()) != text(s, "version")
@@ -1357,7 +1357,11 @@ impl Desktop {
     }
     /// What can be done to the selected service, after the services filter.
     fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let services = self.data.get("services").map(values).unwrap_or_default();
+        let services = self
+            .data
+            .get(&Answer::Services)
+            .map(values)
+            .unwrap_or_default();
         let selected = self
             .process
             .selected
@@ -1468,7 +1472,7 @@ impl Desktop {
                     .child(div().text_color(p.muted).child(value)),
             );
         }
-        let privilege = if boolean(&self.data["info"], "elevated") {
+        let privilege = if boolean(&self.data[&Answer::Info], "elevated") {
             "admin"
         } else if self.privileged() {
             "service"

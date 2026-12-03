@@ -316,7 +316,7 @@ impl Desktop {
                     .as_u64()
                     .unwrap_or(0) as u32,
             },
-            Some("settings"),
+            Some(Answer::Settings),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -443,7 +443,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut rules = values(&self.data["settings"]["rules"]).to_vec();
+        let mut rules = values(&self.data[&Answer::Settings]["rules"]).to_vec();
         if delete {
             rules.retain(|r| r["id"] != id);
         } else {
@@ -456,7 +456,7 @@ impl Desktop {
         if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
             self.request(
                 crate::app_command::AppCommand::SetRules { rules },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -655,7 +655,7 @@ impl Desktop {
                 }
             }
             "updateCheck" | "updateChannel" | "updateRoute" | "updateProxy" => {
-                let mut settings = self.data["settings"].clone();
+                let mut settings = self.data[&Answer::Settings].clone();
                 settings[key] = value;
                 if let (Ok(channel), Ok(route)) = (
                     serde_json::from_value(settings["updateChannel"].clone()),
@@ -668,7 +668,7 @@ impl Desktop {
                             route,
                             proxy: text(&settings, "updateProxy").to_owned(),
                         },
-                        Some("settings"),
+                        Some(Answer::Settings),
                         crate::app_command::RequestMeta::default(),
                         window,
                         cx,

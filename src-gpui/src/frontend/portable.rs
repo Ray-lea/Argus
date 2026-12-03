@@ -17,7 +17,7 @@ const STAY: u64 = 30_000;
 impl Desktop {
     /// This is the standalone exe, not the installation.
     pub(in crate::frontend) fn portable(&self) -> bool {
-        boolean(&self.data["info"], "portable")
+        boolean(&self.data[&Answer::Info], "portable")
     }
 
     /// Each second: brings the notice in on a portable copy that has not
@@ -38,7 +38,7 @@ impl Desktop {
             .host
             .get_window("main")
             .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
-        let onboarded = number(&self.data["settings"], "onboarding")
+        let onboarded = number(&self.data[&Answer::Settings], "onboarding")
             >= number(welcome::configuration(), "onboardingVersion");
         let switching = self.overlay.busy.contains("onboarding")
             || self

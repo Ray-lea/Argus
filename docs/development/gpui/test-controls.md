@@ -122,9 +122,10 @@
 
 各控制的取值：
 
-- `data`：`{ "键": 值 }`，顶层键如 `services`、`info`、`updates`。
+- `data`：`{ "键": 值 }`，顶层键如 `services`、`info`、`updates`。键是宿主某项回答的名称，见 `src-gpui/src/frontend/answers.rs` 的 `Answer::named`，含 `details:<行键>` 与 `diskDetails.<编号>`。
+- `data` 另接受 `diskReadsHeld`、`skippedRequest`、`historyMoveTo` 与 `historyMoveRecords`。其他键不会被读取，测试实例输出 `ui-control-refused` 并忽略；模拟快照文件的顶层键按同样的名称读取。
 - `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
-- `hold`：`{ "command", "cache"?, "args"? }`。
+- `hold`：`{ "command", "cache"?, "args"? }`。`cache` 是回答保存所用的名称，取值同 `data` 的键；`resolve` 的 `cache` 相同。
 - `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码；无返回值的命令只接受 `null`。回复类型不能从 JSON 读回的命令以失败完成，包括 `process_details`、`rule_stats` 与历史页的多数查询。
 - `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
 - 需要挂起或构造其他命令时，在该函数中加入它，单元测试核对步骤文件里的每条命令都能构造。命令不在其中时，测试实例输出 `ui-control-refused` 并忽略该键。

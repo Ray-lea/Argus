@@ -423,7 +423,7 @@ impl Desktop {
                 ),
                 ModalKind::FileLock => {
                     // Stale results never survive a reopening.
-                    self.data.remove("lockers");
+                    self.data.remove(&Answer::Lockers);
                 }
                 _ => {}
             }
@@ -458,21 +458,21 @@ impl Desktop {
         if kind == "onboarding" {
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 crate::app_command::AppCommand::TaskManagerStatus,
-                Some("taskmgr"),
+                Some(Answer::Taskmgr),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 crate::app_command::AppCommand::AdministratorStatus,
-                Some("administrator"),
+                Some(Answer::Administrator),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,

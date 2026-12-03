@@ -39,11 +39,11 @@ impl Desktop {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
             .as_millis() as i64;
-        let active = !self.data.contains_key("processWatch")
+        let active = !self.data.contains_key(&Answer::ProcessWatch)
             || self.perf.watch_error.is_some()
             || self
                 .data
-                .get("processWatch")
+                .get(&Answer::ProcessWatch)
                 .is_some_and(|watch| matches!(text(watch, "state"), "recording" | "gap"));
         let last = self.perf.watch_query_at;
         if last.is_none()
@@ -55,7 +55,7 @@ impl Desktop {
                 crate::app_command::AppCommand::WatchProcess {
                     action: argus_core::watch::WatchAction::Status,
                 },
-                Some("processWatch"),
+                Some(Answer::ProcessWatch),
                 crate::app_command::RequestMeta {
                     generation: self.perf.watch_generation,
                     ..Default::default()
@@ -76,7 +76,7 @@ impl Desktop {
             .use_keyed_state("watch-scroll", cx, |_, _| ScrollHandle::new())
             .read(cx)
             .clone();
-        let watch = self.data.get("processWatch").unwrap_or(&Value::Null);
+        let watch = self.data.get(&Answer::ProcessWatch).unwrap_or(&Value::Null);
         let content = if !watch.is_object() {
             if let Some(message) = self.perf.watch_error.as_deref() {
                 self.watch_invalid(message, cx)
@@ -246,7 +246,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let Some(watch) = self.data.get("processWatch").filter(|w| w.is_object()) else {
+        let Some(watch) = self
+            .data
+            .get(&Answer::ProcessWatch)
+            .filter(|w| w.is_object())
+        else {
             return div().into_any_element();
         };
         let state = text(watch, "state");

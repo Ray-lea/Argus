@@ -463,7 +463,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) curve: Option<String>,
     pub(super) curves: std::collections::HashMap<&'static str, Value>,
     /// What each range-table query was last sent for, and when.
-    pub(super) ranges_asked: std::collections::HashMap<String, (RangeAsked, Instant)>,
+    pub(super) ranges_asked:
+        std::collections::HashMap<crate::frontend::answers::Answer, (RangeAsked, Instant)>,
 }
 
 /// A range-table query's window and trend: from, to, the trend's reading and

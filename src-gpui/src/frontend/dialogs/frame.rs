@@ -401,7 +401,7 @@ impl Desktop {
                         .as_u64()
                         .unwrap_or(0) as u32,
                 },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -457,8 +457,10 @@ impl Desktop {
             }
             ModalKind::Update => {
                 !self.overlay.busy.contains("install")
-                    && text(self.data.get("updates").unwrap_or(&Value::Null), "state")
-                        != "installing"
+                    && text(
+                        self.data.get(&Answer::Updates).unwrap_or(&Value::Null),
+                        "state",
+                    ) != "installing"
             }
             _ => true,
         }

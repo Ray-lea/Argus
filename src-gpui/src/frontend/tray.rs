@@ -1183,7 +1183,7 @@ impl Desktop {
     /// What the flyouts show now. `full_panel` adds the four 60-sample curves
     /// and the three busiest processes that only the quick panel displays.
     fn tray_readings(&self, full_panel: bool) -> Readings {
-        let menu = self.data["settings"]["trayMenu"].as_str() == Some("menu");
+        let menu = self.data[&Answer::Settings]["trayMenu"].as_str() == Some("menu");
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Readings {
                 paused: self.paused,
@@ -1222,7 +1222,7 @@ impl Desktop {
         let tx_text = rate(sent);
         let update = self
             .data
-            .get("updates")
+            .get(&Answer::Updates)
             .filter(|s| matches!(text(s, "state"), "ready" | "available"))
             .and_then(|s| s["version"].as_str())
             .map(str::to_owned);
@@ -1349,7 +1349,7 @@ impl Desktop {
     /// Whether a flyout is used at all: the tray's hover card, the quick
     /// panel on a right click, or the taskbar monitor's panel.
     fn tray_flyouts_used(&self) -> bool {
-        let settings = &self.data["settings"];
+        let settings = &self.data[&Answer::Settings];
         settings["trayCard"].as_bool().unwrap_or(true)
             || settings["trayMenu"].as_str() != Some("menu")
             || settings["taskbarMonitor"]["enabled"].as_bool() == Some(true)

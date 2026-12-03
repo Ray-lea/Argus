@@ -23,7 +23,7 @@ impl Desktop {
         if name.is_empty() {
             return;
         }
-        let mut rules = values(&self.data["settings"]["rules"]).to_vec();
+        let mut rules = values(&self.data[&Answer::Settings]["rules"]).to_vec();
         if rules
             .iter()
             .any(|r| model::same_executable_name(text(r, "name"), &name))
@@ -46,7 +46,7 @@ impl Desktop {
         if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
             self.request(
                 crate::app_command::AppCommand::SetRules { rules },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -59,7 +59,7 @@ impl Desktop {
     }
 
     fn update_rule(&mut self, id: &str, patch: Value, window: &mut Window, cx: &mut Context<Self>) {
-        let mut rules = values(&self.data["settings"]["rules"]).to_vec();
+        let mut rules = values(&self.data[&Answer::Settings]["rules"]).to_vec();
         for rule in &mut rules {
             if rule["id"] == id {
                 for (key, value) in patch.as_object().into_iter().flatten() {
@@ -70,7 +70,7 @@ impl Desktop {
         if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
             self.request(
                 crate::app_command::AppCommand::SetRules { rules },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -121,7 +121,11 @@ impl Desktop {
             self.overlay.errors.get("ruleDraft").cloned(),
             vec![add],
         ));
-        let stats = self.data.get("ruleStats").cloned().unwrap_or(Value::Null);
+        let stats = self
+            .data
+            .get(&Answer::RuleStats)
+            .cloned()
+            .unwrap_or(Value::Null);
         for rule in values(&settings["rules"]).to_vec() {
             let id = text(&rule, "id").to_owned();
             let name = text(&rule, "name").to_owned();
@@ -254,12 +258,12 @@ impl Desktop {
                 .accessibility_label(tr!("settings.rules.deleteLabel", name = name))
                 .tooltip(|window, cx| widgets::tooltip(label("settings.rules.delete"), window, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    let mut rules = values(&this.data["settings"]["rules"]).to_vec();
+                    let mut rules = values(&this.data[&Answer::Settings]["rules"]).to_vec();
                     rules.retain(|r| r["id"] != id.as_str());
                     if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
                         this.request(
                             crate::app_command::AppCommand::SetRules { rules },
-                            Some("settings"),
+                            Some(Answer::Settings),
                             crate::app_command::RequestMeta::default(),
                             window,
                             cx,

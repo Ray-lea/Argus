@@ -85,7 +85,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> gpui_kit::component::dialog::Dialog {
         let p = self.nav.palette;
-        let settings = &self.data["settings"];
+        let settings = &self.data[&Answer::Settings];
         let hotkey = text(settings, "hotkey").to_owned();
         let global = boolean(settings, "hotkeyEnabled")
             && !hotkey.is_empty()

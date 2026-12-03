@@ -305,19 +305,19 @@ impl Desktop {
             .and_then(|picked| picked.process)
             .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
         if let Some((pid, path)) = target {
-            let cache_key = format!("details:{key}");
+            let cache_key = Answer::Details(key.to_owned());
             let stale_count = self
                 .data
                 .keys()
-                .filter(|k| k.starts_with("details:"))
+                .filter(|k| matches!(k, Answer::Details(_)))
                 .count();
             if stale_count > 8 {
                 self.data
-                    .retain(|k, _| !k.starts_with("details:") || k == &cache_key);
+                    .retain(|k, _| !matches!(k, Answer::Details(_)) || k == &cache_key);
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails { pid, path },
-                Some(&cache_key),
+                Some(cache_key),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -548,7 +548,7 @@ impl Desktop {
         };
         let info = self
             .data
-            .get(&format!("details:{key}"))
+            .get(&Answer::Details(key.to_owned()))
             .filter(|info| info.is_object());
         let mono = theme::mono_font(cx);
         let mut subtitle = div().mt(px(2.)).text_color(p.muted).child(if picked.group {
@@ -873,9 +873,9 @@ impl Desktop {
         });
         let elevated = self
             .data
-            .get("info")
+            .get(&Answer::Info)
             .is_some_and(|info| boolean(info, "elevated"));
-        let service = self.data.get("privilege").filter(|s| s.is_object());
+        let service = self.data.get(&Answer::Privilege).filter(|s| s.is_object());
         let reason = match service {
             // A privileged service from before requests were reported.
             _ if requests && bytes && !ops_total => "requests",
@@ -887,7 +887,7 @@ impl Desktop {
                 let version = text(service, "version");
                 let app = self
                     .data
-                    .get("info")
+                    .get(&Answer::Info)
                     .map(|info| text(info, "version"))
                     .unwrap_or_default();
                 if boolean(service, "incompatible")
