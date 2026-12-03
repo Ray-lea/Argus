@@ -1357,17 +1357,14 @@ impl Desktop {
     }
     /// What can be done to the selected service, after the services filter.
     fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let services = self
-            .data
-            .get(&Answer::Services)
-            .map(values)
-            .unwrap_or_default();
-        let selected = self
-            .process
-            .selected
-            .get(&Page::Services)
-            .and_then(|name| services.iter().find(|s| text(s, "name") == name));
-        let pending = selected.is_none_or(|s| text(s, "state").ends_with("Pending"));
+        let services = self.net_lists.services.as_ref();
+        let selected = self.process.selected.get(&Page::Services).and_then(|name| {
+            services?
+                .iter()
+                .find(|service| service.name == *name)
+                .map(|service| &**service)
+        });
+        let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
         let mut row = div().flex().items_center().gap_2();
         for (id, glyph, action, action_key, title, disabled) in [
             (
@@ -1376,7 +1373,7 @@ impl Desktop {
                 argus_core::services::ServiceAction::Start,
                 "start",
                 "common.start",
-                pending || selected.is_some_and(|s| text(s, "state") == "running"),
+                pending || selected.is_some_and(|s| s.state == "running"),
             ),
             (
                 "svc-stop",
@@ -1384,7 +1381,7 @@ impl Desktop {
                 argus_core::services::ServiceAction::Stop,
                 "stop",
                 "common.stop",
-                pending || !selected.is_some_and(|s| boolean(s, "canStop")),
+                pending || !selected.is_some_and(|s| s.can_stop),
             ),
             (
                 "svc-restart",
@@ -1392,15 +1389,11 @@ impl Desktop {
                 argus_core::services::ServiceAction::Restart,
                 "restart",
                 "common.restart",
-                pending || !selected.is_some_and(|s| boolean(s, "canStop")),
+                pending || !selected.is_some_and(|s| s.can_stop),
             ),
         ] {
-            let name = selected
-                .map(|s| text(s, "name").to_owned())
-                .unwrap_or_default();
-            let display = selected
-                .map(|s| text(s, "displayName").to_owned())
-                .unwrap_or_default();
+            let name = selected.map(|s| s.name.clone()).unwrap_or_default();
+            let display = selected.map(|s| s.display_name.clone()).unwrap_or_default();
             let tip = label(title);
             row = row.child(
                 self.tool_button(
