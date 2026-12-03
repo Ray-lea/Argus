@@ -53,6 +53,9 @@ pub enum AppActionError {
     AccessDeniedPrivileged,
     Task(TaskError),
     Restart(RestartError),
+    /// The privileged service could not be asked: why, in the words the host
+    /// has for it.
+    Routing(String),
     Message(String),
 }
 
@@ -88,7 +91,9 @@ impl AppActionError {
             Self::AccessDeniedPrivileged => "access denied with administrator rights".into(),
             Self::Task(error) => format!("task error {:?} ({})", error.kind, error.code).into(),
             Self::Restart(_) => "explorer restart error".into(),
-            Self::Message(message) => argus_core::diagnostics::failure(message),
+            Self::Routing(message) | Self::Message(message) => {
+                argus_core::diagnostics::failure(message)
+            }
         }
     }
 }
@@ -248,8 +253,7 @@ pub fn settle<T>(
         }
         PrivilegedRoute::Replied(reply) => match *reply {
             PrivilegedReply::Error(e) => Err(AppActionError::from(e)),
-            reply => replied(reply)
-                .ok_or_else(|| AppActionError::Action(ActionError::Os(tr!("host.serviceReply")))),
+            reply => replied(reply).ok_or(AppActionError::Action(ActionError::UnexpectedReply)),
         },
     }
 }
@@ -310,9 +314,7 @@ pub fn privileged<T>(
             guarded(service, local().map_err(AppActionError::from)),
         );
     }
-    let routed = router
-        .route(&operation)
-        .map_err(|e| AppActionError::Action(ActionError::Os(e)));
+    let routed = router.route(&operation).map_err(AppActionError::Routing);
     let routed = action_result(name, "service routing", routed)?;
     let (source, with_rights) = match &routed {
         PrivilegedRoute::Absent => ("local fallback (no service)", false),

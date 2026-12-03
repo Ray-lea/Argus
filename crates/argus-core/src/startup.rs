@@ -586,7 +586,7 @@ mod native {
             return Err(match error.kind() {
                 ErrorKind::PermissionDenied => ActionError::AccessDenied,
                 ErrorKind::NotFound => ActionError::NotFound,
-                _ => ActionError::Os(error.to_string()),
+                _ => ActionError::io(&error),
             });
         }
         // The paths, each ended by a NUL, and the list by another.
@@ -628,7 +628,7 @@ mod native {
             // DE_INVALIDFILES
             2 | 3 | 0x7C => ActionError::NotFound,
             1..0x71 => windows::core::Error::from(WIN32_ERROR(code).to_hresult()).into(),
-            _ => ActionError::Os(format!("SHFileOperation 0x{code:X}")),
+            _ => ActionError::Shell { code },
         }
     }
 }

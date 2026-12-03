@@ -265,7 +265,7 @@ fn create_in(dir: &Path, pid: u32, create_time: ProcessBirthMs) -> Result<PathBu
                 crate::diagnostics::path(dir)
             ),
         );
-        ActionError::Os(error.to_string())
+        ActionError::io(&error)
     })?;
     let result = {
         let _serial = DBGHELP

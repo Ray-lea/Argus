@@ -67,8 +67,12 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
                 argus_core::hardware::disk_details::query_privileged(index),
             ));
         }
-        Operation::RestoreTaskManager => crate::taskmgr::restore()
-            .map_err(|error| ActionError::Os(error.diagnostic().into_owned())),
+        // The client asks for elevation on anything but success, whatever the
+        // cause: it goes to the service's own log.
+        Operation::RestoreTaskManager => crate::taskmgr::restore().map_err(|error| {
+            argus_core::diagnostics::warn("task manager restore by service", error.diagnostic());
+            ActionError::Failed
+        }),
         Operation::FindHandles { paths } => {
             return Reply::Handles(crate::handles::scan_local(paths));
         }

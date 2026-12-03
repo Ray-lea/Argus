@@ -1012,9 +1012,14 @@ mod tests {
         );
         assert_eq!(json(ActionError::Ipv4Only), r#"{"kind":"ipv4Only"}"#);
         assert_eq!(
-            json(ActionError::Os("x".into())),
-            r#"{"kind":"os","message":"x"}"#
+            json(ActionError::Os { code: 0x8007_0020 }),
+            r#"{"kind":"os","message":{"code":2147942432}}"#
         );
+        assert_eq!(
+            json(ActionError::Shell { code: 0x7C }),
+            r#"{"kind":"shell","message":{"code":124}}"#
+        );
+        assert_eq!(json(ActionError::Failed), r#"{"kind":"failed"}"#);
         assert!(matches!(
             serde_json::from_str(r#"{"kind":"stillSuspended"}"#),
             Ok(ActionError::StillSuspended)

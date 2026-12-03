@@ -41,7 +41,31 @@ pub enum ActionError {
     StartupChanged,
     /// Handle scan / target path validation failure.
     HandleScan(HandleScanIssue),
-    Os(String),
+    /// Windows failed the call: its HRESULT. No text crosses with it; the
+    /// side that shows it asks the system for the message.
+    Os { code: u32 },
+    /// `SHFileOperationW` failed with a code of its own (`DE_*`), which is no
+    /// Win32 error and has no system message.
+    Shell { code: u32 },
+    /// The window took no part of the operation and gave no error code.
+    WindowRejected,
+    /// The desktop's own shell process is restarted, never ended as a process.
+    DesktopShell,
+    /// The privileged service answered with a reply of another kind.
+    UnexpectedReply,
+    /// Failed where it ran, for a cause that side has logged and no other
+    /// variant describes.
+    Failed,
+}
+
+/// `HRESULT_FROM_WIN32`: a Win32 error code as the HRESULT `Os` carries.
+#[cfg(windows)]
+const fn hresult(win32: u32) -> u32 {
+    if win32 & 0x8000_0000 != 0 {
+        win32
+    } else {
+        (win32 & 0xFFFF) | 0x8007_0000
+    }
 }
 
 #[cfg(windows)]
@@ -52,7 +76,31 @@ impl From<windows::core::Error> for ActionError {
         } else if e.code() == ERROR_INVALID_PARAMETER.to_hresult() {
             ActionError::NotFound
         } else {
-            ActionError::Os(e.to_string())
+            ActionError::Os {
+                code: e.code().0 as u32,
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+impl ActionError {
+    /// A failed call by its Win32 error code. A call that failed without
+    /// setting one has only `Failed` to say.
+    pub fn win32(code: u32) -> Self {
+        match code {
+            0 => Self::Failed,
+            code => Self::Os {
+                code: hresult(code),
+            },
+        }
+    }
+
+    /// An I/O failure by the code Windows gave for it.
+    pub fn io(error: &std::io::Error) -> Self {
+        match error.raw_os_error() {
+            Some(code) if code > 0 => Self::win32(code as u32),
+            _ => Self::Failed,
         }
     }
 }
@@ -74,7 +122,16 @@ impl ActionError {
             Self::StartupUnavailable => "startup task state unavailable".into(),
             Self::StartupChanged => "startup task state changed".into(),
             Self::HandleScan(issue) => issue.diagnostic(),
-            Self::Os(message) => crate::diagnostics::failure(message),
+            // A Win32 error by its own number, which is what the log names.
+            Self::Os { code } if code >> 16 == 0x8007 => {
+                crate::diagnostics::code(code & 0xFFFF).into()
+            }
+            Self::Os { code } => crate::diagnostics::code(*code).into(),
+            Self::Shell { code } => format!("SHFileOperation {code:#x}").into(),
+            Self::WindowRejected => "window operation rejected".into(),
+            Self::DesktopShell => "desktop shell is not ended as a process".into(),
+            Self::UnexpectedReply => "unexpected privileged service reply".into(),
+            Self::Failed => "failed where it ran".into(),
         }
     }
 }
@@ -104,5 +161,47 @@ impl HandleScanIssue {
             Self::UnknownTable => "unrecognized system handle table".into(),
             Self::UnknownFileType => "unrecognized file object type".into(),
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::ActionError;
+
+    #[test]
+    fn a_win32_code_crosses_as_its_hresult_and_none_as_a_plain_failure() {
+        assert_eq!(
+            ActionError::win32(32),
+            ActionError::Os { code: 0x8007_0020 }
+        );
+        // An HRESULT handed in stays as it is.
+        assert_eq!(
+            ActionError::win32(0x8000_4005),
+            ActionError::Os { code: 0x8000_4005 }
+        );
+        assert_eq!(ActionError::win32(0), ActionError::Failed);
+        assert_eq!(
+            ActionError::io(&std::io::Error::from_raw_os_error(32)),
+            ActionError::Os { code: 0x8007_0020 }
+        );
+        assert_eq!(
+            ActionError::io(&std::io::Error::other("no code")),
+            ActionError::Failed
+        );
+    }
+
+    #[test]
+    fn the_log_names_a_win32_error_by_its_own_number() {
+        let text = ActionError::Os { code: 0x8007_0005 }.diagnostic();
+        assert!(
+            text.contains("access denied") && text.contains("code=5"),
+            "{text}"
+        );
+        let text = ActionError::Os { code: 0x8000_4005 }.diagnostic();
+        assert!(text.contains("0x80004005"), "{text}");
+        assert_eq!(
+            ActionError::Shell { code: 0x7C }.diagnostic(),
+            "SHFileOperation 0x7c"
+        );
     }
 }

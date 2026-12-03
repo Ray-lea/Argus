@@ -6,7 +6,7 @@
 
 `actions.rs` 的进程操作经 `InstancePolicy`（`open_verified` 与 `open_with_policy`）统一校验 PID 与 `ProcessBirthMs`。句柄始终附带 `PROCESS_QUERY_LIMITED_INFORMATION` 并核对 `GetProcessTimes`：待确认时间戳（`Pending`）直接拒绝，真实内核启动进程的 `0` 时间戳仅匹配 `KernelBoot`，不再将 `0` 当作跳过校验的通配值。
 
-失败结果以无本地化的结构化 `ActionError` 返回，由宿主在 `src-gpui/src/errors.rs` 统一译为界面文案。支持的操作如下：
+失败结果以无本地化的结构化 `ActionError` 返回，由宿主在 `src-gpui/src/errors.rs` 统一译为界面文案。它不携带任何文字：系统调用的失败只带错误码（`Os { code }` 为 HRESULT，`Shell { code }` 为 `SHFileOperationW` 自有的代码），日志记录错误码，系统消息由界面按错误码查询。支持的操作如下：
 
 - 结束进程或进程树
 - 设置优先级

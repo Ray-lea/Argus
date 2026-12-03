@@ -215,7 +215,7 @@ mod native {
         {
             ActionError::NotFound
         } else if error.0 == 0 {
-            ActionError::Os("window operation rejected".into())
+            ActionError::WindowRejected
         } else {
             windows::core::Error::from_hresult(error.to_hresult()).into()
         }

@@ -133,7 +133,7 @@ impl HandleFailure {
         match error {
             ActionError::AccessDenied => Self::AccessDenied,
             ActionError::NotFound => Self::TargetGone,
-            other @ (ActionError::HandleScan(_) | ActionError::Os(_)) => {
+            other @ (ActionError::HandleScan(_) | ActionError::Os { .. }) => {
                 Self::Action { error: other }
             }
             _ => Self::Failed,

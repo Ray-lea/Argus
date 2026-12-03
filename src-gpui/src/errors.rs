@@ -46,15 +46,33 @@ pub(crate) fn format_action_error(error: &ActionError) -> Option<String> {
         ActionError::StartupUnavailable => Some(tr!("startup.unavailable")),
         ActionError::StartupChanged => Some(tr!("startup.changed")),
         ActionError::HandleScan(issue) => Some(format_handle_scan_issue(issue)),
-        ActionError::Os(message) => Some(message.clone()),
+        ActionError::Os { code } => Some(hresult_message(*code)),
+        ActionError::Shell { code } => Some(shell_message(*code)),
+        ActionError::DesktopShell => Some(tr!("host.desktopShellTerminate")),
+        ActionError::UnexpectedReply => Some(tr!("host.serviceReply")),
         ActionError::AccessDenied
         | ActionError::NotFound
         | ActionError::Critical
         | ActionError::CriticalityUnknown
         | ActionError::Refused
         | ActionError::StillSuspended
-        | ActionError::UnsupportedPlatform => None,
+        | ActionError::UnsupportedPlatform
+        | ActionError::WindowRejected
+        | ActionError::Failed => None,
     }
+}
+
+/// Windows's own words for an HRESULT with the code after them, as
+/// `windows::core::Error` prints itself; the code alone where the system has
+/// no message for it. Looked up here, so in the language of whoever reads it
+/// and not that of the service's account.
+pub(crate) fn hresult_message(code: u32) -> String {
+    windows::core::Error::from_hresult(windows::core::HRESULT(code as i32)).to_string()
+}
+
+/// A code of `SHFileOperationW`'s own, for which the system has no message.
+fn shell_message(code: u32) -> String {
+    format!("SHFileOperation 0x{code:X}")
 }
 
 pub(crate) fn format_handle_failure(failure: &HandleFailure) -> String {
@@ -75,7 +93,7 @@ pub(crate) fn format_handle_failure(failure: &HandleFailure) -> String {
             ActionError::AccessDenied => tr!("service.handles.accessDenied"),
             ActionError::NotFound => tr!("service.handles.targetGone"),
             ActionError::HandleScan(issue) => format_handle_scan_issue(issue),
-            ActionError::Os(message) => message.clone(),
+            ActionError::Os { code } => hresult_message(*code),
             _ => tr!("service.handles.failed"),
         },
         HandleFailure::ServiceIncomplete { service, local } => {

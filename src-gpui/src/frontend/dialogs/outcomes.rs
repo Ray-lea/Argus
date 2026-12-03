@@ -266,7 +266,7 @@ impl Desktop {
             PendingCommand::Unit("find_lockers") => {
                 let text_error = if error.kind() == "notFound" {
                     label("fileLock.error.notFound")
-                } else if error.kind() == "os" {
+                } else if error.cause().is_some() {
                     message
                 } else {
                     tr!("fileLock.error.failed", error = message)

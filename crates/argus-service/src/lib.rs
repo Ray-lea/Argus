@@ -169,7 +169,7 @@ pub fn find_handle_lockers(paths: Vec<String>) -> argus_core::handles::HandleRep
             report.summary.error.unwrap_or(HandleFailure::Unavailable),
         )),
         Ok(None) => Fallback::NoService,
-        Ok(Some(Reply::Error(error @ ActionError::Os(_)))) => {
+        Ok(Some(Reply::Error(error @ ActionError::Os { .. }))) => {
             Fallback::ServiceFailed(Box::new(HandleFailure::from_action_error(error)))
         }
         Ok(Some(Reply::Error(_))) => Fallback::IncompleteLocal,
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn a_failure_shared_by_the_service_and_the_local_scan_is_shown_once() {
         let error = HandleFailure::Action {
-            error: argus_core::actions::ActionError::Os("0xC0000004".into()),
+            error: argus_core::actions::ActionError::Os { code: 0xC000_0004 },
         };
         let once = Fallback::ServiceFailed(Box::new(error.clone()))
             .error(Some(error.clone()))
@@ -351,7 +351,7 @@ mod tests {
             }
         );
         let local = HandleFailure::Action {
-            error: argus_core::actions::ActionError::Os("0xC0000022".into()),
+            error: argus_core::actions::ActionError::Os { code: 0xC000_0022 },
         };
         let both = Fallback::ServiceFailed(Box::new(error.clone()))
             .error(Some(local.clone()))

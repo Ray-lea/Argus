@@ -275,6 +275,7 @@
     "error": {
       "accessDenied": "L’accès à la fenêtre de {name} a été refusé. Exécutez Argus en tant qu’administrateur et réessayez.",
       "accessDeniedPrivileged": "Impossible de contrôler la fenêtre de {name} : la fenêtre a refusé l’opération.",
+      "windowRejected": "Impossible de contrôler la fenêtre de {name} : la fenêtre a refusé l’opération.",
       "notFound": "La fenêtre de {name} a été fermée ou le processus est déjà terminé.",
       "refused": "Impossible de contrôler la fenêtre de {name}."
     }

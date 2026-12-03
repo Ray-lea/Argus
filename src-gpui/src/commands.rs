@@ -248,7 +248,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
                 Reply::Done => PrivilegedReply::Done,
                 Reply::Priority(p) => PrivilegedReply::Priority(p),
                 Reply::Error(e) => PrivilegedReply::Error(e),
-                _ => PrivilegedReply::Error(ActionError::Os(tr!("host.serviceReply"))),
+                _ => PrivilegedReply::Error(ActionError::UnexpectedReply),
             })),
         })
     }

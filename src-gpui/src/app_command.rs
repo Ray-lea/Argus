@@ -38,6 +38,8 @@ pub enum HostActionError {
     Hotkey(HotkeyError),
     Restart(RestartError),
     Install(InstallError),
+    /// The privileged service could not be asked: why, in the host's words.
+    Routing(String),
     Message(String),
 }
 
@@ -86,6 +88,7 @@ impl From<argus_app::commands::AppActionError> for HostActionError {
             AppActionError::AccessDeniedPrivileged => Self::AccessDeniedPrivileged,
             AppActionError::Task(error) => Self::Task(error),
             AppActionError::Restart(error) => Self::Restart(error),
+            AppActionError::Routing(message) => Self::Routing(message),
             AppActionError::Message(message) => Self::Message(message),
         }
     }
@@ -110,7 +113,13 @@ impl HostActionError {
             Self::Action(ActionError::StartupUnavailable) => "startupUnavailable",
             Self::Action(ActionError::StartupChanged) => "startupChanged",
             Self::Action(ActionError::HandleScan(_)) => "handleScan",
-            Self::Action(ActionError::Os(_)) => "os",
+            Self::Action(ActionError::Os { .. }) => "os",
+            Self::Action(ActionError::Shell { .. }) => "shell",
+            Self::Action(ActionError::WindowRejected) => "windowRejected",
+            Self::Action(ActionError::DesktopShell) => "desktopShell",
+            Self::Action(ActionError::UnexpectedReply) => "unexpectedReply",
+            Self::Action(ActionError::Failed) => "failed",
+            Self::Routing(_) => "routing",
             Self::Task(error) => match error.kind {
                 crate::tasks::ErrorKind::Invalid => "invalid",
                 crate::tasks::ErrorKind::Cancelled => "cancelled",
@@ -138,7 +147,25 @@ impl HostActionError {
                 crate::errors::format_action_error(error).map(std::borrow::Cow::Owned)
             }
             Self::Install(error) => Some(std::borrow::Cow::Borrowed(error.message.as_str())),
-            Self::Message(message) => Some(std::borrow::Cow::Borrowed(message.as_str())),
+            Self::Routing(message) | Self::Message(message) => {
+                Some(std::borrow::Cow::Borrowed(message.as_str()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The reason alone, for the texts that name what failed themselves
+    /// (`actions.<action>.failed`): Windows's words for a code, or the host's
+    /// for what kept the request from being carried out.
+    pub fn cause(&self) -> Option<std::borrow::Cow<'_, str>> {
+        match self {
+            Self::Action(
+                ActionError::Os { .. }
+                | ActionError::Shell { .. }
+                | ActionError::DesktopShell
+                | ActionError::UnexpectedReply,
+            )
+            | Self::Routing(_) => self.localized_message(),
             _ => None,
         }
     }
@@ -152,6 +179,7 @@ impl HostActionError {
             Self::Hotkey(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Restart(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Install(error) => serde_json::to_value(error).unwrap_or(Value::Null),
+            Self::Routing(message) => json!({ "kind": "routing", "message": message }),
             Self::Message(message) => Value::String(message.clone()),
         }
     }
@@ -166,6 +194,11 @@ impl HostActionError {
         match value["kind"].as_str() {
             Some("serviceOutdated") => return Self::ServiceOutdated,
             Some("accessDeniedPrivileged") => return Self::AccessDeniedPrivileged,
+            Some("routing") => {
+                if let Some(message) = value["message"].as_str() {
+                    return Self::Routing(message.to_owned());
+                }
+            }
             _ => {}
         }
         match command {
@@ -1890,6 +1923,7 @@ mod tests {
         for error in [
             HostActionError::ServiceOutdated,
             HostActionError::AccessDeniedPrivileged,
+            HostActionError::Routing("unreachable".into()),
         ] {
             let read = HostActionError::from_resolve("delete_service", error.to_value());
             assert_eq!(read.kind(), error.kind());
@@ -1900,6 +1934,38 @@ mod tests {
             HostActionError::from_resolve("delete_service", json!({"kind": "accessDenied"})),
             HostActionError::Action(argus_core::actions::ActionError::AccessDenied)
         ));
+        assert!(matches!(
+            HostActionError::from_resolve(
+                "delete_service",
+                json!({"kind": "os", "message": {"code": 0x8007_0020u32}})
+            ),
+            HostActionError::Action(argus_core::actions::ActionError::Os { code: 0x8007_0020 })
+        ));
+    }
+
+    #[test]
+    fn only_a_cause_is_worded_after_the_name_of_what_failed() {
+        use argus_core::actions::ActionError;
+        // A code is shown with the system's words, whatever they are here.
+        let os = HostActionError::Action(ActionError::Os { code: 0x8007_0020 });
+        assert!(os.cause().is_some_and(|text| text.contains("0x80070020")));
+        assert_eq!(
+            HostActionError::Action(ActionError::Shell { code: 0x7C })
+                .cause()
+                .as_deref(),
+            Some("SHFileOperation 0x7C")
+        );
+        assert!(HostActionError::Routing("x".into()).cause().is_some());
+        // These have a text of their own for each action, or none.
+        for error in [
+            HostActionError::Action(ActionError::AccessDenied),
+            HostActionError::Action(ActionError::WindowRejected),
+            HostActionError::Action(ActionError::Failed),
+            HostActionError::Message("x".into()),
+            HostActionError::ServiceOutdated,
+        ] {
+            assert!(error.cause().is_none(), "{}", error.kind());
+        }
     }
 
     #[test]

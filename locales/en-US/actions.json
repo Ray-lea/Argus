@@ -251,6 +251,7 @@
     "error": {
       "accessDenied": "Access to the window of {name} was denied. Run Argus as administrator and try again.",
       "accessDeniedPrivileged": "Couldn't control the window of {name}: the window refused the operation.",
+      "windowRejected": "Couldn't control the window of {name}: the window refused the operation.",
       "notFound": "The window of {name} has closed or the process has exited.",
       "refused": "The window of {name} can't be controlled."
     }

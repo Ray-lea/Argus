@@ -256,9 +256,7 @@ mod native {
     /// All UI termination routes share this check before reaching a privileged backend.
     pub fn check_termination(pid: u32) -> Result<(), argus_core::actions::ActionError> {
         if pid != 0 && pid == shell_pid() {
-            return Err(argus_core::actions::ActionError::Os(argus_core::tr!(
-                "host.desktopShellTerminate"
-            )));
+            return Err(argus_core::actions::ActionError::DesktopShell);
         }
         Ok(())
     }
@@ -742,7 +740,7 @@ mod tests {
         if shell != 0 {
             assert!(matches!(
                 check_termination(shell),
-                Err(argus_core::actions::ActionError::Os(_))
+                Err(argus_core::actions::ActionError::DesktopShell)
             ));
         }
         assert!(check_termination(u32::MAX).is_ok());

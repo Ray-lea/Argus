@@ -65,10 +65,8 @@ impl Executor for ServiceExecutor {
         pid: u32,
         created: ProcessBirthMs,
     ) -> Result<(), ActionError> {
-        let server = self
-            .route
-            .as_ref()
-            .map_err(|&e| ActionError::Os(argus_core::diagnostics::code(e)))?;
+        // The rule's count needs no more than that it failed.
+        let server = self.route.as_ref().map_err(|_| ActionError::Failed)?;
         let Some((server, handle)) = server.as_ref() else {
             return rules::apply_rule(rule, pid, created);
         };
@@ -99,7 +97,11 @@ impl Executor for ServiceExecutor {
                     crate::service().invalidate_pid(server);
                 }
                 self.route = Err(e);
-                Err(ActionError::Os(argus_core::diagnostics::code(e)))
+                argus_core::diagnostics::warn(
+                    "process rule through privileged service",
+                    argus_core::diagnostics::code(e),
+                );
+                Err(ActionError::Failed)
             }
         }
     }
