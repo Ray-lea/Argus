@@ -5,7 +5,10 @@ use crate::app_command::{
 };
 use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
+mod admission;
 mod failure_texts;
+
+use admission::Admission;
 
 /// The name a service's notices give it: the display name the menu passed
 /// along, else the key name.
@@ -57,8 +60,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if cache.as_ref().is_some_and(|key| self.awaits(key)) {
-            return;
+        let awaited = cache.as_ref().is_some_and(|key| self.awaits(key));
+        match admission::admit(cache.as_ref(), awaited, command.is_main_thread()) {
+            Admission::Send => {}
+            Admission::Queue => {
+                self.settings_queue.push_back((command, meta));
+                return;
+            }
+            Admission::Skip => return,
         }
         let pending_cmd = command.pending();
         let standing = command_backend::Standing {
@@ -102,6 +111,36 @@ impl Desktop {
         }
     }
     pub(in crate::frontend) fn complete(
+        &mut self,
+        id: u64,
+        result: Result<AppReply, HostActionError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let settings = self
+            .pending
+            .get(&id)
+            .is_some_and(|pending| pending.cache == Some(Answer::Settings));
+        self.complete_reply(id, result, window, cx);
+        if settings {
+            self.send_queued_settings(window, cx);
+        }
+    }
+
+    /// Sends the settings commands that waited for the one in flight
+    /// ([`admission`]), in the order they were made: each in turn, as the
+    /// one before has answered. A command that answers at once (or that a
+    /// fixture does not carry out) lets the next go straight away.
+    fn send_queued_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        while !self.awaits(&Answer::Settings) {
+            let Some((command, meta)) = self.settings_queue.pop_front() else {
+                return;
+            };
+            self.request(command, Some(Answer::Settings), meta, window, cx);
+        }
+    }
+
+    fn complete_reply(
         &mut self,
         id: u64,
         result: Result<AppReply, HostActionError>,

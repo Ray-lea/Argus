@@ -338,6 +338,12 @@ struct Desktop {
     held: held::Held,
     trace: state::FixtureTrace,
     pending: HashMap<u64, Pending>,
+    /// Settings commands waiting for the one in flight to answer, in the
+    /// order they were made (`backend::admission`).
+    settings_queue: std::collections::VecDeque<(
+        crate::app_command::AppCommand,
+        crate::app_command::RequestMeta,
+    )>,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -469,6 +475,7 @@ impl Desktop {
             held,
             trace: Default::default(),
             pending: HashMap::new(),
+            settings_queue: Default::default(),
             next_request: 0,
             interval,
             paused: false,
