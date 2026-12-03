@@ -7,6 +7,7 @@ use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
 mod admission;
 mod failure_texts;
+mod settings_reply;
 
 use admission::Admission;
 
@@ -194,6 +195,14 @@ impl Desktop {
                 return;
             }
             Ok(reply) => {
+                // Read off this thread, it may predate a theme or language
+                // chosen here since (`settings_reply`).
+                let reply = match reply {
+                    AppReply::Settings(view) => AppReply::Settings(
+                        settings_reply::with_appearance_of(view, &self.host.settings().get()),
+                    ),
+                    reply => reply,
+                };
                 let cmd_name = pending.command.command_name();
                 // Polling keeps external state current; identical read results do
                 // not invalidate the process table or the rest of the desktop.
