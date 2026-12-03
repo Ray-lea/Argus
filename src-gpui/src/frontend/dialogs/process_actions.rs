@@ -116,16 +116,33 @@ impl Desktop {
             .filter(|r| r.result.is_err())
             .collect::<Vec<_>>();
         let total = results.len();
-        let meta = crate::app_command::RequestMeta {
-            target_name: Some(name.clone()),
-            ..Default::default()
-        };
+        // Rows picked together have their own texts: they count the
+        // processes instead of naming them (`picks`).
+        let picked = batch.picked.is_some();
         // The first failure's cause alone, for the texts that say what failed
         // themselves, and as a whole notice, for those that do not (ending).
         let (first_error, first_notice) = failed
             .first()
             .and_then(|r| {
                 r.result.as_ref().err().map(|error| {
+                    // One of several names the process that failed, as the
+                    // list shows it: the group's or the picked rows' name
+                    // would say they all failed.
+                    let target = if total > 1 || picked {
+                        self.listed_name(r.pid).unwrap_or_else(|| {
+                            if picked {
+                                format!("PID {}", r.pid)
+                            } else {
+                                name.clone()
+                            }
+                        })
+                    } else {
+                        name.clone()
+                    };
+                    let meta = crate::app_command::RequestMeta {
+                        target_name: Some(target),
+                        ..Default::default()
+                    };
                     (
                         self.action_cause(command, Some(r.pid), &meta, error),
                         self.action_error(command, Some(r.pid), &meta, error),
@@ -139,9 +156,6 @@ impl Desktop {
                 Some(crate::app_command::HostActionError::ServiceOutdated)
             )
         });
-        // Rows picked together have their own texts: they count the
-        // processes instead of naming them (`picks`).
-        let picked = batch.picked.is_some();
         let scope = if picked {
             "actions.selection"
         } else {

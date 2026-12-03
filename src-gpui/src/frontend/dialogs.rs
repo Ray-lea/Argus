@@ -279,17 +279,18 @@ impl Desktop {
                 }),
                 Some((label("processes.user.signOut.action"), true)),
             ),
-            "closeConnection" => (
-                label("connections.menu.close"),
-                format!(
-                    "{}:{} → {}:{}",
-                    text(&args, "localAddress"),
-                    args["localPort"],
-                    text(&args, "remoteAddress"),
-                    args["remotePort"]
-                ),
-                Some((label("connections.menu.close"), true)),
-            ),
+            "closeConnection" => {
+                // The two ends as a failure's notice names them
+                // (`connections.close.failed`).
+                let (local, remote) = crate::app_command::RequestMeta::from_json(&args)
+                    .connection
+                    .unwrap_or_default();
+                (
+                    label("connections.menu.close"),
+                    format!("{local} → {remote}"),
+                    Some((label("connections.menu.close"), true)),
+                )
+            }
             "deleteService" => {
                 let title = text(&args, "title");
                 let mut body = tr!("services.delete.body", service = name);
@@ -706,7 +707,10 @@ impl Desktop {
                     remote_port: args["remotePort"].as_u64().unwrap_or(0) as u16,
                 },
                 None,
-                crate::app_command::RequestMeta::default(),
+                crate::app_command::RequestMeta {
+                    connection: crate::app_command::RequestMeta::from_json(args).connection,
+                    ..Default::default()
+                },
                 window,
                 cx,
             ),

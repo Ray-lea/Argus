@@ -3,7 +3,17 @@
   "end": {
     "title": "结束 {name}？",
     "body": "PID {pid}。未保存的数据会丢失。",
-    "done": "已结束 {name}。"
+    "done": "已结束 {name}。",
+    "failed": "无法结束 {name}。{error}",
+    "error": {
+      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法结束。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。该进程可能受系统或安全软件保护。",
+      "notFound": "该进程已经退出。",
+      "critical": "该进程是系统关键进程，结束它会导致系统崩溃，操作已阻止。",
+      "refused": "Argus 不允许结束该进程。",
+      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
+      "criticalityUnknown": "未能确认该进程是否为系统关键进程，操作已阻止。"
+    }
   },
   "endGroup": {
     "body": "将结束 {name} 的全部 {count} 个进程，未保存的数据会丢失。",
@@ -17,17 +27,7 @@
     "done": "已结束 {count} 个进程。",
     "partial": "已结束 {count} 个进程，{failed} 个没有权限或已退出。",
     "unchecked": "已结束 {count} 个进程；{failed} 个未结束，其中 {unchecked} 个无法检查关键进程状态。",
-    "failed": "无法结束 {name} 的进程树：{error}"
-  },
-  "error": {
-    "accessDenied": "没有权限结束 {name}。可在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法结束。",
-    "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝结束 {name}。该进程可能受系统或安全软件保护。",
-    "notFound": "{name} 已经退出。",
-    "critical": "{name} 是系统关键进程，结束该进程会导致系统崩溃，操作已阻止。",
-    "refused": "不能结束 {name}。",
-    "serviceOutdated": "没有权限结束 {name}。特权服务版本不兼容，更新服务后可重试。",
-    "generic": "无法结束 {name}：{error}",
-    "criticalityUnknown": "无法确认 {name} 是否为系统关键进程；已阻止结束。"
+    "failed": "无法结束 {name} 的进程树。{error}"
   },
   "priority": {
     "confirmTitle": "将 {name} 设为实时优先级？",
@@ -193,13 +193,13 @@
     }
   },
   "window": {
-    "failed": "无法操作 {name} 的窗口：{error}",
+    "failed": "无法操作 {name} 的窗口。{error}",
     "error": {
-      "accessDenied": "没有权限操作 {name} 的窗口。可改为以管理员身份运行 Argus 后重试。",
-      "accessDeniedPrivileged": "无法操作 {name} 的窗口：目标窗口拒绝了此操作。",
-      "windowRejected": "无法操作 {name} 的窗口：目标窗口拒绝了此操作。",
-      "notFound": "{name} 的窗口已关闭或进程已退出。",
-      "refused": "不能操作 {name} 的窗口。"
+      "accessDenied": "没有权限。请以管理员身份运行 Argus 后重试。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，目标窗口仍拒绝了此操作。",
+      "windowRejected": "目标窗口拒绝了此操作。",
+      "notFound": "窗口已关闭或进程已退出。",
+      "refused": "Argus 不允许操作该窗口。"
     }
   }
 }

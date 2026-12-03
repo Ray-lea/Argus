@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn errors_keep_their_wire_form() {
-        // The UI (`actions.error.<kind>`) and the service protocol read these tags.
+        // The UI (`actions.<action>.error.<kind>`) and the service protocol read these tags.
         let json = |e: ActionError| serde_json::to_string(&e).unwrap();
         assert_eq!(
             json(ActionError::AccessDenied),

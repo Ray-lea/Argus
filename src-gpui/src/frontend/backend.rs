@@ -802,10 +802,10 @@ impl Desktop {
             _ => "shell.search.processes",
         }
     }
-    /// The notice for a failed request. A process action whose cause is in
-    /// Windows's or the host's words says first which process and which
-    /// action failed (`failure_texts::process_failure`); its own texts for a
-    /// cause say so themselves.
+    /// The notice for a failed request. A process action says first which
+    /// process and which action failed (`failure_texts::process_failure`),
+    /// then why, unless the cause's sentence says it itself
+    /// (`failure_texts::names_what_failed`); a connection, which one.
     pub(in crate::frontend) fn action_error(
         &self,
         command: &str,
@@ -814,8 +814,11 @@ impl Desktop {
         error: &HostActionError,
     ) -> String {
         let cause = self.action_cause(command, pid, meta, error);
+        if let Some(notice) = failure_texts::connection_notice(command, meta, &cause) {
+            return notice;
+        }
         match failure_texts::process_failure(command) {
-            Some(key) if failure_texts::names_no_action(error) => argus_core::i18n::format(
+            Some(key) if failure_texts::names_what_failed(error) => argus_core::i18n::format(
                 key,
                 &[
                     ("name", &self.process_name(pid, meta)),
@@ -826,18 +829,25 @@ impl Desktop {
         }
     }
 
-    /// The process a notice names: as the list shows it, else by the name
-    /// the request carried (it may have exited meanwhile).
+    /// The process a notice names: as the request named it, the name its
+    /// menu, confirmation and success notice show; else as the list shows
+    /// it.
     fn process_name(&self, pid: Option<u32>, meta: &RequestMeta) -> String {
-        pid.and_then(|pid| {
-            self.snapshot
-                .as_deref()?
-                .processes
-                .iter()
-                .find(|p| p.pid == pid)
-                .map(model::title)
-        })
-        .unwrap_or_else(|| meta.target_name.clone().unwrap_or_default())
+        meta.target_name
+            .clone()
+            .filter(|name| !name.is_empty())
+            .or_else(|| self.listed_name(pid?))
+            .unwrap_or_default()
+    }
+
+    /// A process's name as the list shows it, while it is there.
+    pub(in crate::frontend) fn listed_name(&self, pid: u32) -> Option<String> {
+        self.snapshot
+            .as_deref()?
+            .processes
+            .iter()
+            .find(|p| p.pid == pid)
+            .map(model::title)
     }
 
     /// Why a request failed, for the notices that say what failed themselves
@@ -934,29 +944,38 @@ impl Desktop {
                 return result;
             }
         }
+        let group = if command == "run_task" {
+            Some("tasks.error")
+        } else if command == "set_startup_enabled" {
+            Some("startup.toggle.error")
+        } else if service {
+            Some("services.error")
+        } else if failure_texts::connection_failure(command).is_some() {
+            Some("connections.close.error")
+        } else {
+            None
+        };
         // Services are changed, not ended.
         let name = if service { service_name(meta) } else { name };
-        let key = format!(
-            "{}.{kind}",
-            if command == "run_task" {
-                "tasks.error"
-            } else if command == "set_startup_enabled" {
-                "startup.toggle.error"
-            } else if service {
-                "services.error"
-            } else {
-                "actions.error"
+        if let Some(group) = group {
+            let key = format!("{group}.{kind}");
+            let result = argus_core::i18n::format(&key, &[("name", &name)]);
+            if result != key {
+                return result;
             }
-        );
-        let result = argus_core::i18n::format(&key, &[("name", &name)]);
-        if result != key {
-            return result;
         }
         // No text of Argus's tells this cause (a failure Windows gave no
         // code for, say): what failed, where the notice names it.
         let unexplained = tr!("app.unexplained");
-        if let Some(key) = service_failure.or_else(|| failure_texts::process_failure(command)) {
+        if let Some(key) = service_failure {
             return argus_core::i18n::format(key, &[("name", &name), ("error", &unexplained)]);
+        }
+        // `action_error` names what failed before it.
+        if failure_texts::process_failure(command)
+            .or(failure_texts::connection_failure(command))
+            .is_some()
+        {
+            return unexplained;
         }
         match failure_texts::own_error_texts(command) {
             // Shown alone (`single_error` without a cause in other words).

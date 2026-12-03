@@ -693,7 +693,10 @@ export default function Replica({
     const name = row.label;
     setDialog(null);
     if (procs.some((p) => critical.has(p.pid))) {
-      say(`${name} 是系统关键进程，结束该进程会导致系统崩溃，操作已阻止。`, "error");
+      // As the app says it: what failed, then why (actions.end.failed,
+      // actions.endTree.failed, actions.end.error.critical).
+      const cause = "该进程是系统关键进程，结束它会导致系统崩溃，操作已阻止。";
+      say(tree ? `无法结束 ${name} 的进程树。${cause}` : `无法结束 ${name}。${cause}`, "error");
       return;
     }
     if (pids.includes(16072)) {

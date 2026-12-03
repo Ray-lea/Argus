@@ -244,14 +244,35 @@ pub struct RequestMeta {
     /// What a `control_service` request asked of the service, for the notice
     /// that names the operation that failed.
     pub service_action: Option<ServiceAction>,
+    /// The local and remote ends of a connection to close (`endpoint`), for
+    /// the notice that names it.
+    pub connection: Option<(String, String)>,
     pub generation: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
     pub history_part: HistoryPart,
     pub history_incremental: bool,
 }
 
+/// An address and port as the connections page writes them: an IPv6
+/// address in brackets.
+pub fn endpoint(address: &str, port: u16) -> String {
+    if address.contains(':') {
+        format!("[{address}]:{port}")
+    } else {
+        format!("{address}:{port}")
+    }
+}
+
 impl RequestMeta {
     pub fn from_json(args: &Value) -> Self {
+        let port = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_u64)
+                .and_then(|port| u16::try_from(port).ok())
+        };
+        let end = |address: &str, port_key: &str| {
+            Some(endpoint(args.get(address)?.as_str()?, port(port_key)?))
+        };
         Self {
             target_name: args.get("name").and_then(Value::as_str).map(str::to_owned),
             title: args.get("title").and_then(Value::as_str).map(str::to_owned),
@@ -269,6 +290,7 @@ impl RequestMeta {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             service_action: None,
+            connection: end("localAddress", "localPort").zip(end("remoteAddress", "remotePort")),
             generation: args.get("generation").and_then(Value::as_u64),
             history_tip: args
                 .get("tip")
@@ -1185,15 +1207,24 @@ impl UiCommand {
                 local_port,
                 remote_address,
                 remote_port,
-            } => (
-                AppCommand::CloseConnection {
-                    local_address,
-                    local_port,
-                    remote_address,
-                    remote_port,
-                },
-                RequestMeta::default(),
-            ),
+            } => {
+                let connection = Some((
+                    endpoint(&local_address, local_port),
+                    endpoint(&remote_address, remote_port),
+                ));
+                (
+                    AppCommand::CloseConnection {
+                        local_address,
+                        local_port,
+                        remote_address,
+                        remote_port,
+                    },
+                    RequestMeta {
+                        connection,
+                        ..Default::default()
+                    },
+                )
+            }
             Self::ControlProcessWindow {
                 pid,
                 create_time,

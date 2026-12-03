@@ -3,7 +3,17 @@
   "end": {
     "title": "End {name}?",
     "body": "PID {pid}. Unsaved data will be lost.",
-    "done": "Ended {name}."
+    "done": "Ended {name}.",
+    "failed": "Couldn't end {name}. {error}",
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still not end.",
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights. Windows or security software may protect this process.",
+      "notFound": "The process has already exited.",
+      "critical": "This is a critical system process. Ending it would crash Windows, so the action was blocked.",
+      "refused": "Argus doesn't allow ending this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
+      "criticalityUnknown": "Argus couldn't check whether this is a critical system process, so the action was blocked."
+    }
   },
   "endGroup": {
     "body": {
@@ -32,17 +42,7 @@
       "other": "Ended {count} processes; {failed} couldn't be ended (access denied or already exited)."
     },
     "unchecked": "Ended {count} processes; {failed} were not ended, including {unchecked} whose criticality could not be checked.",
-    "failed": "Couldn't end the process tree of {name}: {error}"
-  },
-  "error": {
-    "accessDenied": "Couldn't end {name}: access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still not end.",
-    "accessDeniedPrivileged": "Windows refused to end {name}, even with administrator rights. Windows or security software may protect this process.",
-    "notFound": "{name} has already exited.",
-    "critical": "{name} is a critical system process. Ending it would crash Windows, so the action was blocked.",
-    "refused": "{name} can't be ended.",
-    "serviceOutdated": "Couldn't end {name}: access denied. The privileged service version is incompatible; update the service and try again.",
-    "generic": "Couldn't end {name}: {error}",
-    "criticalityUnknown": "Could not check whether {name} is a critical system process. Termination was blocked."
+    "failed": "Couldn't end the process tree of {name}. {error}"
   },
   "priority": {
     "confirmTitle": "Set {name} to Realtime priority?",
@@ -265,13 +265,13 @@
     }
   },
   "window": {
-    "failed": "Couldn't control the window of {name}: {error}",
+    "failed": "Couldn't control the window of {name}. {error}",
     "error": {
-      "accessDenied": "Access to the window of {name} was denied. Run Argus as administrator and try again.",
-      "accessDeniedPrivileged": "Couldn't control the window of {name}: the window refused the operation.",
-      "windowRejected": "Couldn't control the window of {name}: the window refused the operation.",
-      "notFound": "The window of {name} has closed or the process has exited.",
-      "refused": "The window of {name} can't be controlled."
+      "accessDenied": "Access denied. Run Argus as administrator and try again.",
+      "accessDeniedPrivileged": "The window refused the operation, even with administrator rights.",
+      "windowRejected": "The window refused the operation.",
+      "notFound": "The window has closed or the process has exited.",
+      "refused": "Argus doesn't allow controlling this window."
     }
   }
 }

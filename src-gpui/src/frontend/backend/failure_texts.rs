@@ -1,15 +1,16 @@
 //! Which locale texts a failed action's notice is made of, apart from the
 //! state the notice reads names from.
 
-use crate::app_command::HostActionError;
+use crate::app_command::{HostActionError, RequestMeta};
 use argus_core::actions::ActionError;
 use argus_core::services::ServiceAction;
 
 /// The group of a process action with its own `actions.<group>.error.<kind>`
-/// texts. The general `actions.error` texts are about ending a process; these
-/// actions say what they could not do wherever the cause reads differently.
+/// texts for the causes of Argus's own.
 pub(super) fn own_error_texts(command: &str) -> Option<&'static str> {
     match command {
+        // A process and its tree fail for the same causes.
+        "kill_process" | "kill_process_tree" => Some("end"),
         "set_priority" => Some("priority"),
         "set_efficiency_mode" => Some("efficiency"),
         "set_suspended" => Some("suspend"),
@@ -22,25 +23,49 @@ pub(super) fn own_error_texts(command: &str) -> Option<&'static str> {
     }
 }
 
-/// The text that names which process action failed, before a cause in
-/// Windows's or the host's words, for the actions whose notice is the
-/// failure alone. Batches that name the action themselves
-/// (`actions.<group>.failed`) and dumps and debugging (`single_error`) are
-/// not here, so that no notice says it twice.
+/// The text that names which process action failed, before every cause,
+/// as the batch texts put it (`actions.<group>.failed`), for the actions
+/// whose notice is the failure alone: the action's own texts
+/// (`actions.<group>.error.<kind>`) give the cause only. Batches that name
+/// the action themselves and dumps and debugging (`single_error`) are not
+/// here, so that no notice says it twice.
 pub(super) fn process_failure(command: &str) -> Option<&'static str> {
     match command {
-        "kill_process" => Some("actions.error.generic"),
+        "kill_process" => Some("actions.end.failed"),
         "kill_process_tree" => Some("actions.endTree.failed"),
         "control_process_window" => Some("actions.window.failed"),
         _ => None,
     }
 }
 
-/// Whether the cause of `error` is in Windows's or the host's words, which
-/// do not say what failed. Ending the desktop's Explorer has its own
-/// sentence that does.
-pub(super) fn names_no_action(error: &HostActionError) -> bool {
-    error.cause().is_some() && !matches!(error, HostActionError::Action(ActionError::DesktopShell))
+/// Whether the notice for `error` says first what failed
+/// (`process_failure`), as it does for every cause but one: ending the
+/// desktop's Explorer has its own sentence that says it.
+pub(super) fn names_what_failed(error: &HostActionError) -> bool {
+    !matches!(error, HostActionError::Action(ActionError::DesktopShell))
+}
+
+/// The text that names the connection that could not be closed, from its
+/// two ends, before the cause: in Windows's or the host's words, or of
+/// Argus's own (`connections.close.error.<kind>`).
+pub(super) fn connection_failure(command: &str) -> Option<&'static str> {
+    (command == "close_connection").then_some("connections.close.failed")
+}
+
+/// The notice for a connection that could not be closed: its two ends, as
+/// the request recorded them (`RequestMeta::connection`), then `cause`.
+/// `None` for any other command.
+pub(super) fn connection_notice(command: &str, meta: &RequestMeta, cause: &str) -> Option<String> {
+    let key = connection_failure(command)?;
+    let (local, remote) = meta.connection.clone().unwrap_or_default();
+    Some(argus_core::i18n::format(
+        key,
+        &[
+            ("local", &local),
+            ("remote", &remote),
+            ("error", &cause.trim()),
+        ],
+    ))
 }
 
 /// Whether `command` changes a Windows service (and names it by the display
@@ -74,9 +99,10 @@ pub(super) fn service_failure(
 #[cfg(test)]
 mod tests {
     use super::{
-        changes_service, names_no_action, own_error_texts, process_failure, service_failure,
+        changes_service, connection_failure, connection_notice, names_what_failed, own_error_texts,
+        process_failure, service_failure,
     };
-    use crate::app_command::HostActionError;
+    use crate::app_command::{HostActionError, RequestMeta, UiCommand};
     use argus_core::actions::ActionError;
     use argus_core::i18n::{Locale, format_in, text_in};
     use argus_core::services::ServiceAction;
@@ -106,11 +132,15 @@ mod tests {
                 let own = format!("actions.{group}.error.{kind}");
                 for locale in Locale::ALL {
                     assert!(exists(locale, &own), "{own} missing in {locale:?}");
+                    // An outdated service is told alike for every action.
+                    if kind == "serviceOutdated" {
+                        continue;
+                    }
                     assert_ne!(
                         format_in(locale, &own, &[("name", &"x.exe")]),
                         format_in(
                             locale,
-                            &format!("actions.error.{kind}"),
+                            &format!("actions.end.error.{kind}"),
                             &[("name", &"x.exe")]
                         ),
                         "{own} in {locale:?}"
@@ -122,7 +152,74 @@ mod tests {
             own_error_texts("set_priority"),
             own_error_texts("set_efficiency_mode")
         );
-        assert_eq!(own_error_texts("kill_process"), None);
+    }
+
+    /// Ending a process or its tree, and controlling a window, have a text
+    /// for every cause of Argus's own they can meet, said after what failed
+    /// (`process_failure`), as other process actions say theirs.
+    #[test]
+    fn ending_and_windows_have_their_own_text_for_each_cause() {
+        crate::catalog::register();
+        let groups: [(&[&str], &str, &[&str]); 2] = [
+            (
+                &["kill_process", "kill_process_tree"],
+                "end",
+                &[
+                    "accessDenied",
+                    "accessDeniedPrivileged",
+                    "notFound",
+                    "critical",
+                    "criticalityUnknown",
+                    "refused",
+                    "serviceOutdated",
+                ],
+            ),
+            (
+                &["control_process_window"],
+                "window",
+                &[
+                    "accessDenied",
+                    "accessDeniedPrivileged",
+                    "windowRejected",
+                    "notFound",
+                    "refused",
+                ],
+            ),
+        ];
+        for (commands, group, kinds) in groups {
+            for command in commands {
+                assert_eq!(own_error_texts(command), Some(group), "{command}");
+                assert!(process_failure(command).is_some(), "{command}");
+            }
+            for kind in kinds {
+                let key = format!("actions.{group}.error.{kind}");
+                for locale in Locale::ALL {
+                    assert!(exists(locale, &key), "{key} missing in {locale:?}");
+                }
+            }
+        }
+    }
+
+    /// A cause that follows the process's name (`process_failure`) does not
+    /// name it again.
+    #[test]
+    fn a_cause_after_the_name_does_not_repeat_it() {
+        crate::catalog::register();
+        for group in ["end", "window"] {
+            for locale in Locale::ALL {
+                for kind in KINDS {
+                    let key = format!("actions.{group}.error.{kind}");
+                    if !exists(locale, &key) {
+                        continue;
+                    }
+                    let cause = format_in(locale, &key, &[("name", &"x.exe")]);
+                    assert!(
+                        !cause.contains("x.exe"),
+                        "{key} names the process in {locale:?}: {cause}"
+                    );
+                }
+            }
+        }
     }
 
     /// A cause the action's own texts give does not say again what the
@@ -131,7 +228,9 @@ mod tests {
     fn a_cause_does_not_repeat_what_failed() {
         crate::catalog::register();
         // Dumps and debugging show their causes alone, never after `failed`.
-        let heads: [(&str, &[&str]); 5] = [
+        let heads: [(&str, &[&str]); 7] = [
+            ("end", &["actions.end.failed", "actions.endTree.failed"]),
+            ("window", &["actions.window.failed"]),
             ("ioPriority", &["actions.ioPriority.failed"]),
             ("memoryPriority", &["actions.memoryPriority.failed"]),
             ("priority", &["actions.priority.failed"]),
@@ -205,21 +304,98 @@ mod tests {
         }
     }
 
+    /// What failed is said before any cause, Argus's own included, but for
+    /// Explorer's own sentence, which says it.
     #[test]
-    fn only_a_cause_in_other_words_gets_the_action_named() {
-        assert!(names_no_action(&HostActionError::Action(ActionError::Os {
-            code: 0x80070005
-        })));
-        assert!(names_no_action(&HostActionError::Routing("x".into())));
-        // Argus's own sentences say what failed.
-        assert!(!names_no_action(&HostActionError::Action(
+    fn what_failed_is_named_before_every_cause_but_explorers() {
+        for error in [
+            HostActionError::Action(ActionError::Os { code: 0x80070005 }),
+            HostActionError::Action(ActionError::AccessDenied),
+            HostActionError::Action(ActionError::WindowRejected),
+            HostActionError::Action(ActionError::Failed),
+            HostActionError::ServiceOutdated,
+            HostActionError::Routing("x".into()),
+        ] {
+            assert!(names_what_failed(&error), "{error:?}");
+        }
+        assert!(!names_what_failed(&HostActionError::Action(
             ActionError::DesktopShell
         )));
-        assert!(!names_no_action(&HostActionError::Action(
-            ActionError::AccessDenied
-        )));
-        assert!(!names_no_action(&HostActionError::ServiceOutdated));
-        assert!(!names_no_action(&HostActionError::Message("x".into())));
+    }
+
+    /// Closing a connection names its two ends before the cause, in every
+    /// language, with texts of its own for the causes of Argus's own.
+    #[test]
+    fn a_failed_close_names_the_connection() {
+        crate::catalog::register();
+        let key = connection_failure("close_connection").expect("a connection");
+        assert_eq!(connection_failure("kill_process"), None);
+        assert_eq!(process_failure("close_connection"), None);
+        for locale in Locale::ALL {
+            let text = format_in(
+                locale,
+                key,
+                &[
+                    ("local", &"192.0.2.1:50000"),
+                    ("remote", &"198.51.100.2:443"),
+                    ("error", &"0x80070005"),
+                ],
+            );
+            for part in ["192.0.2.1:50000", "198.51.100.2:443", "0x80070005"] {
+                assert!(text.contains(part), "{key} in {locale:?}: {text}");
+            }
+            for kind in ["accessDenied", "accessDeniedPrivileged", "serviceOutdated"] {
+                let cause = format!("connections.close.error.{kind}");
+                assert!(exists(locale, &cause), "{cause} missing in {locale:?}");
+            }
+        }
+    }
+
+    /// The notice for a failed close carries the two ends the request was
+    /// made for, from the menu's command and from the confirmation's
+    /// arguments alike, an IPv6 address in brackets, and then the cause.
+    #[test]
+    fn a_failed_close_notice_carries_both_ends_and_the_cause() {
+        crate::catalog::register();
+        let cases = [
+            (
+                ("192.0.2.10", 50000, "198.51.100.20", 443),
+                ["192.0.2.10:50000", "198.51.100.20:443"],
+            ),
+            (
+                ("2001:db8::10", 50001, "2001:db8::20", 8443),
+                ["[2001:db8::10]:50001", "[2001:db8::20]:8443"],
+            ),
+        ];
+        for ((local, local_port, remote, remote_port), ends) in cases {
+            let (_, meta) = UiCommand::CloseConnection {
+                local_address: local.into(),
+                local_port,
+                remote_address: remote.into(),
+                remote_port,
+            }
+            .into_request();
+            let confirmed = RequestMeta::from_json(&serde_json::json!({
+                "localAddress": local,
+                "localPort": local_port,
+                "remoteAddress": remote,
+                "remotePort": remote_port,
+            }));
+            assert_eq!(confirmed.connection, meta.connection);
+            let notice =
+                connection_notice("close_connection", &meta, " 0x80070005 ").expect("a connection");
+            for part in [ends[0], ends[1], "0x80070005"] {
+                assert!(notice.contains(part), "{part} not in {notice}");
+            }
+            assert!(!notice.contains("{"), "{notice}");
+            let local_at = notice.find(ends[0]).expect("local end");
+            let remote_at = notice.find(ends[1]).expect("remote end");
+            assert!(local_at < remote_at, "{notice}");
+        }
+        assert_eq!(
+            connection_notice("kill_process", &RequestMeta::default(), "x"),
+            None
+        );
     }
 
     #[test]
@@ -274,7 +450,8 @@ mod tests {
                 assert!(exists(locale, &cause), "{cause} missing in {locale:?}");
             }
             for key in [
-                "actions.error.accessDeniedPrivileged",
+                "actions.end.error.accessDeniedPrivileged",
+                "connections.close.error.accessDeniedPrivileged",
                 "actions.priority.error.accessDeniedPrivileged",
                 "actions.ioPriority.error.accessDeniedPrivileged",
                 "actions.memoryPriority.error.accessDeniedPrivileged",
@@ -294,7 +471,12 @@ mod tests {
     #[test]
     fn a_failure_and_its_cause_read_as_one_notice() {
         crate::catalog::register();
-        let mut keys = vec![];
+        let mut keys = vec![
+            "actions.end.failed".to_owned(),
+            "actions.endTree.failed".to_owned(),
+            "actions.window.failed".to_owned(),
+            "connections.close.failed".to_owned(),
+        ];
         for scope in ["actions", "actions.selection"] {
             for group in ["priority", "ioPriority", "memoryPriority"] {
                 keys.push(format!("{scope}.{group}.failed"));

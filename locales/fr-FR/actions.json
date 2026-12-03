@@ -3,7 +3,17 @@
   "end": {
     "title": "Terminer {name} ?",
     "body": "PID {pid}. Les données non enregistrées seront perdues.",
-    "done": "{name} a été terminé."
+    "done": "{name} a été terminé.",
+    "failed": "Impossible de terminer {name}. {error}",
+    "error": {
+      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Les processus protégés peuvent rester impossibles à terminer.",
+      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
+      "notFound": "Le processus est déjà terminé.",
+      "critical": "Il s’agit d’un processus système critique. Son arrêt ferait planter Windows ; l’opération a été bloquée.",
+      "refused": "Argus n’autorise pas l’arrêt de ce processus.",
+      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
+      "criticalityUnknown": "Argus n’a pas pu vérifier s’il s’agit d’un processus système critique ; l’opération a été bloquée."
+    }
   },
   "endGroup": {
     "body": {
@@ -37,17 +47,7 @@
       "other": "Processus terminés : {count} ; échecs : {failed} (accès refusé ou processus déjà terminés)."
     },
     "unchecked": "Processus arrêtés : {count} ; non arrêtés : {failed}, dont {unchecked} avec un état critique non vérifié.",
-    "failed": "Impossible de terminer l’arborescence des processus de {name} : {error}"
-  },
-  "error": {
-    "accessDenied": "Impossible de terminer {name} : accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Les processus protégés peuvent rester inaccessibles.",
-    "accessDeniedPrivileged": "Windows a refusé de terminer {name}, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
-    "notFound": "{name} est déjà terminé.",
-    "critical": "{name} est un processus système critique. Son arrêt ferait planter Windows ; l’opération a été bloquée.",
-    "refused": "{name} ne peut pas être terminé.",
-    "serviceOutdated": "Impossible de terminer {name} : accès refusé. La version du service privilégié est incompatible. Mettez le service à jour et réessayez.",
-    "generic": "Impossible de terminer {name} : {error}",
-    "criticalityUnknown": "Impossible de vérifier si {name} est un processus système critique. L’arrêt a été bloqué."
+    "failed": "Impossible de terminer l’arborescence des processus de {name}. {error}"
   },
   "priority": {
     "confirmTitle": "Définir la priorité de {name} sur Temps réel ?",
@@ -289,13 +289,13 @@
     }
   },
   "window": {
-    "failed": "Impossible de contrôler la fenêtre de {name} : {error}",
+    "failed": "Impossible de contrôler la fenêtre de {name}. {error}",
     "error": {
-      "accessDenied": "L’accès à la fenêtre de {name} a été refusé. Exécutez Argus en tant qu’administrateur et réessayez.",
-      "accessDeniedPrivileged": "Impossible de contrôler la fenêtre de {name} : la fenêtre a refusé l’opération.",
-      "windowRejected": "Impossible de contrôler la fenêtre de {name} : la fenêtre a refusé l’opération.",
-      "notFound": "La fenêtre de {name} a été fermée ou le processus est déjà terminé.",
-      "refused": "Impossible de contrôler la fenêtre de {name}."
+      "accessDenied": "Accès refusé. Exécutez Argus en tant qu’administrateur et réessayez.",
+      "accessDeniedPrivileged": "La fenêtre a refusé l’opération, même avec les droits d’administrateur.",
+      "windowRejected": "La fenêtre a refusé l’opération.",
+      "notFound": "La fenêtre a été fermée ou le processus est déjà terminé.",
+      "refused": "Argus n’autorise pas le contrôle de cette fenêtre."
     }
   }
 }

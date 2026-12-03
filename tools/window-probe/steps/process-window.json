@@ -39,6 +39,6 @@
     {"control":{"rowMenu":0}},
     {"control":{"keys":["up","up","up","up","right"]},"inspect":"menu","label":"light-submenu","expect":{"state.focus.in":"submenu","state.focus.item.label":"置于前台"},"capture":"window-submenu-light"},
     {"control":{"dismiss":true}},
-    {"control":{"resolve":{"command":"control_process_window","args":{"pid":1001,"createTime":100,"action":"minimize","name":"Editor"},"ok":false,"value":{"kind":"accessDenied"}}},"wait":500,"inspect":"layout","label":"window-denied-toast","expect":{"toasts.0":"没有权限操作 Editor 的窗口。可改为以管理员身份运行 Argus 后重试。"},"capture":"window-denied-light"}
+    {"control":{"resolve":{"command":"control_process_window","args":{"pid":1001,"createTime":100,"action":"minimize","name":"Editor"},"ok":false,"value":{"kind":"accessDenied"}}},"wait":500,"inspect":"layout","label":"window-denied-toast","expect":{"toasts.0":"无法操作 Editor 的窗口。没有权限。请以管理员身份运行 Argus 后重试。"},"capture":"window-denied-light"}
   ]
 }

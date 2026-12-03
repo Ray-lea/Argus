@@ -3,7 +3,17 @@
   "end": {
     "title": "¿Finalizar {name}?",
     "body": "PID {pid}. Los datos no guardados se perderán.",
-    "done": "{name} ha finalizado."
+    "done": "{name} ha finalizado.",
+    "failed": "No se pudo finalizar {name}. {error}",
+    "error": {
+      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se puedan finalizar los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "notFound": "El proceso ya ha finalizado.",
+      "critical": "Es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
+      "refused": "Argus no permite finalizar este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
+      "criticalityUnknown": "Argus no pudo comprobar si es un proceso crítico del sistema, por lo que se ha bloqueado la operación."
+    }
   },
   "endGroup": {
     "body": {
@@ -37,17 +47,7 @@
       "other": "Procesos finalizados: {count}; sin finalizar: {failed} (acceso denegado o ya finalizados)."
     },
     "unchecked": "Procesos finalizados: {count}; sin finalizar: {failed}, incluidos {unchecked} cuyo estado crítico no se pudo comprobar.",
-    "failed": "No se pudo finalizar el árbol de procesos de {name}: {error}"
-  },
-  "error": {
-    "accessDenied": "No se pudo finalizar {name}: acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Los procesos protegidos pueden seguir restringidos.",
-    "accessDeniedPrivileged": "Windows se negó a finalizar {name}, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
-    "notFound": "{name} ya ha finalizado.",
-    "critical": "{name} es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
-    "refused": "{name} no se puede finalizar.",
-    "serviceOutdated": "No se pudo finalizar {name}: acceso denegado. La versión del servicio privilegiado es incompatible. Actualice el servicio y vuelva a intentarlo.",
-    "generic": "No se pudo finalizar {name}: {error}",
-    "criticalityUnknown": "No se pudo comprobar si {name} es un proceso crítico del sistema. Se bloqueó la finalización."
+    "failed": "No se pudo finalizar el árbol de procesos de {name}. {error}"
   },
   "priority": {
     "confirmTitle": "¿Establecer la prioridad de {name} en Tiempo real?",
@@ -289,13 +289,13 @@
     }
   },
   "window": {
-    "failed": "No se pudo controlar la ventana de {name}: {error}",
+    "failed": "No se pudo controlar la ventana de {name}. {error}",
     "error": {
-      "accessDenied": "Se denegó el acceso a la ventana de {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
-      "accessDeniedPrivileged": "No se pudo controlar la ventana de {name}: la ventana rechazó la operación.",
-      "windowRejected": "No se pudo controlar la ventana de {name}: la ventana rechazó la operación.",
-      "notFound": "La ventana de {name} se ha cerrado o el proceso ya ha finalizado.",
-      "refused": "No se puede controlar la ventana de {name}."
+      "accessDenied": "Acceso denegado. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "accessDeniedPrivileged": "La ventana rechazó la operación, incluso con permisos de administrador.",
+      "windowRejected": "La ventana rechazó la operación.",
+      "notFound": "La ventana se ha cerrado o el proceso ya ha finalizado.",
+      "refused": "Argus no permite controlar esta ventana."
     }
   }
 }
