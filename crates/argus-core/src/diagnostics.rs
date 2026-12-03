@@ -382,10 +382,10 @@ pub fn failure(text: &str) -> Cow<'static, str> {
     keywords(&text).into()
 }
 
-/// The Win32 code as Rust ("(os error 5)") and windows-rs ("(0x80070005)")
-/// print it, or as the service's error text shows it after the system's
-/// sentence ("Access is denied. (5)", "拒绝访问。（5）": `service.osError`,
-/// which leaves out Rust's suffix), also inside a longer message.
+/// The Win32 code as Rust ("(os error 5)"), windows-rs and the interface
+/// (`os_message`, "(0x80070005)") print it, or as earlier versions showed it
+/// after the system's sentence ("Access is denied. (5)", "拒绝访问。（5）"),
+/// also inside a longer message.
 fn os_error(text: &str) -> Option<u32> {
     let rust = text.match_indices("os error ").find_map(|(at, _)| {
         if joined(text, at) {

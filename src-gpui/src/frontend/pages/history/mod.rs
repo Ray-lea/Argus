@@ -191,7 +191,11 @@ fn same_day(a: i64, b: i64) -> bool {
 fn with_offset(text: String, ts: i64, needed: bool) -> String {
     match local(ts) {
         Some(time) if needed => {
-            format!("{text} ({})", crate::regional::offset_label(time.offset()))
+            tr!(
+                "history.withOffset",
+                time = text,
+                offset = crate::regional::offset_label(time.offset())
+            )
         }
         _ => text,
     }

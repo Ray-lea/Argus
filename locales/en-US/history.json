@@ -70,6 +70,7 @@
     "customMenu": "Custom…"
   },
   "now": "Now",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "Live",
     "onTitle": "Pause following the latest readings",

@@ -503,7 +503,7 @@ fn build_row_menu(
         tr!(
             "history.copy.text",
             name = name.to_owned(),
-            pids = pids.join(", ")
+            pids = pids.join(&label("common.listSeparator"))
         )
     };
     vec![

@@ -99,7 +99,7 @@ impl Desktop {
         }
         let counter_volumes = disk.performance_volumes.as_deref().unwrap_or(&[]);
         let volume_note = (!counter_volumes.is_empty()).then(|| {
-            let volumes = counter_volumes.join(", ");
+            let volumes = counter_volumes.join(&label("common.listSeparator"));
             if counter_volumes.len() == 1 {
                 tr!("performance.disk.volumeCounters", volumes = volumes)
             } else {

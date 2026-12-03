@@ -70,6 +70,7 @@
     "customMenu": "カスタム…"
   },
   "now": "現在",
+  "withOffset": "{time}（{offset}）",
   "live": {
     "on": "ライブ",
     "onTitle": "最新値の追従を一時停止",

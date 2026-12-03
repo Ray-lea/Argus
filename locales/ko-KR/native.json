@@ -3,6 +3,9 @@
     "invalidRequest": "요청 매개 변수가 올바르지 않습니다.",
     "devTitle": "Argus 개발 버전",
     "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "오류 코드 {code}",
+    "sentences": "{first} {second}",
     "unexplained": "원인을 알 수 없습니다.",
     "failed": "작업을 완료하지 못했습니다. 원인을 알 수 없습니다."
   },
@@ -123,7 +126,6 @@
     "canceled": "관리자 권한 요청이 취소되어 서비스를 변경하지 않았습니다.",
     "timeout": "특권 서비스가 제때 응답하지 않았습니다. 상태를 새로 고쳐 작업 결과를 확인하세요.",
     "startDenied": "Windows가 특권 서비스 시작을 거부했습니다. 보통 보안 소프트웨어가 차단한 경우입니다. ‘{path}’를 보안 소프트웨어의 신뢰 목록이나 예외에 추가한 뒤 다시 시도하세요.",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "특권 서비스는 Windows에 등록되어 있지만 서비스 폴더가 없어 시작할 수 없습니다.",
       "owner": "특권 서비스는 Windows에 등록되어 있지만 권한 부여 기록이 없거나 읽을 수 없어 이용 권한을 부여받은 계정을 확인하지 못했습니다.",

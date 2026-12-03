@@ -3,6 +3,9 @@
     "invalidRequest": "Die Anforderungsparameter sind ungültig.",
     "devTitle": "Argus (Entwicklung)",
     "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Fehlercode {code}",
+    "sentences": "{first} {second}",
     "unexplained": "Die Ursache ist unbekannt.",
     "failed": "Der Vorgang konnte nicht abgeschlossen werden; die Ursache ist unbekannt."
   },
@@ -126,7 +129,6 @@
     "canceled": "Die Administratorfreigabe wurde abgebrochen. Der Dienst wurde nicht geändert.",
     "timeout": "Der privilegierte Dienst hat nicht rechtzeitig geantwortet; aktualisieren Sie den Status, um das Ergebnis zu bestätigen",
     "startDenied": "Windows hat den Start des privilegierten Dienstes verweigert, meist weil eine Sicherheitssoftware ihn blockiert. Fügen Sie „{path}“ den vertrauenswürdigen Programmen oder Ausnahmen der Sicherheitssoftware hinzu und versuchen Sie es erneut",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "Der privilegierte Dienst ist noch in Windows registriert, sein Ordner ist jedoch nicht mehr vorhanden; der Dienst kann nicht gestartet werden",
       "owner": "Der privilegierte Dienst ist noch in Windows registriert, sein Autorisierungseintrag fehlt jedoch oder ist nicht lesbar; das autorisierte Konto kann nicht bestätigt werden",

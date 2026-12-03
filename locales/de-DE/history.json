@@ -70,6 +70,7 @@
     "customMenu": "Benutzerdefiniert…"
   },
   "now": "Jetzt",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "Live",
     "onTitle": "Automatisches Folgen der neuesten Werte pausieren",

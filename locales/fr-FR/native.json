@@ -3,6 +3,9 @@
     "invalidRequest": "Les paramètres de la demande ne sont pas valides.",
     "devTitle": "Argus (développement)",
     "join": "{first} ; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Code d’erreur {code}",
+    "sentences": "{first} {second}",
     "unexplained": "La cause est inconnue.",
     "failed": "Impossible d’effectuer l’opération ; la cause est inconnue."
   },
@@ -127,7 +130,6 @@
     "canceled": "La demande d’autorisation d’administrateur a été annulée. Le service n’a pas été modifié.",
     "timeout": "Le service privilégié n’a pas répondu à temps ; actualisez le statut pour confirmer le résultat",
     "startDenied": "Windows a refusé de démarrer le service privilégié, généralement parce qu’un logiciel de sécurité l’a bloqué. Ajoutez « {path} » à la liste de confiance ou aux exclusions du logiciel de sécurité, puis réessayez",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "Le service privilégié est toujours inscrit dans Windows, mais son dossier n’existe plus ; il ne peut pas démarrer",
       "owner": "Le service privilégié est toujours inscrit dans Windows, mais son enregistrement d’autorisation est absent ou illisible ; le compte autorisé ne peut pas être confirmé",

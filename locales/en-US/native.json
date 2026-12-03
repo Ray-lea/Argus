@@ -3,6 +3,9 @@
     "invalidRequest": "The request parameters are invalid.",
     "devTitle": "Argus Dev",
     "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Error code {code}",
+    "sentences": "{first} {second}",
     "unexplained": "The cause is unknown.",
     "failed": "The operation couldn't be completed; the cause is unknown."
   },
@@ -126,7 +129,6 @@
     "canceled": "Administrator permission was canceled; the service wasn't changed",
     "timeout": "The privileged service didn't respond in time; refresh the status to confirm the result",
     "startDenied": "Windows refused to start the privileged service, usually because security software blocked it. Add “{path}” to the security software’s trusted list or exclusions, then try again",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "The privileged service is still registered in Windows, but its folder no longer exists, so it can't start",
       "owner": "The privileged service is still registered in Windows, but its authorization record is missing or unreadable, so the authorized account can't be confirmed",

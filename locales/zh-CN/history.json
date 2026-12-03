@@ -70,6 +70,7 @@
     "customMenu": "自定义…"
   },
   "now": "现在",
+  "withOffset": "{time}（{offset}）",
   "live": {
     "on": "实时",
     "onTitle": "暂停跟随最新读数",

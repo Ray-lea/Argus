@@ -9,13 +9,10 @@ use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, Taskmg
 use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
 
 /// Windows's words for a Win32 code in the interface language where Windows
-/// has them (`os_message`), with the code after them; the code alone where
-/// the system has no message for it.
+/// has them, with the code after them; the code alone where the system has
+/// no message for it (`os_message::win32_text`).
 pub(crate) fn win32_message(code: u32) -> String {
-    match os_message::message(os_message::win32_to_hresult(code)) {
-        Some(message) => tr!("service.osError", error = message, code = code),
-        None => format!("0x{code:08x}"),
-    }
+    os_message::win32_text(code)
 }
 
 pub(crate) fn format_handle_scan_issue(issue: &HandleScanIssue) -> String {
@@ -226,16 +223,16 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         DriverError::DeviceDisabled => tr!("sensorSetup.deviceDisabled"),
         DriverError::Cancelled => tr!("sensorSetup.cancelled"),
         DriverError::StartTimeout => tr!("sensorSetup.startTimeout"),
-        DriverError::DriverInUse { code } => {
-            format!(
-                "{} {}",
-                tr!("sensorSetup.driverInUse"),
-                win32_message(*code)
-            )
-        }
-        DriverError::Reboot { code: Some(code) } => {
-            format!("{} {}", tr!("sensorSetup.reboot"), win32_message(*code))
-        }
+        DriverError::DriverInUse { code } => tr!(
+            "app.sentences",
+            first = tr!("sensorSetup.driverInUse"),
+            second = win32_message(*code)
+        ),
+        DriverError::Reboot { code: Some(code) } => tr!(
+            "app.sentences",
+            first = tr!("sensorSetup.reboot"),
+            second = win32_message(*code)
+        ),
         DriverError::Reboot { code: None } => tr!("sensorSetup.reboot"),
         DriverError::Service { issue } => format_service_issue(issue),
         DriverError::Text { message } => message.clone(),

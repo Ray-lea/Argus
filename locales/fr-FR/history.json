@@ -70,6 +70,7 @@
     "customMenu": "Personnalisée…"
   },
   "now": "Maintenant",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "En direct",
     "onTitle": "Suspendre le suivi des dernières mesures",

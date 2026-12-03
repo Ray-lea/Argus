@@ -3,6 +3,9 @@
     "invalidRequest": "請求參數無效。",
     "devTitle": "Argus 開發版",
     "join": "{first}；{second}",
+    "osError": "{error}（{code}）",
+    "osCode": "錯誤碼 {code}",
+    "sentences": "{first}{second}",
     "unexplained": "原因不明。",
     "failed": "無法完成操作，原因不明。"
   },
@@ -123,7 +126,6 @@
     "canceled": "已取消系統管理員授權，未變更服務",
     "timeout": "特殊權限服務回應逾時，請重新整理狀態後確認操作結果",
     "startDenied": "Windows 拒絕啟動特殊權限服務，通常是安全軟體攔截了它。可將「{path}」加入安全軟體的信任清單或排除項目後重試",
-    "osError": "{error}（{code}）",
     "damaged": {
       "directory": "特殊權限服務仍在 Windows 中登錄，但服務目錄已不存在，服務無法啟動",
       "owner": "特殊權限服務仍在 Windows 中登錄，但授權記錄遺失或無法讀取，無法確認授權帳戶",

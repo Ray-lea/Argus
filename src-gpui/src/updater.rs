@@ -977,8 +977,8 @@ enum Failure {
 }
 
 impl Failure {
-    /// An io error's text carries its code ("(os error 5)") in any language.
-    /// What it shows is looked up in the interface language where Windows has
+    /// Rust's text for an io error carries its code ("(os error 5)") in any
+    /// language. What it shows is looked up in the interface language where Windows has
     /// it; what it logs keeps only the code.
     fn io(e: &std::io::Error) -> Self {
         Self::Other {
@@ -991,7 +991,7 @@ impl Failure {
     fn system(e: &windows::core::Error) -> Self {
         let code = e.code().0 as u32;
         Self::Other {
-            shown: argus_core::os_message::message(code).unwrap_or_else(|| format!("{code:#010X}")),
+            shown: argus_core::os_message::hresult_text(code),
             logged: argus_core::diagnostics::failure(&format!("{:#010x}", e.code().0 as u32)),
         }
     }

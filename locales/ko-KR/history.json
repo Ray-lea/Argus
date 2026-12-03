@@ -70,6 +70,7 @@
     "customMenu": "사용자 지정…"
   },
   "now": "현재",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "실시간",
     "onTitle": "최신 측정값 자동 갱신 일시 중지",

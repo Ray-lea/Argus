@@ -80,33 +80,41 @@ pub const fn win32_to_hresult(code: u32) -> u32 {
     }
 }
 
-/// An HRESULT as `windows::core::Error` prints itself ("message (0x80070005)"),
-/// from the code alone; the code alone where Windows has no message.
+/// Windows's message for an HRESULT with the code after it, joined as the
+/// interface language writes it (`app.osError`); the code alone, named as
+/// one (`app.osCode`), where Windows has no message.
+///
+/// Every code is shown as an HRESULT in hexadecimal ("0x80070005"), Win32
+/// codes converted with [`win32_to_hresult`]: one form whatever the source,
+/// the form Windows's own dialogs show, and one that
+/// `diagnostics::failure` reads back in any language.
 pub fn hresult_text(code: u32) -> String {
-    hresult_text_with(code, message(code))
+    hresult_text_with(code, message(code), i18n::locale())
 }
 
-fn hresult_text_with(code: u32, message: Option<String>) -> String {
+fn hresult_text_with(code: u32, message: Option<String>, locale: Locale) -> String {
+    let code = format!("{code:#010X}");
     match message {
-        Some(message) => format!("{message} ({code:#010X})"),
-        None => format!("{code:#010X}"),
+        Some(message) => i18n::format_in(
+            locale,
+            "app.osError",
+            &[("error", &message), ("code", &code)],
+        ),
+        None => i18n::format_in(locale, "app.osCode", &[("code", &code)]),
     }
 }
 
-/// An I/O error as Rust prints it ("message (os error 5)"), the system
-/// message looked up as above; the code alone where Windows has no message.
-/// Errors without an OS code keep their own text.
+/// [`hresult_text`] for a Win32 error code.
+pub fn win32_text(code: u32) -> String {
+    hresult_text(win32_to_hresult(code))
+}
+
+/// [`hresult_text`] for an I/O error's OS code. Errors without an OS code
+/// keep their own text.
 pub fn io_error(error: &std::io::Error) -> String {
     match error.raw_os_error() {
-        Some(code) => io_text_with(code, message(win32_to_hresult(code as u32))),
+        Some(code) => win32_text(code as u32),
         None => error.to_string(),
-    }
-}
-
-fn io_text_with(code: i32, message: Option<String>) -> String {
-    match message {
-        Some(message) => format!("{message} (os error {code})"),
-        None => format!("os error {code}"),
     }
 }
 
@@ -261,12 +269,28 @@ mod tests {
         assert_eq!(asked, 2);
     }
 
+    /// Each language joins the message and the code in its own words; the
+    /// wording is not checked, only that both are there, that the code alone
+    /// still shows, and that the log reads the same code back from any of
+    /// them.
     #[test]
-    fn without_any_message_the_code_is_shown_and_never_an_empty_text() {
-        assert_eq!(hresult_text_with(ACCESS_DENIED, None), "0x80070005");
-        assert_eq!(io_text_with(5, None), "os error 5");
-        assert!(hresult_text_with(ACCESS_DENIED, Some("m".into())).ends_with("(0x80070005)"));
-        assert!(io_text_with(5, Some("m".into())).ends_with("(os error 5)"));
+    fn the_message_and_the_code_are_shown_in_every_language() {
+        for locale in Locale::ALL {
+            let with = hresult_text_with(ACCESS_DENIED, Some("Contoso message.".into()), locale);
+            assert!(with.contains("Contoso message."), "{locale:?}: {with}");
+            assert!(with.contains("0x80070005"), "{locale:?}: {with}");
+            assert!(!with.contains("app.osError"), "{locale:?}: {with}");
+            let alone = hresult_text_with(ACCESS_DENIED, None, locale);
+            assert!(alone.contains("0x80070005"), "{locale:?}: {alone}");
+            assert!(!alone.contains("app.osCode"), "{locale:?}: {alone}");
+            for text in [with, alone] {
+                assert_eq!(
+                    crate::diagnostics::failure(&text),
+                    "access denied (os error 5)",
+                    "{locale:?}"
+                );
+            }
+        }
     }
 
     #[test]
