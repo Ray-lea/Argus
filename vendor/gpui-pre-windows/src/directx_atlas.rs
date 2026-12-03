@@ -38,8 +38,8 @@ struct DirectXAtlasTextures {
     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
-    // Empty dedicated color pages, detached from the live atlas until a
-    // replacement upload in this batch needs the same physical dimensions.
+    // Empty image pages, detached from the live atlas until an upload in this
+    // batch needs a page of the same format and physical dimensions.
     spares: Vec<DirectXAtlasTexture>,
     recycle_pages: bool,
     // Tiles uploaded since the renderer last took them. A recycled page or a
@@ -247,10 +247,10 @@ impl AtlasBackend for DirectXAtlasTextures {
             texture.allocator.deallocate(tile.tile_id.into());
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
-                let size = texture.allocator.size();
+                // Shared pages too: the small curves of a sample all leave
+                // theirs before the next sample's are painted.
                 if self.recycle_pages
                     && image_kind(id.kind)
-                    && size.width.max(size.height) > SHARED_PAGE_SIDE
                     && self.spares.len() < MAX_SPARE_PAGES
                     && texture.bytes()
                         + self

@@ -235,3 +235,58 @@ fn small_polychrome_tiles_do_not_pin_dedicated_chart_pages() {
     assert!(atlas.get_texture_view(next_chart.texture_id).is_none());
     assert!(atlas.get_texture_view(icon.texture_id).is_some());
 }
+
+#[test]
+fn an_emptied_shared_page_serves_the_next_sample_and_no_longer() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.finish_page_updates(true);
+    let size = Size {
+        width: DevicePixels(560),
+        height: DevicePixels(180),
+    };
+    let mask = |n| {
+        AtlasKey::Coverage(RenderImageParams {
+            image_id: ImageId(n),
+            frame_index: 0,
+        })
+    };
+    let put = |key| {
+        atlas
+            .get_or_insert_with(key, &mut || {
+                Ok(Some((size, Cow::Owned(vec![0; 560 * 180]))))
+            })
+            .unwrap()
+            .unwrap()
+    };
+    let spares = || atlas.0.lock().backend.spares.len();
+    // The curves of one sample share a page, and all of them leave it before
+    // the next sample's are painted.
+    let old = [put(mask(80)), put(mask(81))];
+    assert_eq!(old[0].texture_id, old[1].texture_id);
+    let view = atlas.get_texture_view(old[0].texture_id).unwrap();
+    atlas.remove(&mask(80));
+    assert_eq!(spares(), 0);
+    atlas.remove(&mask(81));
+    assert!(atlas.get_texture_view(old[0].texture_id).is_none());
+    assert_eq!(spares(), 1);
+    // A colour image needs the other format and leaves the page alone.
+    let color = insert_tile(&atlas, make_image_key(82), size);
+    assert_ne!(atlas.get_texture_view(color.texture_id).unwrap(), view);
+    let next = [put(mask(83)), put(mask(84))];
+    assert_eq!(next[0].texture_id, next[1].texture_id);
+    assert_eq!(atlas.get_texture_view(next[0].texture_id).unwrap(), view);
+    assert_eq!(spares(), 0);
+    // A page nothing asked for is released at the next draw...
+    atlas.remove(&mask(83));
+    atlas.remove(&mask(84));
+    assert_eq!(spares(), 1);
+    atlas.finish_page_updates(true);
+    assert_eq!(spares(), 0);
+    let later = put(mask(85));
+    assert_ne!(atlas.get_texture_view(later.texture_id).unwrap(), view);
+    // ...and at once in a window that is hidden or shows no wide chart.
+    atlas.finish_page_updates(false);
+    atlas.remove(&mask(85));
+    assert_eq!(spares(), 0);
+    assert!(atlas.get_texture_view(later.texture_id).is_none());
+}
