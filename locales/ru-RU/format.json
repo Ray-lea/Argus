@@ -8,5 +8,10 @@
   "uptimeExact": "{days}<u>д</u> {clock}",
   "sinceBoot": "При запуске системы",
   "monthDay": "{day} {month}",
-  "monthNames": "янв. февр. мар. апр. мая июн. июл. авг. сент. окт. нояб. дек."
+  "monthNames": "янв. февр. мар. апр. мая июн. июл. авг. сент. окт. нояб. дек.",
+  "dateTime": "{date}, {time}",
+  "range": {
+    "times": "{from}–{to}",
+    "dates": "{from} – {to}"
+  }
 }

@@ -200,20 +200,29 @@ fn with_offset(text: String, ts: i64, needed: bool) -> String {
         _ => text,
     }
 }
+/// A date and a time of day, joined as the language writes them.
+fn date_time(date: String, time: String) -> String {
+    tr!("format.dateTime", date = date, time = time)
+}
+/// Two times of one day as a span, with the language's connector.
+fn times_span(from: String, to: String) -> String {
+    tr!("format.range.times", from = from, to = to)
+}
+/// A span whose ends carry their own dates (two moments or two days),
+/// with the language's connector.
+fn dates_span(from: String, to: String) -> String {
+    tr!("format.range.dates", from = from, to = to)
+}
 /// A moment with its date: records span days, so even today's carry it.
 fn moment_label(ts: i64, seconds: bool) -> String {
-    format!("{} {}", month_day(ts), clock(ts, seconds))
+    date_time(month_day(ts), clock(ts, seconds))
 }
 /// A span of time between two moments, the date said once when they share it.
 fn range_label(from: i64, to: i64, seconds: bool) -> String {
     if same_day(from, to) {
-        format!("{}–{}", moment_label(from, seconds), clock(to, seconds))
+        times_span(moment_label(from, seconds), clock(to, seconds))
     } else {
-        format!(
-            "{} – {}",
-            moment_label(from, seconds),
-            moment_label(to, seconds)
-        )
+        dates_span(moment_label(from, seconds), moment_label(to, seconds))
     }
 }
 /// A clock tick: the date at midnight or for whole days, else the time.
@@ -232,7 +241,7 @@ fn edge_label(ts: i64, span: i64, now: i64) -> String {
     } else if same_day(ts, now) {
         clock(ts, span <= 15 * MINUTE)
     } else {
-        format!("{} {}", month_day(ts), clock(ts, false))
+        moment_label(ts, false)
     }
 }
 /// A duration in words: "2 小时 5 分钟".

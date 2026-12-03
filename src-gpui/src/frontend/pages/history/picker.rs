@@ -1158,11 +1158,13 @@ impl Desktop {
                 let start = hour.from;
                 let value = hour.value;
                 let split = hour.top.fract() != 0. || hour.bottom.fract() != 0.;
-                Some(format!(
-                    "{} {}–{} · {}",
-                    month_day(start),
+                let hours = times_span(
                     with_offset(clock(start, false), start, split),
                     with_offset(clock(hour.to, false), hour.to, split),
+                );
+                Some(format!(
+                    "{} · {}",
+                    date_time(month_day(start), hours),
                     value.map_or_else(|| label("history.picker.noRecord"), |v| heat_text(heat, v))
                 ))
             })
@@ -1521,7 +1523,7 @@ impl Desktop {
                     (glyph, color, label(&format!("history.picker.event.{kind}")))
                 }
             };
-            let mut detail = format!("{}–{}", clock(from, false), clock(to, false));
+            let mut detail = times_span(clock(from, false), clock(to, false));
             if !same_day(from, to - 1) {
                 detail = range_label(from, to, false);
             }
@@ -1661,7 +1663,7 @@ fn days_label(from: i64, to: i64) -> String {
         return range_label(from, to, false);
     }
     match date_of(to - 1).map(midnight) {
-        Some(last) if last > from => format!("{} – {}", month_day(from), month_day(last)),
+        Some(last) if last > from => dates_span(month_day(from), month_day(last)),
         _ => month_day(from),
     }
 }
