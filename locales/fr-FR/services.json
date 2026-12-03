@@ -74,5 +74,11 @@
     "refused": "Argus ne peut pas modifier le service {name}.",
     "serviceOutdated": "Impossible de modifier le service {name} : accès refusé. La version du service privilégié n’est pas compatible ; mettez le service à jour et réessayez.",
     "accessDeniedPrivileged": "Windows a refusé la modification du service « {name} ». Ce service est peut-être protégé par Windows ou par un logiciel de sécurité."
+  },
+  "failed": {
+    "start": "Impossible de démarrer le service {name} : {error}",
+    "stop": "Impossible d’arrêter le service {name} : {error}",
+    "restart": "Impossible de redémarrer le service {name} : {error}",
+    "startType": "Impossible de modifier le type de démarrage du service {name} : {error}"
   }
 }

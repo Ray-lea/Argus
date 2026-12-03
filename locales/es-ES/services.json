@@ -74,5 +74,11 @@
     "refused": "Argus no puede cambiar el servicio {name}.",
     "serviceOutdated": "No se pudo cambiar el servicio {name}: acceso denegado. La versión del servicio privilegiado no es compatible; actualiza el servicio e inténtalo de nuevo.",
     "accessDeniedPrivileged": "Windows ha rechazado el cambio en el servicio «{name}». Es posible que Windows o un programa de seguridad protejan este servicio."
+  },
+  "failed": {
+    "start": "No se pudo iniciar el servicio {name}: {error}",
+    "stop": "No se pudo detener el servicio {name}: {error}",
+    "restart": "No se pudo reiniciar el servicio {name}: {error}",
+    "startType": "No se pudo cambiar el tipo de inicio del servicio {name}: {error}"
   }
 }

@@ -52,13 +52,18 @@
       "one": "Priorität bei {count} Prozess geändert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet).",
       "other": "Priorität bei {count} Prozessen geändert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet)."
     },
-    "done": "Die Priorität von {name} wurde auf {priority} gesetzt."
+    "done": "Die Priorität von {name} wurde auf {priority} gesetzt.",
+    "error": {
+      "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus. Die Priorität geschützter Prozesse lässt sich möglicherweise weiterhin nicht ändern.",
+      "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
+      "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut."
+    }
   },
   "ioPriority": {
     "failed": "Die I/O-Priorität von {name} konnte nicht geändert werden. {error}",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus. Die I/O-Priorität geschützter Prozesse lässt sich möglicherweise weiterhin nicht ändern.",
-      "refused": "Die I/O-Priorität von {name} kann nicht geändert werden.",
+      "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
       "notFound": "{name} wurde bereits beendet."
     },
@@ -72,7 +77,7 @@
     "failed": "Die Speicherpriorität von {name} konnte nicht geändert werden. {error}",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus; geschützte Prozesse bleiben möglicherweise unerreichbar.",
-      "refused": "Die Speicherpriorität von {name} kann nicht geändert werden.",
+      "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
       "notFound": "{name} wurde bereits beendet."
     },
@@ -98,6 +103,11 @@
         "other": "Effizienzmodus für {count} Prozesse deaktiviert; fehlgeschlagen: {failed} (Zugriff verweigert oder bereits beendet)."
       },
       "done": "Effizienzmodus für {name} deaktiviert."
+    },
+    "error": {
+      "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus. Der Effizienzmodus geschützter Prozesse lässt sich möglicherweise weiterhin nicht ändern.",
+      "refused": "Argus lässt diese Änderung für diesen Prozess nicht zu.",
+      "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut."
     }
   },
   "suspend": {
@@ -110,7 +120,7 @@
     "confirm": "Anhalten",
     "error": {
       "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus; geschützte Prozesse bleiben möglicherweise unerreichbar.",
-      "refused": "{name} kann nicht angehalten oder fortgesetzt werden.",
+      "refused": "Es handelt sich um einen Systemprozess, Windows hat ihn eingefroren, oder beim Anhalten würden der Bildschirm oder Argus nicht mehr reagieren.",
       "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut.",
       "critical": "{name} ist ein kritischer Systemprozess. Das Anhalten würde Windows einfrieren; die Aktion wurde blockiert.",
       "stillSuspended": "{name} ist möglicherweise noch angehalten: Einige Threads konnten nicht fortgesetzt oder ihr Zustand nicht gelesen werden. Versuchen Sie es erneut."

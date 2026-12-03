@@ -5,6 +5,17 @@ use crate::app_command::{
 };
 use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
+mod failure_texts;
+
+/// The name a service's notices give it: the display name the menu passed
+/// along, else the key name.
+fn service_name(meta: &RequestMeta) -> String {
+    match meta.display.as_deref() {
+        Some(display) if !display.is_empty() => display.to_owned(),
+        _ => meta.target_name.clone().unwrap_or_default(),
+    }
+}
+
 /// The reads the pages repeat to keep external state current (`poll_page`
 /// and the like), as opposed to what an action or a control asks for.
 pub(in crate::frontend) fn polled(command: &str) -> bool {
@@ -775,7 +786,19 @@ impl Desktop {
                 &[("name", &name), ("error", &reason)],
             );
         }
+        let service = failure_texts::changes_service(command);
         if let Some(message) = error.localized_message() {
+            // A service says which of its operations failed before the
+            // cause in Windows's or the host's words.
+            if service
+                && let Some(key) = failure_texts::service_failure(command, meta.service_action)
+            {
+                let message = message.trim();
+                return argus_core::i18n::format(
+                    key,
+                    &[("name", &service_name(meta)), ("error", &message)],
+                );
+            }
             return message.into_owned();
         }
         let kind = error.kind();
@@ -812,35 +835,15 @@ impl Desktop {
                     .map(model::title)
             })
             .unwrap_or_else(|| meta.target_name.clone().unwrap_or_default());
-        // The general `actions.error` texts are about ending a process;
-        // suspending, the priority setters, dumps and debugging have their
-        // own wherever the cause differs.
-        let own = match command {
-            "set_suspended" => Some("suspend"),
-            "set_io_priority" => Some("ioPriority"),
-            "set_memory_priority" => Some("memoryPriority"),
-            "create_dump" => Some("dump"),
-            "debug_process" => Some("debug"),
-            "control_process_window" => Some("window"),
-            _ => None,
-        };
-        if let Some(action) = own {
+        if let Some(action) = failure_texts::own_error_texts(command) {
             let key = format!("actions.{action}.error.{kind}");
             let result = argus_core::i18n::format(&key, &[("name", &name)]);
             if result != key {
                 return result;
             }
         }
-        // Services are changed, not ended: they name the display name the
-        // menu passed along, else the key name.
-        let service = matches!(
-            command,
-            "control_service" | "set_service_start_type" | "set_service_start_type_registry"
-        );
-        let name = match meta.display.as_deref() {
-            Some(display) if service && !display.is_empty() => display.to_owned(),
-            _ => name,
-        };
+        // Services are changed, not ended.
+        let name = if service { service_name(meta) } else { name };
         let key = format!(
             "{}.{kind}",
             if command == "run_task" {

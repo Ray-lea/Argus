@@ -74,5 +74,11 @@
     "refused": "Argus はサービス {name} を変更できません。",
     "serviceOutdated": "サービス {name} を変更できませんでした: アクセスが拒否されました。特権サービスのバージョンに互換性がありません。サービスを更新してからもう一度お試しください。",
     "accessDeniedPrivileged": "Windows はサービス「{name}」の変更を拒否しました。このサービスは Windows またはセキュリティ ソフトによって保護されている可能性があります。"
+  },
+  "failed": {
+    "start": "サービス {name} を開始できませんでした: {error}",
+    "stop": "サービス {name} を停止できませんでした: {error}",
+    "restart": "サービス {name} を再起動できませんでした: {error}",
+    "startType": "サービス {name} のスタートアップの種類を変更できませんでした: {error}"
   }
 }

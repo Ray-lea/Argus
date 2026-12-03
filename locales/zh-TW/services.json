@@ -74,5 +74,11 @@
     "refused": "Argus 無法變更服務 {name}。",
     "serviceOutdated": "無法變更服務 {name}：存取遭拒。特權服務版本不相容，請更新服務後再試一次。",
     "accessDeniedPrivileged": "Windows 拒絕變更服務「{name}」。該服務可能受到系統或安全性軟體保護。"
+  },
+  "failed": {
+    "start": "無法啟動服務 {name}：{error}",
+    "stop": "無法停止服務 {name}：{error}",
+    "restart": "無法重新啟動服務 {name}：{error}",
+    "startType": "無法變更服務 {name} 的啟動類型：{error}"
   }
 }

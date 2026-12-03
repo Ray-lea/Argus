@@ -52,13 +52,18 @@
       "one": "Changed the priority of {count} process; {failed} couldn't be changed (access denied or already exited).",
       "other": "Changed the priority of {count} processes; {failed} couldn't be changed (access denied or already exited)."
     },
-    "done": "The priority of {name} has been set to “{priority}”."
+    "done": "The priority of {name} has been set to “{priority}”.",
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their priority.",
+      "refused": "Argus doesn't allow this change for this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
+    }
   },
   "ioPriority": {
     "failed": "Couldn't change the I/O priority of {name}. {error}",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their I/O priority.",
-      "refused": "The I/O priority of {name} can't be changed.",
+      "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "notFound": "{name} has already exited."
     },
@@ -72,7 +77,7 @@
     "failed": "Couldn't change the memory priority of {name}. {error}",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator; protected processes may still be out of reach.",
-      "refused": "The memory priority of {name} can't be changed.",
+      "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "notFound": "{name} has already exited."
     },
@@ -98,6 +103,11 @@
         "other": "Turned off Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited)."
       },
       "done": "Turned off Efficiency mode for {name}."
+    },
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their Efficiency mode.",
+      "refused": "Argus doesn't allow this change for this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
     }
   },
   "suspend": {
@@ -110,7 +120,7 @@
     "confirm": "Suspend",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator; protected processes may still be out of reach.",
-      "refused": "{name} can't be suspended or resumed.",
+      "refused": "It is a system process, frozen by Windows, or one whose suspension would stop the screen or Argus from responding.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "critical": "{name} is a critical system process. Suspending it would make Windows stop responding, so the action was blocked.",
       "stillSuspended": "{name} may still be suspended: some threads couldn't be resumed, or their state couldn't be read. Try again."

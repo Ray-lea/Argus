@@ -34,13 +34,18 @@
     "failed": "無法變更 {name} 的優先順序",
     "downgraded": "即時優先順序需要系統管理員權限，已改為「高」。",
     "partial": "已變更 {count} 個處理程序的優先順序，{failed} 個沒有權限或已結束。",
-    "done": "{name} 的優先順序已設為「{priority}」。"
+    "done": "{name} 的優先順序已設為「{priority}」。",
+    "error": {
+      "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更優先順序。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。"
+    }
   },
   "ioPriority": {
     "failed": "無法變更 {name} 的 I/O 優先順序。{error}",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更 I/O 優先順序。",
-      "refused": "無法變更 {name} 的 I/O 優先順序。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
       "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
       "notFound": "{name} 已經結束。"
     },
@@ -51,7 +56,7 @@
     "failed": "無法變更 {name} 的記憶體優先順序。{error}",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更記憶體優先順序。",
-      "refused": "無法變更 {name} 的記憶體優先順序。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
       "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
       "notFound": "{name} 已經結束。"
     },
@@ -68,6 +73,11 @@
       "failed": "無法為 {name} 關閉效率模式",
       "partial": "已為 {count} 個處理程序關閉效率模式，{failed} 個沒有權限或已結束。",
       "done": "已為 {name} 關閉效率模式。"
+    },
+    "error": {
+      "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更效率模式。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。"
     }
   },
   "suspend": {
@@ -77,7 +87,7 @@
     "confirm": "暫停",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法暫停或繼續。",
-      "refused": "{name} 無法暫停或繼續。",
+      "refused": "此處理程序為系統處理程序、已由 Windows 凍結，或暫停後畫面或 Argus 會停止回應。",
       "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
       "critical": "{name} 是系統關鍵處理程序，暫停該處理程序會使 Windows 停止回應，操作已封鎖。",
       "stillSuspended": "{name} 可能仍處於暫停狀態：部分執行緒未能繼續，或無法讀取其狀態。請重試。"

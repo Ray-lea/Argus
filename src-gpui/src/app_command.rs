@@ -241,6 +241,9 @@ pub struct RequestMeta {
     pub debugger: Option<String>,
     pub locker: bool,
     pub registry_start_type_allowed: bool,
+    /// What a `control_service` request asked of the service, for the notice
+    /// that names the operation that failed.
+    pub service_action: Option<ServiceAction>,
     pub generation: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
     pub history_part: HistoryPart,
@@ -265,6 +268,7 @@ impl RequestMeta {
                 .get("registryStartTypeAllowed")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
+            service_action: None,
             generation: args.get("generation").and_then(Value::as_u64),
             history_tip: args
                 .get("tip")
@@ -1137,9 +1141,14 @@ impl UiCommand {
                 action,
                 display,
             } => (
-                AppCommand::ControlService { name, action },
+                AppCommand::ControlService {
+                    name: name.clone(),
+                    action,
+                },
                 RequestMeta {
+                    target_name: Some(name),
                     display,
+                    service_action: Some(action),
                     ..Default::default()
                 },
             ),
@@ -1149,8 +1158,12 @@ impl UiCommand {
                 display,
                 registry_start_type_allowed,
             } => (
-                AppCommand::SetServiceStartType { name, start_type },
+                AppCommand::SetServiceStartType {
+                    name: name.clone(),
+                    start_type,
+                },
                 RequestMeta {
+                    target_name: Some(name),
                     display,
                     registry_start_type_allowed,
                     ..Default::default()
