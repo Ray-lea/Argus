@@ -50,6 +50,15 @@ trait Ink: Copy + PartialEq {
     fn bounds(&self) -> Bounds<ScaledPixels>;
     /// The same primitive within another mask.
     fn with_mask(&self, mask: Bounds<ScaledPixels>) -> Self;
+    /// The same primitive within its ink: it draws the same pixels, since
+    /// masks lie on whole device pixels and draws cover only their ink.
+    /// Masks are snapped outward (`cover_bounds`), so an edge on a device
+    /// pixel can land one pixel apart from frame to frame as a list moves:
+    /// the clip of truncated text grows a pixel above or below its glyphs.
+    /// Compared within their ink, those draws match.
+    fn within_ink(&self) -> Self {
+        self.with_mask(self.ink())
+    }
     /// Largest corner radius and border width of a solid quad, and whether
     /// its interior is transparent.
     fn plain_fill(&self) -> Option<(f32, f32, bool)> {
@@ -700,6 +709,12 @@ impl Snapshot {
             lowest_moved: DrawOrder::MAX,
             moved: 0,
         };
+        // The strip that comes into view first: what lies in it then adds
+        // no rectangle of its own when the damage is joined (`damage_passes`
+        // gives up on too many).
+        for piece in subtract_rect(clip, copied) {
+            pass.include(piece);
+        }
         pass.match_kind(&self.shadows, &previous.shadows);
         pass.match_kind(&self.quads, &previous.quads);
         pass.match_kind(&self.underlines, &previous.underlines);
@@ -723,9 +738,6 @@ impl Snapshot {
                     pass.include_copied(rect);
                 }
             }
-        }
-        for piece in subtract_rect(clip, copied) {
-            pass.include(piece);
         }
         Some(Scrolled {
             copied,
@@ -891,17 +903,19 @@ impl ScrollPass<'_> {
                 ScaledPixels(self.copied.bottom as f32),
             ),
         );
-        // A primitive moved into the copy compares with one now by their
-        // masks within the copy only: there both show the same pixels,
-        // whether the mask moved along, holds the whole clip or is cut by
-        // its edge. Elsewhere its pixels are drawn (`scrolled`).
+        // Primitives compare within their ink (`Ink::within_ink`). One moved
+        // into the copy compares with one now by their masks within the copy
+        // only: there both show the same pixels, whether the mask moved
+        // along, holds the whole clip or is cut by its edge. Elsewhere its
+        // pixels are drawn (`scrolled`).
         let in_copy = |item: &T| {
+            let item = item.within_ink();
             let mask = item.mask().intersect(&copied);
             (mask.size.width.0 > 0. && mask.size.height.0 > 0.).then(|| item.with_mask(mask))
         };
         // How an old primitive can appear now: in place (0) or moved (1).
         let form = |item: &T, kind: u8| match kind {
-            0 => Some(*item),
+            0 => Some(item.within_ink()),
             _ => item.shifted(by, true).and_then(|moved| in_copy(&moved)),
         };
         self.scratch.used.clear();
@@ -930,14 +944,15 @@ impl ScrollPass<'_> {
                 if fresh(item) {
                     continue;
                 }
-                let own = bytes(item);
+                let settled = item.within_ink();
+                let own = bytes(&settled);
                 let mut moved_own: Option<Option<T>> = None;
                 for index in next..old.len().min(next + WINDOW) {
                     if used[index] {
                         continue;
                     }
                     let candidate = &old[index];
-                    let kind = if bytes(candidate) == own {
+                    let kind = if form(candidate, 0).is_some_and(|seen| bytes(&seen) == own) {
                         Some(0)
                     } else {
                         let moved_own = moved_own.get_or_insert_with(|| in_copy(item));
@@ -978,7 +993,7 @@ impl ScrollPass<'_> {
                     }
                 }
                 let moved_candidate = moved_own.unwrap_or_else(|| in_copy(item));
-                for (kind, candidate_own) in [(0u8, Some(*item)), (1, moved_candidate)] {
+                for (kind, candidate_own) in [(0u8, Some(settled)), (1, moved_candidate)] {
                     let Some(candidate_own) = candidate_own else {
                         continue;
                     };
@@ -1357,6 +1372,68 @@ mod tests {
             .scrolled(&list(0., near), clip, (0, -10), 300, 200, &none)
             .expect("copied pixels");
         assert!(drawn(&plan).len() > 1);
+    }
+
+    /// `list` with a label in each row, clipped to its text box within the
+    /// list, which `reach` grows upward, as the snapped clip of truncated
+    /// text does from one frame to the next.
+    fn labeled_list(offset: f32, reach: impl Fn(usize) -> f32) -> Snapshot {
+        let mut snapshot = list(offset, card(8.));
+        for index in 0..12 {
+            let y = 20. + offset + index as f32 * 20.;
+            let top = (y + 3. - reach(index)).max(20.);
+            let bottom = (y + 17.).min(120.);
+            snapshot.quads.push(Quad {
+                order: 3,
+                bounds: Bounds::new(
+                    point(ScaledPixels(10.), ScaledPixels(y + 4.)),
+                    size(ScaledPixels(140.), ScaledPixels(12.)),
+                ),
+                content_mask: ContentMask {
+                    bounds: Bounds::from_corners(
+                        point(ScaledPixels(8.), ScaledPixels(top)),
+                        point(ScaledPixels(152.), ScaledPixels(bottom.max(top))),
+                    ),
+                },
+                background: gpui::white().into(),
+                ..Default::default()
+            });
+        }
+        snapshot
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_label_clip_that_moves_a_pixel_outside_its_text_still_matches() {
+        let none = FreshTiles::default();
+        let clip = rect(0, 20, 200, 120);
+        let before = labeled_list(0., |_| 1.);
+        let steady = labeled_list(-10., |_| 1.)
+            .scrolled(&before, clip, (0, -10), 300, 200, &none)
+            .expect("copied pixels");
+        // Only the strip that came into view is drawn.
+        let strip = rect(0, 110, 200, 120);
+        assert!(
+            drawn(&steady).iter().all(|r| within(*r, strip)),
+            "{:?}",
+            drawn(&steady)
+        );
+        // Every other clip a pixel taller, above the label: the same pixels.
+        let jittered = labeled_list(-10., |index| if index % 2 == 0 { 2. } else { 1. })
+            .scrolled(&before, clip, (0, -10), 300, 200, &none)
+            .expect("copied pixels");
+        assert_eq!(drawn(&jittered), drawn(&steady));
+        assert_eq!(jittered.moved, steady.moved);
+        // A clip that cuts into the label shows other pixels: drawn again.
+        let cut = labeled_list(-10., |index| if index == 2 { -2. } else { 1. })
+            .scrolled(&before, clip, (0, -10), 300, 200, &none)
+            .expect("copied pixels");
+        assert!(
+            drawn(&cut)
+                .iter()
+                .any(|r| overlaps(r, &rect(10, 54, 150, 66))),
+            "{:?}",
+            drawn(&cut)
+        );
     }
 
     #[::core::prelude::v1::test]
@@ -2582,7 +2659,9 @@ mod tests {
             "unexpected damage in copied region: {:?}",
             plan.damage
         );
-        assert!(plan.moved >= 13 * 24);
+        // Rows 2–13 show in the copy, the last in part; row 14 lands in the
+        // strip coming into view, drawn whole.
+        assert_eq!(plan.moved, 12 * 24);
 
         // Verify per-scissor-rect batch bitmasks isolate disjoint batches.
         let mut scene = Scene::default();

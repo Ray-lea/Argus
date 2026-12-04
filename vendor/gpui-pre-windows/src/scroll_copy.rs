@@ -14,6 +14,11 @@ use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 pub(super) const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
 /// More separate rectangles than this are joined: each is a scissored pass.
 const MAX_PASSES: usize = 8;
+/// More separate rectangles than this, once the overlapping ones are
+/// joined, draw the frame the usual way: joining them down to `MAX_PASSES`
+/// costs the cube of their count, and so many scattered changes leave
+/// little worth copying.
+const JOIN_LIMIT: usize = 64;
 
 /// The last frame drawn while lists scroll.
 pub(super) struct ScrollCopy {
@@ -73,14 +78,33 @@ fn union(a: &RECT, b: &RECT) -> RECT {
     }
 }
 
+fn contains(outer: &RECT, inner: &RECT) -> bool {
+    outer.left <= inner.left
+        && outer.top <= inner.top
+        && outer.right >= inner.right
+        && outer.bottom >= inner.bottom
+}
+
 /// Adds `rect` to `rects`, joined with each one whose bounds together cover
 /// little more than the two: cells of a row, a rectangle and one inside it.
 /// Rows of a list span the same columns, and a strip down its edge touches
 /// them all: joining those (`merge_damage` would) draws the whole list.
+///
+/// No two listed rectangles join, so one inside a listed rectangle adds
+/// nothing, and one holding others replaces them without looking again at
+/// those before: a glyph inside its row's rectangle costs one pass, not one
+/// per rectangle listed.
 fn add_joined(rects: &mut Vec<RECT>, mut rect: RECT) {
     let mut index = 0;
     while index < rects.len() {
         let other = rects[index];
+        if contains(&other, &rect) {
+            return;
+        }
+        if contains(&rect, &other) {
+            rects.swap_remove(index);
+            continue;
+        }
         let joined = union(&rect, &other);
         if area(&joined) * 8 <= (area(&rect) + area(&other)) * 9 {
             rects.swap_remove(index);
@@ -112,6 +136,23 @@ fn join(rects: &mut Vec<RECT>, limit: usize) {
         rects.swap_remove(best.0);
         add_joined(rects, joined);
     }
+}
+
+/// The passes that draw `damage`: its rectangles joined to at most
+/// `MAX_PASSES`. `None` when more than `JOIN_LIMIT` stay apart, found before
+/// paying for the rest.
+fn damage_passes(damage: impl IntoIterator<Item = RECT>) -> Option<Vec<RECT>> {
+    let mut passes = Vec::new();
+    for rect in damage {
+        add_joined(&mut passes, rect);
+        if passes.len() > JOIN_LIMIT {
+            return None;
+        }
+    }
+    // Raster area costs more than passes: eight beat three and sixteen
+    // on the software rasterizer.
+    join(&mut passes, MAX_PASSES);
+    Some(passes)
 }
 
 impl DirectXRenderer {
@@ -229,13 +270,10 @@ impl DirectXRenderer {
             return Ok(false);
         };
         report.step("scrollMatch");
-        let mut damage = Vec::new();
-        for rect in plan.damage {
-            add_joined(&mut damage, rect);
-        }
-        // Raster area costs more than passes: eight beat three and sixteen
-        // on the software rasterizer.
-        join(&mut damage, MAX_PASSES);
+        let Some(damage) = damage_passes(plan.damage) else {
+            r.recycle(Some(now));
+            return Ok(false);
+        };
         let drawn: u64 = damage.iter().map(area).sum();
         // The usual way draws the whole clip at least.
         if drawn * 4 > area(&clip) * 3 {
@@ -524,8 +562,64 @@ fn arm_scroll_copy_timer(hwnd: HWND, delay: std::time::Duration) {
 
 #[cfg(test)]
 mod tests {
-    use super::{E_OUTOFMEMORY, canvas_allocated, scroll_offset_changed};
+    use super::{
+        E_OUTOFMEMORY, JOIN_LIMIT, MAX_PASSES, RECT, add_joined, canvas_allocated, contains,
+        damage_passes, scroll_offset_changed,
+    };
     use gpui::{Bounds, ScaledPixels, ScrollRegion, point, size};
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn a_rectangle_inside_a_listed_one_adds_nothing_and_one_around_others_replaces_them() {
+        let mut rects = vec![rect(0, 0, 100, 20), rect(0, 60, 100, 80)];
+        add_joined(&mut rects, rect(10, 4, 30, 16));
+        assert_eq!(rects, vec![rect(0, 0, 100, 20), rect(0, 60, 100, 80)]);
+        add_joined(&mut rects, rect(0, 50, 120, 90));
+        assert_eq!(rects, vec![rect(0, 0, 100, 20), rect(0, 50, 120, 90)]);
+        // Two that nearly cover their bounds still join.
+        add_joined(&mut rects, rect(100, 0, 110, 20));
+        assert_eq!(rects, vec![rect(0, 50, 120, 90), rect(0, 0, 110, 20)]);
+    }
+
+    #[test]
+    fn scattered_damage_past_the_limit_draws_the_usual_way() {
+        // Glyphs of rows a pixel apart from where the copy shows them: one
+        // rectangle each, none worth joining with the next.
+        let glyphs = |rows: i32| {
+            (0..rows).flat_map(|row| {
+                (0..40).map(move |column| {
+                    let (x, y) = (column * 30, row * 30);
+                    rect(x, y, x + 8, y + 12)
+                })
+            })
+        };
+        assert!(damage_passes(glyphs(100)).is_none());
+        // The same glyphs in the strip that came into view, listed after it
+        // (`Snapshot::scrolled` lists the strip first): one pass.
+        let strip = rect(0, 0, 1200, 3000);
+        assert_eq!(
+            damage_passes(std::iter::once(strip).chain(glyphs(100))),
+            Some(vec![strip])
+        );
+        // One row of forty stays under the limit, joined to a few passes
+        // that hold every glyph.
+        let row: Vec<RECT> = glyphs(1).collect();
+        assert!(row.len() <= JOIN_LIMIT);
+        let passes = damage_passes(row.clone()).expect("within the limit");
+        assert!(passes.len() <= MAX_PASSES);
+        assert!(
+            row.iter()
+                .all(|glyph| passes.iter().any(|pass| contains(pass, glyph)))
+        );
+    }
 
     #[test]
     fn missing_scroll_memory_keeps_the_drawn_frame_and_device_loss_propagates() {
