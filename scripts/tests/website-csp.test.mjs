@@ -51,3 +51,9 @@ test("CSP is inserted into the real head without changing script bytes", async (
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("every site response keeps browsers on HTTPS", async () => {
+  const headers = (await readFile(new URL("../../website/public/_headers", import.meta.url), "utf8")).replaceAll("\r", "");
+  const all = headers.split(/\n(?=\S)/).find(block => block.startsWith("/*\n"));
+  assert.match(all ?? "", /^  Strict-Transport-Security: max-age=\d+; includeSubDomains$/m);
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -91,6 +91,8 @@ test("release building retains both channels through serialization and verifies 
     assert.equal(built.files.installer.url, f.release.files.installer.url);
     assert.equal(upstreamCalls.filter(url => url.endsWith(".exe")).length, f.bodies.size);
     await writeDistribution(repoRoot, dir, built);
+    for (const service of [dir.downloads, dir.updates])
+      assert.match(await readFile(join(service, "_headers"), "utf8"), /^  Strict-Transport-Security: max-age=\d+; includeSubDomains$/m);
     await verifyLocalDownloads(dist, built);
     const checked = [];
     await verifyOnlineDownloads(built, { ...quiet, request: async url => {
