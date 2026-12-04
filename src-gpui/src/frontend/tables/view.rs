@@ -253,6 +253,41 @@ impl Desktop {
                 .view(table.entity_id()),
         )
     }
+    /// Scrolls the list to the row `key` as `strategy` says, once the table
+    /// shows the selection. Asked for at once, the scroll would be lost: the
+    /// table takes a selection made here when it next renders, and taking it
+    /// cancels the scroll (`mirror_selection`). The rows may also change
+    /// before then, so the row is found by its key.
+    pub(in crate::frontend) fn bring_into_view(
+        &mut self,
+        key: String,
+        strategy: ScrollStrategy,
+        cx: &mut Context<Self>,
+    ) {
+        self.table_chrome.reveal = Some((key, strategy));
+        cx.notify();
+    }
+    /// Whether the selected row shows whole in the list, scrolled as it is
+    /// (`inspectLayout`). Measured as the list measures it when asked to
+    /// scroll to a row: its rows are laid out to the device pixel, so at a
+    /// fractional scale they are not `ROW_HEIGHT` apart exactly.
+    pub(in crate::frontend) fn selected_row_in_view(&self, cx: &App) -> Option<bool> {
+        let index = self
+            .process
+            .selected
+            .get(&self.nav.page)
+            .and_then(|key| self.process.rows.iter().position(|row| &row.key == key))?;
+        let table = self.table_chrome.table.as_ref()?.read(cx);
+        let scroll = table.vertical_scroll_handle.0.borrow();
+        let size = scroll.last_item_size?;
+        let rows = self.process.rows.len() as f32;
+        let height = size.contents.height / rows;
+        let top = height * index as f32;
+        let scrolled = -scroll.base_handle.offset().y;
+        // Half a pixel either way for the sums' rounding.
+        let slack = px(0.5);
+        Some(top + slack >= scrolled && top + height <= scrolled + size.item.height + slack)
+    }
     /// Where the list draws the row at `index`, scrolled as it is: where a
     /// test presses on it (see `Tips::row_under` for the same measure).
     pub(in crate::frontend) fn row_bounds(&self, index: usize, cx: &App) -> Option<Bounds<Pixels>> {
@@ -504,6 +539,10 @@ impl Desktop {
             .get(&page)
             .and_then(|key| rows.iter().position(|r| &r.key == key));
         let picked = self.picked_indices();
+        let reveal =
+            self.table_chrome.reveal.take().and_then(|(key, strategy)| {
+                Some((rows.iter().position(|r| r.key == key)?, strategy))
+            });
         // Whether the table is laid out anew. The column totals read every
         // process and only that uses them: a frame that scrolls the list or
         // moves a highlight leaves them alone.
@@ -566,6 +605,12 @@ impl Desktop {
                 } else {
                     state.clear_selection(cx);
                 }
+            }
+            // Only now, after the selection above: taking it cancels a scroll
+            // asked for before (`bring_into_view`).
+            if let Some((index, strategy)) = reveal {
+                changed = true;
+                state.vertical_scroll_handle.scroll_to_item(index, strategy);
             }
             if *state.delegate().picked != picked {
                 changed = true;

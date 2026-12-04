@@ -173,6 +173,9 @@ pub(in crate::frontend) struct TableChromeState {
     pub filters: HashMap<&'static str, String>,
     pub pointer_in_table: bool,
     pub held_order: bool,
+    /// The row to bring into view, and how, once the table shows the
+    /// selection (`Desktop::bring_into_view`).
+    pub reveal: Option<(String, ScrollStrategy)>,
     pub horizontal: f32,
     pub header_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Table item under a touch contact, retained while live rows reorder.

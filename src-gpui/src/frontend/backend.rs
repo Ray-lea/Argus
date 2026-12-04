@@ -1538,14 +1538,13 @@ impl Desktop {
                 // list, with Ctrl too besides those picked.
                 self.process.last_select = None;
                 let action = if m.shift && self.nav.page == Page::Processes {
-                    FrontendAction::Pick(picks::Pick::Range(key, m.control))
+                    FrontendAction::Pick(picks::Pick::Range(key.clone(), m.control))
                 } else {
-                    FrontendAction::Select(key)
+                    FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                if let Some(table) = &self.table_chrome.table {
-                    table.update(cx, |state, cx| state.scroll_to_row(index, cx));
-                }
+                // As little as shows the row, as the table's own keys scroll.
+                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
             }
             cx.stop_propagation();
             return;

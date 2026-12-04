@@ -588,6 +588,7 @@ impl Desktop {
                 filters,
                 pointer_in_table: false,
                 held_order: false,
+                reveal: None,
                 horizontal: 0.,
                 header_bounds: Rc::new(RefCell::new(HashMap::new())),
                 touch: Default::default(),
