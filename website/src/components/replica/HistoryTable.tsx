@@ -603,8 +603,10 @@ export function HistoryTable({
       </div>
       <div className="a-table" style={{ "--cols": cols } as CSSProperties}>
         <div className="a-thead" role="row">
-          <button className="a-th h-name-head" aria-sort={sortKey === "name" ? (desc ? "descending" : "ascending") : "none"} onClick={() => changeSort("name")}>
-            {"名称" + (sortKey === "name" ? (desc ? " ↓" : " ↑") : "")}
+          <button className="a-th h-name-head" data-i18n="column" aria-sort={sortKey === "name" ? (desc ? "descending" : "ascending") : "none"} onClick={() => changeSort("name")}>
+            {/* The arrow stays apart so that the name is translated alone. */}
+            名称
+            {sortKey === "name" ? (desc ? " ↓" : " ↑") : ""}
           </button>
           {showTrend && (
             <span className="a-th" title="所选范围内的变化，读数与最上方的轨道一致">{`趋势 · ${trendNames[trend]}`}</span>
@@ -616,7 +618,8 @@ export function HistoryTable({
               key={c.key}
               onClick={() => changeSort(c.key)}
             >
-              {labels[c.key] + (sortKey === c.key ? (desc ? " ↓" : " ↑") : "")}
+              {labels[c.key]}
+              {sortKey === c.key ? (desc ? " ↓" : " ↑") : ""}
             </button>
           ))}
         </div>

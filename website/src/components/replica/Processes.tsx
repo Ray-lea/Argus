@@ -848,7 +848,7 @@ export function ProcessTable(t: TableProps) {
               )}
             </span>
             <span className="a-th-label">
-              <span>名称</span>
+              <span data-i18n="column">名称</span>
               {sortMark("name")}
             </span>
             {edge("name")}

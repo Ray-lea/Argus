@@ -9,8 +9,9 @@ export interface Dictionary {
   patterns: [string, string][];
   plurals?: Record<string, Record<string, string>>;
   // The application's format.json templates that join a date and a time and
-  // the ends of a span (scripts/locales.mjs `joinKeys`).
+  // the ends of a span (scripts/locales.mjs `joinKeys`), and its month names.
   joins: Record<Join, string>;
+  months: string[];
 }
 
 // One language per document: the server sets it as it renders a page's demo,
@@ -61,6 +62,9 @@ export function join(key: Join, values: Record<string, string>) {
   if (!template) return Object.values(values).join(" ");
   return template.replace(/\{(\w+)\}/g, (hole, name: string) => values[name] ?? hole);
 }
+// A month (0–11) as format.monthNames names it: "11" in Chinese, Japanese and
+// Korean, "Nov" in English. Like join, the result is in the page's language.
+export const month = (index: number) => current?.months?.[index] ?? String(index + 1);
 
 // A word that reads differently in one place (进程 is the page "Processes" in
 // the navigation, a "Process" column elsewhere) is looked up as context:text

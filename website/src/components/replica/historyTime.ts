@@ -1,4 +1,4 @@
-import { join, language, translate } from "./i18n";
+import { join, language, month, translate } from "./i18n";
 import { dateLocale } from "@/lib/languages";
 export const DAY = 86400;
 export const base = Date.UTC(2026, 10, 3, 21, 36) / 1000;
@@ -66,9 +66,9 @@ export type Span = [number, number];
 // messages a pattern cannot tell apart ("{time} 的进程", "{range} 的进程").
 export const fill = (template: string, values: Record<string, string>) =>
   translate(template).replace(/\{(\w+)\}/g, (hole, key: string) => values[key] ?? hole);
-// A month as format.monthNames names it: a number in Chinese, an abbreviation elsewhere.
-export const monthName = (year: number, month: number) =>
-  language() === "zh" ? String(month + 1) : format("/m", { month: "short" }).format(Date.UTC(year, month, 15));
+// A month (0–11) as format.monthNames names it: a number in Chinese, Japanese and
+// Korean, an abbreviation elsewhere.
+export const monthName = (index: number) => month(index);
 
 // The simulated computer sleeps between 01:00 and 07:00 each day.
 export function asleep(time: number) {

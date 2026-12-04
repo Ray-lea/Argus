@@ -277,7 +277,8 @@ export default function RangeDialog({
                     <button type="button" onClick={() => setMonth(([y, m]) => (m ? [y, m - 1] : [y - 1, 11]))}>
                       <Icon name="chevronLeft" size={14} />
                     </button>
-                    <b>{`${month[0]} 年 ${monthName(month[0], month[1])} 月`}</b>
+                    {/* Filled after translating: the month is named in the page's language already. */}
+                    <b translate="no">{fill("{year} 年 {month} 月", { year: String(month[0]), month: monthName(month[1]) })}</b>
                     <button type="button" onClick={() => setMonth(([y, m]) => (m === 11 ? [y + 1, 0] : [y, m + 1]))}>
                       <Icon name="chevronRight" size={14} />
                     </button>

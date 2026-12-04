@@ -33,15 +33,18 @@ function pattern(template) {
   return { names, regex: new RegExp("^" + body + "$", "s") };
 }
 const fill = (template, args) => template.replace(/\{(\w+)\}/g, (hole, key) => args[key] ?? hole);
-// How the language joins a date and a time, and the ends of a span; the
-// history page reads them from format.json (history/mod.rs `date_time`,
-// `times_span`, `dates_span`), and so does the demo (replica/historyTime.ts).
+// How the language joins a date and a time, and the ends of a span, and how
+// it names the months; the history page reads them from format.json
+// (history/mod.rs `date_time`, `times_span`, `dates_span`, `month_day`), and
+// so does the demo (replica/historyTime.ts).
 const joinKeys = ["dateTime", "range.times", "range.dates"];
-async function joins(tag) {
+async function formats(tag) {
   const catalog = flatten(JSON.parse(await readFile(join(repoRoot, "locales", tag, "format.json"), "utf8")));
   const missing = joinKeys.filter(key => typeof catalog[key] !== "string");
+  const months = String(catalog.monthNames ?? "").split(/\s+/).filter(Boolean);
+  if (months.length !== 12) missing.push("monthNames");
   if (missing.length) throw Error(`locales/${tag}/format.json lacks ${missing.join(", ")}`);
-  return Object.fromEntries(joinKeys.map(key => [key, catalog[key]]));
+  return { joins: Object.fromEntries(joinKeys.map(key => [key, catalog[key]])), months };
 }
 export async function prepareReplicaCatalogs({ strict = true } = {}) {
   const mapping = JSON.parse(await readFile(join(websiteRoot, "src/components/replica/i18n/catalog-map.json"), "utf8"));
@@ -50,10 +53,10 @@ export async function prepareReplicaCatalogs({ strict = true } = {}) {
     .sort((a,b) => b[1].replace(/\{\w+\}/g, "").length - a[1].replace(/\{\w+\}/g, "").length)
     .map(([key, value]) => ({ key, ...pattern(value) }));
   const tagOf = id => languages.find(item => item.id === id).tag;
-  const all = { zh: { exact: {}, patterns: [], joins: await joins(tagOf("zh")) }, en: { exact, patterns, joins: await joins(tagOf("en")) } }, missing = new Set();
+  const all = { zh: { exact: {}, patterns: [], ...(await formats(tagOf("zh"))) }, en: { exact, patterns, ...(await formats(tagOf("en"))) } }, missing = new Set();
   for (const { id, tag } of languages.filter(item => !["zh", "en"].includes(item.id))) {
     const app = await appCatalog(tag), messages = JSON.parse(await readFile(join(websiteRoot, "src/locales", id + ".json"), "utf8"));
-    const dictionary = { exact: {}, patterns: [], plurals: {}, joins: await joins(tag) };
+    const dictionary = { exact: {}, patterns: [], plurals: {}, ...(await formats(tag)) };
     const pick = (from, english, patterned) => {
       if (languages.some(item => item.name === from)) return from;
       const mapped = mapping[from];
