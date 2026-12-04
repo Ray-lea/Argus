@@ -845,6 +845,7 @@ export const exact: Record<string, string> = {
   "系统": "System",
   "中": "Medium",
   "应用": "Apps",
+  "picker:应用": "Apply",
   "后台进程": "Background processes",
   "Windows 进程": "Windows processes",
   "注册表（当前用户）": "Registry (current user)",

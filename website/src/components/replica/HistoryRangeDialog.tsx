@@ -497,7 +497,10 @@ export default function RangeDialog({
         </div>
         <div className="a-dialog-foot">
           <Button onClick={close}>取消</Button>
-          <button className="a-btn is-accent">应用</button>
+          {/* 应用 alone is "Apps" (the process groups); here it applies the range. */}
+          <button className="a-btn is-accent" data-i18n="picker">
+            应用
+          </button>
         </div>
       </form>
     </div>

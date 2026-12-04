@@ -449,6 +449,7 @@
   "系统": "details.json:integrityLevel.system",
   "中": "details.json:integrityLevel.medium",
   "应用": "processes.json:section.apps",
+  "picker:应用": "history.json:picker.apply",
   "后台进程": "processes.json:section.background",
   "Windows 进程": "processes.json:section.windows",
   "注册表（当前用户）": "startup.json:location.hkcuRun",
