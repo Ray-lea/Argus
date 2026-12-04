@@ -30,9 +30,9 @@
 ### 更新签名
 
 > [!IMPORTANT]
-> 保留已安装客户端信任的公钥，以及签名对版本号的校验。
+> 保留已安装客户端信任的公钥（包括 `updater.pqPubkeys` 中的后量子公钥），以及签名对版本号的校验。
 
-客户端使用 `resources/app.json` 中的公钥验证更新包和更新说明的签名与版本。签名工作流从 GitHub Secrets 读取私钥，具体流程见[提交与发布](release.md)。
+客户端使用 `resources/app.json` 中的公钥验证更新包和更新说明的签名与版本。列有后量子公钥时，客户端另校验 ML-DSA-65 签名，见[后量子签名](release.md#后量子签名)。签名工作流从 GitHub Secrets 读取私钥，具体流程见[提交与发布](release.md)。
 
 ### 诊断日志
 
