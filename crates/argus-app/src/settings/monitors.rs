@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use argus_core::monitors::{
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
     Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat,
+    ValueFormat, taskbar_names,
 };
 use serde::{Deserialize, Serialize};
 
@@ -129,6 +129,8 @@ pub struct TaskbarMonitorPatch {
     pub opacity: Option<u8>,
     pub display: Option<String>,
     pub format: Option<ValueFormat>,
+    /// Every reading's own name, in place of those saved.
+    pub names: Option<BTreeMap<String, String>>,
 }
 
 impl TaskbarMonitorPatch {
@@ -174,6 +176,9 @@ impl TaskbarMonitorPatch {
         if newer.format.is_some() {
             self.format = newer.format;
         }
+        if newer.names.is_some() {
+            self.names = newer.names;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -209,6 +214,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(format) = self.format {
             monitor.format = format.sanitized();
+        }
+        if let Some(names) = self.names {
+            monitor.names = taskbar_names(&names);
         }
     }
 }

@@ -21,6 +21,11 @@ impl Desktop {
             self.perf.history.release_detached();
             self.perf.history_parked.release_detached();
         }
+        // The taskbar name box is the components page's: another page (a
+        // key can switch with it open) leaves the name as it was.
+        if self.nav.page != Page::Components {
+            self.monitors.naming = None;
+        }
         match self.nav.page {
             Page::Processes => {
                 if self.snapshot.is_none() {

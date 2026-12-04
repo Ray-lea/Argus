@@ -35,6 +35,7 @@
   "metrics": {
     "title": "Angezeigte Werte",
     "desc": "Ziehen Sie eine Kategorie oder einen Wert, um die Reihenfolge zu ändern. Bei mehreren GPUs, Datenträgern oder Netzwerkadaptern lassen sich die Werte für jedes Gerät einzeln auswählen.",
+    "taskbarDesc": "Ziehen Sie eine Kategorie oder einen Wert, um die Reihenfolge zu ändern. Bei mehreren GPUs, Datenträgern oder Netzwerkadaptern lassen sich die Werte für jedes Gerät einzeln auswählen. Um einen ausgewählten Wert auf der Taskleiste umzubenennen, bewegen Sie den Zeiger darauf und klicken Sie auf ⋯ daneben.",
     "group": {
       "cpu": "CPU",
       "memory": "Speicher",
@@ -311,6 +312,14 @@
         "tenths": "1 Nachkommastelle",
         "bare": "Ohne %-Zeichen"
       }
+    },
+    "name": {
+      "open": "Auf der Taskleiste umbenennen",
+      "label": "Name auf der Taskleiste",
+      "hint": "Gilt nur für die Taskleistenanzeige, höchstens {max} Zeichen. Ohne Eingabe wird der Standardname verwendet.",
+      "preview": "Vorschau",
+      "reset": "Standardnamen wiederherstellen",
+      "shown": "„{name}“"
     }
   },
   "planned": {

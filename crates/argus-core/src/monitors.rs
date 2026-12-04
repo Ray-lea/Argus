@@ -653,6 +653,43 @@ pub struct TaskbarMonitor {
     /// the default, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub format: ValueFormat,
+    /// Readings' own names on the taskbar, by reading as saved in
+    /// `metrics`: one stands for the reading's device name and its
+    /// parameter's, which follow the language. A name stays while its
+    /// reading is not shown, for when it shows again. A map that does not
+    /// read (a hand edit) is empty, keeping the other settings.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub names: BTreeMap<String, String>,
+}
+
+/// The most characters a reading's own name on the taskbar takes.
+pub const MAX_TASKBAR_NAME: usize = 12;
+
+/// A reading's own name on the taskbar as typed: control characters as
+/// spaces, without spaces around it, cut to `MAX_TASKBAR_NAME` characters;
+/// none when nothing is left, for the reading's usual name.
+pub fn taskbar_name(typed: &str) -> Option<String> {
+    let plain = typed
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>();
+    let name = plain
+        .trim()
+        .chars()
+        .take(MAX_TASKBAR_NAME)
+        .collect::<String>();
+    let name = name.trim_end();
+    (!name.is_empty()).then(|| name.to_owned())
+}
+
+/// Readings' own names as kept: each by its reading as saved
+/// (`Reading::text`), cut as `taskbar_name` cuts it; a name for no reading
+/// this version knows, or with nothing left, goes.
+pub fn taskbar_names(names: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    names
+        .iter()
+        .filter_map(|(key, name)| Some((Reading::parse(key)?.text(), taskbar_name(name)?)))
+        .collect()
 }
 
 impl Default for TaskbarMonitor {
@@ -671,6 +708,7 @@ impl Default for TaskbarMonitor {
             opacity: 100,
             display: String::new(),
             format: ValueFormat::default(),
+            names: BTreeMap::new(),
         }
     }
 }
@@ -687,7 +725,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat};
+    use super::{
+        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
+        taskbar_name, taskbar_names,
+    };
+    use std::collections::BTreeMap;
 
     #[test]
     fn a_format_that_does_not_read_is_the_default_and_keeps_the_rest() {
@@ -729,6 +771,43 @@ mod tests {
             .average,
             1
         );
+    }
+
+    #[test]
+    fn names_are_cut_as_kept_and_a_map_that_does_not_read_is_empty() {
+        assert_eq!(taskbar_name("  CPU 温度 "), Some("CPU 温度".into()));
+        assert_eq!(taskbar_name("a\tb\n"), Some("a b".into()));
+        assert_eq!(taskbar_name(" \u{7} "), None);
+        // Cut to twelve characters, not bytes, without a space at the end.
+        assert_eq!(
+            taskbar_name("显卡温度显卡温度显卡温度显卡"),
+            Some("显卡温度显卡温度显卡温度".into())
+        );
+        assert_eq!(taskbar_name("Graphics     d"), Some("Graphics".into()));
+        let names = BTreeMap::from([
+            ("cpuTemperature".to_owned(), " CPU 温度 ".to_owned()),
+            ("gpu@pci:10de".to_owned(), "dGPU".to_owned()),
+            ("cpu@nothing".to_owned(), "CPU".to_owned()),
+            ("memory".to_owned(), "   ".to_owned()),
+            ("sideways".to_owned(), "?".to_owned()),
+        ]);
+        assert_eq!(
+            taskbar_names(&names),
+            BTreeMap::from([
+                // A device on a metric that reads none is left out.
+                ("cpu".to_owned(), "CPU".to_owned()),
+                ("cpuTemperature".to_owned(), "CPU 温度".to_owned()),
+                ("gpu@pci:10de".to_owned(), "dGPU".to_owned()),
+            ])
+        );
+        let read = |names: serde_json::Value| -> TaskbarMonitor {
+            serde_json::from_value(serde_json::json!({ "style": "curves", "names": names }))
+                .unwrap()
+        };
+        assert_eq!(read(serde_json::json!({ "cpu": "处理器" })).names.len(), 1);
+        let edited = read(serde_json::json!({ "cpu": 3 }));
+        assert_eq!(edited.style, TaskbarStyle::Curves);
+        assert!(edited.names.is_empty());
     }
 
     #[test]

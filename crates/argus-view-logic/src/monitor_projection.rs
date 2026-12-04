@@ -1,7 +1,7 @@
 //! Pure monitor gauge, curve, device-key, and taskbar-cell projection logic
 //! shared between the desktop monitor, taskbar monitor, and device rail.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
@@ -1427,6 +1427,50 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
         .collect()
 }
 
+/// `groups`, as `taskbar_groups` makes them of `gauges`, under the
+/// readings' own names (`TaskbarMonitor::names`): a single value's name
+/// stands for its device's and its parameter's wherever it shows, a pair's
+/// goes before each rate's mark.
+pub fn with_names(
+    mut groups: Vec<TaskbarGroup>,
+    gauges: &[Gauge],
+    names: &BTreeMap<String, String>,
+) -> Vec<TaskbarGroup> {
+    for (group, gauge) in groups.iter_mut().zip(gauges) {
+        let Some(name) = names.get(&gauge.reading.text()) else {
+            continue;
+        };
+        match group.cells.as_mut_slice() {
+            [cell] => {
+                cell.label = name.clone();
+                cell.name = name.clone();
+            }
+            cells => {
+                for (cell, part) in cells.iter_mut().zip(&gauge.parts) {
+                    cell.label = format!("{name}{}", part.mark);
+                }
+            }
+        }
+    }
+    groups
+}
+
+/// What each of `gauges` goes by on the taskbar without a name of its own,
+/// where its device shows anyway: a single value's parameter after a
+/// reading of its device ("Temp"), else its short name ("CPU"); a pair's
+/// short name, before its rates' marks (none for every disk or adapter).
+pub fn usual_names(gauges: &[Gauge]) -> Vec<String> {
+    taskbar_groups(gauges, None)
+        .into_iter()
+        .zip(gauges)
+        .map(|(group, gauge)| match group.cells.as_slice() {
+            [cell] if !cell.name.is_empty() => cell.name.clone(),
+            [cell] => cell.label.clone(),
+            _ => gauge.short.clone(),
+        })
+        .collect()
+}
+
 /// The level of a pair's rate `index`: the faster carries the pair's (its
 /// limits are measured against the faster), the other none.
 pub fn pair_level(gauge: &Gauge, index: usize) -> Level {
@@ -1972,6 +2016,53 @@ mod tests {
         assert!(cells[0].run == cells[1].run && cells[1].run == cells[2].run);
         assert!(cells[2].run != cells[3].run && cells[3].run != cells[4].run);
         assert!(cells[4].run != cells[5].run);
+    }
+
+    #[test]
+    fn a_reading_of_its_own_name_goes_by_it_wherever_it_shows() {
+        let snap = snapshot();
+        let shown = gauges(
+            Some(&snap),
+            &plain(&[
+                Metric::Cpu,
+                Metric::CpuTemperature,
+                Metric::Network,
+                Metric::Memory,
+            ]),
+            false,
+        );
+        let text = |key: &str| argus_core::i18n::text(&format!("components.metric.{key}"));
+        // Without names: the parameter after its device, a pair's marks
+        // alone, else the short name.
+        assert_eq!(
+            usual_names(&shown),
+            [
+                text("cpu.short"),
+                text("cpuTemperature.tag"),
+                String::new(),
+                text("memory.short"),
+            ]
+        );
+        let names = BTreeMap::from([
+            ("cpuTemperature".to_owned(), "核心".to_owned()),
+            ("network".to_owned(), "Net".to_owned()),
+            // Not shown: nothing to name.
+            ("gpu".to_owned(), "dGPU".to_owned()),
+        ]);
+        let groups = with_names(taskbar_groups(&shown, None), &shown, &names);
+        let cells = |index: usize| {
+            groups[index]
+                .cells
+                .iter()
+                .map(|cell| (cell.label.as_str(), cell.name.as_str()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(cells(0), [(text("cpu.short").as_str(), "")]);
+        assert_eq!(cells(1), [("核心", "核心")]);
+        assert_eq!(cells(2), [("Net↓", ""), ("Net↑", "")]);
+        assert_eq!(cells(3), [(text("memory.short").as_str(), "")]);
+        // The reading keeps its run: still one device with the CPU's.
+        assert_eq!(groups[0].cells[0].run, groups[1].cells[0].run);
     }
 
     fn several() -> Snapshot {

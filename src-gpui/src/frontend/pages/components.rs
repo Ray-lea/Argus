@@ -4,8 +4,11 @@
 //! settings, and the limits that colour their readings one of their own
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
+mod names;
 mod thresholds;
 mod value_format;
+
+pub(in crate::frontend) use names::NAME_BOX;
 
 use super::section_rail::RailEntry;
 use super::*;
@@ -797,6 +800,17 @@ impl Desktop {
             }
             let name = option_name(metric);
             let anchor_name = format!("{id}-{}-{key}", row.id);
+            // A reading the taskbar shows can be named there.
+            let named = (monitor == Monitor::Taskbar && on).then(|| {
+                let group = SharedString::from(format!("{anchor_name}-option"));
+                let controls = self.name_controls(
+                    names::chosen_text(chosen, row, metric),
+                    format!("{anchor_name}-name"),
+                    group.clone(),
+                    cx,
+                );
+                (group, controls)
+            });
             let keys = row
                 .metrics
                 .iter()
@@ -804,7 +818,9 @@ impl Desktop {
                 .collect::<Vec<_>>();
             let part = row.id.clone();
             let desktop = desktop.clone();
+            let (group, controls) = named.unzip();
             let element = Button::new(SharedString::from(anchor_name.clone()))
+                .when_some(group, |option, group| option.group(group))
                 .relative()
                 .h(px(OPTION))
                 .min_w_0()
@@ -827,6 +843,7 @@ impl Desktop {
                 })
                 .child(self.check_box(on, false))
                 .child(div().min_w_0().truncate().child(name))
+                .children(controls)
                 .child(record(&list, &row.id, key))
                 .when(test, |option| option.child(anchor(anchor_name)))
                 .on_mouse_down(
@@ -1066,7 +1083,11 @@ impl Desktop {
             id,
             "ListIcon",
             "components.metrics.title",
-            "components.metrics.desc",
+            match monitor {
+                Monitor::Desktop => "components.metrics.desc",
+                // How to name a reading on the taskbar, too.
+                Monitor::Taskbar => "components.metrics.taskbarDesc",
+            },
             body,
         )
     }
@@ -1569,6 +1590,8 @@ impl Desktop {
             ),
             style,
         ];
+        // The box asking a reading's name, over the page: it takes no room.
+        cards.extend(self.naming_layer(window, cx));
         // One row or two on a horizontal taskbar, and device-coloured values,
         // belong to the labels style alone.
         if labels {

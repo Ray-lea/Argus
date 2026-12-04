@@ -35,6 +35,7 @@
   "metrics": {
     "title": "Mesures affichées",
     "desc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
+    "taskbarDesc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique. Pour renommer une mesure choisie dans la barre des tâches, placez le pointeur dessus et cliquez sur ⋯ à côté.",
     "group": {
       "cpu": "CPU",
       "memory": "Mémoire",
@@ -311,6 +312,14 @@
         "tenths": "1 décimale",
         "bare": "Sans signe %"
       }
+    },
+    "name": {
+      "open": "Renommer dans la barre des tâches",
+      "label": "Nom dans la barre des tâches",
+      "hint": "Uniquement pour le moniteur de barre des tâches, {max} caractères au plus. Laissez vide pour utiliser le nom par défaut.",
+      "preview": "Aperçu",
+      "reset": "Rétablir le nom par défaut",
+      "shown": "« {name} »"
     }
   },
   "planned": {
