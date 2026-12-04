@@ -1197,15 +1197,11 @@ impl Desktop {
                 .disabled(!identity_ready),
             );
         }
-        if self.held.desktop_shell.get().is_some_and(|shell| {
-            members
-                .iter()
-                .any(|member| shell.pid == member.pid && shell.create_time == member.create_time)
-        }) {
+        if let Some(shell) = desktop_shell_member(&members, self.held.desktop_shell.get()) {
             items.push(
                 MenuItem::new(
                     label("tasks.explorer.restart"),
-                    FrontendAction::Dialog("restartExplorer".into(), json!(primary)),
+                    FrontendAction::Dialog("restartExplorer".into(), json!(shell)),
                 )
                 .icon("RestartIcon"),
             );
@@ -1779,6 +1775,21 @@ fn shared_text(
         .then_some(first)
 }
 
+/// The member that is the desktop's own Explorer, whose identity a restart
+/// must name. An app group stands for its earliest-started member, and after
+/// a restart the new shell is usually the latest of the Explorer processes
+/// (a folder window may run in a process of its own).
+fn desktop_shell_member<'a>(
+    members: &[&'a argus_core::ProcessRow],
+    shell: Option<&crate::explorer::Identity>,
+) -> Option<&'a argus_core::ProcessRow> {
+    let shell = shell?;
+    members
+        .iter()
+        .copied()
+        .find(|member| member.pid == shell.pid && member.create_time == shell.create_time)
+}
+
 /// The single member of `row` whose window a "Window" submenu may
 /// control: the sole member of a single-process row, or the one member of an
 /// app group that owns a taskbar window (e.g. a Chromium/Electron host process
@@ -1852,7 +1863,8 @@ fn window_submenu(
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        FrontendAction, MenuItem, menu_origin, submenu_origin, tidy, window_submenu, window_target,
+        FrontendAction, MenuItem, desktop_shell_member, menu_origin, submenu_origin, tidy,
+        window_submenu, window_target,
     };
     use argus_core::app_windows::WindowState;
     use gpui_kit::{point, px, size};
@@ -1924,6 +1936,35 @@ mod tests {
             submenu_origin(point(px(100.), px(400.)), menu_size, 74., sub, viewport).y,
             px(402.)
         );
+    }
+
+    #[test]
+    fn explorer_restart_names_the_shell_rather_than_the_group_lead() {
+        use crate::explorer::Identity;
+        use argus_core::{ProcessBirthMs, ProcessRow};
+
+        let explorer = |pid, create_time| ProcessRow {
+            pid,
+            create_time: ProcessBirthMs(create_time),
+            ..Default::default()
+        };
+        // A folder window's own process, then the shell Windows restarted after it.
+        let folder = explorer(9100, 1_792_249_514_645);
+        let shell = explorer(10_240, 1_792_249_600_000);
+        let members = [&folder, &shell];
+        let identity = Identity {
+            pid: 10_240,
+            create_time: ProcessBirthMs(1_792_249_600_000),
+        };
+        let target = desktop_shell_member(&members, Some(&identity)).map(|p| p.pid);
+        assert_eq!(target, Some(10_240));
+        // A reused PID is another process; an unknown shell offers no restart.
+        let reused = Identity {
+            pid: 9100,
+            create_time: ProcessBirthMs(1_792_249_700_000),
+        };
+        assert!(desktop_shell_member(&members, Some(&reused)).is_none());
+        assert!(desktop_shell_member(&members, None).is_none());
     }
 
     #[test]
