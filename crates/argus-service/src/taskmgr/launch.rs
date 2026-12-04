@@ -19,7 +19,10 @@ use windows::Win32::System::Diagnostics::Debug::{
 use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::*;
-use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetShellWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
+};
 use windows::core::{PCWSTR, PWSTR};
 
 #[link(name = "kernel32")]
@@ -421,6 +424,26 @@ pub fn native() -> Result<Native> {
         |pid| Ok(limited.then(|| mark(pid)).flatten()),
     )?;
     Ok(Native { process, marker })
+}
+
+/// Starts Windows Task Manager through the shell when no IFEO debugger is
+/// active. On Windows 10, `taskmgr.exe` carries `highestAvailable` and
+/// `autoElevate`, so `CreateProcessW` from a limited split token fails with
+/// `ERROR_ELEVATION_REQUIRED` (740), while the shell honors `autoElevate`.
+pub fn shell_open_native() -> Result<()> {
+    let dir = system_directory()?;
+    let exe = wide(&dir.join("taskmgr.exe").to_string_lossy());
+    let directory = wide(&dir.to_string_lossy());
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR::null(),
+        lpFile: PCWSTR(exe.as_ptr()),
+        lpDirectory: PCWSTR(directory.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(super::errors::TaskmgrError::win)
 }
 
 impl Native {

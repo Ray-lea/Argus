@@ -102,7 +102,7 @@ DACL 检查通过不能说明拒绝一定来自防护软件：句柄权限、令
 
 ### 提升后的副本
 
-taskmgr.exe 的清单为 `asInvoker` 并声明 `autoElevate`。以管理员账户的标准权限（拆分令牌中的受限令牌）启动时，taskmgr.exe 请求 Windows 以管理员身份另行启动自己，随后以 `E_ABORT` 退出。提升后的副本由 Windows 创建，父进程是先启动的任务管理器，不带调试标志，因此仍经 IFEO 交给启动器。
+在 Windows 11 上，taskmgr.exe 的清单为 `asInvoker` 并声明 `autoElevate`。以管理员账户的标准权限（拆分令牌中的受限令牌）启动时，taskmgr.exe 请求 Windows 以管理员身份另行启动自己，随后以 `E_ABORT` 退出。提升后的副本由 Windows 创建，父进程是先启动的任务管理器，不带调试标志，因此仍经 IFEO 交给启动器。
 
 为此，原生路径在恢复线程前创建以新进程 PID 命名的会话内事件 `Local\Argus.Taskmgr.Native.<PID>`，并持有该进程的句柄，使这个 PID 在交接期间不被其他进程使用。
 
@@ -115,6 +115,12 @@ taskmgr.exe 的清单为 `asInvoker` 并声明 `autoElevate`。以管理员账�
 以提升令牌或没有拆分令牌的账户启动时不会产生副本，不创建事件。同名事件已经存在时不使用该事件，副本照常唤起 Argus。
 
 会话内的任意进程都能创建这一名称的事件，作用仅限于让固定路径、不带参数的 Windows 任务管理器代替 Argus 打开；是否提升仍由 Windows 对任务管理器的 UAC 判断决定。
+
+### Windows 10 的权限提升
+
+在 Windows 10 上，taskmgr.exe 的清单为 `highestAvailable` 并声明 `autoElevate`。受限令牌直接调用 `CreateProcessW` 会返回 `ERROR_ELEVATION_REQUIRED`（740）。
+
+此时若 IFEO 未设置调试器，通过外壳默认打开方式启动 `taskmgr.exe`，沿用系统 `autoElevate`。若 IFEO 已接管或位于启动器回退路径，则经 UAC 提权启动自身（界面使用 `--argus-taskmgr-native`，启动器使用 `--native`），由提升后的子进程带调试标志绕过 IFEO 启动原生任务管理器。用户在 UAC 提示中取消（`ERROR_CANCELLED`）或提权子启动器已报错时，启动器不再重复弹窗。
 
 ### 独立恢复程序
 
