@@ -32,6 +32,10 @@ pub fn code(value: u32) -> String {
         0x2000_0108 => "unsafe installer staging path",
         0x2000_0109 => "unsupported legacy installation layout",
         0x2000_010a => "driver device disabled",
+        0x2000_0110 => "foreign driver (service type)",
+        0x2000_0111 => "foreign driver (driver path)",
+        0x2000_0112 => "foreign driver (third-party location)",
+        0x2000_0113 => "foreign driver (version identity)",
         3010 | 1641 => "restart required",
         _ => unsafe_path_name(value)
             .or_else(|| category(value))
@@ -578,7 +582,8 @@ mod tests {
     #[test]
     fn numeric_and_chained_failures_keep_codes_without_free_form_messages() {
         for value in [
-            5, 109, 121, 232, 233, 1813, 0x80004005, 0x20000106, 0xc0000022,
+            5, 109, 121, 232, 233, 1813, 0x80004005, 0x20000106, 0x20000110, 0x20000111,
+            0x20000112, 0x20000113, 0xc0000022,
         ] {
             let output = code(value);
             assert!(output.contains(&format!("0x{value:08x}")));
