@@ -13,10 +13,17 @@ use gpui_kit::component::{ActiveTheme, GlobalState, Icon, IconName, Sizable};
 /// A caption button, as Windows draws its own.
 const BUTTON_WIDTH: f32 = 46.;
 const BUTTON_HEIGHT: f32 = 32.;
+/// Keep on top, minimize, maximize and close.
+const BUTTONS: f32 = 4.;
+const MIN_TITLE_WIDTH: f32 = 96.;
 /// The preference that keeps the main window above other windows.
 pub(super) const KEEP_ON_TOP: &str = "alwaysOnTop";
 /// The keep-on-top button, and its test anchor.
 pub(super) const KEEP_ON_TOP_BUTTON: &str = "caption-on-top";
+
+pub(super) fn compact(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) < BUTTON_WIDTH * BUTTONS + MIN_TITLE_WIDTH
+}
 
 impl Desktop {
     /// Whether the main window stays above other windows.
@@ -87,6 +94,7 @@ impl Desktop {
     /// Their colours are the component library's caption roles: the
     /// secondary fill, and Windows red under a white glyph for close.
     fn caption_buttons(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let compact = compact(window);
         let theme = cx.theme();
         let ink = theme.foreground;
         let plain = (
@@ -150,7 +158,7 @@ impl Desktop {
         div()
             .flex()
             .h(px(BUTTON_HEIGHT))
-            .child(keep)
+            .when(!compact, |buttons| buttons.child(keep))
             .child(native(
                 "minimize",
                 WindowControlArea::Min,

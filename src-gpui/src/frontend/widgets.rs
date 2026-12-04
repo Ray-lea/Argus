@@ -1731,7 +1731,7 @@ impl Desktop {
         );
         window.request_animation_frame();
         let shift = (1. - progress) * self.nav.page_direction;
-        let offset = if self.nav.nav_top {
+        let offset = if self.navigation_at_top(window) {
             point(px(shift * 32.), px(0.))
         } else {
             point(px(0.), px(shift * 24.))

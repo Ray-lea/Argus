@@ -257,6 +257,7 @@ pub(in crate::frontend) struct MenuItem {
     hint: Option<&'static str>,
     /// A quiet figure at the end of the row, such as "4/13".
     detail: Option<String>,
+    scrollable: bool,
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
     separator: bool,
@@ -273,6 +274,7 @@ impl MenuItem {
             danger: false,
             hint: None,
             detail: None,
+            scrollable: false,
             stay: false,
             separator: false,
             children: Vec::new(),
@@ -510,6 +512,7 @@ impl Desktop {
                 width_rows: None,
                 width_pending: false,
                 page_height: Rc::new(Cell::new(None)),
+                regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),
                 last_select: None,

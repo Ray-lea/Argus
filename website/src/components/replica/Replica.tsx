@@ -79,7 +79,7 @@ import {
 } from "./Processes";
 import { store, useShared, type Page } from "./store";
 import { exportTable, copyEntries, listCopy, rowCopy } from "./tableActions";
-import { Button, scaleOf, Segments, Select, slideIn, useIsoLayoutEffect } from "./widgets";
+import { Button, revealMenuRow, scaleOf, Segments, slideIn, useIsoLayoutEffect } from "./widgets";
 
 // Only the processes page shows at first; the others' code loads off the
 // first paint's path. React.lazy would hold a page that loads late behind a
@@ -223,6 +223,14 @@ export default function Replica({
     hidden: [],
     kernel: true,
   });
+  const [compactPerformance, setCompactPerformance] = useState(false);
+  const performanceDeviceMenuRef = useRef<((event: MouseEvent<HTMLButtonElement>) => void) | null>(null);
+  const publishPerformanceDeviceMenu = useCallback(
+    (handler: ((event: MouseEvent<HTMLButtonElement>) => void) | null) => {
+      performanceDeviceMenuRef.current = handler;
+    },
+    [],
+  );
   const [view, setView] = useState<View>("apps");
   // The list opens sorted by name, as the app's does.
   const [sort, setSort] = useState<SortKey>("name");
@@ -277,6 +285,7 @@ export default function Replica({
   const [motion, setMotion] = useState<Motion>("smooth");
   const [theme, setTheme] = useState<ThemeChoice>("site");
   const [scale, setScale] = useState(100);
+  const [compactCaption, setCompactCaption] = useState(false);
   const [fontSize, setFontSize] = useState(13);
   const [navLeft, setNavLeft] = useState(false);
   const [settingsSection, setSettingsSection] = useState("");
@@ -317,6 +326,7 @@ export default function Replica({
   const [tray, setTray] = useState<null | "tray" | "exited">(null);
   // The demo shows everything the app can, run as administrator.
   const [pinned, setPinned] = useState(false);
+  const togglePinned = () => setPinned((previous) => !previous);
   const [foreground,setForeground]=useState(true);
   const [hostActive,setHostActive]=useState(true);
   const [maximized, setMaximized] = useState(false);
@@ -365,6 +375,15 @@ export default function Replica({
       document.removeEventListener("visibilitychange", vis);
     };
   }, []);
+  useEffect(() => {
+    const appWindow = root.current?.querySelector<HTMLElement>(".a-window");
+    if (!appWindow) return;
+    const updateCaptionMode = () => setCompactCaption(Number.parseFloat(getComputedStyle(appWindow).width) < 280);
+    updateCaptionMode();
+    const observer = new ResizeObserver(updateCaptionMode);
+    observer.observe(appWindow);
+    return () => observer.disconnect();
+  }, [scale]);
   const sampledBefore = useRef(false);
   useEffect(() => {
     if (!running) return;
@@ -590,23 +609,36 @@ export default function Replica({
     setDetailsMode(mode);
   };
 
-  // The band shows where the page has room for it and ten rows under the
-  // header (the app's vitals.rs), or as the setting says; it folds over 250 ms.
   const processPage = useRef<HTMLDivElement>(null);
+  const rowsThroughFirstProcess = Math.max(1, rows.findIndex((row) => row.kind === "unit") + 1);
   const [bandFits, setBandFits] = useState(true);
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     const el = processPage.current;
-    if (!el) return;
+    const body = el?.closest<HTMLElement>(".a-body");
+    const bar = body?.querySelector<HTMLElement>(".a-page-bar");
+    const status = body?.querySelector<HTMLElement>(".a-status");
+    const header = el?.querySelector<HTMLElement>(".a-thead");
+    if (!el || !body || !bar || !status || !header) return;
     const measure = () => {
-      const head = el.querySelector<HTMLElement>(".a-thead")?.offsetHeight ?? 66;
-      setBandFits(el.clientHeight >= 128 + 10 + head + 10 * 30 + 10 + 2);
+      const rowHeight = el.querySelector<HTMLElement>(".a-tr[data-row]")?.offsetHeight || 30;
+      const tableChrome = header.offsetHeight + 10 + 2;
+      const tableMinimum = tableChrome + rowsThroughFirstProcess * rowHeight;
+      body.style.setProperty("--a-process-table-min", tableMinimum + "px");
+      body.style.setProperty("--a-process-bar-max", Math.max(38, body.clientHeight - status.offsetHeight - tableMinimum) + "px");
+      const pageHeight = body.clientHeight - bar.offsetHeight - status.offsetHeight;
+      const requiredRows = vitalsMode === "auto" ? Math.max(10, rowsThroughFirstProcess) : rowsThroughFirstProcess;
+      setBandFits(pageHeight >= 138 + tableChrome + requiredRows * rowHeight);
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [page]);
-  const bandShown = vitalsMode === "show" || (vitalsMode === "auto" && bandFits);
+    for (const element of [body, bar, status, header]) observer.observe(element);
+    return () => {
+      observer.disconnect();
+      body.style.removeProperty("--a-process-table-min");
+      body.style.removeProperty("--a-process-bar-max");
+    };
+  }, [page, rowsThroughFirstProcess, vitalsMode]);
+  const bandShown = vitalsMode !== "hide" && bandFits;
   // Clipped only while it folds or opens; the curves keep their usual path at rest.
   const [bandMoving, setBandMoving] = useState(false);
   const bandWas = useRef(bandShown);
@@ -1295,6 +1327,33 @@ export default function Replica({
           {historyAt === null ? "实时" : "回到最新"}
         </Button>
       </>
+    ) : page === "performance" && compactPerformance ? (
+      <>
+        {performancePages.order.map((id) =>
+          (id === "cpu" || id === "memory") && !performancePages.hidden.includes(id) ? (
+            <Button
+              key={id}
+              icon={id === "cpu" ? "chip" : "memory"}
+              title={id === "cpu" ? "CPU" : "内存"}
+              tour={"compact-device-" + id}
+              pressed={device === id}
+              onClick={() => setDevice(id)}
+            />
+          ) : null,
+        )}
+        <button
+          type="button"
+          className="a-btn is-icon"
+          aria-label="切换设备"
+          aria-haspopup="menu"
+          aria-expanded={menu?.anchor === "performance-device-picker"}
+          title="切换设备"
+          data-tour="performance-device-picker"
+          onClick={(event) => performanceDeviceMenuRef.current?.(event)}
+        >
+          <Icon name="ellipsis" size={14} />
+        </button>
+      </>
     ) : null;
   const searchBox = hasSearch && (
     <label
@@ -1333,7 +1392,7 @@ export default function Replica({
     <Navigation page={page} side={navLeft} open={navOpen} onToggle={() => setNavOpen(!navOpen)} onPage={go} />
   );
   const pageBar = useRef<HTMLDivElement>(null);
-  usePageBarFit(pageBar, [page, navLeft, lang]);
+  usePageBarFit(pageBar, [page, navLeft, lang, compactPerformance, performancePages.hidden]);
   const goHistorySettings = () => {
     setSettingsSection("data");
     go("settings");
@@ -1350,11 +1409,13 @@ export default function Replica({
         (navDrag ? " is-nav-resizing" : "") +
         (maximized ? " is-max" : "") +
         (dragging ? " is-dragging" : "") +
-        (tray ? " is-tray" : "")
+        (tray ? " is-tray" : "") +
+        (compactCaption ? " is-caption-compact" : "")
       }
       data-ui
       data-motion-off={!uiMotion || undefined}
       data-active={foreground&&hostActive&&!tray?"true":"false"}
+      data-performance-compact={page === "performance" && compactPerformance ? "true" : undefined}
       onPointerDownCapture={()=>setForeground(true)}
       onClickCapture={()=>setForeground(true)}
       data-window={tray ?? (maximized ? "maximized" : "normal")}
@@ -1395,9 +1456,10 @@ export default function Replica({
             <button
               type="button"
               aria-pressed={pinned}
+              data-i18n="caption"
               aria-label={pinned ? "取消置顶显示" : "置顶显示"}
               title={pinned ? "取消置顶显示" : "置顶显示"}
-              onClick={() => setPinned(!pinned)}
+              onClick={togglePinned}
             >
               <Icon name={pinned ? "pinFilled" : "pin"} size={14} />
             </button>
@@ -1452,7 +1514,7 @@ export default function Replica({
               }}
             />
           )}
-          <div className="a-body">
+          <div className={page === "processes" ? "a-body has-process-table" : "a-body"}>
             <div className="a-page-bar" ref={pageBar}>
               {navLeft ? <strong data-i18n="nav">{pages[pageIndex][1]}</strong> : navigation}
               <div className="a-page-actions">{controls}</div>
@@ -1480,6 +1542,12 @@ export default function Replica({
                         detail: "可拖放文件",
                         run: () => setDialog({ kind: "lock" }),
                       },
+                      ...(compactCaption
+                        ? [
+                            "-" as const,
+                            { label: translate("置顶显示", "caption"), icon: "pin" as const, checked: pinned, run: togglePinned },
+                          ]
+                        : []),
                       ...(hasSearch
                         ? [
                             {
@@ -1639,6 +1707,9 @@ export default function Replica({
                     threads={threads}
                     handles={handles}
                     onDevice={setDevice}
+                    onCompactChange={setCompactPerformance}
+                    onCompactDeviceMenu={publishPerformanceDeviceMenu}
+                    onAnchorMenu={filterMenu}
                     onMenu={(event, items) => showMenu({ x: event.clientX, y: event.clientY }, items)}
                   />
                 )}
@@ -1803,7 +1874,7 @@ export default function Replica({
                   title="指针位于进程列表上，行位置保持不变，读数照常刷新；移出列表后按当前排序重新排列。"
                 >
                   <Icon name="pointer" size={12} />
-                  排序已暂停
+                  {!compactCaption && "排序已暂停"}
                 </span>
               )}
               {/* The reading opens the rates above it; the pause button stays at the
@@ -1836,7 +1907,7 @@ export default function Replica({
                   }}
                 >
                   <i className="a-refresh-dot" />
-                  {paused || (ctrlHeld && sampled) ? "已暂停刷新" : `每 ${interval / 1000} 秒刷新`}
+                  {!compactCaption && (paused || (ctrlHeld && sampled) ? "已暂停刷新" : `每 ${interval / 1000} 秒刷新`)}
                   <Icon name="chevronUp" size={12} />
                 </button>
                 <button
@@ -1851,9 +1922,9 @@ export default function Replica({
                   <Icon name={paused ? "play" : "pause"} size={12} />
                 </button>
               </div>
-              <span className="a-privilege" title="Argus 正以管理员身份运行，可查看和结束绝大多数进程">
+              <span className="a-privilege" title="Argus 正以管理员身份运行，可查看和结束绝大多数进程" role={compactCaption ? "img" : undefined} aria-label={compactCaption ? "管理员" : undefined}>
                 <Icon name="shield" size={12} />
-                管理员
+                {!compactCaption && "管理员"}
               </span>
             </footer>
           </div>
@@ -2396,6 +2467,8 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
   const [place, setPlace] = useState<{ x: number; y: number } | null>(null);
   const [subPlace, setSubPlace] = useState<{ x: number; y: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const subEntry = sub === null ? null : items[sub];
+  const subLabel = subEntry && subEntry !== "-" ? subEntry.label : null;
   const children = sub !== null ? ((items[sub] as Exclude<MenuEntry, "-">).children ?? []) : null;
   useIsoLayoutEffect(() => {
     const el = box.current;
@@ -2406,8 +2479,11 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
     const x = menu.x + w > frame.clientWidth - 8 ? Math.max(8, menu.x - w) : menu.x;
     const y = menu.y + h > frame.clientHeight - 8 ? Math.max(8, menu.y - h) : menu.y;
     setPlace({ x, y });
-    el.focus({ preventScroll: true });
   }, [menu]);
+  useIsoLayoutEffect(() => {
+    if (!place) return;
+    box.current?.focus({ preventScroll: true });
+  }, [place]);
   useIsoLayoutEffect(() => {
     if (sub === null || !place) {
       setSubPlace(null);
@@ -2421,9 +2497,15 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
     // Beside its owner toward the free side, its first item level with the owner.
     const right = place.x + el.offsetWidth - 5;
     const x = right + sb.offsetWidth > frame.clientWidth - 8 ? Math.max(8, place.x + 5 - sb.offsetWidth + 4) : right - 4;
-    const y = Math.max(8, Math.min(frame.clientHeight - 8 - sb.offsetHeight, place.y + owner.offsetTop - 4));
+    const y = Math.max(8, Math.min(frame.clientHeight - 8 - sb.offsetHeight, place.y + owner.offsetTop - el.scrollTop - 4));
     setSubPlace({ x, y });
-  }, [sub, place]);
+    const initialScroll = el.scrollTop;
+    const followScroll = () => setSubPlace({
+      x, y: Math.max(8, Math.min(frame.clientHeight - 8 - sb.offsetHeight, y + initialScroll - el.scrollTop)),
+    });
+    el.addEventListener("scroll", followScroll);
+    return () => el.removeEventListener("scroll", followScroll);
+  }, [subLabel, place]);
   useEffect(() => {
     const close = (event: Event) => {
       if (event.target instanceof Element && menu.anchor && event.target.closest(`[data-tour="${menu.anchor}"]`))
@@ -2447,8 +2529,14 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
       setSubFocus(keyboard ? 0 : null);
       return;
     }
-    if (entry.stay) {
-      setItems((list) => flipInPlace(list, inSub ? sub : null, index));
+    if (entry.stay || entry.updateOnToggle) {
+      const nextItems = entry.updateOnToggle?.();
+      if (nextItems && inSub && subLabel) {
+        const owner = nextItems.findIndex((candidate) => candidate !== "-" && candidate.label === subLabel);
+        setSub(owner < 0 ? null : owner);
+        setFocus(owner < 0 ? null : owner);
+      }
+      setItems((list) => nextItems ?? flipInPlace(list, inSub ? sub : null, index));
       entry.run?.();
       return;
     }
@@ -2465,7 +2553,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
     }, 250);
   };
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    const inSub = sub !== null && subFocus !== null;
+    const inSub = sub !== null && (subFocus !== null || event.currentTarget === subBox.current);
     const list = inSub ? children! : items;
     const choices = usable(list);
     const current = inSub ? subFocus : focus;
@@ -2473,6 +2561,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
       setKeyboard(true);
       if (inSub) setSubFocus(to);
       else setFocus(to);
+      revealMenuRow(inSub ? subBox.current : box.current, to);
     };
     const at = current === null ? -1 : choices.indexOf(current);
     switch (event.key) {
@@ -2499,6 +2588,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
         if (inSub) {
           setSub(null);
           setSubFocus(null);
+          box.current?.focus({ preventScroll: true });
         }
         break;
       case "Enter":
@@ -2509,6 +2599,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
         if (inSub) {
           setSub(null);
           setSubFocus(null);
+          box.current?.focus({ preventScroll: true });
         } else onClose();
         break;
       case "Tab":
@@ -2554,7 +2645,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
           tabIndex={-1}
         >
           <span className="a-menu-icon">{glyph && <Icon name={glyph} />}</span>
-          {entry.label}
+          <span className="a-menu-label">{entry.label}</span>
           {entry.hint && <kbd>{entry.hint}</kbd>}
           {entry.detail && <span className="a-menu-detail">{entry.detail}</span>}
           {owner && (
@@ -2583,6 +2674,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
           ref={subBox}
           className="a-menu"
           role="menu"
+          onKeyDown={keys}
           onPointerEnter={() => clearTimeout(timer.current)}
           onContextMenu={(event) => event.preventDefault()}
           style={{ left: subPlace?.x ?? 0, top: subPlace?.y ?? 0, visibility: subPlace ? undefined : "hidden" }}

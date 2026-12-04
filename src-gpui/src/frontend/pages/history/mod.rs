@@ -836,12 +836,10 @@ impl Desktop {
         if let Some((_, width)) = self.perf.history.geometry.borrow().plot_x() {
             return width;
         }
-        let navigation = if self.nav.nav_top {
+        let navigation = if self.navigation_at_top(window) {
             0.
-        } else if self.nav.nav_expanded {
-            self.nav.nav_width + 8.
         } else {
-            48.
+            self.visible_side_nav_width(window) + if self.nav.nav_expanded { 8. } else { 0. }
         };
         (f32::from(window.viewport_size().width) - navigation - 24. - 2. * lanes::GUTTER - 40.)
             .max(120.)
