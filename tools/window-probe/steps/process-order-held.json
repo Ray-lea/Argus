@@ -1,5 +1,5 @@
 {
-  "about": "检查指针悬停时进程表的排序暂停：指针停在列表上时用 `sample` 改变 CPU 读数，行序保持不变；随后双击展开、折叠，以及单击展开按钮，展开的行跟在所属条目之后，其余行不移动；指针移出列表后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序。`inspectLayout.processTree` 的 `titles` 为各行标题，`heldOrder` 表示当前行序与排序结果不同。",
+  "about": "检查指针悬停时进程表的排序暂停：指针停在列表上时用 `sample` 改变 CPU 读数，行序保持不变，在行上右键打开菜单、指针在菜单上移动（菜单盖住列表）及按 Esc 关闭后仍保持；随后双击展开、折叠，以及单击展开按钮，展开的行跟在所属条目之后，其余行不移动；指针移出列表后恢复排序；菜单打开期间指针移出列表，菜单关闭后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序。`inspectLayout.processTree` 的 `titles` 为各行标题，`heldOrder` 表示当前行序与排序结果不同。",
   "window": [1400, 900],
   "steps": [
     {"control":{"page":"processes","view":"tree","details":false,"motion":"off","preference":{"processSort":{"key":"cpu","desc":true}},"sample":{"set":{"/system/processCount":6,"/processes":[
@@ -19,12 +19,27 @@
       {"pid":210,"ppid":200,"createTime":2,"name":"task.exe","description":"Task","path":"C:/Examples/task.exe","cpu":1,"privateWs":26214400},
       {"pid":300,"ppid":999,"createTime":3,"name":"orphan.exe","description":"Orphan","path":"C:/Examples/orphan.exe","cpu":0,"privateWs":10485760}
     ]}}},"wait":300,"inspect":"layout","label":"held","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Beta","processTree.titles.2":"Orphan","processTree.visibleRows":3,"processTree.heldOrder":true}},
+    {"control":{"pointer":{"at":"row:2","event":"context"}}},
+    {"control":{"pointer":{"event":"hover","dx":6,"dy":6}},"inspect":"layout","label":"menu-held","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Beta","processTree.titles.2":"Orphan","processTree.heldOrder":true},"capture":"menu-held"},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"menu-closed-held","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Beta","processTree.titles.2":"Orphan","processTree.heldOrder":true}},
     {"control":{"pointer":{"at":"row:0","event":"double"}},"wait":300,"inspect":"layout","label":"double-click-expanded","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Helper","processTree.titles.2":"Worker","processTree.titles.3":"Beta","processTree.titles.4":"Orphan","processTree.visibleRows":5,"processTree.expandedParents":1,"processTree.heldOrder":true},"capture":"double-click-expanded"},
     {"control":{"foldRow":0},"inspect":"layout","label":"folded","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Beta","processTree.titles.2":"Orphan","processTree.visibleRows":3,"processTree.heldOrder":true}},
     {"control":{"mouse":{"type":"move","x":28,"y":323}},"wait":100},
     {"control":{"mouse":{"type":"down","x":28,"y":323}},"wait":50},
     {"control":{"mouse":{"type":"up","x":28,"y":323}},"wait":300,"inspect":"layout","label":"second-expanded","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Beta","processTree.titles.2":"Task","processTree.titles.3":"Orphan","processTree.visibleRows":4,"processTree.heldOrder":true}},
     {"control":{"mouse":{"type":"move","x":700,"y":10}},"wait":300,"inspect":"layout","label":"released","expect":{"processTree.titles.0":"Beta","processTree.titles.1":"Task","processTree.titles.2":"Alpha","processTree.titles.3":"Orphan","processTree.visibleRows":4,"processTree.heldOrder":false}},
+    {"control":{"pointer":{"at":"row:1","event":"hover"}},"wait":100},
+    {"control":{"sample":{"set":{"/processes":[
+      {"pid":100,"ppid":0,"createTime":1,"name":"alpha.exe","description":"Alpha","path":"C:/Examples/alpha.exe","cpu":25,"privateWs":104857600,"appWindow":true},
+      {"pid":110,"ppid":100,"createTime":2,"name":"worker.exe","description":"Worker","path":"C:/Examples/worker.exe","cpu":1,"privateWs":52428800},
+      {"pid":120,"ppid":100,"createTime":4,"name":"helper.exe","description":"Helper","path":"C:/Examples/helper.exe","cpu":2,"privateWs":26214400},
+      {"pid":200,"ppid":0,"createTime":1,"name":"beta.exe","description":"Beta","path":"C:/Examples/beta.exe","cpu":20,"privateWs":83886080,"appWindow":true},
+      {"pid":210,"ppid":200,"createTime":2,"name":"task.exe","description":"Task","path":"C:/Examples/task.exe","cpu":1,"privateWs":26214400},
+      {"pid":300,"ppid":999,"createTime":3,"name":"orphan.exe","description":"Orphan","path":"C:/Examples/orphan.exe","cpu":0,"privateWs":10485760}
+    ]}}},"wait":300,"inspect":"layout","label":"held-again","expect":{"processTree.titles.0":"Beta","processTree.titles.2":"Alpha","processTree.heldOrder":true}},
+    {"control":{"pointer":{"at":"row:1","event":"context"}},"inspect":"layout","label":"menu-held-again","expect":{"processTree.titles.0":"Beta","processTree.heldOrder":true}},
+    {"control":{"mouse":{"type":"move","x":700,"y":10}},"inspect":"layout","label":"menu-left-list","expect":{"processTree.titles.0":"Beta","processTree.heldOrder":true}},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"menu-closed-released","expect":{"processTree.titles.0":"Alpha","processTree.titles.1":"Beta","processTree.heldOrder":false}},
     {"control":{"preference":{"holdOrderOnHover":false}}},
     {"control":{"pointer":{"at":"row:3","event":"hover"}},"wait":100},
     {"control":{"sample":{"set":{"/processes":[

@@ -148,6 +148,18 @@ fn mirror_selection(
         .borrow_mut()
         .deferred_scroll_to_item = None;
 }
+/// The pointer is off the list (`Desktop::leave_watch`): if the desktop still
+/// counts it there, it no longer does.
+fn pointer_gone(owner: &WeakEntity<Desktop>, window: &mut Window, cx: &mut App) {
+    let Some(desktop) = owner.upgrade() else {
+        return;
+    };
+    if !desktop.read(cx).table_chrome.pointer_in_table {
+        return;
+    }
+    desktop.update(cx, |this, cx| this.pointer_left_table(window, cx));
+    window.request_view_redraw(desktop.entity_id());
+}
 impl Desktop {
     /// Lays the current page's table out for its rows and the column widths.
     pub(super) fn configure_table(&mut self, cx: &mut Context<Self>) {
@@ -576,13 +588,16 @@ impl Desktop {
             // the pointer otherwise asks for its own render (`tips`).
             .hover_fills_in_place()
             .on_hover(cx.listener(|this, hovered, window, cx| {
-                this.table_chrome.pointer_in_table = *hovered;
-                if !hovered {
+                if *hovered {
+                    this.table_chrome.pointer_in_table = true;
+                } else if this.overlay.popup.is_some() || this.overlay.modal.is_some() {
+                    // A menu or dialog opened over the pointer ends the hover
+                    // without the pointer leaving the list: the rows stay held
+                    // under it and after it closes. Where the pointer goes
+                    // meanwhile, `leave_watch` follows.
                     this.table_chrome.tips.dismiss(window, cx);
-                    // Only the process list holds its order under the pointer.
-                    if this.nav.page == Page::Processes {
-                        this.rebuild_rows(false, cx);
-                    }
+                } else {
+                    this.pointer_left_table(window, cx);
                 }
                 // Outside the list, only the status bar says the order is
                 // held: the desktop draws its own tree again. Rows put back
@@ -600,7 +615,37 @@ impl Desktop {
                     .clone()
                     .cached(StyleRefinement::default().size_full()),
             )
+            .child(self.leave_watch(cx))
             .into_any_element()
+    }
+    /// Sees the pointer leave the list where the list's hover cannot: once a
+    /// menu or dialog has covered the pointer, the hover has ended already,
+    /// and the pointer can then move off the list, or out of the window,
+    /// with nothing said.
+    fn leave_watch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let owner = cx.entity().downgrade();
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                // The part of the list on screen: the details pane covers the
+                // rest while it slides open (`shift::clipped`).
+                let shown = bounds.intersect(&window.content_mask().bounds);
+                let moved = owner.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture && !shown.contains(&event.position) {
+                        pointer_gone(&moved, window, cx);
+                    }
+                });
+                let exited = owner.clone();
+                window.on_mouse_event(move |_: &MouseExitEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_gone(&exited, window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
     }
     /// Puts the table's own selection back on the selected row (or none), after
     /// a click the desktop did not turn into a selection.

@@ -26,6 +26,19 @@ impl Desktop {
     pub(in crate::frontend) fn hover_holds_order(&self) -> bool {
         self.prefs.get(HOLD_ORDER, true)
     }
+    /// The pointer has left the list: the process list sorts again, unless a
+    /// menu or dialog still holds it.
+    pub(in crate::frontend) fn pointer_left_table(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.table_chrome.pointer_in_table = false;
+        self.table_chrome.tips.dismiss(window, cx);
+        if self.nav.page == Page::Processes && !self.holds_order() {
+            self.rebuild_rows(false, cx);
+        }
+    }
     pub(in crate::frontend) fn rebuild_rows(&mut self, hold: bool, cx: &mut Context<Self>) {
         self.rebuild_rows_prepared(hold, None, cx);
     }
