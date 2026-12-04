@@ -92,4 +92,9 @@ test("demo dictionaries cover each language without untranslated fallbacks", asy
     assert.deepEqual(Object.keys(result.dictionaries[id].exact).sort(), Object.keys(base.exact).sort());
     assert.deepEqual(result.dictionaries[id].patterns.map(row => row[0]), base.patterns.map(row => row[0]));
   }
+  // The history page joins dates, times and spans as the application does.
+  for (const { id, tag } of languages) {
+    const format = JSON.parse(await readFile(new URL(`../../locales/${tag}/format.json`, import.meta.url), "utf8"));
+    assert.deepEqual(result.dictionaries[id].joins, { dateTime: format.dateTime, "range.times": format.range.times, "range.dates": format.range.dates }, id);
+  }
 });

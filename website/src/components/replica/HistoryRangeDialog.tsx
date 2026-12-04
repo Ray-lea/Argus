@@ -5,7 +5,7 @@ import { Button, Select } from "./widgets";
 import { Icon, type UiIcon } from "./icons";
 import { processes, readings, sampleAt } from "./model";
 import { byteRate } from "./metrics";
-import { asleep, base, clock, DAY, durationLabel, monthDay, monthName, type Span } from "./historyTime";
+import { asleep, base, clock, dateTime, DAY, durationLabel, fill, momentLabel, monthDay, monthName, rangeLabel, sameDay, timesSpan, type Span } from "./historyTime";
 import { translate } from "./i18n";
 
 // The custom range (history/picker.rs): the common ranges, a month of days with
@@ -168,9 +168,10 @@ export default function RangeDialog({
   const submit = () => {
     const a = parseLocal(from),
       b = follow ? now : parseLocal(to);
-    if (a === null || b === null) return setError(`时间格式应为 ${formatLocal(now)}`);
-    if (b <= a) return setError("结束时间应晚于开始时间");
-    if (b < FIRST || a > now) return setError(`所选时间内没有记录（最早记录于 ${monthDay(FIRST)} ${clock(FIRST, false)}）`);
+    // Translated as they are set: the times in them are written already.
+    if (a === null || b === null) return setError(fill("时间格式应为 {example}", { example: formatLocal(now) }));
+    if (b <= a) return setError(translate("结束时间应晚于开始时间"));
+    if (b < FIRST || a > now) return setError(fill("所选时间内没有记录（最早记录于 {first}）", { first: momentLabel(FIRST, false) }));
     const start = Math.max(a, FIRST);
     if (follow) apply([start, now], true);
     else apply([start, Math.min(b, now)], false);
@@ -226,12 +227,12 @@ export default function RangeDialog({
     return list;
   }, [eventDay, eventEnd, Math.floor(now / 300)]);
   const listed = events.filter((e) => filter === "all" || e.kind === filter).slice(0, 40);
-  const hint =
-    hover === null
-      ? "每格 1 小时"
-      : `${monthDay(cellStart(hover))} ${clock(cellStart(hover), false)}–${clock(cellStart(hover) + HOUR, false)} · ${
-          cells[hover] === null ? "无记录" : heatText(heat, cells[hover]!)
-        }`;
+  // The hovered hour, written in the page's language here and shown as it is.
+  const hovered =
+    hover !== null &&
+    `${dateTime(monthDay(cellStart(hover)), timesSpan(clock(cellStart(hover), false), clock(cellStart(hover) + HOUR, false)))} · ${
+      cells[hover] === null ? translate("无记录") : heatText(heat, cells[hover]!)
+    }`;
   return (
     <div
       className="a-scrim"
@@ -353,7 +354,11 @@ export default function RangeDialog({
                     />
                     结束于当前时间时跟随最新记录
                   </label>
-                  {error && <p className="h-range-error">{error}</p>}
+                  {error && (
+                    <p className="h-range-error" translate="no">
+                      {error}
+                    </p>
+                  )}
                 </div>
               </div>
               <button className="h-overview-toggle" type="button" aria-expanded={overview} onClick={() => setOverview(!overview)}>
@@ -364,7 +369,7 @@ export default function RangeDialog({
                 <div className="h-overview">
                   <div className="h-overview-head">
                     <b>30 天概览</b>
-                    <small>{hint}</small>
+                    {hovered ? <small translate="no">{hovered}</small> : <small>每格 1 小时</small>}
                     <Select label="30 天概览" value={heat} onChange={setHeat} options={heats.map(([value, label]) => ({ value, label }))} />
                   </div>
                   <div className="h-map-box">
@@ -455,8 +460,9 @@ export default function RangeDialog({
                 <div className="h-event-list a-scroll">
                   {listed.map((e) => {
                     const [name, icon, tone] = kinds[e.kind];
-                    let detail = `${clock(e.from, false)}–${clock(e.to, false)}`;
-                    if (e.peak) detail = `${detail} · 最高 ${e.peak}`;
+                    // Written in the page's language here and shown as it is.
+                    let detail = sameDay(e.from, e.to - 1) ? timesSpan(clock(e.from, false), clock(e.to, false)) : rangeLabel(e.from, e.to, false);
+                    if (e.peak) detail = fill("{time} · 最高 {peak}", { time: detail, peak: e.peak });
                     if (e.top) detail = `${detail} · ${e.top}`;
                     return (
                       <button
@@ -477,7 +483,7 @@ export default function RangeDialog({
                             <b>{name}</b>
                             <small>{durationLabel(e.to - e.from)}</small>
                           </span>
-                          <small>{detail}</small>
+                          <small translate="no">{detail}</small>
                         </span>
                       </button>
                     );

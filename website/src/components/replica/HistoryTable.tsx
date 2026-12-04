@@ -6,7 +6,7 @@ import { store, useShared } from "./store";
 import { Button, Segments, Select } from "./widgets";
 import { Icon, ProcessIcon } from "./icons";
 import { memory, processes, readings, heat, percent, type Process } from "./model";
-import { asleep, clock, durationLabel, fill, momentLabel, monthDay, rangeLabel, type Span } from "./historyTime";
+import { asleep, clock, durationLabel, fill, momentLabel, rangeLabel, type Span } from "./historyTime";
 import { byteRate, thousands, type ProcessKey } from "./metrics";
 import type { MenuEntry } from "./Pages";
 import { company } from "./Columns";
@@ -629,7 +629,7 @@ export function HistoryTable({
       </div>
       <footer className="a-busy-note">
         <span>
-          最早的记录 <b translate="no">{`${monthDay(-30 * 86400 + 9000)} ${clock(-30 * 86400 + 9000, false)}`}</b>
+          最早的记录 <b translate="no">{momentLabel(-30 * 86400 + 9000, false)}</b>
         </span>
         {recording.enabled ? (
           <span>通常每 5 秒记录一次，后台采样较慢时按实际间隔记录。最近 10 分钟保留每次采样的读数。</span>
