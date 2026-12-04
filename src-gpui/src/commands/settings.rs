@@ -11,7 +11,7 @@ use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
@@ -179,6 +179,15 @@ pub fn set_desktop_monitor(app: &Host, patch: DesktopMonitorPatch) -> Result<Set
 /// follows at once.
 pub fn set_taskbar_monitor(app: &Host, patch: TaskbarMonitorPatch) -> Result<SettingsView, String> {
     app_commands::set_taskbar_monitor(app.settings(), &HostShellPort(Some(app)), patch)?;
+    Ok(settings_view(app))
+}
+
+/// The limits that colour the monitors' readings and the tray icon. The
+/// interface colours the monitors from the settings returned; the tray
+/// icon follows with its next sample.
+pub fn set_thresholds(app: &Host, patch: ThresholdsPatch) -> Result<SettingsView, String> {
+    app_commands::set_thresholds(app.settings(), patch)?;
+    crate::shell::apply_thresholds(&app.settings().get().thresholds);
     Ok(settings_view(app))
 }
 

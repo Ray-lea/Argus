@@ -10,7 +10,7 @@ use crate::explorer::RestartError;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
@@ -564,6 +564,7 @@ pub enum AppCommand {
     },
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
+    SetThresholds(ThresholdsPatch),
     SetBackgroundIntervals {
         minimized: u64,
         tray: u64,
@@ -904,6 +905,7 @@ impl AppReply {
             | "set_tray"
             | "set_desktop_monitor"
             | "set_taskbar_monitor"
+            | "set_thresholds"
             | "set_background_intervals"
             | "set_hotkey"
             | "set_hotkey_enabled"
@@ -1027,6 +1029,7 @@ impl AppCommand {
             Self::SetTray { .. } => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
+            Self::SetThresholds(_) => "set_thresholds",
             Self::SetBackgroundIntervals { .. } => "set_background_intervals",
             Self::SetHotkey { .. } => "set_hotkey",
             Self::SetHotkeyEnabled { .. } => "set_hotkey_enabled",
@@ -1271,6 +1274,7 @@ impl AppCommand {
                 | Self::SetGraphicsAdapter { .. }
                 | Self::SetDesktopMonitor(_)
                 | Self::SetTaskbarMonitor(_)
+                | Self::SetThresholds(_)
         )
     }
 

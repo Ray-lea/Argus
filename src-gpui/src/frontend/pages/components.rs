@@ -1,8 +1,11 @@
 //! Components: the parts of Argus that stay on the desktop outside its
 //! window: the tray, the desktop monitor, the taskbar monitor and, as it
 //! arrives, the lookout. Each available component has a section of its
-//! settings; a planned one is listed with what it will be. A list of the
-//! sections on the left follows the scroll (`section_rail`).
+//! settings, and the limits that colour their readings one of their own
+//! (`thresholds`); a planned one is listed with what it will be. A list of
+//! the sections on the left follows the scroll (`section_rail`).
+mod thresholds;
+
 use super::section_rail::RailEntry;
 use super::*;
 use crate::frontend::monitors::{
@@ -78,9 +81,12 @@ struct OptionRow {
     metrics: Vec<Metric>,
 }
 
-/// The page's sections, in order: one per available component, then the
-/// planned ones.
-pub(in crate::frontend) const SECTIONS: [&str; 4] = ["tray", "desktop", "taskbar", "planned"];
+/// The page's sections, in order: one per available component, the limits
+/// their readings share, then the planned ones.
+pub(in crate::frontend) const SECTIONS: [&str; 5] =
+    ["tray", "desktop", "taskbar", "thresholds", "planned"];
+/// The icon of the thresholds' section, which is no component.
+const THRESHOLDS_GLYPH: &str = "WarningIcon";
 
 /// The height of a style's preview: the taskbar's middle band, up to
 /// Large's 44 px.
@@ -167,6 +173,7 @@ impl Desktop {
         let tray = self.tray_cards(window, cx);
         let desktop = self.desktop_cards(window, cx);
         let taskbar = self.taskbar_cards(window, cx);
+        let thresholds = self.threshold_cards(window, cx);
         let planned = COMPONENTS
             .iter()
             .filter(|component| !component.available)
@@ -208,16 +215,20 @@ impl Desktop {
             section("tray", tray),
             section("desktop", desktop),
             section("taskbar", taskbar),
+            section("thresholds", thresholds),
             section("planned", planned),
         ];
         let entries = SECTIONS
             .map(|key| RailEntry {
                 key,
                 name: label(&format!("components.sections.{key}")),
-                icon: COMPONENTS
-                    .iter()
-                    .find(|component| component.key == key)
-                    .map_or("ComponentsIcon", |component| component.glyph),
+                icon: match key {
+                    "thresholds" => THRESHOLDS_GLYPH,
+                    key => COMPONENTS
+                        .iter()
+                        .find(|component| component.key == key)
+                        .map_or("ComponentsIcon", |component| component.glyph),
+                },
                 dot: None,
             })
             .into();
@@ -1886,11 +1897,12 @@ mod tests {
 
     #[test]
     fn each_available_component_has_a_section_before_the_planned_ones() {
+        // The thresholds the components share come after them.
         let available = COMPONENTS
             .iter()
             .filter(|component| component.available)
             .map(|component| component.key)
-            .chain(["planned"])
+            .chain(["thresholds", "planned"])
             .collect::<Vec<_>>();
         assert_eq!(available, SECTIONS);
     }

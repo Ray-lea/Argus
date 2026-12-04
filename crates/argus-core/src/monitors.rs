@@ -1,5 +1,7 @@
 //! Domain models and settings types for the desktop and taskbar monitors.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// A reading the desktop and taskbar monitors can show.
@@ -86,6 +88,112 @@ impl Metric {
             Ok(serde_json::Value::String(name)) => name,
             _ => String::new(),
         }
+    }
+
+    /// The metrics with limits of their own, in the order the thresholds
+    /// list them.
+    pub const LIMITED: [Metric; 10] = [
+        Metric::Cpu,
+        Metric::CpuTemperature,
+        Metric::Memory,
+        Metric::Gpu,
+        Metric::GpuTemperature,
+        Metric::GpuMemory,
+        Metric::DiskActive,
+        Metric::DiskTemperature,
+        Metric::Battery,
+        Metric::Network,
+    ];
+
+    /// The metric whose limits colour it: memory in use (bytes) follows the
+    /// share of memory in use. None for a reading without limits: a clock,
+    /// a power, a fan, the disks' rates and the uptime.
+    pub fn limited_by(self) -> Option<Metric> {
+        match self {
+            Metric::MemoryUsed => Some(Metric::Memory),
+            metric if Metric::LIMITED.contains(&metric) => Some(metric),
+            _ => None,
+        }
+    }
+}
+
+/// How long a reading may stay past a limit before its colour changes, in
+/// seconds; 0 changes it at once.
+pub const LIMIT_HOLDS: [u8; 4] = [0, 3, 5, 10];
+
+/// When a reading counts as high (its value turns amber) or critical (red).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Limit {
+    /// The value it is high from; none for the built-in limit: 80 (percent
+    /// or °C), a disk's own warning temperature, 20 % of battery charge. A
+    /// rate has none built in and is high only from a value set here, in
+    /// bytes a second.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub high: Option<f64>,
+    /// The value it is critical from; none: never.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub critical: Option<f64>,
+    /// Seconds it stays past a limit before its colour changes, one of
+    /// `LIMIT_HOLDS`. With any, it also changes back only once a little
+    /// inside the limit again, so that a value about the limit does not
+    /// flicker.
+    #[serde(skip_serializing_if = "at_once")]
+    pub hold: u8,
+}
+
+fn at_once(hold: &u8) -> bool {
+    *hold == 0
+}
+
+impl Limit {
+    /// What of it can be used: finite values of zero or more, and a hold on
+    /// offer.
+    pub fn sanitized(self) -> Self {
+        let usable = |value: Option<f64>| value.filter(|value| value.is_finite() && *value >= 0.);
+        Self {
+            high: usable(self.high),
+            critical: usable(self.critical),
+            hold: if LIMIT_HOLDS.contains(&self.hold) {
+                self.hold
+            } else {
+                0
+            },
+        }
+    }
+}
+
+/// The limits set for the readings that the monitors and the tray icon
+/// colour, by metric (`Metric::name`); a metric not here keeps the built-in
+/// ones. Saved only as changed.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Thresholds(pub BTreeMap<String, Limit>);
+
+impl Thresholds {
+    /// The limits `metric` follows: those set for it, or for the metric it
+    /// follows (`Metric::limited_by`); the built-in ones when none are set.
+    pub fn limit(&self, metric: Metric) -> Limit {
+        metric
+            .limited_by()
+            .and_then(|metric| self.0.get(&metric.name()))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Only the limits that can be used, of metrics that have them, and
+    /// none that are the built-in ones anyway.
+    pub fn sanitized(self) -> Self {
+        Self(
+            self.0
+                .into_iter()
+                .filter_map(|(name, limit)| {
+                    let limit = limit.sanitized();
+                    let known = Metric::LIMITED.iter().any(|metric| metric.name() == name);
+                    (known && limit != Limit::default()).then_some((name, limit))
+                })
+                .collect(),
+        )
     }
 }
 
@@ -488,4 +596,69 @@ where
     T: serde::de::DeserializeOwned + Default,
 {
     Ok(serde_json::from_value(serde_json::Value::deserialize(d)?).unwrap_or_default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Limit, Metric, Thresholds};
+
+    #[test]
+    fn memory_in_use_follows_the_share_and_clocks_have_no_limits() {
+        assert_eq!(Metric::MemoryUsed.limited_by(), Some(Metric::Memory));
+        assert_eq!(Metric::Network.limited_by(), Some(Metric::Network));
+        for metric in [
+            Metric::CpuClock,
+            Metric::CpuPower,
+            Metric::GpuClock,
+            Metric::GpuPower,
+            Metric::GpuFan,
+            Metric::Disk,
+            Metric::Uptime,
+        ] {
+            assert_eq!(metric.limited_by(), None, "{metric:?}");
+        }
+    }
+
+    #[test]
+    fn a_metric_without_limits_set_keeps_the_built_in_ones() {
+        let thresholds: Thresholds = serde_json::from_value(serde_json::json!({
+            "memory": { "high": 90, "hold": 5 },
+            "cpuTemperature": { "critical": 95 },
+        }))
+        .unwrap();
+        assert_eq!(thresholds.limit(Metric::Cpu), Limit::default());
+        let memory = thresholds.limit(Metric::MemoryUsed);
+        assert_eq!(
+            (memory.high, memory.critical, memory.hold),
+            (Some(90.), None, 5)
+        );
+        assert_eq!(thresholds.limit(Metric::CpuTemperature).critical, Some(95.));
+        assert_eq!(thresholds.limit(Metric::CpuClock), Limit::default());
+    }
+
+    #[test]
+    fn unusable_limits_are_dropped_and_built_in_ones_not_kept() {
+        let thresholds: Thresholds = serde_json::from_value(serde_json::json!({
+            "cpu": { "high": -3, "critical": 95, "hold": 7 },
+            "gpu": {},
+            "cpuClock": { "high": 4000 },
+            "fromANewerVersion": { "high": 1 },
+        }))
+        .unwrap();
+        let kept = thresholds.sanitized();
+        assert_eq!(kept.0.len(), 1);
+        assert_eq!(
+            kept.limit(Metric::Cpu),
+            Limit {
+                high: None,
+                critical: Some(95.),
+                hold: 0,
+            }
+        );
+        // Saved only as changed.
+        assert_eq!(
+            serde_json::to_value(&kept).unwrap(),
+            serde_json::json!({ "cpu": { "critical": 95.0 } })
+        );
+    }
 }

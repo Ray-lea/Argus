@@ -40,6 +40,10 @@ pub(crate) struct Spec {
     pub load: Option<u8>,
     /// The recent loads, oldest first, ending with `load`.
     pub recent: [Option<u8>; RECENT],
+    /// How `load` stands against the CPU's limits: 0 normal, 1 high
+    /// (amber data and figure), 2 critical (red). The caller holds it as the
+    /// limits say (`heat::Heat`).
+    pub level: u8,
     /// Memory in use in percent; the runner's colour.
     pub memory: Option<u8>,
     /// The runner's frame, wrapped into `FRAMES`.
@@ -50,7 +54,9 @@ pub(crate) struct Spec {
     pub badge: bool,
 }
 
-/// The load from which the data and the figure turn amber.
+/// The load from which the data and the figure turn amber without a limit
+/// set (`heat::HIGH`).
+#[cfg(test)]
 pub(crate) const HIGH: u8 = 80;
 
 /// Where a figure goes, in pixels: left, top, right, bottom.
@@ -97,12 +103,13 @@ fn colors(light: bool) -> Colors {
     }
 }
 
-/// The data colour for a load: the accent, amber from `HIGH`.
-fn tint(load: u8, colors: &Colors) -> Rgb {
-    if load >= HIGH {
-        colors.high
-    } else {
-        colors.accent
+/// The data colour for a load at `level`: the accent, amber when high, red
+/// when critical.
+fn tint(level: u8, colors: &Colors) -> Rgb {
+    match level {
+        0 => colors.accent,
+        1 => colors.high,
+        _ => colors.critical,
     }
 }
 
@@ -363,8 +370,8 @@ fn window(canvas: &mut Canvas, spec: &Spec, colors: &Colors) {
         );
         canvas.erase(|x, y| rounded(x, y, rect, control * place.scale / 4.));
     }
-    if let Some(load) = spec.recent[RECENT - 1] {
-        let color = tint(load, colors);
+    if spec.recent[RECENT - 1].is_some() {
+        let color = tint(spec.level, colors);
         for rect in newest {
             canvas.fill(color, 1., |x, y, _| rounded(x, y, rect, corner));
         }
@@ -448,7 +455,7 @@ fn hundred(canvas: &mut Canvas, spec: &Spec, colors: &Colors) {
         .load
         .map(|load| (f32::from(load.min(100)) / 100. * total as f32).round() as usize)
         .unwrap_or(0);
-    let color = spec.load.map(|load| tint(load, colors));
+    let color = spec.load.map(|_| tint(spec.level, colors));
     let corner = h.dot * place.scale / 4.;
     for row in 0..h.side {
         for column in 0..h.side {
@@ -488,16 +495,17 @@ fn bar_rect(size: u32, thick: f32) -> Rect {
     [side, bottom - height, size as f32 - side, bottom]
 }
 
-fn bar(canvas: &mut Canvas, rect: Rect, load: Option<u8>, colors: &Colors) {
+/// The figure's bar: the CPU's colour, amber when high, red when critical.
+fn bar(canvas: &mut Canvas, rect: Rect, load: Option<u8>, level: u8, colors: &Colors) {
     let radius = (rect[3] - rect[1]) / 2.;
     canvas.fill(colors.ink, 0.22, |x, y, _| rounded(x, y, rect, radius));
     let Some(load) = load.filter(|load| *load > 0) else {
         return;
     };
-    let tint = if load >= HIGH {
-        colors.high
-    } else {
-        colors.load
+    let tint = match level {
+        0 => colors.load,
+        1 => colors.high,
+        _ => colors.critical,
     };
     let end = rect[0] + (rect[2] - rect[0]) * f32::from(load.min(100)) / 100.;
     canvas.fill(tint, 1., |x, y, _| {
@@ -593,19 +601,20 @@ pub(crate) enum VisualKey {
         light: bool,
         badge: bool,
         columns: [u8; RECENT],
-        newest_high: bool,
+        newest_level: u8,
     },
     Share {
         size: u32,
         light: bool,
         badge: bool,
-        lit: Option<(u8, bool)>,
+        lit: Option<(u8, u8)>,
     },
     Number {
         size: u32,
         light: bool,
         badge: bool,
         load: u8,
+        level: u8,
     },
     Runner {
         size: u32,
@@ -625,7 +634,7 @@ pub(crate) fn visual_key(spec: Spec, size: u32) -> VisualKey {
             let lit = spec.load.map(|load| {
                 (
                     (f32::from(load.min(100)) / 100. * total as f32).round() as u8,
-                    load >= HIGH,
+                    spec.level,
                 )
             });
             VisualKey::Share {
@@ -656,7 +665,11 @@ pub(crate) fn visual_key(spec: Spec, size: u32) -> VisualKey {
                 light: spec.light,
                 badge: spec.badge,
                 columns,
-                newest_high: spec.recent[RECENT - 1].is_some_and(|load| load >= HIGH),
+                newest_level: if spec.recent[RECENT - 1].is_some() {
+                    spec.level
+                } else {
+                    0
+                },
             }
         }
         (Look::Number, Some(load)) => VisualKey::Number {
@@ -664,6 +677,7 @@ pub(crate) fn visual_key(spec: Spec, size: u32) -> VisualKey {
             light: spec.light,
             badge: spec.badge,
             load: load.min(100),
+            level: spec.level,
         },
     }
 }
@@ -692,14 +706,14 @@ pub(crate) fn render(spec: Spec, size: u32, text: &Text) -> Vec<u8> {
             if let Some(coverage) = text(&digits, area, font)
                 && coverage.len() == (size * size) as usize
             {
-                let tint = if load >= HIGH {
-                    colors.high
-                } else {
-                    colors.ink
+                let tint = match spec.level {
+                    0 => colors.ink,
+                    1 => colors.high,
+                    _ => colors.critical,
                 };
                 canvas.fill(tint, 1., |_, _, index| f32::from(coverage[index]) / 255.);
             }
-            bar(&mut canvas, rect, Some(load), &colors);
+            bar(&mut canvas, rect, Some(load), spec.level, &colors);
             if spec.badge {
                 let (cx, cy) = (13.2 * scale, 3. * scale);
                 canvas.erase(|x, y| disc(x, y, cx, cy, 3.7 * scale));
@@ -727,12 +741,13 @@ mod tests {
         hex(value).map(|channel| (channel * 255.).round() as u8)
     }
 
-    /// The same load for every recent sample.
+    /// The same load for every recent sample, high from the built-in limit.
     fn spec(look: Look, load: Option<u8>, light: bool) -> Spec {
         Spec {
             look,
             load,
             recent: [load; RECENT],
+            level: u8::from(load.is_some_and(|load| load >= HIGH)),
             memory: None,
             frame: 0,
             light,
@@ -795,6 +810,16 @@ mod tests {
         let high = render(spec(Look::Load, Some(HIGH), false), size, &none);
         assert_eq!(lit_rows(&high, rgb(0xf4b446)), 4);
         assert_eq!(count(&high, rgb(0x4cc2ff)), 0);
+        // A critical load: red, at whatever value its limit set.
+        let critical = render(
+            Spec {
+                level: 2,
+                ..spec(Look::Load, Some(50), false)
+            },
+            size,
+            &none,
+        );
+        assert_eq!(lit_rows(&critical, rgb(0xff6b6b)), 3);
     }
 
     #[test]

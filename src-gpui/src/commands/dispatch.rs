@@ -225,6 +225,9 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::SetTaskbarMonitor(patch) => Ok(AppReply::Settings(
             commands::set_taskbar_monitor(host, patch)?,
         )),
+        AppCommand::SetThresholds(patch) => {
+            Ok(AppReply::Settings(commands::set_thresholds(host, patch)?))
+        }
         AppCommand::SetBackgroundIntervals { minimized, tray } => Ok(AppReply::Settings(
             commands::set_background_intervals(host, minimized, tray)?,
         )),

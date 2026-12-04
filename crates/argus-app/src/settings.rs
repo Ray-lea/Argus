@@ -20,7 +20,7 @@ use argus_core::history::{HistoryDetail, HistoryLimit, HistoryOptions, RecordGro
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
 pub use graphics::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
-pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch};
+pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use store::saved;
@@ -171,9 +171,9 @@ impl From<TrayMenu> for String {
 }
 
 pub use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, MONITOR_OPACITIES, Metric, Reading,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, lenient_metrics, lenient_monitor,
-    lenient_order,
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MONITOR_OPACITIES,
+    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    lenient_metrics, lenient_monitor, lenient_order,
 };
 
 /// Which releases count as updates.
@@ -231,6 +231,10 @@ pub struct Settings {
     pub desktop_monitor: DesktopMonitor,
     #[serde(deserialize_with = "lenient_monitor")]
     pub taskbar_monitor: TaskbarMonitor,
+    /// When the readings of the monitors and the tray icon count as high or
+    /// critical; only the limits changed from the built-in ones.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub thresholds: Thresholds,
     /// Global shortcut that shows/hides the window, e.g. `Ctrl+Alt+Escape`
     /// (see hotkey.rs); empty disables it.
     #[serde(deserialize_with = "lenient_hotkey")]
@@ -286,6 +290,7 @@ impl Default for Settings {
             tray_interval: DEFAULT_BACKGROUND_INTERVAL,
             desktop_monitor: DesktopMonitor::default(),
             taskbar_monitor: TaskbarMonitor::default(),
+            thresholds: Thresholds::default(),
             hotkey: DEFAULT_HOTKEY.into(),
             hotkey_enabled: true,
             rules: Vec::new(),
@@ -438,6 +443,9 @@ impl Settings {
             self.taskbar_monitor.opacity = 100;
         }
         self.taskbar_monitor.rows = self.taskbar_monitor.rows.clamp(1, 2);
+        // A hand edit to a limit: values that cannot be used, holds on offer
+        // nowhere.
+        self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
     }
 
     /// The sampler's cadences while minimized and while in the tray.
@@ -1001,6 +1009,110 @@ mod tests {
         let mut tb_state = TaskbarMonitor::default();
         taskbar.apply(&mut tb_state);
         assert!(tb_state.enabled && tb_state.colored && tb_state.rows == 2);
+    }
+
+    #[test]
+    fn threshold_patches_set_put_back_and_reset_limits() {
+        let hot = Limit {
+            high: Some(85.),
+            critical: Some(95.),
+            hold: 5,
+        };
+        let mut patch = ThresholdsPatch {
+            limits: [("cpuTemperature".to_owned(), Some(hot))].into(),
+            ..Default::default()
+        };
+        assert!(patch.valid());
+        patch.merge(ThresholdsPatch {
+            limits: [
+                ("memory".to_owned(), Some(Limit::default())),
+                ("network".to_owned(), None),
+            ]
+            .into(),
+            ..Default::default()
+        });
+        let mut thresholds = Thresholds::default();
+        thresholds.0.insert(
+            "network".into(),
+            Limit {
+                high: Some(5e6),
+                ..Default::default()
+            },
+        );
+        patch.apply(&mut thresholds);
+        // The built-in limits are not kept as if set.
+        assert_eq!(thresholds.0.keys().collect::<Vec<_>>(), ["cpuTemperature"]);
+        assert_eq!(thresholds.limit(Metric::CpuTemperature), hot);
+
+        let mut reset = ThresholdsPatch {
+            limits: [("gpu".to_owned(), Some(hot))].into(),
+            ..Default::default()
+        };
+        reset.merge(ThresholdsPatch {
+            reset: true,
+            ..Default::default()
+        });
+        reset.apply(&mut thresholds);
+        assert!(thresholds.0.is_empty());
+
+        for wrong in [
+            ThresholdsPatch {
+                limits: [("cpuClock".to_owned(), Some(hot))].into(),
+                ..Default::default()
+            },
+            ThresholdsPatch {
+                limits: [("cpu".to_owned(), Some(Limit { hold: 4, ..hot }))].into(),
+                ..Default::default()
+            },
+            ThresholdsPatch {
+                limits: [(
+                    "cpu".to_owned(),
+                    Some(Limit {
+                        high: Some(f64::NAN),
+                        ..hot
+                    }),
+                )]
+                .into(),
+                ..Default::default()
+            },
+        ] {
+            assert!(!wrong.valid(), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn hand_edited_limits_keep_what_can_be_used() {
+        let dir = scratch();
+        let path = dir.join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"thresholds": {"cpu": {"high": 90, "hold": 6}, "gpu": {"high": "hot"}}}"#,
+        )
+        .unwrap();
+        // One limit that does not read drops the group, as with the monitors.
+        assert!(
+            SettingsStore::load(path.clone())
+                .get()
+                .thresholds
+                .0
+                .is_empty()
+        );
+        std::fs::write(
+            &path,
+            r#"{"thresholds": {"cpu": {"high": 90, "hold": 6}, "uptime": {"high": 1}}}"#,
+        )
+        .unwrap();
+        let loaded = SettingsStore::load(path.clone()).get();
+        assert_eq!(
+            loaded.thresholds.limit(Metric::Cpu),
+            Limit {
+                high: Some(90.),
+                critical: None,
+                hold: 0,
+            }
+        );
+        assert_eq!(loaded.thresholds.0.len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
     fn scratch() -> PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};

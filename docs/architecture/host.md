@@ -159,6 +159,8 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 界面只绘制读数，绘制在 `frontend/monitors/desk.rs`：面板的列表、曲线与仪表样式和横条共用同一套分组与数值排版，组件页的样式预览调用同一函数。曲线取主窗口的时间线，磁盘与网络的两项速率按同一刻度归一化。
 
+读数的偏高与严重等级按设置中的阈值判定（`argus-view-logic` 的 `heat`）。`monitor_projection::gauges` 给出每项读数的数值与即时等级，`frontend/monitors.rs` 的 `Heat` 再按持续时间逐次采样结算，桌面监控与任务栏监控共用结算结果。托盘图标的 CPU 等级由宿主在 `shell::set_tray_reading` 中另行结算，阈值在创建托盘与修改阈值时同步过去。
+
 `frontend/monitors.rs` 以视觉等价判定与有界字宽缓存过滤亚像素浮点抖动，避免逐拍重复完整布局和无样式变更的 `SWP_FRAMECHANGED` 调用。关闭监控或显示器变更时，一并清理子类化钩子、预览图集纹理与空闲堆页。
 
 ### 窗口行为

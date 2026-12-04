@@ -28,6 +28,8 @@
 | `dialog`（配 `args`） | 打开该种类的对话框，或直接执行不需确认的动作 |
 | `dismiss` | `true`：关闭最上层的菜单或对话框 |
 | `settingsSection` | 切到设置页并定位到该分组 |
+| `componentsSection` | 切到组件页并定位到该分组（`tray`、`desktop`、`taskbar`、`thresholds`、`planned`），窗口过窄、不显示左侧列表时同样有效 |
+| `reveal` | 把设置页或组件页中已记录的元素（测试锚点）滚到页面中部，受滚动范围限制，不随分组的顺序变化；左侧列表的标记随之跟随 |
 | `locate` | 如通知中的按钮那样打开设置页，并标出该卡片 |
 | `preference` | 经正常的偏好路径设置任意偏好 |
 | `navPosition` 等偏好名 | `preference` 的简写，见下文 |
@@ -170,6 +172,7 @@
 | 控制 | 作用 |
 | --- | --- |
 | `desktopMonitor`、`taskbarMonitor` | 修改桌面监控、任务栏监控的设置 |
+| `thresholds` | 修改读数的阈值 |
 | `desktopMonitorMenu` | 如同在桌面监控的右键菜单中选择该项 |
 | `taskbarPanel` | 打开、关闭或操作任务栏监控的面板 |
 | `taskbarPanelDrag` | 在任务栏监控的面板中拖动一项；仅模拟快照 |
@@ -182,6 +185,7 @@
 各控制的取值与限制：
 
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
+- `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
 - `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:list`、`look:curves`、`look:gauges`、`look:strip`。
 - `taskbarPanelDrag`：`[[列表, 部分, 项], [列表, 部分, 项], 比例]`。从第一项的中心按下，分八步移到第二项高度的该比例处后松开；面板须已打开。
 - `taskbarDisplays`：`[{ "key", "name", "primary", "rect" }, …]`。组件页与面板列出这些显示器，任务栏监控为每台显示器建一条替身任务栏；空数组恢复系统的显示器。
@@ -279,7 +283,7 @@
 | `diagnosticCopy` | 仅模拟快照：**复制诊断信息**复制的文字 |
 | `diagnosticCopyReady` | 仅模拟快照：是否已复制诊断信息 |
 | `tray` | 托盘的悬停卡片、快捷面板或任务栏监控面板是否显示，以及采样器是否视主窗口为显示状态 |
-| `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容 |
+| `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容，桌面监控各行读数的数值与颜色等级（`level`），以及组件页设置的阈值（`thresholds`） |
 | `nativeWindow` | 主窗口是否可见、最大化、置顶，客户区的物理尺寸及其是否与视口一致 |
 | `width`、`height` | 视口的宽度与高度 |
 | `scaleFactor` | 缩放系数，即系统缩放与界面缩放之积 |

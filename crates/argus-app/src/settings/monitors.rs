@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, MONITOR_OPACITIES, Metric, Reading,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle,
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MONITOR_OPACITIES, Metric, Reading,
+    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
 };
 use serde::{Deserialize, Serialize};
 
@@ -196,6 +198,54 @@ impl TaskbarMonitorPatch {
         }
         if let Some(display) = self.display {
             monitor.display = display;
+        }
+    }
+}
+
+/// Changes to the limits: those of a metric (`Metric::name`) set, or put
+/// back to the built-in ones (none); `reset` first puts back all of them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ThresholdsPatch {
+    pub reset: bool,
+    pub limits: BTreeMap<String, Option<Limit>>,
+}
+
+impl ThresholdsPatch {
+    /// Only metrics with limits, and limits that can be used as given.
+    pub fn valid(&self) -> bool {
+        self.limits
+            .keys()
+            .all(|name| Metric::LIMITED.iter().any(|metric| metric.name() == *name))
+            && self
+                .limits
+                .values()
+                .flatten()
+                .all(|limit| limit.sanitized() == *limit)
+    }
+
+    pub fn merge(&mut self, newer: Self) {
+        if newer.reset {
+            // Putting all back makes the changes before it moot.
+            *self = newer;
+        } else {
+            self.limits.extend(newer.limits);
+        }
+    }
+
+    pub fn apply(self, thresholds: &mut Thresholds) {
+        if self.reset {
+            thresholds.0.clear();
+        }
+        for (name, limit) in self.limits {
+            match limit.filter(|limit| *limit != Limit::default()) {
+                Some(limit) => {
+                    thresholds.0.insert(name, limit);
+                }
+                None => {
+                    thresholds.0.remove(&name);
+                }
+            }
         }
     }
 }

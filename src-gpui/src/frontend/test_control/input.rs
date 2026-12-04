@@ -98,6 +98,29 @@ impl Desktop {
         if let Some(section) = control["settingsSection"].as_str() {
             self.set_settings_section(section, window, cx);
         }
+        // Also where the page is too narrow for the list of its sections.
+        if let Some(section) = control["componentsSection"].as_str() {
+            self.open_components(section, window, cx);
+        }
+        // An element of the settings' or the components' page in view,
+        // wherever its section begins.
+        if let Some(anchor) = control["reveal"].as_str() {
+            let bounds = self.nav.anchors.borrow().get(anchor).copied();
+            let bounds = bounds.unwrap_or_else(|| panic!("reveal: no anchor {anchor}"));
+            let rail = match self.nav.page {
+                Page::Settings => &mut self.nav.settings_rail,
+                Page::Components => &mut self.nav.components_rail,
+                Page::Processes
+                | Page::Performance
+                | Page::Services
+                | Page::Startup
+                | Page::Network
+                | Page::History
+                | Page::About => panic!("reveal: {} has no sections", self.nav.page.as_str()),
+            };
+            rail.reveal(bounds);
+            cx.notify();
+        }
         if let (Some(section), Some(item)) = (
             control["locate"]["section"].as_str(),
             control["locate"]["item"].as_str(),

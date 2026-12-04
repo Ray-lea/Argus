@@ -31,7 +31,7 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Settings, TaskbarMonitor, Theme},
+    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds},
 };
 
 use crate::tray_anchor;
@@ -366,6 +366,7 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     let _ = RUNTIME.tray_id.set(guid);
     let mut native = NativeTray::new(hwnd, guid);
     let settings = app.settings().get();
+    apply_thresholds(&settings.thresholds);
     let initial = tray::Update {
         title: app_title(),
         look: settings.tray_icon,
@@ -520,10 +521,43 @@ pub fn sampling_state(hwnd: HWND) -> WindowState {
     }
 }
 
+/// The limits the tray icon colours the CPU load by, as the settings last
+/// said (`apply_thresholds`).
+static TRAY_LIMITS: Mutex<Thresholds> = Mutex::new(Thresholds(std::collections::BTreeMap::new()));
+/// How long the tray's CPU load has been past its limits, for a hold.
+static TRAY_HEAT: std::sync::LazyLock<Mutex<argus_view_logic::heat::Heat>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The limits that colour the readings, as saved: the tray icon follows
+/// them with its next sample (the monitors follow the interface's copy).
+pub fn apply_thresholds(thresholds: &Thresholds) {
+    *TRAY_LIMITS.lock().unwrap() = thresholds.clone();
+}
+
+/// How the tray's CPU `load` stands against the CPU's limits, held as they
+/// say: 0 normal, 1 high, 2 critical.
+fn tray_level(load: f64) -> u8 {
+    use argus_view_logic::heat::{Bounds, HIGH, Level};
+    let bounds = Bounds::of(Metric::Cpu, &TRAY_LIMITS.lock().unwrap(), Some(HIGH));
+    let Some(bounds) = bounds else {
+        return 0;
+    };
+    match TRAY_HEAT
+        .lock()
+        .unwrap()
+        .settle("cpu", Some(load), &bounds, Instant::now())
+    {
+        Level::Normal => 0,
+        Level::High => 1,
+        Level::Critical => 2,
+    }
+}
+
 /// A new sample for the tray: its tooltip, CPU load and memory use.
 pub fn set_tray_reading(_app: &Host, text: &str, cpu: f64, memory: u8) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        worker.reading(text, cpu.round().clamp(0., 100.) as u8, memory);
+        let load = cpu.round().clamp(0., 100.);
+        worker.reading(text, load as u8, tray_level(load), memory);
     }
 }
 

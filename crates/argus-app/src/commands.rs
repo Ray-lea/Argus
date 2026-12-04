@@ -38,7 +38,7 @@ use crate::ports::{
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language,
-    SettingsStore, TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, Unsaved,
+    SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -820,6 +820,19 @@ pub fn set_taskbar_monitor(
         .update(|s| patch.apply(&mut s.taskbar_monitor))
         .map_err(|e| os_message::io_error(&e))?;
     shell.apply_taskbar_monitor(&saved.taskbar_monitor);
+    Ok(())
+}
+
+/// The limits that colour the monitors' readings and the tray icon. The
+/// interface colours the monitors from the settings returned; the tray icon
+/// follows with its next sample.
+pub fn set_thresholds(store: &SettingsStore, patch: ThresholdsPatch) -> Result<(), String> {
+    if !patch.valid() {
+        return Err(tr!("app.invalidRequest"));
+    }
+    store
+        .update(|s| patch.apply(&mut s.thresholds))
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 

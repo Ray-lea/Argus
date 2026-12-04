@@ -101,6 +101,22 @@ impl Desktop {
                 cx,
             );
         }
+        // Limits as the components page sets them, its boxes showing them:
+        // `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`,
+        // null for a reading's defaults, or `{ "reset": true }` for every
+        // reading's.
+        if let Some(change) = control.get("thresholds") {
+            let patch = serde_json::from_value::<crate::settings::ThresholdsPatch>(change.clone())
+                .ok()
+                .filter(crate::settings::ThresholdsPatch::valid);
+            let patch = patch.unwrap_or_else(|| panic!("no thresholds {change}"));
+            self.change_monitor(
+                crate::frontend::monitors::MonitorPatch::Thresholds(patch),
+                window,
+                cx,
+            );
+            self.refill_limit_boxes(window, cx);
+        }
         // An item of the desktop monitor's menu, as if chosen: the ones
         // that change its settings.
         if let Some(item) = control["desktopMonitorMenu"].as_str() {

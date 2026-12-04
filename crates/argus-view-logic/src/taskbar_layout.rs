@@ -30,6 +30,8 @@ use argus_core::monitors::{TaskbarMonitor, TaskbarSize, TaskbarStyle as Style};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
+pub use crate::heat::Level;
+
 mod column;
 pub use column::lay_out_column;
 
@@ -51,8 +53,8 @@ pub struct Cell {
     pub value: String,
     /// The widest value it takes, so that it keeps its room.
     pub widest: String,
-    /// High enough to show amber.
-    pub high: bool,
+    /// High enough to show amber, or critical: red.
+    pub level: Level,
 }
 
 impl Cell {
@@ -153,7 +155,19 @@ pub trait Fonts {
 pub enum Paint {
     Ink,
     High,
+    Critical,
     Tone(Tone),
+}
+
+impl Paint {
+    /// The colour of a value at `level`: none while normal.
+    pub fn of(level: Level) -> Option<Paint> {
+        match level {
+            Level::Normal => None,
+            Level::High => Some(Paint::High),
+            Level::Critical => Some(Paint::Critical),
+        }
+    }
 }
 
 /// How strongly a run shows: a value in full, a name quieter, a unit
@@ -383,17 +397,28 @@ fn figure_from(
 }
 
 fn value_paint(cell: &Cell) -> Paint {
-    if cell.high { Paint::High } else { Paint::Ink }
+    Paint::of(cell.level).unwrap_or(Paint::Ink)
 }
 
 pub(super) fn label_value_paint(cell: &Cell, tone: Tone, colored: bool) -> Paint {
-    if cell.high {
-        Paint::High
+    if let Some(paint) = Paint::of(cell.level) {
+        paint
     } else if colored && tone != Tone::Plain {
         Paint::Tone(tone)
     } else {
         Paint::Ink
     }
+}
+
+/// The colour of a tile's curve: its device's, or its most pressing value's.
+pub(super) fn curve_paint(group: &Group) -> Paint {
+    group
+        .cells
+        .iter()
+        .map(|cell| cell.level)
+        .max()
+        .and_then(Paint::of)
+        .unwrap_or(Paint::Tone(group.tone))
 }
 
 /// How wide each capsule's values have been lately: a capsule keeps the
@@ -677,12 +702,7 @@ fn curves(
         if !layout.tiles.is_empty() {
             x += gap;
         }
-        let high = group.cells.iter().any(|cell| cell.high);
-        let paint = if high {
-            Paint::High
-        } else {
-            Paint::Tone(group.tone)
-        };
+        let paint = curve_paint(group);
         let (width, curve) = match group.cells.as_slice() {
             [cell] => {
                 let name = fonts.width(cell.tag(), small, false);
@@ -992,7 +1012,7 @@ fn figures(
 #[cfg(test)]
 mod tests {
     use super::{
-        Cell, Fonts, Group, Look, Paint, Run, Shade, Tone, columns, font_size, lay_out,
+        Cell, Fonts, Group, Level, Look, Paint, Run, Shade, Tone, columns, font_size, lay_out,
         lay_out_within, size_scale, split,
     };
     use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
@@ -1236,7 +1256,7 @@ mod tests {
         assert_eq!(values(&colored.runs)[0].paint, Paint::Tone(Tone::Cpu));
         assert_eq!(values(&colored.runs)[1].paint, Paint::Ink);
         let mut high = groups.clone();
-        high[0].cells[0].high = true;
+        high[0].cells[0].level = Level::High;
         for colored in [false, true] {
             let amber = lay_out(
                 &high,
@@ -1251,6 +1271,10 @@ mod tests {
             );
             assert_eq!(values(&amber.runs)[0].paint, Paint::High);
         }
+        let mut critical = groups.clone();
+        critical[0].cells[0].level = Level::Critical;
+        let red = lay_out(&critical, 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(values(&red.runs)[0].paint, Paint::Critical);
         // Large text keeps two rows on Windows 11's 48 px and Windows 10's
         // 40 px taskbars when two rows are chosen, and falls back to one row
         // on a low 30 px taskbar.
@@ -1341,7 +1365,7 @@ mod tests {
         // Other values keep the tiles where they are; a high one turns the
         // tile's curve amber.
         let mut busier = vec![single("CPU", "100%"), rates("999.9 MB/s", "0 KB/s")];
-        busier[0].cells[0].high = true;
+        busier[0].cells[0].level = Level::High;
         let again = lay_out(&busier, 48, 1., look(Style::Curves), &Even, None);
         assert_eq!(
             again.tiles.iter().map(|tile| tile.rect).collect::<Vec<_>>(),
@@ -1450,7 +1474,7 @@ mod tests {
     fn a_high_value_turns_amber_and_its_name_keeps_its_colour() {
         let mut busy = single("GPU", "94%");
         busy.tone = Tone::Gpu;
-        busy.cells[0].high = true;
+        busy.cells[0].level = Level::High;
         let figures = lay_out(&[busy.clone()], 48, 1., look(Style::Figures), &Even, None);
         assert_eq!(figures.runs[0].paint, Paint::Tone(Tone::Gpu));
         assert!(

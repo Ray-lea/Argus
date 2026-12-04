@@ -111,7 +111,7 @@ CPU 温度与功耗的来源可悬停查看；GPU 功耗优先显示瓦数，仅
 | 启动 | Ctrl+4 | 启用或禁用登录时启动的程序，见[启动页](services.md#启动页) |
 | 连接 | Ctrl+5 | TCP / UDP 端点及其所属进程，见[连接页](connections.md) |
 | 历史 | Ctrl+6 | 记录的系统读数与当时占用最高的进程，见[历史](history.md) |
-| 组件 | Ctrl+7 | 托盘图标、悬停卡片、快捷面板与常驻行为，[桌面监控](resident-mode.md#桌面监控)与[任务栏监控](resident-mode.md#任务栏监控)的设置，见[组件页](resident-mode.md#组件页) |
+| 组件 | Ctrl+7 | 托盘图标、悬停卡片、快捷面板与常驻行为，[桌面监控](resident-mode.md#桌面监控)与[任务栏监控](resident-mode.md#任务栏监控)的设置与读数的[阈值](resident-mode.md#阈值)，见[组件页](resident-mode.md#组件页) |
 | 设置 | Ctrl+8 | 见[设置](settings.md) |
 | 关于 | Ctrl+9 | 版本、权限、更新内容、项目主页、许可证与日志，见[关于](#关于) |
 

@@ -12,7 +12,7 @@
 - `visibility` 的筛选规则，以及 `selection` 的多选（Ctrl、Shift 与全选）
 - `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
-- `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影）
+- `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影）与 `heat`（读数的偏高与严重等级及其持续判定）
 - `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
 - `catalog::register` 界面文案目录注册

@@ -3,12 +3,13 @@
     "tray": "Bandeja del sistema",
     "desktop": "Monitor de escritorio",
     "taskbar": "Monitor en la barra de tareas",
+    "thresholds": "Umbrales",
     "planned": "Más componentes"
   },
   "tray": {
     "icon": {
       "title": "Icono de la bandeja",
-      "desc": "Tendencia muestra las últimas muestras de CPU en columnas, Proporción ilumina una cuadrícula de puntos según el uso actual y Cifra muestra el porcentaje; las tres se vuelven ámbar a partir del 80 %. Corredor mueve el gato al ritmo del uso de CPU y lo colorea según el uso de memoria: ámbar a partir del 70 % y rojo a partir del 90 %.",
+      "desc": "Tendencia muestra las últimas muestras de CPU en columnas, Proporción ilumina una cuadrícula de puntos según el uso actual y Cifra muestra el porcentaje; las tres se vuelven ámbar o rojas según los umbrales de uso de CPU, ámbar a partir del 80 % de forma predeterminada. Corredor mueve el gato al ritmo del uso de CPU y lo colorea según el uso de memoria: ámbar a partir del 70 % y rojo a partir del 90 %.",
       "logo": "Icono de la aplicación",
       "load": "Tendencia",
       "share": "Proporción",
@@ -241,7 +242,7 @@
     },
     "color": {
       "title": "Color de los valores",
-      "desc": "En Etiquetas, los valores usan el color del texto de la barra de forma predeterminada o el color de cada dispositivo; los valores altos siguen en ámbar.",
+      "desc": "En Etiquetas, los valores usan el color del texto de la barra de forma predeterminada o el color de cada dispositivo; los valores altos siguen en ámbar y los críticos, en rojo.",
       "ink": "Un color",
       "tone": "Color"
     },
@@ -279,5 +280,20 @@
     "rightPanel": "Clic derecho: abrir el panel rápido",
     "rightMenu": "Clic derecho: abrir el menú",
     "update": "Versión {version}"
+  },
+  "thresholds": {
+    "title": "Alto y crítico",
+    "desc": "Los valores se vuelven ámbar en Alto y rojos en Crítico, igual en el monitor de escritorio y en el de la barra de tareas; el icono de la bandeja sigue la fila de uso de CPU. Duración: un valor cambia de color solo tras superar un umbral durante ese tiempo, y vuelve a su color al bajar un poco de él.",
+    "reading": "Lectura",
+    "now": "Actual",
+    "high": "Alto",
+    "critical": "Crítico",
+    "hold": "Duración",
+    "atOnce": "Al instante",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Restablecer valores predeterminados",
+    "resetAll": "Restablecer todo",
+    "note": "La temperatura del disco sigue la temperatura de advertencia que informa el disco, o 70 °C si no informa ninguna; la carga de la batería solo cuenta con batería; las velocidades de red no tienen umbral salvo que se establezca uno."
   }
 }

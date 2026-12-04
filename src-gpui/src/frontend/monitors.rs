@@ -11,6 +11,7 @@ use desk::{Curve, Drawn};
 
 mod desk;
 
+pub(in crate::frontend) use argus_view_logic::heat::{Heat, Level};
 pub(in crate::frontend) use argus_view_logic::monitor_projection::*;
 
 /// The colour of a metric's bar: its device's.
@@ -87,11 +88,13 @@ pub(in crate::frontend) enum Monitor {
     Taskbar,
 }
 
-/// The monitors the desktop keeps.
+/// A change to the monitors' settings: one monitor's, or the limits that
+/// colour their readings.
 #[derive(Clone)]
 pub(in crate::frontend) enum MonitorPatch {
     Desktop(crate::settings::DesktopMonitorPatch),
     Taskbar(crate::settings::TaskbarMonitorPatch),
+    Thresholds(crate::settings::ThresholdsPatch),
 }
 
 impl MonitorPatch {
@@ -101,6 +104,7 @@ impl MonitorPatch {
         match self {
             Self::Desktop(patch) => patch.clone().apply(&mut settings.desktop_monitor),
             Self::Taskbar(patch) => patch.clone().apply(&mut settings.taskbar_monitor),
+            Self::Thresholds(patch) => patch.clone().apply(&mut settings.thresholds),
         }
     }
 
@@ -108,6 +112,7 @@ impl MonitorPatch {
         match self {
             Self::Desktop(patch) => crate::app_command::AppCommand::SetDesktopMonitor(patch),
             Self::Taskbar(patch) => crate::app_command::AppCommand::SetTaskbarMonitor(patch),
+            Self::Thresholds(patch) => crate::app_command::AppCommand::SetThresholds(patch),
         }
     }
 }
@@ -116,11 +121,12 @@ impl MonitorPatch {
 pub(in crate::frontend) struct QueuedMonitorChanges {
     pub(in crate::frontend) desktop: Option<crate::settings::DesktopMonitorPatch>,
     pub(in crate::frontend) taskbar: Option<crate::settings::TaskbarMonitorPatch>,
+    pub(in crate::frontend) thresholds: Option<crate::settings::ThresholdsPatch>,
 }
 
 impl QueuedMonitorChanges {
     fn is_empty(&self) -> bool {
-        self.desktop.is_none() && self.taskbar.is_none()
+        self.desktop.is_none() && self.taskbar.is_none() && self.thresholds.is_none()
     }
 
     fn take_next(&mut self) -> Option<MonitorPatch> {
@@ -128,6 +134,7 @@ impl QueuedMonitorChanges {
             .take()
             .map(MonitorPatch::Desktop)
             .or_else(|| self.taskbar.take().map(MonitorPatch::Taskbar))
+            .or_else(|| self.thresholds.take().map(MonitorPatch::Thresholds))
     }
 
     fn push(&mut self, patch: MonitorPatch) {
@@ -139,6 +146,10 @@ impl QueuedMonitorChanges {
             MonitorPatch::Taskbar(next) => match &mut self.taskbar {
                 Some(existing) => existing.merge(next),
                 None => self.taskbar = Some(next),
+            },
+            MonitorPatch::Thresholds(next) => match &mut self.thresholds {
+                Some(existing) => existing.merge(next),
+                None => self.thresholds = Some(next),
             },
         }
     }
@@ -164,6 +175,9 @@ pub(in crate::frontend) struct Monitors {
     page_previews: Vec<Option<Arc<RenderImage>>>,
     /// The main window handle where `page_previews` were uploaded.
     main_window: Option<AnyWindowHandle>,
+    /// How long the readings have been past their limits, for those whose
+    /// colour waits for a hold (`settle`): both monitors read it.
+    heat: Heat,
 }
 
 fn quantized_fraction(value: Option<f64>) -> Option<u16> {
@@ -184,12 +198,28 @@ fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: De
     } else {
         Vec::new()
     };
+    // What shows of a value: not a rate's raw figure, which changes with
+    // every sample under the same text.
+    let parts_alike = |left: &Gauge, right: &Gauge| {
+        left.parts.len() == right.parts.len()
+            && left
+                .parts
+                .iter()
+                .zip(&right.parts)
+                .enumerate()
+                .all(|(at, (l, r))| {
+                    l.mark == r.mark
+                        && l.text == r.text
+                        && l.widest == r.widest
+                        && pair_level(left, at) == pair_level(right, at)
+                })
+    };
     for (index, (left, right)) in a.iter().zip(b).enumerate() {
         if left.reading != right.reading
             || left.name != right.name
-            || left.parts != right.parts
+            || !parts_alike(left, right)
             || left.bar != right.bar
-            || left.high != right.high
+            || left.level != right.level
             || left.trend.is_some() != right.trend.is_some()
         {
             return false;
@@ -524,8 +554,30 @@ impl Desktop {
         }
     }
 
-    fn bits(&self) -> bool {
+    pub(in crate::frontend) fn bits(&self) -> bool {
         self.prefs.get::<String>("netUnit", "bytes".into()) == "bits"
+    }
+
+    /// The gauges of `readings` in the latest sample, coloured by the limits
+    /// and held as their holds say: what a monitor shows.
+    fn monitor_gauges(&mut self, readings: &[Reading]) -> Vec<Gauge> {
+        let mut shown = self.preview_gauges(readings);
+        settle(
+            &mut self.monitors.heat,
+            &mut shown,
+            std::time::Instant::now(),
+        );
+        shown
+    }
+
+    /// The gauges of `readings` coloured at once: what a preview shows.
+    pub(in crate::frontend) fn preview_gauges(&self, readings: &[Reading]) -> Vec<Gauge> {
+        gauges(
+            self.snapshot.as_deref(),
+            readings,
+            self.bits(),
+            &self.held.settings.thresholds,
+        )
     }
 
     /// Releases cached taskbar preview bitmaps, DirectWrite preview state, and
@@ -584,7 +636,7 @@ impl Desktop {
             }
             return;
         }
-        let gauges = gauges(self.snapshot.as_deref(), &desktop.metrics, self.bits());
+        let gauges = self.monitor_gauges(&desktop.metrics);
         let curves = self.desk_curves(&desktop, &gauges);
         match self.monitors.desk.clone() {
             Some(Open { window, view }) => {
@@ -662,17 +714,19 @@ impl Desktop {
         }
     }
 
-    fn refresh_taskbar_monitor(&self) {
+    fn refresh_taskbar_monitor(&mut self) {
         let taskbar = &self.held.settings.taskbar_monitor;
         if !taskbar.enabled {
             return;
         }
+        let (metrics, curves) = (
+            taskbar.metrics.clone(),
+            taskbar.style == TaskbarStyle::Curves,
+        );
+        let shown = self.monitor_gauges(&metrics);
         // Only curves need the readings' recent values.
-        let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
-        crate::shell::set_taskbar_readings(taskbar_groups(
-            &gauges(self.snapshot.as_deref(), &taskbar.metrics, self.bits()),
-            timeline,
-        ));
+        let timeline = curves.then_some(&self.charts.timeline);
+        crate::shell::set_taskbar_readings(taskbar_groups(&shown, timeline));
     }
 
     /// A monitor's metrics chosen on the components page: shown at once,
@@ -771,6 +825,9 @@ impl Desktop {
         if let Some(taskbar) = &self.monitors.queued.taskbar {
             taskbar.clone().apply(&mut settings.taskbar_monitor);
         }
+        if let Some(thresholds) = &self.monitors.queued.thresholds {
+            thresholds.clone().apply(&mut settings.thresholds);
+        }
         if let Some(patch) = self.monitors.queued.take_next() {
             self.request(
                 patch.into_command(),
@@ -809,11 +866,12 @@ impl Desktop {
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = view.read(cx).settings.clone();
-            let gauges = gauges(self.snapshot.as_deref(), &settings.metrics, self.bits());
+            let gauges = self.monitor_gauges(&settings.metrics);
             let curves = self.desk_curves(&settings, &gauges);
             view.update(cx, |view, cx| view.set_gauges(gauges, curves, cx));
         }
         self.refresh_taskbar_monitor();
+        self.monitors.heat.sweep(std::time::Instant::now());
     }
 
     /// The desktop monitor was dragged, or an item of its menu chosen.
@@ -919,7 +977,12 @@ impl Desktop {
             }
             None => {
                 let groups = taskbar_groups(
-                    &gauges(self.snapshot.as_deref(), &shown, self.bits()),
+                    &gauges(
+                        self.snapshot.as_deref(),
+                        &shown,
+                        self.bits(),
+                        &self.held.settings.thresholds,
+                    ),
                     Some(&self.charts.timeline),
                 );
                 let base = crate::shell::TaskbarLook::from(monitor);
@@ -1089,7 +1152,7 @@ impl Desktop {
         cx: &App,
     ) -> AnyElement {
         let desktop = &self.held.settings.desktop_monitor;
-        let all = gauges(self.snapshot.as_deref(), &desktop.metrics, self.bits());
+        let all = self.preview_gauges(&desktop.metrics);
         let ranges = desk::groups(&all);
         let end = ranges
             .get(1)
@@ -1151,7 +1214,11 @@ impl Desktop {
                 "rows": view.gauges.iter().map(|gauge| json!({
                     "metric": gauge.reading.text(),
                     "values": gauge.parts.iter().map(|part| part.text.clone()).collect::<Vec<_>>(),
-                    "high": gauge.high,
+                    "level": match gauge.level {
+                        Level::Normal => "normal",
+                        Level::High => "high",
+                        Level::Critical => "critical",
+                    },
                 })).collect::<Vec<_>>(),
             })
         });
@@ -1177,6 +1244,8 @@ impl Desktop {
                 "taskbar": kinds(&taskbar.order),
             },
             "taskbarMetrics": taskbar.metrics,
+            // The limits set on the components page, by reading.
+            "thresholds": settings.thresholds,
             "taskbarDisplay": taskbar.display,
             "taskbarOn": crate::shell::taskbar_monitor_on().map(|(display, fallback)| json!({"display": display, "fallback": fallback})),
             "displays": crate::shell::displays::displays().iter().map(|display| display.key.clone()).collect::<Vec<_>>(),
@@ -1194,7 +1263,9 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{Gauge, Part, curves_visually_equal, gauges_visually_equal, release_page_previews};
+    use super::{
+        Gauge, Level, Part, curves_visually_equal, gauges_visually_equal, release_page_previews,
+    };
     use crate::settings::{DeskLayout, DeskStyle, Reading};
     use gpui_kit::gpui::{RenderImage, Styled, px};
     use gpui_test::{AppContext, Context, IntoElement, Render, TestAppContext, Window, img};
@@ -1216,10 +1287,13 @@ mod tests {
                 mark: String::new(),
                 text: text.into(),
                 widest: "100%".into(),
+                value: None,
             }],
             fraction,
             bar: fraction.is_some(),
-            high: false,
+            level: Level::Normal,
+            value: None,
+            bounds: None,
             trend: None,
             pair: None,
         }

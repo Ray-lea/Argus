@@ -56,12 +56,13 @@ fn hex(value: u32) -> Rgb {
 
 /// The taskbar's colours: text as the system's own (`tray_icon`), names a
 /// step quieter than values and units quieter still, amber for high
-/// values, the fill a taskbar button shows under the pointer, a tile's
-/// fill, and the devices' colours as the interface's
-/// (`resources/theme.json`).
+/// values and red for critical ones (the tray icon's), the fill a taskbar
+/// button shows under the pointer, a tile's fill, and the devices' colours
+/// as the interface's (`resources/theme.json`).
 struct Colors {
     ink: Rgb,
     high: Rgb,
+    critical: Rgb,
     name: f32,
     unit: f32,
     hover: (Rgb, f32),
@@ -78,6 +79,7 @@ fn colors(light: bool) -> Colors {
         Colors {
             ink: hex(0x1a1a1a),
             high: hex(0xc27a00),
+            critical: hex(0xc42b1c),
             name: 0.72,
             unit: 0.6,
             hover: (hex(0x000000), 0.05),
@@ -90,6 +92,7 @@ fn colors(light: bool) -> Colors {
         Colors {
             ink: hex(0xffffff),
             high: hex(0xf4b446),
+            critical: hex(0xff6b6b),
             name: 0.78,
             unit: 0.6,
             hover: (hex(0xffffff), 0.08),
@@ -119,6 +122,7 @@ impl Colors {
         match paint {
             Paint::Ink => self.ink,
             Paint::High => self.high,
+            Paint::Critical => self.critical,
             Paint::Tone(tone) => self.tone(tone),
         }
     }
@@ -803,6 +807,7 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
 mod tests {
     use super::{Cell, Fonts, Group, Look, Painter, Run, Tone, lay_out};
     use crate::settings::TaskbarStyle as Style;
+    use argus_view_logic::heat::Level;
 
     fn look(style: Style) -> Look {
         Look {
@@ -835,7 +840,7 @@ mod tests {
                 label: "CPU".into(),
                 value: "88%".into(),
                 widest: "100%".into(),
-                high: true,
+                level: Level::High,
                 ..Cell::default()
             }],
             ..Group::default()
@@ -935,7 +940,7 @@ mod tests {
                 label: label.into(),
                 value: value.into(),
                 widest: widest.into(),
-                high,
+                level: if high { Level::High } else { Level::Normal },
                 ..Cell::default()
             }],
             tone,

@@ -134,6 +134,20 @@ impl SectionRail {
         self.current = current;
     }
 
+    /// Scrolls at once so that `bounds`, where an element was last drawn, is
+    /// in the middle of the page as far as it scrolls (test only): what a
+    /// click on its section leaves out of view. The mark follows the scroll.
+    pub(in crate::frontend) fn reveal(&mut self, bounds: Bounds<Pixels>) {
+        let handle = &self.scroll;
+        let target = (handle.offset().y - (bounds.center().y - handle.bounds().center().y))
+            .max(-handle.max_offset().y)
+            .min(px(0.));
+        handle.set_offset(point(px(0.), target));
+        self.target = None;
+        self.glide = None;
+        self.picked = false;
+    }
+
     /// Scrolls smoothly to a section picked in the list; it stays marked
     /// until the page is scrolled by hand.
     fn jump(&mut self, index: usize, cx: &App) {

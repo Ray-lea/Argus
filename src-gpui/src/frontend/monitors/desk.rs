@@ -182,15 +182,28 @@ fn value(text: &str, size: Face, color: Hsla, unit: Hsla, cx: &App) -> Div {
         )
 }
 
-/// A gauge's single value, amber when high.
+/// The colour of a value at `level`: amber when high, red when critical,
+/// none while normal.
+fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
+    match level {
+        Level::Normal => None,
+        Level::High => Some(p.heat),
+        Level::Critical => Some(p.danger),
+    }
+}
+
+/// A value at `level`: figures and units in its colour when it has one.
+fn leveled(text: &str, level: Level, size: Face, p: &Palette, cx: &App) -> Div {
+    match level_color(level, p) {
+        Some(color) => value(text, size, color, color, cx),
+        None => value(text, size, p.ink, p.muted, cx),
+    }
+}
+
+/// A gauge's single value, amber when high, red when critical.
 fn reading(gauge: &Gauge, size: Face, p: &Palette, cx: &App) -> Div {
     let text = gauge.parts.first().map_or("", |part| part.text.as_str());
-    let (color, unit) = if gauge.high {
-        (p.heat, p.heat)
-    } else {
-        (p.ink, p.muted)
-    };
-    value(text, size, color, unit, cx)
+    leveled(text, gauge.level, size, p, cx)
 }
 
 /// The width a gauge's single value keeps: its widest text's.
@@ -200,13 +213,10 @@ fn reserve(gauge: &Gauge, size: Face, window: &Window, cx: &App) -> f32 {
     })
 }
 
-/// The colour of a gauge's device, or amber when it is high.
+/// The colour of a gauge's device, or amber when it is high, red when
+/// critical.
 fn tint(gauge: &Gauge, p: &Palette) -> Hsla {
-    if gauge.high {
-        p.heat
-    } else {
-        metric_color(gauge.reading.metric, *p)
-    }
+    level_color(gauge.level, p).unwrap_or_else(|| metric_color(gauge.reading.metric, *p))
 }
 
 /// What a reading is called beside its group's first: the metric's option
@@ -246,9 +256,10 @@ fn bar(gauge: &Gauge, height: f32, p: &Palette) -> Div {
         )
 }
 
-/// A rate of a pair: its mark in the device's colour, then its value;
-/// `width` keeps its widest text's room.
-fn rate(gauge: &Gauge, part: &Part, size: Face, p: &Palette, cx: &App) -> Div {
+/// Rate `at` of a pair: its mark in the device's colour, then its value,
+/// coloured when it is the faster past a limit (`pair_level`).
+fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette, cx: &App) -> Div {
+    let part = &gauge.parts[at];
     div()
         .flex()
         .flex_none()
@@ -262,7 +273,15 @@ fn rate(gauge: &Gauge, part: &Part, size: Face, p: &Palette, cx: &App) -> Div {
                 .text_color(metric_color(gauge.reading.metric, *p))
                 .child(part.mark.clone()),
         )
-        .child(value(&part.text, size, p.ink, p.muted, cx))
+        .child(leveled(&part.text, pair_level(gauge, at), size, p, cx))
+}
+
+/// Every rate of a pair, side by side.
+fn rates(gauge: &Gauge, size: Face, p: &Palette, cx: &App) -> Div {
+    div()
+        .flex()
+        .gap(px(6.))
+        .children((0..gauge.parts.len()).map(|at| rate(gauge, at, size, p, cx)))
 }
 
 /// The room a rate of a pair keeps.
@@ -281,11 +300,7 @@ fn stats(gauges: &[&Gauge], columns: u16, p: &Palette, cx: &App) -> Div {
         .children(gauges.iter().map(|gauge| {
             let shown = match gauge.parts.as_slice() {
                 [_] => reading(gauge, SMALL, p, cx).into_any_element(),
-                parts => div()
-                    .flex()
-                    .gap(px(6.))
-                    .children(parts.iter().map(|part| rate(gauge, part, SMALL, p, cx)))
-                    .into_any_element(),
+                _ => rates(gauge, SMALL, p, cx).into_any_element(),
             };
             div()
                 .flex()
@@ -418,8 +433,8 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
                 .gap(px(10.))
                 .h(theme::font(28.))
                 .child(name(first.name.clone(), 13., p).flex_1())
-                .children([one, two].map(|part| {
-                    rate(first, part, RATE, p, cx).min_w(px(rate_width(part, RATE, window, cx)))
+                .children([one, two].into_iter().enumerate().map(|(at, part)| {
+                    rate(first, at, RATE, p, cx).min_w(px(rate_width(part, RATE, window, cx)))
                 })),
         );
     }
@@ -493,7 +508,7 @@ fn curves_group(
 ) -> Div {
     let first = &gauges[0];
     let head = match first.parts.as_slice() {
-        [one, two] => div()
+        [_, _] => div()
             .flex()
             .items_start()
             .gap(px(8.))
@@ -514,14 +529,14 @@ fn curves_group(
                             .h(theme::font(28.))
                             .flex()
                             .items_center()
-                            .child(rate(first, one, RATE, p, cx)),
+                            .child(rate(first, 0, RATE, p, cx)),
                     )
                     .child(
                         div()
                             .h(theme::font(22.))
                             .flex()
                             .items_center()
-                            .child(rate(first, two, RATE, p, cx)),
+                            .child(rate(first, 1, RATE, p, cx)),
                     ),
             ),
         _ => div()
@@ -548,10 +563,7 @@ fn curves_group(
                 .child(name(option(gauge), 12., p))
                 .child(match gauge.parts.as_slice() {
                     [_] => reading(gauge, KEYED, p, cx),
-                    parts => div()
-                        .flex()
-                        .gap(px(6.))
-                        .children(parts.iter().map(|part| rate(gauge, part, KEYED, p, cx))),
+                    _ => rates(gauge, KEYED, p, cx),
                 })
         }));
     let text = match grouping {
@@ -651,7 +663,7 @@ fn plot(curve: Curve, color: Hsla, grid: Hsla) -> Canvas<()> {
 fn tile(gauges: &[Gauge], wide: bool, p: &Palette, cx: &App) -> Div {
     let first = &gauges[0];
     let top = match first.parts.as_slice() {
-        [one, two] => div()
+        [_, _] => div()
             .flex()
             .flex_col()
             .min_w_0()
@@ -661,12 +673,12 @@ fn tile(gauges: &[Gauge], wide: bool, p: &Palette, cx: &App) -> Div {
                     .flex()
                     .when(wide, |rates| rates.gap(px(24.)))
                     .when(!wide, |rates| rates.flex_col())
-                    .children([one, two].map(|part| {
+                    .children([0, 1].map(|at| {
                         div()
                             .h(theme::font(24.))
                             .flex()
                             .items_center()
-                            .child(rate(first, part, TALL, p, cx))
+                            .child(rate(first, at, TALL, p, cx))
                     })),
             ),
         _ => div()
@@ -849,7 +861,7 @@ pub(in crate::frontend) fn strip(
                                     .text_color(p.muted)
                                     .when(which == 0, |label| label.child(title.clone()))
                                     .child(mark),
-                                value(&part.text, TALL, p.ink, p.muted, cx),
+                                leveled(&part.text, pair_level(gauge, which), TALL, p, cx),
                                 value_width(&part.widest, TALL, window, cx)
                                     .max(value_width(&part.text, TALL, window, cx)),
                             )

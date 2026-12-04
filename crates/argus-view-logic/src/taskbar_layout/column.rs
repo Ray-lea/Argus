@@ -20,8 +20,9 @@
 //! of that room, centred in the column: changing values seldom move it. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
-    Cell, Fonts, Group, Layout, Look, Paint, Pill, Reserve, Run, Shade, Style, Tile, Tone, figure,
-    figure_width, font_size, held, label_value_paint, size_scale, split, value_paint,
+    Cell, Fonts, Group, Layout, Look, Paint, Pill, Reserve, Run, Shade, Style, Tile, Tone,
+    curve_paint, figure, figure_width, font_size, held, label_value_paint, size_scale, split,
+    value_paint,
 };
 use std::time::Instant;
 
@@ -583,11 +584,7 @@ impl<F: Fonts> Column<'_, F> {
                 rect: [left, top, right, self.y],
                 curve: [left + 1, from, right - 1, self.y - 1],
                 history: group.history.clone(),
-                paint: if group.cells.iter().any(|cell| cell.high) {
-                    Paint::High
-                } else {
-                    Paint::Tone(group.tone)
-                },
+                paint: curve_paint(group),
             });
             self.ended();
         }

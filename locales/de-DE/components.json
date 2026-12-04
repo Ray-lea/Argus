@@ -3,12 +3,13 @@
     "tray": "Infobereich",
     "desktop": "Desktopanzeige",
     "taskbar": "Taskleistenanzeige",
+    "thresholds": "Schwellenwerte",
     "planned": "Weitere Komponenten"
   },
   "tray": {
     "icon": {
       "title": "Symbol im Infobereich",
-      "desc": "Verlauf zeigt die letzten CPU-Messwerte als Spalten, Anteil zeigt die aktuelle Auslastung als Punkteraster und Zahl als Prozentwert; alle drei werden ab 80 % bernsteinfarben. Läufer bewegt die Katze im Tempo der CPU-Auslastung und färbt sie nach der Speicherauslastung: ab 70 % bernsteinfarben, ab 90 % rot.",
+      "desc": "Verlauf zeigt die letzten CPU-Messwerte als Spalten, Anteil zeigt die aktuelle Auslastung als Punkteraster und Zahl als Prozentwert; alle drei werden nach den Schwellenwerten der CPU-Auslastung bernsteinfarben oder rot, standardmäßig ab 80 % bernsteinfarben. Läufer bewegt die Katze im Tempo der CPU-Auslastung und färbt sie nach der Speicherauslastung: ab 70 % bernsteinfarben, ab 90 % rot.",
       "logo": "App-Symbol",
       "load": "Verlauf",
       "share": "Anteil",
@@ -241,7 +242,7 @@
     },
     "color": {
       "title": "Wertefarbe",
-      "desc": "Werte bei Beschriftungen nutzen standardmäßig die Textfarbe der Taskleiste oder die Gerätefarbe; hohe Werte bleiben bernsteinfarben.",
+      "desc": "Werte bei Beschriftungen nutzen standardmäßig die Textfarbe der Taskleiste oder die Gerätefarbe; hohe Werte bleiben bernsteinfarben, kritische rot.",
       "ink": "Einfarbig",
       "tone": "Farbig"
     },
@@ -279,5 +280,20 @@
     "rightPanel": "Rechtsklick: Schnellfenster öffnen",
     "rightMenu": "Rechtsklick: Menü öffnen",
     "update": "Version {version}"
+  },
+  "thresholds": {
+    "title": "Hoch und kritisch",
+    "desc": "Werte werden bei „Hoch“ bernsteinfarben und bei „Kritisch“ rot, in der Desktopanzeige wie in der Taskleistenanzeige; das Infobereichssymbol folgt der Zeile CPU-Auslastung. Dauer: Ein Wert wechselt die Farbe erst, nachdem er einen Schwellenwert so lange überschritten hat, und wechselt zurück, sobald er etwas darunter liegt.",
+    "reading": "Messwert",
+    "now": "Aktuell",
+    "high": "Hoch",
+    "critical": "Kritisch",
+    "hold": "Dauer",
+    "atOnce": "Sofort",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Standardwerte wiederherstellen",
+    "resetAll": "Alle Standardwerte wiederherstellen",
+    "note": "Die Datenträgertemperatur folgt der vom Datenträger gemeldeten Warntemperatur, ohne Meldung 70 °C; die Akkuladung zählt nur im Akkubetrieb; Netzwerkraten haben keinen Schwellenwert, sofern keiner festgelegt ist."
   }
 }
