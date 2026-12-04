@@ -332,6 +332,33 @@
         "other": "No room on the taskbar: {count} dashed readings are not shown"
       },
       "tag": "Not shown"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperature",
+        "clock": "Clock",
+        "power": "Power",
+        "used": "In use",
+        "available": "Available",
+        "committed": "Committed",
+        "memory": "Memory",
+        "read": "Read",
+        "write": "Write",
+        "connection": "Connection",
+        "kind": "Type",
+        "link": "Link speed"
+      },
+      "received": "Received",
+      "sent": "Sent",
+      "busiestDisk": "Busiest: {disk}",
+      "rest": {
+        "one": "{count} more process",
+        "other": "{count} more processes"
+      },
+      "idle": "No process is using it",
+      "more": "More actions",
+      "performance": "Open in Performance",
+      "history": "View history"
     }
   },
   "planned": {

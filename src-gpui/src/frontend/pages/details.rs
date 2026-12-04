@@ -1,7 +1,7 @@
 //! The process details pane: the selected row looked up in the snapshot, or this computer's parts.
 use super::*;
 use crate::frontend::charts::{bit_rate, byte_rate};
-use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA, link_speed};
 use argus_core::ExtraCounters;
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::SelectableText;
@@ -1935,18 +1935,6 @@ pub(in crate::frontend) fn date_time(unix_ms: f64) -> String {
 /// A drive's capacity in the chosen byte units.
 fn capacity(bytes: f64) -> String {
     ByteUnit::current().capacity(bytes)
-}
-
-fn link_speed(bits_per_second: f64) -> String {
-    if bits_per_second >= 1e9 {
-        let gbps = format!("{:.1}", bits_per_second / 1e9);
-        format!(
-            "{} Gbps",
-            crate::regional::numeric(gbps.trim_end_matches(".0").to_owned())
-        )
-    } else {
-        crate::regional::number!("{:.0} Mbps", (bits_per_second / 1e6).round())
-    }
 }
 
 /// Media and bus of a disk: "SSD (NVMe)".

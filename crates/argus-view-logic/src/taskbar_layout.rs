@@ -225,6 +225,23 @@ pub struct More {
     pub run: Run,
 }
 
+/// What lies at a point of the monitor: a reading, by its key
+/// (`Cell::key`), or the mark counting those cut.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Reading(String),
+    More,
+}
+
+/// The room of a reading or of the mark, sharing the space between it and
+/// the next: where the pointer resting opens its card.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    pub target: Target,
+    /// Left, top, right and bottom, in pixels of the image.
+    pub rect: [i32; 4],
+}
+
 /// The monitor laid out at one size.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
@@ -247,6 +264,10 @@ pub struct Layout {
     /// After the readings that fit, the mark counting those cut; none when
     /// none are cut or the mark has no room either.
     pub more: Option<More>,
+    /// Where each reading shown lies, and the mark, together covering the
+    /// whole monitor: two readings in one column of labels share it, one
+    /// over the other.
+    pub spots: Vec<Spot>,
 }
 
 impl Default for Layout {
@@ -262,8 +283,113 @@ impl Default for Layout {
             vertical: false,
             cut: Vec::new(),
             more: None,
+            spots: Vec::new(),
         }
     }
+}
+
+impl Layout {
+    /// What lies at `x`, `y`, in pixels of the image.
+    pub fn at(&self, x: i32, y: i32) -> Option<&Target> {
+        self.spots
+            .iter()
+            .find(|spot| {
+                let [left, top, right, bottom] = spot.rect;
+                (left..right).contains(&x) && (top..bottom).contains(&y)
+            })
+            .map(|spot| &spot.target)
+    }
+
+    /// All the room `target` takes: a pair of rates in one row of labels
+    /// takes two columns.
+    pub fn span(&self, target: &Target) -> Option<[i32; 4]> {
+        span_of(&self.spots, target)
+    }
+}
+
+/// All the room `target` takes among `spots` (`Layout::span`).
+pub fn span_of(spots: &[Spot], target: &Target) -> Option<[i32; 4]> {
+    spots
+        .iter()
+        .filter(|spot| &spot.target == target)
+        .map(|spot| spot.rect)
+        .reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })
+}
+
+/// The spots of the readings in `ends` (a column of labels each, or a
+/// reading), each reaching halfway into the gaps beside it, the first from
+/// the left edge and the last to the right edge at `width`, or to the mark
+/// after it where `more`, whose spot takes the rest. Two readings in a
+/// column of labels take its upper and lower half; a pair of rates, the
+/// whole column.
+fn spots_along(
+    groups: &[Group],
+    ends: &[End],
+    gap: i32,
+    [width, height]: [i32; 2],
+    more: bool,
+) -> Vec<Spot> {
+    let mut spots: Vec<Spot> = Vec::new();
+    let mut before: &[usize] = &[];
+    let mut left = 0;
+    for (index, end) in ends.iter().enumerate() {
+        let right = if index + 1 == ends.len() && !more {
+            width
+        } else {
+            end.x + gap / 2
+        };
+        let mut rows: Vec<&str> = Vec::new();
+        for (place, group) in groups.iter().enumerate() {
+            let now = end.laid.get(place).copied().unwrap_or(0);
+            let was = before.get(place).copied().unwrap_or(0);
+            if let Some(cell) = group.cells.first() {
+                rows.extend(std::iter::repeat_n(
+                    cell.key.as_str(),
+                    now.saturating_sub(was),
+                ));
+            }
+        }
+        rows.dedup();
+        let count = rows.len().max(1) as i32;
+        for (row, key) in rows.into_iter().enumerate() {
+            let row = row as i32;
+            let rect = [
+                left,
+                height * row / count,
+                right,
+                height * (row + 1) / count,
+            ];
+            let target = Target::Reading(key.to_owned());
+            // A pair of rates in one row of labels: its two columns as one.
+            match spots.last_mut() {
+                Some(last)
+                    if last.target == target
+                        && last.rect[2] == left
+                        && last.rect[1] == rect[1]
+                        && last.rect[3] == rect[3] =>
+                {
+                    last.rect[2] = right;
+                }
+                _ => spots.push(Spot { target, rect }),
+            }
+        }
+        before = &end.laid;
+        left = right;
+    }
+    if more {
+        spots.push(Spot {
+            target: Target::More,
+            rect: [left, 0, width, height],
+        });
+    }
+    spots
 }
 
 /// How the monitor shows its readings: the style, the text's size, the
@@ -562,23 +688,24 @@ pub fn lay_out_within(
     };
     let pad = layout.width - last.x;
     if last.x + pad <= room {
+        layout.spots = spots_along(groups, &ends.list, ends.gap, [layout.width, height], false);
         return layout;
     }
     // The most readings that fit with the mark after them; where the mark
     // leaves room for none, those that fit without it.
     let mark = Mark::at(scale, height);
-    let marked = ends.list.iter().rev().find_map(|end| {
+    let marked = ends.list.iter().enumerate().rev().find_map(|(index, end)| {
         let cut = left_out(groups, &end.laid).filter(|cut| !cut.is_empty())?;
         let (text, width) = mark.measure(fonts, cut.len());
-        (end.x + ends.gap + width + pad <= room).then_some((end, cut, Some((text, width))))
+        (end.x + ends.gap + width + pad <= room).then_some((index, cut, Some((text, width))))
     });
     let fit = marked.or_else(|| {
-        ends.list.iter().rev().find_map(|end| {
+        ends.list.iter().enumerate().rev().find_map(|(index, end)| {
             let cut = left_out(groups, &end.laid)?;
-            (end.x + pad <= room).then_some((end, cut, None))
+            (end.x + pad <= room).then_some((index, cut, None))
         })
     });
-    let Some((end, cut, more)) = fit else {
+    let Some((index, cut, more)) = fit else {
         layout.runs.clear();
         layout.tiles.clear();
         layout.pills.clear();
@@ -586,6 +713,7 @@ pub fn lay_out_within(
         layout.cut = keys(groups, 0..groups.len());
         return layout;
     };
+    let end = &ends.list[index];
     layout.runs.truncate(end.runs);
     layout.tiles.truncate(end.tiles);
     layout.pills.truncate(end.pills);
@@ -596,6 +724,13 @@ pub fn lay_out_within(
         layout.more = Some(mark.place(fonts, text, [x, (height - mark.tall) / 2], width));
         layout.width = x + width + pad;
     }
+    layout.spots = spots_along(
+        groups,
+        &ends.list[..=index],
+        ends.gap,
+        [layout.width, height],
+        layout.more.is_some(),
+    );
     layout
 }
 
@@ -1354,6 +1489,56 @@ mod tests {
         assert_eq!(first.cut, ["network", "gpu"]);
         let none = lay_out_within(&groups, 48, 1., labels, &Even, None, 20);
         assert_eq!(none.cut, ["cpu", "memory", "network", "gpu"]);
+    }
+
+    #[test]
+    fn spots_share_the_monitor_among_the_readings_and_the_mark() {
+        use super::Target;
+        let groups = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(single("MEM", "3%"), "memory"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("GPU", "4%"), "gpu"),
+        ];
+        let reading = |key: &str| Some(Target::Reading(key.into()));
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            // Every point of the monitor lies in one, the first from the
+            // left edge and the last to the right.
+            for x in 0..whole.width {
+                for y in [0, 23, 24, 47] {
+                    assert!(whole.at(x, y).is_some(), "{style:?} {x} {y}");
+                }
+            }
+            assert_eq!(whole.at(0, 0).cloned(), reading("cpu"), "{style:?}");
+            let last = whole.at(whole.width - 1, 47).cloned();
+            assert_eq!(last, reading("gpu"), "{style:?}");
+            assert_eq!(whole.at(whole.width, 0), None);
+            // A pixel short: the mark's spot takes the end, from halfway
+            // into the gap before it.
+            let room = whole.width - 1;
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, room);
+            assert_eq!(short.at(short.width - 1, 24), Some(&Target::More));
+            let mark = short.span(&Target::More).unwrap();
+            assert!(mark[0] < short.more.as_ref().unwrap().rect[0], "{style:?}");
+        }
+        // Labels: the processor over the memory in the first column, the
+        // rates in the whole of the next.
+        let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(labels.at(0, 23).cloned(), reading("cpu"));
+        assert_eq!(labels.at(0, 24).cloned(), reading("memory"));
+        let network = labels.span(&Target::Reading("network".into())).unwrap();
+        assert_eq!((network[1], network[3]), (0, 48));
+        // In one row of labels the rates' two columns make one spot.
+        let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
+        let network = Target::Reading("network".into());
+        let spots = low.spots.iter().filter(|spot| spot.target == network);
+        assert_eq!(spots.count(), 1);
     }
 
     #[test]

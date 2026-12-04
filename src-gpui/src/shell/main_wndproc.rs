@@ -258,9 +258,9 @@ fn taskbar_action(app: &Host, action: taskbar::Action) {
         taskbar::Action::Warm => warm_flyouts(true),
         taskbar::Action::Press => mark_right_press(),
         // Resting on a test instance's monitor on its stand-in opens
-        // nothing: tests open the card themselves (`taskbarCard`).
+        // nothing: tests open the cards themselves (`taskbarCard`).
         taskbar::Action::Rest => {
-            if !test && !taskbar::cut().is_empty() {
+            if !test && taskbar::hovered().is_some() {
                 RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
                 app.emit(HostEvent::TaskbarCard(true));
             }
@@ -270,8 +270,8 @@ fn taskbar_action(app: &Host, action: taskbar::Action) {
     }
 }
 
-/// Sends the card of the readings the taskbar monitor has no room for
-/// away, without waking the interface when none was asked for.
+/// Sends the card that resting on the taskbar monitor opened away, without
+/// waking the interface when none was asked for.
 fn close_taskbar_card(app: &Host) {
     if RUNTIME.taskbar_card.swap(false, Ordering::Relaxed) {
         app.emit(HostEvent::TaskbarCard(false));

@@ -116,7 +116,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("tray-icon"));
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("monitor-metrics"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/disk_reads.rs"), ["disk-details-held"]);
   assert.deepEqual(stepFilesFor("crates/argus-app/src/read_marker.rs"), ["disk-details-held"]);

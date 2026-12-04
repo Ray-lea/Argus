@@ -192,6 +192,19 @@ impl<'a> DeviceSample<'a> {
     }
 }
 
+impl<'a> Device<'a> {
+    /// The GPU, the disk or the connection it is, as the sample shows it.
+    pub(crate) fn gpu(&self) -> Option<&'a argus_core::hardware::GpuStats> {
+        self.sample.as_gpu()
+    }
+    pub(crate) fn disk(&self) -> Option<&'a argus_core::hardware::DiskStats> {
+        self.sample.as_disk()
+    }
+    pub(crate) fn nic(&self) -> Option<&'a argus_core::hardware::NicStats> {
+        self.sample.as_nic()
+    }
+}
+
 /// A device the monitors can follow, as the sample lists it.
 #[derive(Clone, Debug)]
 pub struct Device<'a> {

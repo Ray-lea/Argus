@@ -21,6 +21,7 @@ pub mod model;
 pub mod monitor_projection;
 pub mod page;
 pub mod prefs;
+pub mod reading_card;
 pub mod regional;
 pub mod selection;
 pub mod taskbar_layout;

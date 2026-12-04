@@ -96,11 +96,27 @@ impl Desktop {
             let length = length.as_i64().map(|length| length.clamp(200, 4000) as i32);
             crate::shell::set_test_taskbar_length(length);
         }
-        // The card of the readings the taskbar monitor has no room for, as
-        // the pointer resting on the monitor opens it (true) or leaving it
-        // sends it away (false).
-        if let Some(open) = control["taskbarCard"].as_bool() {
-            self.taskbar_card(open, window, cx);
+        // A card of the taskbar monitor, as the pointer resting there opens
+        // it: on a reading (its key as saved, "cpu" or "disk@…") or on the
+        // mark counting the readings with no room (true); false sends it
+        // away, as a click there does.
+        match control.get("taskbarCard") {
+            Some(Value::Bool(false)) => self.taskbar_card(false, window, cx),
+            Some(Value::Bool(true)) => {
+                self.rest_on_taskbar(crate::shell::TaskbarTarget::More, window, cx)
+            }
+            Some(Value::String(reading)) => self.rest_on_taskbar(
+                crate::shell::TaskbarTarget::Reading(reading.clone()),
+                window,
+                cx,
+            ),
+            Some(other) => panic!("no taskbar card {other}"),
+            None => {}
+        }
+        // The menu of an application in a reading's card, by its place in
+        // the list, as its "⋯" opens it; null closes it.
+        if let Some(row) = control.get("taskbarCardMenu") {
+            self.open_detail_menu(row.as_u64().map(|row| row as usize), cx);
         }
         if let Some(change) = control.get("taskbarMonitor")
             && let Ok(patch) =

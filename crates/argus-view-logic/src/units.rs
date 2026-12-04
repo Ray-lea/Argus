@@ -57,10 +57,27 @@ impl ByteUnitExt for ByteUnit {
     }
 }
 
+/// A connection's link speed: "1.2 Gbps", "1 Gbps", "866 Mbps".
+pub fn link_speed(bits_per_second: f64) -> String {
+    if bits_per_second >= 1e9 {
+        let gbps = format!("{:.1}", bits_per_second / 1e9);
+        format!("{} Gbps", numeric(gbps.trim_end_matches(".0").to_owned()))
+    } else {
+        crate::regional::number!("{:.0} Mbps", (bits_per_second / 1e6).round())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ByteUnit, ByteUnitExt};
+    use super::{ByteUnit, ByteUnitExt, link_speed};
     use crate::regional::numeric;
+
+    #[test]
+    fn link_speeds_drop_a_whole_gigabits_tenth() {
+        assert_eq!(link_speed(1.201e9), numeric("1.2 Gbps".into()));
+        assert_eq!(link_speed(1e9), "1 Gbps");
+        assert_eq!(link_speed(866.7e6), "867 Mbps");
+    }
 
     const GIB: f64 = 1_073_741_824.;
     const MIB: f64 = 1_048_576.;

@@ -326,6 +326,30 @@
       "hint": "오른쪽 클릭하여 순서를 바꾸거나 지표를 줄일 수 있습니다",
       "note": "작업 표시줄 공간이 부족하여 점선으로 표시된 지표 {count}개가 표시되지 않습니다",
       "tag": "표시 안 됨"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "온도",
+        "clock": "클럭",
+        "power": "전력",
+        "used": "사용량",
+        "available": "사용 가능",
+        "committed": "커밋됨",
+        "memory": "메모리",
+        "read": "읽기",
+        "write": "쓰기",
+        "connection": "연결",
+        "kind": "유형",
+        "link": "링크 속도"
+      },
+      "received": "수신",
+      "sent": "송신",
+      "busiestDisk": "활성 시간 최고: {disk}",
+      "rest": "그 외 프로세스 {count}개",
+      "idle": "사용 중인 프로세스가 없습니다",
+      "more": "추가 작업",
+      "performance": "성능에서 열기",
+      "history": "기록 보기"
     }
   },
   "planned": {

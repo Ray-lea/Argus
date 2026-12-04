@@ -334,6 +334,34 @@
         "other": "Pas de place dans la barre des tâches : {count} mesures en pointillés ne sont pas affichées"
       },
       "tag": "Non affichée"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Température",
+        "clock": "Fréquence",
+        "power": "Puissance",
+        "used": "Utilisée",
+        "available": "Disponible",
+        "committed": "Validée",
+        "memory": "Mémoire",
+        "read": "Lecture",
+        "write": "Écriture",
+        "connection": "Connexion",
+        "kind": "Type",
+        "link": "Vitesse"
+      },
+      "received": "Réception",
+      "sent": "Envoi",
+      "busiestDisk": "Le plus actif : {disk}",
+      "rest": {
+        "one": "{count} autre processus",
+        "many": "{count} autres processus",
+        "other": "{count} autres processus"
+      },
+      "idle": "Aucun processus ne l’utilise",
+      "more": "Plus d’actions",
+      "performance": "Ouvrir dans Performances",
+      "history": "Voir l’historique"
     }
   },
   "planned": {

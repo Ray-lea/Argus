@@ -20,9 +20,9 @@
 //! of that room, centred in the column: changing values seldom move it. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
-    Cell, Fonts, Group, Layout, Look, Mark, Paint, Pill, Reserve, Run, Shade, Style, Tile, Tone,
-    curve_paint, figure, figure_width, font_size, held, keys, label_value_paint, size_scale, split,
-    value_paint,
+    Cell, Fonts, Group, Layout, Look, Mark, Paint, Pill, Reserve, Run, Shade, Spot, Style, Target,
+    Tile, Tone, curve_paint, figure, figure_width, font_size, held, keys, label_value_paint,
+    size_scale, split, value_paint,
 };
 use std::time::Instant;
 
@@ -123,8 +123,51 @@ pub fn lay_out_column(
         layout.more = Some(mark.place(fonts, text, [(width - size) / 2, y], size));
         layout.height = y + mark.tall + pad;
     }
+    layout.spots = spots_down(
+        groups,
+        &column.ends[..fit],
+        column.gap,
+        [width, layout.height],
+        layout.more.is_some(),
+    );
     layout.runs = column.runs;
     layout
+}
+
+/// The spots of the readings `ends` ends (each whole, by its group's
+/// place), each reaching halfway into the gaps above and below it, the
+/// first from the top and the last to the bottom at `height`, or to the
+/// mark under it where `more`, whose spot takes the rest.
+fn spots_down(
+    groups: &[Group],
+    ends: &[(i32, usize, usize)],
+    gap: i32,
+    [width, height]: [i32; 2],
+    more: bool,
+) -> Vec<Spot> {
+    let mut spots = Vec::with_capacity(ends.len() + 1);
+    let mut top = 0;
+    for (index, &(end, _, place)) in ends.iter().enumerate() {
+        let bottom = if index + 1 == ends.len() && !more {
+            height
+        } else {
+            end + gap / 2
+        };
+        if let Some(cell) = groups.get(place).and_then(|group| group.cells.first()) {
+            spots.push(Spot {
+                target: Target::Reading(cell.key.clone()),
+                rect: [0, top, width, bottom],
+            });
+        }
+        top = bottom;
+    }
+    if more {
+        spots.push(Spot {
+            target: Target::More,
+            rect: [0, top, width, height],
+        });
+    }
+    spots
 }
 
 /// The sizes of a reading's text: its name, its figure and its unit, and
@@ -787,6 +830,30 @@ mod tests {
         // Room for none: every reading is cut.
         let none = lay_out_in(&groups, 48, 1., look(Style::Labels), &Scaled, None, 20);
         assert_eq!(none.cut, ["CPU", "RAM", "network"]);
+    }
+
+    #[test]
+    fn spots_stack_the_readings_and_the_mark_down_the_column() {
+        use super::Target;
+        let groups = readings("41%", "12.4 MB/s");
+        let reading = |key: &str| Some(Target::Reading(key.into()));
+        for style in STYLES {
+            let whole = lay_out_column(&groups, 48, 1., style, &Scaled, None);
+            // Every point of the column lies in one, the first from the top
+            // and the last to the bottom.
+            for y in 0..whole.height {
+                assert!(whole.at(0, y).is_some() && whole.at(47, y).is_some());
+            }
+            assert_eq!(whole.at(24, 0).cloned(), reading("CPU"), "{style:?}");
+            let last = whole.at(24, whole.height - 1).cloned();
+            assert_eq!(last, reading("network"), "{style:?}");
+            assert_eq!(whole.at(24, whole.height), None);
+            // The mark's spot under the readings that fit.
+            let room = whole.height - 1;
+            let short = lay_out_in(&groups, 48, 1., look(style), &Scaled, None, room);
+            let mark = short.at(24, short.height - 1);
+            assert_eq!(mark, Some(&Target::More), "{style:?}");
+        }
     }
 
     /// Every character `size` × 0.6 wide; capitals 0.7 of the size high.

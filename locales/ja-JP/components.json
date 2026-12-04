@@ -326,6 +326,30 @@
       "hint": "右クリックで並べ替えたり、項目を減らしたりできます",
       "note": "タスク バーの空きが足りないため、破線で囲んだ {count} 項目は表示されていません",
       "tag": "非表示"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "温度",
+        "clock": "クロック",
+        "power": "消費電力",
+        "used": "使用量",
+        "available": "利用可能",
+        "committed": "コミット済み",
+        "memory": "メモリ",
+        "read": "読み取り",
+        "write": "書き込み",
+        "connection": "接続",
+        "kind": "種類",
+        "link": "リンク速度"
+      },
+      "received": "受信",
+      "sent": "送信",
+      "busiestDisk": "アクティブ時間最大: {disk}",
+      "rest": "ほか {count} 個のプロセス",
+      "idle": "使用中のプロセスはありません",
+      "more": "その他の操作",
+      "performance": "パフォーマンスで開く",
+      "history": "履歴を表示"
     }
   },
   "planned": {

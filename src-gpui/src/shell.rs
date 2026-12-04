@@ -35,6 +35,7 @@ use crate::{
 };
 
 use crate::tray_anchor;
+pub(crate) use argus_view_logic::taskbar_layout::Target as TaskbarTarget;
 pub use foreground::{
     dismiss_on_foreground, follow_visibility, open_url, resync_visibility, show_main,
     started_hidden, toggle_main, window_state,
@@ -479,19 +480,44 @@ pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>) {
 /// Where the taskbar monitor's panel opens: over the monitor, as a tray
 /// flyout over the tray icon; none while the monitor does not show.
 pub fn taskbar_monitor_anchor() -> Option<Anchor> {
-    let [left, top, right, bottom] = taskbar::shown_rect()?;
-    Some(anchor_around(RECT {
-        left,
-        top,
-        right,
-        bottom,
-    }))
+    taskbar::shown_rect().map(anchor_of)
 }
 
 /// The taskbar monitor's window on screen, physical pixels (left, top,
 /// right, bottom), while it shows.
 pub fn taskbar_monitor_rect() -> Option<[i32; 4]> {
     taskbar::shown_rect()
+}
+
+/// What the pointer rests on in the taskbar monitor (a reading or the mark
+/// counting those cut), and where the card about it opens: beside it, as a
+/// tray flyout beside the tray icon.
+pub fn taskbar_hovered() -> Option<(TaskbarTarget, Anchor)> {
+    let hovered = taskbar::hovered()?;
+    Some((hovered.target, anchor_of(hovered.rect)))
+}
+
+/// Where the card about `target` opens while the taskbar monitor shows
+/// it, as if the pointer rested there: for tests, whose instances do not
+/// receive the system's pointer (`taskbarCard`).
+pub fn taskbar_spot(target: &TaskbarTarget) -> Option<Anchor> {
+    taskbar::spot(target).map(anchor_of)
+}
+
+fn anchor_of([left, top, right, bottom]: [i32; 4]) -> Anchor {
+    anchor_around(RECT {
+        left,
+        top,
+        right,
+        bottom,
+    })
+}
+
+/// Where the pointer is on screen, physical pixels.
+pub fn cursor() -> [i32; 2] {
+    let mut point = POINT::default();
+    let _ = unsafe { GetCursorPos(&mut point) };
+    [point.x, point.y]
 }
 
 /// The display the taskbar monitor was put on (empty for the primary one)

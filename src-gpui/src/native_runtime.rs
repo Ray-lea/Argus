@@ -122,9 +122,11 @@ pub enum HostEvent {
     },
     DesktopMonitor(DesktopMonitorEvent),
     TaskbarMonitor(crate::tray_anchor::Anchor),
-    /// The pointer rests on the taskbar monitor while it has no room for
-    /// some readings (true): the card listing them opens; or the pointer
-    /// left, or clicked (false).
+    /// The pointer rests on a reading of the taskbar monitor or on the mark
+    /// counting those it has no room for (true, `shell::taskbar_hovered`):
+    /// that reading's card or the card listing them opens, or takes the
+    /// place of the one open; or it clicked there, or the monitor went
+    /// (false). A card the pointer leaves for elsewhere goes by itself.
     TaskbarCard(bool),
     /// The readings the taskbar monitor has no room for changed
     /// (`shell::taskbar_cut`).

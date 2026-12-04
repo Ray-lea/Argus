@@ -140,3 +140,19 @@ pub(crate) fn hide(window: super::WindowHandle) {
 pub(crate) fn visible(window: super::WindowHandle) -> bool {
     super::is_visible(window.0)
 }
+
+/// The flyout's client area on screen, physical pixels (left, top, right,
+/// bottom): what shows of it, without its invisible frame.
+pub(crate) fn rect(window: super::WindowHandle) -> [i32; 4] {
+    let (mut client, mut origin) = (RECT::default(), POINT::default());
+    unsafe {
+        let _ = GetClientRect(window.0, &mut client);
+        let _ = ClientToScreen(window.0, &mut origin);
+    }
+    [
+        origin.x,
+        origin.y,
+        origin.x + client.right,
+        origin.y + client.bottom,
+    ]
+}

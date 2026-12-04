@@ -39,10 +39,13 @@ mod classic;
 mod classic_tests;
 
 use super::taskbar_draw::{
-    Group, Layout, Look, PaintScratch, Painter, Reserve, lay_out_column, lay_out_within,
+    Group, Layout, Look, PaintScratch, Painter, Reserve, Spot, lay_out_column, lay_out_within,
+    span_of,
 };
+// The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
 use crate::settings::TaskbarPlace;
+use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
@@ -82,10 +85,12 @@ pub(crate) enum Action {
     Warm = 3,
     /// The right button went down on the monitor.
     Press = 4,
-    /// The pointer rests on the monitor: the readings it has no room for
-    /// may show (`cut`).
+    /// The pointer rests on a reading of the monitor or on the mark after
+    /// them, or, resting there already, moved to another (`hovered`): the
+    /// reading's card, or the readings with no room, may show.
     Rest = 5,
-    /// The pointer left the monitor.
+    /// The monitor went from under the pointer: what resting there opened
+    /// goes at once.
     Leave = 6,
     /// The readings the monitor has no room for changed (`cut`).
     Cut = 7,
@@ -138,6 +143,42 @@ pub(crate) fn set_test_length(length: Option<i32>) {
 /// The readings the monitor has no room for (`CUT`).
 pub(crate) fn cut() -> Vec<String> {
     CUT.lock().unwrap().clone()
+}
+
+/// What the pointer rests on: a reading or the mark after them, and the
+/// room it takes on screen, physical pixels (left, top, right, bottom).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Hovered {
+    pub target: Target,
+    pub rect: [i32; 4],
+}
+
+/// What the pointer last rested on, while it stays on the monitor.
+static HOVERED: Mutex<Option<Hovered>> = Mutex::new(None);
+/// Where the readings shown and the mark lie in the monitor's window
+/// (`Layout::spots`), while it shows.
+static SPOTS: Mutex<Vec<Spot>> = Mutex::new(Vec::new());
+
+/// What the pointer rests on (`Action::Rest`), while it stays there.
+pub(crate) fn hovered() -> Option<Hovered> {
+    HOVERED.lock().unwrap().clone()
+}
+
+/// The room `target` takes on screen, physical pixels (left, top, right,
+/// bottom), while the monitor shows it: what a test's card opens beside, as
+/// the pointer resting there would open it.
+pub(crate) fn spot(target: &Target) -> Option<[i32; 4]> {
+    let [x, y, ..] = shown_rect()?;
+    let [left, top, right, bottom] = span_of(&SPOTS.lock().unwrap(), target)?;
+    Some([x + left, y + top, x + right, y + bottom])
+}
+
+/// A point of a window's client area from a pointer message's `LPARAM`.
+fn point(l: LPARAM) -> [i32; 2] {
+    [
+        i32::from((l.0 & 0xffff) as u16 as i16),
+        i32::from(((l.0 >> 16) & 0xffff) as u16 as i16),
+    ]
 }
 
 pub(crate) fn shown_rect() -> Option<[i32; 4]> {
@@ -326,6 +367,11 @@ struct Worker {
     light: bool,
     hover: bool,
     tracking: bool,
+    /// The pointer rested on the monitor since it came: a card opened, and
+    /// the next reading's opens at once as the pointer moves there.
+    resting: bool,
+    /// The reading, or the mark, under the pointer.
+    under: Option<Target>,
     classic: ClassicSpace,
     /// How wide the capsules' values have been lately.
     reserve: Reserve,
@@ -507,7 +553,7 @@ unsafe extern "system" fn window_procedure(
         // A click leaves the active window active, as on the tray icon.
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_MOUSEMOVE => {
-            with_worker(|worker| worker.pointer_moved(hwnd));
+            with_worker(|worker| worker.pointer_moved(hwnd, point(l)));
             LRESULT(0)
         }
         WM_MOUSELEAVE => {
@@ -515,7 +561,7 @@ unsafe extern "system" fn window_procedure(
             LRESULT(0)
         }
         WM_MOUSEHOVER => {
-            with_worker(|worker| worker.ask(Action::Rest));
+            with_worker(|worker| worker.rested(hwnd, point(l)));
             LRESULT(0)
         }
         WM_LBUTTONUP => {
@@ -614,6 +660,8 @@ impl Worker {
             light: super::taskbar_light(),
             hover: false,
             tracking: false,
+            resting: false,
+            under: None,
             classic: ClassicSpace::default(),
             reserve: Reserve::default(),
             shell_flags: None,
@@ -951,6 +999,10 @@ impl Worker {
             self.ask(Action::Leave);
         }
         self.tracking = false;
+        self.resting = false;
+        self.under = None;
+        *HOVERED.lock().unwrap() = None;
+        SPOTS.lock().unwrap().clear();
         self.shown(None);
     }
 
@@ -1175,6 +1227,7 @@ impl Worker {
         }
         if layout != self.layout || self.image.is_empty() {
             self.layout = layout;
+            *SPOTS.lock().unwrap() = self.layout.spots.clone();
             self.draw(window, scale);
         }
         self.shown(rect_of(window));
@@ -1218,11 +1271,20 @@ impl Worker {
         }
     }
 
-    /// The pointer moved over the monitor: it lights up until the pointer
-    /// leaves, the panel's window is made ahead of a right click, and once
-    /// the pointer rests there for the system's hover time the readings
-    /// with no room may show (`Action::Rest`), once each time it comes.
-    fn pointer_moved(&mut self, window: HWND) {
+    /// The pointer moved over the monitor, to `at` in its window: it lights
+    /// up until the pointer leaves, the panel's window is made ahead of a
+    /// right click, and once the pointer rests there for the system's hover
+    /// time the card of what it rests on may show (`rested`). After that,
+    /// moving to another reading shows that one's card at once.
+    fn pointer_moved(&mut self, window: HWND, at: [i32; 2]) {
+        let under = self.layout.at(at[0], at[1]).cloned();
+        if under != self.under {
+            self.under = under;
+            if self.resting {
+                self.note_hovered(window);
+                self.ask(Action::Rest);
+            }
+        }
         if self.tracking {
             return;
         }
@@ -1240,11 +1302,42 @@ impl Worker {
         self.ask(Action::Warm);
     }
 
+    /// The pointer rested at `at` for the system's hover time.
+    fn rested(&mut self, window: HWND, at: [i32; 2]) {
+        self.under = self.layout.at(at[0], at[1]).cloned();
+        self.resting = true;
+        self.note_hovered(window);
+        self.ask(Action::Rest);
+    }
+
+    /// Notes what the pointer is on, and where on screen (`hovered`).
+    fn note_hovered(&self, window: HWND) {
+        let origin = rect_of(window).map_or([0, 0], |rect| [rect[0], rect[1]]);
+        let hovered = self.under.as_ref().and_then(|target| {
+            let [left, top, right, bottom] = self.layout.span(target)?;
+            Some(Hovered {
+                target: target.clone(),
+                rect: [
+                    origin[0] + left,
+                    origin[1] + top,
+                    origin[0] + right,
+                    origin[1] + bottom,
+                ],
+            })
+        });
+        *HOVERED.lock().unwrap() = hovered;
+    }
+
+    /// The pointer left the monitor. A card it opened stays while the
+    /// pointer goes over to it, and watches the pointer itself
+    /// (`Desktop::watch_taskbar_card`).
     fn pointer_left(&mut self) {
         self.tracking = false;
         self.hover = false;
+        self.resting = false;
+        self.under = None;
+        *HOVERED.lock().unwrap() = None;
         self.redraw();
-        self.ask(Action::Leave);
     }
 
     /// Passes what the pointer asks for to the main window's thread.

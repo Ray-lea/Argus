@@ -334,6 +334,34 @@
         "other": "No hay espacio en la barra de tareas: {count} lecturas con borde discontinuo no se muestran"
       },
       "tag": "No se muestra"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatura",
+        "clock": "Frecuencia",
+        "power": "Potencia",
+        "used": "En uso",
+        "available": "Disponible",
+        "committed": "Confirmada",
+        "memory": "Memoria",
+        "read": "Lectura",
+        "write": "Escritura",
+        "connection": "Conexión",
+        "kind": "Tipo",
+        "link": "Velocidad"
+      },
+      "received": "Recepción",
+      "sent": "Envío",
+      "busiestDisk": "Más activo: {disk}",
+      "rest": {
+        "one": "{count} proceso más",
+        "many": "{count} procesos más",
+        "other": "{count} procesos más"
+      },
+      "idle": "Ningún proceso lo está usando",
+      "more": "Más acciones",
+      "performance": "Abrir en Rendimiento",
+      "history": "Ver historial"
     }
   },
   "planned": {

@@ -13,6 +13,7 @@
 //! fitted to its content beside the icon (`shell::Anchor`) if that changed,
 //! and then faded in by its window's opacity; it fades out the same way and
 //! is hidden. Without window motion it appears and goes at once.
+mod detail;
 mod monitor;
 
 use super::monitors::{TaskbarPanel, TaskbarRow};
@@ -30,8 +31,11 @@ pub(in crate::frontend) enum Kind {
     /// The taskbar monitor's panel.
     Monitor,
     /// The readings the taskbar monitor has no room for, while the pointer
-    /// rests on it (`cut`).
+    /// rests on the mark counting them (`cut`).
     Cut,
+    /// A reading of the taskbar monitor, while the pointer rests on it
+    /// (`detail`).
+    Detail,
 }
 
 impl Kind {
@@ -40,6 +44,7 @@ impl Kind {
             Kind::Card | Kind::Cut => 252.,
             Kind::Panel => 360.,
             Kind::Monitor => 380.,
+            Kind::Detail => 320.,
         }
     }
     /// The height before the content was first laid out.
@@ -49,6 +54,7 @@ impl Kind {
             Kind::Panel => 480.,
             Kind::Monitor => 560.,
             Kind::Cut => 120.,
+            Kind::Detail => 440.,
         }
     }
     fn index(self) -> usize {
@@ -57,7 +63,13 @@ impl Kind {
     /// A card, shown while the pointer rests on what it opened from and
     /// never active.
     fn card(self) -> bool {
-        matches!(self, Kind::Card | Kind::Cut)
+        matches!(self, Kind::Card | Kind::Cut | Kind::Detail)
+    }
+    /// A card that resting on the taskbar monitor opened: it follows the
+    /// pointer from one reading to another and stays while the pointer
+    /// goes over to it.
+    fn follows_pointer(self) -> bool {
+        matches!(self, Kind::Cut | Kind::Detail)
     }
 }
 
@@ -160,6 +172,9 @@ pub(in crate::frontend) struct Readings {
     menu: bool,
     /// The readings the taskbar monitor has no room for (`Kind::Cut`).
     cut: Vec<TaskbarRow>,
+    /// The reading of the taskbar monitor the pointer rests on
+    /// (`Kind::Detail`).
+    detail: Option<detail::Detail>,
 }
 
 /// What the flyouts can ask of the desktop.
@@ -174,6 +189,13 @@ enum Ask {
     Reveal(Value, Value),
     /// A control of the taskbar monitor's panel.
     Taskbar(TaskbarChoice),
+    /// The history page.
+    History,
+    /// A program's folder, the program chosen in it.
+    Locate(String),
+    /// The processes of an application, by their key
+    /// (`model::application_key`), to be ended once confirmed; and its name.
+    End(String, String),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -200,6 +222,9 @@ pub(in crate::frontend) struct Flyouts {
     open: Option<Open>,
     /// The window is to be made once the interface is idle.
     warming: bool,
+    /// Where the pointer is gets looked at, for a card that resting on the
+    /// taskbar monitor opened (`Desktop::watch_taskbar_card`).
+    watching: bool,
 }
 
 pub(in crate::frontend) struct Flyout {
@@ -234,7 +259,11 @@ pub(in crate::frontend) struct Flyout {
     placed: f32,
     /// Each kind's height as last laid out: a flyout opens at it, so it
     /// usually needs no second placement.
-    heights: [Option<f32>; 4],
+    heights: [Option<f32>; 5],
+    /// The application of a reading's card whose menu is open, by its
+    /// processes' key; and where each application's row lies, for its menu.
+    detail_menu: Option<String>,
+    detail_rows: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// Laid out off screen once after the window was made, so the first
     /// panel finds its text shaped, its glyphs drawn and its height known.
     priming: bool,
@@ -303,7 +332,9 @@ impl Flyout {
             passive: true,
             measured: Rc::new(Cell::new(0.)),
             placed: 0.,
-            heights: [None; 4],
+            heights: [None; 5],
+            detail_menu: None,
+            detail_rows: Rc::default(),
             priming: false,
             focus: cx.focus_handle(),
             _activation: activation,
@@ -351,6 +382,8 @@ impl Flyout {
         self.readings = readings;
         self.requested = requested;
         self.priming = false;
+        self.detail_menu = None;
+        self.detail_rows.borrow_mut().clear();
         self.passive = kind.card() || anchor.overflow.is_some();
         crate::shell::set_card_open(kind == Kind::Card);
         crate::shell::flyout::set_passive(self.passive);
@@ -358,6 +391,33 @@ impl Flyout {
         self.fade = crate::window_motion::enabled() && crate::shell::animations_enabled();
         self.phase = Phase::Placing;
         crate::shell::flyout::set_alpha(self.hwnd, Some(0));
+        let height = self.heights[kind.index()].unwrap_or(kind.guess());
+        self.place(height, window, cx);
+        cx.notify();
+    }
+
+    /// Shows `kind` in place of the taskbar monitor's card that shows,
+    /// beside what the pointer rests on now: at once, without a fade.
+    fn switch(
+        &mut self,
+        kind: Kind,
+        anchor: Anchor,
+        readings: Readings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.kind == kind && self.anchor == anchor && self.readings == readings {
+            return;
+        }
+        if self.kind != kind
+            || self.readings.detail.as_ref().map(|d| &d.reading)
+                != readings.detail.as_ref().map(|d| &d.reading)
+        {
+            self.detail_menu = None;
+        }
+        self.kind = kind;
+        self.anchor = anchor;
+        self.readings = readings;
         let height = self.heights[kind.index()].unwrap_or(kind.guess());
         self.place(height, window, cx);
         cx.notify();
@@ -589,7 +649,9 @@ impl Flyout {
             return;
         }
         let host = self.host.clone();
-        let shows = !matches!(ask, Ask::Pause | Ask::Quit);
+        // A program's folder opens in Explorer, leaving the window as it is.
+        let shows = !matches!(ask, Ask::Pause | Ask::Quit | Ask::Locate(_));
+        let closes = !matches!(ask, Ask::Pause | Ask::Quit);
         if shows {
             crate::shell::show_main(&host);
         }
@@ -612,11 +674,20 @@ impl Flyout {
                         window,
                         cx,
                     ),
+                    Ask::History => desktop.act(FrontendAction::Page(Page::History), window, cx),
+                    Ask::Locate(path) => desktop.act(
+                        FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
+                            path,
+                        }),
+                        window,
+                        cx,
+                    ),
+                    Ask::End(key, name) => desktop.end_application(&key, name, window, cx),
                     Ask::Open | Ask::Update | Ask::Quit | Ask::Taskbar(_) => {}
                 });
             });
         });
-        if shows {
+        if closes {
             self.close(window, cx);
         } else {
             cx.notify();
@@ -1178,10 +1249,17 @@ impl Render for Flyout {
             Kind::Panel => self.panel(p, cx),
             Kind::Monitor => self.monitor_panel(p, window, cx),
             Kind::Cut => self.cut_card(p),
+            Kind::Detail => self.detail_card(p, cx),
         };
         let name = match self.kind {
             Kind::Monitor => label("components.taskbar.title"),
             Kind::Cut => cut_title(self.readings.cut.len()),
+            Kind::Detail => self
+                .readings
+                .detail
+                .as_ref()
+                .map(detail::Detail::title)
+                .unwrap_or_default(),
             Kind::Card | Kind::Panel => label("components.panel.label"),
         };
         div()
@@ -1245,12 +1323,18 @@ impl Desktop {
             return json!({"visible":false,"panel":false,"samplingShown":sampling_shown});
         };
         let flyout = open.flyout.read(cx);
+        let detail = flyout
+            .showing(Some(Kind::Detail))
+            .then(|| flyout.readings.detail.as_ref().map(detail::Detail::inspect))
+            .flatten();
         json!({
             "visible": crate::shell::flyout::visible(flyout.hwnd),
             "panel":flyout.showing(Some(Kind::Panel)),
             "monitor":flyout.showing(Some(Kind::Monitor)),
             "card":flyout.showing(Some(Kind::Card)),
             "cut":flyout.showing(Some(Kind::Cut)),
+            "detail":detail,
+            "detailMenu":flyout.detail_menu.is_some(),
             "animated":flyout.fade,
             "samplingShown":sampling_shown,
         })
@@ -1420,6 +1504,7 @@ impl Desktop {
             version: format!("v{}", self.shown_version()),
             menu,
             cut: Vec::new(),
+            detail: None,
         }
     }
 
@@ -1539,16 +1624,29 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let readings = match kind {
+            Kind::Card => self.tray_readings(false),
+            Kind::Panel => self.tray_readings(true),
+            Kind::Monitor | Kind::Detail => Readings::default(),
+            Kind::Cut => self.cut_readings(),
+        };
+        self.show_tray(kind, anchor, readings, window, cx);
+    }
+
+    /// Shows the flyout `kind` with `readings`, making its window first if
+    /// need be.
+    fn show_tray(
+        &mut self,
+        kind: Kind,
+        anchor: Anchor,
+        readings: Readings,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let requested = Instant::now();
         self.warm_tray(window, cx);
         let Some(Open { window, flyout }) = self.tray.open.clone() else {
             return;
-        };
-        let readings = match kind {
-            Kind::Card => self.tray_readings(false),
-            Kind::Panel => self.tray_readings(true),
-            Kind::Monitor => Readings::default(),
-            Kind::Cut => self.cut_readings(),
         };
         let panel = (kind == Kind::Monitor).then(|| self.taskbar_panel(anchor.scale));
         let _ = window.update(cx, |_, window, cx| {
@@ -1730,12 +1828,32 @@ impl Desktop {
             });
             return;
         }
-        let readings = match flyout.kind {
+        let kind = flyout.kind;
+        // A reading's list holds still while one of its menus is open.
+        if kind == Kind::Detail && flyout.detail_menu.is_some() {
+            return;
+        }
+        let reading = flyout
+            .readings
+            .detail
+            .as_ref()
+            .map(|detail| detail.reading.clone());
+        let readings = match kind {
             Kind::Cut => self.cut_readings(),
+            Kind::Detail => match reading.and_then(|reading| self.reading_detail(&reading)) {
+                Some(detail) => Readings {
+                    detail: Some(detail),
+                    ..Readings::default()
+                },
+                None => {
+                    self.close_tray(Some(Kind::Detail), cx);
+                    return;
+                }
+            },
             kind => self.tray_readings(kind == Kind::Panel),
         };
         // Room for every reading again: the card of those without goes.
-        if flyout.kind == Kind::Cut && readings.cut.is_empty() {
+        if kind == Kind::Cut && readings.cut.is_empty() {
             self.close_tray(Some(Kind::Cut), cx);
             return;
         }
@@ -1752,10 +1870,10 @@ impl Desktop {
         }
     }
 
-    /// The pointer rests on the taskbar monitor while it has no room for
-    /// some readings (`open`), or it left or clicked there: the card
-    /// listing them opens over the monitor, unless another flyout shows, or
-    /// goes.
+    /// The pointer rests on the taskbar monitor (`open`, what it rests on
+    /// in `shell::taskbar_hovered`), or it clicked there or the monitor went:
+    /// the card of what it rests on opens or takes the place of the one that
+    /// shows (`open_taskbar_card`), or goes.
     pub(in crate::frontend) fn taskbar_card(
         &mut self,
         open: bool,
@@ -1764,19 +1882,75 @@ impl Desktop {
     ) {
         if !open {
             self.close_tray(Some(Kind::Cut), cx);
+            self.close_tray(Some(Kind::Detail), cx);
             return;
         }
-        let showing = self
-            .tray
-            .open
-            .as_ref()
-            .is_some_and(|open| open.flyout.read(cx).showing(None));
-        if showing || self.taskbar_cut_rows().is_empty() {
+        if let Some((target, anchor)) = crate::shell::taskbar_hovered() {
+            self.open_taskbar_card(target, anchor, window, cx);
+        }
+    }
+
+    /// A test's pointer resting on `target` of the taskbar monitor
+    /// (`taskbarCard`): its card opens beside it, or beside the monitor
+    /// when the mark has no room.
+    pub(in crate::frontend) fn rest_on_taskbar(
+        &mut self,
+        target: crate::shell::TaskbarTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(anchor) =
+            crate::shell::taskbar_spot(&target).or_else(crate::shell::taskbar_monitor_anchor)
+        {
+            self.open_taskbar_card(target, anchor, window, cx);
+        }
+    }
+
+    /// The card of `target` beside `anchor`: a reading's (`Kind::Detail`),
+    /// or, for the mark, the readings the monitor has no room for
+    /// (`Kind::Cut`). It takes the place of a card of the monitor that
+    /// shows, at once; another flyout keeps its place. Resting where no
+    /// card opens (a battery's charge) sends the one there away.
+    fn open_taskbar_card(
+        &mut self,
+        target: crate::shell::TaskbarTarget,
+        anchor: Anchor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let card = match target {
+            crate::shell::TaskbarTarget::More => Some(self.cut_readings())
+                .filter(|readings| !readings.cut.is_empty())
+                .map(|readings| (Kind::Cut, readings)),
+            crate::shell::TaskbarTarget::Reading(key) => self.reading_detail(&key).map(|detail| {
+                let readings = Readings {
+                    detail: Some(detail),
+                    ..Readings::default()
+                };
+                (Kind::Detail, readings)
+            }),
+        };
+        let shown = self.tray.open.clone().and_then(|open| {
+            let flyout = open.flyout.read(cx);
+            flyout.showing(None).then_some((open, flyout.kind))
+        });
+        let Some((kind, readings)) = card else {
+            self.close_tray(Some(Kind::Cut), cx);
+            self.close_tray(Some(Kind::Detail), cx);
             return;
+        };
+        match shown {
+            Some((open, shown)) if shown.follows_pointer() => {
+                let _ = open.window.update(cx, |_, window, cx| {
+                    open.flyout.update(cx, |flyout, cx| {
+                        flyout.switch(kind, anchor, readings, window, cx)
+                    })
+                });
+            }
+            Some(_) => return,
+            None => self.show_tray(kind, anchor, readings, window, cx),
         }
-        if let Some(anchor) = crate::shell::taskbar_monitor_anchor() {
-            self.open_tray(Kind::Cut, anchor, window, cx);
-        }
+        self.watch_taskbar_card(window, cx);
     }
 }
 

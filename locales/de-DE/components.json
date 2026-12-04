@@ -332,6 +332,33 @@
         "other": "Kein Platz auf der Taskleiste: {count} gestrichelt umrandete Werte werden nicht angezeigt"
       },
       "tag": "Nicht angezeigt"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatur",
+        "clock": "Takt",
+        "power": "Leistung",
+        "used": "In Verwendung",
+        "available": "Verfügbar",
+        "committed": "Zugesichert",
+        "memory": "Speicher",
+        "read": "Lesen",
+        "write": "Schreiben",
+        "connection": "Verbindung",
+        "kind": "Typ",
+        "link": "Geschwindigkeit"
+      },
+      "received": "Empfangen",
+      "sent": "Gesendet",
+      "busiestDisk": "Am aktivsten: {disk}",
+      "rest": {
+        "one": "{count} weiterer Prozess",
+        "other": "{count} weitere Prozesse"
+      },
+      "idle": "Kein Prozess nutzt es gerade",
+      "more": "Weitere Aktionen",
+      "performance": "In Leistung öffnen",
+      "history": "Verlauf anzeigen"
     }
   },
   "planned": {
