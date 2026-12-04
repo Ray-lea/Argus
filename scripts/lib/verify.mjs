@@ -48,8 +48,10 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/menus\.rs$/, ["header-menu", "performance-menus", "history-menus", "process-tree", "process-dump", "process-copy", "process-window"]],
   [/^src-gpui\/src\/frontend\/(lists|collation|type_search)\.rs$|^crates\/argus-view-logic\/src\/collation\.rs$/, ["process-tree", "process-groups", "process-order-held", "process-visibility"]],
   [/^src-gpui\/src\/frontend\/(users|visibility)\.rs$|^crates\/argus-view-logic\/src\/visibility\.rs$/, ["process-users", "process-visibility"]],
-  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/(desk|taskbar|taskbar_draw|displays|gdi_icon)\.rs$|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|monitor_projection\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "taskbar-format", "taskbar-names"]],
+  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/(desk|taskbar|taskbar_draw|displays|gdi_icon)\.rs$|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|monitor_projection\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "taskbar-format", "taskbar-names", "taskbar-overflow"]],
   [/^src-gpui\/src\/frontend\/tray|^src-gpui\/src\/shell(\.rs$|\/(tray|flyout|foreground|gdi_icon|main_wndproc))/, ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]],
+  // The card of the readings the taskbar monitor has no room for.
+  [/^src-gpui\/src\/frontend\/tray\.rs$|^src-gpui\/src\/shell\/main_wndproc\.rs$/, ["taskbar-overflow"]],
   [/^src-gpui\/src\/errors\.rs$/, ["service-damaged", "criticality-unknown", "file-lock-layout"]],
   [/^src-gpui\/src\/frontend\/caption\.rs$/, ["caption-buttons"]],
   [/^src-gpui\/src\/frontend\/dialogs\/file_lock\.rs$/, ["file-lock-layout"]],

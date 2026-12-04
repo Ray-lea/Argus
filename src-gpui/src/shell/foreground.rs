@@ -28,6 +28,7 @@ pub(crate) fn ignores_pointer(message: u32) -> bool {
             WM_MOUSEACTIVATE
                 | WM_MOUSEMOVE
                 | windows::Win32::UI::Controls::WM_MOUSELEAVE
+                | windows::Win32::UI::Controls::WM_MOUSEHOVER
                 | WM_LBUTTONDOWN
                 | WM_LBUTTONUP
                 | WM_LBUTTONDBLCLK

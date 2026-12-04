@@ -15,7 +15,7 @@
 //! is hidden. Without window motion it appears and goes at once.
 mod monitor;
 
-use super::monitors::TaskbarPanel;
+use super::monitors::{TaskbarPanel, TaskbarRow};
 use super::pages::components::TaskbarChoice;
 use super::units::{ByteUnit, ByteUnitExt, GIGA};
 use super::*;
@@ -29,12 +29,15 @@ pub(in crate::frontend) enum Kind {
     Panel,
     /// The taskbar monitor's panel.
     Monitor,
+    /// The readings the taskbar monitor has no room for, while the pointer
+    /// rests on it (`cut`).
+    Cut,
 }
 
 impl Kind {
     fn width(self) -> f32 {
         match self {
-            Kind::Card => 252.,
+            Kind::Card | Kind::Cut => 252.,
             Kind::Panel => 360.,
             Kind::Monitor => 380.,
         }
@@ -45,11 +48,23 @@ impl Kind {
             Kind::Card => 170.,
             Kind::Panel => 480.,
             Kind::Monitor => 560.,
+            Kind::Cut => 120.,
         }
     }
     fn index(self) -> usize {
         self as usize
     }
+    /// A card, shown while the pointer rests on what it opened from and
+    /// never active.
+    fn card(self) -> bool {
+        matches!(self, Kind::Card | Kind::Cut)
+    }
+}
+
+/// How many readings the taskbar monitor has no room for, as the card of
+/// them is titled.
+fn cut_title(count: usize) -> String {
+    theme::counted("components.taskbar.cut.title", count as u64, &[])
 }
 
 /// A panel that closed this soon before the right button went down was
@@ -143,6 +158,8 @@ pub(in crate::frontend) struct Readings {
     version: String,
     /// A right click opens the menu rather than the panel (the card's hint).
     menu: bool,
+    /// The readings the taskbar monitor has no room for (`Kind::Cut`).
+    cut: Vec<TaskbarRow>,
 }
 
 /// What the flyouts can ask of the desktop.
@@ -217,7 +234,7 @@ pub(in crate::frontend) struct Flyout {
     placed: f32,
     /// Each kind's height as last laid out: a flyout opens at it, so it
     /// usually needs no second placement.
-    heights: [Option<f32>; 3],
+    heights: [Option<f32>; 4],
     /// Laid out off screen once after the window was made, so the first
     /// panel finds its text shaped, its glyphs drawn and its height known.
     priming: bool,
@@ -253,7 +270,7 @@ impl Flyout {
         let hwnd = crate::shell::flyout::install(window);
         // A panel goes when another window takes the foreground.
         let activation = cx.observe_window_activation(window, |this: &mut Self, window, cx| {
-            if this.kind != Kind::Card
+            if !this.kind.card()
                 && this.activate
                 && !this.passive
                 && !window.is_window_active()
@@ -286,7 +303,7 @@ impl Flyout {
             passive: true,
             measured: Rc::new(Cell::new(0.)),
             placed: 0.,
-            heights: [None; 3],
+            heights: [None; 4],
             priming: false,
             focus: cx.focus_handle(),
             _activation: activation,
@@ -334,7 +351,7 @@ impl Flyout {
         self.readings = readings;
         self.requested = requested;
         self.priming = false;
-        self.passive = kind == Kind::Card || anchor.overflow.is_some();
+        self.passive = kind.card() || anchor.overflow.is_some();
         crate::shell::set_card_open(kind == Kind::Card);
         crate::shell::flyout::set_passive(self.passive);
         self.frames = 0;
@@ -395,7 +412,7 @@ impl Flyout {
                 crate::shell::flyout::set_alpha(self.hwnd, None);
                 self.phase = Phase::Shown;
             }
-            if self.activate && self.kind != Kind::Card {
+            if self.activate && !self.kind.card() {
                 if self.passive {
                     // Opened from the hidden icons flyout: that stays active
                     // (it closes otherwise), and a window taking the foreground
@@ -778,6 +795,61 @@ impl Flyout {
             )
     }
 
+    /// The readings the taskbar monitor has no room for, while the pointer
+    /// rests on it: how many, each in its device's colour with its values
+    /// as the monitor writes them, and where room is made.
+    fn cut_card(&self, p: Palette) -> Div {
+        let cut = &self.readings.cut;
+        let rows = cut.iter().map(|row| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(super::monitors::metric_color(row.metric, p))
+                        .child(row.name.clone()),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .font_features(theme::tabular())
+                        .child(row.value.clone()),
+                )
+        });
+        div()
+            .px(px(12.))
+            .pt(px(9.))
+            .pb(px(10.))
+            .flex()
+            .flex_col()
+            .text_size(theme::font(12.))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(theme::font(12.5))
+                    .child(cut_title(cut.len())),
+            )
+            .child(
+                div()
+                    .mt(px(6.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(3.))
+                    .children(rows),
+            )
+            .child(
+                div()
+                    .mt(px(7.))
+                    .text_size(theme::font(11.5))
+                    .text_color(p.muted)
+                    .child(label("components.taskbar.cut.hint")),
+            )
+    }
+
     fn tile(
         &self,
         index: usize,
@@ -1105,11 +1177,12 @@ impl Render for Flyout {
             Kind::Card => self.card(p, window, cx),
             Kind::Panel => self.panel(p, cx),
             Kind::Monitor => self.monitor_panel(p, window, cx),
+            Kind::Cut => self.cut_card(p),
         };
-        let name = if self.kind == Kind::Monitor {
-            label("components.taskbar.title")
-        } else {
-            label("components.panel.label")
+        let name = match self.kind {
+            Kind::Monitor => label("components.taskbar.title"),
+            Kind::Cut => cut_title(self.readings.cut.len()),
+            Kind::Card | Kind::Panel => label("components.panel.label"),
         };
         div()
             .id("tray-flyout")
@@ -1177,6 +1250,7 @@ impl Desktop {
             "panel":flyout.showing(Some(Kind::Panel)),
             "monitor":flyout.showing(Some(Kind::Monitor)),
             "card":flyout.showing(Some(Kind::Card)),
+            "cut":flyout.showing(Some(Kind::Cut)),
             "animated":flyout.fade,
             "samplingShown":sampling_shown,
         })
@@ -1345,6 +1419,7 @@ impl Desktop {
             paused: self.paused,
             version: format!("v{}", self.shown_version()),
             menu,
+            cut: Vec::new(),
         }
     }
 
@@ -1473,6 +1548,7 @@ impl Desktop {
             Kind::Card => self.tray_readings(false),
             Kind::Panel => self.tray_readings(true),
             Kind::Monitor => Readings::default(),
+            Kind::Cut => self.cut_readings(),
         };
         let panel = (kind == Kind::Monitor).then(|| self.taskbar_panel(anchor.scale));
         let _ = window.update(cx, |_, window, cx| {
@@ -1654,9 +1730,53 @@ impl Desktop {
             });
             return;
         }
-        let readings = self.tray_readings(flyout.kind == Kind::Panel);
+        let readings = match flyout.kind {
+            Kind::Cut => self.cut_readings(),
+            kind => self.tray_readings(kind == Kind::Panel),
+        };
+        // Room for every reading again: the card of those without goes.
+        if flyout.kind == Kind::Cut && readings.cut.is_empty() {
+            self.close_tray(Some(Kind::Cut), cx);
+            return;
+        }
         open.flyout
             .update(cx, |flyout, cx| flyout.set_readings(readings, cx));
+    }
+
+    /// What the card of the readings the taskbar monitor has no room for
+    /// lists: their names and latest values, in the monitor's order.
+    fn cut_readings(&self) -> Readings {
+        Readings {
+            cut: self.taskbar_cut_rows(),
+            ..Readings::default()
+        }
+    }
+
+    /// The pointer rests on the taskbar monitor while it has no room for
+    /// some readings (`open`), or it left or clicked there: the card
+    /// listing them opens over the monitor, unless another flyout shows, or
+    /// goes.
+    pub(in crate::frontend) fn taskbar_card(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !open {
+            self.close_tray(Some(Kind::Cut), cx);
+            return;
+        }
+        let showing = self
+            .tray
+            .open
+            .as_ref()
+            .is_some_and(|open| open.flyout.read(cx).showing(None));
+        if showing || self.taskbar_cut_rows().is_empty() {
+            return;
+        }
+        if let Some(anchor) = crate::shell::taskbar_monitor_anchor() {
+            self.open_tray(Kind::Cut, anchor, window, cx);
+        }
     }
 }
 

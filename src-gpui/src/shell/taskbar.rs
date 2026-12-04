@@ -51,9 +51,11 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Controls::{HOVER_DEFAULT, WM_MOUSEHOVER, WM_MOUSELEAVE};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -80,6 +82,13 @@ pub(crate) enum Action {
     Warm = 3,
     /// The right button went down on the monitor.
     Press = 4,
+    /// The pointer rests on the monitor: the readings it has no room for
+    /// may show (`cut`).
+    Rest = 5,
+    /// The pointer left the monitor.
+    Leave = 6,
+    /// The readings the monitor has no room for changed (`cut`).
+    Cut = 7,
 }
 
 impl Action {
@@ -89,6 +98,9 @@ impl Action {
             2 => Action::Context,
             3 => Action::Warm,
             4 => Action::Press,
+            5 => Action::Rest,
+            6 => Action::Leave,
+            7 => Action::Cut,
             _ => return None,
         })
     }
@@ -102,13 +114,30 @@ static LIVE: AtomicBool = AtomicBool::new(false);
 /// While it shows: the display chosen for it (empty for the primary one)
 /// and whether the primary display's taskbar stands in for that display's.
 static ON: Mutex<Option<(String, bool)>> = Mutex::new(None);
+/// The readings the monitor has no room for, by their keys (`Cell::key`),
+/// while it is on a taskbar: all of them when none fits.
+static CUT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The edge of the primary display a test's stand-in taskbars are on.
 static TEST_EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
+/// How long a test's stand-in taskbars are along their edge, logical
+/// pixels; none for as long as the display, at most 1280.
+static TEST_LENGTH: Mutex<Option<i32>> = Mutex::new(None);
 
 /// Puts a test's stand-in taskbars on another edge of the primary display;
 /// they are made again there at the monitor's next look.
 pub(crate) fn set_test_edge(edge: Edge) {
     *TEST_EDGE.lock().unwrap() = edge;
+}
+
+/// Makes a test's stand-in taskbars `length` logical pixels long, or as
+/// long as they were for none, at the monitor's next look.
+pub(crate) fn set_test_length(length: Option<i32>) {
+    *TEST_LENGTH.lock().unwrap() = length;
+}
+
+/// The readings the monitor has no room for (`CUT`).
+pub(crate) fn cut() -> Vec<String> {
+    CUT.lock().unwrap().clone()
 }
 
 pub(crate) fn shown_rect() -> Option<[i32; 4]> {
@@ -188,6 +217,7 @@ impl Monitor {
                 LIVE.store(false, Ordering::Relaxed);
                 *SHOWN.lock().unwrap() = None;
                 *ON.lock().unwrap() = None;
+                CUT.lock().unwrap().clear();
                 *worker.done.0.lock().unwrap() = true;
                 worker.done.1.notify_all();
             })?;
@@ -282,6 +312,8 @@ struct Worker {
     /// change.
     stand_ins: Vec<(String, HWND)>,
     stand_in_edge: Edge,
+    /// How long the stand-ins were made, logical pixels (`TEST_LENGTH`).
+    stand_in_length: Option<i32>,
     window: Option<HWND>,
     painter: Option<Painter>,
     scratch: PaintScratch,
@@ -482,6 +514,10 @@ unsafe extern "system" fn window_procedure(
             with_worker(|worker| worker.pointer_left());
             LRESULT(0)
         }
+        WM_MOUSEHOVER => {
+            with_worker(|worker| worker.ask(Action::Rest));
+            LRESULT(0)
+        }
         WM_LBUTTONUP => {
             with_worker(|worker| worker.ask(Action::Toggle));
             LRESULT(0)
@@ -566,6 +602,7 @@ impl Worker {
             host: None,
             stand_ins: Vec::new(),
             stand_in_edge: Edge::Bottom,
+            stand_in_length: None,
             window: None,
             painter: None,
             scratch: PaintScratch::default(),
@@ -599,6 +636,7 @@ impl Worker {
     /// active.
     fn stand_ins(&mut self) -> &[(String, HWND)] {
         let edge = *TEST_EDGE.lock().unwrap();
+        let length = *TEST_LENGTH.lock().unwrap();
         let displays = if super::displays::testing() {
             super::displays::displays()
         } else {
@@ -614,6 +652,7 @@ impl Worker {
             .collect::<Vec<_>>();
         let current = self.stand_ins.len() == keys.len().max(1)
             && self.stand_in_edge == edge
+            && self.stand_in_length == length
             && self.stand_ins.iter().all(|(_, window)| alive(*window))
             && self
                 .stand_ins
@@ -637,10 +676,13 @@ impl Worker {
         let px = |logical: f32| (logical * scale).round() as i32;
         let whole = info.rcMonitor;
         let vertical = matches!(edge, Edge::Left | Edge::Right);
+        let along = |display: i32, most: f32| {
+            length.map_or(display.min(px(most)), |length| px(length as f32))
+        };
         let (width, height) = if vertical {
-            (px(48.), (whole.bottom - whole.top).min(px(900.)))
+            (px(48.), along(whole.bottom - whole.top, 900.))
         } else {
-            ((whole.right - whole.left).min(px(1280.)), px(48.))
+            (along(whole.right - whole.left, 1280.), px(48.))
         };
         // The tray: at the right end of a horizontal stand-in, at the bottom
         // of a vertical one. A vertical one also has the shell's hidden
@@ -653,6 +695,7 @@ impl Worker {
         };
         let start = [0, height / 2 - px(90.), width, px(33.)];
         self.stand_in_edge = edge;
+        self.stand_in_length = length;
         let keys = if keys.is_empty() {
             vec![String::new()]
         } else {
@@ -869,6 +912,19 @@ impl Worker {
         self.hide();
         self.classic = ClassicSpace::default();
         self.painter = None;
+        self.set_cut(&[]);
+    }
+
+    /// The readings the monitor has no room for changed: the interface
+    /// lists them anew.
+    fn set_cut(&self, cut: &[String]) {
+        let mut held = CUT.lock().unwrap();
+        if held.as_slice() == cut {
+            return;
+        }
+        *held = cut.to_vec();
+        drop(held);
+        self.ask(Action::Cut);
     }
 
     /// Hide the monitor while the current taskbar has no room. Its painter
@@ -890,7 +946,10 @@ impl Worker {
         self.reserve_dirty_until = None;
         self.last_layout_at = None;
         self.last_geometry = None;
-        self.hover = false;
+        // Gone from under the pointer: what it opened by resting there goes.
+        if std::mem::take(&mut self.hover) {
+            self.ask(Action::Leave);
+        }
         self.tracking = false;
         self.shown(None);
     }
@@ -1072,9 +1131,18 @@ impl Worker {
             Some((layout, at))
         });
         let Some((layout, at)) = found else {
+            // No room for a reading: every one is cut.
+            let all = state
+                .groups
+                .iter()
+                .filter_map(|group| group.cells.first())
+                .map(|cell| cell.key.clone())
+                .collect::<Vec<_>>();
+            self.set_cut(&all);
             self.hide();
             return;
         };
+        self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
             return;
@@ -1151,7 +1219,9 @@ impl Worker {
     }
 
     /// The pointer moved over the monitor: it lights up until the pointer
-    /// leaves, and the panel's window is made ahead of a right click.
+    /// leaves, the panel's window is made ahead of a right click, and once
+    /// the pointer rests there for the system's hover time the readings
+    /// with no room may show (`Action::Rest`), once each time it comes.
     fn pointer_moved(&mut self, window: HWND) {
         if self.tracking {
             return;
@@ -1159,9 +1229,9 @@ impl Worker {
         unsafe {
             let mut track = TRACKMOUSEEVENT {
                 cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
+                dwFlags: TME_LEAVE | TME_HOVER,
                 hwndTrack: window,
-                dwHoverTime: 0,
+                dwHoverTime: HOVER_DEFAULT,
             };
             self.tracking = TrackMouseEvent(&mut track).is_ok();
         }
@@ -1174,6 +1244,7 @@ impl Worker {
         self.tracking = false;
         self.hover = false;
         self.redraw();
+        self.ask(Action::Leave);
     }
 
     /// Passes what the pointer asks for to the main window's thread.

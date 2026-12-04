@@ -202,11 +202,50 @@ pub(in crate::frontend) struct Monitors {
     /// The names the taskbar monitor was last given, for a test's checks:
     /// a label and a parameter's name per value, a list per reading.
     taskbar_labels: Vec<Vec<[String; 2]>>,
+    /// The readings the taskbar monitor was last given, for the card of
+    /// those it has no room for.
+    taskbar_rows: Vec<TaskbarRow>,
     /// The reading the components page asks a name on the taskbar for.
     pub(in crate::frontend) naming: Option<Naming>,
     /// That reading on the taskbar under the name typed so far, and what it
     /// was drawn for.
     name_preview: Option<(u64, Option<Arc<RenderImage>>)>,
+}
+
+/// A reading the taskbar monitor shows, as the card of those it has no
+/// room for lists it: its key (`Reading::text`), its name as the desktop
+/// monitor's, its values as the taskbar writes them, and its metric, for
+/// its device's colour.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::frontend) struct TaskbarRow {
+    pub key: String,
+    pub name: String,
+    pub value: String,
+    pub metric: Metric,
+}
+
+impl TaskbarRow {
+    fn of(gauge: &Gauge) -> Self {
+        // A pair's rates each after its mark ("↓ 1.2 MB/s  ↑ 349 KB/s").
+        let value = gauge
+            .parts
+            .iter()
+            .map(|part| {
+                if part.mark.is_empty() {
+                    part.text.clone()
+                } else {
+                    format!("{} {}", part.mark, part.text)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("  ");
+        Self {
+            key: gauge.reading.text(),
+            name: gauge.name.clone(),
+            value,
+            metric: gauge.reading.metric,
+        }
+    }
 }
 
 /// The taskbar's colour, light or dark, under the previews of the monitor.
@@ -789,6 +828,7 @@ impl Desktop {
         // Only curves need the readings' recent values.
         let timeline = curves.then_some(&self.charts.timeline);
         let groups = with_names(taskbar_groups(&shown, timeline), &shown, &names);
+        self.monitors.taskbar_rows = shown.iter().map(TaskbarRow::of).collect();
         if self.options.test {
             self.monitors.taskbar_values = shown
                 .iter()
@@ -806,6 +846,18 @@ impl Desktop {
                 .collect();
         }
         crate::shell::set_taskbar_readings(groups);
+    }
+
+    /// The readings the taskbar monitor has no room for, in its order, as
+    /// it was last given them.
+    pub(in crate::frontend) fn taskbar_cut_rows(&self) -> Vec<TaskbarRow> {
+        let cut = crate::shell::taskbar_cut();
+        self.monitors
+            .taskbar_rows
+            .iter()
+            .filter(|row| cut.contains(&row.key))
+            .cloned()
+            .collect()
     }
 
     /// A monitor's metrics chosen on the components page: shown at once,
@@ -1476,6 +1528,8 @@ impl Desktop {
             // The names it was last given: a label and a parameter's name
             // per value, a list per reading.
             "taskbarLabels": self.monitors.taskbar_labels,
+            // The readings it has no room for, by their keys.
+            "taskbarCut": crate::shell::taskbar_cut(),
             // The box asking a reading's name on the taskbar, while open.
             "naming": self.monitors.naming.as_ref().map(|naming| json!({
                 "reading": naming.key,
@@ -1502,7 +1556,7 @@ impl Desktop {
                 "devices": kind.devices.iter().map(|device| json!({
                     "tab": device.tab,
                     "chosen": device.chosen,
-                    "options": device.options.iter().map(|option| json!({"key": option.key, "on": option.on})).collect::<Vec<_>>(),
+                    "options": device.options.iter().map(|option| json!({"key": option.key, "on": option.on, "cut": option.cut})).collect::<Vec<_>>(),
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
         })

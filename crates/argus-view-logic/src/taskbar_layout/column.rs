@@ -20,8 +20,8 @@
 //! of that room, centred in the column: changing values seldom move it. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
-    Cell, Fonts, Group, Layout, Look, Paint, Pill, Reserve, Run, Shade, Style, Tile, Tone,
-    curve_paint, figure, figure_width, font_size, held, label_value_paint, size_scale, split,
+    Cell, Fonts, Group, Layout, Look, Mark, Paint, Pill, Reserve, Run, Shade, Style, Tile, Tone,
+    curve_paint, figure, figure_width, font_size, held, keys, label_value_paint, size_scale, split,
     value_paint,
 };
 use std::time::Instant;
@@ -53,6 +53,7 @@ pub fn lay_out_column(
     };
     if narrow || groups.iter().all(|group| group.cells.is_empty()) {
         layout.width = 0;
+        layout.cut = keys(groups, 0..groups.len());
         return layout;
     }
     if let Some((reserve, _)) = reserve.as_mut() {
@@ -78,6 +79,7 @@ pub fn lay_out_column(
         y: 0,
         runs: Vec::new(),
         ends: Vec::new(),
+        gap: 0,
     };
     let pad = match style {
         Style::Labels => column.labels(groups),
@@ -85,13 +87,28 @@ pub fn lay_out_column(
         Style::Curves => column.curves(groups, &mut layout.tiles),
         Style::Capsules => column.capsules(groups, &mut layout.pills),
     };
-    // The readings that fit, each whole: a tile or a capsule each.
-    let fit = column
-        .ends
-        .iter()
-        .take_while(|(end, _)| end + pad <= room)
-        .count();
-    let Some(&(end, runs)) = fit.checked_sub(1).and_then(|last| column.ends.get(last)) else {
+    // The readings that fit, each whole (a tile or a capsule each), and
+    // under them the mark counting the others, in the middle of the
+    // column; where the mark leaves room for none, those that fit without
+    // it.
+    let count = column.ends.len();
+    let mark = Mark::at(scale, i32::MAX);
+    let across = width - 2 * column.px(3.);
+    let under = |fit: usize| {
+        let (text, size) = mark.measure(fonts, count - fit);
+        let end = column.ends[fit - 1].0;
+        (size <= across && end + column.gap + mark.tall + pad <= room).then_some((fit, text, size))
+    };
+    let fits = |fit: usize| column.ends[fit - 1].0 + pad <= room;
+    let (fit, more) = if fits(count) {
+        (count, None)
+    } else if let Some((fit, text, size)) = (1..count).rev().find_map(under) {
+        (fit, Some((text, size)))
+    } else {
+        ((1..count).rev().find(|&fit| fits(fit)).unwrap_or(0), None)
+    };
+    layout.cut = keys(groups, column.ends[fit..].iter().map(|&(.., place)| place));
+    let Some(&(end, runs, _)) = fit.checked_sub(1).and_then(|last| column.ends.get(last)) else {
         layout.tiles.clear();
         layout.pills.clear();
         layout.width = 0;
@@ -101,6 +118,11 @@ pub fn lay_out_column(
     layout.tiles.truncate(fit);
     layout.pills.truncate(fit);
     layout.height = end + pad;
+    if let Some((text, size)) = more {
+        let y = end + column.gap;
+        layout.more = Some(mark.place(fonts, text, [(width - size) / 2, y], size));
+        layout.height = y + mark.tall + pad;
+    }
     layout.runs = column.runs;
     layout
 }
@@ -157,8 +179,11 @@ struct Column<'a, F: Fonts> {
     /// Where the next line starts.
     y: i32,
     runs: Vec<Run>,
-    /// Where each reading laid out ends, and the runs laid out by then.
-    ends: Vec<(i32, usize)>,
+    /// Where each reading laid out ends, the runs laid out by then, and
+    /// its group's place.
+    ends: Vec<(i32, usize, usize)>,
+    /// The space between two readings.
+    gap: i32,
 }
 
 /// A line's height for text `size` pixels high.
@@ -463,9 +488,10 @@ impl<F: Fonts> Column<'_, F> {
         }
     }
 
-    /// A reading laid out: where it ends, for the column to end there.
-    fn ended(&mut self) {
-        self.ends.push((self.y, self.runs.len()));
+    /// The reading of the group at `place` laid out: where it ends, for the
+    /// column to end there.
+    fn ended(&mut self, place: usize) {
+        self.ends.push((self.y, self.runs.len(), place));
     }
 
     /// Labels: a name in its device's colour over its value. The padding
@@ -473,10 +499,15 @@ impl<F: Fonts> Column<'_, F> {
     fn labels(&mut self, groups: &[Group]) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
         let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(7.));
+        self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
         let mut before: Option<&Cell> = None;
-        for group in groups.iter().filter(|group| !group.cells.is_empty()) {
+        for (place, group) in groups
+            .iter()
+            .enumerate()
+            .filter(|(_, group)| !group.cells.is_empty())
+        {
             if before.is_some() {
                 self.y += gap;
             }
@@ -505,7 +536,7 @@ impl<F: Fonts> Column<'_, F> {
                 _ => self.rates(group, sizes),
             }
             before = group.cells.last();
-            self.ended();
+            self.ended(place);
         }
         pad
     }
@@ -518,10 +549,15 @@ impl<F: Fonts> Column<'_, F> {
         let large = self.sizes(11., 20., 12., 16.);
         let body = self.sizes(12., 14., 11., 14.);
         let (side, pad, gap) = (self.px(4.), self.px(6.), self.px(8.));
+        self.gap = gap;
         (self.left, self.right) = (side, self.right - side);
         self.y = pad;
         let mut any = false;
-        for group in groups.iter().filter(|group| !group.cells.is_empty()) {
+        for (place, group) in groups
+            .iter()
+            .enumerate()
+            .filter(|(_, group)| !group.cells.is_empty())
+        {
             if std::mem::replace(&mut any, true) {
                 self.y += gap;
             }
@@ -539,7 +575,7 @@ impl<F: Fonts> Column<'_, F> {
                 }
                 _ => self.rates(group, body),
             }
-            self.ended();
+            self.ended(place);
         }
         pad
     }
@@ -556,10 +592,15 @@ impl<F: Fonts> Column<'_, F> {
             self.px(4.),
             self.px(14.),
         );
+        self.gap = gap;
         let (left, right) = (side, self.right - side);
         (self.left, self.right) = (left + inside, right - inside);
         self.y = pad;
-        for group in groups.iter().filter(|group| !group.cells.is_empty()) {
+        for (place, group) in groups
+            .iter()
+            .enumerate()
+            .filter(|(_, group)| !group.cells.is_empty())
+        {
             if !tiles.is_empty() {
                 self.y += gap;
             }
@@ -586,7 +627,7 @@ impl<F: Fonts> Column<'_, F> {
                 history: group.history.clone(),
                 paint: curve_paint(group),
             });
-            self.ended();
+            self.ended(place);
         }
         pad
     }
@@ -603,10 +644,15 @@ impl<F: Fonts> Column<'_, F> {
             self.px(4.),
             self.px(7.),
         );
+        self.gap = gap;
         let (left, right) = (side, self.right - side);
         (self.left, self.right) = (left + inside, right - inside);
         self.y = pad;
-        for group in groups.iter().filter(|group| !group.cells.is_empty()) {
+        for (place, group) in groups
+            .iter()
+            .enumerate()
+            .filter(|(_, group)| !group.cells.is_empty())
+        {
             if !pills.is_empty() {
                 self.y += gap;
             }
@@ -637,7 +683,7 @@ impl<F: Fonts> Column<'_, F> {
                 dot,
                 paint,
             });
-            self.ended();
+            self.ended(place);
         }
         pad
     }
@@ -707,6 +753,40 @@ mod tests {
         // Labels: CPU ends at 6 + 31, and with its padding takes 43.
         let one = lay_out_in(&groups, 48, 1., look(Style::Labels), &Scaled, None, 43);
         assert_eq!((one.height, one.runs.len()), (43, 3));
+    }
+
+    #[test]
+    fn under_the_readings_that_fit_a_mark_counts_the_others() {
+        let groups = readings("41%", "12.4 MB/s");
+        for style in STYLES {
+            let whole = lay_out_column(&groups, 48, 1., style, &Scaled, None);
+            assert!(whole.cut.is_empty() && whole.more.is_none(), "{style:?}");
+            let short = lay_out_in(
+                &groups,
+                48,
+                1.,
+                look(style),
+                &Scaled,
+                None,
+                whole.height - 1,
+            );
+            assert_eq!(short.cut, ["network"], "{style:?}");
+            let more = short.more.as_ref().expect("a mark");
+            assert_eq!(more.run.text, "+1");
+            // Under the last reading shown, in the middle of the width.
+            let [left, top, right, bottom] = more.rect;
+            assert!((left + right - 48).abs() <= 1, "{style:?}");
+            assert!(bottom < short.height && short.height < whole.height);
+            assert!(short.runs.iter().all(|run| run.baseline < top), "{style:?}");
+        }
+        // Room for CPU alone: it shows without the mark, which would leave
+        // room for none.
+        let one = lay_out_in(&groups, 48, 1., look(Style::Labels), &Scaled, None, 43);
+        assert_eq!(one.cut, ["RAM", "network"]);
+        assert_eq!(one.more, None);
+        // Room for none: every reading is cut.
+        let none = lay_out_in(&groups, 48, 1., look(Style::Labels), &Scaled, None, 20);
+        assert_eq!(none.cut, ["CPU", "RAM", "network"]);
     }
 
     /// Every character `size` × 0.6 wide; capitals 0.7 of the size high.

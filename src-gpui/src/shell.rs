@@ -67,6 +67,9 @@ struct ShellRuntime {
     pub(super) right_press: Mutex<Option<Instant>>,
     pub(super) card_due: Mutex<Option<Anchor>>,
     pub(super) card_open: AtomicBool,
+    /// The card of the readings the taskbar monitor has no room for was
+    /// asked for, and not sent away since.
+    pub(super) taskbar_card: AtomicBool,
     pub(super) tray_delay: OnceLock<Option<Duration>>,
     pub(super) active_app: AtomicIsize,
     pub(super) active_app_hook: AtomicIsize,
@@ -97,6 +100,7 @@ impl ShellRuntime {
             right_press: Mutex::new(None),
             card_due: Mutex::new(None),
             card_open: AtomicBool::new(false),
+            taskbar_card: AtomicBool::new(false),
             tray_delay: OnceLock::new(),
             active_app: AtomicIsize::new(0),
             active_app_hook: AtomicIsize::new(0),
@@ -446,6 +450,23 @@ pub fn set_test_taskbar_edge(edge: &str) -> bool {
         monitor.look();
     }
     true
+}
+
+/// Makes a test instance's stand-in taskbars `length` logical pixels long
+/// along their edge, or as long as before for none, and the taskbar monitor
+/// looks for its room on them again.
+pub fn set_test_taskbar_length(length: Option<i32>) {
+    taskbar::set_test_length(length);
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.look();
+    }
+}
+
+/// The readings the taskbar monitor has no room for, by their keys as
+/// saved, in its order: all of them while none fits, none while it is not
+/// on a taskbar.
+pub fn taskbar_cut() -> Vec<String> {
+    taskbar::cut()
 }
 
 /// New readings for the taskbar monitor, one group per metric it shows.

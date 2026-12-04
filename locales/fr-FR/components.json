@@ -320,6 +320,20 @@
       "preview": "Aperçu",
       "reset": "Rétablir le nom par défaut",
       "shown": "« {name} »"
+    },
+    "cut": {
+      "title": {
+        "one": "Pas de place dans la barre des tâches pour {count} autre mesure",
+        "many": "Pas de place dans la barre des tâches pour {count} autres mesures",
+        "other": "Pas de place dans la barre des tâches pour {count} autres mesures"
+      },
+      "hint": "Clic droit pour réorganiser ou retirer des mesures",
+      "note": {
+        "one": "Pas de place dans la barre des tâches : {count} mesure en pointillés n’est pas affichée",
+        "many": "Pas de place dans la barre des tâches : {count} mesures en pointillés ne sont pas affichées",
+        "other": "Pas de place dans la barre des tâches : {count} mesures en pointillés ne sont pas affichées"
+      },
+      "tag": "Non affichée"
     }
   },
   "planned": {

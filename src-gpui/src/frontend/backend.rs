@@ -339,6 +339,10 @@ impl Desktop {
                 HostEvent::TrayDismiss => self.close_tray_panel(cx),
                 HostEvent::DesktopMonitor(event) => self.desktop_monitor_event(&event, window, cx),
                 HostEvent::TaskbarMonitor(anchor) => self.taskbar_monitor_event(anchor, window, cx),
+                HostEvent::TaskbarCard(open) => self.taskbar_card(open, window, cx),
+                // The card of the readings with no room and the monitor's
+                // panel list them anew.
+                HostEvent::TaskbarCut => self.refresh_tray(cx),
                 HostEvent::TrayWarm { soon } => self.schedule_tray_warm(soon, window, cx),
                 HostEvent::FilesDropped(paths) => {
                     changed = true;
@@ -456,8 +460,10 @@ impl Desktop {
                             cx,
                         );
                         this.history_sampled(window, cx);
-                        this.refresh_tray(cx);
+                        // The monitors first: the card of the readings the
+                        // taskbar monitor has no room for shows its values.
                         this.refresh_monitors(cx);
+                        this.refresh_tray(cx);
                         super::trace_work("snapshot", None, started);
                         // Pick up the newest source sequence without accumulating a UI queue.
                         this.notifications(window, cx);

@@ -320,6 +320,20 @@
       "preview": "Vista previa",
       "reset": "Restablecer nombre predeterminado",
       "shown": "«{name}»"
+    },
+    "cut": {
+      "title": {
+        "one": "No hay espacio en la barra de tareas para {count} lectura más",
+        "many": "No hay espacio en la barra de tareas para {count} lecturas más",
+        "other": "No hay espacio en la barra de tareas para {count} lecturas más"
+      },
+      "hint": "Clic derecho para reordenar o quitar lecturas",
+      "note": {
+        "one": "No hay espacio en la barra de tareas: {count} lectura con borde discontinuo no se muestra",
+        "many": "No hay espacio en la barra de tareas: {count} lecturas con borde discontinuo no se muestran",
+        "other": "No hay espacio en la barra de tareas: {count} lecturas con borde discontinuo no se muestran"
+      },
+      "tag": "No se muestra"
     }
   },
   "planned": {

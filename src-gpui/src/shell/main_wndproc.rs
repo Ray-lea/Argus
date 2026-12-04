@@ -243,18 +243,38 @@ fn taskbar_action(app: &Host, action: taskbar::Action) {
     match action {
         taskbar::Action::Toggle => {
             dismiss_card(app, hwnd);
+            close_taskbar_card(app);
             if !test {
                 toggle_main_by_click(app);
             }
         }
         taskbar::Action::Context => {
             dismiss_card(app, hwnd);
+            close_taskbar_card(app);
             if !test && let Some(anchor) = taskbar_monitor_anchor() {
                 app.emit(HostEvent::TaskbarMonitor(anchor));
             }
         }
         taskbar::Action::Warm => warm_flyouts(true),
         taskbar::Action::Press => mark_right_press(),
+        // Resting on a test instance's monitor on its stand-in opens
+        // nothing: tests open the card themselves (`taskbarCard`).
+        taskbar::Action::Rest => {
+            if !test && !taskbar::cut().is_empty() {
+                RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
+                app.emit(HostEvent::TaskbarCard(true));
+            }
+        }
+        taskbar::Action::Leave => close_taskbar_card(app),
+        taskbar::Action::Cut => app.emit(HostEvent::TaskbarCut),
+    }
+}
+
+/// Sends the card of the readings the taskbar monitor has no room for
+/// away, without waking the interface when none was asked for.
+fn close_taskbar_card(app: &Host) {
+    if RUNTIME.taskbar_card.swap(false, Ordering::Relaxed) {
+        app.emit(HostEvent::TaskbarCard(false));
     }
 }
 

@@ -122,6 +122,13 @@ pub enum HostEvent {
     },
     DesktopMonitor(DesktopMonitorEvent),
     TaskbarMonitor(crate::tray_anchor::Anchor),
+    /// The pointer rests on the taskbar monitor while it has no room for
+    /// some readings (true): the card listing them opens; or the pointer
+    /// left, or clicked (false).
+    TaskbarCard(bool),
+    /// The readings the taskbar monitor has no room for changed
+    /// (`shell::taskbar_cut`).
+    TaskbarCut,
     FilesDropped(Vec<String>),
     TaskManagerReady,
     WindowPicked(WindowPickOutcome),
@@ -150,6 +157,8 @@ impl HostEvent {
             Self::TrayWarm { .. } => "argus-tray-warm",
             Self::DesktopMonitor(_) => "argus-desktop-monitor",
             Self::TaskbarMonitor(_) => "argus-taskbar-monitor",
+            Self::TaskbarCard(_) => "argus-taskbar-card",
+            Self::TaskbarCut => "argus-taskbar-cut",
             Self::FilesDropped(_) => "argus-files-dropped",
             Self::TaskManagerReady => "argus-taskmgr-ready",
             Self::WindowPicked(_) => "argus-window-picked",
@@ -164,6 +173,7 @@ impl HostEvent {
             (Self::UpdateStatus(_), Self::UpdateStatus(_))
                 | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
                 | (Self::LanguageChanged, Self::LanguageChanged)
+                | (Self::TaskbarCut, Self::TaskbarCut)
         )
     }
 }

@@ -89,6 +89,19 @@ impl Desktop {
                 "no taskbar edge {edge}"
             );
         }
+        // How long the stand-in taskbars are along their edge, logical
+        // pixels (null for as long as before): too short a one leaves the
+        // monitor room for only some of its readings.
+        if let Some(length) = control.get("taskbarLength") {
+            let length = length.as_i64().map(|length| length.clamp(200, 4000) as i32);
+            crate::shell::set_test_taskbar_length(length);
+        }
+        // The card of the readings the taskbar monitor has no room for, as
+        // the pointer resting on the monitor opens it (true) or leaving it
+        // sends it away (false).
+        if let Some(open) = control["taskbarCard"].as_bool() {
+            self.taskbar_card(open, window, cx);
+        }
         if let Some(change) = control.get("taskbarMonitor")
             && let Ok(patch) =
                 serde_json::from_value::<crate::settings::TaskbarMonitorPatch>(change.clone())

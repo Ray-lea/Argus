@@ -467,7 +467,20 @@ impl Painter {
                 );
             }
         }
-        for run in &layout.runs {
+        // The mark counting the readings with no room: a capsule's fill on
+        // a button's corners, its text a name's.
+        if let Some(more) = &layout.more {
+            fill(
+                &mut scratch.pixels,
+                width,
+                more.rect.map(|v| v as f32),
+                4. * scale,
+                colors.ink,
+                colors.pill,
+            );
+        }
+        let mark = layout.more.as_ref().map(|more| &more.run);
+        for run in layout.runs.iter().chain(mark) {
             self.draw(
                 &mut scratch.pixels,
                 &mut scratch.samples,

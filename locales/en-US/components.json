@@ -320,6 +320,18 @@
       "preview": "Taskbar preview",
       "reset": "Restore default name",
       "shown": "“{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "No room on the taskbar for {count} more reading",
+        "other": "No room on the taskbar for {count} more readings"
+      },
+      "hint": "Right-click to reorder or remove readings",
+      "note": {
+        "one": "No room on the taskbar: {count} dashed reading is not shown",
+        "other": "No room on the taskbar: {count} dashed readings are not shown"
+      },
+      "tag": "Not shown"
     }
   },
   "planned": {

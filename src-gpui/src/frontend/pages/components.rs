@@ -161,6 +161,8 @@ pub(in crate::frontend) struct PanelOption {
     pub text: String,
     pub tip: String,
     pub on: bool,
+    /// Chosen, but the taskbar has no room for it (`shell::taskbar_cut`).
+    pub cut: bool,
     pub readings: Vec<String>,
 }
 
@@ -545,14 +547,27 @@ impl Desktop {
     /// options of their own.
     pub(in crate::frontend) fn taskbar_panel_kinds(&self) -> Vec<PanelKind> {
         let (chosen, order) = self.monitor_readings(Monitor::Taskbar);
+        let cut = crate::shell::taskbar_cut();
         let option = |row: &OptionRow, metric: Metric, text: String, tip: String| {
             let (reading, on, readings) = self.toggled(chosen, order, row, metric);
+            // Chosen under its device's other key, it is cut under that.
+            let alias = row.alias.clone().map(|device| {
+                Reading {
+                    metric,
+                    device: Some(device),
+                }
+                .text()
+            });
+            let cut = on
+                && (cut.contains(&reading.text())
+                    || alias.is_some_and(|alias| cut.contains(&alias)));
             PanelOption {
                 key: reading.text(),
                 metric: metric_key(metric),
                 text,
                 tip,
                 on,
+                cut,
                 readings,
             }
         };

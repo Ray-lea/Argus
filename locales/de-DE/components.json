@@ -320,6 +320,18 @@
       "preview": "Vorschau",
       "reset": "Standardnamen wiederherstellen",
       "shown": "„{name}“"
+    },
+    "cut": {
+      "title": {
+        "one": "Kein Platz auf der Taskleiste für {count} weiteren Wert",
+        "other": "Kein Platz auf der Taskleiste für {count} weitere Werte"
+      },
+      "hint": "Rechtsklick, um die Reihenfolge zu ändern oder Werte zu entfernen",
+      "note": {
+        "one": "Kein Platz auf der Taskleiste: {count} gestrichelt umrandeter Wert wird nicht angezeigt",
+        "other": "Kein Platz auf der Taskleiste: {count} gestrichelt umrandete Werte werden nicht angezeigt"
+      },
+      "tag": "Nicht angezeigt"
     }
   },
   "planned": {
