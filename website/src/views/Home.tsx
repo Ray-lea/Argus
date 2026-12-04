@@ -4,6 +4,9 @@ import { DemoLanguage } from "@/components/replica/DemoLanguage";
 import { demoDictionary } from "@/lib/demo";
 import { languageInfo, languages } from "@/lib/languages";
 import AccentPicker from "@/components/home/AccentPicker";
+import AiSetup from "@/components/home/AiSetup";
+import AskAi, { type AskChat } from "@/components/home/AskAi";
+import { aiConfig, aiPromptIn } from "@/components/replica/ai";
 import CurveCompare from "@/components/home/CurveCompare";
 import DeskWindow from "@/components/home/DeskWindow";
 import FileDrop from "@/components/home/FileDrop";
@@ -14,7 +17,7 @@ import Releases, { longDate } from "@/components/home/Releases";
 import ShowPage from "@/components/home/ShowPage";
 import Taskbar from "@/components/home/Taskbar";
 import { DownloadButton } from "@/components/site/DownloadButton";
-import { Icon } from "@/components/site/Icon";
+import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
 import { differences, docs, fastest, latency, questions } from "@/lib/home-content";
@@ -47,6 +50,34 @@ const copy = {
     pipe: [["Collect", "NT · Win32"], ["Draw", "Direct3D 11"], ["Compose", "DirectComposition"], ["Display", "Refresh rate"]],
     rich: ["Information-rich", "What Task Manager leaves to other tools, or does not show.", " Only the rows where the two differ."],
     head: ["When you need", "Argus", "Task Manager"],
+    ai: ["AI access", "AI clients on this computer can read processes, performance, history, services and startup items through MCP.", " Off by default and without a network port; clients cannot end processes or change settings."],
+    ask: ["Ask an AI client", "The client calls Argus's tools and answers from the latest sample and the saved history; queries do not make Argus sample more.", "Sample conversations and data are made up and do not stand for any particular AI client."],
+    askCopy: { client: "AI client", samples: "Sample questions", enabled: "Enabled", disabled: "Disabled" },
+    // Chip, question, what each call found, answer; the calls are in `askCalls`.
+    chats: [
+      ["Why was it slow yesterday?", "Why did the PC suddenly slow down yesterday afternoon?", ["1 period: 15:05–15:20, CPU 94% on average, up to 92 °C"], "From 15:05 to 15:20 yesterday, CPU usage stayed above 90% and the temperature reached 92 °C, mostly from **HandBrakeCLI.exe** (71% on average), then Code.exe (9%). Right-click it in Argus to lower its priority or turn on efficiency mode, so encoding does not slow down other work."],
+      ["What uses the most memory?", "Which program is using the most memory right now?", ["4 programs, by memory, highest first"], "Counted by program, **msedge.exe** uses the most: 2.67 GB across 14 processes, then Code.exe with 1.34 GB and Photoshop.exe with 1.02 GB. Closing browser tabs that are not in use frees memory."],
+      ["What runs at startup?", "Which programs run automatically when Windows starts?", ["14 items, 8 of them enabled"], "There are 14 startup items and 8 of them are enabled, including OneDrive, Discord, PowerToys and Microsoft Teams. Through Argus they can only be read, not changed; to speed up startup, disable rarely used items on Argus's Startup page."],
+    ],
+    guard: {
+      title: "Read-only, on this computer only",
+      facts: [
+        ["Read-only", "Processes, performance, history, services and startup items can be read; clients cannot end processes or change services, startup items or settings."],
+        ["This computer only", "Clients reach Argus through a named pipe that answers only unsandboxed programs of the same Windows user; no network port is opened."],
+        ["Off by default", "Turn it on in Settings → AI access; the status card shows the client and time of the latest query."],
+        ["Left out", "Command lines, window titles, account names, network connections and addresses, serial numbers, disk details and SMART data. User folders in paths appear as environment variables."],
+      ],
+      privacy: "An AI client may send query results to the model service it uses; check its privacy terms before turning this on.",
+    },
+    setup: {
+      title: "Add Argus to an AI client",
+      text: "Turn on AI access in Settings, then send the instruction to an AI client that can run commands or edit files, or add the configuration by hand.",
+      manual: "Add by hand",
+      path: "The program path is the one shown on the settings card; for the portable version it is where the program is.",
+    },
+    setupCopy: { ways: "Ways to add Argus", copy: "Copy", copied: "Copied", failed: "Could not copy" },
+    guide: "Guide (Chinese)",
+    demo: "See it in the demo",
     changelog: [
       "Always improving",
       releases("en").length + " releases since the first on " + longDate(releases("en").at(-1)?.date ?? "", "en") + ".",
@@ -78,6 +109,33 @@ const copy = {
     pipe: [["采集", "NT · Win32"], ["绘制", "Direct3D 11"], ["合成", "DirectComposition"], ["显示", "随刷新率"]],
     rich: ["信息丰富", "任务管理器需要另开工具或无法查看的信息。", "下表只列出两者不同的地方。"],
     head: ["排查需求", "Argus", "任务管理器"],
+    ai: ["AI 访问", "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项。", "默认关闭，不开放网络端口，不能结束进程或更改设置。"],
+    ask: ["向 AI 客户端提问", "AI 客户端调用 Argus 的工具，读取最近一次采样与已保存的历史记录作答，查询不会让 Argus 额外采样。", "示例对话与数据均为虚构，不代表任何特定的 AI 客户端。"],
+    askCopy: { client: "AI 客户端", samples: "示例问题", enabled: "已启用", disabled: "已禁用" },
+    chats: [
+      ["昨天下午为什么卡", "昨天下午电脑突然变卡，是什么原因？", ["1 个时段：15:05–15:20，CPU 平均 94%，温度最高 92 °C"], "昨天 15:05–15:20，CPU 占用持续高于 90%，温度最高 92 °C，主要来自 **HandBrakeCLI.exe**（平均 71%），其次是 Code.exe（9%）。可在 Argus 中右键单击该进程，降低优先级或开启效率模式，避免转码拖慢其他操作。"],
+      ["哪个程序最占内存", "现在哪个程序占用内存最多？", ["4 个程序，按内存从高到低"], "按程序合并后，**msedge.exe** 占用最多：14 个进程共 2.67 GB；其次是 Code.exe 1.34 GB、Photoshop.exe 1.02 GB。关闭暂不使用的浏览器标签页可释放内存。"],
+      ["开机自动运行哪些程序", "开机时自动运行的程序有哪些？", ["14 项，其中 8 项已启用"], "共有 14 个启动项，其中 8 个已启用，包括 OneDrive、Discord、PowerToys 与 Microsoft Teams。通过 Argus 只能查询，无法更改；如需加快开机，可在 Argus 的启动页禁用不常用的项目。"],
+    ],
+    guard: {
+      title: "只读，仅限本机",
+      facts: [
+        ["只读", "可查询进程、性能、历史记录、服务与启动项；不能结束进程，也不能更改服务、启动项或设置。"],
+        ["仅限本机", "经命名管道通信，只回答同一 Windows 用户、未在沙盒中运行的程序；不开放网络端口。"],
+        ["默认关闭", "在“设置 → AI 访问”中开启；访问状态卡片显示最近一次查询的客户端与时间。"],
+        ["不提供", "命令行、窗口标题、账户名、网络连接与地址、序列号、磁盘详情与 SMART 数据。路径中的用户文件夹以环境变量代替。"],
+      ],
+      privacy: "AI 客户端可能把查询结果发送给其使用的模型服务，开启前请确认该客户端的隐私规则。",
+    },
+    setup: {
+      title: "在 AI 客户端中添加 Argus",
+      text: "在设置中开启 AI 访问后，把指令发给可执行命令或编辑文件的 AI 客户端，由其写入自身的 MCP 配置；也可手动添加配置。",
+      manual: "手动添加",
+      path: "程序路径以设置页卡片中显示的为准；免安装版为程序所在位置。",
+    },
+    setupCopy: { ways: "添加方式", copy: "复制", copied: "已复制", failed: "无法复制" },
+    guide: "使用说明",
+    demo: "在演示中查看",
     changelog: [
       "持续更新",
       "自 " + longDate(releases("zh").at(-1)?.date ?? "", "zh") + " 发布首个版本以来，已发布 " + releases("zh").length + " 个正式版本。",
@@ -91,6 +149,20 @@ const copy = {
     install: "下载安装版",
   },
 };
+
+// The calls behind each sample conversation, with the tools' own argument
+// names (argus-app automation/tools.rs). A result written here reads the same
+// in every language; the others come from the copy's `chats`.
+const askCalls: [string, string, string?][][] = [
+  [
+    ["find_history_events", '{ "from": "2026-12-03T12:00", "to": "2026-12-03T18:00" }'],
+    ["get_history_processes", '{ "from": "2026-12-03T15:05", "to": "2026-12-03T15:20", "sortBy": "cpu" }', "HandBrakeCLI.exe 71% · Code.exe 9% · msedge.exe 4%"],
+  ],
+  [["list_processes", '{ "sortBy": "memory", "byName": true, "limit": 4 }']],
+  [["list_startup_items", "{}"]],
+];
+const askFigures: AskChat["figure"][] = ["curve", "bars", "rows"];
+const guardIcons: IconName[] = ["lock", "monitor", "toggle", "hidden"];
 
 export const homeMetadata = (lang: Language) =>
   pageMetadata({ lang, path: "/", title: about[lang].title, description: about[lang].description });
@@ -133,6 +205,19 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
   // with its column's heading and the language's colon.
   const nativeLabel = t.head[2] + (["zh", "zh-TW", "ja"].includes(lang) ? "：" : lang === "fr" ? "\u202f: " : ": ");
   const releaseSummary = lang === "zh" ? t.changelog[1] : localize(lang, `${releases(lang).length} releases since the first on ${longDate(releases(lang).at(-1)?.date ?? "", lang)}.`);
+  const chats: AskChat[] = (t.chats as [string, string, string[], string][]).map(([chip, question, found, answer], i) => ({
+    chip,
+    question,
+    answer,
+    figure: askFigures[i],
+    tools: askCalls[i].map(([name, args, result], k): [string, string, string] => [name, args, found[k] ?? result ?? ""]),
+  }));
+  // The settings card's title and instruction as the application words them in this language.
+  const dictionary = demoDictionary(lang);
+  const setupWays = [
+    { label: lang === "zh" ? "交给 AI 配置" : (dictionary.exact["交给 AI 配置"] ?? "交给 AI 配置"), text: aiPromptIn(dictionary.patterns) },
+    { label: t.setup.manual, text: aiConfig, code: true },
+  ];
   return (
     <DemoLanguage lang={lang} dictionary={demoDictionary(lang)}>
     <SiteFrame
@@ -345,6 +430,53 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
               <FileDrop />
             </aside>
           )}
+        </div>
+      </section>
+
+      <section className="site-wrap section" id="ai" aria-labelledby="ai-title">
+        <header className="section-head">
+          <h2 id="ai-title" data-rise="">
+            {t.ai[0]}
+          </h2>
+          <p data-rise="2">
+            {t.ai[1]}
+            <span>{t.ai[2]}</span>
+          </p>
+        </header>
+        <div className="feature-grid">
+          <article className="cell cell-ask" data-spotlight="" data-rise="" data-motion="" data-markdown="skip">
+            <h3>{t.ask[0]}</h3>
+            <p>{t.ask[1]}</p>
+            <AskAi chats={chats} copy={t.askCopy} tag={languageInfo(lang).tag} />
+            <p className="note">{t.ask[2]}</p>
+          </article>
+          <article className="cell cell-guard" data-spotlight="" data-rise="2">
+            <h3>{t.guard.title}</h3>
+            <ul className="ai-facts">
+              {t.guard.facts.map(([title, text], i) => (
+                <li key={title}>
+                  <Icon name={guardIcons[i]} size={20} />
+                  <b>{title}</b>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="note">
+              {t.guard.privacy}
+              <SiteLink lang={lang} className="text-link" href={docs("docs/guide/settings/ai-access.md")}>
+                {t.guide} <Icon name="arrow" size={14} />
+              </SiteLink>
+            </p>
+          </article>
+          <article className="cell cell-setup" data-spotlight="" data-rise="3">
+            <h3>{t.setup.title}</h3>
+            <p>{t.setup.text}</p>
+            <AiSetup ways={setupWays} copy={t.setupCopy} />
+            <p className="note">
+              {t.setup.path}
+              <ShowPage page="ai">{t.demo}</ShowPage>
+            </p>
+          </article>
         </div>
       </section>
 

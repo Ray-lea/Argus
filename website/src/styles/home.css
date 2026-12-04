@@ -2825,6 +2825,387 @@
   }
 }
 
+/* AI access: sample conversations beside the limits and the setup. The
+   client's window is generic, not any product's. */
+.cell-ask {
+  grid-column: span 7;
+}
+.cell-guard {
+  grid-column: span 5;
+}
+/* The setup takes the row below: what to do on the left, what to copy on the right. */
+.cell-setup {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-areas:
+    "title code"
+    "text code"
+    "ways code"
+    "note code";
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: auto auto auto 1fr;
+  gap: 10px 32px;
+}
+.cell-setup > h3 {
+  grid-area: title;
+}
+.cell-setup > p:not(.note) {
+  grid-area: text;
+}
+.cell-setup .ai-ways {
+  grid-area: ways;
+  align-self: start;
+}
+.cell-setup .ai-code {
+  grid-area: code;
+  align-self: start;
+}
+.cell-setup > .note {
+  grid-area: note;
+  align-self: end;
+}
+.ask {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+.ask-window {
+  flex: 1;
+  border: 1px solid var(--stroke-2);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.ask-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--stroke);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ask-top svg {
+  color: var(--ink-2);
+}
+.ask-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 99px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.ask-server::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--series-net);
+}
+/* The conversations share one cell: the tallest sets the height. */
+.ask-body {
+  display: grid;
+  padding: 12px 14px 14px;
+}
+.ask-chat {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ask-chat:not([data-current]) {
+  visibility: hidden;
+}
+.ask-msg,
+.ask-tool,
+.ask-result,
+.ask-figure {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 350ms ease,
+    transform 350ms var(--ease-fluent);
+}
+:is(.ask-msg, .ask-tool, .ask-result, .ask-figure).on {
+  opacity: 1;
+  transform: none;
+}
+.ask-msg.is-me {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: 6px 12px;
+  border-radius: 12px 12px 4px 12px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.ask-msg.is-ai b {
+  font-weight: 600;
+}
+.ask-tool {
+  padding: 6px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+}
+.ask-tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.ask-tool-head code {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+.ask-tool-head svg {
+  flex: none;
+  color: var(--series-net);
+}
+.ask-tool-head .ask-args {
+  min-width: 0;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.ask-spin {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ask-spin {
+    animation: ask-turn 0.8s linear infinite;
+  }
+}
+@keyframes ask-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ask-result {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.ask-figure {
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+}
+.ask-curve {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+.ask-band-label {
+  justify-self: start;
+  margin-left: 53.5%;
+  transform: translateX(-50%);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.ask-plot {
+  position: relative;
+  height: 88px;
+}
+.ask-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ask-band {
+  position: absolute;
+  top: -6px;
+  bottom: 0;
+  left: 50.8%;
+  width: 5.3%;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ask-area {
+  fill: var(--series-cpu);
+  fill-opacity: 0.16;
+}
+.ask-line {
+  fill: none;
+  stroke: var(--series-cpu);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.ask-axis {
+  display: flex;
+  justify-content: space-between;
+}
+.ask-bar {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr) 4.5em;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+}
+.ask-bar i {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--series-mem);
+  transform-origin: left;
+}
+.ask-bar span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ask-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  height: 26px;
+  align-items: center;
+}
+.ask-row em {
+  color: var(--series-net);
+  font-style: normal;
+}
+.ask-row em.is-off {
+  color: var(--ink-3);
+}
+.ask-chips,
+.ai-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:is(.ask-chips, .ai-ways) button {
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+:is(.ask-chips, .ai-ways) button:hover {
+  color: var(--ink);
+}
+:is(.ask-chips, .ai-ways) button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-text);
+}
+.ai-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-facts li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.ai-facts svg {
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+.ai-facts b {
+  font-weight: 600;
+}
+.ai-facts p {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.cell-guard .note {
+  padding-top: 6px;
+}
+/* Its parts are placed by the cell's grid. */
+.ai-setup {
+  display: contents;
+}
+.ai-code {
+  position: relative;
+  padding: 12px 12px 48px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+}
+/* The instruction and the configuration share one cell: the taller sets the height. */
+.ai-code-body {
+  display: grid;
+}
+.ai-code-body > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.ai-code-body > :not([data-current]) {
+  visibility: hidden;
+}
+.ai-code pre {
+  margin: 0;
+  font: 0.75rem / 1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-copy {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 6px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.ai-copy:hover {
+  border-color: var(--accent);
+}
+.cell-setup .demo-link {
+  display: inline;
+  margin: 0;
+}
+@media (max-width: 960px) {
+  .cell-setup {
+    grid-template-areas: "title" "text" "ways" "code" "note";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+}
+@media (max-width: 640px) {
+  .ask-window {
+    font-size: 0.875rem;
+  }
+  .ask-msg.is-me {
+    max-width: 94%;
+  }
+}
+
 /* Below this width the demo's controls take two rows under the stage. */
 @media (max-width: 1100px) {
   .stage {

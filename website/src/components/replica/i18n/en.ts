@@ -1560,11 +1560,44 @@ export const exact: Record<string, string> = {
   "传统风格（1 MB = 1024 KB）": "Traditional (1 MB = 1024 KB)",
   "切换到下一个 / 上一个页面": "Next / previous page",
   "演示窗口不会启动调试器。": "The demo window doesn't start a debugger.",
+  // Settings → AI access (settings/ai.rs).
+  "AI 访问": "AI access",
+  "允许 AI 客户端访问": "Allow AI clients",
+  "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。": "AI clients on this computer can read processes, performance, history, services and startup items through MCP. They cannot end processes or change settings.",
+  "不提供命令行、窗口标题、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。": "Command lines, window titles, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
+  "使用说明": "Guide",
+  "访问状态": "Access status",
+  "未开启，AI 客户端无法连接。": "Off; AI clients cannot connect.",
+  "正在等待 AI 客户端连接。": "Waiting for an AI client to connect.",
+  "AI 客户端": "AI client",
+  "ai-state:已开启": "On",
+  "ai-state:已关闭": "Off",
+  "交给 AI 配置": "Let the AI client set it up",
+  "复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其将 Argus 写入自身的 MCP 配置。": "Copy this instruction and send it to an AI client that can run commands or edit files; the client adds Argus to its own MCP configuration.",
+  "复制指令": "Copy instruction",
+  "AI 指令": "instruction",
+  "客户端配置": "Client setup",
+  "在 AI 客户端的 MCP 设置中添加以下命令（stdio）。客户端读取数据时 Argus 需保持运行。": "Add this command to the AI client's MCP settings (stdio). Argus must be running while the client reads data.",
+  "复制配置": "Copy configuration",
+  "复制命令": "Copy command",
+  "MCP 配置": "MCP configuration",
+  "启动命令": "command",
+  // The tour's AI access chapter (HeroTour.tsx).
+  "允许本机的 AI 客户端通过 MCP 只读查询": "Let AI clients on this computer read data through MCP",
+  "访问状态显示最近一次查询的客户端与时间": "The status shows the client and time of the latest query",
+  "复制一句指令，交给 AI 客户端完成配置": "Copy one instruction and let the AI client set itself up",
+  "关闭后，AI 客户端无法再连接": "Turned off, AI clients can no longer connect",
 };
 
 // Messages with names and numbers in them; {a}, {b} stand for those values,
 // which are translated in turn. More general patterns come last.
 export const patterns: [string, string][] = [
+  // Settings → AI access (settings/ai.rs).
+  ["上次访问：{client}，{time}", "Last access: {client}, {time}"],
+  [
+    "请将 Argus 添加为本机的 MCP 服务器（名称 argus，传输方式 stdio，命令 `{program}`，参数 `{args}`），写入当前 AI 客户端的 MCP 配置，并说明如何重新加载使其生效。",
+    "Add Argus as a local MCP server (name argus, transport stdio, command `{program}`, arguments `{args}`) to this AI client's MCP configuration, and explain how to reload it so the change takes effect.",
+  ],
 
   ["{days} 天 {hours} 小时", "{days}d {hours}h"],
   // The history page (synced from the app; placeholders named as its own). Ahead

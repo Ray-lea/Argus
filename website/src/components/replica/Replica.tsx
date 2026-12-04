@@ -461,6 +461,12 @@ export default function Replica({
       setHistoryRange(request.range);
       setHistoryAt(null);
     }
+    // A group of the settings: cleared first, so asking again scrolls to it again.
+    if (request.section) {
+      const section = request.section;
+      setSettingsSection("");
+      setTimeout(() => setSettingsSection(section));
+    }
     setForeground(true); setTray(null);
     root.current?.scrollIntoView({
       behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
@@ -1750,6 +1756,7 @@ export default function Replica({
                     onSay={(text) => say(text, "info")}
                     onAsk={(ask) => setDialog({ kind: "ask", ...ask })}
                     onWhatsNew={() => setDialog({ kind: "whatsnew" })}
+                    onCopy={copy}
                   />
                 )}
                 {page === "about" && About && (

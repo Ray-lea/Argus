@@ -149,6 +149,34 @@ const chapters: Chapter[] = [
     ],
   },
   {
+    label: "AI 访问",
+    steps: [
+      { label: "打开设置页", find: nav("settings", "设置") },
+      { label: "AI 访问", find: (a) => byText(a, ".a-settings-rail button", "AI 访问") },
+      {
+        label: "允许本机的 AI 客户端通过 MCP 只读查询",
+        find: (a) => a.querySelector(labelled('button[role="switch"][aria-checked="false"]', "允许 AI 客户端访问")),
+      },
+      // The demo answers a query four seconds after the switch is turned on.
+      {
+        label: "访问状态显示最近一次查询的客户端与时间",
+        find: (a) => a.querySelector('.a-pill[data-i18n="ai-state"]')?.closest(".a-setting"),
+        sweep: [0.1, 0.55],
+        hold: 3600,
+      },
+      {
+        label: "复制一句指令，交给 AI 客户端完成配置",
+        find: (a) => a.querySelector('[data-tour="ai-copy-prompt"]')?.closest(".a-setting-card")?.querySelector(".a-copied"),
+        sweep: [0.05, 0.9],
+        hold: 2600,
+      },
+      {
+        label: "关闭后，AI 客户端无法再连接",
+        find: (a) => a.querySelector(labelled('button[role="switch"][aria-checked="true"]', "允许 AI 客户端访问")),
+      },
+    ],
+  },
+  {
     label: "托盘",
     steps: [
       { label: "最大化窗口", find: (a) => a.querySelector(labelled(".a-caption ", "最大化")) },

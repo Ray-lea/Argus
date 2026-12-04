@@ -30,6 +30,8 @@ export interface Request {
   cores?: boolean;
   range?: "1h" | "6h" | "1d" | "7d";
   pid?: number;
+  /** A group of the settings page. */
+  section?: string;
   at: number;
 }
 // The monitors' readings by kind, as the components page offers them (components.rs

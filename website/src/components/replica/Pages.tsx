@@ -23,6 +23,7 @@ import HistorySettings from "./HistorySettings";
 import { store, useShared } from "./store";
 import { disks, gpus, machine } from "./model";
 import { listCopy } from "./tableActions";
+import { aiCommand, aiConfig, aiPrompt } from "./ai";
 import type { Motion } from "./Curve";
 import { language, translate } from "./i18n";
 import { dateLocale, isLanguage, languages, localized, preferredLanguage, rememberLanguage, type Language } from "@/lib/languages";
@@ -1038,6 +1039,7 @@ const sections: [string, string, UiIcon][] = [
   ["privilege", "权限", "shield"],
   ["motion", "动画", "sparkle"],
   ["data", "数据与历史", "history"],
+  ["ai", "AI 访问", "bot"],
   ["rules", "规则", "bolt"],
   ["update", "更新", "update"],
 ];
@@ -1064,6 +1066,39 @@ function Setting({
         {note && <span>{note}</span>}
       </div>
       {children && <div className="a-setting-controls">{children}</div>}
+    </div>
+  );
+}
+// A card with text under its title, framed as it will be copied
+// (settings/cards.rs `setting_card`, settings/ai.rs `ai_copied_text`).
+function SettingCard({
+  icon,
+  title,
+  desc,
+  copied,
+  mono,
+  children,
+}: {
+  icon: UiIcon;
+  title: string;
+  desc: string;
+  copied: string;
+  mono?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="a-setting a-setting-card">
+      <div className="a-setting-head">
+        <Icon name={icon} />
+        <div className="a-setting-text">
+          <div>{title}</div>
+          <span>{desc}</span>
+        </div>
+        <div className="a-setting-controls">{children}</div>
+      </div>
+      <div className={"a-copied" + (mono ? " a-mono" : "")} translate={mono ? "no" : undefined}>
+        {copied}
+      </div>
     </div>
   );
 }
@@ -1270,6 +1305,7 @@ export function Settings({
   onSay,
   onAsk,
   onWhatsNew,
+  onCopy,
 }: {
   theme: ThemeChoice;
   onTheme: (t: ThemeChoice) => void;
@@ -1299,6 +1335,8 @@ export function Settings({
   /** A confirmation (dialogs.rs `ask`): title, text, the accept button's label. */
   onAsk: (ask: Ask) => void;
   onWhatsNew: () => void;
+  /** Puts text on the clipboard and says what was copied. */
+  onCopy: (text: string, what: string) => void;
 }) {
   const { recording, leakHints, ignoreLeak } = useShared();
   const [ruleDraft, setRuleDraft] = useState("");
@@ -1324,7 +1362,21 @@ export function Settings({
     route: "auto",
     proxy: proxies[0],
     taskManager: false,
+    aiAccess: false,
   });
+  // A few seconds after AI access is turned on, a client asks once and the
+  // status card names it (settings/ai.rs `ai_status_card`).
+  const [aiAsked, setAiAsked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!values.aiAccess) return;
+    const timer = setTimeout(() => {
+      const two = (n: number) => String(n).padStart(2, "0");
+      const now = new Date();
+      // settings/mod.rs `short_time`.
+      setAiAsked(`${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [values.aiAccess]);
   const [refreshHz,setRefreshHz]=useState(60);
   useEffect(()=>{let frame=0,previous=0;const periods:number[]=[];
     const measure=(time:number)=>{if(previous)periods.push(time-previous);previous=time;if(periods.length<16)frame=requestAnimationFrame(measure);else{periods.sort((a,b)=>a-b);setRefreshHz(Math.max(1,Math.round(1000/periods[8])))}};frame=requestAnimationFrame(measure);return()=>cancelAnimationFrame(frame);
@@ -1712,6 +1764,57 @@ export function Settings({
               清除
             </Button>
           </Setting>
+        </section>
+        <section>
+          <h2>AI 访问</h2>
+          {/* settings/ai.rs: the switch, the pipe's state, the instruction and
+              the client's setup, as an installed copy shows them. */}
+          <Setting
+            icon="bot"
+            title="允许 AI 客户端访问"
+            desc="本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。"
+            note={<span className="a-faint">不提供命令行、窗口标题、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。</span>}
+          >
+            <Button icon="external">使用说明</Button>
+            <Switch state label="允许 AI 客户端访问" checked={values.aiAccess} onChange={(v) => set("aiAccess", v)} />
+          </Setting>
+          <Setting
+            icon="pulse"
+            title="访问状态"
+            desc={
+              values.aiAccess && aiAsked ? (
+                `上次访问：AI 客户端，${aiAsked}`
+              ) : values.aiAccess ? (
+                "正在等待 AI 客户端连接。"
+              ) : (
+                "未开启，AI 客户端无法连接。"
+              )
+            }
+          >
+            <span className={"a-pill is-" + (values.aiAccess ? "ok" : "off")} data-i18n="ai-state">
+              {values.aiAccess ? "已开启" : "已关闭"}
+            </span>
+          </Setting>
+          <SettingCard
+            icon="chat"
+            title="交给 AI 配置"
+            desc="复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其将 Argus 写入自身的 MCP 配置。"
+            copied={aiPrompt}
+          >
+            <Button icon="copy" tour="ai-copy-prompt" onClick={() => onCopy(translate(aiPrompt), "AI 指令")}>
+              复制指令
+            </Button>
+          </SettingCard>
+          <SettingCard
+            icon="runTask"
+            title="客户端配置"
+            desc="在 AI 客户端的 MCP 设置中添加以下命令（stdio）。客户端读取数据时 Argus 需保持运行。"
+            copied={aiCommand}
+            mono
+          >
+            <Button icon="copy" onClick={() => onCopy(aiConfig, "MCP 配置")}>复制配置</Button>
+            <Button icon="copy" onClick={() => onCopy(aiCommand, "启动命令")}>复制命令</Button>
+          </SettingCard>
         </section>
         <section>
           <h2>规则</h2>
