@@ -686,6 +686,13 @@
       "copyCommand": "명령 복사",
       "config": "MCP 구성",
       "command": "명령"
+    },
+    "prompt": {
+      "title": "AI 클라이언트에 설정 맡기기",
+      "desc": "이 지시문을 복사해 명령을 실행하거나 파일을 편집할 수 있는 AI 클라이언트에 보내면, 클라이언트가 자체 MCP 구성에 Argus를 추가합니다.",
+      "copy": "지시문 복사",
+      "what": "지시문",
+      "text": "Argus를 로컬 MCP 서버(이름 argus, 전송 방식 stdio, 명령 `{program}`, 인수 `{args}`)로 이 AI 클라이언트의 MCP 구성에 추가하고, 변경 사항이 적용되도록 다시 불러오는 방법을 설명해 주세요."
     }
   }
 }

@@ -69,7 +69,88 @@ impl Desktop {
             ),
         );
         cards.push(self.ai_status_card(on));
+        cards.push(self.ai_prompt_card(cx));
         cards.push(self.ai_client_card(cx));
+    }
+
+    /// A button that copies `text`, named `what` in the toast; inert until
+    /// the host has told what to copy.
+    fn ai_copy(
+        &self,
+        id: &'static str,
+        key: &str,
+        what: &'static str,
+        text: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.ai_button(
+            id,
+            self.btn(id, label(key), Some("CopyIcon"), Tone::Plain)
+                .inert(text.is_empty())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.copy_text(text.clone(), label(what), cx);
+                    cx.notify();
+                })),
+        )
+    }
+
+    /// Text shown in a framed box below a card's title, as it will be copied.
+    fn ai_copied_text(&self, text: String, mono: bool) -> AnyElement {
+        let p = self.nav.palette;
+        let body = div()
+            .px(px(10.))
+            .py(px(8.))
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(6.))
+            .bg(p.layer_strong)
+            .text_size(theme::font(12.))
+            .text_color(p.ink);
+        let body = if mono {
+            body.font_family(theme::MONO_FONT)
+        } else {
+            body
+        };
+        body.child(if text.is_empty() {
+            label("format.missing")
+        } else {
+            text
+        })
+        .into_any_element()
+    }
+
+    /// One instruction for an AI client that can change its own setup:
+    /// pasted into it, the client adds Argus to its MCP configuration.
+    fn ai_prompt_card(&self, cx: &mut Context<Self>) -> AnyElement {
+        let prompt = self
+            .held
+            .ai_access
+            .get()
+            .filter(|s| !s.program.is_empty())
+            .map(|s| {
+                tr!(
+                    "settings.ai.prompt.text",
+                    program = s.program.clone(),
+                    args = s.args.join(" ")
+                )
+            })
+            .unwrap_or_default();
+        let copy = self.ai_copy(
+            "ai-copy-prompt",
+            "settings.ai.prompt.copy",
+            "settings.ai.prompt.what",
+            prompt.clone(),
+            cx,
+        );
+        self.setting_card(
+            "aiAccessPrompt",
+            self.glyph("ChatIcon"),
+            label("settings.ai.prompt.title"),
+            Some(label("settings.ai.prompt.desc").into_any_element()),
+            None,
+            vec![copy],
+            Some(self.ai_copied_text(prompt, false)),
+        )
     }
 
     fn ai_status_card(&self, on: bool) -> AnyElement {
@@ -112,37 +193,18 @@ impl Desktop {
     }
 
     fn ai_client_card(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.nav.palette;
         let status = self.held.ai_access.get().filter(|s| !s.program.is_empty());
         let command = status.map(|s| s.command_line()).unwrap_or_default();
         let config = status.map(|s| s.client_config()).unwrap_or_default();
-        let copy = |this: &Desktop,
-                    id: &'static str,
-                    key: &str,
-                    what: &'static str,
-                    text: String,
-                    cx: &mut Context<Desktop>| {
-            this.ai_button(
-                id,
-                this.btn(id, label(key), Some("CopyIcon"), Tone::Plain)
-                    .inert(text.is_empty())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.copy_text(text.clone(), label(what), cx);
-                        cx.notify();
-                    })),
-            )
-        };
         let controls = vec![
-            copy(
-                self,
+            self.ai_copy(
                 "ai-copy-config",
                 "settings.ai.client.copyConfig",
                 "settings.ai.client.config",
                 config,
                 cx,
             ),
-            copy(
-                self,
+            self.ai_copy(
                 "ai-copy-command",
                 "settings.ai.client.copyCommand",
                 "settings.ai.client.command",
@@ -150,22 +212,7 @@ impl Desktop {
                 cx,
             ),
         ];
-        let body = div()
-            .px(px(10.))
-            .py(px(8.))
-            .border_1()
-            .border_color(p.stroke)
-            .rounded(px(6.))
-            .bg(p.layer_strong)
-            .font_family(theme::MONO_FONT)
-            .text_size(theme::font(12.))
-            .text_color(p.ink)
-            .child(if command.is_empty() {
-                label("format.missing")
-            } else {
-                command
-            })
-            .into_any_element();
+        let body = self.ai_copied_text(command, true);
         self.setting_card(
             "aiAccessClient",
             self.glyph("RunTaskIcon"),

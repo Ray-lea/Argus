@@ -707,6 +707,13 @@
       "copyCommand": "Copy command",
       "config": "MCP configuration",
       "command": "command"
+    },
+    "prompt": {
+      "title": "Let the AI client set it up",
+      "desc": "Copy this instruction and send it to an AI client that can run commands or edit files; the client adds Argus to its own MCP configuration.",
+      "copy": "Copy instruction",
+      "what": "instruction",
+      "text": "Add Argus as a local MCP server (name argus, transport stdio, command `{program}`, arguments `{args}`) to this AI client's MCP configuration, and explain how to reload it so the change takes effect."
     }
   }
 }

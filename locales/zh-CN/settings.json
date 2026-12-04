@@ -686,6 +686,13 @@
       "copyCommand": "复制命令",
       "config": "MCP 配置",
       "command": "启动命令"
+    },
+    "prompt": {
+      "title": "交给 AI 配置",
+      "desc": "复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其将 Argus 写入自身的 MCP 配置。",
+      "copy": "复制指令",
+      "what": "AI 指令",
+      "text": "请将 Argus 添加为本机的 MCP 服务器（名称 argus，传输方式 stdio，命令 `{program}`，参数 `{args}`），写入当前 AI 客户端的 MCP 配置，并说明如何重新加载使其生效。"
     }
   }
 }

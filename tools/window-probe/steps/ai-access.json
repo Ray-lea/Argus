@@ -1,5 +1,5 @@
 {
-  "about": "检查设置页“AI 访问”分组的三张卡片：开关关闭、开启后等待访问、显示上次访问的客户端与时间、本机管道创建失败四种状态，单击开关发出 `set_ai_access`，“使用说明”打开 `aiAccess` 使用说明页，两个复制按钮把 MCP 配置与启动命令写入 `inspectLayout.lastCopy`。宿主回答以 `data` 的 `aiAccess` 注入；管道、桥接与回答内容由 argus-app 与 argus-service 的单元测试覆盖。",
+  "about": "检查设置页“AI 访问”分组的四张卡片：开关关闭、开启后等待访问、显示上次访问的客户端与时间、本机管道创建失败四种状态，单击开关发出 `set_ai_access`，“使用说明”打开 `aiAccess` 使用说明页，三个复制按钮把交给 AI 客户端的指令、MCP 配置与启动命令写入 `inspectLayout.lastCopy`（指令随界面语言变化，只核对它不同于此前复制的命令）。宿主回答以 `data` 的 `aiAccess` 注入；管道、桥接与回答内容由 argus-app 与 argus-service 的单元测试覆盖。",
   "window": [1240, 900],
   "steps": [
     {"control": {"page": "settings", "settingsSection": "ai", "pointerOutside": true, "data": {
@@ -20,6 +20,8 @@
     }}, "wait": 500, "capture": "last"},
     {"control": {"clickAnchor": "ai-copy-command"}, "wait": 300, "inspect": "layout", "label": "copied-command",
       "expect": {"lastCopy": "\"C:\\Program Files\\Argus\\argus.exe\" --mcp"}},
+    {"control": {"clickAnchor": "ai-copy-prompt"}, "wait": 300, "inspect": "layout", "label": "copied-prompt",
+      "expectNot": {"lastCopy": "\"C:\\Program Files\\Argus\\argus.exe\" --mcp"}},
     {"control": {"clickAnchor": "ai-copy-config"}, "wait": 300, "inspect": "layout", "label": "copied-config",
       "expect": {"lastCopy": "{\n  \"mcpServers\": {\n    \"argus\": {\n      \"command\": \"C:\\\\Program Files\\\\Argus\\\\argus.exe\",\n      \"args\": [\n        \"--mcp\"\n      ]\n    }\n  }\n}"}},
     {"note": "A client whose name is unknown, and a pipe that could not be opened."},

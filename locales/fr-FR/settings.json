@@ -714,6 +714,13 @@
       "copyCommand": "Copier la commande",
       "config": "configuration MCP",
       "command": "commande"
+    },
+    "prompt": {
+      "title": "Configuration par le client IA",
+      "desc": "Copiez cette instruction et envoyez-la à un client IA capable d’exécuter des commandes ou de modifier des fichiers ; le client ajoute Argus à sa propre configuration MCP.",
+      "copy": "Copier l’instruction",
+      "what": "instruction",
+      "text": "Ajoutez Argus comme serveur MCP local (nom argus, transport stdio, commande `{program}`, arguments `{args}`) à la configuration MCP de ce client IA, puis expliquez comment la recharger pour que la modification prenne effet."
     }
   }
 }

@@ -707,6 +707,13 @@
       "copyCommand": "Befehl kopieren",
       "config": "MCP-Konfiguration",
       "command": "Befehl"
+    },
+    "prompt": {
+      "title": "Einrichtung durch den KI-Client",
+      "desc": "Diese Anweisung kopieren und an einen KI-Client senden, der Befehle ausführen oder Dateien bearbeiten kann; der Client trägt Argus in seine eigene MCP-Konfiguration ein.",
+      "copy": "Anweisung kopieren",
+      "what": "Anweisung",
+      "text": "Fügen Sie Argus als lokalen MCP-Server (Name argus, Transport stdio, Befehl `{program}`, Argumente `{args}`) zur MCP-Konfiguration dieses KI-Clients hinzu und erklären Sie, wie sie neu geladen wird, damit die Änderung wirksam wird."
     }
   }
 }
