@@ -102,6 +102,7 @@ export const RUST_PACKAGE_PATHS = {
   "src-gpui": "argus",
   "tools/window-probe": "argus-window-probe",
   "tools/update-signer": "argus-update-signer",
+  "crates/argus-update-signature": "argus-update-signature",
 };
 
 /** The workspace package a path belongs to, or null. */

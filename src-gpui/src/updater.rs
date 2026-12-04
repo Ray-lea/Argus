@@ -7,9 +7,10 @@
 //! workflow), fetched from GitHub, the official mirror, or a GitHub proxy. The
 //! installer must carry a signature from the key in resources/app.json that also
 //! covers its version (the trusted comment's `version:`), so a proxy can
-//! withhold an update but not alter or downgrade one. The release notes the
-//! update dialog shows are signed the same way; notes that fail the check are
-//! not shown.
+//! withhold an update but not alter or downgrade one. Builds that list
+//! post-quantum keys also check the ML-DSA signature beside it
+//! (update_signature.rs). The release notes the update dialog shows are signed
+//! the same way; notes that fail the check are not shown.
 //!
 //! A downloaded installer is kept in the app's local data folder together
 //! with what the dialog shows about it, so it survives a restart. It is
@@ -23,10 +24,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::native_runtime::{Host, HostEvent, Url};
+use crate::update_signature::{SIGNATURE, Signatures, TrustedKeys, verify_update};
 use crate::update_state::{Inner, Ready};
 pub use crate::update_state::{InstallError, ReleaseEntry, UpdatePhase, UpdateStatus, Updates};
-use crate::update_transport::{Error, SIGNATURE, Update, verify_signed};
+use crate::update_transport::{Error, Update};
 use argus_core::tr;
+use argus_update_signature::{Arch, Artifact};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::{UpdateChannel, UpdateRoute};
@@ -59,12 +62,14 @@ const MAX_NOTES_BYTES: usize = 512 * 1024;
 const MAX_RELEASES: usize = 50;
 
 /// Release notes as a manifest carries them (`argus` in latest.json): the
-/// exact text that was signed, and its signature.
+/// exact text that was signed, and its signatures.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SignedNotes {
+pub(crate) struct SignedNotes {
     release_notes: String,
     signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pq_signature: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +87,9 @@ struct Pending {
     /// The installer's file name in the updates folder.
     file: String,
     signature: String,
+    /// Kept by releases that check post-quantum signatures; older records have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pq_signature: Option<String>,
     date: Option<i64>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
@@ -93,12 +101,8 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-fn pubkey(_app: &Host) -> String {
-    argus_app::config::manifest()["updater"]["pubkey"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string()
-}
+/// What this machine's installer is signed as.
+const INSTALLER: Artifact = Artifact::Installer(Arch::current());
 
 /// Whether this image is a portable download rather than the installation:
 /// the installed argus.exe, or a copy made from it (an administrator start's,
@@ -474,25 +478,30 @@ fn signature_error(e: &Error) -> bool {
 }
 
 /// The signed release notes a manifest carries, if any.
-fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
+pub(crate) fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
     raw.get("argus")
         .and_then(|value| serde_json::from_value(value.clone()).ok())
 }
 
-/// The changelog entries in signed notes, once they pass the signature. The
+/// The changelog entries in signed notes, once they pass the signatures. The
 /// error is for the log only.
-fn open_notes(
+pub(crate) fn open_notes(
     notes: &SignedNotes,
-    pubkey: &str,
+    keys: &TrustedKeys,
     version: &str,
 ) -> Result<Vec<ReleaseEntry>, &'static str> {
     if notes.release_notes.len() > MAX_NOTES_BYTES {
         return Err(SIGNATURE);
     }
-    verify_signed(
+    let signatures = Signatures {
+        minisign: &notes.signature,
+        pq: notes.pq_signature.as_deref(),
+    };
+    verify_update(
         notes.release_notes.as_bytes(),
-        &notes.signature,
-        pubkey,
+        signatures,
+        keys,
+        Artifact::ReleaseNotes,
         version,
     )?;
     let payload: NotesPayload =
@@ -509,11 +518,11 @@ fn open_notes(
 /// pass the signature.
 fn notes_for(
     signed: Option<&SignedNotes>,
-    pubkey: &str,
+    keys: &TrustedKeys,
     version: &str,
 ) -> Option<Vec<ReleaseEntry>> {
     let signed = signed?;
-    match open_notes(signed, pubkey, version) {
+    match open_notes(signed, keys, version) {
         Ok(releases) => Some(releases),
         Err(e) => {
             log::warn!("release notes rejected: {e}");
@@ -522,14 +531,10 @@ fn notes_for(
     }
 }
 
-async fn find(
-    app: &Host,
-    channel: UpdateChannel,
-    source: &ReleaseSource,
-) -> Result<Option<Update>, Failed> {
+async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<Update>, Failed> {
     crate::update_transport::check(
         source.manifest(channel).map_err(Failed::address)?,
-        &pubkey(app),
+        &TrustedKeys::embedded(),
         MANIFEST_TIMEOUT,
     )
     .await
@@ -589,7 +594,7 @@ async fn check_once(app: &Host, generation: u64) {
     let mut causes = Vec::new();
     let mut found = None;
     for (index, source) in sources.iter().enumerate() {
-        match find(app, settings.update_channel, source).await {
+        match find(settings.update_channel, source).await {
             Ok(update) => {
                 found = Some((index, update));
                 break;
@@ -642,9 +647,8 @@ async fn check_once(app: &Host, generation: u64) {
     };
 
     log::info!("update available");
-    let key = pubkey(app);
     let signed = signed_notes(&update.raw_json);
-    let releases = notes_for(signed.as_ref(), &key, &update.version);
+    let releases = notes_for(signed.as_ref(), &TrustedKeys::embedded(), &update.version);
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
     let mut already = false;
     let mut portable = false;
@@ -731,6 +735,7 @@ async fn check_once(app: &Host, generation: u64) {
                     channel: settings.update_channel,
                     file: String::new(),
                     signature: update.signature.clone(),
+                    pq_signature: update.pq_signature.clone(),
                     date,
                     signed_notes: signed.clone().filter(|_| releases.is_some()),
                     source: Some(host.clone()),
@@ -839,6 +844,7 @@ fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String>
         version: pending.version,
         path,
         signature: pending.signature,
+        pq_signature: pending.pq_signature,
     })
 }
 
@@ -910,14 +916,18 @@ fn restore(app: &Host) {
         return;
     };
     let path = dir.join(&pending.file);
-    let key = pubkey(app);
+    let keys = TrustedKeys::embedded();
+    let signatures = Signatures {
+        minisign: &pending.signature,
+        pq: pending.pq_signature.as_deref(),
+    };
     let size = match fs::read(&path)
         .map_err(|e| {
             argus_core::diagnostics::file_failure("kept update read", &path, &e);
             Cow::Owned(argus_core::diagnostics::io(&e))
         })
         .and_then(|bytes| {
-            verify_signed(&bytes, &pending.signature, &key, &pending.version)
+            verify_update(&bytes, signatures, &keys, INSTALLER, &pending.version)
                 .map(|_| bytes.len() as u64)
                 .map_err(Cow::from)
         }) {
@@ -928,7 +938,7 @@ fn restore(app: &Host) {
             return;
         }
     };
-    let releases = notes_for(pending.signed_notes.as_ref(), &key, &pending.version);
+    let releases = notes_for(pending.signed_notes.as_ref(), &keys, &pending.version);
     update_status(app, |inner| {
         // A check that already got further wins, and a reset (another
         // channel) meanwhile removed the installer.
@@ -939,6 +949,7 @@ fn restore(app: &Host) {
             version: pending.version.clone(),
             path,
             signature: pending.signature.clone(),
+            pq_signature: pending.pq_signature.clone(),
         });
         inner.status = UpdateStatus {
             state: UpdatePhase::Ready,
@@ -1085,7 +1096,12 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
         argus_core::diagnostics::file_failure("update installer read", &ready.path, &e);
         return Failure::io(&e);
     }
-    if verify_signed(&bytes, &ready.signature, &pubkey(app), &ready.version).is_err() {
+    let signatures = Signatures {
+        minisign: &ready.signature,
+        pq: ready.pq_signature.as_deref(),
+    };
+    let keys = TrustedKeys::embedded();
+    if verify_update(&bytes, signatures, &keys, INSTALLER, &ready.version).is_err() {
         return Failure::Changed;
     }
     drop(bytes);
@@ -1363,11 +1379,9 @@ mod tests {
         assert_eq!(file_name(""), None);
     }
 
-    // Signed with a throwaway key (`tauri signer generate`), never a release key.
-    const TEST_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJDNkMyMzZCOTYwN0Q2MTAKUldRUTFnZVdheU5zTElwbGNISW5BM004RDlaYWhmZ1ZRNkFONXFqdmI0YnY1dnZTMnFhWWdiU3gK";
-    const DATA: &[u8] = b"argus signed data";
-    /// `DATA`, signed for version 1.2.3.
-    const DATA_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUTFnZVdheU5zTExIN1c3aUMxUE10KzNRblg5eWwvb1J3aFUyZ1VTR1AvdVdTVkxKU1NvL2VRSldYd1FuMjFOUCt6V1dZRmNMNllOM3dwOWdWM3Y2SDRFY2tPekxTM0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTg2NDc3CWZpbGU6ZGF0YS5iaW4JdmVyc2lvbjoxLjIuMwpqVW1oV3FjNEMvSnFqdHJ3bjFYOVVEMlQ3RnY4TVE4eUg2WVN4YXhQeGtTSWhkWXk5SkZ6cFlVaU1LQUNpSGZyYmUwLy9YWHRjYWFOYmhuM0Ixd2hBdz09Cg==";
+    // Signed with throwaway keys, never a release key.
+    use crate::update_signature::tests::{DATA, DATA_SIG, TEST_KEY, keys, pq_key};
+    use crate::update_signature::verify_signed;
     /// `DATA`, signed without a version.
     const DATA_SIG_UNVERSIONED: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUTFnZVdheU5zTEUvbURUZlN0SGlaRGdENVVoNkhHR0N2WDhFeTNQTXc4d2w1YWowTER1QmpvL0pNck51L3YxTmkwOUtid0ZWa0tmL1JxRFA2MlFXR3pBU3IwNGhXUWd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTg2NDgwCWZpbGU6ZGF0YS5iaW4KMW56UFRSTUlyNC9wcFI5aS8wd09xcVZPemp5K2c2VFVwU09CMWRpelpEMlFlSG0yc1ZEMnoxanNYcmROUUd4VFhKeTM2YkxhRTRyMjQyOUFuM0lHRGc9PQo=";
     const NOTES: &str = r####"{"version":"1.2.3","releases":[{"version":"1.2.3","date":"2026-10-20","notes":"### Fixes\n\n- A fix"},{"version":"1.2.2","date":"2026-10-01","notes":"- Older"}]}"####;
@@ -1385,26 +1399,29 @@ mod tests {
         assert!(verify_signed(DATA, "not base64", TEST_KEY, "1.2.3").is_err());
     }
 
+    fn notes(text: &str, pq_signature: Option<String>) -> SignedNotes {
+        SignedNotes {
+            release_notes: text.into(),
+            signature: NOTES_SIG.into(),
+            pq_signature,
+        }
+    }
+
     #[test]
     fn release_notes_show_only_when_signed() {
-        let signed = SignedNotes {
-            release_notes: NOTES.into(),
-            signature: NOTES_SIG.into(),
-        };
-        let releases = open_notes(&signed, TEST_KEY, "1.2.3").unwrap();
+        let keys = keys(None, false);
+        let signed = notes(NOTES, None);
+        let releases = open_notes(&signed, &keys, "1.2.3").unwrap();
         assert_eq!(releases.len(), 2);
         assert_eq!(releases[0].version, "1.2.3");
         assert_eq!(releases[1].notes, "- Older");
-        assert!(open_notes(&signed, TEST_KEY, "1.2.4").is_err());
+        assert!(open_notes(&signed, &keys, "1.2.4").is_err());
 
-        let altered = SignedNotes {
-            release_notes: NOTES.replace("A fix", "A fiX"),
-            signature: NOTES_SIG.into(),
-        };
-        assert!(open_notes(&altered, TEST_KEY, "1.2.3").is_err());
-        assert!(notes_for(Some(&signed), TEST_KEY, "1.2.3").is_some());
-        assert!(notes_for(Some(&altered), TEST_KEY, "1.2.3").is_none());
-        assert!(notes_for(None, TEST_KEY, "1.2.3").is_none());
+        let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
+        assert!(open_notes(&altered, &keys, "1.2.3").is_err());
+        assert!(notes_for(Some(&signed), &keys, "1.2.3").is_some());
+        assert!(notes_for(Some(&altered), &keys, "1.2.3").is_none());
+        assert!(notes_for(None, &keys, "1.2.3").is_none());
 
         let manifest = serde_json::json!({
             "version": "1.2.3",
@@ -1412,7 +1429,51 @@ mod tests {
         });
         let found = signed_notes(&manifest).unwrap();
         assert_eq!(found.release_notes, NOTES);
+        assert_eq!(found.pq_signature, None);
         assert!(signed_notes(&serde_json::json!({ "version": "1.2.3" })).is_none());
+    }
+
+    #[test]
+    fn release_notes_carry_their_post_quantum_signature() {
+        let pq = pq_key();
+        let required = keys(Some(&pq), true);
+        let signature = pq
+            .sign(Artifact::ReleaseNotes, "1.2.3", NOTES.as_bytes())
+            .unwrap();
+        let manifest = serde_json::json!({
+            "version": "1.2.3",
+            "argus": { "releaseNotes": NOTES, "signature": NOTES_SIG, "pqSignature": signature },
+        });
+        let found = signed_notes(&manifest).unwrap();
+        assert!(open_notes(&found, &required, "1.2.3").is_ok());
+        // An installer's signature does not vouch for the notes.
+        let installer = pq.sign(INSTALLER, "1.2.3", NOTES.as_bytes()).unwrap();
+        assert!(open_notes(&notes(NOTES, Some(installer)), &required, "1.2.3").is_err());
+        assert!(open_notes(&notes(NOTES, None), &required, "1.2.3").is_err());
+        // Until they are required, notes without one still show.
+        assert!(open_notes(&notes(NOTES, None), &keys(Some(&pq), false), "1.2.3").is_ok());
+    }
+
+    #[test]
+    fn kept_installer_records_keep_their_signatures() {
+        // Written by a release before post-quantum signatures: still read.
+        let old: Pending = serde_json::from_str(
+            r#"{"version":"1.2.3","channel":"stable","file":"Argus_1.2.3_x64-setup.exe","signature":"s","date":null,"signedNotes":null,"source":null}"#,
+        )
+        .unwrap();
+        assert_eq!(old.pq_signature, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("pqSignature"));
+        let kept = Pending {
+            pq_signature: Some("pq".into()),
+            signed_notes: Some(notes(NOTES, Some("notes pq".into()))),
+            ..old
+        };
+        let again: Pending = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
+        assert_eq!(again.pq_signature.as_deref(), Some("pq"));
+        assert_eq!(
+            again.signed_notes.unwrap().pq_signature.as_deref(),
+            Some("notes pq")
+        );
     }
 
     #[test]
@@ -1448,12 +1509,9 @@ mod tests {
             verify_signed(DATA, DATA_SIG, TEST_KEY, "1.2.4"),
             Err(SIGNATURE)
         );
-        let altered = SignedNotes {
-            release_notes: NOTES.replace("A fix", "A fiX"),
-            signature: NOTES_SIG.into(),
-        };
+        let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
         assert_eq!(
-            open_notes(&altered, TEST_KEY, "1.2.3").err(),
+            open_notes(&altered, &keys(None, false), "1.2.3").err(),
             Some(SIGNATURE)
         );
 
@@ -1481,6 +1539,7 @@ mod tests {
             version: version.into(),
             path: PathBuf::from(version),
             signature: String::new(),
+            pq_signature: None,
         });
         inner
     }

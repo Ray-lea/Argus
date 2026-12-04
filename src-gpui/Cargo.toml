@@ -30,6 +30,7 @@ windows-core = "0.62"
 raw-window-handle = "0.6"
 smol = "2"
 log = { version = "0.4", features = ["std"] }
+argus-update-signature = { path = "../crates/argus-update-signature" }
 base64 = "0.23.1"
 minisign-verify = "0.3"
 semver = "1"
@@ -43,6 +44,7 @@ rfd = "0.18"
 tempfile = "3"
 
 [dev-dependencies]
+argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }
 gpui_test = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
 
 [target.'cfg(windows)'.dev-dependencies]

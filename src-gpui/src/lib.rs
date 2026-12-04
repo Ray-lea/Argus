@@ -28,6 +28,8 @@ mod shell;
 mod subclass;
 mod tasks;
 mod tray_anchor;
+mod update_check;
+mod update_signature;
 mod update_state;
 mod update_transport;
 mod updater;
@@ -135,6 +137,7 @@ pub fn run() -> anyhow::Result<()> {
     argus_service::admin::configure_support(!cfg!(debug_assertions));
     for mode in [
         updater::run_mode,
+        update_check::run_mode,
         packaging::run_mode,
         installer::run_mode,
         explorer::run_mode,

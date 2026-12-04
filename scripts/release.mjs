@@ -10,6 +10,7 @@ import { t } from "./lib/console-language.mjs";
 // The app's own changelog parser (plain TypeScript, run by Node's type
 // stripping): the workflow publishes exactly the entries the app finds.
 import { changelogEntries, outline, strayHeadings, untranslatedLines, withTranslation } from "./lib/release-notes.ts";
+import { artifactOf, readPqConfig, verifyPq } from "./lib/update-signature.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -101,9 +102,12 @@ const HELP_ZH = `用法：node scripts/release.mjs <命令>
                            写出应用内更新对话框显示的更新内容：该版本及之前最近 ${NOTES_RELEASES} 个
                            版本的条目，附各语言译文（JSON，发布工作流签名后放进清单）
   manifest <版本> <安装包> <签名文件> [<更新内容> <更新内容的签名文件>]
-                           打印应用内更新读取的清单 JSON（发布工作流使用）
-  check-signature <版本> <文件> <签名文件>
-                           用 resources/app.json 中的公钥校验更新签名及其中的版本号（发布工作流使用）`;
+                           打印应用内更新读取的清单 JSON（发布工作流使用）；resources/app.json 列有
+                           后量子公钥时，还放入各文件旁 <文件>.pqsig 中的 ML-DSA 签名，缺少即失败
+  check-signature <版本> <文件> <签名文件> [--pq-optional]
+                           用 resources/app.json 中的公钥校验更新签名及其中的版本号；列有后量子公钥时，
+                           还校验 <文件>.pqsig 中的 ML-DSA 签名（--pq-optional：没有该文件时跳过）
+                           （发布工作流使用）`;
 
 const HELP_EN = `Usage: node scripts/release.mjs <command>
 
@@ -128,10 +132,14 @@ const HELP_EN = `Usage: node scripts/release.mjs <command>
                            and up to ${NOTES_RELEASES} releases before it, with their translations (JSON;
                            the release workflow signs it and puts it into the manifest)
   manifest <version> <installer> <signature file> [<notes> <notes signature file>]
-                           Prints the manifest JSON the in-app updater reads (used by the release workflow)
-  check-signature <version> <file> <signature file>
+                           Prints the manifest JSON the in-app updater reads (used by the release workflow);
+                           when resources/app.json lists post-quantum keys, it also carries the ML-DSA
+                           signature in <file>.pqsig beside each file, and a missing one is an error
+  check-signature <version> <file> <signature file> [--pq-optional]
                            Verifies an update signature and its signed version with the public key in
-                           resources/app.json (used by the release workflow)`;
+                           resources/app.json; when it lists post-quantum keys, also the ML-DSA signature
+                           in <file>.pqsig (--pq-optional: skipped when there is no such file)
+                           (used by the release workflow)`;
 
 const HELP = t(HELP_ZH, HELP_EN);
 
@@ -722,6 +730,29 @@ const notSemver = (version) => t(`「${version}」不是有效的语义化版本
 /** Without it the released app can verify, and therefore install, no update. */
 function requirePubkey() {
   if (!JSON.parse(read(APP_CONF)).updater?.pubkey) fail(noPubkey());
+  pqConfig();
+}
+
+/** The post-quantum keys the app is built with (none before they are set up). */
+function pqConfig() {
+  try {
+    return readPqConfig(JSON.parse(read(APP_CONF)).updater);
+  } catch (e) {
+    fail(t(`${APP_CONF} 中的后量子公钥配置有误：${e.message}`, `The post-quantum key settings in ${APP_CONF} are wrong: ${e.message}`));
+  }
+}
+
+/** The ML-DSA signature beside a release file, which the release must carry once keys are listed. */
+function pqSignatureOf(file) {
+  const path = `${file}.pqsig`;
+  if (!existsSync(path))
+    fail(
+      t(
+        `缺少 ${path}：${APP_CONF} 列有后量子公钥，发布文件须同时有 ML-DSA 签名（发布作业是否设置了 ARGUS_PQ_SIGNING_KEY？）`,
+        `${path} is missing: ${APP_CONF} lists post-quantum keys, so release files need an ML-DSA signature too (is ARGUS_PQ_SIGNING_KEY set for the release job?)`,
+      ),
+    );
+  return readFileSync(path, "utf8").trim();
 }
 
 /** The repository's web address, from the workflow's environment or the `origin` remote. */
@@ -847,12 +878,15 @@ function cmdManifest(rawArgs) {
     );
   if (!readNotes(version)) fail(noEntry(version));
   const repo = publicRepo() ?? fail(t("找不到 GitHub 仓库地址", "GitHub repository address not found"));
+  // Releases built with post-quantum keys carry their signature beside the minisign one.
+  const pq = pqConfig().keys.length > 0;
   const assetFor = (file, sig, expectedSuffix) => {
     const name = basename(file);
     if (!name.endsWith(expectedSuffix))
       fail(t(`安装包名称与架构不符：${name}`, `Installer filename does not match architecture: ${name}`));
     return {
       signature: readFileSync(sig, "utf8").trim(),
+      ...(pq && { pqSignature: pqSignatureOf(file) }),
       url: `${repo}/releases/download/v${version}/${encodeURIComponent(name)}`,
     };
   };
@@ -874,18 +908,30 @@ function cmdManifest(rawArgs) {
     const text = readFileSync(releaseNotes, "utf8");
     if (JSON.parse(text).version !== version)
       fail(t(`${releaseNotes} 不是 ${version} 的更新内容`, `${releaseNotes} is not the notes for ${version}`));
-    manifest.argus = { releaseNotes: text, signature: readFileSync(releaseNotesSignature, "utf8").trim() };
+    manifest.argus = {
+      releaseNotes: text,
+      signature: readFileSync(releaseNotesSignature, "utf8").trim(),
+      ...(pq && { pqSignature: pqSignatureOf(releaseNotes) }),
+    };
   }
   console.log(JSON.stringify(manifest, null, 2));
 }
 
 /**
  * Verifies a minisign signature the way the updater does, signed version included,
- * so a release signed with a key that does not match the public key never ships.
+ * so a release signed with a key that does not match the public key never ships;
+ * then the ML-DSA signature, with OpenSSL rather than the app's own Rust code.
  */
-function cmdCheckSignature([version, file, signature]) {
-  if (!version || !file || !signature)
-    fail(t("用法：check-signature <版本> <文件> <签名文件>", "Usage: check-signature <version> <file> <signature file>"));
+function cmdCheckSignature(rawArgs) {
+  const pqOptional = rawArgs.includes("--pq-optional");
+  const [version, file, signature, extra] = rawArgs.filter((a) => a !== "--pq-optional");
+  if (!version || !file || !signature || extra)
+    fail(
+      t(
+        "用法：check-signature <版本> <文件> <签名文件> [--pq-optional]",
+        "Usage: check-signature <version> <file> <signature file> [--pq-optional]",
+      ),
+    );
   // Tauri stores both as base64 of the minisign text files.
   const lines = (base64) => Buffer.from(base64.trim(), "base64").toString("utf8").split("\n");
   const pubkey = JSON.parse(read(APP_CONF)).updater?.pubkey || fail(noPubkey());
@@ -916,6 +962,35 @@ function cmdCheckSignature([version, file, signature]) {
     fail(t(`签名中的版本不是 ${version}：${comment}`, `The signed version is not ${version}: ${comment}`));
   console.log(
     t(`[通过] 签名来自 ${APP_CONF} 中的公钥，版本为 ${version}`, `[pass] Signed with the public key in ${APP_CONF}, version ${version}`),
+  );
+  checkPqSignature(version, file, data, pqOptional);
+}
+
+function checkPqSignature(version, file, data, optional) {
+  const { keys } = pqConfig();
+  const path = `${file}.pqsig`;
+  if (!keys.length) {
+    if (existsSync(path))
+      console.log(
+        t(`[跳过] ${APP_CONF} 未列后量子公钥，不校验 ${path}`, `[skip] ${APP_CONF} lists no post-quantum keys; ${path} not checked`),
+      );
+    return;
+  }
+  if (optional && !existsSync(path)) {
+    console.log(t(`[跳过] 没有后量子签名 ${path}`, `[skip] No post-quantum signature ${path}`));
+    return;
+  }
+  const artifact =
+    artifactOf(basename(file)) ??
+    fail(t(`${basename(file)} 不是带后量子签名的发布文件`, `${basename(file)} is not a release file with a post-quantum signature`));
+  let key;
+  try {
+    key = verifyPq(keys, artifact, version, data, pqSignatureOf(file));
+  } catch (e) {
+    fail(t(`后量子签名没有通过校验：${e.message}`, `The post-quantum signature failed verification: ${e.message}`));
+  }
+  console.log(
+    t(`[通过] 后量子签名来自 ${APP_CONF} 中的密钥 ${key}（${artifact}）`, `[pass] Post-quantum signature by key ${key} in ${APP_CONF} (${artifact})`),
   );
 }
 

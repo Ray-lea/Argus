@@ -84,6 +84,7 @@ pub(crate) struct Ready {
     pub(crate) version: String,
     pub(crate) path: PathBuf,
     pub(crate) signature: String,
+    pub(crate) pq_signature: Option<String>,
 }
 
 pub(crate) struct Inner {
