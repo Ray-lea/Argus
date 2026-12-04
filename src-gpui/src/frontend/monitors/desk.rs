@@ -5,6 +5,7 @@
 use super::*;
 use crate::settings::{DeskGrouping, DeskLayout, DeskStyle};
 use gpui_kit::component::{ActiveTheme, ThemeMode};
+use gpui_kit::gpui::ceil_to_device_pixel;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -136,6 +137,15 @@ fn text_width(
         cache.insert(key, (text.to_owned(), width));
     });
     width
+}
+
+/// `width` rounded up to whole device pixels at `scale`, for a box that
+/// holds a text that wide: a width given as it is gets rounded to the
+/// nearest device pixel, which can be less than the text needs ("内存" at
+/// 13 px is 32.5 device pixels at 125 %, its box 32), and a truncated text
+/// then ends in an ellipsis.
+fn whole_pixels(width: f32, scale: f32) -> f32 {
+    ceil_to_device_pixel(width, scale) / scale
 }
 
 /// The room between pieces of a value: before a unit, and before a figure
@@ -465,12 +475,16 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
     let single = first.parts.len() == 1;
     // The names before bars share a column, and the values another of at
     // least 64 px, so that the panel's bars end together.
-    let names = rows
-        .iter()
-        .map(|gauge| text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx))
-        .chain(single.then(|| text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx)))
-        .fold(0., f32::max)
-        .min(inner * 0.5);
+    let names = whole_pixels(
+        rows.iter()
+            .map(|gauge| text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx))
+            .chain(
+                single.then(|| text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx)),
+            )
+            .fold(0., f32::max),
+        window.scale_factor(),
+    )
+    .min(inner * 0.5);
     let values = rows
         .iter()
         .map(|gauge| reserve(gauge, SMALL, window, cx))
@@ -991,7 +1005,8 @@ pub(in crate::frontend) fn strip(
 
 #[cfg(test)]
 mod tests {
-    use super::pieces;
+    use super::{pieces, whole_pixels};
+    use gpui_kit::gpui::round_to_device_pixel;
 
     fn split(text: &str) -> Vec<(&str, bool)> {
         // Leaked for brevity: tests only.
@@ -1014,5 +1029,21 @@ mod tests {
         // A space between digits groups thousands.
         assert_eq!(split("1 234 RPM"), [("1 234", false), ("RPM", true)]);
         assert_eq!(split("—"), [("—", false)]);
+    }
+
+    #[test]
+    fn name_columns_hold_their_names_at_any_scale() {
+        for scale in [1., 1.25, 1.5, 1.75, 2., 2.25, 2.5] {
+            for width in (1..=400).map(|half| half as f32 / 2.) {
+                // The device pixels a name this wide takes, and those GPUI
+                // gives a box as wide as the column.
+                let needed = width * scale;
+                let given = round_to_device_pixel(whole_pixels(width, scale), scale);
+                assert!(
+                    given >= needed && given < needed + 1.,
+                    "{width} px at {scale}: {given} device pixels for {needed}"
+                );
+            }
+        }
     }
 }
