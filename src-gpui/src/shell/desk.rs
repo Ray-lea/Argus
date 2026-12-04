@@ -8,7 +8,12 @@
 //! The pointer is handled here, before GPUI sees it: a drag moves the window
 //! by the pointer's travel on the screen, which stays right however fast the
 //! pointer goes, and the menu runs its own message loop outside GPUI's event
-//! handling, as the tray's menu does.
+//! handling, as the tray's menu does. Resting on a group of readings opens
+//! the card of its device beside the window (`hover`).
+mod hover;
+
+pub(crate) use hover::{Placed, Spot, hovered, set_spots, shown_rect, spot, spot_count};
+
 use super::{RUNTIME, show_main, wide};
 use crate::settings::{DeskLayout, DesktopMonitor};
 use argus_core::tr;
@@ -79,6 +84,7 @@ pub(crate) fn install(window: &gpui_kit::gpui::Window) -> super::WindowHandle {
     unsafe {
         let _ = SetWindowSubclass(hwnd, Some(procedure), 0x44_534B, 0);
     }
+    hover::installed(hwnd);
     super::WindowHandle(hwnd)
 }
 
@@ -97,6 +103,7 @@ unsafe extern "system" fn procedure(
         // Clicks leave the active window active.
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         WM_LBUTTONDOWN => {
+            hover::pressed();
             *PRESS.lock().unwrap() = Some(Press {
                 pointer: cursor(),
                 origin: client_origin(hwnd),
@@ -104,6 +111,13 @@ unsafe extern "system" fn procedure(
             });
             unsafe { SetCapture(hwnd) };
             return LRESULT(0);
+        }
+        // Without a press, GPUI sees the move first: the request for the
+        // pointer resting comes after its own for the pointer leaving.
+        WM_MOUSEMOVE if PRESS.lock().unwrap().is_none() => {
+            let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
+            hover::moved(hwnd, l);
+            return result;
         }
         WM_MOUSEMOVE => {
             let mut press = PRESS.lock().unwrap();
@@ -170,7 +184,19 @@ unsafe extern "system" fn procedure(
                 ]));
             }
         }
-        WM_LBUTTONDBLCLK | WM_RBUTTONDOWN | WM_RBUTTONDBLCLK => return LRESULT(0),
+        WM_RBUTTONDOWN => {
+            hover::pressed();
+            return LRESULT(0);
+        }
+        WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK => return LRESULT(0),
+        // Passed on: GPUI learns of the pointer leaving from it too.
+        windows::Win32::UI::Controls::WM_MOUSELEAVE => hover::left(),
+        windows::Win32::UI::Controls::WM_MOUSEHOVER => {
+            if PRESS.lock().unwrap().is_none() {
+                hover::rested(hwnd, l);
+            }
+            return LRESULT(0);
+        }
         WM_RBUTTONUP => {
             menu(hwnd);
             return LRESULT(0);
@@ -193,6 +219,7 @@ unsafe extern "system" fn procedure(
         WM_NCDESTROY => {
             *PRESS.lock().unwrap() = None;
             *CLICKED.lock().unwrap() = None;
+            hover::destroyed(hwnd);
             APPLIED_ALPHA.store(0, Ordering::Relaxed);
             let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
             unsafe {

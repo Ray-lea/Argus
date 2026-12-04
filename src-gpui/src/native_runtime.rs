@@ -91,6 +91,13 @@ pub struct RestoredInfo {
 pub enum DesktopMonitorEvent {
     Moved([i32; 2]),
     Menu(DeskMenuAction),
+    /// The pointer rests on a group of readings (`shell::desk_hovered`), or
+    /// moved on to another after resting: the card of its device opens
+    /// beside the monitor, or takes the place of the one open.
+    Rest,
+    /// A button went down on the monitor: the card that resting there
+    /// opened goes.
+    Press,
 }
 
 #[derive(Clone, Debug)]

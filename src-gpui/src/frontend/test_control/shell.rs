@@ -113,6 +113,19 @@ impl Desktop {
             Some(other) => panic!("no taskbar card {other}"),
             None => {}
         }
+        // A card of the desktop monitor, as the pointer resting on a group
+        // opens it beside the monitor: on the group whose first reading is
+        // this one (its key as saved, "cpu" or "gpu@…"); false sends it
+        // away, as a press on the monitor does.
+        match control.get("desktopCard") {
+            Some(Value::Bool(false)) => self.desk_card(false, window, cx),
+            Some(Value::String(reading)) => assert!(
+                self.rest_on_desk(reading.clone(), window, cx),
+                "no desktop monitor group {reading}"
+            ),
+            Some(other) => panic!("no desktop card {other}"),
+            None => {}
+        }
         // The menu of an application in a reading's card, by its place in
         // the list, as its "⋯" opens it; null closes it.
         if let Some(row) = control.get("taskbarCardMenu") {

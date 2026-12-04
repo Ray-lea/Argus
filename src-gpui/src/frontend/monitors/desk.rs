@@ -13,12 +13,28 @@ pub(in crate::frontend) use argus_view_logic::monitor_projection::{
 };
 
 /// What the monitor draws: its readings, their curves (none unless it
-/// shows curves) and how.
+/// shows curves) and how; and, in its window, where it drew each group.
 pub(in crate::frontend) struct Drawn<'a> {
     pub gauges: &'a [Gauge],
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    pub spots: Option<Spots>,
+}
+
+/// Where the groups were drawn, each by its first reading's key: what the
+/// pointer can rest on in the monitor's window (`shell::desk::set_spots`).
+pub(in crate::frontend) type Spots = Rc<RefCell<Vec<(String, Bounds<Pixels>)>>>;
+
+/// Notes where the group it is the last child of is drawn.
+fn spot_probe(spots: &Spots, reading: String) -> Canvas<()> {
+    let spots = spots.clone();
+    canvas(
+        move |bounds, _, _| spots.borrow_mut().push((reading, bounds)),
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
 }
 
 /// How a value is drawn: its figures and its units, in pixels at the
@@ -356,7 +372,12 @@ pub(in crate::frontend) fn panel(
             .children(ranges.into_iter().enumerate().map(|(index, range)| {
                 // A tile left alone in the last row takes the whole row.
                 let wide = index + 1 == count && count % 2 == 1;
-                tile(&shown.gauges[range], wide, p, cx)
+                let gauges = &shown.gauges[range];
+                tile(gauges, wide, p, cx)
+                    .relative()
+                    .when_some(shown.spots.as_ref(), |tile, spots| {
+                        tile.child(spot_probe(spots, gauges[0].reading.text()))
+                    })
             }));
     }
     // The room inside a group, for the names before bars.
@@ -410,6 +431,9 @@ pub(in crate::frontend) fn panel(
                     }),
             }
             .child(content)
+            .when_some(shown.spots.as_ref(), |group, spots| {
+                group.child(spot_probe(spots, gauges[0].reading.text()))
+            })
         }))
 }
 
@@ -800,11 +824,12 @@ pub(in crate::frontend) type Placed = Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>;
 /// The strip: each group a meter for its first reading when that has a
 /// scale, then a name over a value for each reading; a line between groups
 /// in a row. It wraps between groups at `room` pixels; `extent` learns the
-/// width and height it takes.
+/// width and height it takes, and `spots` where each group is.
 pub(in crate::frontend) fn strip(
     gauges: &[Gauge],
     room: f32,
     extent: Rc<Cell<Option<(f32, f32)>>>,
+    spots: &Spots,
     p: &Palette,
     window: &Window,
     cx: &App,
@@ -870,6 +895,8 @@ pub(in crate::frontend) fn strip(
                 }
             });
             let placed = placed.clone();
+            let spots = spots.clone();
+            let reading = first.reading.text();
             div()
                 .relative()
                 .flex()
@@ -905,6 +932,7 @@ pub(in crate::frontend) fn strip(
                             if let Some(slot) = placed.borrow_mut().get_mut(index) {
                                 *slot = Some(bounds);
                             }
+                            spots.borrow_mut().push((reading, bounds));
                         },
                         |_, _, _, _| {},
                     )

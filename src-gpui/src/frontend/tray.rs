@@ -65,9 +65,9 @@ impl Kind {
     fn card(self) -> bool {
         matches!(self, Kind::Card | Kind::Cut | Kind::Detail)
     }
-    /// A card that resting on the taskbar monitor opened: it follows the
-    /// pointer from one reading to another and stays while the pointer
-    /// goes over to it.
+    /// A card that resting on a monitor (the taskbar's or the desktop's)
+    /// opened: it follows the pointer from one reading to another and stays
+    /// while the pointer goes over to it.
     fn follows_pointer(self) -> bool {
         matches!(self, Kind::Cut | Kind::Detail)
     }
@@ -222,8 +222,8 @@ pub(in crate::frontend) struct Flyouts {
     open: Option<Open>,
     /// The window is to be made once the interface is idle.
     warming: bool,
-    /// Where the pointer is gets looked at, for a card that resting on the
-    /// taskbar monitor opened (`Desktop::watch_taskbar_card`).
+    /// Where the pointer is gets looked at, for a card that resting on a
+    /// monitor opened (`Desktop::watch_monitor_card`).
     watching: bool,
 }
 
@@ -316,6 +316,7 @@ impl Flyout {
                 monitor: [0; 4],
                 scale: 1.,
                 overflow: None,
+                aside: None,
             },
             readings: Readings::default(),
             monitor: TaskbarPanel::default(),
@@ -1873,7 +1874,7 @@ impl Desktop {
     /// The pointer rests on the taskbar monitor (`open`, what it rests on
     /// in `shell::taskbar_hovered`), or it clicked there or the monitor went:
     /// the card of what it rests on opens or takes the place of the one that
-    /// shows (`open_taskbar_card`), or goes.
+    /// shows (`open_monitor_card`), or goes.
     pub(in crate::frontend) fn taskbar_card(
         &mut self,
         open: bool,
@@ -1886,7 +1887,7 @@ impl Desktop {
             return;
         }
         if let Some((target, anchor)) = crate::shell::taskbar_hovered() {
-            self.open_taskbar_card(target, anchor, window, cx);
+            self.open_monitor_card(target, anchor, window, cx);
         }
     }
 
@@ -1902,16 +1903,53 @@ impl Desktop {
         if let Some(anchor) =
             crate::shell::taskbar_spot(&target).or_else(crate::shell::taskbar_monitor_anchor)
         {
-            self.open_taskbar_card(target, anchor, window, cx);
+            self.open_monitor_card(target, anchor, window, cx);
         }
     }
 
-    /// The card of `target` beside `anchor`: a reading's (`Kind::Detail`),
-    /// or, for the mark, the readings the monitor has no room for
-    /// (`Kind::Cut`). It takes the place of a card of the monitor that
-    /// shows, at once; another flyout keeps its place. Resting where no
-    /// card opens (a battery's charge) sends the one there away.
-    fn open_taskbar_card(
+    /// The pointer rests on a group of the desktop monitor (`open`, what it
+    /// rests on in `shell::desk_hovered`), or pressed there: the card of the
+    /// group's device opens beside the monitor or takes the place of the one
+    /// that shows (`open_monitor_card`), or goes.
+    pub(in crate::frontend) fn desk_card(
+        &mut self,
+        open: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !open {
+            self.close_tray(Some(Kind::Detail), cx);
+            return;
+        }
+        if let Some((reading, anchor)) = crate::shell::desk_hovered() {
+            let target = crate::shell::TaskbarTarget::Reading(reading);
+            self.open_monitor_card(target, anchor, window, cx);
+        }
+    }
+
+    /// A test's pointer resting on the desktop monitor's group whose first
+    /// reading is `reading` (`desktopCard`): its card opens beside the
+    /// monitor. False while the monitor does not show the group.
+    pub(in crate::frontend) fn rest_on_desk(
+        &mut self,
+        reading: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(anchor) = crate::shell::desk_spot(&reading) else {
+            return false;
+        };
+        let target = crate::shell::TaskbarTarget::Reading(reading);
+        self.open_monitor_card(target, anchor, window, cx);
+        true
+    }
+
+    /// The card of `target` of a monitor beside `anchor`: a reading's
+    /// (`Kind::Detail`), or, for the taskbar monitor's mark, the readings it
+    /// has no room for (`Kind::Cut`). It takes the place of a card of a
+    /// monitor that shows, at once; another flyout keeps its place. Resting
+    /// where no card opens (a battery's charge) sends the one there away.
+    fn open_monitor_card(
         &mut self,
         target: crate::shell::TaskbarTarget,
         anchor: Anchor,
@@ -1950,7 +1988,7 @@ impl Desktop {
             Some(_) => return,
             None => self.show_tray(kind, anchor, readings, window, cx),
         }
-        self.watch_taskbar_card(window, cx);
+        self.watch_monitor_card(window, cx);
     }
 }
 

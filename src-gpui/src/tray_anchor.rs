@@ -1,5 +1,6 @@
 //! Where the tray's flyouts open: beside the icon, a gap away from the
-//! taskbar, inside the work area of the icon's display.
+//! taskbar, inside the work area of the icon's display; or beside a window
+//! on the desktop (the desktop monitor's).
 use serde::{Deserialize, Serialize};
 
 /// The tray icon and its display, in physical pixels (left, top, right,
@@ -14,6 +15,11 @@ pub struct Anchor {
     /// than on the taskbar.
     #[serde(default)]
     pub overflow: Option<Overflow>,
+    /// A window on the desktop the flyout opens beside, rather than over
+    /// the taskbar: the desktop monitor's, `icon` then being the part of it
+    /// the flyout lines up with.
+    #[serde(default)]
+    pub aside: Option<[i32; 4]>,
 }
 
 /// The shell's flyout of hidden tray icons: a flyout of Argus opened from
@@ -69,16 +75,45 @@ impl Anchor {
         let [icon_left, icon_top, icon_right, icon_bottom] = self.beside();
         let centre_x = (icon_left + icon_right) / 2 - width / 2;
         let centre_y = (icon_top + icon_bottom) / 2 - height / 2;
-        let (x, y) = match self.edge() {
-            Edge::Bottom => (centre_x, bottom.min(icon_top) - gap - height),
-            Edge::Top => (centre_x, top.max(icon_bottom) + gap),
-            Edge::Left => (left.max(icon_right) + gap, centre_y),
-            Edge::Right => (right.min(icon_left) - gap - width, centre_y),
+        let (x, y) = match (self.aside, self.edge()) {
+            (Some(window), _) => self.by_window(window, width, height, gap),
+            (None, Edge::Bottom) => (centre_x, bottom.min(icon_top) - gap - height),
+            (None, Edge::Top) => (centre_x, top.max(icon_bottom) + gap),
+            (None, Edge::Left) => (left.max(icon_right) + gap, centre_y),
+            (None, Edge::Right) => (right.min(icon_left) - gap - width, centre_y),
         };
         let fit = |value: i32, low: i32, high: i32, length: i32| {
             value.min(high - gap - length).max(low + gap)
         };
         (fit(x, left, right, width), fit(y, top, bottom, height))
+    }
+
+    /// Beside a window on the desktop (`aside`), `gap` pixels off it: under
+    /// a strip (at least twice as wide as tall), or over it without room
+    /// under it, centred on the part; on a panel's right, or its left
+    /// without room on the right, level with the part's top.
+    fn by_window(&self, window: [i32; 4], width: i32, height: i32, gap: i32) -> (i32, i32) {
+        let [_, _, right, bottom] = self.work;
+        let [window_left, window_top, window_right, window_bottom] = window;
+        let [part_left, part_top, part_right, _] = self.icon;
+        if window_right - window_left >= 2 * (window_bottom - window_top) {
+            let x = (part_left + part_right) / 2 - width / 2;
+            let under = window_bottom + gap;
+            let y = if under + height <= bottom - gap {
+                under
+            } else {
+                window_top - gap - height
+            };
+            (x, y)
+        } else {
+            let after = window_right + gap;
+            let x = if after + width <= right - gap {
+                after
+            } else {
+                window_left - gap - width
+            };
+            (x, part_top)
+        }
     }
 }
 
@@ -95,6 +130,7 @@ mod tests {
             monitor: MONITOR,
             scale: 1.,
             overflow: None,
+            aside: None,
         }
     }
 
@@ -141,5 +177,42 @@ mod tests {
     fn a_flyout_larger_than_the_room_keeps_its_top_left_inside() {
         let a = anchor([1700, 1040, 1724, 1072], [0, 0, 1920, 1032]);
         assert_eq!(a.place(400, 2000, 12), (1508, 12));
+    }
+
+    #[test]
+    fn beside_a_window_on_the_desktop() {
+        let beside = |part, window| Anchor {
+            aside: Some(window),
+            ..anchor(part, [0, 0, 1920, 1032])
+        };
+        // A panel on the left: on its right, level with the group.
+        let panel = [20, 100, 300, 600];
+        assert_eq!(
+            beside([26, 300, 294, 380], panel).place(400, 500, 12),
+            (312, 300)
+        );
+        // On the right: on its left.
+        let panel = [1600, 100, 1880, 600];
+        assert_eq!(
+            beside([1606, 300, 1874, 380], panel).place(400, 500, 12),
+            (1188, 300)
+        );
+        // A group low down: the flyout rises to stay inside.
+        assert_eq!(
+            beside([1606, 800, 1874, 880], panel).place(400, 500, 12),
+            (1188, 520)
+        );
+        // A strip at the top: under it, centred on the group.
+        let strip = [100, 20, 1500, 100];
+        assert_eq!(
+            beside([300, 28, 500, 92], strip).place(400, 500, 12),
+            (200, 112)
+        );
+        // At the bottom: over it.
+        let strip = [100, 900, 1500, 980];
+        assert_eq!(
+            beside([300, 908, 500, 972], strip).place(400, 500, 12),
+            (200, 388)
+        );
     }
 }

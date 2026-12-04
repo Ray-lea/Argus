@@ -499,12 +499,14 @@ impl Render for DeskMonitor {
         let settings = &self.settings;
         // What a strip takes; a panel takes its width and its content's height.
         let extent = Rc::new(Cell::new(None));
+        // Where the groups are drawn, for the pointer resting on them.
+        let spots = desk::Spots::default();
         let (width, content) = match settings.layout {
             DeskLayout::Strip => {
                 let room = self.room(scale);
                 (
                     room,
-                    desk::strip(&self.gauges, room, extent.clone(), &p, window, cx),
+                    desk::strip(&self.gauges, room, extent.clone(), &spots, &p, window, cx),
                 )
             }
             DeskLayout::Panel => {
@@ -514,6 +516,7 @@ impl Render for DeskMonitor {
                     curves: &self.curves,
                     style: settings.style,
                     grouping: settings.grouping,
+                    spots: Some(spots.clone()),
                 };
                 (width, desk::panel(&shown, Some(width), &p, window, cx))
             }
@@ -547,6 +550,24 @@ impl Render for DeskMonitor {
                         canvas(
                             move |bounds, window, cx| {
                                 let scale = window.scale_factor();
+                                // Reached after the groups: where they are is known.
+                                let physical =
+                                    |value: Pixels| (f32::from(value) * scale).round() as i32;
+                                crate::shell::desk::set_spots(
+                                    spots
+                                        .borrow()
+                                        .iter()
+                                        .map(|(reading, group)| crate::shell::desk::Spot {
+                                            reading: reading.clone(),
+                                            rect: [
+                                                physical(group.left()),
+                                                physical(group.top()),
+                                                physical(group.right()),
+                                                physical(group.bottom()),
+                                            ],
+                                        })
+                                        .collect(),
+                                );
                                 let size = extent.get().unwrap_or((
                                     f32::from(bounds.size.width),
                                     f32::from(bounds.size.height),
@@ -1006,7 +1027,8 @@ impl Desktop {
         self.monitors.heat.sweep(std::time::Instant::now());
     }
 
-    /// The desktop monitor was dragged, or an item of its menu chosen.
+    /// The desktop monitor was dragged, an item of its menu chosen, or the
+    /// pointer rested on a group of readings or pressed there.
     pub(in crate::frontend) fn desktop_monitor_event(
         &mut self,
         event: &crate::native_runtime::DesktopMonitorEvent,
@@ -1016,6 +1038,8 @@ impl Desktop {
         use crate::native_runtime::{DeskMenuAction, DesktopMonitorEvent};
         let current = &self.held.settings.desktop_monitor;
         let patch = match event {
+            DesktopMonitorEvent::Rest => return self.desk_card(true, window, cx),
+            DesktopMonitorEvent::Press => return self.desk_card(false, window, cx),
             DesktopMonitorEvent::Moved(position) => crate::settings::DesktopMonitorPatch {
                 position: Some(*position),
                 ..Default::default()
@@ -1455,6 +1479,7 @@ impl Desktop {
             curves: &curves,
             style,
             grouping: desktop.grouping,
+            spots: None,
         };
         div()
             .w_full()
@@ -1492,6 +1517,7 @@ impl Desktop {
                 "style": view.settings.style,
                 "grouping": view.settings.grouping,
                 "groups": desk::groups(&view.gauges).len(),
+                "spots": crate::shell::desk::spot_count(),
                 "curves": view.curves.iter().map(Vec::len).collect::<Vec<_>>(),
                 "rows": view.gauges.iter().map(|gauge| json!({
                     "metric": gauge.reading.text(),

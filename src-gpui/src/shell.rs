@@ -48,7 +48,7 @@ pub(crate) use tray_anchor::Anchor;
 
 use foreground::unhook_foreground;
 use gdi_icon::NativeTray;
-use main_wndproc::{anchor_around, taskbar_created_message};
+use main_wndproc::{anchor_around, anchor_beside, taskbar_created_message};
 
 pub(super) const TRAY_MESSAGE: u32 = WM_APP + 82;
 
@@ -504,13 +504,42 @@ pub fn taskbar_spot(target: &TaskbarTarget) -> Option<Anchor> {
     taskbar::spot(target).map(anchor_of)
 }
 
-fn anchor_of([left, top, right, bottom]: [i32; 4]) -> Anchor {
-    anchor_around(RECT {
+fn anchor_of(rect: [i32; 4]) -> Anchor {
+    anchor_around(rect_of(rect))
+}
+
+/// What the pointer rests on in the desktop monitor (a group, by its first
+/// reading's key), and where the card about it opens: beside the monitor,
+/// level with the group.
+pub fn desk_hovered() -> Option<(String, Anchor)> {
+    let hovered = desk::hovered()?;
+    Some((hovered.reading.clone(), anchor_beside_desk(&hovered)))
+}
+
+/// Where the card of the desktop monitor's group whose first reading is
+/// `reading` opens while the monitor shows it, as if the pointer rested
+/// there: for tests (`desktopCard`).
+pub fn desk_spot(reading: &str) -> Option<Anchor> {
+    desk::spot(reading).map(|placed| anchor_beside_desk(&placed))
+}
+
+/// The desktop monitor's client area on screen, physical pixels (left,
+/// top, right, bottom), while it shows.
+pub fn desk_monitor_rect() -> Option<[i32; 4]> {
+    desk::shown_rect()
+}
+
+fn anchor_beside_desk(placed: &desk::Placed) -> Anchor {
+    anchor_beside(rect_of(placed.part), rect_of(placed.window))
+}
+
+fn rect_of([left, top, right, bottom]: [i32; 4]) -> RECT {
+    RECT {
         left,
         top,
         right,
         bottom,
-    })
+    }
 }
 
 /// Where the pointer is on screen, physical pixels.

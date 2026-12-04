@@ -1330,7 +1330,7 @@ impl Worker {
 
     /// The pointer left the monitor. A card it opened stays while the
     /// pointer goes over to it, and watches the pointer itself
-    /// (`Desktop::watch_taskbar_card`).
+    /// (`Desktop::watch_monitor_card`).
     fn pointer_left(&mut self) {
         self.tracking = false;
         self.hover = false;

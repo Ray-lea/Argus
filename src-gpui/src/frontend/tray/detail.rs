@@ -1,10 +1,11 @@
-//! The card of a reading of the taskbar monitor, while the pointer rests on
-//! the reading (`Kind::Detail`): its device's main value with its recent
-//! curve and three more figures, and the applications using the device the
-//! most, each with a menu of what can be done with it. Resting on another
-//! reading shows that one's card in its place. The card goes once the
-//! pointer has been off both the monitor and the card for a moment
-//! (`Desktop::watch_taskbar_card`), so that the pointer can go over to it.
+//! The card of a reading of the taskbar monitor, or of a group of the
+//! desktop monitor, while the pointer rests on it (`Kind::Detail`): its
+//! device's main value with its recent curve and three more figures, and
+//! the applications using the device the most, each with a menu of what can
+//! be done with it. Resting on another reading shows that one's card in its
+//! place. The card goes once the pointer has been off both the monitor and
+//! the card for a moment (`Desktop::watch_monitor_card`), so that the
+//! pointer can go over to it.
 
 use super::*;
 use argus_core::monitors::Reading;
@@ -273,12 +274,13 @@ impl Desktop {
         self.act(FrontendAction::Dialog("end".into(), args), window, cx);
     }
 
-    /// The card that resting on the taskbar monitor opened stays while the
-    /// pointer is on the monitor or on the card, and goes once it has been
-    /// off both for `GRACE`: the monitor's window lets it know only that the
-    /// pointer left, not where to. Tests' instances do not receive the
-    /// system's pointer, and their cards stay until closed.
-    pub(super) fn watch_taskbar_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The card that resting on a monitor opened stays while the pointer is
+    /// on that monitor or on the card, and goes once it has been off both
+    /// for `GRACE`: the monitor's window lets it know only that the pointer
+    /// left, not where to. A card beside a window on the desktop is the
+    /// desktop monitor's. Tests' instances do not receive the system's
+    /// pointer, and their cards stay until closed.
+    pub(super) fn watch_monitor_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.options.test || std::mem::replace(&mut self.tray.watching, true) {
             return;
         }
@@ -298,8 +300,12 @@ impl Desktop {
                     let within = |[left, top, right, bottom]: [i32; 4]| {
                         (left..right).contains(&x) && (top..bottom).contains(&y)
                     };
+                    let monitor = match flyout.anchor.aside {
+                        Some(_) => crate::shell::desk_monitor_rect(),
+                        None => crate::shell::taskbar_monitor_rect(),
+                    };
                     let on = within(crate::shell::flyout::rect(flyout.hwnd))
-                        || crate::shell::taskbar_monitor_rect().is_some_and(within);
+                        || monitor.is_some_and(within);
                     if on {
                         away = None;
                         return true;
