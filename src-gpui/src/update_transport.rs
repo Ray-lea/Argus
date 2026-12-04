@@ -39,7 +39,9 @@ pub struct Update {
     pubkey: String,
 }
 fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
+    // Feeds and installers are https; a redirect must not drop to plain http.
     Ok(reqwest::Client::builder()
+        .https_only(true)
         .timeout(timeout)
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
