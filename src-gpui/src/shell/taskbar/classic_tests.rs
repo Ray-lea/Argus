@@ -97,6 +97,7 @@ impl Fixture {
             }),
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),
+            test_hover: Mutex::new(None),
         });
         let mut worker = Worker::new(shared, host, true);
         worker.host = Some(Host {

@@ -182,6 +182,7 @@
 | `taskbarLength` | 改变替身任务栏的长度 |
 | `taskbarCard` | 打开或关闭任务栏监控的读数卡片或列出未显示读数的卡片 |
 | `taskbarCardMenu` | 打开或关闭读数卡片中某一应用的菜单 |
+| `taskbarHover` | 如同指针移到任务栏监控的某项读数或“+N”上，或离开监控 |
 | `nativeResize` | 同步调整主窗口的原生客户区；仅模拟快照 |
 | `restoreWindow` | 写入窗口位置并经正式的恢复路径应用；仅模拟快照 |
 | `pickWindow` | 驱动页面栏的窗口拾取状态或注入一次拾取结果；仅模拟快照 |
@@ -202,6 +203,7 @@
   - 读数的保存写法（如 `cpu`、`network`）：在该读数上方打开其设备的读数卡片。读数未显示时对齐整个监控，没有卡片的读数（电池、正常运行时间）使卡片关闭。
   - `true`：在“+N”上方打开列出未显示读数的卡片，没有未显示的读数时不打开。
 - `taskbarCardMenu`：读数卡片中应用的序号（从 0 起），如同单击该行的“⋯”，打开其菜单；`null` 关闭菜单。
+- `taskbarHover`：读数的保存写法（如 `cpu`）或 `true`（“+N”），如同指针移到该处：有卡片的读数与“+N”点亮，电池与正常运行时间不点亮。`false` 如同指针离开监控。只改变监控的画面，不打开卡片（卡片用 `taskbarCard`）；监控隐藏后重新显示时恢复为未点亮。
 - `nativeResize`：`[宽, 高]`，各 64–8192。
 - `restoreWindow`：`{ "rect": [左, 上, 右, 下], "maximized" }`，主窗口须仍处于隐藏。
 - `pickWindow`：`start`（或 `true`）、`cancel`（或 `false`）、`clicked`，或 `{ "pid", "createTime"? }`。模拟快照不启用原生鼠标捕获与窗口置底，由此核对准星按钮状态、单击提示及跨页定位行为。
@@ -327,6 +329,8 @@
 `monitors.taskbarNames` 为各读数在任务栏上的名称。`taskbarLabels` 为最近交给任务栏监控的名称，每项读数一组，每个数值一对：标签与参数名称（无参数名称时为空）。`naming` 为组件页打开的名称框：读数 `reading`、标题 `title` 与框中已输入的文字 `typed`，未打开时为 `null`。
 
 `monitors.taskbarCut` 为任务栏监控因空间不足未显示的读数，按读数的顺序，全部显示时为空数组。`monitors.taskbarPanel` 中各读数选项的 `cut` 表示该项已选而未显示。`monitors.desktop.spots` 为桌面监控交给宿主、指针可停留的组数，绘制后应与 `groups` 相同。
+
+`monitors.taskbarLit` 为任务栏监控上次绘制时点亮的部分：`target` 为读数的保存写法（“+N”为 `true`），`rect` 为点亮的范围在监控窗口中的物理像素（左、上、右、下）；未点亮时为 `null`。
 
 名称框的输入框在 `formValues` 中为 `taskbarName`。⋯ 的锚点是读数选项的锚点加 `-name`，如 `taskbarMetrics-cpu-cpuTemperature-name`；“恢复默认名称”为 `taskbarName-reset`。
 

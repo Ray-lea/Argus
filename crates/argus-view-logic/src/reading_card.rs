@@ -54,6 +54,12 @@ impl Device {
         }
     }
 
+    /// The card of the reading saved as `text` (`Reading::text`); none for
+    /// a reading without one or one this version does not know.
+    pub fn of_reading(text: &str) -> Option<Self> {
+        Self::of(Reading::parse(text)?.metric)
+    }
+
     /// Whether what an application takes of it is two figures: read and
     /// written, received and sent.
     pub fn pair(self) -> bool {
@@ -553,6 +559,10 @@ mod tests {
         assert_eq!(Device::of(Metric::Network), Some(Device::Network));
         assert_eq!(Device::of(Metric::Battery), None);
         assert_eq!(Device::of(Metric::Uptime), None);
+        assert_eq!(Device::of_reading("cpuTemperature"), Some(Device::Cpu));
+        assert_eq!(Device::of_reading("diskActive@disk:a"), Some(Device::Disk));
+        assert_eq!(Device::of_reading("uptime"), None);
+        assert_eq!(Device::of_reading("unknown"), None);
         assert_eq!(Device::Disk.main(), Metric::DiskActive);
         assert!(Device::Network.pair() && !Device::Gpu.pair());
     }

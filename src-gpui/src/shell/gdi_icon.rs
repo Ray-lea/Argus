@@ -388,7 +388,7 @@ pub fn taskbar_preview(
         // curve tiles and two rows stay whole, 40 px otherwise).
         let height = (48. * scale).round() as i32;
         let layout = taskbar_draw::lay_out(groups, height, scale, look, painter, None);
-        let pixels = painter.paint(&layout, light, false, scale)?;
+        let pixels = painter.paint(&layout, light, None, scale)?;
         let trim = if look.size == crate::settings::TaskbarSize::Large {
             2.
         } else {

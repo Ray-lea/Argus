@@ -113,6 +113,20 @@ impl Desktop {
             Some(other) => panic!("no taskbar card {other}"),
             None => {}
         }
+        // The pointer on the taskbar monitor, as the system's moves there:
+        // on a reading (its key as saved) or on the mark (true), which
+        // lights up when it has a card; false takes it off the monitor.
+        match control.get("taskbarHover") {
+            Some(Value::Bool(false)) => crate::shell::set_test_taskbar_hover(None),
+            Some(Value::Bool(true)) => {
+                crate::shell::set_test_taskbar_hover(Some(crate::shell::TaskbarTarget::More))
+            }
+            Some(Value::String(reading)) => crate::shell::set_test_taskbar_hover(Some(
+                crate::shell::TaskbarTarget::Reading(reading.clone()),
+            )),
+            Some(other) => panic!("no taskbar hover {other}"),
+            None => {}
+        }
         // A card of the desktop monitor, as the pointer resting on a group
         // opens it beside the monitor: on the group whose first reading is
         // this one (its key as saved, "cpu" or "gpu@…"); false sends it

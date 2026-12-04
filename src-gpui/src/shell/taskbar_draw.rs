@@ -160,6 +160,29 @@ fn fill(pixels: &mut [[f32; 4]], width: i32, rect: [f32; 4], radius: f32, color:
     }
 }
 
+/// Where the fill under the pointer goes for `lit` in a monitor `size`
+/// pixels wide and high at `scale`, and its corners' radius: a tile's or a
+/// capsule's own shape; a button's, kept clear of the taskbar's edges
+/// across it as the taskbar's own buttons' fill is.
+fn lit_fill(lit: &Lit, size: [i32; 2], vertical: bool, scale: f32) -> ([f32; 4], f32) {
+    let [mut left, mut top, mut right, mut bottom] = lit.rect.map(|v| v as f32);
+    let radius = match lit.shape {
+        Shape::Tile => 6. * scale,
+        Shape::Pill => (bottom - top) / 2.,
+        Shape::Button => {
+            let inset = (2. * scale).round();
+            let [width, height] = size.map(|v| v as f32);
+            if vertical {
+                (left, right) = (left.max(inset), right.min(width - inset));
+            } else {
+                (top, bottom) = (top.max(inset), bottom.min(height - inset));
+            }
+            4. * scale
+        }
+    };
+    ([left, top, right, bottom], radius)
+}
+
 /// Draws `values` (0–1, oldest first) as a curve across `rect` of
 /// premultiplied `pixels`, `width` wide, the area under it filled.
 fn sparkline(
@@ -401,13 +424,20 @@ impl Painter {
         }
     }
 
-    /// The image of `layout` on a light or dark taskbar, with the pointer's
-    /// fill when `hover`. Every pixel keeps a trace of alpha so that the
-    /// whole window answers the pointer, not only its glyphs.
-    pub fn paint(&self, layout: &Layout, light: bool, hover: bool, scale: f32) -> Option<Vec<u8>> {
+    /// The image of `layout` on a light or dark taskbar, with what the
+    /// pointer is on lit up (`Layout::lit`). Every pixel keeps a trace of
+    /// alpha so that the whole window answers the pointer, not only its
+    /// glyphs.
+    pub fn paint(
+        &self,
+        layout: &Layout,
+        light: bool,
+        lit: Option<&Lit>,
+        scale: f32,
+    ) -> Option<Vec<u8>> {
         let mut scratch = PaintScratch::default();
         let mut bytes = Vec::new();
-        self.paint_into(layout, light, hover, scale, &mut scratch, &mut bytes)
+        self.paint_into(layout, light, lit, scale, &mut scratch, &mut bytes)
             .then_some(bytes)
     }
 
@@ -415,7 +445,7 @@ impl Painter {
         &self,
         layout: &Layout,
         light: bool,
-        hover: bool,
+        lit: Option<&Lit>,
         scale: f32,
         scratch: &mut PaintScratch,
         bytes: &mut Vec<u8>,
@@ -505,26 +535,15 @@ impl Painter {
                 }
             }
         }
-        if hover {
-            // Inset across the taskbar, as its buttons' fill, behind the
-            // monitor's content.
+        if let Some(lit) = lit {
+            // The taskbar buttons' fill under the pointer, behind the
+            // monitor's content: over a tile or a capsule, it brightens
+            // that one's own fill.
             scratch.backdrop.clear();
             scratch.backdrop.resize(len, [0f32; 4]);
-            let inset = (2. * scale).round();
-            let (w, h) = (width as f32, height as f32);
+            let (rect, radius) = lit_fill(lit, [width, height], layout.vertical, scale);
             let (color, alpha) = colors.hover;
-            fill(
-                &mut scratch.backdrop,
-                width,
-                if layout.vertical {
-                    [inset, 0., w - inset, h]
-                } else {
-                    [0., inset, w, h - inset]
-                },
-                4. * scale,
-                color,
-                alpha,
-            );
+            fill(&mut scratch.backdrop, width, rect, radius, color, alpha);
             for (fg, bg) in scratch.pixels.iter_mut().zip(&scratch.backdrop) {
                 let clear = 1. - fg[3];
                 for channel in 0..4 {
@@ -859,7 +878,7 @@ mod tests {
             ..Group::default()
         }];
         let layout = lay_out(&groups, 48, 1.25, look(Style::Labels), &painter, None);
-        let pixels = painter.paint(&layout, false, false, 1.25).unwrap();
+        let pixels = painter.paint(&layout, false, None, 1.25).unwrap();
         assert_eq!(pixels.len(), (layout.width * layout.height * 4) as usize);
         let at = |x: i32, y: i32| {
             let index = ((y * layout.width + x) * 4) as usize;
@@ -887,7 +906,8 @@ mod tests {
         let name = strongest(&layout.runs[0]);
         assert!(name[3] > 120 && name[0] == name[2], "{name:?}");
         // Lower opacity dims premultiplied content while keeping both the
-        // 1/255 hit-test floor and the taskbar's native hover fill intact.
+        // 1/255 hit-test floor and the taskbar's native hover fill intact:
+        // the fill lights up the reading's line, and nothing else.
         let dim = lay_out(
             &groups,
             48,
@@ -899,7 +919,7 @@ mod tests {
             &painter,
             None,
         );
-        let faded = painter.paint(&dim, false, false, 1.25).unwrap();
+        let faded = painter.paint(&dim, false, None, 1.25).unwrap();
         let faded_at = |x: i32, y: i32| {
             let index = ((y * dim.width + x) * 4) as usize;
             [
@@ -919,13 +939,19 @@ mod tests {
         };
         assert!(bright[3] > 60 && bright[3] < value[3], "{bright:?}");
         assert_eq!(faded_at(0, 0), [0, 0, 0, 1]);
-        let hover_opaque = painter.paint(&layout, false, true, 1.25).unwrap();
-        let hover_dim = painter.paint(&dim, false, true, 1.25).unwrap();
-        let sample = ((10 * layout.width + 2) * 4) as usize;
+        let (lit, lit_dim) = (&layout.lit[0], &dim.lit[0]);
+        assert_eq!(lit, lit_dim);
+        let hover_opaque = painter.paint(&layout, false, Some(lit), 1.25).unwrap();
+        let hover_dim = painter.paint(&dim, false, Some(lit_dim), 1.25).unwrap();
+        // Before the text, halfway down the line.
+        let [left, top, _, bottom] = lit.rect;
+        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]
         );
+        assert!(hover_opaque[sample + 3] > 1);
+        assert_eq!(hover_opaque[..4], [0, 0, 0, 1]);
     }
 
     /// Readings as the taskbar shows them, for looking at the text and the
@@ -1002,7 +1028,7 @@ mod tests {
         }) {
             let layout = lay_out(&groups, height, 1., look(style), &painter, None);
             for (light, background) in [(false, [28u8, 28, 30]), (true, [238, 238, 240])] {
-                let image = painter.paint(&layout, light, false, 1.).unwrap();
+                let image = painter.paint(&layout, light, None, 1.).unwrap();
                 strips.push((layout.width, layout.height, image, background));
             }
         }

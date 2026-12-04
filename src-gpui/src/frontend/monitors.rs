@@ -1556,6 +1556,15 @@ impl Desktop {
             "taskbarLabels": self.monitors.taskbar_labels,
             // The readings it has no room for, by their keys.
             "taskbarCut": crate::shell::taskbar_cut(),
+            // What lit up under the pointer as it was last drawn: a
+            // reading's key, or true for the mark, and where in its window.
+            "taskbarLit": crate::shell::taskbar_lit().map(|(target, rect)| json!({
+                "target": match target {
+                    crate::shell::TaskbarTarget::Reading(key) => json!(key),
+                    crate::shell::TaskbarTarget::More => json!(true),
+                },
+                "rect": rect,
+            })),
             // The box asking a reading's name on the taskbar, while open.
             "naming": self.monitors.naming.as_ref().map(|naming| json!({
                 "reading": naming.key,

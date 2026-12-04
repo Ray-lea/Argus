@@ -504,6 +504,21 @@ pub fn taskbar_spot(target: &TaskbarTarget) -> Option<Anchor> {
     taskbar::spot(target).map(anchor_of)
 }
 
+/// A test's pointer on `target` of the taskbar monitor, or off the monitor
+/// for none: what it is on lights up as under the system's pointer
+/// (`taskbarHover`).
+pub fn set_test_taskbar_hover(target: Option<TaskbarTarget>) {
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.test_hover(target);
+    }
+}
+
+/// What lit up under the pointer as the taskbar monitor was last drawn,
+/// and where in its window, physical pixels (left, top, right, bottom).
+pub fn taskbar_lit() -> Option<(TaskbarTarget, [i32; 4])> {
+    taskbar::lit().map(|lit| (lit.target, lit.rect))
+}
+
 fn anchor_of(rect: [i32; 4]) -> Anchor {
     anchor_around(rect_of(rect))
 }

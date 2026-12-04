@@ -39,12 +39,13 @@ mod classic;
 mod classic_tests;
 
 use super::taskbar_draw::{
-    Group, Layout, Look, PaintScratch, Painter, Reserve, Spot, lay_out_column, lay_out_within,
+    Group, Layout, Lit, Look, PaintScratch, Painter, Reserve, Spot, lay_out_column, lay_out_within,
     span_of,
 };
 // The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
 use crate::settings::TaskbarPlace;
+use argus_view_logic::reading_card::Device;
 use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
 use std::cell::RefCell;
@@ -69,6 +70,8 @@ pub(crate) const MESSAGE: u32 = WM_APP + 83;
 const CHANGED: u32 = WM_APP + 1;
 /// The monitor goes.
 const CLOSE: u32 = WM_APP + 2;
+/// A test's pointer moved on the monitor or off it (`Monitor::test_hover`).
+const TEST_HOVER: u32 = WM_APP + 3;
 /// How often the taskbar's geometry and the shell's window are checked.
 const CHECK: Duration = Duration::from_millis(500);
 const TIMER: usize = 1;
@@ -159,9 +162,18 @@ static HOVERED: Mutex<Option<Hovered>> = Mutex::new(None);
 /// (`Layout::spots`), while it shows.
 static SPOTS: Mutex<Vec<Spot>> = Mutex::new(Vec::new());
 
+/// What lit up under the pointer as the monitor was last drawn.
+static LIT: Mutex<Option<Lit>> = Mutex::new(None);
+
 /// What the pointer rests on (`Action::Rest`), while it stays there.
 pub(crate) fn hovered() -> Option<Hovered> {
     HOVERED.lock().unwrap().clone()
+}
+
+/// What lit up under the pointer as the monitor was last drawn, and where
+/// in its window (`Layout::lit`): for tests.
+pub(crate) fn lit() -> Option<Lit> {
+    LIT.lock().unwrap().clone()
 }
 
 /// The room `target` takes on screen, physical pixels (left, top, right,
@@ -210,6 +222,9 @@ struct Shared {
     /// The worker's control window, `HWND` as a number; 0 until it exists.
     control: AtomicIsize,
     done: (Mutex<bool>, Condvar),
+    /// What a test's pointer is on: test instances receive no pointer of
+    /// the system's (`Monitor::test_hover`).
+    test_hover: Mutex<Option<Target>>,
 }
 
 impl Shared {
@@ -248,6 +263,7 @@ impl Monitor {
             }),
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),
+            test_hover: Mutex::new(None),
         });
         let worker = shared.clone();
         let main = main.0 as isize;
@@ -259,6 +275,7 @@ impl Monitor {
                 *SHOWN.lock().unwrap() = None;
                 *ON.lock().unwrap() = None;
                 CUT.lock().unwrap().clear();
+                *LIT.lock().unwrap() = None;
                 *worker.done.0.lock().unwrap() = true;
                 worker.done.1.notify_all();
             })?;
@@ -286,6 +303,14 @@ impl Monitor {
     /// check.
     pub fn look(&self) {
         self.update(|_| {});
+    }
+
+    /// A test's pointer on `target` of the monitor, or off it for none: it
+    /// lights up as under the system's pointer, and asks for nothing (tests
+    /// open the cards themselves).
+    pub fn test_hover(&self, target: Option<Target>) {
+        *self.shared.test_hover.lock().unwrap() = target;
+        self.shared.post(TEST_HOVER);
     }
 
     /// New readings, as the monitor's metrics show them.
@@ -507,6 +532,10 @@ unsafe extern "system" fn control_procedure(
         }
         CLOSE => {
             unsafe { PostQuitMessage(0) };
+            LRESULT(0)
+        }
+        TEST_HOVER => {
+            with_worker(Worker::test_hover);
             LRESULT(0)
         }
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
@@ -1002,6 +1031,7 @@ impl Worker {
         self.resting = false;
         self.under = None;
         *HOVERED.lock().unwrap() = None;
+        *LIT.lock().unwrap() = None;
         SPOTS.lock().unwrap().clear();
         self.shown(None);
     }
@@ -1235,13 +1265,15 @@ impl Worker {
 
     /// Draws the layout into the window, unless it shows that already.
     fn draw(&mut self, window: HWND, scale: f32) {
+        let lit = self.lit();
+        *LIT.lock().unwrap() = lit.clone();
         let Some(painter) = &self.painter else {
             return;
         };
         if !painter.paint_into(
             &self.layout,
             self.light,
-            self.hover,
+            lit.as_ref(),
             scale,
             &mut self.scratch,
             &mut self.candidate,
@@ -1271,11 +1303,28 @@ impl Worker {
         }
     }
 
-    /// The pointer moved over the monitor, to `at` in its window: it lights
-    /// up until the pointer leaves, the panel's window is made ahead of a
-    /// right click, and once the pointer rests there for the system's hover
-    /// time the card of what it rests on may show (`rested`). After that,
-    /// moving to another reading shows that one's card at once.
+    /// What lights up under the pointer: the reading it is on when that
+    /// one has a card (a battery's charge and the time since Windows
+    /// started have none), or the mark counting the readings cut.
+    fn lit(&self) -> Option<Lit> {
+        if !self.hover {
+            return None;
+        }
+        let target = self.under.as_ref()?;
+        if let Target::Reading(key) = target
+            && Device::of_reading(key).is_none()
+        {
+            return None;
+        }
+        self.layout.lit(target)
+    }
+
+    /// The pointer moved over the monitor, to `at` in its window: what it
+    /// is on lights up (`lit`) until it moves off that or leaves, the
+    /// panel's window is made ahead of a right click, and once the pointer
+    /// rests there for the system's hover time the card of what it rests on
+    /// may show (`rested`). After that, moving to another reading shows that
+    /// one's card at once.
     fn pointer_moved(&mut self, window: HWND, at: [i32; 2]) {
         let under = self.layout.at(at[0], at[1]).cloned();
         if under != self.under {
@@ -1283,6 +1332,9 @@ impl Worker {
             if self.resting {
                 self.note_hovered(window);
                 self.ask(Action::Rest);
+            }
+            if self.tracking {
+                self.redraw();
             }
         }
         if self.tracking {
@@ -1337,6 +1389,19 @@ impl Worker {
         self.resting = false;
         self.under = None;
         *HOVERED.lock().unwrap() = None;
+        self.redraw();
+    }
+
+    /// A test's pointer moved onto what it names, or off the monitor
+    /// (`Monitor::test_hover`): what it is on lights up, as under the
+    /// system's pointer.
+    fn test_hover(&mut self) {
+        if !self.test {
+            return;
+        }
+        let target = self.shared.test_hover.lock().unwrap().clone();
+        self.hover = target.is_some();
+        self.under = target;
         self.redraw();
     }
 
