@@ -67,6 +67,9 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-ko-dark.svg"><img src="docs/images/features/rules-ko-light.svg" width="390" alt="HandBrake를 오른쪽 클릭해 우선 순위를 낮음으로 설정한 뒤 효율성 모드를 켭니다"></picture><br><b>바로 가기 메뉴</b>: 우선 순위 설정, 효율성 모드 켜기, 시작할 때마다 자동 적용되는 규칙 추가</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-ko-dark.svg"><img src="docs/images/features/ports-ko-light.svg" width="390" alt="연결 페이지에서 8080을 검색해 포트를 수신 대기 중인 프로세스와 연결된 프로세스를 찾고 연결을 끊습니다"></picture><br><b>연결 및 포트</b>: 포트 번호로 연결과 소유 프로세스를 찾고 바로 연결 끊기</td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-ko-dark.svg"><img src="docs/images/features/ai-ko-light.svg" width="806" alt="AI 클라이언트가 어제 오후에 PC가 느려진 이유를 묻고, MCP로 Argus 도구 두 개를 호출한 뒤 답합니다. 옆의 Argus 기록 페이지는 15:05–15:20 구간을 표시하고 그 시간에 가장 바빴던 프로세스를 보여 줍니다"></picture><br><b>AI 액세스</b>: 이 컴퓨터의 AI 클라이언트가 MCP를 통해 프로세스, 성능, 기록, 서비스, 시작 프로그램을 읽기 전용으로 조회할 수 있으며, 기본값은 꺼짐입니다(<a href="docs/guide/settings/ai-access.md">사용 설명</a>, 중국어)</td>
+</tr>
 </table>
 
 <table>
@@ -83,6 +86,29 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 <td width="50%" valign="top"><b>권한</b><br>표준 사용자 권한으로 모든 프로세스 확인 가능, 특권 서비스와 관리자 권한 실행은 선택 사항</td>
 </tr>
 </table>
+
+<details>
+<summary><b>AI 클라이언트에 Argus 추가하기</b></summary>
+
+설정의 **AI 액세스** 그룹에서 **AI 클라이언트 허용**을 켠 다음, 다음 중 한 가지 방법으로 추가합니다.
+
+- **AI 클라이언트에 맡기기**: **AI 클라이언트에 설정 맡기기** 카드에서 **지시문 복사**를 클릭해 명령을 실행하거나 파일을 편집할 수 있는 AI 클라이언트(예: 코딩 도우미)에 보내면, 클라이언트가 자체 MCP 구성에 Argus를 추가합니다.
+- **직접 추가하기**: **클라이언트 설정** 카드에서 **구성 복사**를 클릭해 AI 클라이언트의 MCP 구성 파일에 병합합니다. 내용은 아래 예와 비슷하며, 프로그램 경로는 카드에 표시된 경로를 사용합니다.
+
+```json
+{
+  "mcpServers": {
+    "argus": {
+      "command": "C:\\Program Files\\Argus\\argus.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 끝내거나 설정을 변경할 수 없습니다. 명령줄, 창 제목, 계정 이름, 네트워크 연결과 주소는 제공되지 않습니다. AI 클라이언트가 조회 결과를 사용하는 모델 서비스로 보낼 수 있으므로, 켜기 전에 해당 클라이언트의 개인정보 처리 방침을 확인하세요. 자세한 내용은 [AI 액세스](docs/guide/settings/ai-access.md)(중국어)를 참고하세요.
+
+</details>
 
 <sub>README의 공간과 이미지 형식 제약으로 인해 위 데모는 프로그램 화면을 바탕으로 단순화해 다시 그린 예시이며, 표시된 프로세스와 데이터는 참고용 가상 값입니다. 실제 화면과 기능은 프로그램을 기준으로 합니다.</sub>
 

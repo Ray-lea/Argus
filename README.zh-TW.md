@@ -63,6 +63,9 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-zh-TW-dark.svg"><img src="docs/images/features/rules-zh-TW-light.svg" width="390" alt="以滑鼠右鍵按一下 HandBrake，將優先順序設為低，再開啟效率模式"></picture><br><b>快顯功能表</b>：設定優先順序、開啟效率模式，或新增規則於每次啟動時套用</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-zh-TW-dark.svg"><img src="docs/images/features/ports-zh-TW-light.svg" width="390" alt="在連線頁搜尋 8080，找到接聽與連線該連接埠的處理程序，並中斷連線"></picture><br><b>連線與連接埠</b>：依連接埠尋找連線及所屬處理程序，可直接中斷</td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-zh-TW-dark.svg"><img src="docs/images/features/ai-zh-TW-light.svg" width="806" alt="AI 用戶端詢問昨天下午電腦為何變慢，經 MCP 呼叫 Argus 的兩個工具後作答；旁邊的 Argus 歷程記錄頁標出 15:05–15:20，並列出這段時間最忙的處理程序"></picture><br><b>AI 存取</b>：本機的 AI 用戶端可透過 MCP 唯讀查詢處理程序、效能、歷程記錄、服務與啟動項目，預設關閉（<a href="docs/guide/settings/ai-access.md">使用說明</a>，簡體中文）</td>
+</tr>
 </table>
 
 <table>
@@ -79,6 +82,29 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 <td width="50%" valign="top"><b>權限</b><br>以標準權限即可檢視全部處理程序；特殊權限服務與系統管理員執行可依需要開啟</td>
 </tr>
 </table>
+
+<details>
+<summary><b>在 AI 用戶端中新增 Argus</b></summary>
+
+先在設定頁的 **AI 存取**群組中開啟**允許 AI 用戶端存取**，再以下列任一方式新增：
+
+- **交給 AI 用戶端**：按一下**交給 AI 設定**卡片中的**複製指令**，傳送給可執行命令或編輯檔案的 AI 用戶端（例如程式設計助理），由其寫入自身的 MCP 設定。
+- **手動新增**：按一下**用戶端設定**卡片中的**複製設定**，合併到 AI 用戶端的 MCP 設定檔中。內容與以下範例類似，程式路徑以卡片中顯示的為準：
+
+```json
+{
+  "mcpServers": {
+    "argus": {
+      "command": "C:\\Program Files\\Argus\\argus.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不提供命令列、視窗標題、帳戶名稱、網路連線與位址。AI 用戶端可能將查詢結果傳送給其使用的模型服務，開啟前請確認該用戶端的隱私權規範。詳見 [AI 存取](docs/guide/settings/ai-access.md)（簡體中文）。
+
+</details>
 
 <sub>受 README 篇幅與圖片格式所限，以上示範為依據程式介面重新繪製的簡化示意，所示處理程序與資料均為範例，僅供參考；實際介面與功能以程式為準。</sub>
 

@@ -67,6 +67,9 @@ Wenn Argus im Alltag hilfreich ist, unterstützt ein Stern auf GitHub das Projek
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-de-dark.svg"><img src="docs/images/features/rules-de-light.svg" width="390" alt="Per Rechtsklick auf HandBrake wird die Priorität auf Niedrig gesetzt und danach der Effizienzmodus aktiviert"></picture><br><b>Kontextmenü</b>: Priorität festlegen, Effizienzmodus aktivieren oder eine Regel für jeden Start hinzufügen</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-de-dark.svg"><img src="docs/images/features/ports-de-light.svg" width="390" alt="Eine Suche nach 8080 auf der Seite Verbindungen findet den Prozess, der den Port abhört, und den damit verbundenen Prozess; die Verbindung wird geschlossen"></picture><br><b>Verbindungen und Ports</b>: Verbindungen und ihre Prozesse nach Port finden und schließen</td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-de-dark.svg"><img src="docs/images/features/ai-de-light.svg" width="806" alt="Ein KI-Client fragt, warum der PC gestern Nachmittag langsam wurde, und antwortet, nachdem er über MCP zwei Werkzeuge von Argus aufgerufen hat; daneben markiert die Verlaufsseite von Argus 15:05–15:20 und listet die aktivsten Prozesse dieses Zeitraums"></picture><br><b>KI-Zugriff</b>: KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente nur lesend abfragen; standardmäßig ausgeschaltet (<a href="docs/guide/settings/ai-access.md">Anleitung</a> auf Chinesisch)</td>
+</tr>
 </table>
 
 <table>
@@ -83,6 +86,29 @@ Wenn Argus im Alltag hilfreich ist, unterstützt ein Stern auf GitHub das Projek
 <td width="50%" valign="top"><b>Berechtigungen</b><br>Alle Prozesse sind mit Standardrechten sichtbar; privilegierter Dienst und Administratorstart sind optional</td>
 </tr>
 </table>
+
+<details>
+<summary><b>Argus in einem KI-Client hinzufügen</b></summary>
+
+Zuerst in den Einstellungen in der Gruppe **KI-Zugriff** die Option **KI-Clients zulassen** einschalten, dann Argus auf eine der beiden Arten hinzufügen:
+
+- **Durch den KI-Client**: Auf der Karte **Einrichtung durch den KI-Client** auf **Anweisung kopieren** klicken und die Anweisung an einen KI-Client senden, der Befehle ausführen oder Dateien bearbeiten kann, etwa einen Programmierassistenten; der Client trägt Argus in seine eigene MCP-Konfiguration ein.
+- **Von Hand**: Auf der Karte **Client einrichten** auf **Konfiguration kopieren** klicken und den Inhalt in die MCP-Konfigurationsdatei des KI-Clients übernehmen. Er ähnelt dem folgenden Beispiel; maßgeblich ist der auf der Karte angezeigte Programmpfad.
+
+```json
+{
+  "mcpServers": {
+    "argus": {
+      "command": "C:\\Program Files\\Argus\\argus.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+KI-Clients können nur Daten lesen, aber keine Prozesse beenden oder Einstellungen ändern; Befehlszeilen, Fenstertitel, Kontonamen, Netzwerkverbindungen und Adressen erhalten sie nicht. Ein KI-Client kann Abfrageergebnisse an den von ihm genutzten Modelldienst senden; vor dem Einschalten daher die Datenschutzbestimmungen des Clients prüfen. Einzelheiten enthält die Anleitung [KI-Zugriff](docs/guide/settings/ai-access.md) (auf Chinesisch).
+
+</details>
 
 <sub>Aufgrund der Platz- und Bildformatgrenzen einer README sind die obigen Demos vereinfachte Nachzeichnungen der Argus-Oberfläche mit Beispielprozessen und -daten. Sie dienen nur zur Orientierung; maßgeblich ist die Anwendung selbst.</sub>
 

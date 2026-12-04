@@ -61,6 +61,9 @@ If Argus is useful in your daily workflow, please consider giving it a star on G
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-en-dark.svg"><img src="docs/images/features/rules-en-light.svg" width="390" alt="HandBrake is right-clicked, its priority is set to Low, and then Efficiency mode is turned on"></picture><br><b>Context menu</b>: set priority, turn on Efficiency mode, or add a rule that applies at every start</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-en-dark.svg"><img src="docs/images/features/ports-en-light.svg" width="390" alt="A search for 8080 on the Connections page finds the process listening on the port and the one connected to it, and the connection is closed"></picture><br><b>Connections and ports</b>: find connections and their processes by port, and close them</td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-en-dark.svg"><img src="docs/images/features/ai-en-light.svg" width="806" alt="An AI client asks why the PC slowed down yesterday afternoon and answers after calling two Argus tools over MCP; beside it, the Argus History page marks 15:05–15:20 and lists the busiest processes in that span"></picture><br><b>AI access</b>: AI clients on this computer can read processes, performance, history, services and startup items through MCP, read-only and off by default (<a href="docs/guide/settings/ai-access.md">guide</a>, in Chinese)</td>
+</tr>
 </table>
 
 <table>
@@ -77,6 +80,29 @@ If Argus is useful in your daily workflow, please consider giving it a star on G
 <td width="50%" valign="top"><b>Permissions</b><br>Every process is visible to a standard user; the privileged service and administrator startup are optional</td>
 </tr>
 </table>
+
+<details>
+<summary><b>Adding Argus to an AI client</b></summary>
+
+Turn on **Allow AI clients** in the **AI access** group of Settings, then add Argus in either of these ways:
+
+- **Let the AI client do it**: click **Copy instruction** on the **Let the AI client set it up** card and send the instruction to an AI client that can run commands or edit files, such as a coding assistant; the client adds Argus to its own MCP configuration.
+- **Add it by hand**: click **Copy configuration** on the **Client setup** card and merge it into the AI client's MCP configuration file. It looks like the example below; the program path is the one shown on the card.
+
+```json
+{
+  "mcpServers": {
+    "argus": {
+      "command": "C:\\Program Files\\Argus\\argus.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+AI clients can only read data: they cannot end processes or change settings, and they are not given command lines, window titles, account names, network connections or addresses. An AI client may send query results to the model service it uses, so check its privacy terms before turning this on. See [AI access](docs/guide/settings/ai-access.md) (in Chinese) for details.
+
+</details>
 
 <sub>Owing to the space and image formats a README allows, the demos above are simplified redrawings of the Argus interface with sample processes and data. They are for reference only; the application itself is authoritative.</sub>
 

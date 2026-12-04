@@ -67,6 +67,9 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-ja-dark.svg"><img src="docs/images/features/rules-ja-light.svg" width="390" alt="HandBrake を右クリックして優先度を低に設定し、続けて効率モードを有効にする"></picture><br><b>右クリック メニュー</b>：優先度の設定、効率モードの有効化、起動のたびに適用するルールの追加</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-ja-dark.svg"><img src="docs/images/features/ports-ja-light.svg" width="390" alt="接続ページで 8080 を検索し、ポートを待ち受けるプロセスと接続中のプロセスを見つけて接続を閉じる"></picture><br><b>接続とポート</b>：ポート番号で接続と関連プロセスを検索し、切断できます</td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-ja-dark.svg"><img src="docs/images/features/ai-ja-light.svg" width="806" alt="AI クライアントが昨日の午後に PC が重くなった理由を尋ね、MCP 経由で Argus のツールを 2 つ呼び出してから回答する。横の Argus の履歴ページでは 15:05–15:20 が示され、その間に最も負荷の高かったプロセスが表示される"></picture><br><b>AI アクセス</b>：このコンピューターの AI クライアントが MCP を通じて、プロセス、パフォーマンス、履歴、サービス、スタートアップ項目を読み取り専用で照会できます。既定ではオフです（<a href="docs/guide/settings/ai-access.md">説明</a>は中国語）</td>
+</tr>
 </table>
 
 <table>
@@ -83,6 +86,29 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 <td width="50%" valign="top"><b>権限</b><br>標準ユーザー権限で全プロセスを表示。特権サービスと管理者としての起動は任意</td>
 </tr>
 </table>
+
+<details>
+<summary><b>AI クライアントに Argus を追加する</b></summary>
+
+設定の **AI アクセス** グループで **AI クライアントを許可** をオンにしてから、次のいずれかの方法で追加します。
+
+- **AI クライアントに任せる**：**AI クライアントに設定を任せる** カードの **指示をコピー** をクリックし、コマンドの実行やファイルの編集ができる AI クライアント（コーディング アシスタントなど）に送信します。クライアントが自身の MCP 構成に Argus を追加します。
+- **手動で追加する**：**クライアントの設定** カードの **構成をコピー** をクリックし、AI クライアントの MCP 構成ファイルに統合します。内容は次の例のようになります。プログラムのパスはカードに表示されたものを使用してください。
+
+```json
+{
+  "mcpServers": {
+    "argus": {
+      "command": "C:\\Program Files\\Argus\\argus.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+AI クライアントはデータを読み取るだけで、プロセスの終了や設定の変更はできません。コマンド ライン、ウィンドウ タイトル、アカウント名、ネットワーク接続とアドレスは提供されません。AI クライアントは照会結果を利用中のモデル サービスに送信する場合があるため、オンにする前にそのクライアントのプライバシー規約を確認してください。詳しくは [AI アクセス](docs/guide/settings/ai-access.md)（中国語）を参照してください。
+
+</details>
 
 <sub>README の表示領域と画像形式の制約により、上記のデモはプログラムの画面をもとに簡略化して再描画したもので、表示しているプロセスとデータは例です。参考用であり、実際の画面と機能はプログラムを基準とします。</sub>
 

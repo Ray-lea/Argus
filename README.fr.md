@@ -67,6 +67,9 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-fr-dark.svg"><img src="docs/images/features/rules-fr-light.svg" width="390" alt="Un clic droit sur HandBrake règle sa priorité sur Basse, puis active le mode d’efficacité"></picture><br><b>Menu contextuel</b> : définir la priorité, activer le mode d’efficacité ou ajouter une règle appliquée à chaque démarrage</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-fr-dark.svg"><img src="docs/images/features/ports-fr-light.svg" width="390" alt="Une recherche de 8080 dans la page Connexions trouve le processus à l’écoute sur ce port et celui qui y est connecté, puis la connexion est fermée"></picture><br><b>Connexions et ports</b> : trouver les connexions et leurs processus par port, et les fermer</td>
 </tr>
+<tr>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-fr-dark.svg"><img src="docs/images/features/ai-fr-light.svg" width="806" alt="Un client IA demande pourquoi le PC a ralenti hier après-midi et répond après avoir appelé deux outils d’Argus via MCP ; à côté, la page Historique d’Argus marque 15:05–15:20 et liste les processus les plus actifs sur cette plage"></picture><br><b>Accès IA</b> : les clients IA de cet ordinateur peuvent consulter en lecture seule les processus, les performances, l’historique, les services et les éléments de démarrage via MCP ; désactivé par défaut (<a href="docs/guide/settings/ai-access.md">guide</a>, en chinois)</td>
+</tr>
 </table>
 
 <table>
@@ -83,6 +86,29 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 <td width="50%" valign="top"><b>Autorisations</b><br>Tous les processus sont visibles avec des droits standard ; le service privilégié et le lancement administrateur sont facultatifs</td>
 </tr>
 </table>
+
+<details>
+<summary><b>Ajouter Argus à un client IA</b></summary>
+
+Activez **Autoriser les clients IA** dans le groupe **Accès IA** des paramètres, puis ajoutez Argus de l’une des façons suivantes :
+
+- **Par le client IA** : cliquez sur **Copier l’instruction** dans la carte **Configuration par le client IA** et envoyez l’instruction à un client IA capable d’exécuter des commandes ou de modifier des fichiers, par exemple un assistant de programmation ; le client ajoute Argus à sa propre configuration MCP.
+- **À la main** : cliquez sur **Copier la configuration** dans la carte **Configuration du client** et fusionnez-la avec le fichier de configuration MCP du client IA. Elle ressemble à l’exemple ci-dessous ; le chemin du programme est celui qu’affiche la carte.
+
+```json
+{
+  "mcpServers": {
+    "argus": {
+      "command": "C:\\Program Files\\Argus\\argus.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter de processus ni modifier les paramètres, et ne reçoivent ni lignes de commande, ni titres de fenêtre, ni noms de compte, ni connexions réseau ou adresses. Un client IA peut transmettre les résultats des requêtes au service de modèles qu’il utilise ; vérifiez ses règles de confidentialité avant d’activer cette option. Voir [Accès IA](docs/guide/settings/ai-access.md), en chinois.
+
+</details>
 
 <sub>En raison des contraintes de place et de format d’image d’un README, les démonstrations ci-dessus sont des reproductions simplifiées de l’interface d’Argus, avec des processus et des données d’exemple. Elles sont fournies à titre indicatif ; l’application elle-même fait foi.</sub>
 
