@@ -1,7 +1,5 @@
-use std::ptr;
-use std::sync::atomic::{Ordering, compiler_fence};
-
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroize;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,7 +24,8 @@ impl TaskIdentity {
     }
 }
 
-/// Zeroizes its heap buffer on drop so credentials do not linger in memory.
+/// Zeroizes its heap buffer, spare capacity included, on drop so credentials
+/// do not linger in memory.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SecretString(String);
@@ -58,7 +57,7 @@ impl From<&str> for SecretString {
 
 impl Drop for SecretString {
     fn drop(&mut self) {
-        zeroize_bytes(unsafe { self.0.as_bytes_mut() });
+        self.0.zeroize();
     }
 }
 
@@ -114,11 +113,4 @@ pub fn requires_danger_warning(identity: TaskIdentity, all_privileges: bool) -> 
             identity,
             TaskIdentity::System | TaskIdentity::TrustedInstaller
         )
-}
-
-pub(super) fn zeroize_bytes(buf: &mut [u8]) {
-    for byte in buf {
-        unsafe { ptr::write_volatile(byte, 0) };
-    }
-    compiler_fence(Ordering::SeqCst);
 }

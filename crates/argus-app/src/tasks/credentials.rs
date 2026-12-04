@@ -1,9 +1,6 @@
 //! User-account validation, wide-character secret zeroization, and `Other user`
 //! process launching.
 
-use std::ptr;
-use std::sync::atomic::{Ordering, compiler_fence};
-
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Security::{
     DuplicateTokenEx, GetTokenInformation, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT,
@@ -17,6 +14,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{PCWSTR, PWSTR};
+use zeroize::Zeroize;
 
 use super::command_line::{
     build_process_command_line, expand_for_token, fs_existing, system_directory,
@@ -29,13 +27,6 @@ use super::{ErrorKind, TaskError, valid};
 
 const MAX_USER_CHARS: usize = 512;
 const MAX_PASSWORD_CHARS: usize = 512;
-
-fn zeroize_wide(buf: &mut [u16]) {
-    for unit in buf {
-        unsafe { ptr::write_volatile(unit, 0) };
-    }
-    compiler_fence(Ordering::SeqCst);
-}
 
 struct WideSecret(Vec<u16>);
 
@@ -51,7 +42,7 @@ impl WideSecret {
 
 impl Drop for WideSecret {
     fn drop(&mut self) {
-        zeroize_wide(&mut self.0);
+        self.0.zeroize();
     }
 }
 
