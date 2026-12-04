@@ -83,9 +83,13 @@ pub fn widest(unit: Unit, format: &ValueFormat, units: ByteUnit) -> String {
     match unit {
         Unit::Percent | Unit::Celsius => write(Figure { unit, value: 100. }, format, units),
         Unit::Rate { bits } => {
-            let number = match format.decimals {
-                Decimals::None => "999".to_owned(),
-                Decimals::Auto | Decimals::One => number!("{:.1}", 999.9),
+            // Written briefly, a rate from ten on is a whole number.
+            let whole = format.decimals == Decimals::None
+                || (format.brief && format.decimals == Decimals::Auto);
+            let number = if whole {
+                "999".to_owned()
+            } else {
+                number!("{:.1}", 999.9)
             };
             let symbol = if bits {
                 BIT_RATES[MEGA]
@@ -104,7 +108,7 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
         return match (bits, bytes < 1.) {
             (true, true) => format!("0 {}", BIT_RATES[KILO]),
             (true, false) => {
-                let (amount, power) = scaled(bytes * 8., 1000., 0, BIT_RATES.len() - 1);
+                let (amount, power) = scaled(bytes * 8., 1000., 0, BIT_RATES.len() - 1, false);
                 number!("{amount:.1} {}", BIT_RATES[power])
             }
             (false, true) => units.rate_shown(0.),
@@ -120,13 +124,22 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
         0
     };
     let (amount, power) = if bits {
-        scaled(bytes * 8., 1000., floor, BIT_RATES.len() - 1)
+        scaled(bytes * 8., 1000., floor, BIT_RATES.len() - 1, format.brief)
     } else {
-        scaled(bytes, units.multiple(KILO), floor, GIGA)
+        scaled(bytes, units.multiple(KILO), floor, GIGA, format.brief)
     };
     let number = match format.decimals {
         Decimals::None => number!("{amount:.0}"),
         Decimals::One => number!("{amount:.1}"),
+        // Written briefly, as short as it reads: nothing when idle, whole
+        // kilobytes (one at least for any traffic), else a tenth below ten
+        // and whole numbers from ten on.
+        Decimals::Auto if format.brief => match power {
+            _ if bytes < 1. => "0".to_owned(),
+            KILO if !bits => format!("{}", amount.round().max(1.)),
+            _ if amount < 9.95 => number!("{amount:.1}"),
+            _ => format!("{}", amount.round()),
+        },
         Decimals::Auto if bits => number!("{amount:.1}"),
         // Whole kilobytes, one at least for any traffic; tenths of a
         // megabyte, hundredths of a gigabyte: as everywhere.
@@ -146,14 +159,17 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
 }
 
 /// `amount` in its unit: the multiple of `base` it reaches below the next,
-/// from `floor` up to `top`, and which multiple that is.
-fn scaled(mut amount: f64, base: f64, floor: usize, top: usize) -> (f64, usize) {
+/// from `floor` up to `top`, and which multiple that is. Written `brief`, it
+/// takes the next multiple from a thousand on (999.5 would round up to it),
+/// so that it never takes a fourth digit: a thousand kilobytes are "1.0M".
+fn scaled(mut amount: f64, base: f64, floor: usize, top: usize, brief: bool) -> (f64, usize) {
+    let limit = if brief { 999.5 } else { base };
     let mut power = 0;
     while power < floor {
         amount /= base;
         power += 1;
     }
-    while amount >= base && power < top {
+    while amount >= limit && power < top {
         amount /= base;
         power += 1;
     }
@@ -262,8 +278,9 @@ mod tests {
         assert_eq!(written(bytes, 0., &brief), "0K");
         assert_eq!(written(bytes, 88_000., &brief), "86K");
         assert_eq!(written(bytes, 1.26 * MIB, &brief), "1.3M");
+        assert_eq!(written(bits, 0., &brief), "0K");
         assert_eq!(written(bits, 100., &brief), "0.8K");
-        assert_eq!(written(bits, 1_321_000., &brief), "10.6M");
+        assert_eq!(written(bits, 1_321_000., &brief), "11M");
         assert_eq!(
             write(
                 Figure {
@@ -275,9 +292,31 @@ mod tests {
             ),
             "1.3M"
         );
-        assert_eq!(widest(bytes, &brief, ByteUnit::Traditional), "999.9M");
+        assert_eq!(widest(bytes, &brief, ByteUnit::Traditional), "999M");
         // Percents and degrees are written as ever.
         assert_eq!(written(Unit::Percent, 74.4, &brief), "74%");
+    }
+
+    #[test]
+    fn brief_rates_drop_their_tenth_from_ten_and_never_take_a_fourth_digit() {
+        let brief = format(|f| f.brief = true);
+        let bytes = Unit::Rate { bits: false };
+        assert_eq!(written(bytes, 9.9 * MIB, &brief), "9.9M");
+        assert_eq!(written(bytes, 9.96 * MIB, &brief), "10M");
+        assert_eq!(written(bytes, 12.4 * MIB, &brief), "12M");
+        assert_eq!(written(bytes, 1.234 * 1024. * MIB, &brief), "1.2G");
+        // From a thousand kilobytes on, megabytes rather than "1000K".
+        assert_eq!(written(bytes, 999. * 1024., &brief), "999K");
+        assert_eq!(written(bytes, 999.6 * 1024., &brief), "1.0M");
+        assert_eq!(written(bytes, 1000. * MIB, &brief), "1.0G");
+        // Decimals chosen hold.
+        let one = format(|f| {
+            f.brief = true;
+            f.decimals = Decimals::One;
+        });
+        assert_eq!(written(bytes, 12.4 * MIB, &one), "12.4M");
+        assert_eq!(written(bytes, 999.6 * 1024., &one), "1.0M");
+        assert_eq!(widest(bytes, &one, ByteUnit::Traditional), "999.9M");
     }
 
     #[test]

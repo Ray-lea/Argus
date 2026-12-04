@@ -56,8 +56,8 @@ pub fn lay_out_column(
         layout.cut = keys(groups, 0..groups.len());
         return layout;
     }
-    if let Some((reserve, _)) = reserve.as_mut() {
-        reserve.at_font(layout.font);
+    if let Some((reserve, now)) = reserve.as_mut() {
+        reserve.start(layout.font, *now);
     }
     let style = look.style;
     let (key, reserve) = match style {

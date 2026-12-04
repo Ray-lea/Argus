@@ -1719,7 +1719,7 @@ mod tests {
         write_values(&mut shown, &brief, &mut Recent::default(), None);
         assert_eq!(texts(&shown[1]), ["3.0M", "1K"]);
         assert_eq!(texts(&shown[2]), ["2K", "0K"]);
-        assert_eq!(shown[2].parts[0].widest, "999.9M");
+        assert_eq!(shown[2].parts[0].widest, "999M");
         assert_eq!(texts(&shown[3]), texts(&written[3]));
         // The average of the latest three samples, each once; the level
         // stays the latest sample's.

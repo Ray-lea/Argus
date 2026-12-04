@@ -9,7 +9,7 @@
     {"inspect":"layout","label":"standard","expect":{"monitors.taskbarFormat":{"brief":false,"megabytes":false,"decimals":"auto","bare":false,"average":1},"monitors.taskbarValues":[["74%"],["73%"],["—"],["10.5 MB/s","4.5 MB/s"],["1.2 MB/s","349 KB/s"]]}},
     {"captureWindow":{"name":"taskbar-standard-dark","class":"ArgusTestTaskbar"}},
     {"note":"compact: rates by their unit's first letter, in the taskbar and in the style previews"},
-    {"control":{"clickAnchor":"taskbarFormat-compact","pointerOutside":true},"wait":500,"inspect":"layout","label":"compact","expect":{"monitors.taskbarFormat.brief":true,"monitors.taskbarValues":[["74%"],["73%"],["—"],["10.5M","4.5M"],["1.2M","349K"]]}},
+    {"control":{"clickAnchor":"taskbarFormat-compact","pointerOutside":true},"wait":500,"inspect":"layout","label":"compact","expect":{"monitors.taskbarFormat.brief":true,"monitors.taskbarValues":[["74%"],["73%"],["—"],["10M","4.5M"],["1.2M","349K"]]}},
     {"captureWindow":{"name":"taskbar-compact-dark","class":"ArgusTestTaskbar"}},
     {"control":{"reveal":"taskbarStyle-labels","pointerOutside":true},"wait":500,"capture":"styles-compact-dark"},
     {"note":"steady: the average of the latest three samples"},

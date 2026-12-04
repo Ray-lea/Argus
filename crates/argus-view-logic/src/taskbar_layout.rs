@@ -73,9 +73,11 @@ impl Cell {
 
     /// Where it keeps its room in `style`: its reading and its mark (a
     /// pair's two rates differ by theirs), not its place, which another
-    /// reading takes when one is added, removed or moved.
+    /// reading takes when one is added, removed or moved; and the widest
+    /// value it takes, so that its values written another way (another
+    /// format or unit) start afresh, without the room of the old ones.
     fn kept(&self, style: &str) -> String {
-        format!("{style}:{}:{}", self.key, self.label)
+        format!("{style}:{}:{}:{}", self.key, self.label, self.widest)
     }
 
     /// What it is called in plain text after `before` (the cell above it,
@@ -455,12 +457,17 @@ const KEEP: Duration = Duration::from_secs(60);
 
 impl Reserve {
     /// Drops widths measured at another font size (a change of text size,
-    /// DPI or taskbar thickness).
-    pub(super) fn at_font(&mut self, font: i32) {
+    /// DPI or taskbar thickness), and those of values no longer shown for a
+    /// minute: of a reading removed, renamed or written another way.
+    pub(super) fn start(&mut self, font: i32, now: Instant) {
         if self.font != font {
             self.font = font;
             self.widths.clear();
         }
+        self.widths.retain(|_, seen| {
+            seen.back()
+                .is_some_and(|(at, _)| now.saturating_duration_since(*at) <= KEEP)
+        });
     }
 
     /// The room for the value `key` names, `width` wide `now`.
@@ -529,8 +536,8 @@ pub fn lay_out_within(
         opacity: look.opacity.clamp(60, 100),
         ..Layout::default()
     };
-    if let Some((reserve, _)) = reserve.as_mut() {
-        reserve.at_font(layout.font);
+    if let Some((reserve, now)) = reserve.as_mut() {
+        reserve.start(layout.font, *now);
     }
     let mut ends = Ends::default();
     layout.width = match style {
@@ -1827,6 +1834,42 @@ mod tests {
                 Some((&mut Reserve::default(), later)),
             );
             assert_eq!(after.width, fresh.width, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn values_written_another_way_drop_the_room_of_the_old_writing() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+        let rate = |value: &str, widest: &str| {
+            let mut group = single("↓", value);
+            group.cells[0].key = "network".into();
+            group.cells[0].widest = widest.into();
+            group
+        };
+        let plain = [rate("12.4 MB/s", "999.9 MB/s")];
+        let brief = [rate("12M", "999M")];
+        let start = Instant::now();
+        let later = start + Duration::from_secs(1);
+        for style in [Style::Figures, Style::Capsules, Style::Labels] {
+            // Rates written briefly a second after plain ones take the room
+            // of the brief at once, not of the plain for a minute.
+            let mut reserve = Reserve::default();
+            let at = |reserve: &mut Reserve, now: Instant, groups: &[Group]| {
+                lay_out(groups, 48, 1., look(style), &Even, Some((reserve, now))).width
+            };
+            let wide = at(&mut reserve, start, &plain);
+            let after = at(&mut reserve, later, &brief);
+            assert!(after < wide, "{style:?}");
+            assert_eq!(
+                after,
+                at(&mut Reserve::default(), later, &brief),
+                "{style:?}"
+            );
+            // The plain writing's widths are dropped a minute after it last
+            // showed, not kept until the text size changes.
+            at(&mut reserve, start + Duration::from_secs(62), &brief);
+            assert_eq!(reserve.widths.len(), 1, "{style:?}");
         }
     }
 
