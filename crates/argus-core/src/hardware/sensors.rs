@@ -5,9 +5,12 @@
 //! firmware leaves low reference `_PSV` trip points in dormant event-driven
 //! ACPI thermal zones, latching CPU throttling until reboot.
 
+#[cfg(windows)]
+mod worker;
+
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
-use std::{cell::OnceCell, sync::Arc};
+use std::{cell::OnceCell, sync::Arc, time::Instant};
 #[cfg(windows)]
 use windows::Win32::System::Performance::PDH_HCOUNTER;
 #[cfg(windows)]
@@ -21,6 +24,8 @@ use super::clock;
 use crate::pdh::{self, Query};
 #[cfg(windows)]
 use crate::util::AlignedBuf;
+#[cfg(windows)]
+use worker::{BoundedWorker, SampleOutcome};
 
 /// CPU power domains, in watts; None when no valid reading is available.
 /// RAPL meters (`RAPL_Package0_PKG` and so on) give every domain. An ARM64 PC,
@@ -206,81 +211,235 @@ pub struct SensorSample {
 }
 
 #[cfg(windows)]
-pub(crate) struct Sensors {
-    raw_clocks: Option<clock::Query>,
-    query: Option<Query>,
-    buf: AlignedBuf,
-    nominal_mhz: OnceCell<Vec<Option<u32>>>,
-    cpu: Arc<CpuInfo>,
-    /// Direct MHz readings for logical processors and their total.
-    core_freq: Option<PDH_HCOUNTER>,
-    /// Performance relative to each processor's nominal frequency.
-    core_perf: Option<PDH_HCOUNTER>,
-    energy: Option<PDH_HCOUNTER>,
-    idle: [Option<PDH_HCOUNTER>; 3],
-    /// Samples with PDH data so far, saturating; picks when to log sources.
-    ready_samples: u8,
+#[derive(Clone, Copy)]
+struct CpuPdhRequest {
+    need_perf: bool,
 }
 
-// PDH handles are process-wide; the sampler uses them from one thread at a time.
 #[cfg(windows)]
-unsafe impl Send for Sensors {}
+struct CpuPdhReading {
+    direct_clocks: Option<(Option<u32>, Vec<u32>)>,
+    perf: Vec<(String, f64)>,
+    idle: Vec<CpuIdle>,
+}
+
+#[cfg(windows)]
+struct CpuPdhState {
+    cpu: Arc<CpuInfo>,
+    query: Query,
+    buf: AlignedBuf,
+    core_freq: Option<PDH_HCOUNTER>,
+    core_perf: Option<PDH_HCOUNTER>,
+    idle: [Option<PDH_HCOUNTER>; 3],
+}
+
+#[cfg(windows)]
+impl CpuPdhState {
+    fn open(cpu: Arc<CpuInfo>, need_direct_freq: bool) -> Option<Self> {
+        let query = Query::open()?;
+        let core_freq = if need_direct_freq {
+            query.add(w!(r"\Processor Information(*)\Actual Frequency"))
+        } else {
+            None
+        };
+        let core_perf = query.add(w!(r"\Processor Information(*)\% Processor Performance"));
+        let idle = [
+            query.add(w!(r"\Processor Information(*)\% C1 Time")),
+            query.add(w!(r"\Processor Information(*)\% C2 Time")),
+            query.add(w!(r"\Processor Information(*)\% C3 Time")),
+        ];
+        if core_freq.is_none() && core_perf.is_none() && idle.iter().all(Option::is_none) {
+            return None;
+        }
+        // Rate counters need a first collection to have something to diff against.
+        query.collect();
+        Some(Self {
+            cpu,
+            query,
+            buf: AlignedBuf::with_capacity(16 * 1024),
+            core_freq,
+            core_perf,
+            idle,
+        })
+    }
+
+    fn sample(&mut self, req: CpuPdhRequest) -> SampleOutcome<CpuPdhReading> {
+        if !self.query.collect() {
+            return SampleOutcome::keep(None);
+        }
+        let direct_clocks = self.core_freq.map(|c| {
+            let mut cores = vec![0; self.cpu.threads.len()];
+            let mut total = None;
+            pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                if name == "_Total" {
+                    total = valid_mhz(value);
+                } else if let Some(index) = self.cpu.counter_index(name) {
+                    cores[index] = valid_mhz(value).unwrap_or(0);
+                }
+            });
+            (clock_total(total, &cores, self.cpu.logical), cores)
+        });
+        let mut perf = Vec::new();
+        if req.need_perf
+            && let Some(c) = self.core_perf
+        {
+            pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                perf.push((name.to_owned(), value));
+            });
+        }
+        let mut idle = vec![CpuIdle::default(); self.cpu.threads.len()];
+        for (state, counter) in self.idle.iter().enumerate() {
+            let Some(counter) = counter else { continue };
+            pdh::each(*counter, &mut self.buf, |name, value| {
+                let Some(index) = self.cpu.counter_index(name) else {
+                    return;
+                };
+                if !value.is_finite() || !(0.0..=100.01).contains(&value) {
+                    return;
+                }
+                idle.resize_with(idle.len().max(index + 1), CpuIdle::default);
+                let reading = Some(value.min(100.0) as f32);
+                match state {
+                    0 => idle[index].c1 = reading,
+                    1 => idle[index].c2 = reading,
+                    _ => idle[index].c3 = reading,
+                }
+            });
+        }
+        SampleOutcome::keep(Some(CpuPdhReading {
+            direct_clocks,
+            perf,
+            idle,
+        }))
+    }
+}
+
+#[cfg(windows)]
+struct EnergyPdhState {
+    query: Query,
+    energy: PDH_HCOUNTER,
+    buf: AlignedBuf,
+    ready_samples: u8,
+    consecutive_failures: u8,
+}
+
+#[cfg(windows)]
+impl EnergyPdhState {
+    fn open() -> Option<Self> {
+        let Some(query) = Query::open() else {
+            log_sources(&[], PowerSource::None);
+            return None;
+        };
+        let Some(energy) = query.add(w!(r"\Energy Meter(*)\Power")) else {
+            log_sources(&[], PowerSource::None);
+            return None;
+        };
+        // Rate counters need a first collection to have something to diff against.
+        query.collect();
+        Some(Self {
+            query,
+            energy,
+            buf: AlignedBuf::with_capacity(16 * 1024),
+            ready_samples: 0,
+            consecutive_failures: 0,
+        })
+    }
+
+    fn sample(&mut self) -> SampleOutcome<CpuPower> {
+        if !self.query.collect() {
+            self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+            if self.consecutive_failures >= 3 {
+                log_sources(&[], PowerSource::None);
+                return SampleOutcome::stop(None);
+            }
+            return SampleOutcome::keep(None);
+        }
+        self.consecutive_failures = 0;
+        // The second collection: rate counters have had a baseline by then.
+        self.ready_samples = self.ready_samples.saturating_add(1);
+        if self.ready_samples == 2 {
+            let meters = pdh::array(self.energy, &mut self.buf);
+            let (power, source) = CpuPower::from_meters(&meters, CPU_RAILS);
+            log_sources(&meters, source);
+            let has_meters = meters.iter().any(|(name, _)| name != "_Total");
+            if !has_meters {
+                // Stop polling the user-mode Energy Meter provider when this
+                // machine exposes no meters at all.
+                return SampleOutcome::stop(Some(power));
+            }
+            return SampleOutcome::keep(Some(power));
+        }
+        let energy = self.energy;
+        let buf = &mut self.buf;
+        let (power, _) = CpuPower::from_each(
+            |visit| pdh::each(energy, buf, |name, mw| visit(name, mw)),
+            CPU_RAILS,
+        );
+        SampleOutcome::keep(Some(power))
+    }
+}
+
+#[cfg(windows)]
+pub(crate) struct Sensors {
+    raw_clocks: Option<clock::Query>,
+    cpu_pdh: Option<BoundedWorker<CpuPdhRequest, CpuPdhReading>>,
+    energy_pdh: Option<BoundedWorker<(), CpuPower>>,
+    nominal_mhz: OnceCell<Vec<Option<u32>>>,
+    cpu: Arc<CpuInfo>,
+}
 
 #[cfg(windows)]
 impl Sensors {
     pub fn new(cpu: Arc<CpuInfo>) -> Self {
         let raw_clocks = clock::Query::open(&cpu);
-        let query = Query::open();
-        let add = |path| query.as_ref()?.add(path);
-        let core_freq = if raw_clocks.is_none() {
-            add(w!(r"\Processor Information(*)\Actual Frequency"))
-        } else {
-            None
-        };
-        let core_perf = add(w!(r"\Processor Information(*)\% Processor Performance"));
-        let energy = add(w!(r"\Energy Meter(*)\Power"));
-        let idle = [
-            add(w!(r"\Processor Information(*)\% C1 Time")),
-            add(w!(r"\Processor Information(*)\% C2 Time")),
-            add(w!(r"\Processor Information(*)\% C3 Time")),
-        ];
-        // Rate counters need a first collection to have something to diff against.
-        if let Some(query) = &query {
-            query.collect();
-        }
+        let need_direct_freq = raw_clocks.is_none();
+        let cpu_for_pdh = cpu.clone();
+        let cpu_pdh = BoundedWorker::spawn(
+            "argus-cpu-pdh",
+            "processor-info",
+            move || CpuPdhState::open(cpu_for_pdh, need_direct_freq),
+            CpuPdhState::sample,
+        );
+        let energy_pdh = BoundedWorker::spawn(
+            "argus-energy-pdh",
+            "energy-meter",
+            EnergyPdhState::open,
+            |state, ()| state.sample(),
+        );
         Self {
             raw_clocks,
-            query,
-            buf: AlignedBuf::with_capacity(16 * 1024),
+            cpu_pdh,
+            energy_pdh,
             nominal_mhz: OnceCell::new(),
             cpu,
-            core_freq,
-            core_perf,
-            energy,
-            idle,
-            ready_samples: 0,
         }
     }
 
     pub fn sample(&mut self) -> SensorSample {
         let mut out = SensorSample::default();
-        let pdh_ready = self.query.as_ref().is_some_and(Query::collect);
-        let measured = if let Some(raw) = &mut self.raw_clocks {
-            raw.sample(&self.cpu)
-        } else {
-            let mut cores = vec![0; self.cpu.threads.len()];
-            let mut total = None;
-            if let Some(c) = self.core_freq.filter(|_| pdh_ready) {
-                pdh::each_uncapped(c, &mut self.buf, |name, value| {
-                    if name == "_Total" {
-                        total = valid_mhz(value);
-                    } else if let Some(index) = self.cpu.counter_index(name) {
-                        cores[index] = valid_mhz(value).unwrap_or(0);
-                    }
-                });
-            }
-            (clock_total(total, &cores, self.cpu.logical), cores)
+        let poll_started = Instant::now();
+        let raw_measured = self.raw_clocks.as_mut().map(|raw| raw.sample(&self.cpu));
+        let need_perf = match &raw_measured {
+            Some((_, cores)) => cores.len() != self.cpu.logical as usize || cores.contains(&0),
+            None => true,
         };
+        let req = CpuPdhRequest { need_perf };
+        if let Some(worker) = &mut self.cpu_pdh {
+            worker.start_poll(req);
+        }
+        if let Some(worker) = &mut self.energy_pdh {
+            worker.start_poll(());
+        }
+
+        let cpu_reading = self
+            .cpu_pdh
+            .as_mut()
+            .and_then(|worker| worker.finish_poll(poll_started, || req));
+        let measured = raw_measured.unwrap_or_else(|| {
+            cpu_reading
+                .and_then(|reading| reading.direct_clocks.clone())
+                .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
+        });
         (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
             &self.cpu,
             measured,
@@ -295,58 +454,29 @@ impl Sensors {
                     .as_slice()
             },
             |visit| {
-                if let Some(c) = self.core_perf.filter(|_| pdh_ready) {
-                    pdh::each_uncapped(c, &mut self.buf, |name, value| visit(name, value));
+                if let Some(reading) = cpu_reading {
+                    for (name, value) in &reading.perf {
+                        visit(name, *value);
+                    }
                 }
             },
         );
-        if !pdh_ready {
-            return out;
+        if let Some(reading) = cpu_reading {
+            out.idle = reading.idle.clone();
         }
-        out.idle
-            .resize_with(self.cpu.threads.len(), CpuIdle::default);
-        for (state, counter) in self.idle.iter().enumerate() {
-            let Some(counter) = counter else { continue };
-            pdh::each(*counter, &mut self.buf, |name, value| {
-                let Some(index) = self.cpu.counter_index(name) else {
-                    return;
-                };
-                if !value.is_finite() || !(0.0..=100.01).contains(&value) {
-                    return;
-                }
-                out.idle
-                    .resize_with(out.idle.len().max(index + 1), CpuIdle::default);
-                let reading = Some(value.min(100.0) as f32);
-                match state {
-                    0 => out.idle[index].c1 = reading,
-                    1 => out.idle[index].c2 = reading,
-                    _ => out.idle[index].c3 = reading,
-                }
-            });
+        if let Some(power) = self
+            .energy_pdh
+            .as_mut()
+            .and_then(|worker| worker.finish_poll(poll_started, || ()))
+        {
+            out.power = power.clone();
         }
-
-        // The second collection: rate counters have had a baseline by then.
-        self.ready_samples = self.ready_samples.saturating_add(1);
-        if self.ready_samples == 2 {
-            let meters = self
-                .energy
-                .map(|c| pdh::array(c, &mut self.buf))
-                .unwrap_or_default();
-            let (power, source) = CpuPower::from_meters(&meters, CPU_RAILS);
-            out.power = power;
-            log_sources(&meters, source);
-        } else {
-            let energy = self.energy;
-            let buf = &mut self.buf;
-            let (power, _) = CpuPower::from_each(
-                |visit| {
-                    if let Some(c) = energy {
-                        pdh::each(c, buf, |name, mw| visit(name, mw));
-                    }
-                },
-                CPU_RAILS,
-            );
-            out.power = power;
+        if self
+            .energy_pdh
+            .as_ref()
+            .is_some_and(BoundedWorker::is_stopped)
+        {
+            self.energy_pdh = None;
         }
         out
     }
@@ -791,6 +921,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "read-only CPU clock counters using the current account"]
     fn live_cpu_clocks() {
@@ -800,6 +931,10 @@ mod tests {
         let named = named_query
             .as_ref()
             .and_then(|q| q.add(w!(r"\Processor Information(*)\Actual Frequency")));
+        let perf_counter = named_query
+            .as_ref()
+            .and_then(|q| q.add(w!(r"\Processor Information(*)\% Processor Performance")));
+        let mut buf = AlignedBuf::with_capacity(16 * 1024);
         if let Some(q) = &named_query {
             q.collect();
         }
@@ -812,12 +947,11 @@ mod tests {
             "performance percentage",
         ] {
             if path == "PCW without PDH" && saved.is_none() {
-                saved = sensors.query.take();
+                saved = sensors.cpu_pdh.take();
             }
             if path == "performance percentage" {
-                sensors.query = saved.take();
+                sensors.cpu_pdh = saved.take();
                 sensors.raw_clocks = None;
-                sensors.core_freq = None;
             }
             std::thread::sleep(std::time::Duration::from_millis(600));
             let started = std::time::Instant::now();
@@ -826,7 +960,7 @@ mod tests {
             let reference = named
                 .filter(|_| named_query.as_ref().is_some_and(Query::collect))
                 .and_then(|c| {
-                    pdh::array_uncapped(c, &mut sensors.buf)
+                    pdh::array_uncapped(c, &mut buf)
                         .into_iter()
                         .find(|(n, _)| n == "_Total")
                         .and_then(|(_, v)| valid_mhz(v))
@@ -847,8 +981,8 @@ mod tests {
                 let mhz = ((delta + base / 2) / base) as u32;
                 println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
                 assert_eq!(sample.cpu_mhz, Some(mhz));
-            } else if let Some(perf) = sensors.core_perf {
-                for (name, percent) in pdh::array_uncapped(perf, &mut sensors.buf) {
+            } else if let Some(perf) = perf_counter {
+                for (name, percent) in pdh::array_uncapped(perf, &mut buf) {
                     if let Some(index) = cpu.counter_index(&name)
                         && let Some(base) = sensors.nominal_mhz.get().and_then(|refs| refs[index])
                     {
