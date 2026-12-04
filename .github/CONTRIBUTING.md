@@ -52,6 +52,10 @@ pnpm commitlint origin/main..HEAD
 - 采集层只使用 NT 原生接口与 Win32 API，不引入 WMI；标准用户权限下必须能正常工作。
 - 文本文件使用 LF 换行，`.bat` 文件使用 CRLF。
 
+## AI 辅助贡献
+
+使用 AI 辅助编写的 Issue 与拉取请求，须在正文中注明 AI 辅助编写，并写明所使用的模型型号与版本。无论是正文整理还是代码与文档编写，均须写出具体的模型名称与版本号，不要仅标注“AI”或工具名称。
+
 ## 许可
 
 提交到本仓库的贡献，按与项目相同的 [GNU Affero General Public License 第 3 版或任何更高版本](../LICENSE)（AGPL-3.0-or-later）授权。
