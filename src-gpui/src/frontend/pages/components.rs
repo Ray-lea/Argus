@@ -5,12 +5,13 @@
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
 mod thresholds;
+mod value_format;
 
 use super::section_rail::RailEntry;
 use super::*;
 use crate::frontend::monitors::{
-    Kind, Monitor, absent_name, arrange, arranged, device_kind, devices, main_gpu_key,
-    metric_color, metric_key, with_kinds, with_metrics,
+    Kind, Monitor, PagePreviews, absent_name, arrange, arranged, device_kind, devices,
+    main_gpu_key, metric_color, metric_key, with_kinds, with_metrics,
 };
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
@@ -1440,7 +1441,9 @@ impl Desktop {
             cx,
         );
         let labels = monitor.style == TaskbarStyle::Labels;
-        let style = self.style_card(monitor.style, window, cx);
+        let previews = self.page_previews(window);
+        let style = self.style_card(monitor.style, &previews, cx);
+        let format = self.format_card(&monitor.format, &previews, cx);
         let rows = self.segments(
             "setting-taskbarRows",
             [(2u8, "two"), (1u8, "one")]
@@ -1584,6 +1587,7 @@ impl Desktop {
                 vec![colored],
             ));
         }
+        cards.push(format);
         cards.extend([
             self.setting_text(
                 "taskbarSize",
@@ -1623,93 +1627,33 @@ impl Desktop {
     /// card has the room, else two by two: the cards go in pairs, and the
     /// second pair wraps.
     fn style_card(
-        &mut self,
+        &self,
         chosen: TaskbarStyle,
-        window: &mut Window,
+        previews: &PagePreviews,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.nav.palette;
-        let (previews, ground) = self.page_previews(window);
-        let (test, anchors) = (self.options.test, self.nav.anchors.clone());
         let mut cards = TASKBAR_STYLES
             .iter()
             .enumerate()
             .map(|(index, style)| {
                 let style: &'static str = style;
                 let on = TaskbarStyle::from(style.to_owned()) == chosen;
-                let name = label(&format!("components.taskbar.style.{style}"));
-                let anchor = SharedString::from(format!("taskbarStyle-{style}"));
-                // Scaled down to fit the card, never up, and on whole pixels
-                // at its own size.
-                let preview = previews.get(index).cloned().flatten().map(|image| {
-                    canvas(
-                        |_, _, _| {},
-                        move |bounds, _, window, _| {
-                            let scale = window.scale_factor();
-                            let size = image.size(0);
-                            let width = u32::from(size.width) as f32 / scale;
-                            let height = u32::from(size.height) as f32 / scale;
-                            let fit = (f32::from(bounds.size.width) / width)
-                                .min(f32::from(bounds.size.height) / height)
-                                .min(1.);
-                            let size = gpui_kit::size(px(width * fit), px(height * fit));
-                            let origin = bounds.center() - point(size.width / 2., size.height / 2.);
-                            let at = Bounds::new(
-                                point(window.pixel_snap(origin.x), window.pixel_snap(origin.y)),
-                                size,
-                            );
-                            let _ = window.paint_image(at, at, Corners::default(), image, 0, false);
-                        },
-                    )
-                    .size_full()
-                });
-                Button::new(anchor.clone())
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .flex_col()
-                    .items_stretch()
-                    .justify_start()
-                    .gap(px(6.))
-                    .p(px(4.))
-                    .rounded(px(7.))
-                    .border_1()
-                    .border_color(if on { p.accent } else { p.stroke_strong })
-                    .when(on, |card| card.bg(p.accent.opacity(0.08)))
-                    .hover(move |card| card.bg(if on { p.accent.opacity(0.12) } else { p.hover }))
-                    .active(move |card| card.bg(p.press))
-                    .role(Role::RadioButton)
-                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                    .accessibility_label(name.clone())
-                    .child(
-                        div()
-                            .h(px(STYLE_PREVIEW))
-                            .rounded(px(4.))
-                            .bg(ground)
-                            .overflow_hidden()
-                            .children(preview),
-                    )
-                    .child(style_caption(name, on, p))
-                    // Where tests take hold of it.
-                    .when(test, |card| {
-                        let anchors = anchors.clone();
-                        card.child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    anchors.borrow_mut().insert(anchor.clone(), bounds);
-                                },
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.taskbar_choice(TaskbarChoice::Style(style), window, cx);
-                        cx.notify();
-                    }))
-                    .into_any_element()
+                self.preview_card(
+                    format!("taskbarStyle-{style}"),
+                    label(&format!("components.taskbar.style.{style}")),
+                    None,
+                    on,
+                    Preview {
+                        image: previews.styles.get(index).cloned().flatten(),
+                        ground: previews.ground,
+                        span: None,
+                    },
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.taskbar_choice(TaskbarChoice::Style(style), window, cx);
+                    cx.notify();
+                }))
+                .into_any_element()
             })
             .collect::<Vec<_>>();
         let second = cards.split_off(2);
@@ -1738,6 +1682,73 @@ impl Desktop {
         )
     }
 
+    /// A choice shown as a card (a style of the taskbar monitor, a number
+    /// format): its preview on the taskbar's colour, its name beside a radio
+    /// mark and, where there is more to say, what it does under the name.
+    /// Tests take hold of it by `anchor`; the caller says what a click does.
+    fn preview_card(
+        &self,
+        anchor: String,
+        name: String,
+        detail: Option<String>,
+        on: bool,
+        preview: Preview,
+    ) -> Button {
+        let p = self.nav.palette;
+        let anchor = SharedString::from(anchor);
+        Button::new(anchor.clone())
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .flex_col()
+            .items_stretch()
+            .justify_start()
+            .gap(px(6.))
+            .p(px(CARD_PADDING))
+            .when(detail.is_some(), |card| card.pb(px(8.)))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(if on { p.accent } else { p.stroke_strong })
+            .when(on, |card| card.bg(p.accent.opacity(0.08)))
+            .hover(move |card| card.bg(if on { p.accent.opacity(0.12) } else { p.hover }))
+            .active(move |card| card.bg(p.press))
+            .role(Role::RadioButton)
+            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .accessibility_label(name.clone())
+            .child(
+                div()
+                    .h(px(STYLE_PREVIEW))
+                    .rounded(px(4.))
+                    .bg(preview.ground)
+                    .overflow_hidden()
+                    .children(
+                        preview
+                            .image
+                            .map(|image| preview_image(image, preview.span)),
+                    ),
+            )
+            .child(style_caption(name, on, p))
+            .when_some(detail, |card, detail| {
+                card.child(
+                    div()
+                        .pl(px(CAPTION_TEXT))
+                        .pr(px(CAPTION_PADDING))
+                        .text_size(theme::font(12.))
+                        .line_height(theme::line_height())
+                        .text_color(p.muted)
+                        .child(detail),
+                )
+            })
+            // Where tests take hold of it.
+            .when(self.options.test, |card| {
+                card.child(crate::frontend::layout::anchor_probe(
+                    anchor,
+                    self.nav.anchors.clone(),
+                ))
+            })
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    }
+
     /// Where Settings points to the tray's settings on this page.
     pub(in crate::frontend) fn components_link(&self, cx: &mut Context<Self>) -> AnyElement {
         let open = self
@@ -1761,9 +1772,54 @@ impl Desktop {
     }
 }
 
-fn style_caption(name: String, on: bool, p: Palette) -> Div {
-    let mark = div()
-        .size(px(14.))
+/// What a preview card shows above its name: its image once drawn, on the
+/// taskbar's colour. Cards side by side whose images should show at one
+/// scale give the widest image's width in device pixels as `span`.
+struct Preview {
+    image: Option<Arc<RenderImage>>,
+    ground: Hsla,
+    span: Option<u32>,
+}
+
+/// A preview in its box: scaled down to fit, never up, and on whole pixels
+/// at its own size. With a `span` it scales as an image that wide would.
+fn preview_image(image: Arc<RenderImage>, span: Option<u32>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let scale = window.scale_factor();
+            let size = image.size(0);
+            let width = u32::from(size.width) as f32 / scale;
+            let height = u32::from(size.height) as f32 / scale;
+            let span = span.map_or(width, |span| span as f32 / scale);
+            let fit = (f32::from(bounds.size.width) / span)
+                .min(f32::from(bounds.size.height) / height)
+                .min(1.);
+            let size = gpui_kit::size(px(width * fit), px(height * fit));
+            let origin = bounds.center() - point(size.width / 2., size.height / 2.);
+            let at = Bounds::new(
+                point(window.pixel_snap(origin.x), window.pixel_snap(origin.y)),
+                size,
+            );
+            let _ = window.paint_image(at, at, Corners::default(), image, 0, false);
+        },
+    )
+    .size_full()
+}
+
+/// A preview card's border and padding, and its caption's padding: the
+/// radio mark of a card's name sits this far in.
+const CARD_PADDING: f32 = 4.;
+const CAPTION_PADDING: f32 = 2.;
+/// A radio mark, and where the name beside it starts in its caption.
+const MARK: f32 = 14.;
+const MARK_GAP: f32 = 6.;
+const CAPTION_TEXT: f32 = CAPTION_PADDING + MARK + MARK_GAP;
+
+/// The round mark of a choice, filled when chosen.
+fn radio_mark(on: bool, p: Palette) -> Div {
+    div()
+        .size(px(MARK))
         .flex_shrink_0()
         .rounded_full()
         .border_1()
@@ -1773,17 +1829,20 @@ fn style_caption(name: String, on: bool, p: Palette) -> Div {
         .justify_center()
         .when(on, |mark| {
             mark.child(div().size(px(6.)).rounded_full().bg(p.accent))
-        });
+        })
+}
+
+fn style_caption(name: String, on: bool, p: Palette) -> Div {
     div()
         .min_h(px(20.))
-        .px(px(2.))
+        .px(px(CAPTION_PADDING))
         .flex()
         .items_center()
-        .gap(px(6.))
+        .gap(px(MARK_GAP))
         .text_size(theme::font(13.))
         .line_height(theme::line_height())
         .text_color(p.ink)
-        .child(mark)
+        .child(radio_mark(on, p))
         .child(div().min_w_0().truncate().child(name))
 }
 

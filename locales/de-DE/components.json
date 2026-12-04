@@ -256,6 +256,61 @@
     "opacity": {
       "title": "Deckkraft",
       "desc": "Deckkraft von Text und Kacheln der Taskleistenanzeige; das Fenster zeichnet keinen Hintergrund, die Taskleiste scheint durch."
+    },
+    "format": {
+      "title": "Zahlenformat",
+      "desc": "Schreibweise der Werte in der Taskleistenanzeige; die Desktopanzeige bleibt unverändert.",
+      "standard": {
+        "title": "Standard",
+        "desc": "Wie in der Desktopanzeige"
+      },
+      "compact": {
+        "title": "Kompakt",
+        "desc": "Datenraten nur mit dem Anfangsbuchstaben der Einheit"
+      },
+      "steady": {
+        "title": "Geglättet",
+        "desc": "Mittelwert der letzten 3 Messwerte"
+      },
+      "custom": "Benutzerdefiniert",
+      "unfold": "Optionen anzeigen",
+      "fold": "Optionen ausblenden",
+      "brief": {
+        "title": "Schreibweise der Datenraten",
+        "desc": "Die Kurzform lässt B und /s weg und behält nur den Anfangsbuchstaben der Einheit."
+      },
+      "megabytes": {
+        "title": "Kleinste Einheit der Datenraten",
+        "desc": "Mit {unit} erscheinen auch Datenraten unter 1 {unit} in {unit}.",
+        "auto": "Automatisch"
+      },
+      "decimals": {
+        "title": "Nachkommastellen",
+        "desc": "Nachkommastellen von Prozenten, Temperaturen und Datenraten; Automatisch entspricht der Desktopanzeige.",
+        "auto": "Automatisch",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Prozentzeichen",
+        "desc": "Ausgeblendet stehen Prozente als bloße Zahlen.",
+        "show": "Anzeigen",
+        "hide": "Ausblenden"
+      },
+      "average": {
+        "title": "Glättung",
+        "desc": "Zeigt den Mittelwert der letzten Messwerte; Erfassung, Schwellenwerte und Verlauf bleiben unverändert.",
+        "off": "Aus",
+        "two": "Mittel aus 2",
+        "three": "Mittel aus 3"
+      },
+      "summary": {
+        "brief": "Kurze Datenraten",
+        "megabytes": "Mindestens {unit}",
+        "whole": "Ganze Zahlen",
+        "tenths": "1 Nachkommastelle",
+        "bare": "Ohne %-Zeichen"
+      }
     }
   },
   "planned": {

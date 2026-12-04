@@ -256,6 +256,61 @@
     "opacity": {
       "title": "Opacité",
       "desc": "Opacité du texte et des tuiles du moniteur ; la fenêtre ne dessine pas de fond, la barre des tâches reste donc visible."
+    },
+    "format": {
+      "title": "Format des valeurs",
+      "desc": "Façon dont le moniteur de barre des tâches écrit les valeurs ; le moniteur de bureau n’est pas modifié.",
+      "standard": {
+        "title": "Standard",
+        "desc": "Comme sur le moniteur de bureau"
+      },
+      "compact": {
+        "title": "Compact",
+        "desc": "Débits avec la seule initiale de l’unité"
+      },
+      "steady": {
+        "title": "Stable",
+        "desc": "Moyenne des 3 dernières mesures"
+      },
+      "custom": "Personnalisé",
+      "unfold": "Afficher les options",
+      "fold": "Masquer les options",
+      "brief": {
+        "title": "Écriture des débits",
+        "desc": "La forme courte omet B et /s et ne garde que l’initiale de l’unité."
+      },
+      "megabytes": {
+        "title": "Plus petite unité des débits",
+        "desc": "Avec {unit}, les débits inférieurs à 1 {unit} s’affichent aussi en {unit}.",
+        "auto": "Automatique"
+      },
+      "decimals": {
+        "title": "Décimales",
+        "desc": "Décimales des pourcentages, températures et débits ; Automatique reprend le moniteur de bureau.",
+        "auto": "Automatique",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Signe pour cent",
+        "desc": "Masqué, les pourcentages s’affichent comme de simples nombres.",
+        "show": "Afficher",
+        "hide": "Masquer"
+      },
+      "average": {
+        "title": "Lissage",
+        "desc": "Affiche la moyenne des dernières mesures ; les mesures, les seuils et l’historique ne changent pas.",
+        "off": "Désactivé",
+        "two": "Moyenne de 2",
+        "three": "Moyenne de 3"
+      },
+      "summary": {
+        "brief": "Débits courts",
+        "megabytes": "Au moins {unit}",
+        "whole": "Nombres entiers",
+        "tenths": "1 décimale",
+        "bare": "Sans signe %"
+      }
     }
   },
   "planned": {

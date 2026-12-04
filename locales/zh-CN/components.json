@@ -256,6 +256,61 @@
     "opacity": {
       "title": "不透明度",
       "desc": "任务栏监控文字与卡片的不透明度；窗口不绘制底板，任务栏底色始终透出。"
+    },
+    "format": {
+      "title": "数值格式",
+      "desc": "任务栏监控中数值的写法，桌面监控不受影响。",
+      "standard": {
+        "title": "标准",
+        "desc": "与桌面监控相同"
+      },
+      "compact": {
+        "title": "紧凑",
+        "desc": "速率仅写单位的首字母"
+      },
+      "steady": {
+        "title": "平稳",
+        "desc": "显示最近 3 次采样的平均值"
+      },
+      "custom": "自定义",
+      "unfold": "调整各项",
+      "fold": "收起",
+      "brief": {
+        "title": "速率写法",
+        "desc": "简洁写法省去 B 与 /s，仅写单位的首字母。"
+      },
+      "megabytes": {
+        "title": "速率的最小单位",
+        "desc": "选择 {unit} 后，低于 1 {unit} 的速率也以 {unit} 显示。",
+        "auto": "自动"
+      },
+      "decimals": {
+        "title": "小数位",
+        "desc": "百分比、温度与速率保留的小数位数；自动时与桌面监控相同。",
+        "auto": "自动",
+        "none": "0 位",
+        "one": "1 位"
+      },
+      "percent": {
+        "title": "百分号",
+        "desc": "隐藏后百分比仅写数字。",
+        "show": "显示",
+        "hide": "隐藏"
+      },
+      "average": {
+        "title": "数值平滑",
+        "desc": "按最近几次采样的平均值显示；采样、阈值判定与历史记录不受影响。",
+        "off": "关",
+        "two": "2 次平均",
+        "three": "3 次平均"
+      },
+      "summary": {
+        "brief": "简洁写法",
+        "megabytes": "至少 {unit}",
+        "whole": "取整",
+        "tenths": "1 位小数",
+        "bare": "不显示 %"
+      }
     }
   },
   "planned": {

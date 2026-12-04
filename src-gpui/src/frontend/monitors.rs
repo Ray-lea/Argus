@@ -6,7 +6,11 @@
 //! default device, or of one GPU, disk or network adapter of several.
 use super::pages::components::{TASKBAR_STYLES, TaskbarChoice};
 use super::*;
-use crate::settings::{DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle};
+use crate::settings::{
+    DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle, ValueFormat,
+};
+use argus_view_logic::units::ByteUnit;
+use argus_view_logic::value_format::PRESETS;
 use desk::{Curve, Drawn};
 
 mod desk;
@@ -155,6 +159,14 @@ impl QueuedMonitorChanges {
     }
 }
 
+/// What the components page shows of the taskbar monitor: its look in each
+/// style and in each format on offer, and the taskbar's colour under them.
+pub(in crate::frontend) struct PagePreviews {
+    pub styles: Vec<Option<Arc<RenderImage>>>,
+    pub formats: Vec<Option<Arc<RenderImage>>>,
+    pub ground: Hsla,
+}
+
 #[derive(Default)]
 pub(in crate::frontend) struct Monitors {
     desk: Option<Open>,
@@ -178,6 +190,15 @@ pub(in crate::frontend) struct Monitors {
     /// How long the readings have been past their limits, for those whose
     /// colour waits for a hold (`settle`): both monitors read it.
     heat: Heat,
+    /// The taskbar's latest values, for a format that averages them.
+    recent: Recent,
+    /// The taskbar monitor's labels in each format on offer, for the
+    /// components page, and what they were drawn for.
+    format_previews: Option<(u64, Vec<Option<Arc<RenderImage>>>)>,
+    /// The components page shows the choices of a format of one's own.
+    pub(in crate::frontend) format_open: bool,
+    /// The values the taskbar monitor was last given, for a test's checks.
+    taskbar_values: Vec<Vec<String>>,
 }
 
 fn quantized_fraction(value: Option<f64>) -> Option<u16> {
@@ -590,6 +611,7 @@ impl Desktop {
     ) {
         self.monitors.previews.clear();
         self.monitors.previews.shrink_to_fit();
+        self.monitors.format_previews = None;
         crate::shell::clear_preview_painter();
         if !keep_page_previews {
             release_page_previews(
@@ -717,13 +739,28 @@ impl Desktop {
     fn refresh_taskbar_monitor(&mut self) {
         let taskbar = &self.held.settings.taskbar_monitor;
         if !taskbar.enabled {
+            // Averages start again once it shows again.
+            self.monitors.recent = Recent::default();
             return;
         }
-        let (metrics, curves) = (
+        let (metrics, curves, format) = (
             taskbar.metrics.clone(),
             taskbar.style == TaskbarStyle::Curves,
+            taskbar.format,
         );
-        let shown = self.monitor_gauges(&metrics);
+        let mut shown = self.monitor_gauges(&metrics);
+        write_values(
+            &mut shown,
+            &format,
+            &mut self.monitors.recent,
+            self.snapshot.as_ref().map(|snapshot| snapshot.seq),
+        );
+        if self.options.test {
+            self.monitors.taskbar_values = shown
+                .iter()
+                .map(|gauge| gauge.parts.iter().map(|part| part.text.clone()).collect())
+                .collect();
+        }
         // Only curves need the readings' recent values.
         let timeline = curves.then_some(&self.charts.timeline);
         crate::shell::set_taskbar_readings(taskbar_groups(&shown, timeline));
@@ -844,6 +881,7 @@ impl Desktop {
     pub(in crate::frontend) fn restyle_monitors(&mut self, cx: &mut Context<Self>) {
         desk::clear_width_cache();
         self.monitors.previews.clear();
+        self.monitors.format_previews = None;
         if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             view.update(cx, |_, cx| cx.notify());
         }
@@ -960,6 +998,11 @@ impl Desktop {
                 .flatten()
                 .collect();
         }
+        // Written in its format, but as the latest sample alone.
+        let format = ValueFormat {
+            average: 1,
+            ..monitor.format
+        };
         let key = super::charts::hash_of((
             shown.iter().map(Reading::text).collect::<Vec<_>>(),
             String::from(monitor.size),
@@ -968,6 +1011,7 @@ impl Desktop {
             monitor.opacity,
             light,
             scale.to_bits(),
+            (format, self.bits(), ByteUnit::current().key()),
         ));
         let cache = &mut self.monitors.previews;
         match cache.iter().position(|(drawn, _)| *drawn == key) {
@@ -976,15 +1020,14 @@ impl Desktop {
                 cache.insert(0, entry);
             }
             None => {
-                let groups = taskbar_groups(
-                    &gauges(
-                        self.snapshot.as_deref(),
-                        &shown,
-                        self.bits(),
-                        &self.held.settings.thresholds,
-                    ),
-                    Some(&self.charts.timeline),
+                let mut shown = gauges(
+                    self.snapshot.as_deref(),
+                    &shown,
+                    self.bits(),
+                    &self.held.settings.thresholds,
                 );
+                write_values(&mut shown, &format, &mut Recent::default(), None);
+                let groups = taskbar_groups(&shown, Some(&self.charts.timeline));
                 let base = crate::shell::TaskbarLook::from(monitor);
                 let previews = TASKBAR_STYLES
                     .iter()
@@ -1035,15 +1078,57 @@ impl Desktop {
         }
     }
 
-    /// The previews for the components page in the main window, and the
-    /// taskbar's colour under them; those it no longer shows leave the
-    /// window's atlas.
-    pub(in crate::frontend) fn page_previews(
-        &mut self,
-        window: &mut Window,
-    ) -> (Vec<Option<Arc<RenderImage>>>, Hsla) {
+    /// The taskbar monitor's labels in each format on offer (`PRESETS`),
+    /// on made-up readings, in its size, colours and opacity: drawn again
+    /// only when what they show changed, as the styles' are.
+    fn format_previews(&mut self, scale: f32) -> Vec<Option<Arc<RenderImage>>> {
+        let monitor = &self.held.settings.taskbar_monitor;
+        let light = crate::shell::taskbar_light();
+        let bits = self.bits();
+        let key = super::charts::hash_of((
+            String::from(monitor.size),
+            monitor.colored,
+            monitor.opacity,
+            light,
+            scale.to_bits(),
+            bits,
+            ByteUnit::current().key(),
+        ));
+        if let Some((drawn, previews)) = &self.monitors.format_previews
+            && *drawn == key
+        {
+            return previews.clone();
+        }
+        let look = crate::shell::TaskbarLook {
+            style: TaskbarStyle::Labels,
+            rows: 2,
+            ..crate::shell::TaskbarLook::from(monitor)
+        };
+        let sample = format_sample(bits);
+        let previews = PRESETS
+            .iter()
+            .map(|(_, format)| {
+                let mut shown = sample.clone();
+                write_values(&mut shown, format, &mut Recent::default(), None);
+                let groups = taskbar_groups(&shown, None);
+                let (width, height, pixels) =
+                    crate::shell::taskbar_preview(&groups, look, light, scale)?;
+                let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
+                Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+            })
+            .collect::<Vec<_>>();
+        self.monitors.format_previews = Some((key, previews.clone()));
+        previews
+    }
+
+    /// The previews for the components page in the main window: the
+    /// styles', the formats', and the taskbar's colour under them; those it
+    /// no longer shows leave the window's atlas.
+    pub(in crate::frontend) fn page_previews(&mut self, window: &mut Window) -> PagePreviews {
         self.monitors.main_window = Some(window.window_handle());
-        let (previews, ground) = self.taskbar_previews(window.scale_factor());
+        let (styles, ground) = self.taskbar_previews(window.scale_factor());
+        let formats = self.format_previews(window.scale_factor());
+        let previews = styles.iter().chain(&formats).cloned().collect::<Vec<_>>();
         let old = std::mem::replace(&mut self.monitors.page_previews, previews.clone());
         let mut dropped = false;
         for image in old.into_iter().flatten() {
@@ -1059,7 +1144,11 @@ impl Desktop {
         if dropped {
             window.invalidate_render_cache();
         }
-        (previews, ground)
+        PagePreviews {
+            styles,
+            formats,
+            ground,
+        }
     }
 
     /// A control of the taskbar monitor's panel, as if used, by the key the
@@ -1238,6 +1327,10 @@ impl Desktop {
             "taskbarRows": taskbar.rows,
             "taskbarColored": taskbar.colored,
             "taskbarOpacity": taskbar.opacity,
+            "taskbarFormat": taskbar.format,
+            // The values it was last given, in its format: a list per
+            // reading.
+            "taskbarValues": self.monitors.taskbar_values,
             // The kinds of reading as arranged, for each monitor.
             "kinds": {
                 "desktop": kinds(&settings.desktop_monitor.order),
@@ -1288,6 +1381,7 @@ mod tests {
                 text: text.into(),
                 widest: "100%".into(),
                 value: None,
+                figure: None,
             }],
             fraction,
             bar: fraction.is_some(),

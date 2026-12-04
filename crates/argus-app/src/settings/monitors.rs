@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MONITOR_OPACITIES, Metric, Reading,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
+    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat,
 };
 use serde::{Deserialize, Serialize};
 
@@ -127,12 +128,16 @@ pub struct TaskbarMonitorPatch {
     pub colored: Option<bool>,
     pub opacity: Option<u8>,
     pub display: Option<String>,
+    pub format: Option<ValueFormat>,
 }
 
 impl TaskbarMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .format
+                .is_none_or(|format| (1..=MAX_AVERAGE).contains(&format.average))
     }
 
     pub fn merge(&mut self, newer: Self) {
@@ -166,6 +171,9 @@ impl TaskbarMonitorPatch {
         if newer.display.is_some() {
             self.display = newer.display;
         }
+        if newer.format.is_some() {
+            self.format = newer.format;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -198,6 +206,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(display) = self.display {
             monitor.display = display;
+        }
+        if let Some(format) = self.format {
+            monitor.format = format.sanitized();
         }
     }
 }

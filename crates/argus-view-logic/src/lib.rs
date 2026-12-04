@@ -26,5 +26,6 @@ pub mod selection;
 pub mod taskbar_layout;
 pub mod units;
 pub mod update_notice;
+pub mod value_format;
 pub mod views;
 pub mod visibility;

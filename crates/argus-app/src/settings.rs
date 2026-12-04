@@ -171,9 +171,9 @@ impl From<TrayMenu> for String {
 }
 
 pub use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MONITOR_OPACITIES,
-    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    lenient_metrics, lenient_monitor, lenient_order,
+    Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
+    MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle,
+    Thresholds, ValueFormat, lenient_metrics, lenient_monitor, lenient_order,
 };
 
 /// Which releases count as updates.
@@ -443,6 +443,7 @@ impl Settings {
             self.taskbar_monitor.opacity = 100;
         }
         self.taskbar_monitor.rows = self.taskbar_monitor.rows.clamp(1, 2);
+        self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         // A hand edit to a limit: values that cannot be used, holds on offer
         // nowhere.
         self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
@@ -727,6 +728,12 @@ mod tests {
         sparse.taskbar_monitor.rows = 1;
         sparse.taskbar_monitor.colored = true;
         sparse.taskbar_monitor.opacity = 60;
+        sparse.taskbar_monitor.format.average = 3;
+        let written: serde_json::Value = serde_json::from_slice(&saved(&sparse).unwrap()).unwrap();
+        assert_eq!(
+            written["taskbarMonitor"]["format"],
+            serde_json::json!({ "average": 3 })
+        );
         let restored: Settings = serde_json::from_slice(&saved(&sparse).unwrap()).unwrap();
         assert_eq!(restored.taskbar_monitor, sparse.taskbar_monitor);
         // Everything round-trips.
@@ -762,6 +769,13 @@ mod tests {
                 opacity: 70,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),
+                format: ValueFormat {
+                    brief: true,
+                    megabytes: true,
+                    decimals: Decimals::None,
+                    bare: true,
+                    average: 2,
+                },
             },
             ..Settings::default()
         };

@@ -256,6 +256,61 @@
     "opacity": {
       "title": "Opacidad",
       "desc": "Opacidad del texto y las tarjetas del monitor; la ventana no dibuja fondo, así que la barra de tareas siempre se ve detrás."
+    },
+    "format": {
+      "title": "Formato de los valores",
+      "desc": "Cómo escribe los valores el monitor en la barra de tareas; el monitor de escritorio no cambia.",
+      "standard": {
+        "title": "Estándar",
+        "desc": "Como en el monitor de escritorio"
+      },
+      "compact": {
+        "title": "Compacto",
+        "desc": "Velocidades solo con la inicial de la unidad"
+      },
+      "steady": {
+        "title": "Estable",
+        "desc": "Media de las 3 últimas muestras"
+      },
+      "custom": "Personalizado",
+      "unfold": "Mostrar opciones",
+      "fold": "Ocultar opciones",
+      "brief": {
+        "title": "Escritura de las velocidades",
+        "desc": "La forma breve omite B y /s y deja solo la inicial de la unidad."
+      },
+      "megabytes": {
+        "title": "Unidad mínima de velocidad",
+        "desc": "Con {unit}, las velocidades inferiores a 1 {unit} también se muestran en {unit}.",
+        "auto": "Automática"
+      },
+      "decimals": {
+        "title": "Decimales",
+        "desc": "Decimales de porcentajes, temperaturas y velocidades; Automático coincide con el monitor de escritorio.",
+        "auto": "Automático",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Signo de porcentaje",
+        "desc": "Si se oculta, los porcentajes se muestran solo como números.",
+        "show": "Mostrar",
+        "hide": "Ocultar"
+      },
+      "average": {
+        "title": "Suavizado",
+        "desc": "Muestra la media de las últimas muestras; el muestreo, los umbrales y el historial no cambian.",
+        "off": "Desactivado",
+        "two": "Media de 2",
+        "three": "Media de 3"
+      },
+      "summary": {
+        "brief": "Velocidades breves",
+        "megabytes": "Al menos {unit}",
+        "whole": "Números enteros",
+        "tenths": "1 decimal",
+        "bare": "Sin signo %"
+      }
     }
   },
   "planned": {

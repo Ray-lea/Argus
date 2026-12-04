@@ -256,6 +256,61 @@
     "opacity": {
       "title": "Opacity",
       "desc": "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through."
+    },
+    "format": {
+      "title": "Number format",
+      "desc": "How the taskbar monitor writes its values; the desktop monitor is not affected.",
+      "standard": {
+        "title": "Standard",
+        "desc": "As on the desktop monitor"
+      },
+      "compact": {
+        "title": "Compact",
+        "desc": "Rates by their unit's first letter"
+      },
+      "steady": {
+        "title": "Steady",
+        "desc": "Average of the latest 3 samples"
+      },
+      "custom": "Custom",
+      "unfold": "Show options",
+      "fold": "Hide options",
+      "brief": {
+        "title": "Rate style",
+        "desc": "Brief rates drop B and /s, keeping only the unit's first letter."
+      },
+      "megabytes": {
+        "title": "Smallest rate unit",
+        "desc": "With {unit}, rates below 1 {unit} show in {unit} too.",
+        "auto": "Auto"
+      },
+      "decimals": {
+        "title": "Decimals",
+        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
+        "auto": "Auto",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Percent sign",
+        "desc": "When hidden, percents show as numbers alone.",
+        "show": "Show",
+        "hide": "Hide"
+      },
+      "average": {
+        "title": "Smoothing",
+        "desc": "Shows the average of the latest samples; sampling, thresholds and history are unaffected.",
+        "off": "Off",
+        "two": "Average of 2",
+        "three": "Average of 3"
+      },
+      "summary": {
+        "brief": "Brief rates",
+        "megabytes": "At least {unit}",
+        "whole": "Whole numbers",
+        "tenths": "1 decimal",
+        "bare": "No % sign"
+      }
     }
   },
   "planned": {

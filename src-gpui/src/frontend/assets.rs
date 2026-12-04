@@ -123,6 +123,7 @@ product_icons! {
     "PointerIcon" => MousePointer2,
     "ColumnsIcon" => Columns3,
     "FontSizeIcon" => ALargeSmall,
+    "NumberFormatIcon" => DecimalsArrowRight,
     "InterfaceScaleIcon" => ZoomIn,
     "GripIcon" => GripVertical,
     "MapPinIcon" => MapPin,

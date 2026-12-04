@@ -5,14 +5,16 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::time::Instant;
 
-use argus_core::monitors::{DeskStyle, Metric, Reading, Thresholds};
+use argus_core::monitors::{DeskStyle, Metric, Reading, Thresholds, ValueFormat};
 use argus_core::tr;
 use serde_json::Value;
 
 use crate::heat::{Bounds, DISK_WARNING, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
-use crate::units::{ByteUnit, ByteUnitExt, GIGA, MEGA};
+use crate::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::value_format;
+pub use crate::value_format::{Figure, Recent, Unit};
 
 /// How far inside the work area's top-right corner it first opens, and
 /// what a strip leaves free at either side of its display.
@@ -103,36 +105,6 @@ fn watts(value: f64) -> String {
     } else {
         format!("{}", value.round())
     }
-}
-
-fn bytes_text(units: ByteUnit, value: f64, rate: bool) -> String {
-    if rate {
-        units.rate(value)
-    } else {
-        units.size(value)
-    }
-}
-
-fn idle_rate(units: ByteUnit, bits: bool) -> String {
-    if bits {
-        "0 Kbps".into()
-    } else {
-        units.rate_shown(0.)
-    }
-}
-
-fn network_rate(units: ByteUnit, value: f64, bits: bool) -> String {
-    if !bits {
-        return bytes_text(units, value, true);
-    }
-    let mut amount = value * 8.;
-    let mut unit = 0;
-    let labels = ["b/s", "Kbps", "Mbps", "Gbps", "Tbps"];
-    while amount >= 1000. && unit + 1 < labels.len() {
-        amount /= 1000.;
-        unit += 1;
-    }
-    crate::regional::number!("{amount:.1} {}", labels[unit])
 }
 
 fn status_uptime(seconds: f64) -> String {
@@ -298,7 +270,7 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                     title: sample.info.name.clone(),
                     detail: tr!(
                         "components.metrics.gpuMemory",
-                        memory = bytes_text(units, sample.info.dedicated_total as f64, false)
+                        memory = units.size(sample.info.dedicated_total as f64)
                     ),
                     name: gpu_name(&sample.info.name),
                     short: if many {
@@ -324,7 +296,7 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                         detail: [
                             info.model.trim().to_owned(),
                             if size > 0. {
-                                bytes_text(units, size, false)
+                                units.size(size)
                             } else {
                                 String::new()
                             },
@@ -557,6 +529,10 @@ pub struct Part {
     /// A pair's rate in bytes a second, which tells the faster of the two
     /// (`pair_level`); none for a single value or an unknown rate.
     pub value: Option<f64>,
+    /// What `text` writes, where the taskbar may write it its own way
+    /// (`write_values`): a percent, degrees or a rate; none for other
+    /// values and while unknown.
+    pub figure: Option<Figure>,
 }
 
 /// A reading as the monitors show it.
@@ -651,6 +627,7 @@ pub fn gauges(
                 text: text.unwrap_or_else(|| missing.clone()),
                 widest,
                 value: None,
+                figure: None,
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
             bar,
@@ -658,27 +635,47 @@ pub fn gauges(
             built_in,
         }
     };
+    // Percents, degrees and rates as every monitor writes them, each kept
+    // as its figure for the taskbar's format (`write_values`).
+    let units = ByteUnit::current();
+    let plain = ValueFormat::default();
+    let written = |unit: Unit, value: Option<f64>| {
+        value.map(|value| value_format::write(Figure { unit, value }, &plain, units))
+    };
+    let widest = |unit: Unit| value_format::widest(unit, &plain, units);
+    let figured = |mut shown: Shown, unit: Unit, value: Option<f64>| {
+        shown.parts[0].figure = value.map(|value| Figure { unit, value });
+        shown
+    };
     // Measured as shown: whole percents and degrees.
     let percent = |value: Option<f64>| {
         let value = finite(value);
-        single(
-            value.map(|v| format!("{}%", v.round())),
-            "100%".into(),
-            value.map(|v| v / 100.),
-            true,
-            value.map(f64::round),
-            Some(HIGH),
+        figured(
+            single(
+                written(Unit::Percent, value),
+                widest(Unit::Percent),
+                value.map(|v| v / 100.),
+                true,
+                value.map(f64::round),
+                Some(HIGH),
+            ),
+            Unit::Percent,
+            value,
         )
     };
     let celsius = |value: Option<f64>, high: f64| {
         let value = finite(value).filter(|value| *value > 0.);
-        single(
-            value.map(|v| crate::regional::number!("{v:.0} °C")),
-            crate::regional::number!("{:.0} °C", 100.),
-            value.map(|v| v / 100.),
-            true,
-            value.map(f64::round),
-            Some(high),
+        figured(
+            single(
+                written(Unit::Celsius, value),
+                widest(Unit::Celsius),
+                value.map(|v| v / 100.),
+                true,
+                value.map(f64::round),
+                Some(high),
+            ),
+            Unit::Celsius,
+            value,
         )
     };
     let gigahertz = |mhz: Option<f64>| {
@@ -703,30 +700,27 @@ pub fn gauges(
             None,
         )
     };
-    let units = ByteUnit::current();
     let gigabytes = |bytes: f64| units.figure(bytes, GIGA, 1);
-    let rate = |value: Option<f64>, network: bool| match value {
-        None => missing.clone(),
-        Some(value) if value < 1. => idle_rate(units, network && bits),
-        Some(value) if network => network_rate(units, value, bits),
-        Some(value) => bytes_text(units, value, true),
-    };
-    let widest_rate = |network: bool| {
-        if network && bits {
-            crate::regional::number!("{:.1} Mbps", 999.9)
-        } else {
-            crate::regional::number!("{:.1} {}", 999.9, units.rate_symbol(MEGA))
-        }
+    // A network's in bits when the interface counts them so.
+    let rate = |network: bool| Unit::Rate {
+        bits: network && bits,
     };
     let pair = |marks: [String; 2], rates: [Option<f64>; 2], network: bool| Shown {
         parts: marks
             .into_iter()
             .zip(rates)
-            .map(|(mark, value)| Part {
-                mark,
-                text: rate(value, network),
-                widest: widest_rate(network),
-                value: value.filter(|value| value.is_finite()),
+            .map(|(mark, value)| {
+                let value = value.filter(|value| value.is_finite());
+                Part {
+                    mark,
+                    text: written(rate(network), value).unwrap_or_else(|| missing.clone()),
+                    widest: widest(rate(network)),
+                    value,
+                    figure: value.map(|value| Figure {
+                        unit: rate(network),
+                        value,
+                    }),
+                }
             })
             .collect(),
         fraction: None,
@@ -938,13 +932,17 @@ pub fn gauges(
                     let charge =
                         battery.and_then(|battery| finite(Some(f64::from(battery.percent))));
                     let plugged = battery.is_some_and(|battery| battery.plugged_in);
-                    single(
-                        charge.map(|v| format!("{}%", v.round())),
-                        "100%".into(),
-                        charge.map(|v| v / 100.),
-                        true,
-                        charge.filter(|_| !plugged).map(f64::round),
-                        Some(LOW_BATTERY),
+                    figured(
+                        single(
+                            written(Unit::Percent, charge),
+                            widest(Unit::Percent),
+                            charge.map(|v| v / 100.),
+                            true,
+                            charge.filter(|_| !plugged).map(f64::round),
+                            Some(LOW_BATTERY),
+                        ),
+                        Unit::Percent,
+                        charge,
                     )
                 }
                 Metric::Uptime => single(
@@ -1126,6 +1124,82 @@ pub fn settle(heat: &mut Heat, gauges: &mut [Gauge], now: Instant) {
             gauge.level = heat.settle(&gauge.reading.text(), gauge.value, &bounds, now);
         }
     }
+}
+
+/// Where `recent` keeps a part's latest values.
+fn recent_key(reading: &str, part: usize) -> String {
+    format!("{reading}#{part}")
+}
+
+/// Writes the values of `gauges` as the taskbar's `format` says. The
+/// figures of sample `seq` are kept in `recent` first, once per sample
+/// (none for a preview), so that a format averaging the latest samples
+/// writes their average; levels stay as the latest sample's. At the
+/// default format the values stay as `gauges` wrote them.
+pub fn write_values(
+    gauges: &mut [Gauge],
+    format: &ValueFormat,
+    recent: &mut Recent,
+    seq: Option<u64>,
+) {
+    if let Some(seq) = seq {
+        recent.keep(
+            seq,
+            gauges.iter().flat_map(|gauge| {
+                let reading = gauge.reading.text();
+                gauge
+                    .parts
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(at, part)| {
+                        Some((recent_key(&reading, at), part.figure?.value))
+                    })
+            }),
+        );
+    }
+    if *format == ValueFormat::default() {
+        return;
+    }
+    let units = ByteUnit::current();
+    for gauge in gauges {
+        let reading = gauge.reading.text();
+        for (at, part) in gauge.parts.iter_mut().enumerate() {
+            let Some(figure) = part.figure else {
+                continue;
+            };
+            let value = recent
+                .average(&recent_key(&reading, at), format.average)
+                .unwrap_or(figure.value);
+            part.text = value_format::write(Figure { value, ..figure }, format, units);
+            part.widest = value_format::widest(figure.unit, format, units);
+        }
+    }
+}
+
+/// The processor, memory and the network's rates at made-up values,
+/// written as by default (rates in bits when `bits`): what a choice of
+/// format is shown on.
+pub fn format_sample(bits: bool) -> Vec<Gauge> {
+    let readings = [Metric::Cpu, Metric::Memory, Metric::Network].map(Reading::from);
+    let mut sample = gauges(None, &readings, bits, &Thresholds::default());
+    let rate = Unit::Rate { bits };
+    let figures = [
+        vec![(Unit::Percent, 74.4)],
+        vec![(Unit::Percent, 73.1)],
+        vec![(rate, 1_321_000.), (rate, 88_000.)],
+    ];
+    let (plain, units) = (ValueFormat::default(), ByteUnit::current());
+    for (gauge, figures) in sample.iter_mut().zip(figures) {
+        for (part, (unit, value)) in gauge.parts.iter_mut().zip(figures) {
+            let figure = Figure { unit, value };
+            part.text = value_format::write(figure, &plain, units);
+            part.figure = Some(figure);
+            if unit == rate {
+                part.value = Some(value);
+            }
+        }
+    }
+    sample
 }
 
 /// How a trend's series add up at each sample.
@@ -1580,6 +1654,47 @@ mod tests {
 
     fn texts(gauge: &Gauge) -> Vec<String> {
         gauge.parts.iter().map(|part| part.text.clone()).collect()
+    }
+
+    #[test]
+    fn the_taskbar_writes_values_in_its_format_from_the_latest_samples() {
+        let readings = plain(&[Metric::Cpu, Metric::Disk, Metric::Network, Metric::CpuClock]);
+        let mut sample = snapshot();
+        let mut recent = Recent::default();
+        // At the default the values stay as written, while they are kept.
+        let mut shown = gauges(Some(&sample), &readings, false);
+        let written = shown.clone();
+        write_values(&mut shown, &ValueFormat::default(), &mut recent, Some(1));
+        assert_eq!(shown, written);
+        // Briefly: rates by their unit's first letter, a clock as ever.
+        let brief = ValueFormat {
+            brief: true,
+            ..ValueFormat::default()
+        };
+        let mut shown = gauges(Some(&sample), &readings, false);
+        write_values(&mut shown, &brief, &mut Recent::default(), None);
+        assert_eq!(texts(&shown[1]), ["3.0M", "1K"]);
+        assert_eq!(texts(&shown[2]), ["2K", "0K"]);
+        assert_eq!(shown[2].parts[0].widest, "999.9M");
+        assert_eq!(texts(&shown[3]), texts(&written[3]));
+        // The average of the latest three samples, each once; the level
+        // stays the latest sample's.
+        let steady = ValueFormat {
+            average: 3,
+            ..ValueFormat::default()
+        };
+        for (seq, cpu) in [(2, 30.), (3, 60.), (3, 60.), (4, 90.)] {
+            sample.system.cpu = cpu;
+            shown = gauges(Some(&sample), &readings, false);
+            write_values(&mut shown, &steady, &mut recent, Some(seq));
+        }
+        assert_eq!(texts(&shown[0]), ["60%"]);
+        assert!(high(&shown[0]));
+        // What a choice of format is shown on.
+        assert_eq!(
+            format_sample(false).iter().map(texts).collect::<Vec<_>>(),
+            [vec!["74%"], vec!["73%"], vec!["1.3 MB/s", "86 KB/s"]]
+        );
     }
 
     #[test]
