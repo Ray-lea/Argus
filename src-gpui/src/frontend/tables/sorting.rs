@@ -91,15 +91,25 @@ sort_columns! {
     }
 }
 sort_columns! {
-    /// A column the history page's process table is ordered by.
+    /// A column the history page's process table is ordered by: every
+    /// column it shows (`history::table`'s `MOMENT` and `RANGE`).
     HistorySort in "history" {
         Name = "name", "name";
         Pid = "pid", "pid";
         Cpu = "cpu", "cpu";
+        CpuMax = "cpuMax", "cpuMax";
         Mem = "mem", "mem";
+        Disk = "disk", "disk";
+        DiskRead = "diskRead", "diskRead";
+        DiskWrite = "diskWrite", "diskWrite";
         Io = "io", "io";
         Net = "net", "net";
         Gpu = "gpu", "gpu";
+        GpuMem = "gpuMem", "gpuMem";
+        Power = "power", "power";
+        Seen = "seen", "seen";
+        Threads = "threads", "threads";
+        Handles = "handles", "handles";
     }
 }
 
@@ -165,7 +175,8 @@ impl SortColumn {
                 column,
                 ConnectionSort::Pid | ConnectionSort::LocalPort | ConnectionSort::RemotePort
             ),
-            SortColumn::History(_) => false,
+            // Every column but the name is a figure.
+            SortColumn::History(column) => column != HistorySort::Name,
         }
     }
 }

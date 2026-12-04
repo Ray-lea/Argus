@@ -1849,7 +1849,12 @@ impl Desktop {
         } else {
             " ↑"
         };
-        let next = if active { !descending } else { key != "name" };
+        let column = tables::SortColumn::of(Page::History, key);
+        let next = match column {
+            Some(_) if active => !descending,
+            Some(column) => column.descending_first(),
+            None => descending,
+        };
         div()
             .id(SharedString::from(format!("history-head-{key}")))
             .px(px(8.))
@@ -1865,7 +1870,7 @@ impl Desktop {
             })
             .child(div().truncate().child(format!("{name}{arrow}")))
             .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some(key) = tables::SortColumn::of(Page::History, key) {
+                if let Some(key) = column {
                     let order = tables::Sort {
                         key,
                         descending: next,
@@ -1914,4 +1919,22 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
         .size_full(),
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    // Named imports keep the glob-imported GPUI `test` macro out of scope.
+    use super::{MOMENT, Page, RANGE, tables};
+
+    #[test]
+    fn every_column_header_sorts() {
+        for key in std::iter::once("name").chain(MOMENT.iter().chain(&RANGE).map(|c| c.key)) {
+            let Some(column) = tables::SortColumn::of(Page::History, key) else {
+                panic!("history column {key} does not sort");
+            };
+            assert_eq!(column.field(), key);
+            // Figures open with the highest first, the name from A.
+            assert_eq!(column.descending_first(), key != "name");
+        }
+    }
 }

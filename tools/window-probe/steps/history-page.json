@@ -1,5 +1,5 @@
 {
-  "about": "历史页的主要交互：悬停与固定时刻、选取区间、回到最新、添加第二条轨道、滚轮与键盘的缩放和平移、拖动后保持暂停、从最右列打开行菜单，并截取按名称排序的分组和浅色主题。",
+  "about": "历史页的主要交互：悬停与固定时刻、选取区间、回到最新、添加第二条轨道、滚轮与键盘的缩放和平移、拖动后保持暂停、从最右列打开行菜单，并截取按名称排序的分组和浅色主题，最后单击“磁盘”表头核对进程表按该列降序排序（检查 `columns` 的 `sort`）。",
   "window": [1280, 900],
   "steps": [
     { "control": { "page": "history", "pointerOutside": true }, "inspect": "layout", "label": "default", "capture": "default",
@@ -41,6 +41,10 @@
     { "control": { "keys": ["end"] }, "inspect": "layout", "label": "wheel-end", "expect": { "history.follow": true } },
     { "control": { "mouse": { "type": "down", "x": 70, "y": 676 } } },
     { "control": { "mouse": { "type": "up", "x": 70, "y": 676 } }, "capture": "name-sorted" },
-    { "control": { "theme": "light" }, "wait": 600, "capture": "light" }
+    { "control": { "theme": "light" }, "wait": 600, "capture": "light" },
+    { "control": { "mouse": { "type": "down", "x": 955, "y": 676 } } },
+    { "control": { "mouse": { "type": "up", "x": 955, "y": 676 } } },
+    { "control": { "pointerOutside": true }, "inspect": "columns", "label": "disk-sorted", "capture": "disk-sorted",
+      "expect": { "state.sort.key": "disk", "state.sort.desc": true } }
   ]
 }
