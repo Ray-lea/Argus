@@ -11,6 +11,7 @@ use super::*;
 use crate::frontend::widgets::Tone;
 use crate::updater::UpdatePhase;
 
+mod ai;
 mod animation;
 mod cards;
 mod data;
@@ -23,13 +24,14 @@ mod shortcuts;
 mod startup;
 mod update;
 
-pub(super) const SECTIONS: [&str; 8] = [
+pub(super) const SECTIONS: [&str; 9] = [
     "language",
     "startup",
     "hotkey",
     "privilege",
     "motion",
     "data",
+    "ai",
     "rules",
     "update",
 ];
@@ -41,6 +43,7 @@ fn section_icon(section: &str) -> &'static str {
         "privilege" => "ShieldIcon",
         "motion" => "SparkleIcon",
         "data" => "HistoryIcon",
+        "ai" => "BotIcon",
         "rules" => "BoltIcon",
         "update" => "UpdateIcon",
         _ => "InfoIcon",
@@ -64,7 +67,8 @@ pub(super) fn short_time(ms: i64) -> String {
 }
 
 impl Desktop {
-    /// Settings polls once on arrival; only the rule statistics follow.
+    /// Settings polls once on arrival; only the rule statistics and the
+    /// state of AI access follow.
     pub(in crate::frontend) fn poll_settings(
         &mut self,
         window: &mut Window,
@@ -112,6 +116,13 @@ impl Desktop {
         self.request(
             crate::app_command::AppCommand::RuleStats,
             Some(Answer::RuleStats),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
+        self.request(
+            crate::app_command::AppCommand::AiAccessStatus,
+            Some(Answer::AiAccess),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -452,6 +463,7 @@ impl Desktop {
                 ));
             }
             "data" => self.data_cards(&mut cards, window, cx),
+            "ai" => self.ai_cards(&mut cards, window, cx),
             "rules" => self.rule_cards(&mut cards, window, cx),
             "update" => self.update_cards(&mut cards, window, cx),
             _ => {}

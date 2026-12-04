@@ -69,6 +69,14 @@ impl Desktop {
             "set_kernel_sensors" => {
                 self.overlay.busy.remove("sensors");
             }
+            // The pipe opened or closed: its state follows at once.
+            "set_ai_access" => self.request(
+                AppCommand::AiAccessStatus,
+                Some(Answer::AiAccess),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
             "administrator_status" => {
                 self.overlay.busy.remove("administratorStatus");
                 self.overlay.errors.remove("administratorStatus");
@@ -325,6 +333,7 @@ impl Desktop {
                 ToastKind::Error,
                 wrapped("settings.startup.closeToTray.error"),
             ),
+            "set_ai_access" => self.notify_toast(ToastKind::Error, wrapped("settings.ai.error")),
             "set_background_intervals" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.data.background.error"))
             }

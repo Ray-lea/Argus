@@ -256,6 +256,9 @@ pub struct Settings {
     pub history_processes: u32,
     /// Opt-in CPU sensors; an explicit enable action prepares PawnIO if needed.
     pub kernel_sensors: bool,
+    /// Answer AI clients' read-only questions (`argus --mcp`) over the
+    /// user's local pipe; off, the pipe does not exist.
+    pub ai_access: bool,
     /// Check for updates in the background.
     pub update_check: bool,
     /// Say in a Windows notification that an update waits while the window
@@ -303,6 +306,7 @@ impl Default for Settings {
             history_record: RecordGroups::default(),
             history_processes: Recording::default().processes,
             kernel_sensors: false,
+            ai_access: false,
             update_check: true,
             update_notify: true,
             update_channel: UpdateChannel::default(),

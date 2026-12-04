@@ -2,6 +2,7 @@ mod activation;
 mod admin;
 mod app_command;
 mod async_runtime;
+mod automation;
 mod autostart;
 mod catalog;
 mod commands;
@@ -100,13 +101,7 @@ impl Options {
                 .cloned()
         };
         let fixture = value("--fixture").map(PathBuf::from);
-        let identifier = value("--identifier").unwrap_or_else(|| {
-            if cfg!(debug_assertions) {
-                argus_app::config::development_identifier(env!("CARGO_MANIFEST_DIR"))
-            } else {
-                argus_app::config::identifier().into()
-            }
-        });
+        let identifier = value("--identifier").unwrap_or_else(default_identifier);
         let window = &argus_app::config::manifest()["window"];
         Self {
             hidden: args.iter().any(|s| s == "--hidden"),
@@ -123,6 +118,15 @@ impl Options {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(window["height"].as_f64().expect("configured window height") as f32),
         }
+    }
+}
+
+/// The identifier this program has without `--identifier`.
+pub(crate) fn default_identifier() -> String {
+    if cfg!(debug_assertions) {
+        argus_app::config::development_identifier(env!("CARGO_MANIFEST_DIR"))
+    } else {
+        argus_app::config::identifier().into()
     }
 }
 
@@ -168,6 +172,11 @@ pub fn run() -> anyhow::Result<()> {
             && options.height > 0.,
         "invalid window dimensions"
     );
+    // An AI client's bridge: before the administrator start, which would
+    // elevate it, and before the single instance, which it is not.
+    if let Some(code) = automation::run_mode(&options.identifier) {
+        std::process::exit(code);
+    }
     let _ = NETWORK_SESSION.set(format!(
         "{} Network ({})",
         argus_app::config::product_name(),
@@ -348,6 +357,9 @@ pub fn run() -> anyhow::Result<()> {
             Ok(())
         }
     })));
+    if saved.ai_access {
+        automation::apply(&host, true);
+    }
     if task_manager_start && !options.test {
         let host = host.clone();
         std::thread::spawn(move || {
@@ -398,6 +410,7 @@ pub(crate) fn exit_now(host: &Host) -> ! {
 }
 
 pub fn shutdown_all(host: &native_runtime::HostServices) {
+    automation::shutdown();
     flush_settings(host);
     host.app().sampler.shutdown();
     shell::shutdown(host);

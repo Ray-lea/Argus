@@ -316,8 +316,13 @@ fn exchange(
 }
 
 pub(crate) fn connect(name: &str) -> Result<Handle> {
+    connect_within(name, Duration::from_secs(1))
+}
+
+/// Connects, waiting up to `wait` while every instance is busy.
+pub(crate) fn connect_within(name: &str, wait: Duration) -> Result<Handle> {
     let name = wide(name);
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + wait;
     loop {
         let result = unsafe {
             CreateFileW(

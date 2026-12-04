@@ -557,6 +557,10 @@ pub enum AppCommand {
     SetCloseToTray {
         enabled: bool,
     },
+    SetAiAccess {
+        enabled: bool,
+    },
+    AiAccessStatus,
     SetTray {
         icon: Option<TrayIcon>,
         card: Option<bool>,
@@ -793,6 +797,7 @@ pub enum AppReply {
     Settings(SettingsView),
     PrivilegedServiceStatus(ServiceStatus),
     AdministratorStatus(argus_service::admin::Status),
+    AiAccessStatus(argus_app::automation::AccessStatus),
     RuleStats(HashMap<String, RuleStats>),
     HistoryRange(Option<(i64, i64)>),
     Series(history::HistorySeries),
@@ -832,6 +837,9 @@ impl AppReply {
             }
             Self::AdministratorStatus(v) => {
                 serde_json::to_value(v).expect("serializable admin status")
+            }
+            Self::AiAccessStatus(v) => {
+                serde_json::to_value(v).expect("serializable AI access status")
             }
             Self::RuleStats(v) => serde_json::to_value(v).expect("serializable rule stats"),
             Self::HistoryRange(v) => serde_json::to_value(v).expect("serializable history range"),
@@ -902,6 +910,7 @@ impl AppReply {
             | "set_graphics_adapter"
             | "note_version_seen"
             | "set_close_to_tray"
+            | "set_ai_access"
             | "set_tray"
             | "set_desktop_monitor"
             | "set_taskbar_monitor"
@@ -927,6 +936,9 @@ impl AppReply {
             }
             "administrator_status" | "set_administrator_mode" => serde_json::from_value(value)
                 .map(Self::AdministratorStatus)
+                .map_err(|_| decode_err()),
+            "ai_access_status" => serde_json::from_value(value)
+                .map(Self::AiAccessStatus)
                 .map_err(|_| decode_err()),
             "task_manager_status" | "manage_task_manager" => serde_json::from_value(value)
                 .map(Self::TaskManagerStatus)
@@ -1026,6 +1038,8 @@ impl AppCommand {
             Self::SetGraphicsAdapter { .. } => "set_graphics_adapter",
             Self::NoteVersionSeen => "note_version_seen",
             Self::SetCloseToTray { .. } => "set_close_to_tray",
+            Self::SetAiAccess { .. } => "set_ai_access",
+            Self::AiAccessStatus => "ai_access_status",
             Self::SetTray { .. } => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
@@ -1289,6 +1303,7 @@ impl AppCommand {
                 | Self::HistoryUsage
                 | Self::TaskManagerStatus
                 | Self::PrivilegedServiceStatus
+                | Self::AiAccessStatus
                 | Self::UpdateStatus
                 | Self::RuleStats
         )
@@ -1430,6 +1445,7 @@ impl AppCommand {
             Self::SetWhatsNew { enabled }
             | Self::SetUpdateNotify { enabled }
             | Self::SetCloseToTray { enabled }
+            | Self::SetAiAccess { enabled }
             | Self::SetHotkeyEnabled { enabled }
             | Self::SetAutostart { enabled }
             | Self::SetHistoryEnabled { enabled }

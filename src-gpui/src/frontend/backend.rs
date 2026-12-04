@@ -33,6 +33,7 @@ pub(in crate::frontend) fn polled(command: &str) -> bool {
             | "history_usage"
             | "task_manager_status"
             | "privileged_service_status"
+            | "ai_access_status"
             | "update_status"
             | "rule_stats"
     )
@@ -1694,7 +1695,12 @@ impl Desktop {
     /// Puts `value` on the clipboard and confirms it by `what` it is. Fixture
     /// input must not overwrite the user's clipboard: the text goes to
     /// `inspectLayout.lastCopy` instead.
-    fn copy_text(&mut self, value: String, what: String, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn copy_text(
+        &mut self,
+        value: String,
+        what: String,
+        cx: &mut Context<Self>,
+    ) {
         if self.options.fixture.is_some() {
             self.trace.last_copy = Some(value);
         } else {

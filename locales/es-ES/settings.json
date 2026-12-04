@@ -6,6 +6,7 @@
     "privilege": "Permisos",
     "motion": "Animaciones",
     "data": "Datos e historial",
+    "ai": "Acceso de IA",
     "rules": "Reglas",
     "update": "Actualizaciones"
   },
@@ -684,6 +685,35 @@
       "one": "Restablecer {count} programa omitido",
       "many": "Restablecer {count} programas omitidos",
       "other": "Restablecer {count} programas omitidos"
+    }
+  },
+  "ai": {
+    "title": "Permitir clientes de IA",
+    "desc": "Los clientes de IA de este equipo pueden consultar, solo en lectura, procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP. No pueden finalizar procesos ni cambiar la configuración.",
+    "scope": "No se facilitan líneas de comandos, títulos de ventana, nombres de cuenta, conexiones de red ni direcciones; las carpetas de usuario de las rutas aparecen como variables de entorno.",
+    "guide": "Guía",
+    "error": "No se pudo guardar la configuración: {error}",
+    "state": {
+      "on": "Activado",
+      "off": "Desactivado",
+      "failed": "Error",
+      "checking": "Comprobando"
+    },
+    "status": {
+      "title": "Estado del acceso",
+      "off": "Desactivado; los clientes de IA no pueden conectarse.",
+      "waiting": "Esperando a que se conecte un cliente de IA.",
+      "last": "Último acceso: {client}, {time}",
+      "unknownClient": "cliente de IA",
+      "failed": "No se pudo crear la canalización local (error {code}). Desactive y vuelva a activar la opción para reintentarlo."
+    },
+    "client": {
+      "title": "Configuración del cliente",
+      "desc": "Añada este comando a la configuración de MCP del cliente de IA (stdio). Argus debe estar en ejecución mientras el cliente lee datos.",
+      "copyConfig": "Copiar configuración",
+      "copyCommand": "Copiar comando",
+      "config": "configuración de MCP",
+      "command": "comando"
     }
   }
 }

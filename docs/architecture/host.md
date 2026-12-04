@@ -379,6 +379,30 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 资源事件提供 `kind`、`from`、`to`、`peak`、`peakAt` 和 `top`。有可归属的进程用量时，`top` 含名称、占全部已记录进程用量的比例及按记录时长计算的平均值，否则为 `null`。空档事件提供 `kind: "gap"`、起止时间和 `reason`。
 
+## AI 访问
+
+设置 `aiAccess` 开启期间，`src-gpui/src/automation.rs` 在后台线程运行只读的管道服务；AI 客户端启动的 `argus.exe --mcp` 是 stdio 桥接进程，把 MCP 工具调用转成管道请求。查询的种类、回答与 MCP 协议在 `argus_app::automation`，管道在 `argus_service::user_pipe`。用户说明见[AI 访问](../guide/settings/ai-access.md)。
+
+### 管道与身份核对
+
+管道为 `\\.\pipe\Argus.Automation.<标识>.<会话>.<用户 SID>`，以 `FILE_FLAG_FIRST_PIPE_INSTANCE` 独占创建，只有一个实例，拒绝远程连接。DACL 只允许当前用户读写，完整性标签为中等，低完整性进程无法写入。
+
+服务端按客户端令牌核对：同一用户、不在 AppContainer 中、完整性不低于中等。桥接按同样的条件核对服务端的令牌；Argus 以管理员身份运行时，中等完整性的桥接同样可以读取其令牌，无法读取时拒绝连接。
+
+每个连接只处理一个请求。帧为 4 字节小端长度加 JSON，请求不超过 64 KiB，回答不超过 1 MiB。请求带协议版本（`PROTOCOL = 1`），版本不同时先拒绝，不读取查询内容。
+
+### 回答的来源
+
+回答读取 `Host::latest()` 中最近一次采样和当前历史目录，读取期间持有目录读锁；不触发采样，不读取磁盘详情。服务与启动项沿用 `argus_app::commands` 的读取。
+
+数值的单位写在字段名中（`MiB`、`KiBps`、`Percent`），保留一位小数；时间为带偏移的本地 ISO 8601。路径中的 `%LOCALAPPDATA%`、`%APPDATA%`、`%USERPROFILE%` 以变量名代替。
+
+### 桥接进程
+
+`--mcp` 在提权与单实例判断之前分流：桥接进程既不提权，也不成为实例。标准输出只写 MCP 消息，错误写入标准错误。
+
+每次工具调用新建一次管道连接。管道不存在时，按 `<标识>-sic`、`<标识>-siw` 窗口是否存在区分 Argus 未运行与 AI 访问已关闭。设置页显示的最近一次访问取自桥接进程的父进程，跳过 cmd、PowerShell 等启动器。
+
 ## 磁盘详情
 
 `disk_details` 按物理磁盘编号读取身份、PCIe 链路及可用的健康字段。NVMe 和通用存储属性在本地读取，ATA／SAT／SCSI 的扩展身份与健康查询由已运行的特权服务补充。

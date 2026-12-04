@@ -155,6 +155,18 @@ pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String
     Ok(settings_view(app))
 }
 
+/// Turns AI access on or off: the pipe opens or closes at once.
+pub fn set_ai_access(app: &Host, value: bool) -> Result<SettingsView, String> {
+    app_commands::set_ai_access(app.settings(), value, |on| {
+        crate::automation::apply(app, on)
+    })?;
+    Ok(settings_view(app))
+}
+
+pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
+    crate::automation::status(app)
+}
+
 /// The tray icon's look, its hover card and what a right click opens; each
 /// one given changes, and the icon follows at once.
 pub fn set_tray(

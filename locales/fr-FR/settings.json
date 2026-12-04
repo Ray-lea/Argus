@@ -6,6 +6,7 @@
     "privilege": "Autorisations",
     "motion": "Animations",
     "data": "Données et historique",
+    "ai": "Accès IA",
     "rules": "Règles",
     "update": "Mises à jour"
   },
@@ -684,6 +685,35 @@
       "one": "Rétablir {count} programme ignoré",
       "many": "Rétablir {count} programmes ignorés",
       "other": "Rétablir {count} programmes ignorés"
+    }
+  },
+  "ai": {
+    "title": "Autoriser les clients IA",
+    "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent ni arrêter de processus ni modifier les paramètres.",
+    "scope": "Les lignes de commande, titres de fenêtre, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
+    "guide": "Guide",
+    "error": "Impossible d’enregistrer le paramètre : {error}",
+    "state": {
+      "on": "Activé",
+      "off": "Désactivé",
+      "failed": "Échec",
+      "checking": "Vérification"
+    },
+    "status": {
+      "title": "État de l’accès",
+      "off": "Désactivé ; les clients IA ne peuvent pas se connecter.",
+      "waiting": "En attente de la connexion d’un client IA.",
+      "last": "Dernier accès : {client}, {time}",
+      "unknownClient": "client IA",
+      "failed": "Impossible de créer le canal local (erreur {code}). Désactivez puis réactivez l’option pour réessayer."
+    },
+    "client": {
+      "title": "Configuration du client",
+      "desc": "Ajoutez cette commande aux paramètres MCP du client IA (stdio). Argus doit être en cours d’exécution pendant que le client lit les données.",
+      "copyConfig": "Copier la configuration",
+      "copyCommand": "Copier la commande",
+      "config": "configuration MCP",
+      "command": "commande"
     }
   }
 }

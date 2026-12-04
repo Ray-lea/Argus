@@ -771,6 +771,19 @@ pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), Strin
     Ok(())
 }
 
+/// Saves whether AI clients are answered; `apply` opens or closes the pipe.
+pub fn set_ai_access(
+    store: &SettingsStore,
+    value: bool,
+    apply: impl FnOnce(bool),
+) -> Result<(), String> {
+    store
+        .update(|s| s.ai_access = value)
+        .map_err(|e| os_message::io_error(&e))?;
+    apply(value);
+    Ok(())
+}
+
 pub fn set_tray(
     store: &SettingsStore,
     shell: &dyn ShellPort,
@@ -1191,6 +1204,10 @@ pub fn project_page(
         // The guide is written in Simplified Chinese alone; the website's
         // own navigation links it from every language.
         "guide" => format!("{}/docs/guide/", homepage.trim_end_matches('/')),
+        "aiAccess" => format!(
+            "{}/docs/guide/settings/ai-access/",
+            homepage.trim_end_matches('/')
+        ),
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),

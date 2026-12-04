@@ -47,6 +47,7 @@ product_icons! {
     "PanelIcon" => PanelRight,
     "PanelAutoIcon" => PanelRightDashed,
     "RunTaskIcon" => SquareTerminal,
+    "BotIcon" => Bot,
     "ChevronDown" => ChevronDown,
     "ChevronRight" => ChevronRight,
     "ChevronUp" => ChevronUp,

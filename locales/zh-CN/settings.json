@@ -6,6 +6,7 @@
     "privilege": "权限",
     "motion": "动画",
     "data": "数据与历史",
+    "ai": "AI 访问",
     "rules": "规则",
     "update": "更新"
   },
@@ -657,5 +658,34 @@
     "title": "资源泄漏提示",
     "desc": "在进程页标出可能泄漏句柄或进程的程序。",
     "restore": "恢复 {count} 个已忽略的程序"
+  },
+  "ai": {
+    "title": "允许 AI 客户端访问",
+    "desc": "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。",
+    "scope": "不提供命令行、窗口标题、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。",
+    "guide": "使用说明",
+    "error": "无法保存设置：{error}",
+    "state": {
+      "on": "已开启",
+      "off": "已关闭",
+      "failed": "开启失败",
+      "checking": "正在检查"
+    },
+    "status": {
+      "title": "访问状态",
+      "off": "未开启，AI 客户端无法连接。",
+      "waiting": "正在等待 AI 客户端连接。",
+      "last": "上次访问：{client}，{time}",
+      "unknownClient": "AI 客户端",
+      "failed": "无法创建本机管道（错误 {code}），可关闭后重新开启。"
+    },
+    "client": {
+      "title": "客户端配置",
+      "desc": "在 AI 客户端的 MCP 设置中添加以下命令（stdio）。客户端读取数据时 Argus 需保持运行。",
+      "copyConfig": "复制配置",
+      "copyCommand": "复制命令",
+      "config": "MCP 配置",
+      "command": "启动命令"
+    }
   }
 }

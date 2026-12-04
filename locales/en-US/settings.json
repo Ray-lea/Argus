@@ -6,6 +6,7 @@
     "privilege": "Permissions",
     "motion": "Animations",
     "data": "Data and history",
+    "ai": "AI access",
     "rules": "Rules",
     "update": "Updates"
   },
@@ -677,6 +678,35 @@
     "restore": {
       "one": "Restore {count} ignored program",
       "other": "Restore {count} ignored programs"
+    }
+  },
+  "ai": {
+    "title": "Allow AI clients",
+    "desc": "AI clients on this computer can read processes, performance, history, services and startup items through MCP. They cannot end processes or change settings.",
+    "scope": "Command lines, window titles, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
+    "guide": "Guide",
+    "error": "Couldn't save the setting: {error}",
+    "state": {
+      "on": "On",
+      "off": "Off",
+      "failed": "Failed",
+      "checking": "Checking"
+    },
+    "status": {
+      "title": "Access status",
+      "off": "Off; AI clients cannot connect.",
+      "waiting": "Waiting for an AI client to connect.",
+      "last": "Last access: {client}, {time}",
+      "unknownClient": "AI client",
+      "failed": "Couldn't create the local pipe (error {code}). Turn the setting off and on again to retry."
+    },
+    "client": {
+      "title": "Client setup",
+      "desc": "Add this command to the AI client's MCP settings (stdio). Argus must be running while the client reads data.",
+      "copyConfig": "Copy configuration",
+      "copyCommand": "Copy command",
+      "config": "MCP configuration",
+      "command": "command"
     }
   }
 }
