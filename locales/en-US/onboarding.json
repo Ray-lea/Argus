@@ -70,6 +70,7 @@
   "privilege": {
     "title": "Privileged service (optional)",
     "body": "By default, Argus runs as a standard user, so it can't read information about some system processes or end or adjust them. The optional privileged service runs in the background as SYSTEM. With it, Argus can:",
+    "bodyElevated": "Argus is running as administrator, so process management does not need the privileged service; kernel sensors and Task Manager replacement still do. The optional privileged service runs in the background as SYSTEM. With it, Argus can:",
     "features": {
       "end": "End, suspend or resume other users' processes (except critical system processes)",
       "tune": "Set priority and efficiency mode (also through rules), and I/O and memory priority",
@@ -80,8 +81,7 @@
     "risk": "The permission belongs to the current Windows account: any program running under it can use these functions, which amounts to partial administrator rights. Only install it on an account you use yourself.",
     "later": "Installing requires administrator permission. Skip this step to install or uninstall it later in Settings → Permissions.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
-    "manage": "See the details, update or reinstall it in Settings → Permissions.",
-    "elevated": "Argus is running as administrator, so process management does not need the privileged service. Kernel sensors and Task Manager replacement still require it."
+    "manage": "See the details, update or reinstall it in Settings → Permissions."
   },
   "sensors": {
     "title": "Kernel sensors (optional)",

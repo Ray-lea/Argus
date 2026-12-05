@@ -70,6 +70,7 @@
   "privilege": {
     "title": "Privilegierter Dienst (optional)",
     "body": "Argus läuft mit Standardrechten. Einige Systemprozesse lassen sich damit nicht auslesen, beenden oder anpassen. Der optionale privilegierte Dienst läuft im Hintergrund als SYSTEM und ermöglicht:",
+    "bodyElevated": "Argus läuft als Administrator und benötigt den privilegierten Dienst nicht zur Prozessverwaltung, wohl aber für Kernelsensoren und die Task-Manager-Ersetzung. Der optionale privilegierte Dienst läuft im Hintergrund als SYSTEM und ermöglicht:",
     "features": {
       "end": "Prozesse anderer Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse",
       "tune": "CPU-, I/O- und Speicherpriorität sowie Effizienzmodus setzen, auch per Regel",
@@ -80,8 +81,7 @@
     "risk": "Die Berechtigung gilt für das aktuelle Windows-Konto. Jedes unter diesem Konto ausgeführte Programm kann diese Funktionen nutzen und erhält damit einen Teil der Administratorrechte. Den Dienst nur für ein selbst genutztes Konto installieren.",
     "later": "Die Installation erfordert Administratorrechte. Der Dienst kann später unter Einstellungen → Berechtigungen installiert oder deinstalliert werden.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
-    "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen.",
-    "elevated": "Argus läuft als Administrator und benötigt den privilegierten Dienst daher nicht zur Prozessverwaltung. Kernelsensoren und die Task-Manager-Ersetzung benötigen den Dienst weiterhin."
+    "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },
   "sensors": {
     "title": "Kernelsensoren (optional)",

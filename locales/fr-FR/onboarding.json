@@ -70,6 +70,7 @@
   "privilege": {
     "title": "Service privilégié (facultatif)",
     "body": "Argus fonctionne avec des droits standard, qui limitent la lecture, l’arrêt ou le réglage de certains processus système. Le service privilégié facultatif s’exécute en arrière-plan sous SYSTEM et permet de :",
+    "bodyElevated": "Lancé en tant qu’administrateur, Argus gère les processus sans le service privilégié ; seuls les capteurs du noyau et le remplacement du Gestionnaire des tâches l’exigent. Ce service s’exécute sous SYSTEM et permet de :",
     "features": {
       "end": "Terminer, suspendre ou reprendre les processus d’autres utilisateurs, sauf les processus système critiques",
       "tune": "Régler la priorité et le mode d’efficacité (y compris par des règles), ainsi que les priorités d’I/O et mémoire",
@@ -80,8 +81,7 @@
     "risk": "L’autorisation est accordée au compte Windows actuel. Tout programme exécuté sous ce compte peut utiliser ces fonctions, qui donnent une partie des droits d’administrateur. Installez ce service uniquement sur un compte que vous utilisez personnellement.",
     "later": "L’installation nécessite une autorisation d’administrateur. Le service peut être installé ou désinstallé plus tard dans Paramètres → Autorisations.",
     "replace": "Les étapes suivantes proposent les capteurs du noyau et le remplacement du Gestionnaire des tâches.",
-    "manage": "Consultez les détails, mettez à jour ou réinstallez le service dans Paramètres → Autorisations.",
-    "elevated": "Argus s’exécute en tant qu’administrateur et peut gérer les processus sans le service privilégié. Les capteurs du noyau et le remplacement du Gestionnaire des tâches nécessitent ce service."
+    "manage": "Consultez les détails, mettez à jour ou réinstallez le service dans Paramètres → Autorisations."
   },
   "sensors": {
     "title": "Capteurs du noyau (facultatif)",

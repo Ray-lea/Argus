@@ -896,8 +896,20 @@ impl Desktop {
                     }))
                     .into_any_element()
                 });
+                // Run as administrator, the introduction opens with what the
+                // service still adds instead of the standard user's limits, so
+                // the step needs no note of its own and still fits.
+                let intro = if self.held.info.elevated {
+                    "onboarding.privilege.bodyElevated"
+                } else {
+                    "onboarding.privilege.body"
+                };
                 body = body
-                    .child(self.onboarding_heading("ShieldIcon", "privilege"))
+                    .child(self.onboarding_heading_text(
+                        "ShieldIcon",
+                        label("onboarding.privilege.title"),
+                        label(intro),
+                    ))
                     .child(
                         self.onboarding_list(
                             ["end", "tune", "inspect", "control", "sensors"]
@@ -911,9 +923,6 @@ impl Desktop {
                         ),
                     )
                     .child(self.onboarding_note(label("onboarding.privilege.risk"), true))
-                    .when(self.held.info.elevated, |d| {
-                        d.child(self.onboarding_note(label("onboarding.privilege.elevated"), false))
-                    })
                     .child(
                         self.state_row(
                             self.onboarding_state(state, busy, connected, hint),

@@ -70,6 +70,7 @@
   "privilege": {
     "title": "Servicio privilegiado (opcional)",
     "body": "Argus se ejecuta de forma predeterminada con permisos estándar y tiene restricciones para consultar, finalizar o modificar ciertos procesos del sistema. El servicio privilegiado opcional se ejecuta en segundo plano como SYSTEM y permite:",
+    "bodyElevated": "Como administrador, Argus gestiona procesos sin el servicio privilegiado; solo lo necesitan los sensores del kernel y la sustitución del Administrador de tareas. El servicio se ejecuta como SYSTEM y permite:",
     "features": {
       "end": "Finalizar, suspender o reanudar procesos de otros usuarios, excepto procesos críticos del sistema",
       "tune": "Ajustar la prioridad y el modo de eficiencia (también mediante reglas), y la prioridad de I/O y de memoria",
@@ -80,8 +81,7 @@
     "risk": "La autorización se concede a la cuenta actual de Windows. Cualquier programa que se ejecute con esa cuenta podrá utilizar estas funciones, que equivalen a parte de los derechos de administrador. Instálelo únicamente en una cuenta de uso personal.",
     "later": "La instalación requiere autorización de administrador. Puede instalarse o desinstalarse más adelante en Configuración → Permisos.",
     "replace": "Los siguientes pasos permiten activar sensores del kernel y sustituir el Administrador de tareas.",
-    "manage": "Consulte los detalles, actualice o reinstale el servicio en Configuración → Permisos.",
-    "elevated": "Argus se ejecuta como administrador y puede gestionar procesos sin el servicio privilegiado. Los sensores del kernel y la sustitución del Administrador de tareas requieren este servicio."
+    "manage": "Consulte los detalles, actualice o reinstale el servicio en Configuración → Permisos."
   },
   "sensors": {
     "title": "Sensores del kernel (opcional)",
