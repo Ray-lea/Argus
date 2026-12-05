@@ -35,7 +35,7 @@
   "metrics": {
     "title": "Mesures affichées",
     "desc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
-    "taskbarDesc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique. Pour renommer une mesure choisie dans la barre des tâches, placez le pointeur dessus et cliquez sur ⋯ à côté.",
+    "taskbarDesc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique. Pour renommer une mesure choisie dans la barre des tâches, placez le pointeur dessus et cliquez sur ⋯ à côté. Pour les débits disque et réseau, ⇅ intervertit les deux valeurs.",
     "group": {
       "cpu": "CPU",
       "memory": "Mémoire",
@@ -362,6 +362,10 @@
       "more": "Plus d’actions",
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"
+    },
+    "swap": {
+      "label": "Intervertir l’ordre",
+      "undo": "Rétablir l’ordre par défaut"
     }
   },
   "planned": {

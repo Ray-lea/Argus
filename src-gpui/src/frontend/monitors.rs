@@ -12,6 +12,7 @@ use crate::settings::{
 use argus_view_logic::units::ByteUnit;
 use argus_view_logic::value_format::PRESETS;
 use desk::{Curve, Drawn};
+use std::collections::BTreeSet;
 
 mod desk;
 
@@ -225,11 +226,17 @@ pub(in crate::frontend) struct TaskbarRow {
 }
 
 impl TaskbarRow {
-    fn of(gauge: &Gauge) -> Self {
+    /// `gauge` as the taskbar shows it, its pair of rates the other way up
+    /// where `swapped` names it.
+    fn of(gauge: &Gauge, swapped: &BTreeSet<String>) -> Self {
+        let key = gauge.reading.text();
+        let mut parts = gauge.parts.iter().collect::<Vec<_>>();
+        if swapped.contains(&key) {
+            parts.reverse();
+        }
         // A pair's rates each after its mark ("↓ 1.2 MB/s  ↑ 349 KB/s").
-        let value = gauge
-            .parts
-            .iter()
+        let value = parts
+            .into_iter()
             .map(|part| {
                 if part.mark.is_empty() {
                     part.text.clone()
@@ -833,11 +840,12 @@ impl Desktop {
             self.monitors.recent = Recent::default();
             return;
         }
-        let (metrics, curves, format, names) = (
+        let (metrics, curves, format, names, swapped) = (
             taskbar.metrics.clone(),
             taskbar.style == TaskbarStyle::Curves,
             taskbar.format,
             taskbar.names.clone(),
+            taskbar.swapped.clone(),
         );
         let mut shown = self.monitor_gauges(&metrics);
         write_values(
@@ -848,8 +856,15 @@ impl Desktop {
         );
         // Only curves need the readings' recent values.
         let timeline = curves.then_some(&self.charts.timeline);
-        let groups = with_names(taskbar_groups(&shown, timeline), &shown, &names);
-        self.monitors.taskbar_rows = shown.iter().map(TaskbarRow::of).collect();
+        let groups = with_swapped(
+            with_names(taskbar_groups(&shown, timeline), &shown, &names),
+            &shown,
+            &swapped,
+        );
+        self.monitors.taskbar_rows = shown
+            .iter()
+            .map(|gauge| TaskbarRow::of(gauge, &swapped))
+            .collect();
         if self.options.test {
             self.monitors.taskbar_values = shown
                 .iter()
@@ -1121,14 +1136,15 @@ impl Desktop {
             average: 1,
             ..monitor.format
         };
-        let names = monitor.names.clone();
+        let (names, swapped) = (monitor.names.clone(), monitor.swapped.clone());
         let key = super::charts::hash_of((
             shown
                 .iter()
                 .map(|reading| {
                     let text = reading.text();
                     let name = names.get(&text).cloned();
-                    (text, name)
+                    let upside = swapped.contains(&text);
+                    (text, name, upside)
                 })
                 .collect::<Vec<_>>(),
             String::from(monitor.size),
@@ -1153,10 +1169,14 @@ impl Desktop {
                     &self.held.settings.thresholds,
                 );
                 write_values(&mut shown, &format, &mut Recent::default(), None);
-                let groups = with_names(
-                    taskbar_groups(&shown, Some(&self.charts.timeline)),
+                let groups = with_swapped(
+                    with_names(
+                        taskbar_groups(&shown, Some(&self.charts.timeline)),
+                        &shown,
+                        &names,
+                    ),
                     &shown,
-                    &names,
+                    &swapped,
                 );
                 let base = crate::shell::TaskbarLook::from(monitor);
                 let previews = TASKBAR_STYLES
@@ -1208,6 +1228,9 @@ impl Desktop {
         let monitor = &self.held.settings.taskbar_monitor;
         let light = crate::shell::taskbar_light();
         let bits = self.bits();
+        // The made-up rates are every adapter's: the other way up as that
+        // reading is.
+        let swapped = monitor.swapped.clone();
         let key = super::charts::hash_of((
             String::from(monitor.size),
             monitor.colored,
@@ -1216,6 +1239,7 @@ impl Desktop {
             scale.to_bits(),
             bits,
             ByteUnit::current().key(),
+            swapped.clone(),
         ));
         if let Some((drawn, previews)) = &self.monitors.format_previews
             && *drawn == key
@@ -1233,7 +1257,7 @@ impl Desktop {
             .map(|(_, format)| {
                 let mut shown = sample.clone();
                 write_values(&mut shown, format, &mut Recent::default(), None);
-                let groups = taskbar_groups(&shown, None);
+                let groups = with_swapped(taskbar_groups(&shown, None), &shown, &swapped);
                 let (width, height, pixels) =
                     crate::shell::taskbar_preview(&groups, look, light, scale)?;
                 let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
@@ -1273,11 +1297,16 @@ impl Desktop {
             Some(name) => names.insert(key.to_owned(), name),
             None => names.remove(key),
         };
+        let swapped = monitor.swapped.clone();
         let mut shown = self.preview_gauges(&metrics);
         write_values(&mut shown, &format, &mut Recent::default(), None);
-        let mut group = with_names(taskbar_groups(&shown, None), &shown, &names)
-            .into_iter()
-            .nth(index)?;
+        let mut group = with_swapped(
+            with_names(taskbar_groups(&shown, None), &shown, &names),
+            &shown,
+            &swapped,
+        )
+        .into_iter()
+        .nth(index)?;
         // Alone, a value would go by its device's name: it goes by its
         // parameter's where a reading of its device stands before it.
         if let [cell] = group.cells.as_mut_slice()
@@ -1551,6 +1580,7 @@ impl Desktop {
             // reading.
             "taskbarValues": self.monitors.taskbar_values,
             "taskbarNames": taskbar.names,
+            "taskbarSwapped": taskbar.swapped,
             // The names it was last given: a label and a parameter's name
             // per value, a list per reading.
             "taskbarLabels": self.monitors.taskbar_labels,

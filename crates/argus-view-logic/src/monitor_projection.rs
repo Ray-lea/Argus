@@ -1,7 +1,7 @@
 //! Pure monitor gauge, curve, device-key, and taskbar-cell projection logic
 //! shared between the desktop monitor, taskbar monitor, and device rail.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
@@ -161,7 +161,7 @@ pub fn device_kind(metric: Metric) -> Option<&'static str> {
 
 /// The metrics that show two rates rather than one value.
 pub fn paired(metric: Metric) -> bool {
-    matches!(metric, Metric::Disk | Metric::Network)
+    metric.paired()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1468,6 +1468,24 @@ pub fn with_names(
     groups
 }
 
+/// `groups`, as `with_names` leaves them for `gauges`, with the pairs of
+/// rates that `swapped` names (`TaskbarMonitor::swapped`) the other way up:
+/// sent above received, written above read, and first where they stand side
+/// by side. Each cell keeps its own mark, name and level, so it comes after
+/// `with_names`, which gives a pair's cells their marks in the gauge's order.
+pub fn with_swapped(
+    mut groups: Vec<TaskbarGroup>,
+    gauges: &[Gauge],
+    swapped: &BTreeSet<String>,
+) -> Vec<TaskbarGroup> {
+    for (group, gauge) in groups.iter_mut().zip(gauges) {
+        if group.cells.len() == 2 && swapped.contains(&gauge.reading.text()) {
+            group.cells.reverse();
+        }
+    }
+    groups
+}
+
 /// What each of `gauges` goes by on the taskbar without a name of its own,
 /// where its device shows anyway: a single value's parameter after a
 /// reading of its device ("Temp"), else its short name ("CPU"); a pair's
@@ -2076,6 +2094,49 @@ mod tests {
         assert_eq!(cells(3), [(text("memory.short").as_str(), "")]);
         // The reading keeps its run: still one device with the CPU's.
         assert_eq!(groups[0].cells[0].run, groups[1].cells[0].run);
+    }
+
+    #[test]
+    fn a_pair_swapped_shows_the_other_way_up_each_rate_as_it_was() {
+        // CPU, memory and both rates, received the faster.
+        let mut shown = format_sample(false);
+        shown[2].level = Level::High;
+        let names = BTreeMap::from([("network".to_owned(), "Net".to_owned())]);
+        let cells = |swapped: &[&str]| {
+            let swapped = swapped.iter().map(|key| key.to_string()).collect();
+            with_swapped(
+                with_names(taskbar_groups(&shown, None), &shown, &names),
+                &shown,
+                &swapped,
+            )
+            .into_iter()
+            .map(|group| {
+                group
+                    .cells
+                    .into_iter()
+                    .map(|cell| (cell.label, cell.value, cell.level))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+        };
+        let usual = cells(&[]);
+        let rate = |label: &str, at: usize, level| {
+            (label.to_owned(), shown[2].parts[at].text.clone(), level)
+        };
+        assert_eq!(
+            usual[2],
+            [rate("Net↓", 0, Level::High), rate("Net↑", 1, Level::Normal)]
+        );
+        // Sent above received, the faster still amber; a single value and a
+        // pair not shown stay as they are.
+        let swapped = cells(&["network", "cpu", "disk"]);
+        assert_eq!(
+            swapped[2],
+            [rate("Net↑", 1, Level::Normal), rate("Net↓", 0, Level::High)]
+        );
+        assert_eq!(swapped[..2], usual[..2]);
+        // Another adapter's pair is not this one.
+        assert_eq!(cells(&["network@nic:x"]), usual);
     }
 
     fn several() -> Snapshot {

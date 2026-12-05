@@ -35,7 +35,7 @@
   "metrics": {
     "title": "Lecturas mostradas",
     "desc": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo.",
-    "taskbarDesc": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo. Para cambiar el nombre de una lectura elegida en la barra de tareas, pase el puntero sobre ella y haga clic en ⋯ a su lado.",
+    "taskbarDesc": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo. Para cambiar el nombre de una lectura elegida en la barra de tareas, pase el puntero sobre ella y haga clic en ⋯ a su lado. En las velocidades de disco y de red, ⇅ intercambia cuál de las dos va arriba.",
     "group": {
       "cpu": "CPU",
       "memory": "Memoria",
@@ -362,6 +362,10 @@
       "more": "Más acciones",
       "performance": "Abrir en Rendimiento",
       "history": "Ver historial"
+    },
+    "swap": {
+      "label": "Intercambiar el orden",
+      "undo": "Restablecer el orden predeterminado"
     }
   },
   "planned": {

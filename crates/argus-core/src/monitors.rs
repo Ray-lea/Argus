@@ -1,6 +1,6 @@
 //! Domain models and settings types for the desktop and taskbar monitors.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +80,12 @@ impl Metric {
                 | Metric::DiskTemperature
                 | Metric::Network
         )
+    }
+
+    /// The metric shows two rates rather than one value: received and sent,
+    /// read and written.
+    pub fn paired(self) -> bool {
+        matches!(self, Metric::Disk | Metric::Network)
     }
 
     /// Its saved name, `cpuTemperature` say.
@@ -660,6 +666,12 @@ pub struct TaskbarMonitor {
     /// read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub names: BTreeMap<String, String>,
+    /// Pairs of rates shown the other way up on the taskbar, sent above
+    /// received, written above read; by reading as saved in `metrics`. A
+    /// reading stays here while it is not shown, as a name does. A set that
+    /// does not read (a hand edit) is empty, keeping the other settings.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub swapped: BTreeSet<String>,
 }
 
 /// The most characters a reading's own name on the taskbar takes.
@@ -692,6 +704,18 @@ pub fn taskbar_names(names: &BTreeMap<String, String>) -> BTreeMap<String, Strin
         .collect()
 }
 
+/// Pairs of rates swapped on the taskbar as kept: each by its reading as
+/// saved (`Reading::text`); a reading this version does not know, or one of
+/// a single value, goes.
+pub fn taskbar_swapped(swapped: &BTreeSet<String>) -> BTreeSet<String> {
+    swapped
+        .iter()
+        .filter_map(|key| Reading::parse(key))
+        .filter(|reading| reading.metric.paired())
+        .map(|reading| reading.text())
+        .collect()
+}
+
 impl Default for TaskbarMonitor {
     fn default() -> Self {
         Self {
@@ -709,6 +733,7 @@ impl Default for TaskbarMonitor {
             display: String::new(),
             format: ValueFormat::default(),
             names: BTreeMap::new(),
+            swapped: BTreeSet::new(),
         }
     }
 }
@@ -727,9 +752,9 @@ where
 mod tests {
     use super::{
         Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        taskbar_name, taskbar_names,
+        taskbar_name, taskbar_names, taskbar_swapped,
     };
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
     fn a_format_that_does_not_read_is_the_default_and_keeps_the_rest() {
@@ -808,6 +833,38 @@ mod tests {
         let edited = read(serde_json::json!({ "cpu": 3 }));
         assert_eq!(edited.style, TaskbarStyle::Curves);
         assert!(edited.names.is_empty());
+    }
+
+    #[test]
+    fn only_pairs_of_rates_are_kept_swapped_and_a_set_that_does_not_read_is_empty() {
+        let swapped = [
+            "network",
+            "disk@nvme|Contoso|1",
+            "cpu",
+            "network@",
+            "sideways",
+        ]
+        .map(str::to_owned)
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+        assert_eq!(
+            taskbar_swapped(&swapped),
+            // An empty device is the default one's; a single value and an
+            // unknown metric go.
+            ["disk@nvme|Contoso|1", "network"]
+                .map(str::to_owned)
+                .into_iter()
+                .collect()
+        );
+        let read = |swapped: serde_json::Value| -> TaskbarMonitor {
+            serde_json::from_value(serde_json::json!({ "style": "curves", "swapped": swapped }))
+                .unwrap()
+        };
+        assert_eq!(read(serde_json::json!(["network"])).swapped.len(), 1);
+        let edited = read(serde_json::json!({ "network": true }));
+        assert_eq!(edited.style, TaskbarStyle::Curves);
+        assert!(edited.swapped.is_empty());
+        assert!(TaskbarMonitor::default().swapped.is_empty());
     }
 
     #[test]

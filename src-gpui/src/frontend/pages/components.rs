@@ -5,6 +5,7 @@
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
 mod names;
+mod swap;
 mod thresholds;
 mod value_format;
 
@@ -815,15 +816,21 @@ impl Desktop {
             }
             let name = option_name(metric);
             let anchor_name = format!("{id}-{}-{key}", row.id);
-            // A reading the taskbar shows can be named there.
+            // A reading the taskbar shows can be named there, and a pair of
+            // rates turned the other way up.
             let named = (monitor == Monitor::Taskbar && on).then(|| {
                 let group = SharedString::from(format!("{anchor_name}-option"));
-                let controls = self.name_controls(
-                    names::chosen_text(chosen, row, metric),
-                    format!("{anchor_name}-name"),
-                    group.clone(),
-                    cx,
-                );
+                let key = names::chosen_text(chosen, row, metric);
+                let swap = metric.paired().then(|| {
+                    self.swap_control(
+                        key.clone(),
+                        format!("{anchor_name}-swap"),
+                        group.clone(),
+                        cx,
+                    )
+                });
+                let controls =
+                    self.name_controls(key, format!("{anchor_name}-name"), group.clone(), swap, cx);
                 (group, controls)
             });
             let keys = row

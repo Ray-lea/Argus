@@ -50,16 +50,18 @@ pub(super) fn chosen_text(chosen: &[Reading], row: &OptionRow, metric: Metric) -
 
 impl Desktop {
     /// What follows an option of the taskbar monitor's readings, one it
-    /// shows (`key`, as saved): a name of its own, in quotes, then "⋯" to
-    /// name it, showing while the pointer is on the option (`group`) or its
-    /// box is open. `anchor` names "⋯", where the box opens. They take the
-    /// room the option's own name leaves, the quoted name cut first; the
-    /// option's name gives way only to keep "⋯" in.
+    /// shows (`key`, as saved): a name of its own, in quotes, then `swap`
+    /// for a pair of rates (`swap_control`), then "⋯" to name it, showing
+    /// while the pointer is on the option (`group`) or its box is open.
+    /// `anchor` names "⋯", where the box opens. They take the room the
+    /// option's own name leaves, the quoted name cut first; the option's
+    /// name gives way only to keep the buttons in.
     pub(super) fn name_controls(
         &self,
         key: String,
         anchor: String,
         group: SharedString,
+        swap: Option<AnyElement>,
         cx: &Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
@@ -97,13 +99,19 @@ impl Desktop {
                 .text_color(p.muted)
                 .child(tr!("components.taskbar.name.shown", name = name))
         });
+        let least = if swap.is_some() {
+            MORE + 8. + super::swap::SWAP
+        } else {
+            MORE
+        };
         div()
             .flex_1()
-            .min_w(px(MORE))
+            .min_w(px(least))
             .flex()
             .items_center()
             .gap(px(8.))
             .children(shown)
+            .children(swap)
             .child(more)
             .into_any_element()
     }

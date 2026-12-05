@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
     Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, taskbar_names,
+    ValueFormat, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -131,6 +131,8 @@ pub struct TaskbarMonitorPatch {
     pub format: Option<ValueFormat>,
     /// Every reading's own name, in place of those saved.
     pub names: Option<BTreeMap<String, String>>,
+    /// Every pair of rates shown the other way up, in place of those saved.
+    pub swapped: Option<BTreeSet<String>>,
 }
 
 impl TaskbarMonitorPatch {
@@ -179,6 +181,9 @@ impl TaskbarMonitorPatch {
         if newer.names.is_some() {
             self.names = newer.names;
         }
+        if newer.swapped.is_some() {
+            self.swapped = newer.swapped;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -217,6 +222,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(names) = self.names {
             monitor.names = taskbar_names(&names);
+        }
+        if let Some(swapped) = self.swapped {
+            monitor.swapped = taskbar_swapped(&swapped);
         }
     }
 }

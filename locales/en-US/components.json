@@ -35,7 +35,7 @@
   "metrics": {
     "title": "Readings shown",
     "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
-    "taskbarDesc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device. To rename a chosen reading on the taskbar, point to it and click ⋯ beside it.",
+    "taskbarDesc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device. To rename a chosen reading on the taskbar, point to it and click ⋯ beside it. For disk and network rates, ⇅ swaps which of the two is on top.",
     "group": {
       "cpu": "CPU",
       "memory": "Memory",
@@ -359,6 +359,10 @@
       "more": "More actions",
       "performance": "Open in Performance",
       "history": "View history"
+    },
+    "swap": {
+      "label": "Swap the order",
+      "undo": "Restore the default order"
     }
   },
   "planned": {
