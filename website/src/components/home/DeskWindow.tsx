@@ -1,29 +1,44 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-// The demo window on the 1920 × 1080 desktop: it opens in the middle of the
-// work area above the taskbar and resizes from its edges and corners, between
-// the app's minimum window (resources/app.json) and the work area.
-const AREA = { w: 1920, h: 1032 };
+// The demo window on the home page's desktop, whose size follows the page
+// (home.css, .desk). It opens at five sixths of the desktop's width in the
+// middle of the work area above the 48 px taskbar, a place the style sheet
+// works out from the desktop's size. Once moved or resized it keeps its own
+// place and size in desktop pixels, between the app's minimum window
+// (resources/app.json) and the work area, and is fitted back into the work
+// area when the desktop gets smaller (a narrower page, or leaving full screen).
 const MIN = { w: 309, h: 312 };
+const TASKBAR = 48;
 const edges = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
 type Edge = (typeof edges)[number];
+type Rect = { x: number; y: number; w: number; h: number };
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+// The desktop's work area, in desktop pixels (layout sizes, before the scale).
+const workArea = (desk: HTMLElement) => ({ w: desk.offsetWidth, h: desk.offsetHeight - TASKBAR });
+// Where the window is now: its own place, or the one the style sheet gives it.
+const placeOf = (frame: HTMLElement): Rect => ({ x: frame.offsetLeft, y: frame.offsetTop, w: frame.offsetWidth, h: frame.offsetHeight });
+const fit = (rect: Rect, area: { w: number; h: number }): Rect => {
+  const w = Math.min(rect.w, area.w),
+    h = Math.min(rect.h, area.h),
+    x = clamp(rect.x, 0, area.w - w),
+    y = clamp(rect.y, 0, area.h - h);
+  return x === rect.x && y === rect.y && w === rect.w && h === rect.h ? rect : { x, y, w, h };
+};
 
-export default function DeskWindow({
-  width,
-  height,
-  resizable = true,
-  children,
-}: {
-  width: number;
-  height: number;
-  resizable?: boolean;
-  children: ReactNode;
-}) {
+export default function DeskWindow({ resizable = true, children }: { resizable?: boolean; children: ReactNode }) {
   const self = useRef<HTMLDivElement>(null);
-  const [rect, setRect] = useState(() => ({ x: (AREA.w - width) / 2, y: (AREA.h - height) / 2, w: width, h: height }));
+  // Null until the visitor moves or resizes the window.
+  const [rect, setRect] = useState<Rect | null>(null);
+  const placed = rect !== null;
+  useEffect(() => {
+    const desk = self.current?.parentElement;
+    if (!placed || !desk) return;
+    const observer = new ResizeObserver(() => setRect((r) => r && fit(r, workArea(desk))));
+    observer.observe(desk);
+    return () => observer.disconnect();
+  }, [placed]);
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
     const node = event.target as Element;
     const frame = event.currentTarget;
@@ -38,13 +53,15 @@ export default function DeskWindow({
       return;
     event.preventDefault();
     const scale = desk.getBoundingClientRect().width / desk.offsetWidth;
+    const from = rect ?? placeOf(frame),
+      area = workArea(desk);
     const { clientX, clientY, pointerId } = event;
     const drag = (pointer: PointerEvent) => {
       if (pointer.pointerId !== pointerId) return;
       setRect({
-        ...rect,
-        x: clamp(Math.round(rect.x + (pointer.clientX - clientX) / scale), 0, AREA.w - rect.w),
-        y: clamp(Math.round(rect.y + (pointer.clientY - clientY) / scale), 0, AREA.h - rect.h),
+        ...from,
+        x: clamp(Math.round(from.x + (pointer.clientX - clientX) / scale), 0, area.w - from.w),
+        y: clamp(Math.round(from.y + (pointer.clientY - clientY) / scale), 0, area.h - from.h),
       });
     };
     const end = () => {
@@ -62,11 +79,13 @@ export default function DeskWindow({
   const resize = (edge: Edge) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    const desk = self.current?.parentElement;
-    if (!desk) return;
+    const frame = self.current,
+      desk = frame?.parentElement;
+    if (!frame || !desk) return;
     // Pointer moves in screen pixels; the desktop is drawn scaled.
     const k = desk.getBoundingClientRect().width / desk.offsetWidth;
-    const from = rect,
+    const from = rect ?? placeOf(frame),
+      area = workArea(desk),
       x0 = event.clientX,
       y0 = event.clientY;
     const handle = event.currentTarget;
@@ -75,8 +94,8 @@ export default function DeskWindow({
       const dx = (e.clientX - x0) / k,
         dy = (e.clientY - y0) / k;
       let { x, y, w, h } = from;
-      if (edge.includes("e")) w = clamp(from.w + dx, MIN.w, AREA.w - from.x);
-      if (edge.includes("s")) h = clamp(from.h + dy, MIN.h, AREA.h - from.y);
+      if (edge.includes("e")) w = clamp(from.w + dx, MIN.w, area.w - from.x);
+      if (edge.includes("s")) h = clamp(from.h + dy, MIN.h, area.h - from.y);
       if (edge.includes("w")) {
         x = clamp(from.x + dx, 0, from.x + from.w - MIN.w);
         w = from.w + from.x - x;
@@ -102,7 +121,9 @@ export default function DeskWindow({
       ref={self}
       onPointerDown={move}
       style={
-        { "--wx": rect.x + "px", "--wy": rect.y + "px", "--ww": rect.w + "px", "--wh": rect.h + "px" } as CSSProperties
+        rect
+          ? ({ "--wx": rect.x + "px", "--wy": rect.y + "px", "--ww": rect.w + "px", "--wh": rect.h + "px" } as CSSProperties)
+          : undefined
       }
     >
       {children}

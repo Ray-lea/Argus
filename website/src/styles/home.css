@@ -164,14 +164,24 @@
   }
 }
 
-/* The desktop: a 1920 × 1080 Windows 11 screen drawn at the width of the page.
-   --k turns the stage's width into the scale (tan(atan2(a, b)) is a / b as a
-   number). The window opens at 1600 × 900 in the middle of the work area above
-   the 48 px taskbar, resizes from its edges down to the app's minimum and
-   maximizes over the work area (DeskWindow.tsx). The demo's controls sit under
-   the stage; full screen, the stage fills the screen. */
+/* The desktop: a 16:9 Windows 11 screen as wide as the page, drawn at the scale
+   a 1920 × 1080 screen has on a wide page (the stage at its widest, 1600 px):
+   its resolution (--dw wide) follows the stage down to 1024 × 576, so a laptop
+   shows the demo at the size a wide screen does, and only a narrower stage
+   draws it smaller. --k turns the stage's width into that scale (tan(atan2(a,
+   b)) is a / b as a number). The window opens at five sixths of the desktop's
+   width in the middle of the work area above the 48 px taskbar, resizes from
+   its edges down to the app's minimum and maximizes over the work area
+   (DeskWindow.tsx). The demo's controls sit under the stage; full screen, the
+   stage fills the screen with a 1920 × 1080 desktop. */
+/* Registered, so that it computes to pixels on .desk, against the stage. */
+@property --dw {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1920px;
+}
 .stage {
-  --k: tan(atan2(100cqw, 1920px));
+  --k: tan(atan2(100cqw, max(1024px, 120cqw)));
   position: relative;
   width: min(100% - 2 * var(--pad), 1600px);
   aspect-ratio: 16 / 9;
@@ -183,11 +193,12 @@
   box-shadow: 0 40px 120px rgb(0 0 0 / 0.25);
 }
 .desk {
+  --dw: max(1024px, 120cqw);
   position: absolute;
   top: 0;
   left: 0;
-  width: 1920px;
-  height: 1080px;
+  width: var(--dw);
+  height: calc(var(--dw) * 9 / 16);
   overflow: hidden;
   border-radius: calc(15px / var(--k));
   transform: scale(var(--k));
@@ -209,6 +220,7 @@
   animation: none;
 }
 .stage.is-full .desk {
+  --dw: 1920px;
   border-radius: 0;
   top: 50%;
   left: 50%;
@@ -254,7 +266,13 @@
   transform: translate(-50%, -60%) scale(1.3, 0.5);
   opacity: 0.6;
 }
+/* Where the window opens (1600 × 900 on a 1920 × 1080 desktop); once moved or
+   resized, DeskWindow.tsx sets these on the element itself. */
 .window {
+  --wx: calc(var(--dw) / 12);
+  --wy: calc(var(--dw) * 3 / 64 - 24px);
+  --ww: calc(var(--dw) * 5 / 6);
+  --wh: calc(var(--dw) * 15 / 32);
   position: absolute;
   top: var(--wy);
   left: var(--wx);
@@ -327,8 +345,8 @@
 .window:has(.is-max) {
   top: 0;
   left: 0;
-  width: 1920px;
-  height: 1032px;
+  width: var(--dw);
+  height: calc(var(--dw) * 9 / 16 - 48px);
 }
 /* The app's window surface follows its own theme on the simulated desktop. */
 .window .a-window {
@@ -352,7 +370,7 @@
   background-image:
     radial-gradient(ellipse at 57% 65%, var(--mica-petal), transparent 63%),
     linear-gradient(135deg, var(--mica-wall), var(--mica-base) 50%, var(--mica-wall));
-  background-size: 1920px 1080px;
+  background-size: var(--dw) calc(var(--dw) * 9 / 16);
   background-position: calc(0px - var(--wx)) calc(0px - var(--wy));
   opacity: 0;
   transition: opacity 200ms ease;

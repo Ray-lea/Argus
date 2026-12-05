@@ -11,8 +11,8 @@ import {
 import { Icon, type UiIcon } from "./icons";
 import { playIcon } from "./iconMotion";
 
-// The window may be drawn scaled: the home page shows a 1920 × 1080 desktop at
-// the width of the page, and the interface scale zooms the window's content.
+// The window may be drawn scaled: the home page draws its desktop scaled to the
+// width of the page, and the interface scale zooms the window's content.
 // The browser measures in screen pixels; these convert a measurement to the
 // window's own. A zoomed element's offset size is in its own pixels.
 export function scaleOf(el: Element) {

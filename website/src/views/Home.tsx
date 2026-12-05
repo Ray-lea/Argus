@@ -282,8 +282,10 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </div>
           </div>
         </div>
-        {/* A 1920 × 1080 desktop drawn at the width of the page; the window can be
-            resized and maximized, and the desktop shown full screen. */}
+        {/* A Windows desktop at the width of the page, drawn at the scale a
+            1920 × 1080 one has on a wide screen (home.css, .stage); the window
+            can be moved, resized and maximized, and the desktop shown full
+            screen. */}
         <div className="stage" id="demo" data-motion="" data-markdown="skip">
           <div className="desk">
             <div className="wallpaper" aria-hidden="true">
@@ -292,7 +294,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
               <i className="petal p3"></i>
               <i className="petal p4"></i>
             </div>
-            <DeskWindow width={1600} height={900}>
+            <DeskWindow>
               {demo}
             </DeskWindow>
             <Taskbar lang={lang} />

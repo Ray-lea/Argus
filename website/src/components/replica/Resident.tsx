@@ -309,12 +309,28 @@ function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void,
     };
   }, [ref, close, open]);
 }
+// A dragged monitor stays on the desktop's work area, above the 48 px taskbar,
+// also when the desktop gets smaller (home.css, .desk).
+function onWorkArea(desk: HTMLElement, el: HTMLElement, at: { x: number; y: number }) {
+  const x = Math.max(0, Math.min(desk.offsetWidth - el.offsetWidth, at.x)),
+    y = Math.max(0, Math.min(desk.offsetHeight - 48 - el.offsetHeight, at.y));
+  return x === at.x && y === at.y ? at : { x, y };
+}
 export function DesktopMonitor({ tick }: { tick: number }) {
   const { desktop: d } = useShared().widgets,
     [menu, setMenu] = useState(false),
     [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   useOutside(root, () => setMenu(false), menu);
+  const placed = pos !== null;
+  useEffect(() => {
+    const el = root.current,
+      desk = el?.closest<HTMLElement>(".desk");
+    if (!placed || !el || !desk) return;
+    const observer = new ResizeObserver(() => setPos((p) => p && onWorkArea(desk, el, p)));
+    observer.observe(desk);
+    return () => observer.disconnect();
+  }, [placed, d.enabled]);
   if (!d.enabled) return null;
   const drag = (e: PointerEvent<HTMLElement>) => {
     const el = root.current!,
@@ -328,10 +344,7 @@ export function DesktopMonitor({ tick }: { tick: number }) {
     const node = e.currentTarget;
     node.setPointerCapture(e.pointerId);
     const move = (p: globalThis.PointerEvent) =>
-      setPos({
-        x: Math.max(0, Math.min(1920 - el.offsetWidth, left + (p.clientX - x) / k)),
-        y: Math.max(0, Math.min(1032 - el.offsetHeight, top + (p.clientY - y) / k)),
-      });
+      setPos(onWorkArea(desk, el, { x: left + (p.clientX - x) / k, y: top + (p.clientY - y) / k }));
     const end = () => {
       node.removeEventListener("pointermove", move);
       node.removeEventListener("lostpointercapture", end);
