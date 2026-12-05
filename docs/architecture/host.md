@@ -205,6 +205,8 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 所选显示器未连接或未显示任务栏时，监控暂时附着到主显示器的任务栏，并每 2 s 重新查找；收到 `WM_DISPLAYCHANGE` 或 `WM_SETTINGCHANGE` 时立即查找。找到所选显示器的任务栏后，监控从原任务栏上移除，改为附着到它。
 
+Explorer 只有一个 `Shell_TrayWnd`，主显示器改变时把它移到新的主显示器。因此收到 `WM_DISPLAYCHANGE` 后，监控核对所选显示器是否仍在、是否仍是（或仍不是）主显示器；与附着时不同则重新查找。例如 Win+P 切换投影模式时，所选的其他显示器可能暂时成为唯一的显示器，监控附着到其上的 `Shell_TrayWnd`；恢复扩展后 `Shell_TrayWnd` 回到原主显示器，监控改为附着到所选显示器的 `Shell_SecondaryTrayWnd`。
+
 其他显示器的任务栏没有托盘区与小组件按钮，读数放在末端的时钟之前：计算空余时，在任务栏末端为时钟留出 160 px（垂直任务栏为 72 px，均按 DPI 缩放）。在经典任务栏上，监控同样收窄该任务栏的按钮区，见 [Windows 11 与 Windows 10 上的位置](#windows-11-与-windows-10-上的位置)。
 
 ### 文字渲染
@@ -321,7 +323,7 @@ Explorer 重启后，监控经 `TaskbarCreated` 或任务栏窗口失效重新�
 
 测试实例（`--test`）不触碰 Explorer，附着到自身创建的替身任务栏（`ArgusTestTaskbar`，内含同名的 `TrayNotifyWnd` 窗口）。替身置于层叠底部且不激活。
 
-测试控制 `taskbarEdge` 把替身放到主显示器的任一边，垂直的替身另含隐藏的同名 `Start` 窗口；`taskbarLength` 改变替身的长度，用于核对放不下全部读数时的排版。
+测试控制 `taskbarEdge` 把替身放到主显示器的任一边，垂直的替身另含隐藏的同名 `Start` 窗口；`taskbarLength` 改变替身的长度，用于核对放不下全部读数时的排版。`taskbarDisplays` 为每台虚构的显示器各建一条替身；显示器改变时，主显示器的替身保留并改属新的主显示器（同 Explorer 的 `Shell_TrayWnd`），其余替身重建。
 
 ## 设置与界面偏好
 

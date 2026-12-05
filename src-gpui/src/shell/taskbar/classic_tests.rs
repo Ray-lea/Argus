@@ -106,6 +106,7 @@ impl Fixture {
             wanted: String::new(),
             fallback: false,
             primary: false,
+            changes: 0,
         });
         Self {
             host,

@@ -7,7 +7,9 @@
 //! (`taskbar_layout::lay_out_column`), above the notification area or at the
 //! taskbar's top. While the display chosen is away or shows no taskbar, it
 //! sits on the primary display's and looks for the one chosen every two
-//! seconds.
+//! seconds. The shell moves its primary taskbar to whichever display is
+//! primary, so after the displays change the monitor also looks again when
+//! the display chosen became primary or stopped being primary.
 //!
 //! A child window of another thread's window shares that thread's input
 //! queue, and the taskbar's thread belongs to the shell. The monitor's window
@@ -352,6 +354,9 @@ struct Host {
     /// The primary display's taskbar, with the notification area and the
     /// widgets button.
     primary: bool,
+    /// The displays' changes (`displays::changes`) when it was found, or
+    /// last seen to be still the display chosen's.
+    changes: u64,
 }
 
 /// A taskbar found for the display chosen: its window, whether the primary
@@ -710,7 +715,9 @@ impl Worker {
     /// a test names (else one for the primary display), the primary
     /// display's outermost and with a tray at its end (its right end, or its
     /// bottom on the left or right); beneath every other window and never
-    /// active.
+    /// active. When only the displays change, the primary display's stays
+    /// and serves whichever display is primary now, as the shell keeps its
+    /// one `Shell_TrayWnd` and moves it there; the others are made again.
     fn stand_ins(&mut self) -> &[(String, HWND)] {
         let edge = *TEST_EDGE.lock().unwrap();
         let length = *TEST_LENGTH.lock().unwrap();
@@ -739,6 +746,15 @@ impl Worker {
         if current {
             return &self.stand_ins;
         }
+        let kept = if self.stand_in_edge == edge
+            && self.stand_in_length == length
+            && !self.stand_ins.is_empty()
+        {
+            let (_, window) = self.stand_ins.remove(0);
+            alive(window).then_some(window)
+        } else {
+            None
+        };
         self.drop_stand_ins();
         register(STAND_IN_CLASS, Some(stand_in_procedure), None);
         register(TRAY_CLASS, Some(stand_in_procedure), None);
@@ -779,6 +795,12 @@ impl Worker {
             keys
         };
         for (index, key) in keys.into_iter().enumerate() {
+            if index == 0
+                && let Some(window) = kept
+            {
+                self.stand_ins.push((key, window));
+                continue;
+            }
             let step = index as i32;
             let (x, y) = match edge {
                 Edge::Bottom => (whole.left, whole.bottom - height * (step + 1)),
@@ -893,25 +915,38 @@ impl Worker {
 
     /// The taskbar to attach to for the display `wanted` names: looked for
     /// again while it is missing, or while the primary display's stands in
-    /// for it (at most every two seconds). A taskbar other than the one the
-    /// monitor sits on takes it over.
+    /// for it (at most every two seconds), and after the displays changed
+    /// once it is no longer that display's (`still_serves`). A taskbar
+    /// other than the one the monitor sits on takes it over.
     fn find_host(&mut self, wanted: &str) -> Option<HWND> {
         // A display a test took away takes its stand-in along, as the shell
         // closes a display's taskbar.
         if self.test {
             self.stand_ins();
         }
+        // Read before the displays are: a change after it has the next call
+        // look again.
+        let changes = super::displays::changes();
         let current = self
             .host
-            .as_ref()
+            .as_mut()
             .filter(|host| alive(host.window) && host.wanted == wanted)
-            .map(|host| (host.window, host.fallback));
+            .map(|host| {
+                // After the displays changed, a taskbar found for the display
+                // chosen is kept only while it is still that display's.
+                let settled = host.changes == changes
+                    || (!host.fallback && still_serves(host.primary, wanted));
+                if settled {
+                    host.changes = changes;
+                }
+                (host.window, host.fallback, settled)
+            });
         let lately = self
             .sought
             .is_some_and(|at| at.elapsed() < Duration::from_secs(2));
         match current {
-            Some((window, false)) => return Some(window),
-            Some((window, true)) if lately => return Some(window),
+            Some((window, false, true)) => return Some(window),
+            Some((window, true, true)) if lately => return Some(window),
             None if lately && !self.test => return None,
             _ => {}
         }
@@ -937,6 +972,7 @@ impl Worker {
             wanted: wanted.to_owned(),
             fallback: found.fallback,
             primary: found.primary,
+            changes,
         });
         Some(found.window)
     }
@@ -1712,6 +1748,20 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     } else {
         vec![after, before]
     }
+}
+
+/// Whether a taskbar found for the display `wanted` names, the primary
+/// display's or another's as `primary` says, is still that display's after
+/// the displays changed. The shell keeps one primary taskbar and moves it to
+/// whichever display is primary: a display that became primary, or stopped
+/// being primary (as Win+P can leave the one chosen alone, then extend the
+/// desktop again), has another taskbar now, and one away has none.
+fn still_serves(primary: bool, wanted: &str) -> bool {
+    wanted.is_empty()
+        || super::displays::displays()
+            .iter()
+            .find(|display| display.key == wanted)
+            .is_some_and(|display| display.primary == primary)
 }
 
 /// The shell's taskbar on the display `wanted` names (the primary
