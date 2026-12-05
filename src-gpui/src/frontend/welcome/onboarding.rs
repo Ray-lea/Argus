@@ -613,8 +613,8 @@ impl Desktop {
                             .text_size(theme::font(12.))
                             .text_color(p.muted)
                             .child(self.rich(
-                                tr!("onboarding.background.hotkey", hotkey = " "),
-                                vec![(' ', self.keycaps(&keys, false, 0.))],
+                                tr!("onboarding.background.hotkey", hotkey = "\u{1}"),
+                                vec![('\u{1}', self.keycaps(&keys, false, 0.))],
                             ))
                             .into_any_element(),
                         None => {
@@ -951,16 +951,19 @@ impl Desktop {
                     .gap(px(4.))
                     .child(self.keycaps(&["Ctrl".into(), "1".into()], false, 0.))
                     .child("–")
-                    .child(self.keycaps(&["7".into()], false, 0.))
+                    .child(self.keycaps(&[Page::ALL.len().to_string()], false, 0.))
                     .into_any_element();
                 body = body
                     .child(self.onboarding_heading("SparkleIcon", "tips"))
                     .child(self.onboarding_list(vec![
                         self.rich(
-                            tr!("onboarding.tips.pages", keys = " ", search = " "),
+                            tr!("onboarding.tips.pages", keys = "\u{1}", search = "\u{2}"),
                             vec![
-                                (' ', ctrl_digits),
-                                (' ', self.keycaps(&["Ctrl".into(), "F".into()], false, 0.)),
+                                ('\u{1}', ctrl_digits),
+                                (
+                                    '\u{2}',
+                                    self.keycaps(&["Ctrl".into(), "F".into()], false, 0.),
+                                ),
                             ],
                         ),
                         label("onboarding.tips.menu").into_any_element(),
