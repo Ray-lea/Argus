@@ -214,7 +214,9 @@ export const tabMetrics = ["cpu", "mem", "disk", "net", ...(gpus.length > 1 ? gp
 
 // The app's number formats (theme::cpu, theme::memory, charts::byte_rate…).
 export const percentText = (v: number) => (v < 0.05 ? "0" : v >= 10 ? Math.round(v).toString() : v.toFixed(1));
-export const thousands = (v: number) => Math.round(v).toLocaleString("en-US");
+// One formatter for every figure: toLocaleString sets one up on each call (model.ts `thousands`).
+const grouped = new Intl.NumberFormat("en-US");
+export const thousands = (v: number) => grouped.format(Math.round(v));
 export function byteRate(v: number) {
   if (v < 1) return "0 KB/s";
   if (v < 1024 ** 2) return Math.max(1, Math.round(v / 1024)) + " KB/s";

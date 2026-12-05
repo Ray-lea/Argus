@@ -725,6 +725,12 @@ export interface ColumnWidths {
   /** The name takes the room the others leave, as before automatic widths fitted it. */
   fill: boolean;
 }
+// A table mounted once the page has hydrated fits its columns in its first
+// render: a second, one effect later, restyled every row of the table.
+let hydrated = false;
+// The row needs last measured, for the next table to mount with the same
+// list (the page opened again), once the fonts they were measured in had loaded.
+let lastNeeds: { shape: string; columns: ColumnDef[]; scale: number; language: string; needs: Map<string, [number, number]> } | null = null;
 export function useColumnWidths(
   columns: ColumnDef[],
   prefs: Sizing,
@@ -737,17 +743,23 @@ export function useColumnWidths(
   totals: Record<string, string>,
 ): ColumnWidths {
   // The server knows no fonts: the first render keeps the designed widths.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const [ready, setReady] = useState(hydrated);
+  useEffect(() => {
+    hydrated = true;
+    setReady(true);
+  }, []);
   const fitting = ready && prefs.autoWidth;
   // Row needs follow the list measured and the language, not every reading:
   // the list as it is with every group open and nothing searched.
   const latest = useRef({ rows, ctx });
   latest.current = { rows, ctx };
   const shape = fitting ? rows.map((r) => r.key + (r.suspended ? "~" : "")).join() + "|" + columns.map((c) => c.key).join() : "";
+  const lang = language();
   const needs = useMemo(() => {
     const out = new Map<string, [number, number]>();
     if (!shape) return out;
+    const last = lastNeeds;
+    if (last && last.shape === shape && last.columns === columns && last.scale === scale && last.language === lang) return last.needs;
     const { rows, ctx } = latest.current;
     const units = rows.filter((r) => r.kind === "unit");
     for (const c of columns) {
@@ -762,8 +774,9 @@ export function useColumnWidths(
         out.set(c.key, [most, most]);
       }
     }
+    lastNeeds = document.fonts?.status === "loaded" ? { shape, columns, scale, language: lang, needs: out } : null;
     return out;
-  }, [shape, columns, scale, language()]);
+  }, [shape, columns, scale, lang]);
   // A figure column only widens: a value or total growing a digit moves it once.
   const widest = useRef({ era: "", widths: new Map<string, number>() });
   const era = columns.map((c) => c.key).join() + "|" + scale + "|" + language() + "|" + fitting;

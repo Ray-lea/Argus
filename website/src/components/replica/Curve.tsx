@@ -83,17 +83,33 @@ function getPainter() {
       painter = null;
     };
     painter = worker;
-    // The site's theme changes the curves' colours without a render.
-    new MutationObserver(() => charts.forEach((c) => c.repaint())).observe(document.documentElement, {
+    // The site's theme changes the curves' colours without a render, and so
+    // does the system's where the site follows it.
+    const repaint = () => charts.forEach((c) => c.repaint());
+    new MutationObserver(repaint).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["class", "style", "data-theme"],
     });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", repaint);
   } catch {
     painter = null;
   }
   return painter;
 }
 const post = (message: Message, transfer: Transferable[] = []) => painter?.postMessage(message, transfer);
+// The canvases are placed, and the server's drawings set scrolling, once
+// every curve mounting or rendering together has measured its box: done as
+// each one measured, each change made the next measurement update the page's
+// style and layout again.
+const placing: (() => void)[] = [];
+function placeLater(place: () => void) {
+  if (placing.push(place) > 1) return;
+  queueMicrotask(() => {
+    for (const next of placing.splice(0)) next();
+  });
+}
+let reducedMotion: MediaQueryList | undefined;
+const reduced = () => (reducedMotion ??= matchMedia("(prefers-reduced-motion: reduce)")).matches;
 // A CSS colour as [r, g, b, a], read once per colour.
 const colors = new Map<string, number[]>();
 let probe: CanvasRenderingContext2D | null = null;
@@ -152,8 +168,10 @@ export default function Curve({
   const canvas = useRef<HTMLCanvasElement>(null);
   const track=useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLElement>(null);
-  const strokes = useRef<(SVGPathElement | null)[]>([]);
+  const inks = useRef<(HTMLElement | null)[]>([]);
   const chart = useRef<number | null>(null);
+  // The canvas shows on the page's frames: the server's drawing is gone.
+  const [live, setLive] = useState(false);
   const count = series[0]?.values.length ?? 2;
   const margin = count >= 2 * MARGIN + 4 ? MARGIN : 0;
   const drawn = Math.max(2, count - 1);
@@ -165,15 +183,15 @@ export default function Curve({
       series.map((s) => {
         const ys = s.values.map(y);
         const m = ys.length > 1 ? tangents(ys) : [0];
-        return { ys, m, path: ys.length > 1 ? pathOf(ys, m) : "" };
+        return { ys, m, path: ys.length > 1 && !live ? pathOf(ys, m) : "" };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [series, max],
+    [series, max, live],
   );
   // The curve scrolls unless it is held, stepped or motion is reduced. Held
   // while it scrolls, it stays where it is (the worker keeps it there too).
-  const still = () => clock.rest || !running || motion === "step" || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const phase = () => motion==="step"||matchMedia("(prefers-reduced-motion: reduce)").matches ? 1
+  const still = () => clock.rest || !running || motion === "step" || reduced();
+  const phase = () => motion==="step"||reduced() ? 1
     :clock.rest ? clock.heldPhase??1 : elapsed(clock,interval)/interval;
 
   // The demo is drawn scaled, so a curve's box seldom starts or ends on a
@@ -214,26 +232,52 @@ export default function Curve({
     const key = JSON.stringify(g);
     if (key === geometry.current) return;
     geometry.current = key;
-    const css = (px: number) => (px / scale).toFixed(4) + "px";
-    Object.assign(surface.style, { left: css(x - left), top: css(y - top), width: css(g.width), height: css(g.height) });
-    post({ kind: "geometry", id: chart.current, geometry: g });
+    const id = chart.current;
+    placeLater(() => {
+      const css = (px: number) => (px / scale).toFixed(4) + "px";
+      Object.assign(surface.style, { left: css(x - left), top: css(y - top), width: css(g.width), height: css(g.height) });
+      post({ kind: "geometry", id, geometry: g });
+    });
   }, []);
+  // The series' colours and the dots' ring, read once until the colours or
+  // a theme change: each reading forced a style recalculation, for every
+  // curve on every sample.
+  const palette = useRef<{ key: string; series: number[][]; ring: number[] } | null>(null);
+  // The server's drawing's scroll, replaced with each sample.
+  const scroll = useRef<Animation | null>(null);
   // The latest data, its clock and colours, sent together.
   const send = useRef(() => {});
   useLayoutEffect(() => {
     send.current = () => {
       const position=phase();
-      if(track.current&&!box.current?.hasAttribute("data-live")){
-        track.current.getAnimations().forEach(a=>a.cancel());
-        track.current.style.transform=at(position);
-        if(!still())track.current.animate([{ transform:at(position) },{transform:at(1+OVERRUN)}],
-          {duration:Math.max(1,(1+OVERRUN-position)*interval),easing:"linear",fill:"forwards"});
+      const strip = track.current;
+      if (strip && !box.current?.hasAttribute("data-live")) {
+        const moving = !still();
+        placeLater(() => {
+          scroll.current?.cancel();
+          strip.style.transform = at(position);
+          scroll.current = moving
+            ? strip.animate([{ transform: at(position) }, { transform: at(1 + OVERRUN) }], {
+                duration: Math.max(1, (1 + OVERRUN - position) * interval),
+                easing: "linear",
+                fill: "forwards",
+              })
+            : null;
+        });
       }
       if (chart.current === null) return;
+      const key = series.map((s) => s.color).join("\n");
+      if (palette.current?.key !== key)
+        palette.current = {
+          key,
+          series: series.map((_, i) => rgba(inks.current[i] ? getComputedStyle(inks.current[i]).color : "#000")),
+          ring: rgba(ring.current ? getComputedStyle(ring.current).color : "#000"),
+        };
+      const colors = palette.current;
       const frame: Frame = {
         series: series.map((s, i) => ({
           ys: lines[i].ys,
-          color: rgba(getComputedStyle(strokes.current[i] ?? document.body).stroke),
+          color: colors.series[i],
           fill: fillOf(s),
           faint: !!s.faint,
           dashed: !!s.dashed,
@@ -245,7 +289,7 @@ export default function Curve({
         phase:position, mode:motion,
         at: still() ? null : performance.timeOrigin + clock.at,
         tick,
-        ring: rgba(ring.current ? getComputedStyle(ring.current).color : "#000"),
+        ring: colors.ring,
       };
       post({ kind: "frame", id: chart.current, frame });
     };
@@ -271,9 +315,21 @@ export default function Curve({
       chart.current = number;
       geometry.current = "";
       charts.set(number, {
-        repaint: () => send.current(),
-        // The first frame on the canvas: the server's drawing gives way to it.
-        drawn: () => outer.setAttribute("data-live", ""),
+        repaint: () => {
+          palette.current = null;
+          send.current();
+        },
+        // The worker has drawn the canvas. Its first frame reaches the page's
+        // own frames a little later, once the browser has told the page about
+        // it: hidden at the worker's word, the server's drawing left the chart
+        // empty for a frame. Two frames on, they change places in one frame.
+        drawn: () =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              outer.setAttribute("data-live", "");
+              setLive(true);
+            }),
+          ),
       });
       snap();
       send.current();
@@ -282,7 +338,10 @@ export default function Curve({
     observer.observe(outer);
     addEventListener("resize", snap);
     // So does the demo's own theme or accent, on its window.
-    const restyle = new MutationObserver(() => send.current());
+    const restyle = new MutationObserver(() => {
+      palette.current = null;
+      send.current();
+    });
     const app = outer.closest(".argus-app");
     if (app) restyle.observe(app, { attributes: true, attributeFilter: ["class", "style", "data-mode"] });
     let seen: boolean | undefined,
@@ -371,6 +430,7 @@ export default function Curve({
     <div
       ref={box}
       className={"curve " + (readout ? "is-readout " : "") + (className ?? "")}
+      data-live={live ? "" : undefined}
       role={label ? "img" : undefined}
       aria-label={label}
       onPointerMove={
@@ -394,42 +454,53 @@ export default function Curve({
       }
     >
       {/* The server's drawing, and the curve where no worker can draw it. */}
-      <div className="curve-clip">
-        <div ref={track} className="curve-track" style={{ width: `${(drawn / shown) * 100}%`, transform: at(1) }}>
-          <svg viewBox={`0 0 ${drawn} 100`} preserveAspectRatio="none" aria-hidden="true">
-            <defs>
-              {series.map((s, i) =>
-                s.fill === false ? null : (
-                  <linearGradient key={i} id={`${id}-${i}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="100">
-                    <stop offset="0" stopColor={s.color} stopOpacity={fillOf(s)} />
-                    <stop offset="1" stopColor={s.color} stopOpacity="0" />
-                  </linearGradient>
-                ),
-              )}
-            </defs>
-            {series.map((s, i) => (
-              <g key={i}>
-                {s.fill !== false && <path d={`${lines[i].path}L${drawn} 100L0 100Z`} fill={`url(#${id}-${i})`} />}
-                <path
-                  ref={(el) => {
-                    strokes.current[i] = el;
-                  }}
-                  d={lines[i].path}
-                  fill="none"
-                  stroke={s.color}
-                  strokeWidth="1.5"
-                  strokeDasharray={s.dashed ? DASH.join(" ") : undefined}
-                  strokeOpacity={s.faint ? 0.55 : undefined}
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinejoin="round"
-                />
-              </g>
-            ))}
-          </svg>
+      {!live && (
+        <div className="curve-clip">
+          <div ref={track} className="curve-track" style={{ width: `${(drawn / shown) * 100}%`, transform: at(1) }}>
+            <svg viewBox={`0 0 ${drawn} 100`} preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                {series.map((s, i) =>
+                  s.fill === false ? null : (
+                    <linearGradient key={i} id={`${id}-${i}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="0" y2="100">
+                      <stop offset="0" stopColor={s.color} stopOpacity={fillOf(s)} />
+                      <stop offset="1" stopColor={s.color} stopOpacity="0" />
+                    </linearGradient>
+                  ),
+                )}
+              </defs>
+              {series.map((s, i) => (
+                <g key={i}>
+                  {s.fill !== false && <path d={`${lines[i].path}L${drawn} 100L0 100Z`} fill={`url(#${id}-${i})`} />}
+                  <path
+                    d={lines[i].path}
+                    fill="none"
+                    stroke={s.color}
+                    strokeWidth="1.5"
+                    strokeDasharray={s.dashed ? DASH.join(" ") : undefined}
+                    strokeOpacity={s.faint ? 0.55 : undefined}
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinejoin="round"
+                  />
+                </g>
+              ))}
+            </svg>
+          </div>
         </div>
-      </div>
+      )}
       <canvas className="curve-canvas" ref={canvas} aria-hidden="true" />
       <i className="curve-ring" ref={ring} aria-hidden="true" />
+      {/* The series' colours, read by the script for the worker. */}
+      {series.map((s, i) => (
+        <i
+          key={i}
+          className="curve-ink"
+          ref={(el) => {
+            inks.current[i] = el;
+          }}
+          style={{ color: s.color }}
+          aria-hidden="true"
+        />
+      ))}
       {readout && hovering && (
         <div className="curve-readout" ref={readoutBox} aria-hidden="true">
           <i className="curve-cursor" />

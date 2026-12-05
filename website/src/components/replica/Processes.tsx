@@ -546,6 +546,19 @@ const USER_INSET = 20;
 /** The rows put in the page around the view: past it by at least OVERSCAN, in steps of STEP. */
 const WINDOW_OVERSCAN = 8;
 const WINDOW_STEP = 16;
+/*
+ * What the table last measured, for the next one to mount (the page opened
+ * again): its first render then lays out as it ends up. Measured again after
+ * it, each figure re-rendered the table and restyled every row once more.
+ * The server's render, and the hydration that follows it, start from the
+ * defaults.
+ */
+const lastMeasured = {
+  room: 0,
+  /** The rows in the page with the list at its top. */
+  span: [0, 3 * WINDOW_STEP] as [number, number],
+  frame: { top: 0, height: 0, total: 0, rowH: 30 },
+};
 interface TableProps {
   tick: number;
   rows: Row[];
@@ -607,7 +620,7 @@ export function ProcessTable(t: TableProps) {
   // Only the rows near the view are in the page, which keeps each refresh
   // cheap on a long list; spacers keep the others' height. The headings
   // (held at the top) and the selected row always are.
-  const [span, setSpan] = useState<[number, number]>([0, 3 * WINDOW_STEP]);
+  const [span, setSpan] = useState<[number, number]>(lastMeasured.span);
   const follow = (scrolled: boolean) => {
     const b = body.current;
     if (!b) return;
@@ -618,6 +631,7 @@ export function ProcessTable(t: TableProps) {
       Math.max(0, Math.floor((first - WINDOW_OVERSCAN) / WINDOW_STEP) * WINDOW_STEP),
       Math.ceil((last + WINDOW_OVERSCAN) / WINDOW_STEP) * WINDOW_STEP,
     ];
+    if (b.scrollTop === 0) lastMeasured.span = next;
     if (next[0] === span[0] && next[1] === span[1]) return;
     // Scrolled past the rows in the page: they come in before the frame shows.
     if (scrolled && (first < span[0] || last > span[1])) flushSync(() => setSpan(next));
@@ -642,11 +656,11 @@ export function ProcessTable(t: TableProps) {
     }),
     [t.list, t.tick, t.efficiency, t.priority, t.resource, t.leaks],
   );
-  const [room, setRoom] = useState(0);
+  const [room, setRoom] = useState(lastMeasured.room);
   useIsoLayoutEffect(() => {
     const b = body.current;
     if (!b) return;
-    const measure = () => setRoom(b.clientWidth);
+    const measure = () => setRoom((lastMeasured.room = b.clientWidth));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(b);
@@ -1210,7 +1224,7 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const last = useRef<number | null>(null);
   const covering = useRef(new Set<Element>());
-  const [frame, setFrame] = useState({ top: 0, height: 0, total: 0, rowH: 30 });
+  const [frame, setFrame] = useState(lastMeasured.frame);
   const rowHeight = (b: HTMLElement) => b.querySelector<HTMLElement>(":scope > .a-tr")?.offsetHeight || 30;
   const place = (scrolled: boolean) => {
     const b = body.current;
@@ -1281,6 +1295,7 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
     const b = body.current;
     if (!b) return;
     const next = { top: b.offsetTop, height: b.clientHeight, total: b.scrollHeight, rowH: rowHeight(b) };
+    lastMeasured.frame = next;
     setFrame((f) => (f.top === next.top && f.height === next.height && f.total === next.total && f.rowH === next.rowH ? f : next));
     place(false);
   };

@@ -557,8 +557,10 @@ export function percent(value: number) {
   if (value < 0.05) return "0";
   return value < 10 ? value.toFixed(1) : Math.round(value).toString();
 }
-export const thousands = (value: number) =>
-  Math.round(value).toLocaleString("en-US");
+// One formatter for every figure: toLocaleString sets one up on each call,
+// some thirty times the cost, which a page of figures paid on every render.
+const grouped = new Intl.NumberFormat("en-US");
+export const thousands = (value: number) => grouped.format(Math.round(value));
 
 // Logical processors 0–11 belong to six hyper-threaded performance cores, 12–19 are efficiency cores.
 export const logical = Array.from({ length: 20 }, (_, i) => ({

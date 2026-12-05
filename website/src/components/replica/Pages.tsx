@@ -243,8 +243,13 @@ function listTracks(columns: ListColumn[], measure: Measure, room: number) {
     .map((c, i) => (i === last ? `minmax(${min}px,1fr)` : `var(--col-${c.key},${Math.floor(widths[i])}px)`))
     .join(" ");
 }
-function useListColumns(grid: RefObject<HTMLDivElement | null>, columns: ListColumn[]) {
+// The tracks each list last took, which it opens with again: set after its
+// first layout instead, they restyled every row of the list once more.
+const lastTracks = new Map<string, string>();
+function useListColumns(grid: RefObject<HTMLDivElement | null>, list: string, columns: ListColumn[]) {
   const lang = language();
+  const key = list + "|" + lang;
+  const [opening] = useState(() => lastTracks.get(key));
   useIsoLayoutEffect(() => {
     const el = grid.current;
     const body = el?.querySelector<HTMLElement>(".a-tbody");
@@ -269,16 +274,20 @@ function useListColumns(grid: RefObject<HTMLDivElement | null>, columns: ListCol
       };
       const pad = getComputedStyle(body);
       const room = body.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
-      el.style.setProperty("--cols", listTracks(columns, measure, room));
+      const tracks = listTracks(columns, measure, room);
+      lastTracks.set(key, tracks);
+      if (el.style.getPropertyValue("--cols") !== tracks) el.style.setProperty("--cols", tracks);
     };
     update();
     // Another window size, or text size (the header's label), sizes them anew.
     const observer = new ResizeObserver(update);
     observer.observe(body);
     observer.observe(label);
-    void document.fonts?.ready.then(update);
+    // And fonts still loading, once they have.
+    if (document.fonts && document.fonts.status !== "loaded") void document.fonts.ready.then(update);
     return () => observer.disconnect();
-  }, [columns, lang]);
+  }, [columns, key]);
+  return opening === undefined ? undefined : ({ "--cols": opening } as CSSProperties);
 }
 type ServiceCol = "display" | "name" | "pid" | "state" | "start" | "description";
 export function Services({
@@ -351,12 +360,12 @@ export function Services({
       { key: "description", label: "描述", kind: "fill", min: 240, widths: (m) => list.map((s) => m(s.description) + CELL) },
     ];
   }, [list]);
-  useListColumns(grid, columns);
+  const tracks = useListColumns(grid, "services", columns);
   const running = list.filter((s) => states.get(s.name) === "running").length;
   return (
     <div className="a-page">
       <div className="a-list-card">
-        <div className="a-table a-services" ref={grid} role="grid" aria-label="服务">
+        <div className="a-table a-services" ref={grid} style={tracks} role="grid" aria-label="服务">
           <Header
             sort={sort}
             onSort={setSort}
@@ -513,12 +522,12 @@ export function Startup({
     ],
     [items],
   );
-  useListColumns(grid, columns);
+  const tracks = useListColumns(grid, "startup", columns);
   const enabled = items.filter((i) => i.enabled).length;
   return (
     <div className="a-page">
       <div className="a-list-card">
-        <div className="a-table a-startup" ref={grid} role="grid" aria-label="启动项">
+        <div className="a-table a-startup" ref={grid} style={tracks} role="grid" aria-label="启动项">
           <Header
             sort={sort}
             onSort={setSort}

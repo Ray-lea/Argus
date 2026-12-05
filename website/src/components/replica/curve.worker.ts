@@ -40,7 +40,9 @@ interface Chart {
   /** Draw on the next frame even if nothing moves. */
   dirty: boolean;
   pixel:number;
+  /** Drawn once, and the page told so (on the frame after, once the drawing has left the worker). */
   shown: boolean;
+  told: boolean;
 }
 
 const scope = self as unknown as {
@@ -182,6 +184,10 @@ function frame(time: number) {
   let again = false;
   for (const [id, c] of charts) {
     if (!c.geometry || !c.frame) continue;
+    if (c.shown && !c.told) {
+      c.told = true;
+      scope.postMessage({ kind: "drawn", id });
+    }
     const move = c.visible && moving(c, now);
     const pixel=Math.floor(placeAt(c,c.frame,now)*c.geometry.boxWidth/c.frame.shown);
     const due=c.frame.mode==="balanced"?serialFrame%Math.max(1,Math.floor(1000/60/framePeriod))===0:c.frame.mode==="pixel"?pixel!==c.pixel:true;
@@ -191,7 +197,7 @@ function frame(time: number) {
       c.dirty = false;
       if (!c.shown) {
         c.shown = true;
-        scope.postMessage({ kind: "drawn", id });
+        again = true;
       }
     }
     if (move) again = true;
@@ -238,6 +244,7 @@ scope.onmessage = ({ data }) => {
       dirty: true,
       pixel:NaN,
       shown: false,
+      told: false,
     });
     return;
   }
@@ -273,5 +280,11 @@ scope.onmessage = ({ data }) => {
   } else if (data.kind === "pointer") c.pointer = data.at;
   else if (data.kind === "visible") c.visible = data.visible;
   c.dirty = true;
+  // A new chart is drawn at once, not on the next frame: the sooner its
+  // canvas reaches the page, the sooner the server's drawing gives way.
+  if (!c.shown && c.geometry && c.frame) {
+    draw(c, origin + performance.now());
+    c.shown = true;
+  }
   schedule();
 };
