@@ -40,3 +40,12 @@
 - `cargo test -p argus` 会重新生成 `target/debug/argus.exe`。界面检查和测试交替进行时，以检查开始时脚本复制到输出目录的那一份为准；`ui-shots` 结束时删除这份副本，要拿它做之后的基准就加 `--keep-executable`。
 - 读 `results.json` 时按名称取：检查结果在 `inspections[label]`，写出的图片在 `captures`（字段见 `docs/development/gpui/verification.md#输出与结果`），不要按 `results` 的下标或猜测的字段去找。
 - 沙箱里写不了 `%APPDATA%` 时，启动脚本前设 `ARGUS_TEST_DATA_ROOT`（如 `target\test-profiles`），测试标识的目录就放在其下（`docs/development/environment.md`）。
+
+## 性能测量
+
+方法、条件与对照脚本的用法见 `docs/development/performance.md`，这里只列判读与汇报时容易做错的地方。
+
+- 结论以 `perf-ab.mjs` 各对一致为准：只有一对、各对方向不一或两侧帧率不匹配时，不要下结论。其他桌面负载会干扰读数。
+- 迭代时两侧可以都用快速构建；它只说明方向和明显差异的大致幅度，一成以内的差异、基线和写进提交信息的数值用发布构建重测，两侧不混用不同配置的构建。正在编译要拿去测量的构建时不要改源文件。
+- 验证环境的显示器是 165 Hz。实际呈现帧率以探针的 QPC / WGC 时间间隔为准，不用动画回调频率代替。
+- 详细的测量结果按需在回复中说明，不追加到 `docs/`：文档只保留基线、方法和有依据的设计结论。
