@@ -2,6 +2,11 @@
 
 连接页列出 TCP 与 UDP 端点及其所属进程，可按端口搜索、按状态与协议筛选、断开 IPv4 TCP 连接，并可按应用分组。
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/connections-dark.png">
+<img src="../images/guide/connections-light.png" alt="连接页：每行显示所属进程、PID、协议、本地地址与端口、远程地址与端口和状态，按本地端口排序，前几行是正在监听的端口与 UDP 端点，其后是 Microsoft Edge、Visual Studio Code 与 QQ 已连接的 TCP 连接">
+</picture>
+
 连接可添加备注或置顶，见[备注与置顶](README.md#备注与置顶)；列表的复制方式见[复制](processes.md#复制)，文字列的排序规则见[排序规则](processes.md#排序规则)。
 
 ## 刷新与搜索

@@ -4,6 +4,11 @@
 
 各列读数的统计方法见[统计口径](metrics.md)。
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/processes-dark.png">
+<img src="../images/guide/processes-light.png" alt="进程页的进程树视图：展开的 Windows 资源管理器下列出画图、计算器、Microsoft Edge 等子进程；选中 Microsoft Edge 后，右侧的详细信息面板显示它的 CPU 与内存曲线、PID、父进程、用户、完整性与优先级">
+</picture>
+
 ## 三种视图
 
 进程页提供三种视图，在页面栏中切换：**按应用**把同一程序的多个进程合并为一行，**进程树**按父子关系排列，**列表**平铺全部进程。CPU、内存、I/O、GPU 等列可排序，三种视图均支持搜索。

@@ -6,6 +6,11 @@
 
 Argus 的窗口顶部是标题栏，下方是导航栏、当前页面和状态栏。导航栏默认位于标题栏下方，也可以改为位于窗口左侧；进程页可在列表上方显示系统概况带。
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/screenshot-dark.png">
+<img src="../images/screenshot-light.png" alt="进程页：标题栏中间是搜索框，下方依次是导航栏、显示 CPU、内存、磁盘、网络与 GPU 读数和曲线的概况带、按应用分组的进程列表与右侧的本机配置面板，底部是状态栏">
+</picture>
+
 ### 标题栏
 
 标题栏左侧是 Argus 的图标与名称，中间是当前页面的搜索框，最右端是最小化、最大化与关闭按钮。指针停在最大化按钮上时，Windows 11 显示贴靠布局。

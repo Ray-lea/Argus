@@ -2,6 +2,11 @@
 
 性能页按设备显示 CPU、内存、磁盘、网络、GPU、NPU 与电池的实时读数、曲线与规格。本页说明设备列表的操作、视图的布局、各设备视图的内容、磁盘详情与曲线的量程。
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/performance-dark.png">
+<img src="../images/guide/performance-light.png" alt="性能页：左侧的设备列表列出 CPU、内存、两块磁盘、两个网络适配器、GPU 与电池；右侧的 CPU 视图显示最近 60 秒的利用率与内核时间曲线，下方是利用率、速度、功耗等读数与处理器规格">
+</picture>
+
 ## 设备列表
 
 设备列表列出 CPU、内存、各个磁盘、网络适配器、GPU、NPU 与电池；NPU 为 Windows 识别的硬件 NPU，显示利用率与曲线。拖动设备列表右侧的分隔条可调整列表宽度，双击恢复默认宽度。

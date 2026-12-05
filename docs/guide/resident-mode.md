@@ -64,6 +64,11 @@
 - CPU 占用最高的三个进程。单击进程可在进程页中定位该进程。
 - 底部为**打开 Argus**、暂停或继续刷新、**托盘设置**（打开组件页）与退出。
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/tray-panel-dark.png">
+<img src="../images/guide/tray-panel-light.png" alt="快捷面板：顶部为 Argus 与版本号，中间是 CPU、内存、GPU 与网络四块读数及曲线，下方列出 CPU 占用最高的三个进程，底部是打开 Argus、暂停刷新、托盘设置与退出按钮">
+</picture>
+
 单击面板以外的位置或按 Esc 关闭面板，再次右键单击托盘图标也会关闭它。面板关闭后可立即再次右键单击打开，不必等待。
 
 托盘图标位于**显示隐藏的图标**区域时，卡片与面板显示在该区域上方，不遮挡它。打开面板、指针移入面板或单击面板中的按钮时，隐藏的图标保持展开；单击其他位置或按 Esc 时两者一同关闭。
@@ -75,6 +80,11 @@
 ## 桌面监控
 
 桌面监控以小窗口在桌面上显示所选读数，默认关闭，在[组件页](#组件页)开启。
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/desktop-monitor-dark.png">
+<img src="../images/guide/desktop-monitor-light.png" alt="桌面监控的列表样式：CPU、内存与 GPU 各显示一条占用横条与百分比，磁盘显示读取与写入速率，网络显示接收与发送速率">
+</picture>
 
 ### 显示的读数
 

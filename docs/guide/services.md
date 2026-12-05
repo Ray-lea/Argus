@@ -8,6 +8,11 @@
 
 启动、停止与重新启动所选服务的按钮位于[页面栏](README.md#页面栏)。服务主机进程承载了哪些服务，可在进程页查看，见[按应用](processes.md#按应用)。
 
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/services-dark.png">
+<img src="../images/guide/services-light.png" alt="服务页：列出各服务的显示名称、服务名称、PID、状态、启动类型与描述，页面栏右侧是启动、停止与重新启动按钮，底部显示正在运行 12 个，共 15 个服务">
+</picture>
+
 ### 修改启动类型
 
 服务页可修改服务的启动类型。Windows 拒绝更改应用包服务的启动类型时，可确认将设置写入注册表；受 Windows 启动保护的服务除外。需要重启时，列表会标注。
@@ -19,6 +24,11 @@
 ## 启动页
 
 启动页列出注册表 Run 项、启动文件夹中的项目、当前账户安装的应用包启动任务，以及带登录或开机触发器的非系统计划任务。页面可见时每 10 秒刷新，切回页面后重新读取。
+
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="../images/guide/startup-dark.png">
+<img src="../images/guide/startup-light.png" alt="启动页：列出 OneDrive、Snipaste、Steam 等启动项的发布者、启用开关、位置与命令，文件已不存在的一项带有标注，底部显示已启用 5 项，共 7 项">
+</picture>
 
 同一应用的多个启动任务分别显示。名称优先采用程序描述或应用包的本地化名称，脚本宿主任务保留任务名；原始项目名或任务路径仍可搜索，并显示在名称的悬停提示中。启动页会标出已失效的项目。
 
