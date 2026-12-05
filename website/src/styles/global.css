@@ -997,6 +997,11 @@ button {
     border-radius: var(--radius);
     background: var(--surface-solid);
     box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+  }
+  /* Only while open: in a closed <details> the sheet's style is not kept up to
+     date, and an animation started there never settles, so the page went on
+     asking for frames for as long as it stayed open. */
+  .mast-menu[open] .mast-sheet {
     animation: sheet-in 200ms var(--ease-fluent);
   }
   .mast-sheet a {
