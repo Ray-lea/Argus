@@ -115,7 +115,13 @@ export function Changelog({ lang }: { lang: Language }) {
             ))}
           </ul>
           <div className="cl-actions">
-            <DownloadButton primary href={r.files.installer.url} started={text[lang].started}>
+            <DownloadButton
+              primary
+              href={r.files.installer.url}
+              arm64={r.files.installerArm64?.url}
+              page={localized(lang, "/download/")}
+              started={text[lang].started}
+            >
               {t.download} {r.tag}
             </DownloadButton>
             <a className="btn" href={repo + "/releases.atom"}>

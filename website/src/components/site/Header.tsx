@@ -87,7 +87,15 @@ export function Header({ lang, path, alternate = true, wide = false }: Props) {
               />
             </>
           )}
-          <DownloadButton primary quiet className="is-small mast-get" href={site.release.files.installer.url} started={t.started}>
+          <DownloadButton
+            primary
+            quiet
+            className="is-small mast-get"
+            href={site.release.files.installer.url}
+            arm64={site.release.files.installerArm64?.url}
+            page={localized(lang, "/download/")}
+            started={t.started}
+          >
             {t.download}
           </DownloadButton>
           <MastMenu label={menu}>

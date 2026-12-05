@@ -25,7 +25,8 @@ import { pageMetadata } from "@/lib/page";
 import { about, localized, mebibytes, origin, releases, site, softwareSchema, stable, text, type Language } from "@/lib/site";
 
 const r = site.release,
-  installer = r.files.installer;
+  installer = r.files.installer,
+  installerArm64 = r.files.installerArm64?.url;
 // The changelog dates releases by the maintainer's day, GitHub by UTC.
 const releasedOn = (lang: Language) => {
   const note = site.changelog[lang][0];
@@ -257,7 +258,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
           </p>
           <p className="lead">{about[lang].lead}</p>
           <div className="button-row">
-            <DownloadButton primary href={installer.url} started={text[lang].started}>
+            <DownloadButton primary href={installer.url} arm64={installerArm64} page={localized(lang, "/download/")} started={text[lang].started}>
               {t.download}
             </DownloadButton>
             <SiteLink lang={lang} className="btn" href={localized(lang, "/download/")}>
@@ -538,7 +539,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
           <h2 id="cta-title">{t.cta[0]}</h2>
           <p>{t.cta[1]}</p>
           <div className="button-row">
-            <DownloadButton primary href={installer.url} started={text[lang].started}>
+            <DownloadButton primary href={installer.url} arm64={installerArm64} page={localized(lang, "/download/")} started={text[lang].started}>
               {t.install}
             </DownloadButton>
             <SiteLink lang={lang} className="btn" href={localized(lang, "/download/")}>
