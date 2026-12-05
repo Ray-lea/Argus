@@ -57,3 +57,14 @@ test("every site response keeps browsers on HTTPS", async () => {
   const all = headers.split(/\n(?=\S)/).find(block => block.startsWith("/*\n"));
   assert.match(all ?? "", /^  Strict-Transport-Security: max-age=\d+; includeSubDomains$/m);
 });
+
+test("every page keeps its CSP-hashed bytes at the edge, other text is compressed", async () => {
+  const headers = (await readFile(new URL("../../website/public/_headers", import.meta.url), "utf8")).replaceAll("\r", "");
+  const rule = (path) => headers.split(/\n(?=\S)/).find(block => block.startsWith(path + "\n")) ?? "";
+  // Pages are folders, in every language; the folder pattern does not match the root.
+  for (const path of ["/", "/*/"]) assert.match(rule(path), /^  Cache-Control: .*\bno-transform$/m, path);
+  for (const path of ["/*.txt", "/*index.md"]) {
+    assert.match(rule(path), /^  Cache-Control: /m, path);
+    assert.doesNotMatch(rule(path), /no-transform/, path);
+  }
+});
