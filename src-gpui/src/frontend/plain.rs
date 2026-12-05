@@ -150,8 +150,56 @@ pub(super) trait PlainStyled: Sized {
         self
     }
 
+    fn pb(mut self, padding: impl Into<DefiniteLength>) -> Self {
+        self.plain_style().padding.bottom = Some(padding.into());
+        self
+    }
+
     fn ml(mut self, margin: impl Into<Length>) -> Self {
         self.plain_style().margin.left = Some(margin.into());
+        self
+    }
+
+    fn flex_none(mut self) -> Self {
+        let style = self.plain_style();
+        style.flex_grow = Some(0.);
+        style.flex_shrink = Some(0.);
+        style.flex_basis = Some(Length::Auto);
+        self
+    }
+
+    fn items_baseline(mut self) -> Self {
+        self.plain_style().align_items = Some(AlignItems::Baseline);
+        self
+    }
+
+    fn justify_between(mut self) -> Self {
+        self.plain_style().justify_content = Some(JustifyContent::SpaceBetween);
+        self
+    }
+
+    fn text_center(mut self) -> Self {
+        self.text_style().text_align = Some(TextAlign::Center);
+        self
+    }
+
+    /// Out of the flow, its top left corner at `left` and `top` in its
+    /// parent's padding box.
+    fn absolute_at(mut self, left: impl Into<Length>, top: impl Into<Length>) -> Self {
+        let style = self.plain_style();
+        style.position = Some(Position::Absolute);
+        style.inset.left = Some(left.into());
+        style.inset.top = Some(top.into());
+        self
+    }
+
+    /// Out of the flow, along the top of its parent's padding box.
+    fn absolute_top(mut self) -> Self {
+        let style = self.plain_style();
+        style.position = Some(Position::Absolute);
+        style.inset.top = Some(px(0.).into());
+        style.inset.left = Some(px(0.).into());
+        style.inset.right = Some(px(0.).into());
         self
     }
 
