@@ -459,6 +459,15 @@ export default function Replica({
     },
     [],
   );
+  // A device opened from the processes page's overview cards, which keep
+  // their render when the callback stays the same.
+  const openDevice = useCallback(
+    (d: Device) => {
+      setDevice(d);
+      go("performance");
+    },
+    [go],
+  );
   // Another section of the page can ask the window to show one of its
   // places. What was left open or typed there must not hide it: a dialog or
   // menu closes, the page's search empties, and the tree, folded as it
@@ -628,6 +637,10 @@ export default function Replica({
   const processPage = useRef<HTMLDivElement>(null);
   const rowsThroughFirstProcess = Math.max(1, rows.findIndex((row) => row.kind === "unit") + 1);
   const [bandFits, setBandFits] = useState(true);
+  // The value last set. Set again unchanged right after a sort, the state
+  // still ran this whole component once more: React cannot drop an update
+  // ahead of the render while the previous one is that recent.
+  const bandFitsSet = useRef(true);
   useIsoLayoutEffect(() => {
     const el = processPage.current;
     const area = el?.closest<HTMLElement>(".a-content");
@@ -647,7 +660,11 @@ export default function Replica({
       bar.style.setProperty("--a-process-bar-max", Math.max(38, body.clientHeight - status.offsetHeight - tableMinimum) + "px");
       const pageHeight = body.clientHeight - bar.offsetHeight - status.offsetHeight;
       const requiredRows = vitalsMode === "auto" ? Math.max(10, rowsThroughFirstProcess) : rowsThroughFirstProcess;
-      setBandFits(pageHeight >= 138 + tableChrome + requiredRows * rowHeight);
+      const fits = pageHeight >= 138 + tableChrome + requiredRows * rowHeight;
+      if (fits !== bandFitsSet.current) {
+        bandFitsSet.current = fits;
+        setBandFits(fits);
+      }
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -1634,10 +1651,7 @@ export default function Replica({
                         interval={interval}
                         running={running && bandShown}
                         motion={motion}
-                        onOpen={(d) => {
-                          setDevice(d);
-                          go("performance");
-                        }}
+                        onOpen={openDevice}
                       />
                     )}
                   </div>

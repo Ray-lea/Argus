@@ -3,6 +3,7 @@
 import { store, useShared } from "./store";
 import { dateLocale } from "@/lib/languages";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -389,7 +390,10 @@ interface VitalProps {
   motion: Motion;
   onOpen: (device: Device) => void;
 }
-export function Vitals({ tick, interval, running, motion, onOpen }: VitalProps) {
+// Rendered again only when its props change: a re-render of the window that
+// leaves the sample alone (a sort, a selection) re-rendered the five curves,
+// each of which measures its box and sends the worker a frame again.
+export const Vitals = memo(function Vitals({ tick, interval, running, motion, onOpen }: VitalProps) {
   const s = sampleAt(tick);
   const h = useSystemHistory(tick);
   const curve = { tick, interval, running, motion };
@@ -532,7 +536,7 @@ export function Vitals({ tick, interval, running, motion, onOpen }: VitalProps) 
       })}
     </div>
   );
-}
+});
 /** The overview curves' area fill at the top of the card, as the app's. */
 const VITAL_FILL = 0.2;
 /**
@@ -1225,6 +1229,10 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
   const last = useRef<number | null>(null);
   const covering = useRef(new Set<Element>());
   const [frame, setFrame] = useState(lastMeasured.frame);
+  // The frame last asked for. Asked for again unchanged right after a sort,
+  // it still rendered the table once more: React cannot drop an update ahead
+  // of the render while the previous one is that recent.
+  const asked = useRef(frame);
   const rowHeight = (b: HTMLElement) => b.querySelector<HTMLElement>(":scope > .a-tr")?.offsetHeight || 30;
   const place = (scrolled: boolean) => {
     const b = body.current;
@@ -1296,7 +1304,15 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
     if (!b) return;
     const next = { top: b.offsetTop, height: b.clientHeight, total: b.scrollHeight, rowH: rowHeight(b) };
     lastMeasured.frame = next;
-    setFrame((f) => (f.top === next.top && f.height === next.height && f.total === next.total && f.rowH === next.rowH ? f : next));
+    const f = asked.current;
+    const same = f.top === next.top && f.height === next.height && f.total === next.total && f.rowH === next.rowH;
+    // Without headings there is no track, and only the row height is drawn
+    // on: a sort that drops them (a shorter list) renders the table once.
+    // The track measures again when they return.
+    if (!same && (groups.length > 0 || f.rowH !== next.rowH)) {
+      asked.current = next;
+      setFrame(next);
+    }
     place(false);
   };
   const latest = useRef(measure);
