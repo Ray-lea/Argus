@@ -42,7 +42,7 @@ const chapters: Chapter[] = [
       { label: "打开进程页", find: nav("processes", "进程") },
       { label: "按 CPU 占用排序", find: tour("col-cpu"), sort:"descending" },
       { label: "选中占用最高的进程，查看详细信息", find: (a) => a.querySelector(".a-tbody .a-tr[data-key]") },
-      { label: "右键菜单：结束进程树、设置优先级、效率模式与规则", find: (a) => a.querySelector(".a-tbody .a-tr.is-selected, .a-tbody .a-tr[data-key]"), menu: true, hold: 2200 },
+      { label: "右键菜单：结束进程树、设置优先级、效率模式与规则", find: (a) => a.querySelector(".a-tbody .a-tr.is-selected") ?? a.querySelector(".a-tbody .a-tr[data-key]"), menu: true, hold: 2200 },
       { label: "为该进程开启效率模式", find: (a) => byText(a, ".a-menu [role^=menuitem]", "效率模式") },
       { label: "切换到进程树，按父子关系查看", find: tour("view-tree") },
       // The tree starts folded to its roots: the header's menu opens every branch.
@@ -334,6 +334,17 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       void pointer.offsetWidth;
       pointer.classList.add("is-press");
     };
+    // A list holds its order while a pointer is on it (Processes.tsx), so that
+    // rows do not move under it. This pointer is only drawn: tell React when
+    // it goes onto a list and off it again, through the pointerout and
+    // relatedTarget that React derives pointerenter and pointerleave from.
+    let list: HTMLElement | null = null;
+    const hover = (el: Element | null) => {
+      const next = el && stage.contains(el) ? el.closest<HTMLElement>(".a-tbody") : null;
+      if (next === list) return;
+      (list?.isConnected ? list : stage).dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: next ?? stage }));
+      list = next;
+    };
     // Each chapter starts from a quiet window: no menu or dialog, not in the tray.
     const settle = async () => {
       if (app.querySelector(".a-menu, .a-dialog")) {
@@ -346,10 +357,15 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       }
     };
     const act = async (step: Step, target: HTMLElement) => {
-      const r = target.getBoundingClientRect();
       const fx = step.sweep?.[0] ?? step.at;
-      const x = fx === undefined ? Math.min(r.left + Math.min(r.width / 2, 60), r.right - 6) : r.left + r.width * fx;
-      const y = r.top + r.height / 2;
+      const aim = () => {
+        const r = target.getBoundingClientRect();
+        return { x: fx === undefined ? Math.min(r.left + Math.min(r.width / 2, 60), r.right - 6) : r.left + r.width * fx, y: r.top + r.height / 2 };
+      };
+      // Onto a list as the pointer heads for one of its rows, so that the row
+      // stays where the pointer is going; off it when the target is elsewhere.
+      hover(target);
+      let { x, y } = aim();
       move(x, y);
       await wait(760, signal);
       if (step.sweep) {
@@ -367,6 +383,17 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
         target.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: stage }));
         return;
       }
+      // Follow a target that moved or was replaced while the pointer travelled.
+      if (!target.isConnected) {
+        const again = step.find?.(app, stage);
+        if (again instanceof HTMLElement) target = again;
+      }
+      const there = aim();
+      if (target.isConnected && Math.abs(there.x - x) + Math.abs(there.y - y) > 2) {
+        ({ x, y } = there);
+        move(x, y);
+        await wait(400, signal);
+      }
       press();
       if (step.run) step.run();
       else if (step.type !== undefined && target instanceof HTMLInputElement) {
@@ -380,7 +407,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
         target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
       else if (step.at !== undefined) target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
       else if(!step.sort || target.getAttribute("aria-sort")!==step.sort) target.click();
-      await wait(step.hold ?? (step.type ? 1700 : 1500), signal);
+      // Resting where a menu over a list has just closed, the pointer is on the list.
+      await wait(120, signal);
+      hover(document.elementFromPoint(x, y));
+      await wait((step.hold ?? (step.type ? 1700 : 1500)) - 120, signal);
     };
     (async () => {
       pointer.classList.add("is-on");
@@ -403,6 +433,9 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     })().catch(() => {});
     return () => {
       control.abort();
+      // Hand the list back to the real pointer: off it, unless that pointer is on it.
+      if (list?.isConnected) list.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: [...stage.querySelectorAll(":hover")].at(-1) ?? stage }));
+      list = null;
       pointer.classList.remove("is-on");
       pointer.style.transition = "";
     };
