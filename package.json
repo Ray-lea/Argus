@@ -4,7 +4,7 @@
   "version": "0.7.0",
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "packageManager": "pnpm@12.18.0",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": "^24.22.3 || ^26.13.1"
   },
@@ -38,7 +38,7 @@
     "release": "node scripts/release.mjs bump"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.7",
+    "@biomejs/biome": "^2.6.10",
     "autocorrect-node": "^2.14.0",
     "github-slugger": "2.0.0",
     "markdownlint-cli2": "^0.24.2"

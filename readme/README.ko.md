@@ -142,7 +142,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 빌드 전 준비할 환경:
 
 - Rust `stable-x86_64-pc-windows-msvc` 또는 `stable-aarch64-pc-windows-msvc` 툴체인(1.100.0 이상)
-- Node.js 26.13.1 이상의 26.x(또는 24.22.3 이상의 24.x LTS) 및 pnpm 12.18.0
+- Node.js 26.13.1 이상의 26.x(또는 24.22.3 이상의 24.x LTS) 및 pnpm 12.26.0
 - Visual Studio Build Tools(‘C++를 사용한 데스크톱 개발’ 워크로드 선택)
 
 저장소 루트 디렉터리에서 PowerShell로 실행합니다.

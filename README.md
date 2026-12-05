@@ -130,7 +130,7 @@ AI 客户端只能读取数据，不能结束进程或更改设置；命令行�
 构建前需准备以下环境：
 
 - Rust `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc` 工具链（1.100.0 及以上）
-- Node.js 26.13.1 及以上的 26.x 版本（亦支持 24.22.3 及以上的 24.x LTS）与 pnpm 12.18.0
+- Node.js 26.13.1 及以上的 26.x 版本（亦支持 24.22.3 及以上的 24.x LTS）与 pnpm 12.26.0
 - Visual Studio Build Tools（勾选“使用 C++ 的桌面开发”工作负载）
 
 在仓库根目录下使用 PowerShell 运行：

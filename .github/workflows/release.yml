@@ -66,7 +66,7 @@ jobs:
       # No dependency or build caches: release binaries come from a clean build.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.18.0
+          version: 12.26.0
       - name: Install Rust
         run: |
           rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
