@@ -84,11 +84,13 @@
 | `touch` | 发送原始触摸事件；仅模拟快照 |
 | `mouse` | 在窗口内坐标处发送一次原始鼠标事件 |
 | `wheel` | 在窗口内坐标处滚动若干行 |
+| `menuWheel` | 在可滚动菜单中央派发滚轮事件，仅模拟快照 |
+| `menuClick` | 单击可滚动菜单中的一项，仅模拟快照 |
 | `hoverChart`、`hoverHeader`（配 `hoverAt`） | 指针移到该图表或该列表头内的相对位置 |
 | `pointerOutside` | `true`：指针移出窗口 |
 | `passive` | `true`：只派发同一控制中的输入，不另行重绘整个窗口 |
 
-`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines", "linesX"?, "shift"? }`。
+`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines", "linesX"?, "shift"? }`。`menuWheel` 的值为 `{ "surface": "menu" | "submenu", "lines" }`。`menuClick` 的值为 `{ "surface": "menu" | "submenu", "index" }`。
 
 `pointer` 的值为 `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`，各字段如下：
 
@@ -238,7 +240,7 @@
 
 - `inspectLayout`：输出 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work` 和 `ui-memory`。窗口信息另有 `ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
 - `inspectColumns`：列的信息包括宽度、可否拖动与移动、所需宽度与边界。
-- `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单，以及各项的文字（`items`，分隔线为空字符串）、是否不可用（`disabled`）与是否勾选（`checked`）。
+- `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单和各项状态。`items` 记录文字，分隔线为空字符串。`menuScroll` 和 `submenuScroll` 输出视口边界、`withinViewport`、偏移和最大偏移。`hovered` 输出当前悬停项。`submenuItems` 输出子菜单状态。
 - `inspectVitals`：读数指名称以 `vital-` 开头的已记录元素。
 - `dumpRows`：用于核对标题与排序。
 - `scrollTrace`：值为毫秒数。这段时间内每个滚动条在每一帧输出 `scroll` 事件（偏移、范围与滑块位置），同时记录 `wheel` 的派发时刻。
@@ -277,7 +279,7 @@
 | `dialog` | 最上层对话框的种类、标题、位置与滚动，没有对话框时为 `null` |
 | `toasts` | 正在显示的通知文字 |
 | `star` | Star 提醒卡片是否显示，以及提醒是否开启 |
-| `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中及准星按钮是否位于**更多操作**左侧 |
+| `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中及准星按钮是否位于**更多操作**左侧。侧栏的 `sideMarker.fullWidth` 表示选中项和可视区域的右边缘相差不到一个物理像素 |
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
 | `performance` | 性能页列出与隐藏的设备及顺序、CPU 图表的视图与核心网格、内核时间与磁盘详情 |

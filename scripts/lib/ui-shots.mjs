@@ -7,6 +7,7 @@ export const INSPECTIONS = {
   columns: ["inspectColumns", "ui-process-columns"],
   menu: ["inspectMenu", "ui-menu"],
   layout: ["inspectLayout", "ui-layout"],
+  charts: ["inspectLayout", "ui-chart-states"],
   vitals: ["inspectVitals", "ui-vitals"],
 };
 

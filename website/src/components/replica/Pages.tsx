@@ -63,6 +63,7 @@ export type MenuEntry =
       detail?: string;
       /** A check toggled in place, the menu staying open. */
       stay?: boolean;
+      updateOnToggle?: () => MenuEntry[];
       run?: () => void;
     };
 type OpenMenu = (event: MouseEvent, items: MenuEntry[]) => void;

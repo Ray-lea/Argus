@@ -16,6 +16,7 @@
   },
   "devices": {
     "hide": "Hide {name}",
+    "switch": "Switch device",
     "shown": "Shown devices",
     "diskOrder": {
       "title": "Disk order",

@@ -14,6 +14,7 @@
   },
   "devices": {
     "hide": "{name}を非表示にする",
+    "switch": "デバイスを切り替える",
     "shown": "表示するデバイス",
     "diskOrder": {
       "title": "ディスクの並び順",

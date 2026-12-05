@@ -44,6 +44,22 @@ impl Desktop {
                 window.dispatch_event(PlatformInput::Scroll(event), cx);
             });
         }
+        if self.options.fixture.is_some()
+            && let Some(wheel) = control.get("menuWheel")
+            && let Some(position) =
+                self.scrollable_menu_center(wheel["surface"].as_str().unwrap_or("submenu"))
+        {
+            let event = ScrollEvent {
+                position,
+                delta: ScrollDelta::Lines(point(0., number(wheel, "lines") as f32)),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                source: ScrollSource::Pointer,
+            };
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
+            });
+        }
         if let Some(ms) = control["scrollTrace"].as_u64() {
             // Print every scrollbar's offset and thumb on each frame (test only).
             scrollbar::trace(ms);
@@ -157,6 +173,17 @@ impl Desktop {
         // Presses act on what they reach, as keys do: with a fixture only, where
         // commands to processes and the system are not carried out (`request`).
         let presses = self.options.fixture.is_some();
+        if presses && let Some(click) = control.get("menuClick") {
+            let surface = click["surface"].as_str().unwrap_or("submenu");
+            let item_index = click["index"].as_u64().unwrap_or(0) as usize;
+            if let Some(position) = self.scrollable_menu_item_center(surface, item_index) {
+                pointer.extend([
+                    moved(position, None),
+                    press(position, true),
+                    press(position, false),
+                ]);
+            }
+        }
         if presses && let Some(bounds) = anchor(&control["clickAnchor"]) {
             let at = bounds.center();
             pointer.extend([moved(at, None), press(at, true), press(at, false)]);

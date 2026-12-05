@@ -18,6 +18,7 @@
   },
   "devices": {
     "hide": "Masquer {name}",
+    "switch": "Changer de périphérique",
     "shown": "Périphériques affichés",
     "diskOrder": {
       "title": "Ordre des disques",

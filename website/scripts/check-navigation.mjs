@@ -5,6 +5,12 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Browser } from "./browser.mjs";
 import { checkDemoMotion } from "./check-demo-motion.mjs";
+import {
+  checkPerformanceCompact,
+  checkPickerZoom,
+  checkProcessOverviewCompact,
+  checkWindowCaptionWithExpandedSideNavigation,
+} from "./check-performance-compact.mjs";
 import { workDir } from "./paths.mjs";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:4321").origin;
@@ -36,6 +42,14 @@ async function clean(page, where) {
 
 try {
   await checkDemoMotion(browser, base);
+  results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });
+  results.push({ pickerZoom: await checkPickerZoom(browser, base) });
+  const processOverviewCompact = await checkProcessOverviewCompact(browser, base, output);
+  results.push({ processOverviewCompact });
+  assert(processOverviewCompact.passed, "The Processes overview keeps a selectable Apps row at compact window sizes");
+  const windowCaption = await checkWindowCaptionWithExpandedSideNavigation(browser, base, output);
+  results.push({ windowCaption });
+  assert(windowCaption.passed, "The compact caption and expanded side navigation follow native layout rules");
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
@@ -51,8 +65,10 @@ try {
     const plain = await still.eval(() => ({
       title: document.querySelector("h1")?.textContent.trim(),
       rows: document.querySelectorAll(".a-tbody .a-tr").length,
+      overviewHeight: document.querySelector(".a-vitals")?.offsetHeight ?? 0,
     }));
     assert(plain.title && plain.rows > 10, "The first screen renders without scripts");
+    assert(plain.overviewHeight > 0, "The regular window renders its overview band before hydration");
     await still.close();
 
     const page = await browser.newPage({ width, height, mobile, reducedMotion: true, scheme: "light" });

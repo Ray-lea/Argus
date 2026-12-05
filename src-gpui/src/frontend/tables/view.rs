@@ -528,10 +528,10 @@ impl Desktop {
                     0.
                 },
             )
-            - px(if self.nav.nav_top {
+            - px(if self.navigation_at_top(window) {
                 0.
             } else {
-                self.side_nav_width()
+                self.visible_side_nav_width(window)
             });
         let selected = self
             .process

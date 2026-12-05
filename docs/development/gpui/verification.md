@@ -129,7 +129,7 @@ cargo build --release -p argus-window-probe --features capture
 
 - `record`：`{ "name", "ms", "crop"? }`。
 - `settle`：`true` 或 `false`，默认见[空闲判断](#空闲判断)。
-- `inspect`：`columns`、`menu`、`layout` 或 `vitals`，配合 `label` 命名。
+- `inspect`：`columns`、`menu`、`layout`、`charts` 或 `vitals`，配合 `label` 命名。`charts` 返回图表层中已布局的活动图表。
 - `expect`：如 `{ "state.focus.item.label": "CPU 时间" }`。
 - `expectNot`：如 `{ "state.scroll.y": 0 }`，只知道状态必须已经离开某个值时使用。
 - `expectSame`：如 `{ "state.visible.0.width": "folded-widths" }`，值为之前某次检查的 `label`。用于随机器而变、只需保持不变的值，例如随系统字体变化的列宽。

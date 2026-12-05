@@ -273,7 +273,7 @@ impl Desktop {
                     .and(self.trace.table_csv.as_ref())
             );
             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
-            let (level, tab_icons) = self.bar_state();
+            let (level, tab_icons) = self.bar_state(window);
             let anchors = self.nav.anchors.borrow();
             let pick_left_of_more = anchors
                 .get(layout::PICK_WINDOW)
@@ -282,13 +282,58 @@ impl Desktop {
                     f32::from(pick.right()) <= f32::from(more.left()) + 0.5
                         && (f32::from(pick.top()) - f32::from(more.top())).abs() < 0.5
                 });
-            drop(anchors);
             layout["pageBar"] = json!({
                 "level": level,
                 "tabIcons": tab_icons,
                 "pickingWindow": self.process.picking_window,
                 "pickWindowLeftOfMore": pick_left_of_more,
             });
+            let rect = |b: Bounds<Pixels>| {
+                [
+                    f32::from(b.left()),
+                    f32::from(b.top()),
+                    f32::from(b.right()),
+                    f32::from(b.bottom()),
+                ]
+            };
+            layout["pageBar"]["tabViewport"] = json!(rect(self.nav.navigation_regions.borrow()[0]));
+            layout["pageBar"]["tabTargets"] = json!(
+                anchors
+                    .iter()
+                    .filter_map(|(id, bounds)| id
+                        .strip_prefix("page-nav-")
+                        .filter(|page| *page != "marker")
+                        .map(|page| (page.to_owned(), rect(*bounds))))
+                    .collect::<std::collections::BTreeMap<_, _>>()
+            );
+            let viewport = self.nav.navigation_regions.borrow()[0];
+            let selected = format!("page-nav-{}", self.nav.page);
+            if self.navigation_at_top(window) {
+                let tolerance = px(1.) / window.scale_factor();
+                layout["pageBar"]["selectedTabVisible"] =
+                    json!(anchors.get(selected.as_str()).is_some_and(|tab| {
+                        if tab.size.width <= viewport.size.width {
+                            tab.left() >= viewport.left() - tolerance
+                                && tab.right() <= viewport.right() + tolerance
+                        } else {
+                            (tab.left() - viewport.left()).abs() <= tolerance
+                        }
+                    }));
+            } else {
+                layout["pageBar"]["sideMarker"] = json!(
+                    anchors
+                        .get("page-nav-marker")
+                        .zip(anchors.get(selected.as_str()))
+                        .map(|(marker, tab)| json!({
+                            "markerY": f32::from(marker.center().y),
+                            "tabY": f32::from(tab.center().y),
+                            "fullWidth": (viewport.right() - tab.right()).abs() * window.scale_factor() < px(1.),
+                            "top": f32::from(viewport.top()),
+                            "bottom": f32::from(viewport.bottom()),
+                        }))
+                );
+            }
+            drop(anchors);
             println!("{layout}");
         }
     }

@@ -1,6 +1,7 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -16,7 +17,7 @@ import CpuDetails, { logicalTemperatures } from "./CpuDetails";
 import {graphSnapshot,animateGraphSwitch} from "./graphSwitch";
 import DiskDetails from "./DiskDetails";
 import { isSmart, planGrid, shownEngines, withCount, withEngine, withSmart, type EngineChoice } from "./engineGrid";
-import type { MenuEntry } from "./Pages";
+import type { AnchorMenu, MenuEntry } from "./Pages";
 import { Chart, percentOf, seriesOf, SteadyCurve, wattsText } from "./perfParts";
 import { cpuPower, cpuTemperature, useSystemHistory, type Device } from "./Processes";
 import {
@@ -59,6 +60,9 @@ interface Props {
   threads: number;
   handles: number;
   onDevice: (device: Device) => void;
+  onCompactChange: (compact: boolean) => void;
+  onCompactDeviceMenu: (handler: ((event: ReactMouseEvent<HTMLButtonElement>) => void) | null) => void;
+  onAnchorMenu: AnchorMenu;
   /** A context menu at the pointer (Replica's). */
   onMenu: (event: ReactMouseEvent, items: MenuEntry[]) => void;
 }
@@ -356,6 +360,8 @@ const ROW_HEIGHT = 58;
 const SIDE_DEFAULT = 248;
 const SIDE_MIN = 200;
 const SIDE_MAX = 440;
+const PERFORMANCE_CHART_MIN_WIDTH = 160;
+const PERFORMANCE_SPLITTER_WIDTH = 12;
 export default function Performance(p: Props) {
   const { graph, filter, cpuPage, diskPage, hidden, kernel } = p.pages;
   // A device the saved order does not name yet takes its place from the default order.
@@ -1165,25 +1171,47 @@ export default function Performance(p: Props) {
   const moving = markMoves.current;
   markMoves.current = true;
   // Hiding the device shown shows the one after it, or before it at the end.
-  const hide = (id: Device, on: boolean) => {
-    if (on && listed.length <= 1) return;
-    p.onPages({ hidden: on ? [...hidden, id] : hidden.filter((d) => d !== id) });
-    if (on && id === p.device) {
-      const at = listed.findIndex((r) => r.id === id);
-      p.onDevice((listed[at + 1] ?? listed[at - 1]).id);
+  const hide = (
+    id: Device,
+    on: boolean,
+    hiddenDevices = hidden,
+    selectedDevice = p.device,
+  ): { hiddenDevices: Device[]; selectedDevice: Device; selectionChanged: boolean } => {
+    const visibleDevices = order.map((deviceId) => rail.find((railDevice) => railDevice.id === deviceId)!).filter((railDevice) => !hiddenDevices.includes(railDevice.id));
+    if (on && visibleDevices.length <= 1) return { hiddenDevices, selectedDevice, selectionChanged: false };
+    const nextHidden = on ? [...hiddenDevices, id] : hiddenDevices.filter((deviceId) => deviceId !== id);
+    const selectionChanged = on && id === selectedDevice;
+    let nextSelectedDevice = selectedDevice;
+    if (selectionChanged) {
+      const at = visibleDevices.findIndex((railDevice) => railDevice.id === id);
+      nextSelectedDevice = (visibleDevices[at + 1] ?? visibleDevices[at - 1]).id;
     }
+    return { hiddenDevices: nextHidden, selectedDevice: nextSelectedDevice, selectionChanged };
   };
-  const deviceMenu = (event: ReactMouseEvent, target: Device | null) => {
-    event.preventDefault();
+  const applyVisibility = (nextVisibility: ReturnType<typeof hide>) => {
+    p.onPages({ hidden: nextVisibility.hiddenDevices });
+    if (nextVisibility.selectionChanged) p.onDevice(nextVisibility.selectedDevice);
+  };
+  const deviceMenuItems = (target: Device | null, picker = false, hiddenDevices = hidden, selectedDevice = p.device): MenuEntry[] => {
     const item = target ? rail.find((r) => r.id === target) : undefined;
-    p.onMenu(event, [
+    const visibleDevices = order.map((deviceId) => rail.find((railDevice) => railDevice.id === deviceId)!).filter((railDevice) => !hiddenDevices.includes(railDevice.id));
+    const items: MenuEntry[] = picker ? visibleDevices.map((device) => ({
+      label: device.name,
+      checked: device.id === selectedDevice,
+      run: () => p.onDevice(device.id),
+    })) : [];
+    if (picker) items.push("-");
+    return [
+      ...items,
       ...(item
         ? ([
             {
               label: `隐藏“${item.name}”`,
               icon: "eyeOff",
-              disabled: listed.length <= 1,
-              run: () => hide(item.id, true),
+              disabled: visibleDevices.length <= 1,
+              run: () => {
+                applyVisibility(hide(item.id, true, hiddenDevices, selectedDevice));
+              },
             },
             "-",
           ] satisfies MenuEntry[])
@@ -1191,15 +1219,18 @@ export default function Performance(p: Props) {
       {
         label: "显示的设备",
         icon: "eye",
-        detail: `${listed.length}/${rail.length}`,
+        detail: `${visibleDevices.length}/${rail.length}`,
         children: order.map((id) => {
-          const shown = !hidden.includes(id);
+          const shown = !hiddenDevices.includes(id);
           return {
             label: rail.find((r) => r.id === id)!.name,
             checked: shown,
-            disabled: shown && listed.length <= 1,
-            stay: true,
-            run: () => hide(id, shown),
+            disabled: shown && visibleDevices.length <= 1,
+            updateOnToggle: () => {
+              const nextVisibility = hide(id, shown, hiddenDevices, selectedDevice);
+              applyVisibility(nextVisibility);
+              return deviceMenuItems(target, picker, nextVisibility.hiddenDevices, nextVisibility.selectedDevice);
+            },
           };
         }),
       },
@@ -1215,15 +1246,35 @@ export default function Performance(p: Props) {
         ],
       },
       "-",
-      { label: "恢复默认显示", icon: "reset", disabled: !hidden.length, run: () => p.onPages({ hidden: [] }) },
+      { label: "恢复默认显示", icon: "reset", disabled: !hiddenDevices.length, run: () => p.onPages({ hidden: [] }) },
       {
         label: "恢复默认顺序",
         icon: "reset",
         disabled: order.join() === defaultDevices.join(),
         run: () => p.onPages({ order: defaultDevices }),
       },
-    ]);
+    ];
   };
+  const deviceMenu = (event: ReactMouseEvent, target: Device | null) => {
+    event.preventDefault();
+    p.onMenu(event, deviceMenuItems(target));
+  };
+  const compactDeviceMenu = useRef<(event: ReactMouseEvent<HTMLButtonElement>) => void>(() => {});
+  compactDeviceMenu.current = (event) => {
+    event.preventDefault();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    p.onAnchorMenu(
+      "performance-device-picker",
+      { x: bounds.left, y: bounds.bottom + 4 * scaleOf(event.currentTarget) },
+      deviceMenuItems(null, true),
+      event.detail === 0,
+    );
+  };
+  useIsoLayoutEffect(() => {
+    const openMenu = (event: ReactMouseEvent<HTMLButtonElement>) => compactDeviceMenu.current(event);
+    p.onCompactDeviceMenu(openMenu);
+    return () => p.onCompactDeviceMenu(null);
+  }, [p.onCompactDeviceMenu]);
   // Dragging an entry up or down: it rises over the list under the pointer
   // and its place stays as a tinted slot, the others make way, and it settles
   // into its new place when let go.
@@ -1291,6 +1342,33 @@ export default function Performance(p: Props) {
   // (double-click restores it), at most half the page.
   const perf = useRef<HTMLDivElement>(null);
   const railBox = useRef<HTMLElement>(null);
+  const measureCompact = useCallback(() => {
+    const panel = perf.current;
+    const main = panel?.querySelector<HTMLElement>(".a-perf-main");
+    const body = panel?.querySelector<HTMLElement>(".a-perf-body");
+    if (!panel || !main || !body) return;
+    const panelStyle = getComputedStyle(panel);
+    const bodyStyle = getComputedStyle(body);
+    const numberOfPixels = (value: string) => parseFloat(value) || 0;
+    const availableWidth =
+      panel.clientWidth - numberOfPixels(panelStyle.paddingLeft) - numberOfPixels(panelStyle.paddingRight);
+    const railWidth = Math.max(SIDE_MIN, Math.min(side, SIDE_MAX, availableWidth / 2));
+    const mainChrome = main.offsetWidth - main.clientWidth;
+    const bodyPadding = numberOfPixels(bodyStyle.paddingLeft) + numberOfPixels(bodyStyle.paddingRight);
+    const chartWidth = availableWidth - railWidth - PERFORMANCE_SPLITTER_WIDTH - mainChrome - bodyPadding;
+    p.onCompactChange(chartWidth < PERFORMANCE_CHART_MIN_WIDTH);
+  }, [p.onCompactChange, side]);
+  useIsoLayoutEffect(() => {
+    const panel = perf.current;
+    if (!panel) return;
+    measureCompact();
+    const observer = new ResizeObserver(measureCompact);
+    observer.observe(panel);
+    return () => {
+      observer.disconnect();
+      p.onCompactChange(false);
+    };
+  }, [p.onCompactChange, measureCompact]);
   const pressSplitter = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !railBox.current || !perf.current) return;
     const handle = event.currentTarget;
