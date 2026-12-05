@@ -238,6 +238,7 @@
   "Open the taskbar's hidden icons": "Открыть скрытые значки панели задач",
   "Click the tray icon to show the window, or press Ctrl+Alt+Esc": "Щёлкните значок или нажмите Ctrl+Alt+Esc для показа окна",
   "Demo paused; the window is yours to use": "Пауза; окном можно управлять",
+  "Click the window to use it": "Щёлкните окно, чтобы управлять им",
   "Interface demo · simulated data": "Демо · модельные данные",
   "About this demo": "Об этой демонстрации",
   "This demo recreates Argus's interface and interactions in the browser, for reference only. Browser limits mean its animation, smoothness and details may fall short of the app itself, and features from new releases may not be in it yet. The app itself is what counts.": "Демонстрация воспроизводит интерфейс и взаимодействия Argus в браузере. Анимация, плавность и детали ограничены возможностями браузера; новые функции добавляются постепенно. Фактическая работа определяется приложением.",

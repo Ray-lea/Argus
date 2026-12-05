@@ -788,7 +788,7 @@
   transform: none;
 }
 .stage.is-full .tour-chip {min-width:0}
-.stage.is-full .tour-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage.is-full :is(.tour-text, .tour-hint) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stage.is-full:has(.w-task-monitor.at-start) .tour-bar {bottom:calc((100cqh - 1080px * var(--k))/2 + 48px * var(--k) + 6px)}
 .stage.is-full .tb-weather {
   visibility: hidden;
@@ -907,10 +907,26 @@
     transform: scale(0.8);
   }
 }
-.tour-text {
+/* The step on show, and in its place for a moment how to take the window. */
+.tour-say {
+  display: grid;
   flex: 1;
+  min-width: 0;
+}
+.tour-text,
+.tour-hint {
+  grid-area: 1 / 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: opacity 220ms ease;
+}
+.tour-hint,
+.tour-say[data-hint] .tour-text {
+  opacity: 0;
+}
+.tour-say[data-hint] .tour-hint {
+  opacity: 1;
 }
 .tour-chip button {
   height: 26px;

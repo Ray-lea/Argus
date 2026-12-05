@@ -241,6 +241,8 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
   const [full, setFull] = useState(false);
   // The note on what the demo is: shown under the pointer or focus, and on a tap.
   const [note, setNote] = useState(false);
+  // How to take the window, in the chip for a moment as the pointer comes onto it.
+  const [hint, setHint] = useState(false);
   const { request } = useShared();
   // A comparison row asked the window to show a page: the visitor has taken over.
   useEffect(() => {
@@ -353,6 +355,17 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     const wheel = (event: Event) => {
       if (onSheet(event) && stage.classList.contains("is-full")) give();
     };
+    // The pointer coming onto the sheet: the chip says a click takes the
+    // window, for a few seconds and not again within ten.
+    let hinted = -Infinity,
+      unhint = 0;
+    const enter = (event: Event) => {
+      if (!event.isTrusted || !stage.hasAttribute("data-touring") || event.timeStamp - hinted < 10000) return;
+      hinted = event.timeStamp;
+      setHint(true);
+      clearTimeout(unhint);
+      unhint = window.setTimeout(() => setHint(false), 3200);
+    };
     const sheet: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
       [window, "pointerdown", down as EventListener, { capture: true }],
       [window, "pointerup", up as EventListener, { capture: true }],
@@ -361,6 +374,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       [window, "click", mouse as EventListener, { capture: true }],
       [stage, "dragenter", drag, { capture: true }],
       [stage, "wheel", wheel, { capture: true, passive: true }],
+      [win ?? stage, "pointerenter", enter, {}],
     ];
     for (const [target, type, listener, options] of sheet) target.addEventListener(type, listener, options);
     // A press or key on what the sheet leaves open (the window's resize
@@ -373,6 +387,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     return () => {
       io.disconnect();
       uncover();
+      clearTimeout(unhint);
       for (const [target, type, listener, options] of sheet) target.removeEventListener(type, listener, options);
       for (const [el, types] of parts) for (const type of types) el.removeEventListener(type, take, true);
     };
@@ -542,8 +557,13 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       <div className="tour-bar">
         <div className={"tour-chip" + (playing ? " is-playing" : "")}>
           <span className="tour-dot" aria-hidden="true" />
-          <span className="tour-text" aria-live="polite">
-            {playing ? label : mode === "paused" ? "演示已暂停，可直接操作窗口" : "界面演示 · 模拟数据"}
+          <span className="tour-say" data-hint={hint && mode !== "paused" ? "" : undefined}>
+            <span className="tour-text" aria-live="polite">
+              {playing ? label : mode === "paused" ? "演示已暂停，可直接操作窗口" : "界面演示 · 模拟数据"}
+            </span>
+            <span className="tour-hint" aria-hidden="true">
+              单击窗口即可操作
+            </span>
           </span>
           <span className="tour-note" data-open={note ? "" : undefined}>
             <button

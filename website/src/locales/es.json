@@ -238,6 +238,7 @@
   "Open the taskbar's hidden icons": "Abrir los iconos ocultos de la barra de tareas",
   "Click the tray icon to show the window, or press Ctrl+Alt+Esc": "Pulsar el icono de la bandeja o Ctrl+Alt+Esc para mostrar la ventana",
   "Demo paused; the window is yours to use": "Demo pausada; puede usar la ventana",
+  "Click the window to use it": "Haga clic en la ventana para usarla",
   "Interface demo · simulated data": "Demo de la interfaz · datos simulados",
   "About this demo": "Acerca de esta demo",
   "This demo recreates Argus's interface and interactions in the browser, for reference only. Browser limits mean its animation, smoothness and details may fall short of the app itself, and features from new releases may not be in it yet. The app itself is what counts.": "Esta demo recrea la interfaz y las interacciones de Argus en el navegador. Las animaciones, la fluidez y los detalles están sujetos a sus limitaciones; las funciones nuevas se incorporan progresivamente. La experiencia real es la de la aplicación.",

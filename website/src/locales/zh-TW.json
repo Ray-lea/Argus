@@ -238,6 +238,7 @@
   "Open the taskbar's hidden icons": "開啟工作列隱藏圖示",
   "Click the tray icon to show the window, or press Ctrl+Alt+Esc": "按一下系統匣圖示或按 Ctrl+Alt+Esc 顯示視窗",
   "Demo paused; the window is yours to use": "演示已暫停，可直接操作視窗",
+  "Click the window to use it": "按一下視窗即可操作",
   "Interface demo · simulated data": "介面演示 · 模擬資料",
   "About this demo": "關於此演示",
   "This demo recreates Argus's interface and interactions in the browser, for reference only. Browser limits mean its animation, smoothness and details may fall short of the app itself, and features from new releases may not be in it yet. The app itself is what counts.": "此演示在瀏覽器內重現 Argus 的介面與互動，供功能預覽。動畫、流暢度與細節受瀏覽器限制；新版本功能會逐步同步，實際體驗以應用程式為準。",

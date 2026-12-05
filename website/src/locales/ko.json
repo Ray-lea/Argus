@@ -237,6 +237,7 @@
   "Open the taskbar's hidden icons": "작업 표시줄의 숨겨진 아이콘 열기",
   "Click the tray icon to show the window, or press Ctrl+Alt+Esc": "트레이 아이콘을 클릭하거나 Ctrl+Alt+Esc를 눌러 창 표시",
   "Demo paused; the window is yours to use": "데모가 일시 중지되었습니다. 창을 직접 조작해 보세요",
+  "Click the window to use it": "창을 클릭하면 직접 조작할 수 있습니다",
   "Interface demo · simulated data": "인터페이스 데모 · 가상 데이터",
   "About this demo": "이 데모 안내",
   "This demo recreates Argus's interface and interactions in the browser, for reference only. Browser limits mean its animation, smoothness and details may fall short of the app itself, and features from new releases may not be in it yet. The app itself is what counts.": "브라우저에서 Argus의 인터페이스와 조작을 재현한 참고용 미리 보기입니다. 브라우저 제약으로 인해 애니메이션이나 부드러움, 세부 표현이 실제 앱과 다를 수 있으며 최신 버전의 기능이 아직 반영되지 않았을 수 있습니다. 실제 동작은 앱을 기준으로 합니다.",
