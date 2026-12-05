@@ -987,7 +987,10 @@
     visibility 0s;
 }
 
-/* Entrance: the copy rises, the window opens the way Windows 11 opens one. */
+/* Entrance: the copy rises, the window opens the way Windows 11 opens one.
+   The stage rises without the copy's blur: a filter animation plays on the
+   main thread, where hydration holds it mid-rise until it jumps the window up,
+   while opacity and transform play on the compositor. */
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 span,
   .lead,
@@ -1005,7 +1008,7 @@
     animation-delay: 210ms;
   }
   .stage {
-    animation: hero-rise 900ms var(--ease) 200ms both;
+    animation: stage-rise 900ms var(--ease) 200ms both;
   }
   .window {
     animation: window-open 520ms var(--ease-fluent) 760ms both;
@@ -1029,6 +1032,12 @@
     opacity: 0;
     transform: translateY(24px);
     filter: blur(6px);
+  }
+}
+@keyframes stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
   }
 }
 @keyframes window-open {
