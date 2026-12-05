@@ -1183,6 +1183,16 @@ button {
   pointer-events: none;
 }
 
+/* Search lists up to 60 results at once, and laying them all out in one go
+   held the first search for up to a second on a slow computer: only the
+   results near the visible part of the list are laid out. The children are
+   whole results and the wrappers of table results; a table's rows sit in a
+   subgrid inside its wrapper, which containment on the rows would break. */
+#fd-search-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
 /* Loops in a section scrolled out of view hold still (MotionGate). Scroll-linked
    animations are left out: held, they would lose their place on the scroll. */
 [data-still] :is(.wallpaper, .tour-dot, .keys kbd, .keys kbd span, .mini-window, .pipe-line i, .file-hint, .argus-app *, .thanks-light, .ask-spin),
