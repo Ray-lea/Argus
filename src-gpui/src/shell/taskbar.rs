@@ -41,8 +41,8 @@ mod classic;
 mod classic_tests;
 
 use super::taskbar_draw::{
-    Group, Layout, Lit, Look, PaintScratch, Painter, Reserve, Spot, lay_out_column, lay_out_within,
-    span_of,
+    Glow, Group, Layout, Look, PaintScratch, Painter, Reserve, Spot, block_of, lay_out_column,
+    lay_out_within, span_of,
 };
 // The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
@@ -150,8 +150,9 @@ pub(crate) fn cut() -> Vec<String> {
     CUT.lock().unwrap().clone()
 }
 
-/// What the pointer rests on: a reading or the mark after them, and the
-/// room it takes on screen, physical pixels (left, top, right, bottom).
+/// What the pointer rests on: a block of readings (by its first) or the
+/// mark after them, and the room it takes on screen, physical pixels
+/// (left, top, right, bottom).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Hovered {
     pub target: Target,
@@ -165,7 +166,7 @@ static HOVERED: Mutex<Option<Hovered>> = Mutex::new(None);
 static SPOTS: Mutex<Vec<Spot>> = Mutex::new(Vec::new());
 
 /// What lit up under the pointer as the monitor was last drawn.
-static LIT: Mutex<Option<Lit>> = Mutex::new(None);
+static LIT: Mutex<Option<Glow>> = Mutex::new(None);
 
 /// What the pointer rests on (`Action::Rest`), while it stays there.
 pub(crate) fn hovered() -> Option<Hovered> {
@@ -174,17 +175,20 @@ pub(crate) fn hovered() -> Option<Hovered> {
 
 /// What lit up under the pointer as the monitor was last drawn, and where
 /// in its window (`Layout::lit`): for tests.
-pub(crate) fn lit() -> Option<Lit> {
+pub(crate) fn lit() -> Option<Glow> {
     LIT.lock().unwrap().clone()
 }
 
-/// The room `target` takes on screen, physical pixels (left, top, right,
-/// bottom), while the monitor shows it: what a test's card opens beside, as
-/// the pointer resting there would open it.
-pub(crate) fn spot(target: &Target) -> Option<[i32; 4]> {
+/// The block `target` (a reading, or the mark) is in, and the room the
+/// block takes on screen, physical pixels (left, top, right, bottom), while
+/// the monitor shows it: what a test's card opens beside, as the pointer
+/// resting there would open it.
+pub(crate) fn spot(target: &Target) -> Option<(Target, [i32; 4])> {
     let [x, y, ..] = shown_rect()?;
-    let [left, top, right, bottom] = span_of(&SPOTS.lock().unwrap(), target)?;
-    Some([x + left, y + top, x + right, y + bottom])
+    let spots = SPOTS.lock().unwrap();
+    let block = block_of(&spots, target)?.clone();
+    let [left, top, right, bottom] = span_of(&spots, &block)?;
+    Some((block, [x + left, y + top, x + right, y + bottom]))
 }
 
 /// A point of a window's client area from a pointer message's `LPARAM`.
@@ -1352,10 +1356,11 @@ impl Worker {
         }
     }
 
-    /// What lights up under the pointer: the reading it is on when that
-    /// one has a card (a battery's charge and the time since Windows
-    /// started have none), or the mark counting the readings cut.
-    fn lit(&self) -> Option<Lit> {
+    /// What lights up under the pointer: the block of readings it is on
+    /// (a device's, all of them at once) when that has a card (a battery's
+    /// charge and the time since Windows started have none), or the mark
+    /// counting the readings cut.
+    fn lit(&self) -> Option<Glow> {
         if !self.hover {
             return None;
         }
@@ -1372,8 +1377,9 @@ impl Worker {
     /// is on lights up (`lit`) until it moves off that or leaves, the
     /// panel's window is made ahead of a right click, and once the pointer
     /// rests there for the system's hover time the card of what it rests on
-    /// may show (`rested`). After that, moving to another reading shows that
-    /// one's card at once.
+    /// may show (`rested`). After that, moving to another block of readings
+    /// shows that one's card at once; moving among the readings of one
+    /// block (`Layout::at`) changes nothing.
     fn pointer_moved(&mut self, window: HWND, at: [i32; 2]) {
         let under = self.layout.at(at[0], at[1]).cloned();
         if under != self.under {
@@ -1442,15 +1448,15 @@ impl Worker {
     }
 
     /// A test's pointer moved onto what it names, or off the monitor
-    /// (`Monitor::test_hover`): what it is on lights up, as under the
-    /// system's pointer.
+    /// (`Monitor::test_hover`): the block of what it is on lights up, as
+    /// under the system's pointer.
     fn test_hover(&mut self) {
         if !self.test {
             return;
         }
         let target = self.shared.test_hover.lock().unwrap().clone();
         self.hover = target.is_some();
-        self.under = target;
+        self.under = target.map(|target| self.layout.block(&target).cloned().unwrap_or(target));
         self.redraw();
     }
 

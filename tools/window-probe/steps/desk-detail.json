@@ -1,5 +1,5 @@
 {
-  "about": "核对指针停在桌面监控的读数组上时打开的读数卡片。测试控制 `desktopCard` 取某组第一项读数的键（如 `cpu`、`memory`）时，如同指针停在该组上，在监控旁打开其设备的卡片：面板右侧有空位时开在右侧、否则在左侧，与该组顶端对齐；横条下方有空位时开在下方、否则在上方，与该组居中对齐。卡片内容与任务栏监控的读数卡片相同（见 `taskbar-detail.json`）。卡片打开时再停在另一组上，卡片就地换为该组的；停在没有卡片的组（电池）上时卡片关闭；`desktopCard` 取 false 时如同在监控上按下按钮，卡片关闭。依次在列表、曲线、仪表与横条下捕获监控和卡片，并以 `monitors.desktop.spots` 核对每组都记下了位置。模拟快照只有一次采样，开头先以 `sample` 喂入几次虚构的采样，使卡片的曲线有内容，最后一次恢复模拟快照的数值。",
+  "about": "核对指针停在桌面监控的读数组上时打开的读数卡片。测试控制 `desktopCard` 取某组第一项读数的键（如 `cpu`、`memory`）时，如同指针停在该组上，在监控旁打开其设备的卡片：面板右侧有空位时开在右侧、否则在左侧，与该组顶端对齐；横条下方有空位时开在下方、否则在上方，与该组居中对齐。卡片内容与任务栏监控的读数卡片相同（见 `taskbar-detail.json`）。卡片打开时再停在另一组上，卡片换为该组的，并滑到与该组对齐的位置（以 `settle: false` 在途中检查 `tray.gliding`）；停在没有卡片的组（电池）上时卡片关闭；`desktopCard` 取 false 时如同在监控上按下按钮，卡片关闭。依次在列表、曲线、仪表与横条下捕获监控和卡片，并以 `monitors.desktop.spots` 核对每组都记下了位置。模拟快照只有一次采样，开头先以 `sample` 喂入几次虚构的采样，使卡片的曲线有内容，最后一次恢复模拟快照的数值。",
   "window": [1100, 900],
   "steps": [
     {"note":"a panel listing CPU, memory, GPU, disk, network and battery, a group each"},
@@ -18,8 +18,10 @@
     {"note":"resting on the CPU group opens its card beside the panel, level with the group"},
     {"control":{"desktopCard":"cpu"},"wait":1000,"captureFlyout":"list-cpu"},
     {"inspect":"layout","label":"list-cpu","expect":{"tray.detail.device":"cpu","tray.detail.page":"cpu"}},
-    {"note":"another group's card takes its place at once"},
-    {"control":{"desktopCard":"network"},"wait":800,"captureFlyout":"list-network"},
+    {"note":"another group's card takes its place, gliding down level with that group on the way"},
+    {"control":{"desktopCard":"network"},"settle":false},
+    {"inspect":"layout","label":"list-glide","settle":false,"expect":{"tray.gliding":true,"tray.detail.device":"network"}},
+    {"wait":800,"captureFlyout":"list-network"},
     {"inspect":"layout","label":"list-network","expect":{"tray.detail.device":"network"}},
     {"note":"a group without a card (the battery) sends the card away"},
     {"control":{"desktopCard":"battery"},"wait":800},

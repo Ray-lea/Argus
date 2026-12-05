@@ -160,27 +160,191 @@ fn fill(pixels: &mut [[f32; 4]], width: i32, rect: [f32; 4], radius: f32, color:
     }
 }
 
-/// Where the fill under the pointer goes for `lit` in a monitor `size`
-/// pixels wide and high at `scale`, and its corners' radius: a tile's or a
-/// capsule's own shape; a button's, kept clear of the taskbar's edges
-/// across it as the taskbar's own buttons' fill is.
-fn lit_fill(lit: &Lit, size: [i32; 2], vertical: bool, scale: f32) -> ([f32; 4], f32) {
-    let [mut left, mut top, mut right, mut bottom] = lit.rect.map(|v| v as f32);
-    let radius = match lit.shape {
-        Shape::Tile => 6. * scale,
-        Shape::Pill => (bottom - top) / 2.,
+/// Fills what lights up under the pointer (`glow`) in premultiplied
+/// `pixels` of a monitor `size` pixels wide and high at `scale`: each tile
+/// or capsule in its own shape; a button's parts, kept clear of the
+/// taskbar's edges across it as the taskbar's own buttons' fill is, as one
+/// shape (`fill_joined`).
+fn fill_glow(
+    pixels: &mut [[f32; 4]],
+    glow: &Glow,
+    size: [i32; 2],
+    vertical: bool,
+    scale: f32,
+    (color, alpha): (Rgb, f32),
+) {
+    let [width, height] = size.map(|v| v as f32);
+    let rects = glow.rects.iter().map(|rect| rect.map(|v| v as f32));
+    match glow.shape {
+        Shape::Tile => {
+            for rect in rects {
+                fill(pixels, size[0], rect, 6. * scale, color, alpha);
+            }
+        }
+        Shape::Pill => {
+            for rect in rects {
+                fill(
+                    pixels,
+                    size[0],
+                    rect,
+                    (rect[3] - rect[1]) / 2.,
+                    color,
+                    alpha,
+                );
+            }
+        }
         Shape::Button => {
             let inset = (2. * scale).round();
-            let [width, height] = size.map(|v| v as f32);
-            if vertical {
-                (left, right) = (left.max(inset), right.min(width - inset));
-            } else {
-                (top, bottom) = (top.max(inset), bottom.min(height - inset));
-            }
-            4. * scale
+            let rects = rects
+                .map(|[left, top, right, bottom]| {
+                    if vertical {
+                        [left.max(inset), top, right.min(width - inset), bottom]
+                    } else {
+                        [left, top.max(inset), right, bottom.min(height - inset)]
+                    }
+                })
+                .collect::<Vec<_>>();
+            fill_joined(pixels, size[0], &rects, 4. * scale, color, alpha);
         }
+    }
+}
+
+/// A corner of a shape `fill_joined` fills: where it is, which way its
+/// cell lies from there (±1 across and down), how far it rounds, and
+/// whether it is an outer corner, whose cell is in the shape, or an inner
+/// one, whose cell is out of it between two that are in.
+struct Corner {
+    at: [f32; 2],
+    toward: [f32; 2],
+    radius: f32,
+    outer: bool,
+}
+
+/// Fills the shape `rects` make together in premultiplied `pixels`, `width`
+/// wide: rectangles on whole pixels that touch or overlap where they meet
+/// (the lines of a block's readings and the gaps between them). Its outer
+/// corners round `radius`, as `fill` rounds one rectangle's, and its inner
+/// corners (where a row reaches past the one beside it) curve as much, so
+/// that it reads as one fill rather than several.
+fn fill_joined(
+    pixels: &mut [[f32; 4]],
+    width: i32,
+    rects: &[[f32; 4]],
+    radius: f32,
+    color: Rgb,
+    alpha: f32,
+) {
+    let height = pixels.len() as i32 / width.max(1);
+    let Some([left, top, right, bottom]) = rects.iter().copied().reduce(|a, b| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    }) else {
+        return;
     };
-    ([left, top, right, bottom], radius)
+    let inside = |x: f32, y: f32| {
+        rects.iter().any(|&[left, top, right, bottom]| {
+            (left..right).contains(&x) && (top..bottom).contains(&y)
+        })
+    };
+    // The grid of every edge: each cell lies wholly in the shape or out.
+    let lines = |ends: fn(&[f32; 4]) -> [f32; 2]| {
+        let mut lines = rects.iter().flat_map(ends).collect::<Vec<_>>();
+        lines.sort_by(f32::total_cmp);
+        lines.dedup();
+        lines
+    };
+    let (xs, ys) = (lines(|r| [r[0], r[2]]), lines(|r| [r[1], r[3]]));
+    let cell = |i: isize, j: isize| {
+        let (i, j) = (usize::try_from(i).ok()?, usize::try_from(j).ok()?);
+        Some([*xs.get(i)?, *ys.get(j)?, *xs.get(i + 1)?, *ys.get(j + 1)?])
+    };
+    let filled = |i: isize, j: isize| {
+        cell(i, j).is_some_and(|[left, top, right, bottom]| {
+            inside((left + right) / 2., (top + bottom) / 2.)
+        })
+    };
+    // How far the edge from the grid's point (i, j) runs on beside the cell
+    // at offset (di, dj) from it (-1 or 0 each), across or down: as long as
+    // the cells on its side stay as that one is (`here`, in the shape or
+    // out) and those on the other side the other way.
+    let run = |(i, j): (isize, isize), (di, dj): (isize, isize), here: bool, across: bool| {
+        let mut length = 0.;
+        for k in 0.. {
+            let (side, other) = if across {
+                let column = if di < 0 { i - 1 - k } else { i + k };
+                ((column, j + dj), (column, j - 1 - dj))
+            } else {
+                let row = if dj < 0 { j - 1 - k } else { j + k };
+                ((i + di, row), (i - 1 - di, row))
+            };
+            let Some([left, top, right, bottom]) = cell(side.0, side.1) else {
+                break;
+            };
+            if filled(side.0, side.1) != here || filled(other.0, other.1) == here {
+                break;
+            }
+            length += if across { right - left } else { bottom - top };
+        }
+        length
+    };
+    let mut corners = Vec::new();
+    for i in 0..xs.len() as isize {
+        for j in 0..ys.len() as isize {
+            // The four cells around this point of the grid, by offset.
+            for (di, dj) in [(-1, -1), (0, -1), (-1, 0), (0, 0)] {
+                let here = filled(i + di, j + dj);
+                // The cells beside it across and down, and the one facing it.
+                let across = filled(i - 1 - di, j + dj);
+                let down = filled(i + di, j - 1 - dj);
+                let facing = filled(i - 1 - di, j - 1 - dj);
+                let outer = here && !across && !down;
+                let inner = !here && across && down && facing;
+                if outer || inner {
+                    // No more than half of either edge, as `fill` keeps a
+                    // rectangle's corners apart.
+                    let room = |across| run((i, j), (di, dj), here, across) / 2.;
+                    let sign = |offset: isize| if offset < 0 { -1. } else { 1. };
+                    corners.push(Corner {
+                        at: [xs[i as usize], ys[j as usize]],
+                        toward: [sign(di), sign(dj)],
+                        radius: radius.min(room(true)).min(room(false)),
+                        outer,
+                    });
+                }
+            }
+        }
+    }
+    let rows = (top.floor() as i32).max(0)..(bottom.ceil() as i32).min(height);
+    for y in rows {
+        for x in (left.floor() as i32).max(0)..(right.ceil() as i32).min(width) {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let mut cover = if inside(px, py) { 1f32 } else { 0. };
+            for corner in &corners {
+                let r = corner.radius;
+                let [ax, ay] = corner.at;
+                let [sx, sy] = corner.toward;
+                // Within the square of the round, between the corner and
+                // the round's centre?
+                let (u, v) = ((px - ax) * sx, (py - ay) * sy);
+                if !(0. ..=r).contains(&u) || !(0. ..=r).contains(&v) {
+                    continue;
+                }
+                let distance = (r - u).hypot(r - v);
+                cover = if corner.outer {
+                    cover.min((r - distance + 0.5).clamp(0., 1.))
+                } else {
+                    cover.max((distance - r + 0.5).clamp(0., 1.))
+                };
+            }
+            if cover > 0. {
+                blend(&mut pixels[(y * width + x) as usize], color, alpha * cover);
+            }
+        }
+    }
 }
 
 /// Draws `values` (0–1, oldest first) as a curve across `rect` of
@@ -469,7 +633,7 @@ impl Painter {
         &self,
         layout: &Layout,
         light: bool,
-        lit: Option<&Lit>,
+        lit: Option<&Glow>,
         scale: f32,
     ) -> Option<Vec<u8>> {
         let mut scratch = PaintScratch::default();
@@ -482,7 +646,7 @@ impl Painter {
         &self,
         layout: &Layout,
         light: bool,
-        lit: Option<&Lit>,
+        lit: Option<&Glow>,
         scale: f32,
         scratch: &mut PaintScratch,
         bytes: &mut Vec<u8>,
@@ -578,9 +742,15 @@ impl Painter {
             // that one's own fill.
             scratch.backdrop.clear();
             scratch.backdrop.resize(len, [0f32; 4]);
-            let (rect, radius) = lit_fill(lit, [width, height], layout.vertical, scale);
-            let (color, alpha) = colors.hover;
-            fill(&mut scratch.backdrop, width, rect, radius, color, alpha);
+            let size = [width, height];
+            fill_glow(
+                &mut scratch.backdrop,
+                lit,
+                size,
+                layout.vertical,
+                scale,
+                colors.hover,
+            );
             for (fg, bg) in scratch.pixels.iter_mut().zip(&scratch.backdrop) {
                 let clear = 1. - fg[3];
                 for channel in 0..4 {
@@ -874,9 +1044,47 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cell, Fonts, Group, Look, Painter, Run, Tone, lay_out};
+    use super::{Cell, Fonts, Group, Look, Painter, Run, Tone, fill, fill_joined, lay_out};
     use crate::settings::TaskbarStyle as Style;
     use argus_view_logic::heat::Level;
+
+    #[test]
+    fn joined_parts_fill_as_one_shape_with_round_corners() {
+        let white = [1., 1., 1.];
+        let (width, height) = (48, 24);
+        let image = |rects: &[[f32; 4]]| {
+            let mut pixels = vec![[0f32; 4]; (width * height) as usize];
+            fill_joined(&mut pixels, width, rects, 4., white, 1.);
+            move |x: i32, y: i32| pixels[(y * width + x) as usize][3]
+        };
+        // One rectangle: as `fill` rounds it.
+        let one = [4., 2., 30., 20.];
+        let mut alone = vec![[0f32; 4]; (width * height) as usize];
+        fill(&mut alone, width, one, 4., white, 1.);
+        let joined = image(&[one]);
+        for y in 0..height {
+            for x in 0..width {
+                let expected = alone[(y * width + x) as usize][3];
+                assert!((joined(x, y) - expected).abs() < 1e-5, "{x} {y}");
+            }
+        }
+        // An L: a column whole, the top row on into the next column, the
+        // gap between them filled.
+        let l = image(&[[4., 2., 20., 22.], [20., 2., 24., 12.], [24., 2., 40., 12.]]);
+        // Straight edges are whole pixels in or out; the gap is filled.
+        assert_eq!((l(10, 12), l(21, 6), l(30, 6)), (1., 1., 1.));
+        assert_eq!((l(30, 12), l(41, 6), l(10, 22)), (0., 0., 0.));
+        // Outer corners round: the shape's own and the end of the top row.
+        assert_eq!((l(4, 2), l(39, 2), l(39, 11), l(4, 21)), (0., 0., 0., 0.));
+        assert!(l(6, 4) > 0.5 && l(37, 9) > 0.5);
+        // No corner where the parts meet along the top.
+        assert_eq!((l(20, 2), l(24, 2)), (1., 1.));
+        // The inner corner, under the top row beside the column, curves
+        // into the space below it.
+        assert_eq!(l(20, 12), 1.);
+        assert!(l(21, 12) > 0.5 && l(20, 13) > 0.5);
+        assert_eq!(l(23, 15), 0.);
+    }
 
     fn look(style: Style) -> Look {
         Look {
@@ -999,12 +1207,13 @@ mod tests {
         };
         assert!(bright[3] > 60 && bright[3] < value[3], "{bright:?}");
         assert_eq!(faded_at(0, 0), [0, 0, 0, 1]);
-        let (lit, lit_dim) = (&layout.lit[0], &dim.lit[0]);
+        let target = &layout.lit[0].target;
+        let (lit, lit_dim) = (layout.lit(target).unwrap(), dim.lit(target).unwrap());
         assert_eq!(lit, lit_dim);
-        let hover_opaque = painter.paint(&layout, false, Some(lit), 1.25).unwrap();
-        let hover_dim = painter.paint(&dim, false, Some(lit_dim), 1.25).unwrap();
+        let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
+        let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
         // Before the text, halfway down the line.
-        let [left, top, _, bottom] = lit.rect;
+        let [left, top, _, bottom] = lit.bounds();
         let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],

@@ -502,19 +502,20 @@ pub fn taskbar_monitor_rect() -> Option<[i32; 4]> {
     taskbar::shown_rect()
 }
 
-/// What the pointer rests on in the taskbar monitor (a reading or the mark
-/// counting those cut), and where the card about it opens: beside it, as a
-/// tray flyout beside the tray icon.
+/// What the pointer rests on in the taskbar monitor (a block of readings
+/// of one device, by its first, or the mark counting those cut), and where
+/// the card about it opens: beside it, as a tray flyout beside the tray
+/// icon.
 pub fn taskbar_hovered() -> Option<(TaskbarTarget, Anchor)> {
     let hovered = taskbar::hovered()?;
     Some((hovered.target, anchor_of(hovered.rect)))
 }
 
-/// Where the card about `target` opens while the taskbar monitor shows
-/// it, as if the pointer rested there: for tests, whose instances do not
-/// receive the system's pointer (`taskbarCard`).
-pub fn taskbar_spot(target: &TaskbarTarget) -> Option<Anchor> {
-    taskbar::spot(target).map(anchor_of)
+/// The block `target` is in and where the card about it opens while the
+/// taskbar monitor shows it, as if the pointer rested there: for tests,
+/// whose instances do not receive the system's pointer (`taskbarCard`).
+pub fn taskbar_spot(target: &TaskbarTarget) -> Option<(TaskbarTarget, Anchor)> {
+    taskbar::spot(target).map(|(block, rect)| (block, anchor_of(rect)))
 }
 
 /// A test's pointer on `target` of the taskbar monitor, or off the monitor
@@ -526,10 +527,12 @@ pub fn set_test_taskbar_hover(target: Option<TaskbarTarget>) {
     }
 }
 
-/// What lit up under the pointer as the taskbar monitor was last drawn,
-/// and where in its window, physical pixels (left, top, right, bottom).
-pub fn taskbar_lit() -> Option<(TaskbarTarget, [i32; 4])> {
-    taskbar::lit().map(|lit| (lit.target, lit.rect))
+/// What lit up under the pointer as the taskbar monitor was last drawn
+/// (a block of readings, by its first, or the mark), and where in its
+/// window, physical pixels (left, top, right, bottom): all of it, and each
+/// part (`Glow::rects`).
+pub fn taskbar_lit() -> Option<(TaskbarTarget, [i32; 4], Vec<[i32; 4]>)> {
+    taskbar::lit().map(|lit| (lit.target.clone(), lit.bounds(), lit.rects))
 }
 
 fn anchor_of(rect: [i32; 4]) -> Anchor {

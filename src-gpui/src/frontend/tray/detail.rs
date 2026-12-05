@@ -2,8 +2,9 @@
 //! desktop monitor, while the pointer rests on it (`Kind::Detail`): its
 //! device's main value with its recent curve and three more figures, and
 //! the applications using the device the most, each with a menu of what can
-//! be done with it. Resting on another reading shows that one's card in its
-//! place. The card goes once the pointer has been off both the monitor and
+//! be done with it. Readings next to one another that show the same card
+//! make one block; resting on another block glides the card over to it and
+//! fades its new content in (`Flyout::switch`). The card goes once the pointer has been off both the monitor and
 //! the card for a moment (`Desktop::watch_monitor_card`), so that the
 //! pointer can go over to it.
 
@@ -102,6 +103,13 @@ pub(in crate::frontend) struct Detail {
 }
 
 impl Detail {
+    /// What it tells about: its device's kind and which one of that kind
+    /// (`Reading::device`). Readings of one device show the same card.
+    pub(super) fn card(&self) -> (Option<Device>, Option<String>) {
+        let device = Reading::parse(&self.reading).and_then(|reading| reading.device);
+        (self.device, device)
+    }
+
     /// Its device's name, as screen readers name the card.
     pub(super) fn title(&self) -> String {
         self.device
