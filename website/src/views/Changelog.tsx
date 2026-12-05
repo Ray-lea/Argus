@@ -11,7 +11,7 @@ import { changelogLanguage, localized, origin, repo, site, text, type Language, 
 import { languageInfo } from "@/lib/languages";
 
 // A release's notice, intro and groups of entries; new features as cards.
-export function ReleaseBody({ note, lang }: { note: ReleaseNote; lang: Language }) {
+function ReleaseBody({ note, lang }: { note: ReleaseNote; lang: Language }) {
   return (
     <div lang={languageInfo(changelogLanguage(lang)).tag} className="release-content">
       {note.notice && (

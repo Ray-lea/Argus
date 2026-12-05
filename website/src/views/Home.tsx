@@ -491,7 +491,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             <span>{t.changelog[2]}</span>
           </p>
         </header>
-        <Releases notes={site.changelog[lang]} lang={lang} />
+        <Releases notes={site.changelog[lang]} lang={lang} count={3} />
       </section>
 
       <section className="site-wrap section" id="open-source" aria-labelledby="oss-title">

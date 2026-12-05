@@ -1,13 +1,13 @@
 import { copyFor, localize } from "@/lib/site-i18n";
 import type { CSSProperties } from "react";
-import { longDate } from "@/components/home/Releases";
+import { longDate, releaseSummary } from "@/components/home/Releases";
 import { CopyButton } from "@/components/site/CopyButton";
 import { DownloadButton } from "@/components/site/DownloadButton";
-import { ReleaseBody } from "@/views/Changelog";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
 import { pageMetadata } from "@/lib/page";
+import { languageInfo } from "@/lib/languages";
 import { changelogLanguage, downloadOrigin, localized, mebibytes, repo, site, softwareSchema, text, type Language } from "@/lib/site";
 
 const title = (lang: Language) => (localize(lang, lang !== "zh" ? "Download Argus for Windows" : "下载 Argus Windows 版"));
@@ -74,6 +74,7 @@ export function Download({ lang }: { lang: Language }) {
     r = site.release;
   const notes = site.changelog[lang];
   const current = notes[0]?.version === r.version ? notes[0] : null;
+  const counted = current?.groups.filter((g) => g.kind === "feature" || g.kind === "fix" || g.kind === "performance") ?? [];
   const packages: {
     file: typeof r.files.installer;
     arm64?: typeof r.files.installer;
@@ -225,17 +226,19 @@ export function Download({ lang }: { lang: Language }) {
         <div className="dl-more">
           {current && (
             <section className="panel dl-notes" data-rise="">
+              {/* The notes themselves are in the changelog: a summary and the counts here. */}
               <header className="dl-notes-head">
                 <h2>
                   {r.tag} {t.notes}
                 </h2>
-                <SiteLink lang={lang} className="text-link" href={localized(lang, "/changelog/")}>
+                <SiteLink lang={lang} className="text-link" href={localized(lang, "/changelog/") + "#v" + current.version}>
                   {t.all} <Icon name="arrow" size={14} />
                 </SiteLink>
               </header>
               <div className="dl-release">
                 {lang !== changelogLanguage(lang) && <p className="release-language">{localize(lang, changelogLanguage(lang) === "zh" ? "Release notes are shown in Simplified Chinese." : "Release notes are shown in English.")}</p>}
-                <ReleaseBody note={current} lang={lang} />
+                <p lang={languageInfo(changelogLanguage(lang)).tag}>{releaseSummary(current, lang)}</p>
+                {counted.length > 0 && <p className="dl-counts figures">{counted.map((g) => g.title + " " + g.items.length).join(" · ")}</p>}
               </div>
               <h3 className="dl-history-title">{t.history[0]}</h3>
               <ul className="dl-history">
