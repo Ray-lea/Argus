@@ -238,12 +238,20 @@ async function local() {
       moved.split("\n").some((line) => line.startsWith(from + " ")),
       "Missing redirect for " + from,
     );
-  // The search dialog filters by edition; both must be in the exported index.
-  const search = await readFile(join(dir, "docs-search.json"), "utf8");
-  assert(
-    search.includes('"stable"') && search.includes('"dev"'),
-    "The search index is missing an edition",
-  );
+  // The search dialog loads one exported index per edition.
+  for (const edition of ["stable", "dev"]) {
+    const index = JSON.parse(await readFile(join(dir, "docs-search", edition + ".json"), "utf8"));
+    const records = Object.values(index.docs.docs);
+    assert(
+      records.length > 0 &&
+        records.every(
+          (record) =>
+            record.tags.includes(edition) &&
+            (record.url === "/docs/dev/" || record.url.startsWith("/docs/dev/")) === (edition === "dev"),
+        ),
+      "Invalid search index for the " + edition + " edition",
+    );
+  }
   const llms = await readFile(join(dir, "llms.txt"), "utf8");
   assert(
     llms.startsWith("# Argus\n\n> ") && llms.includes(release.files.installer.url),
@@ -315,7 +323,8 @@ async function online(service) {
             ...languages.flatMap(({ id }) => ["/", "/download/", "/changelog/"].map(path => [origin + localized(id, path), null])),
             [origin + "/docs/guide/", null],
             [origin + "/docs/dev/", null],
-            [origin + "/docs-search.json", null],
+            [origin + "/docs-search/stable.json", null],
+            [origin + "/docs-search/dev.json", null],
             [origin + "/.well-known/security.txt", null],
             [origin + "/robots.txt", null],
             [origin + "/en/download/index.md", null],
