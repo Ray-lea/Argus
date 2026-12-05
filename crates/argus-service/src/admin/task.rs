@@ -112,7 +112,7 @@ impl Scheduler {
         let mut owners = Vec::new();
         for index in 1..=unsafe { tasks.Count() }.map_err(win)? {
             let task = unsafe { tasks.get_Item(&VARIANT::from(index)) }.map_err(win)?;
-            let name = unsafe { task.Name() }.map_err(win)?.to_string();
+            let name = unsafe { task.Name() }.map_err(win)?.display().to_string();
             if let Some(sid) = task_owner(&name, id) {
                 owners.push(sid.to_owned());
             }
@@ -298,7 +298,7 @@ fn validate_definition(
         require("administrator task enabled validation", enabled)?;
         let owner = util::stage(
             "administrator task principal SID resolution",
-            security::account_sid(&user.to_string()),
+            security::account_sid(&user.display().to_string()),
         )?;
         require("administrator task principal validation", owner == sid)?;
         require(
@@ -329,7 +329,8 @@ fn validate_definition(
         )?;
         require(
             "administrator task action path validation",
-            path.to_string()
+            path.display()
+                .to_string()
                 .eq_ignore_ascii_case(&image.to_string_lossy()),
         )?;
         require(

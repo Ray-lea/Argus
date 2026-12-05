@@ -760,7 +760,7 @@ mod ops {
             if !model.is_empty() {
                 info.model = model;
             }
-            info.removable = desc.RemovableMedia;
+            info.removable = desc.RemovableMedia != 0;
             info.bus = bus_name(desc.BusType.0 as u32);
         }
 
@@ -768,7 +768,7 @@ mod ops {
             && returned >= std::mem::size_of::<DEVICE_SEEK_PENALTY_DESCRIPTOR>()
         {
             let desc = unsafe { &*(buf.as_ptr() as *const DEVICE_SEEK_PENALTY_DESCRIPTOR) };
-            info.ssd = Some(!desc.IncursSeekPenalty);
+            info.ssd = Some(desc.IncursSeekPenalty == 0);
         }
         if info.bus == "nvme" {
             info.ssd = Some(true);

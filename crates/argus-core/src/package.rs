@@ -106,7 +106,7 @@ fn attribute(node: &IXmlNode, name: &str) -> String {
     node.Attributes()
         .and_then(|attributes| attributes.GetNamedItem(&HSTRING::from(name)))
         .and_then(|value| value.InnerText())
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_default()
 }
 

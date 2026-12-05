@@ -19,7 +19,7 @@ homepage = "https://argustask.com"
 
 [workspace.dependencies]
 # Shared Windows API features used by collection, services and the native host.
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
   # argus-core and the host
   "ApplicationModel",
   "Data_Xml_Dom",

@@ -208,7 +208,7 @@ fn record(
     )?;
     let session = pool.CreateCaptureSession(&item)?;
     session.SetIsCursorCaptureEnabled(false)?;
-    session.SetMinUpdateInterval(TimeSpan { Duration: 0 })?;
+    session.SetMinUpdateInterval(TimeSpan::from_ticks(0))?;
     let sink = frames.clone();
     let closing = Arc::new(AtomicBool::new(false));
     let closed = closing.clone();
@@ -229,7 +229,7 @@ fn record(
             return Ok(());
         };
         while let Ok(frame) = pool.TryGetNextFrame() {
-            let time = frame.SystemRelativeTime()?.Duration;
+            let time = frame.SystemRelativeTime()?.ticks();
             let content = frame.ContentSize()?;
             let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
             let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };

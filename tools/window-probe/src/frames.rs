@@ -104,7 +104,7 @@ fn observe(hwnd: HWND, state: &Arc<Mutex<State>>, stop: &AtomicBool) -> windows:
     )?;
     let session = pool.CreateCaptureSession(&item)?;
     session.SetIsCursorCaptureEnabled(false)?;
-    session.SetMinUpdateInterval(TimeSpan { Duration: 0 })?;
+    session.SetMinUpdateInterval(TimeSpan::from_ticks(0))?;
     let observed = state.clone();
     let token = pool.FrameArrived(&TypedEventHandler::<
         Direct3D11CaptureFramePool,
@@ -118,7 +118,7 @@ fn observe(hwnd: HWND, state: &Arc<Mutex<State>>, stop: &AtomicBool) -> windows:
         }
         if let Some(pool) = sender.as_ref() {
             while let Ok(frame) = pool.TryGetNextFrame() {
-                let timestamp = frame.SystemRelativeTime()?.Duration;
+                let timestamp = frame.SystemRelativeTime()?.ticks();
                 frame.Close()?;
                 state.count += 1;
                 if state.times.len() < 20_000 {
