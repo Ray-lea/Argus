@@ -5,7 +5,7 @@
 //! lanes, goes to the live process or copies its name and PIDs.
 use super::state::{Section, TableMode};
 use super::*;
-use argus_core::history::{FrameProcess, HistoryFrame, HistoryTable, TableProcess};
+use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
 use widgets::Tone;
 
 /// Points in each process's trend.
@@ -126,6 +126,19 @@ pub(super) trait Recorded {
     /// Its reading by a column's key, as recorded; none where the column is
     /// not recorded for it.
     fn reading(&self, key: &str) -> Option<f64>;
+    /// Its GPU use on one adapter (`gpu.<id>.util`), in percent; none where
+    /// part of its GPU use was recorded without its adapter.
+    fn gpu_on(&self, adapter: &str) -> Option<f64>;
+}
+
+/// The use on `adapter` of the uses recorded by adapter, unless `untold`
+/// use was not.
+fn use_on(uses: &[GpuAdapterUse], untold: f64, adapter: &str) -> Option<f64> {
+    (untold <= 0.).then(|| {
+        uses.iter()
+            .find(|u| u.adapter == adapter)
+            .map_or(0., |u| u.gpu)
+    })
 }
 
 /// A reading that is a number.
@@ -162,6 +175,10 @@ impl Recorded for FrameProcess {
             _ => None,
         }
     }
+
+    fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        use_on(&self.gpu_adapters, f64::from(self.gpu_untold), adapter)
+    }
 }
 
 impl Recorded for TableProcess {
@@ -196,6 +213,10 @@ impl Recorded for TableProcess {
             "handles" => self.handles.map(f64::from),
             _ => None,
         }
+    }
+
+    fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        use_on(&self.gpu_adapters, self.gpu_untold, adapter)
     }
 }
 

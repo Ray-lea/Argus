@@ -55,6 +55,8 @@ impl DayWriter {
             self.system.finish(&mut metadata)?;
         }
         let mut values = vec![f64::NEG_INFINITY; self.catalog.rows.len()];
+        // The file's channel numbers for the recorder's, for the GPU shares.
+        let mut in_file: Vec<Option<u16>> = vec![None; catalog.rows.len()];
         for (i, c) in catalog
             .rows
             .iter()
@@ -73,6 +75,7 @@ impl DayWriter {
             ) else {
                 continue;
             };
+            in_file[i] = u16::try_from(j).ok();
             if changed {
                 let mut row = self.catalog.rows[j].clone();
                 row.first = w.start;
@@ -121,11 +124,34 @@ impl DayWriter {
                 }
             };
             let n = p.divisor(w.samples);
+            let vals = [(p.cpu / n) as f32, (p.gpu / n) as f32];
+            // The GPU use by adapter, in the file's channel numbers: told
+            // only when all of the row's use was taken while adapters were
+            // told apart.
+            let shares = if vals[1] != 0. && p.gpu_shares.untold == 0. {
+                let mut means = GpuShares::default();
+                p.gpu_shares
+                    .iter()
+                    .filter(|&(_, sum)| (sum / n) as f32 != 0.)
+                    .try_for_each(|(channel, sum)| {
+                        let channel = in_file.get(usize::from(channel)).copied().flatten()?;
+                        means.add(channel, f64::from((sum / n) as f32));
+                        Some(())
+                    })
+                    .map(|()| means)
+            } else {
+                None
+            };
             let encoded_id = id as u64
                 + MAX_INSTANCES as u64
-                    * (u64::from(!groups.process_network) | (u64::from(!groups.process_gpu) << 1));
+                    * (u64::from(!groups.process_network)
+                        | (u64::from(!groups.process_gpu) << 1)
+                        | if shares.is_some() {
+                            SHARES_FLAG as u64
+                        } else {
+                            0
+                        });
             var(&mut rows, encoded_id);
-            let vals = [(p.cpu / n) as f32, (p.gpu / n) as f32];
             let mut rates = [
                 (p.io, n),
                 (p.net, n),
@@ -183,6 +209,9 @@ impl DayWriter {
                         var(&mut rows, *count as u64);
                     }
                 }
+            }
+            if let Some(shares) = &shares {
+                shares.encode_row(vals[1], &mut rows);
             }
         }
         // The counts' dictionary entries go before the frame, the counts

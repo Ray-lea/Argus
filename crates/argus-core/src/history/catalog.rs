@@ -78,6 +78,29 @@ fn hardware_id_bytes(bytes: impl Iterator<Item = u8>) -> [u8; 16] {
     out
 }
 
+/// The id an adapter's channels are recorded under (`gpu.<id>.util`): from
+/// its PnP instance or PCI address, else from its model where no other
+/// adapter has the same. None when it cannot be told apart.
+pub(super) fn gpu_id(
+    hw: &crate::hardware::Hardware,
+    g: &crate::hardware::GpuStats,
+) -> Option<[u8; 16]> {
+    if let Some(identity) = &g.info.history_id {
+        Some(hardware_id_bytes(identity.bytes()))
+    } else if !g.info.name.is_empty()
+        && hw
+            .gpus
+            .iter()
+            .filter(|other| other.info.name == g.info.name)
+            .count()
+            == 1
+    {
+        Some(hardware_id_bytes(g.info.name.bytes()))
+    } else {
+        None
+    }
+}
+
 fn mean_iter(it: impl Iterator<Item = f64>) -> Option<f64> {
     let mut sum = 0.0;
     let mut count = 0usize;
@@ -273,18 +296,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     );
     for g in &hw.gpus {
         use std::fmt::Write;
-        let id_hex = if let Some(identity) = &g.info.history_id {
-            hardware_id_bytes(identity.bytes())
-        } else if !g.info.name.is_empty()
-            && hw
-                .gpus
-                .iter()
-                .filter(|other| other.info.name == g.info.name)
-                .count()
-                == 1
-        {
-            hardware_id_bytes(g.info.name.bytes())
-        } else {
+        let Some(id_hex) = gpu_id(hw, g) else {
             continue;
         };
         let id = std::str::from_utf8(&id_hex).unwrap();

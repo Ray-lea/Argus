@@ -166,6 +166,8 @@ export function historyData(fixture) {
       ...p,
       diskRead: p.io ? round(p.io * 0.55, 0) : 0,
       diskWrite: p.io ? round(p.io * 0.2, 0) : 0,
+      // One adapter: none of the GPU use is told by adapter.
+      gpuUntold: p.gpu,
       gpuMem: p.gpu > 0 ? 180 * MIB + i * 12 * MIB : null,
       power: round((p.cpu / 100) * 20 + (p.gpu / 100) * 6, 3),
       threads: 8 + ((i * 7) % 60),
@@ -198,6 +200,7 @@ export function historyData(fixture) {
       io: Math.round(p.io * seconds),
       net: Math.round(p.net * seconds),
       gpu: round(p.gpu * 0.9, 3),
+      gpuUntold: round(p.gpu * 0.9, 3),
       gpuMem: p.gpuMem,
       power: p.power,
       threads: p.threads,
