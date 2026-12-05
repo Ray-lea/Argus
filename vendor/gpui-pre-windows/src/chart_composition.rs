@@ -278,6 +278,7 @@ fn standard_sdr_window(hwnd: HWND) -> bool {
 struct Tree {
     key: FrameKey,
     layers: Vec<Layer>,
+    shift: SharedShift,
     stationary: Option<scene_cache::Snapshot>,
     bar_count: usize,
     clips: Vec<RECT>,
@@ -334,6 +335,9 @@ struct ChartOutput {
 struct Layer {
     content: LayerContent,
     position: Option<(f32, f32)>,
+    /// An image layer's position less the shared offset when its own matrices
+    /// were last set (`SharedShift`).
+    base: Option<(f32, f32)>,
 }
 
 enum LayerContent {
@@ -412,9 +416,124 @@ fn copy_dynamic_surface(
 }
 
 struct PhaseMotion {
+    /// The layer's own part of the motion (`SharedShift`).
     transform: IDCompositionMatrixTransform,
+    /// What the phase visuals hold: `transform`, then the shared offset.
+    moving: IDCompositionTransform,
     reference_x: f32,
     stride: f32,
+}
+
+/// The offset that most image layers of a tree move by together. Their
+/// visuals hold a group of the layer's own matrix and this translation, so a
+/// frame of a scrolling grid sets two numbers for all of its charts instead of
+/// one or two matrices for each (`place_layers`). A layer that moves otherwise
+/// sets its own matrix so that the two add up to its position.
+struct SharedShift {
+    translate: IDCompositionTranslateTransform,
+    /// The same offset for the phase visuals of each stride: they move by
+    /// 8 / stride of the distance.
+    phases: Vec<(f32, IDCompositionTranslateTransform)>,
+    offset: (f32, f32),
+}
+
+/// How far apart two layers' motions may be and still share the offset: well
+/// below a level of any pixel, above the rounding of positions near 4096.
+const SHARED_SHIFT_TOLERANCE: f32 = 1e-3;
+
+fn near(a: (f32, f32), b: (f32, f32)) -> bool {
+    (a.0 - b.0).abs() <= SHARED_SHIFT_TOLERANCE && (a.1 - b.1).abs() <= SHARED_SHIFT_TOLERANCE
+}
+
+impl SharedShift {
+    fn new(dev: &IDCompositionDevice) -> Result<Self> {
+        Ok(Self {
+            translate: unsafe { dev.CreateTranslateTransform()? },
+            phases: Vec::new(),
+            offset: (0., 0.),
+        })
+    }
+
+    /// The transform for a layer's visuals: `own`, then the shared offset.
+    fn moving(
+        &mut self,
+        dev: &IDCompositionDevice,
+        own: &IDCompositionMatrixTransform,
+        stride: Option<f32>,
+    ) -> Result<IDCompositionTransform> {
+        let shared = match stride {
+            None => self.translate.clone(),
+            Some(stride) => match self.phases.iter().find(|(s, _)| *s == stride) {
+                Some((_, translate)) => translate.clone(),
+                None => {
+                    let translate = unsafe { dev.CreateTranslateTransform()? };
+                    self.phases.push((stride, translate.clone()));
+                    translate
+                }
+            },
+        };
+        Ok(unsafe { dev.CreateTransformGroup(&[Some(own.cast()?), Some(shared.cast()?)])? })
+    }
+
+    fn set(&mut self, offset: (f32, f32)) -> Result<bool> {
+        if offset == self.offset {
+            return Ok(false);
+        }
+        unsafe {
+            if offset.0 != self.offset.0 {
+                self.translate.SetOffsetX2(offset.0)?;
+                for (stride, translate) in &self.phases {
+                    translate.SetOffsetX2(offset.0 * 8. / stride)?;
+                }
+            }
+            if offset.1 != self.offset.1 {
+                self.translate.SetOffsetY2(offset.1)?;
+                for (_, translate) in &self.phases {
+                    translate.SetOffsetY2(offset.1)?;
+                }
+            }
+        }
+        self.offset = offset;
+        Ok(true)
+    }
+}
+
+/// Moves the layers to where the scene draws them. The shared offset takes
+/// the motion most image layers have in common since their own matrices were
+/// set; only the others set theirs again.
+fn place_layers(layers: &mut [Layer], shift: &mut SharedShift, scene: &Scene) -> Result<bool> {
+    let moved = layers.iter().filter_map(|layer| {
+        let (base, (x, y)) = (layer.base?, layer.image_position(scene)?);
+        Some((x - base.0, y - base.1))
+    });
+    let mut changed = match common_motion(moved, shift.offset) {
+        Some(offset) => shift.set(offset)?,
+        None => false,
+    };
+    for layer in layers {
+        changed |= layer.place(scene, shift.offset)?;
+    }
+    Ok(changed)
+}
+
+/// The motion most layers share, `current` of equally common ones.
+fn common_motion(
+    moved: impl Iterator<Item = (f32, f32)>,
+    current: (f32, f32),
+) -> Option<(f32, f32)> {
+    let mut motions: Vec<((f32, f32), usize)> = Vec::new();
+    for moved in moved {
+        match motions.iter_mut().find(|(at, _)| near(*at, moved)) {
+            Some((_, count)) => *count += 1,
+            None => motions.push((moved, 1)),
+        }
+    }
+    let most = motions.iter().map(|(_, count)| *count).max()?;
+    motions
+        .iter()
+        .filter(|(_, count)| *count == most)
+        .map(|(at, _)| *at)
+        .min_by_key(|at| !near(*at, current))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -642,15 +761,66 @@ impl Layer {
         }
     }
 
-    fn place(&mut self, scene: &Scene) -> Result<bool> {
-        let (x, y) = match self.content {
-            LayerContent::Dynamic(_) => return Ok(false),
+    /// Where an image layer's first sheet row goes in this scene.
+    fn image_position(&self, scene: &Scene) -> Option<(f32, f32)> {
+        match self.content {
             LayerContent::Image {
                 index, first_row, ..
             } => {
                 let b = scene.polychrome_sprites[index].bounds;
-                (b.left().0, (b.top().0 - 0.5).ceil() + first_row as f32)
+                Some((b.left().0, (b.top().0 - 0.5).ceil() + first_row as f32))
             }
+            _ => None,
+        }
+    }
+
+    /// Moves the layer to where the scene draws it, an image layer over the
+    /// shared `offset` its visuals add to their own matrices.
+    fn place(&mut self, scene: &Scene, offset: (f32, f32)) -> Result<bool> {
+        if let Some((x, y)) = self.image_position(scene) {
+            if self
+                .base
+                .is_some_and(|base| near((base.0 + offset.0, base.1 + offset.1), (x, y)))
+            {
+                self.position = Some((x, y));
+                return Ok(false);
+            }
+            let (x, y) = (x - offset.0, y - offset.1);
+            let LayerContent::Image {
+                transform,
+                phases,
+                samples,
+                ..
+            } = &self.content
+            else {
+                unreachable!()
+            };
+            unsafe {
+                let matrix = |scale, dx| Matrix3x2 {
+                    M11: scale,
+                    M22: 1.,
+                    M31: dx,
+                    M32: y,
+                    ..Default::default()
+                };
+                // A native sheet stores texel centres directly. The finer
+                // phase sheets store their first sample at the origin.
+                let origin = if *samples == 1. { x } else { x - 0.5 / samples };
+                transform.SetMatrix(&matrix(1. / samples, origin))?;
+                if let Some(phases) = phases {
+                    phases.transform.SetMatrix(&matrix(
+                        1. / phases.stride,
+                        (x - phases.reference_x) * 8. / phases.stride,
+                    ))?;
+                }
+            }
+            self.base = Some((x, y));
+            self.position = Some((x + offset.0, y + offset.1));
+            return Ok(true);
+        }
+        let (x, y) = match self.content {
+            LayerContent::Dynamic(_) => return Ok(false),
+            LayerContent::Image { .. } => unreachable!(),
             LayerContent::Bar { index, key, .. } => {
                 let bar = scene.retained_bars[&index];
                 let phase = (bar.bounds.size.height.0 * BAR_PHASES as f32)
@@ -666,40 +836,13 @@ impl Layer {
         if old == Some((x, y)) {
             return Ok(false);
         }
-        unsafe {
-            match &self.content {
-                LayerContent::Dynamic(_) => unreachable!(),
-                LayerContent::Image {
-                    transform,
-                    phases,
-                    samples,
-                    ..
-                } => {
-                    let matrix = |scale, dx| Matrix3x2 {
-                        M11: scale,
-                        M22: 1.,
-                        M31: dx,
-                        M32: y,
-                        ..Default::default()
-                    };
-                    // A native sheet stores texel centres directly. The finer
-                    // phase sheets store their first sample at the origin.
-                    let origin = if *samples == 1. { x } else { x - 0.5 / samples };
-                    transform.SetMatrix(&matrix(1. / samples, origin))?;
-                    if let Some(phases) = phases {
-                        phases.transform.SetMatrix(&matrix(
-                            1. / phases.stride,
-                            (x - phases.reference_x) * 8. / phases.stride,
-                        ))?;
-                    }
+        if let LayerContent::Bar { visual, .. } = &self.content {
+            unsafe {
+                if old.map(|p| p.0) != Some(x) {
+                    visual.SetOffsetX2(x)?;
                 }
-                LayerContent::Bar { visual, .. } => {
-                    if old.map(|p| p.0) != Some(x) {
-                        visual.SetOffsetX2(x)?;
-                    }
-                    if old.map(|p| p.1) != Some(y) {
-                        visual.SetOffsetY2(y)?;
-                    }
+                if old.map(|p| p.1) != Some(y) {
+                    visual.SetOffsetY2(y)?;
                 }
             }
         }
@@ -1815,8 +1958,8 @@ impl DirectXRenderer {
                     changed = true;
                 }
             }
-            changed |= layer.place(scene)?;
         }
+        changed |= place_layers(&mut tree.layers, &mut tree.shift, scene)?;
         if dynamic_pixels > 0 {
             crate::frame_trace::record(9, dynamic_pixels);
         }
@@ -2540,6 +2683,7 @@ impl DirectXRenderer {
             }
         };
         let mut layers = Vec::new();
+        let mut shift = SharedShift::new(dev)?;
         let opaque_images = composed.len() + dynamic_images.len();
         let dynamic_count = dynamic_images.len();
         let mut image_sheets = 0;
@@ -2596,6 +2740,7 @@ impl DirectXRenderer {
                             }
                             layers.push(Layer {
                                 position: None,
+                                base: None,
                                 content: LayerContent::Dynamic(DynamicImage {
                                     index: i,
                                     template: *s,
@@ -2614,6 +2759,7 @@ impl DirectXRenderer {
                             corrections: extra,
                         } = composed.remove(&i).unwrap_or_default();
                         let transform = unsafe { dev.CreateMatrixTransform()? };
+                        let moving = shift.moving(dev, &transform, None)?;
                         let samples = strips
                             .iter()
                             .find(|s| s.stride == 0)
@@ -2621,10 +2767,13 @@ impl DirectXRenderer {
                         let phases = if let Some(strip) =
                             strips.iter().chain(&extra).find(|s| s.stride > 0)
                         {
+                            let own = unsafe { dev.CreateMatrixTransform()? };
+                            let stride = strip.stride as f32;
                             Some(PhaseMotion {
-                                transform: unsafe { dev.CreateMatrixTransform()? },
+                                moving: shift.moving(dev, &own, Some(stride))?,
+                                transform: own,
                                 reference_x: s.bounds.left().0.round(),
-                                stride: strip.stride as f32,
+                                stride,
                             })
                         } else {
                             None
@@ -2633,7 +2782,7 @@ impl DirectXRenderer {
                             |bitmap: &IDCompositionSurface,
                              clip,
                              offset: f32,
-                             motion: &IDCompositionMatrixTransform| unsafe {
+                             motion: &IDCompositionTransform| unsafe {
                                 let visual = child(dev, &group, clip, bitmap)?;
                                 visual.SetBitmapInterpolationMode(
                                     DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR,
@@ -2668,7 +2817,7 @@ impl DirectXRenderer {
                             )?;
                             image_sheets += 1;
                             if sheet.is_empty() {
-                                attach(&bitmap, mask, 0., &transform)?;
+                                attach(&bitmap, mask, 0., &moving)?;
                             } else {
                                 let mut x = 0;
                                 for strip in sheet {
@@ -2679,13 +2828,13 @@ impl DirectXRenderer {
                                         let phase = strip.phase(s.bounds.left().0.round());
                                         let offset = strip.clip.left as f32 + 0.5
                                             - (phase + 0.5 + x as f32) / motion.stride;
-                                        attach(&bitmap, strip.clip, offset, &motion.transform)?;
+                                        attach(&bitmap, strip.clip, offset, &motion.moving)?;
                                     } else {
                                         attach(
                                             &bitmap,
                                             strip.clip,
                                             (strip.first as f32 - x as f32) / samples,
-                                            &transform,
+                                            &moving,
                                         )?;
                                     }
                                     x += strip.width;
@@ -2717,13 +2866,14 @@ impl DirectXRenderer {
                             };
                             let phase = first.phase(s.bounds.left().0.round());
                             let offset = mask.left as f32 + 0.5 - (phase + 0.5) / motion.stride;
-                            attach(&bitmap, mask, offset, &motion.transform)?;
+                            attach(&bitmap, mask, offset, &motion.moving)?;
                             image_sheets += 1;
                             // All exception columns have the same phase and vertical origin.
                             strips.push(first);
                         }
                         layers.push(Layer {
                             position: None,
+                            base: None,
                             content: LayerContent::Image {
                                 index: i,
                                 size: s.bounds.size,
@@ -2770,6 +2920,7 @@ impl DirectXRenderer {
                         visual_count += 1;
                         layers.push(Layer {
                             position: None,
+                            base: None,
                             content: LayerContent::Bar {
                                 visual,
                                 index: i,
@@ -2783,9 +2934,7 @@ impl DirectXRenderer {
                 _ => unreachable!(),
             }
         }
-        for layer in &mut layers {
-            layer.place(scene)?;
-        }
+        place_layers(&mut layers, &mut shift, scene)?;
         if previous.is_none() {
             charts.charge("sheets-drawn");
         }
@@ -2892,6 +3041,7 @@ impl DirectXRenderer {
         charts.tree = Some(Tree {
             key,
             layers,
+            shift,
             stationary,
             bar_count: scene.retained_bars.len(),
             clips: chart_clips,
@@ -2998,6 +3148,32 @@ mod tests {
         scene.quads[1].bounds = rect(150., 0., 10., 10.);
         scene.quads[1].content_mask.bounds = scene.quads[1].bounds;
         assert!(super::foreground::plan(&scene, &moving, &foreground, 240, 100).is_none());
+    }
+
+    #[test]
+    fn the_shared_shift_follows_the_motion_most_layers_share() {
+        use super::common_motion;
+        // Twenty grid charts and three wider ones scrolling at another speed;
+        // positions near 2000 round their common motion differently.
+        let grid = (0..20).map(|i| {
+            let x0 = 100. + 97.3 * i as f32;
+            let x = x0 - 3.217;
+            (x - x0, 0.)
+        });
+        let wide = (0..3).map(|_| (-7.5, 0.));
+        let moved = common_motion(grid.chain(wide), (0., 0.)).unwrap();
+        assert!((moved.0 + 3.217).abs() < 1e-3 && moved.1 == 0.);
+        // Of two equally common motions, the current one stays.
+        let pairs = [(-1., 0.), (-2., 0.), (-2., 0.), (-1., 0.)];
+        assert_eq!(common_motion(pairs.into_iter(), (-1., 0.)), Some((-1., 0.)));
+        assert_eq!(common_motion(pairs.into_iter(), (-2., 0.)), Some((-2., 0.)));
+        // A page scroll moves every chart by whole rows.
+        let scrolled = [(-3., -24.), (-3., -24.), (-3., 0.)];
+        assert_eq!(
+            common_motion(scrolled.into_iter(), (0., 0.)),
+            Some((-3., -24.))
+        );
+        assert_eq!(common_motion(std::iter::empty(), (0., 0.)), None);
     }
 
     #[test]
