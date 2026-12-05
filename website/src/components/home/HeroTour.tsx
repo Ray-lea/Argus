@@ -58,7 +58,8 @@ const chapters: Chapter[] = [
       { label: "打开性能页", find: nav("performance", "性能") },
       { label: "CPU：利用率、频率、温度与功耗", find: tour("device-cpu") },
       { label: "悬停曲线，查看任一时刻的读数", find: (a) => a.querySelector(".a-chart .curve.is-readout"), sweep: [0.92, 0.3], hold: 2600 },
-      { label:"CPU 图表", find:(a)=>a.querySelector(".a-cpu-graphs"), menu:true },
+      // The graph in .a-cpu-graphs, which has no box of its own (display: contents).
+      { label:"CPU 图表", find:(a)=>a.querySelector(".a-cpu-graphs > .a-chart, .a-cpu-graphs > .a-cores-grid"), menu:true },
       { label: "每个逻辑处理器一张曲线，区分性能核与能效核", find: (a) => byText(a,".a-menu [role^=menuitem]","多核视图") },
       { label: "查看内存的使用情况", find: tour("device-memory") },
       { label: "查看磁盘的读写速率与活动时间", find: tour("device-disk") },
