@@ -1299,6 +1299,11 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   white-space: nowrap;
   transition: background-color 83ms linear;
 }
+/* A header that is a button would take the app's 13 px through `.argus-app
+   button`; it keeps the 12 px that Columns.tsx sizes the columns by. */
+.argus-app button.a-th {
+  font-size: calc(12px * var(--a-text));
+}
 button.a-th:hover {
   background: var(--a-hover);
 }
@@ -1334,8 +1339,11 @@ button.a-th:active {
   height: 48px;
   padding: 4px 10px 8px;
 }
+/* Kept whole: with overflow hidden it could shrink below its line and clip
+   the leak mark's border. */
 .a-th-total {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   max-width: 100%;
