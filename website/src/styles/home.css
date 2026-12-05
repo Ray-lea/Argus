@@ -552,6 +552,10 @@
   .stage .tour {
     display: none;
   }
+  /* Covered, the demo holds still (replica/sight.ts), and so does its wallpaper. */
+  .stage .wallpaper {
+    animation-play-state: paused;
+  }
 }
 
 /* Guided demo, and the controls under the stage. In full screen they take the

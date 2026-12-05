@@ -28,6 +28,7 @@ import {
 } from "./Columns";
 import { advanceClock, freezeClock, sampleClock, type Motion } from "./Curve";
 import { registerDictionary, setLanguage, translate, type Dictionary, type Language } from "./i18n";
+import { watchCover } from "./sight";
 import FileLock, { inspect, type LockResult } from "./FileLock";
 import { hoverIcons, setIconsStill } from "./iconMotion";
 import { CaptionIcon, Icon, Logo, type UiIcon } from "./icons";
@@ -348,8 +349,9 @@ export default function Replica({
     const el = root.current;
     if (!el) return;
     let seen = true,
-      shown = document.visibilityState === "visible";
-    const update = () => setOnScreen(seen && shown);
+      shown = document.visibilityState === "visible",
+      covered = false;
+    const update = () => setOnScreen(seen && shown && !covered);
     const io = new IntersectionObserver(([entry]) => {
       seen = entry.isIntersecting;
       update();
@@ -360,8 +362,13 @@ export default function Replica({
       update();
     };
     document.addEventListener("visibilitychange", vis);
+    const uncover = watchCover(el, (on) => {
+      covered = on;
+      update();
+    });
     return () => {
       io.disconnect();
+      uncover();
       document.removeEventListener("visibilitychange", vis);
     };
   }, []);

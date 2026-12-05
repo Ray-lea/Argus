@@ -2,6 +2,7 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { setLanguage, translate, type Language } from "../replica/i18n";
+import { watchCover } from "../replica/sight";
 import { store, useShared } from "../replica/store";
 
 // A guided demo of the window above it, in chapters the visitor can pick: a
@@ -268,10 +269,21 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
   useEffect(() => {
     const stage = self.current?.closest(".stage") as HTMLElement | null;
     if (!stage) return;
-    const io = new IntersectionObserver((entries) => setVisible(entries[entries.length-1].intersectionRatio > 0.45), {
+    // Covered on a phone held upright, the tour is hidden and does not play.
+    let inView = false,
+      covered = false;
+    const update = () => setVisible(inView && !covered);
+    const io = new IntersectionObserver((entries) => {
+      inView = entries[entries.length - 1].intersectionRatio > 0.45;
+      update();
+    }, {
       threshold: [0, 0.45, 0.8],
     });
     io.observe(stage);
+    const uncover = watchCover(stage, (on) => {
+      covered = on;
+      update();
+    });
     const take = (event: Event) => {
       if (!event.isTrusted) return;
       if (event.target instanceof Element && event.target.closest(".tour-bar")) return;
@@ -286,6 +298,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     for (const [el, types] of parts) for (const type of types) el.addEventListener(type, take, true);
     return () => {
       io.disconnect();
+      uncover();
       for (const [el, types] of parts) for (const type of types) el.removeEventListener(type, take, true);
     };
   }, []);

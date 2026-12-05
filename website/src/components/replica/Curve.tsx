@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DASH, MARGIN, OVERRUN, heightAt, pathOf, tangents, type Frame, type Geometry, type Message } from "./curve-math";
 import { translate } from "./i18n";
+import { watchCover } from "./sight";
 
 export interface Series {
   values: number[];
@@ -284,14 +285,25 @@ export default function Curve({
     const restyle = new MutationObserver(() => send.current());
     const app = outer.closest(".argus-app");
     if (app) restyle.observe(app, { attributes: true, attributeFilter: ["class", "style", "data-mode"] });
+    let seen: boolean | undefined,
+      covered = false;
+    const tell = () => {
+      if (number !== undefined && seen !== undefined) post({ kind: "visible", id: number, visible: seen && !covered });
+    };
     const sight = new IntersectionObserver(([entry]) => {
-      if (number !== undefined) post({ kind: "visible", id: number, visible: entry.isIntersecting });
+      seen = entry.isIntersecting;
+      tell();
     });
     sight.observe(outer);
+    const uncover = watchCover(outer, (on) => {
+      covered = on;
+      tell();
+    });
     return () => {
       observer.disconnect();
       restyle.disconnect();
       sight.disconnect();
+      uncover();
       removeEventListener("resize", snap);
       if (number === undefined) return;
       const gone = number;
