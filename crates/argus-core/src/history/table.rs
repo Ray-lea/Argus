@@ -23,6 +23,11 @@ pub struct TableProcess {
     pub disk_read: Option<u64>,
     pub disk_write: Option<u64>,
     pub gpu: f64,
+    /// `gpu` on each adapter, over all recorded time like it (`FrameProcess::gpu_adapters`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gpu_adapters: Vec<GpuAdapterUse>,
+    /// The part of `gpu` recorded without its adapter (`FrameProcess::gpu_untold`).
+    pub gpu_untold: f64,
     pub gpu_mem: Option<u64>,
     pub power: Option<f64>,
     pub threads: Option<u32>,
@@ -43,6 +48,10 @@ pub(super) struct TableQuery<'a> {
     cells: usize,
     name_bytes: usize,
     pub(super) exhausted: bool,
+    /// The adapters' ids, numbered for the query's GPU shares, and those
+    /// numbers by channel of the day being read (`day`).
+    adapters: Vec<String>,
+    numbers: Vec<Option<u16>>,
 }
 #[derive(Default)]
 pub(super) struct Instance {
@@ -61,6 +70,24 @@ impl TableQuery<'_> {
             exhausted: false,
             recorded: 0,
             rows: HashMap::new(),
+            adapters: Vec::new(),
+            numbers: Vec::new(),
+        }
+    }
+    /// Numbers the adapters of a day's catalog for the query.
+    fn number_adapters(&mut self, catalog: &Catalog) {
+        self.numbers.clear();
+        for id in adapter_ids(catalog) {
+            self.numbers.push(id.and_then(|id| {
+                let n = match self.adapters.iter().position(|known| known == id) {
+                    Some(n) => n,
+                    None => {
+                        self.adapters.push(id.to_owned());
+                        self.adapters.len() - 1
+                    }
+                };
+                u16::try_from(n).ok()
+            }));
         }
     }
     pub(super) fn bin(&self, ts: i64) -> usize {
@@ -77,10 +104,15 @@ impl TableQuery<'_> {
             + (delta * (bin as i128 + 1) + self.points as i128 - 1) / self.points as i128;
         finish.min(bound as i64)
     }
-    pub(super) fn add(&mut self, id: &Identity, t: Totals, bin: usize) {
+    /// Adds a summary of the day being read: its GPU shares in the day's
+    /// channel numbers.
+    pub(super) fn add(&mut self, id: &Identity, mut t: Totals, bin: usize) {
         if self.exhausted {
             return;
         }
+        t.gpu_shares = t
+            .gpu_shares
+            .renumber(|channel| self.numbers.get(usize::from(channel)).copied().flatten());
         let full = self.rows.len() >= MAX_INSTANCES;
         let row = if let Some(r) = self.rows.get_mut(id) {
             r
@@ -168,6 +200,7 @@ impl TableQuery<'_> {
         }
     }
     pub(super) fn day(&mut self, path: &Path, day: i64, idx: Arc<Index>) {
+        self.number_adapters(&idx.catalog);
         let mut start = self.from.max(day * DAY_MS);
         let end = self.to.min((day + 1) * DAY_MS);
         if end - start >= PROCESS_ROLL_MS
@@ -225,6 +258,7 @@ pub fn table(dir: &Path, from: i64, to: i64, trend_key: &str, trend_points: usiz
             }
         }
     }
+    let adapters: Vec<Option<&str>> = q.adapters.iter().map(|id| Some(id.as_str())).collect();
     let mut rows: Vec<_> = q.rows.into_iter().collect();
     rows.sort_unstable_by(|(ia, a), (ib, b)| {
         b.totals
@@ -243,7 +277,10 @@ pub fn table(dir: &Path, from: i64, to: i64, trend_key: &str, trend_points: usiz
         .map(|(id, row)| {
             let t = row.totals;
             let bytes = |v: f64| (v / 1000.).round() as u64;
+            let (gpu_adapters, gpu_untold) = by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
             TableProcess {
+                gpu_adapters,
+                gpu_untold,
                 name: id.name.to_string(),
                 pid: id.pid,
                 create_time: (id.created > 0).then_some(id.created),

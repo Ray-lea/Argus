@@ -105,6 +105,10 @@ pub(super) struct Reading {
     pub(super) service: bool,
     /// The per-process value the table's trend column follows for it.
     pub(super) process: Option<&'static str>,
+    /// An adapter's utilization where the history has two or more adapters:
+    /// its id (`gpu.<id>.util`), by which the tooltip ranks the processes'
+    /// use of that adapter rather than of any.
+    pub(super) adapter: Option<String>,
     /// Recorded in the history at hand, or one of the base readings.
     pub(super) recorded: bool,
     /// A device's reading: the device's name, and the reading's own short
@@ -147,6 +151,7 @@ impl Reading {
             total: None,
             service: false,
             process: None,
+            adapter: None,
             recorded: false,
             device: None,
             part: None,
@@ -811,6 +816,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
                 text.trim_start_matches("history.device."),
             );
             reading.total = total.map(&key);
+            reading.adapter = (part == "util" && gpus.len() > 1).then(|| (*id).to_owned());
             reading.recorded = true;
             out.push(reading);
         }

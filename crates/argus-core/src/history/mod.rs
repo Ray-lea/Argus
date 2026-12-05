@@ -39,7 +39,12 @@
 //! the divisors of fractional I/O, network, disk-read and disk-write means.
 //! Their integer payload holds the numerator. Integer fields use ULEB128.
 //! Working set and GPU memory encode page count plus one for aligned values,
-//! or zero followed by the exact byte count. The writer flushes process bytes
+//! or zero followed by the exact byte count. Bit 18 of the identity index
+//! appends the GPU use by adapter (`gpu_shares`), written on days with two
+//! or more adapters: a ULEB128 count shifted left once (the low bit says the
+//! means follow), the adapters' `gpu.<id>.util` channel indices, then their
+//! f32 means; one adapter without a mean has all of the row's GPU use. A row
+//! without it has none of its GPU use told by adapter. The writer flushes process bytes
 //! before committing the main frame. Reopening truncates incomplete records
 //! and unreferenced process tails to the last matching committed boundary.
 //!
@@ -47,6 +52,9 @@
 //! contains first timestamp, exclusive end and covered milliseconds (i64),
 //! then pairs of identity index and mergeable Totals. These retain weighted
 //! sums, maxima and observed durations for nullable fields and each trend.
+//! Bit 18 of the index (as in v4 minutes, after the row) appends the GPU sums
+//! by adapter: a ULEB128 count, channel index and f64 sum pairs, then the
+//! f64 sum of the use told by no adapter.
 //! Writers build summaries during regular frame appends. Queries combine whole
 //! groups only inside one trend bin and decode detail at the edges. A missing
 //! summary file or torn final summary falls back to the underlying frames. Process
@@ -110,6 +118,7 @@ mod catalog;
 mod checkpoints;
 mod encoding;
 mod files;
+mod gpu_shares;
 mod index;
 mod reading;
 mod recorder;
@@ -125,6 +134,7 @@ mod writer;
 
 pub use catalog::{HistoryChannel, channels};
 pub use files::clear;
+pub use gpu_shares::GpuAdapterUse;
 pub use index::{Gap, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::{HistoryRecorder, recent_memory};
@@ -138,6 +148,7 @@ use catalog::*;
 use checkpoints::*;
 use encoding::*;
 use files::*;
+use gpu_shares::*;
 use index::*;
 use reading::*;
 use recorder::*;

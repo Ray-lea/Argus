@@ -76,15 +76,47 @@ impl Desktop {
     /// under the pointer, or while they are asked for, the last point's. The
     /// list keeps its rows as the pointer moves, rather than emptying for a
     /// moment at every point.
-    fn history_tip_ranking(&self, key: &str) -> Vec<(String, f64)> {
+    ///
+    /// For an adapter's lane (`adapter`), by each process's use of that
+    /// adapter; where some of it was recorded without its adapter (by an
+    /// earlier version), by the use of any adapter instead, which the second
+    /// value says.
+    fn history_tip_ranking(&self, key: &str, adapter: Option<&str>) -> (Vec<(String, f64)>, bool) {
         let Some((_, answer)) = &self.perf.history.tip else {
-            return Vec::new();
+            return (Vec::new(), false);
         };
+        let (processes, seconds): (Vec<&dyn table::Recorded>, _) = match answer {
+            TipAnswer::Frame(frame) => (
+                frame
+                    .processes
+                    .iter()
+                    .map(|p| p as &dyn table::Recorded)
+                    .collect(),
+                None,
+            ),
+            // A range answer holds totals over the time recorded.
+            TipAnswer::Table(table) => (
+                table
+                    .processes
+                    .iter()
+                    .map(|p| p as &dyn table::Recorded)
+                    .collect(),
+                Some(table.recorded as f64 / 1000.),
+            ),
+            TipAnswer::Nothing => (Vec::new(), None),
+        };
+        let by_adapter =
+            adapter.filter(|id| processes.iter().all(|process| process.gpu_on(id).is_some()));
         let mut by_name: Vec<(String, f64)> = Vec::new();
-        let mut add = |name: &str, value: Option<f64>| {
-            let Some(value) = value else {
-                return;
+        for process in processes {
+            let value = match by_adapter {
+                Some(id) => process.gpu_on(id),
+                None => table::process_value(process, key, seconds),
             };
+            let Some(value) = value else {
+                continue;
+            };
+            let name = process.name();
             match by_name
                 .iter_mut()
                 .find(|(n, _)| n.eq_ignore_ascii_case(name))
@@ -92,26 +124,11 @@ impl Desktop {
                 Some((_, sum)) => *sum += value,
                 None => by_name.push((name.to_owned(), value)),
             }
-        };
-        match answer {
-            TipAnswer::Frame(frame) => {
-                for process in &frame.processes {
-                    add(&process.name, table::process_value(process, key, None));
-                }
-            }
-            TipAnswer::Table(table) => {
-                // A range answer holds totals over the time recorded.
-                let seconds = Some(table.recorded as f64 / 1000.);
-                for process in &table.processes {
-                    add(&process.name, table::process_value(process, key, seconds));
-                }
-            }
-            TipAnswer::Nothing => {}
         }
         by_name.retain(|(_, v)| *v > 0.);
         by_name.sort_by(|a, b| b.1.total_cmp(&a.1));
         by_name.truncate(TIP_PROCESSES);
-        by_name
+        (by_name, adapter.is_some() && by_adapter.is_none())
     }
 
     /// Asks for the processes of the point under the pointer: its frame, or for
@@ -404,8 +421,22 @@ impl Desktop {
                 };
                 match self.history_tip_list(lane) {
                     TipList::Processes(key) => {
-                        let ranked = self.history_tip_ranking(key);
+                        let adapter = self
+                            .history_reading(&lane.reading)
+                            .and_then(|reading| reading.adapter.as_deref());
+                        let (ranked, all_adapters) = self.history_tip_ranking(key, adapter);
                         let mut column = list();
+                        if all_adapters {
+                            // An adapter's lane over records that did not
+                            // tell the adapters apart.
+                            column = column.child(
+                                div()
+                                    .truncate()
+                                    .text_size(theme::font(11.))
+                                    .text_color(p.faint)
+                                    .child(label("history.tip.allGpus")),
+                            );
+                        }
                         for slot in 0..TIP_PROCESSES {
                             column = column.child(match ranked.get(slot) {
                                 Some((name, value)) => {

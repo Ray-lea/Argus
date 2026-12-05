@@ -173,8 +173,10 @@ pub(super) fn decode_rows(mut raw: &[u8], mut visit: impl FnMut(usize, Metrics))
             return None;
         }
         let encoded = usize::try_from(take_var(&mut raw)?).ok()?;
+        // Bits 0 and 1 tell what the row omits, `SHARES_FLAG` that it ends in
+        // its GPU use by adapter.
         let omitted = encoded / MAX_INSTANCES;
-        if omitted > 3 {
+        if omitted > (3 | SHARES_FLAG) {
             return None;
         }
         let id = encoded % MAX_INSTANCES;
@@ -247,6 +249,11 @@ pub(super) fn decode_rows(mut raw: &[u8], mut visit: impl FnMut(usize, Metrics))
                 }
             }
         }
+        let gpu_shares = if omitted & SHARES_FLAG != 0 {
+            GpuShares::decode_row(&mut raw, gpu)?
+        } else {
+            GpuShares::untold(gpu)
+        };
         visit(
             id,
             Metrics {
@@ -261,6 +268,7 @@ pub(super) fn decode_rows(mut raw: &[u8], mut visit: impl FnMut(usize, Metrics))
                 disk_write: rates[3],
                 gpu_mem,
                 power,
+                gpu_shares,
             },
         );
     }
@@ -271,6 +279,8 @@ pub(super) fn decode_rows(mut raw: &[u8], mut visit: impl FnMut(usize, Metrics))
 pub(super) struct Metrics {
     pub(super) cpu: f64,
     pub(super) gpu: f64,
+    /// `gpu` by adapter, by the file's channel numbers.
+    pub(super) gpu_shares: GpuShares,
     pub(super) mem: u64,
     pub(super) io: f64,
     pub(super) net: f64,
@@ -282,8 +292,13 @@ pub(super) struct Metrics {
     pub(super) power: Option<f64>,
 }
 impl Metrics {
-    pub(super) fn process(self, id: &Identity) -> FrameProcess {
+    /// The process of a frame or minute, with its GPU shares named by the
+    /// adapter ids of the file's channels (`adapter_ids`).
+    pub(super) fn process(self, id: &Identity, adapters: &[Option<&str>]) -> FrameProcess {
+        let (gpu_adapters, gpu_untold) = by_id(&self.gpu_shares, adapters, 1.);
         FrameProcess {
+            gpu_adapters,
+            gpu_untold: gpu_untold as f32,
             name: id.name.to_string(),
             pid: id.pid,
             create_time: (id.created > 0).then_some(id.created),
