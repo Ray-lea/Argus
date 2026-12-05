@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Browser } from "./browser.mjs";
-import { checkDemoMotion } from "./check-demo-motion.mjs";
+import { checkDemoMotion, checkTourHandOver } from "./check-demo-motion.mjs";
 import {
   checkPerformanceCompact,
   checkPickerZoom,
@@ -42,6 +42,7 @@ async function clean(page, where) {
 
 try {
   await checkDemoMotion(browser, base);
+  await checkTourHandOver(browser, base);
   results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });
   results.push({ pickerZoom: await checkPickerZoom(browser, base) });
   const processOverviewCompact = await checkProcessOverviewCompact(browser, base, output);

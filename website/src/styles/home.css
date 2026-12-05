@@ -280,6 +280,15 @@
   width: var(--ww);
   height: var(--wh);
 }
+/* While the tour has the window, a clear sheet over it holds the pointer: no
+   hover inside, and the wheel scrolls the page. A press hands the window over
+   and is passed on to what is under the sheet (HeroTour.tsx). */
+.stage[data-touring] .window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
 /* Unopened while it waits for the demo to come alive (windowWait.ts). */
 :root[data-window-wait] .window {
   visibility: hidden;

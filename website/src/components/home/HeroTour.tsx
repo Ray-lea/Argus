@@ -7,7 +7,8 @@ import { store, useShared } from "../replica/store";
 
 // A guided demo of the window above it, in chapters the visitor can pick: a
 // cursor walks through each page, its menus and dialogs, then the tray, until
-// the visitor moves the mouse over the window, clicks or presses a key.
+// the visitor clicks in the window or presses a key there. A pointer resting
+// or moving over it, or the page scrolled under it, leaves the tour playing.
 type Find = (app: HTMLElement, stage: HTMLElement) => Element | null | undefined;
 interface Step {
   label: string;
@@ -285,24 +286,102 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       covered = on;
       update();
     });
+    const win = stage.querySelector<HTMLElement>(".window");
+    const give = () => {
+      touched.current = true;
+      stage.removeAttribute("data-touring");
+      setMode((m) => (m === "playing" || m === "waiting" ? "paused" : m));
+    };
     const take = (event: Event) => {
       if (!event.isTrusted) return;
       if (event.target instanceof Element && event.target.closest(".tour-bar")) return;
-      touched.current = true;
-      setMode((m) => (m === "playing" || m === "waiting" ? "paused" : m));
+      give();
     };
-    // Anything in the window takes over, and so does a click on the taskbar.
+    // While the tour has the window, a clear sheet lies over it (home.css,
+    // [data-touring]): the pointer rests on the sheet, and the wheel scrolls
+    // the page past it instead of a list in the window. A press on the sheet
+    // hands the window over and goes on to what is under it, as if the sheet
+    // were not there; a touch only once it proves a tap, since a swipe
+    // scrolls the page. Seen at the window before the page's own listeners,
+    // which would otherwise take the sheet for a press outside the window.
+    let tap = -1,
+      pass = false;
+    const onSheet = (event: Event) => event.isTrusted && event.target === win && stage.hasAttribute("data-touring");
+    const under = (event: MouseEvent) => {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      return el && el !== win && win?.contains(el) ? el : null;
+    };
+    const down = (event: PointerEvent) => {
+      if (event.isTrusted) pass = false;
+      if (!onSheet(event)) return;
+      event.stopImmediatePropagation();
+      if (event.pointerType !== "mouse") {
+        tap = event.pointerId;
+        return;
+      }
+      give();
+      pass = true;
+      under(event)?.dispatchEvent(new PointerEvent("pointerdown", event));
+    };
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== tap) return;
+      tap = -1;
+      if (event.type !== "pointerup") return;
+      give();
+      pass = true;
+    };
+    // The mouse press that follows the pointer's, and the click, still land
+    // on the window itself: the press on what is under it, which takes the
+    // focus as a press would, and the click there too.
+    const mouse = (event: MouseEvent) => {
+      if (!pass || !event.isTrusted || event.target !== win) return;
+      event.stopImmediatePropagation();
+      if (event.type === "click") pass = false;
+      else event.preventDefault();
+      const to = under(event);
+      to?.dispatchEvent(new MouseEvent(event.type, event));
+      if (event.type !== "mousedown") return;
+      const focus = to?.closest<HTMLElement>("a[href], button, input, select, textarea, [tabindex], [contenteditable]");
+      if (focus && win?.contains(focus)) focus.focus({ preventScroll: true });
+      else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    };
+    // A file dragged onto the window is meant for it, and so is the wheel in
+    // full screen, where there is no page to scroll.
+    const drag = (event: Event) => {
+      if (onSheet(event)) give();
+    };
+    const wheel = (event: Event) => {
+      if (onSheet(event) && stage.classList.contains("is-full")) give();
+    };
+    const sheet: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
+      [window, "pointerdown", down as EventListener, { capture: true }],
+      [window, "pointerup", up as EventListener, { capture: true }],
+      [window, "pointercancel", up as EventListener, { capture: true }],
+      [window, "mousedown", mouse as EventListener, { capture: true }],
+      [window, "click", mouse as EventListener, { capture: true }],
+      [stage, "dragenter", drag, { capture: true }],
+      [stage, "wheel", wheel, { capture: true, passive: true }],
+    ];
+    for (const [target, type, listener, options] of sheet) target.addEventListener(type, listener, options);
+    // A press or key on what the sheet leaves open (the window's resize
+    // borders, the window once focused) takes over, and so do the taskbar's.
     const parts: [Element, string[]][] = [
-      [stage.querySelector(".window") ?? stage, ["pointerdown", "wheel", "keydown", "dragenter", "pointermove"]],
+      [win ?? stage, ["pointerdown", "keydown"]],
       [stage.querySelector(".taskbar") ?? stage, ["pointerdown", "keydown"]],
     ];
     for (const [el, types] of parts) for (const type of types) el.addEventListener(type, take, true);
     return () => {
       io.disconnect();
       uncover();
+      for (const [target, type, listener, options] of sheet) target.removeEventListener(type, listener, options);
       for (const [el, types] of parts) for (const type of types) el.removeEventListener(type, take, true);
     };
   }, []);
+
+  // The sheet over the window lies there while the tour has it.
+  useEffect(() => {
+    self.current?.closest(".stage")?.toggleAttribute("data-touring", mode !== "paused");
+  }, [mode]);
 
   // Start on its own once the window has hydrated and is in view, unless motion is reduced.
   useEffect(() => {
@@ -322,6 +401,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     if (mode !== "playing" || !visible) return;
     const stage = self.current?.closest(".stage") as HTMLElement | null;
     const app = stage?.querySelector<HTMLElement>(".argus-app");
+    const win = stage?.querySelector(".window");
     const pointer = cursor.current;
     if (!stage || !app || !pointer) return;
     const control = new AbortController();
@@ -408,9 +488,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
         target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
       else if (step.at !== undefined) target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
       else if(!step.sort || target.getAttribute("aria-sort")!==step.sort) target.click();
-      // Resting where a menu over a list has just closed, the pointer is on the list.
+      // Resting where a menu over a list has just closed, the pointer is on
+      // the list: what is there under the sheet over the window.
       await wait(120, signal);
-      hover(document.elementFromPoint(x, y));
+      hover(document.elementsFromPoint(x, y).find((el) => el !== win) ?? null);
       await wait((step.hold ?? (step.type ? 1700 : 1500)) - 120, signal);
     };
     (async () => {
