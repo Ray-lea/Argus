@@ -26,6 +26,9 @@ function smooth(t, seed, period) {
   const s = f * f * (3 - 2 * f);
   return hash(i * 7919 + seed) * (1 - s) + hash((i + 1) * 7919 + seed) * s;
 }
+// Deterministic noise of its own for each second, in [0, 1): a recorded reading
+// moves every second, as on a real computer.
+const second = (s, seed) => hash(s * 7919 + seed * 104729);
 const round = (v, d = 3) => Math.round(v * 10 ** d) / 10 ** d;
 
 // Programs that run as several instances, added after the frame's own processes:
@@ -113,22 +116,27 @@ export function historyData(fixture) {
   };
   for (let t = start; t <= now - 1000; t += BUCKET) {
     const s = t / 1000;
+    // Load drifts and comes in bursts; each second then lands on its own
+    // value around it, further off under load.
     const burst = smooth(s, 11, 23) > 0.72 ? 38 * smooth(s, 12, 4) ** 2 : 0;
-    const cpu = 9 + 14 * smooth(s, 1, 37) + 6 * smooth(s, 2, 6) + burst;
+    const load = 9 + 14 * smooth(s, 1, 37) + 6 * smooth(s, 2, 6) + burst;
+    const cpu = Math.max(0.4, load * (0.6 + 0.8 * second(s, 1)) + 3 * (second(s, 2) - 0.5));
     ts.push(t);
     span.push(BUCKET);
     frame.push(t - (t % 5000));
     put("cpu", cpu);
-    put("cpuPeak", Math.min(100, cpu * (1.15 + 0.5 * smooth(s, 3, 3))));
-    put("cpuTemp", 48 + 0.35 * cpu + 4 * smooth(s, 4, 41));
-    put("memUsed", 13.1 * GIB + 0.9 * GIB * smooth(s, 5, 160) + 0.12 * GIB * smooth(s, 6, 9));
+    put("cpuPeak", Math.min(100, cpu * (1.15 + 0.6 * second(s, 3))));
+    // Sensors report whole degrees.
+    put("cpuTemp", Math.round(46 + 0.4 * load + 4 * smooth(s, 4, 41) + 2 * second(s, 4)));
+    put("memUsed", 13.1 * GIB + 0.9 * GIB * smooth(s, 5, 160) + 0.12 * GIB * smooth(s, 6, 9) + 40 * MIB * second(s, 5));
     put("memTotal", 32 * GIB);
-    const reading = smooth(s, 7, 17) > 0.58 ? 38 * MIB * smooth(s, 8, 3) ** 2 : 0.4 * MIB * smooth(s, 9, 5);
+    // Disk and network traffic arrive in single seconds, most of them quiet.
+    const reading = smooth(s, 7, 17) > 0.58 && second(s, 6) > 0.3 ? 38 * MIB * second(s, 7) ** 2 : 0.4 * MIB * second(s, 8) ** 3;
     put("diskRead", reading);
-    put("diskWrite", 3.2 * MIB * smooth(s, 10, 13) ** 3);
-    put("netReceive", 1.4 * MIB * smooth(s, 13, 29) ** 2 + 60 * 1024 * smooth(s, 14, 3));
-    put("netSend", 240 * 1024 * smooth(s, 15, 19) ** 2);
-    put("gpu", 6 + 22 * smooth(s, 16, 31) ** 3);
+    put("diskWrite", second(s, 9) > 0.7 ? 3.2 * MIB * second(s, 10) ** 2 : 32 * 1024 * second(s, 11));
+    put("netReceive", (1.4 * MIB * smooth(s, 13, 29) ** 2 + 60 * 1024) * 2 * second(s, 12) ** 2);
+    put("netSend", 240 * 1024 * smooth(s, 15, 19) ** 2 * 2 * second(s, 13) + 6 * 1024 * second(s, 14));
+    put("gpu", Math.max(0, 6 + 22 * smooth(s, 16, 31) ** 3 + 8 * (second(s, 15) - 0.5)));
     put("battery", 84 - ((now - t) / 3600000) * 9);
   }
   const points = { bucket: BUCKET, origin: now - (now % DAY), from: start, to: now, ts, span, frame, series, gaps: [], settled: ts.at(-1) };
