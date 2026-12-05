@@ -384,7 +384,7 @@
   "Replaces Task Manager": "작업 관리자 대체",
   "opens Argus": "키로 Argus 열기",
   "Portable and checksums": "포터블 버전 및 체크섬",
-  "{version} · installer {size} MiB": "{version} · 설치 파일 {size} MiB",
+  "installer {size} MiB": "설치 파일 {size} MiB",
   "Open source · AGPL-3.0": "오픈 소스 · AGPL-3.0",
   "Made for finding what is wrong.": "문제의 원인을 바로 찾도록 설계했습니다.",
   " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place.": " 페이지는 수십 밀리초 안에 열리고 그래프는 디스플레이에 맞춰 흐르며, 포트, 파일 사용 확인, 프로세스별 디스크 I/O, 디스크 상태, 30일간의 기록을 한곳에서 확인할 수 있습니다.",

@@ -3,58 +3,37 @@
   interpolate-size: allow-keywords;
 }
 
-/* First screen */
+/* First screen: the copy kept close together, so that a laptop's screen shows
+   much of the demo under it. In steps of 4 px, so that the room for the
+   language offer below closes by whole device pixels at every display scale
+   in steps of 25 % (100, 125, 150 % …): out of sight, the page is then
+   scrolled by exactly as much and nothing in view moves. */
 .hero {
-  padding-top: clamp(48px, 7vw, 96px);
+  padding-top: round(clamp(24px, 3vw, 48px), 4px);
+}
+/* For a visitor who will be offered the page in another language (languages.ts,
+   offerMark), the title starts under the offer's tab, which slides out from
+   under the header once the page has arrived: from the first frame, so that
+   nothing moves when it does. Once the offer goes without taking the visitor
+   to the other page, the room closes after it, at once where it is out of
+   sight (LanguageSwitch.tsx, closeRoom). */
+:root[data-language-offer] .hero {
+  padding-top: 60px;
+}
+@media (max-width: 640px) {
+  :root[data-language-offer] .hero {
+    padding-top: 120px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-language-offer-fold]) .hero {
+    transition: padding-top 220ms var(--ease);
+  }
 }
 .hero-copy {
   display: grid;
   justify-items: center;
   text-align: center;
-}
-/* What the latest release is, above the title. */
-.hero-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: 32px;
-  margin-bottom: 26px;
-  padding: 0 6px 0 4px;
-  border: 1px solid var(--stroke-2);
-  border-radius: 999px;
-  background: var(--surface);
-  backdrop-filter: blur(20px);
-  color: var(--ink-2);
-  font-size: 0.8125rem;
-  text-decoration: none;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
-}
-.hero-pill:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--stroke-2));
-  background: var(--surface-2);
-}
-.hero-pill b {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.hero-pill-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 10px;
-  border-left: 1px solid var(--stroke);
-  color: var(--ink);
-}
-.hero-pill-more svg {
-  transition: translate 200ms var(--ease);
-}
-.hero-pill:hover .hero-pill-more svg {
-  translate: 3px 0;
 }
 /* Under the title: Argus can take Task Manager's place, and its shortcut. */
 .hero-replace {
@@ -63,7 +42,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px 18px;
-  margin-top: 22px;
+  margin-top: 14px;
   font-size: clamp(1rem, 0.95rem + 0.3vw, 1.1875rem);
 }
 .hero-replace-what {
@@ -100,14 +79,18 @@
 .hero-replace kbd:last-of-type {
   margin-right: 4px;
 }
+/* One line where the title fits, else broken between its two parts. */
 .hero h1 {
-  display: grid;
   font-size: clamp(2.25rem, 1.45rem + 2.3vw, 3.5rem);
   line-height: 1.12;
+  text-wrap: balance;
+}
+.hero h1 span {
+  display: inline-block;
 }
 .lead {
   max-width: 34em;
-  margin-top: 22px;
+  margin-top: 12px;
   color: var(--ink-2);
   font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.25rem);
   line-height: 1.6;
@@ -119,16 +102,66 @@
   gap: 12px;
   margin-top: 32px;
 }
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 22px;
+.hero .button-row {
+  align-items: center;
   margin-top: 22px;
-  padding: 0;
-  list-style: none;
+}
+/* The latest release and what it needs, in two lines beside the buttons. Short
+   of room, it narrows down to 18rem and its requirements take another line. */
+.hero-meta {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: 3px;
+  max-width: max-content;
+  margin-left: 8px;
+  padding-left: 20px;
+  border-left: 1px solid var(--stroke-2);
   color: var(--ink-3);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: left;
+}
+.hero-meta a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.hero-meta a:hover {
+  color: var(--ink);
+}
+.hero-meta b {
+  margin-right: 6px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.hero-meta-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.hero-meta-more svg {
+  transition: translate 200ms var(--ease);
+}
+.hero-meta a:hover .hero-meta-more svg {
+  translate: 2px 0;
+}
+.hero-meta span {
+  white-space: nowrap;
+}
+.hero-meta p {
+  margin: 0;
+}
+/* Under the buttons, centred, below the width at which every language has room
+   for it beside them (Russian, the longest, from about 1180 px at its widest;
+   narrowed, from 1100 px). */
+@media (max-width: 1100px) {
+  .hero-meta {
+    flex-basis: 100%;
+    max-width: none;
+    margin: 6px 0 0;
+    padding: 0;
+    border: 0;
+    text-align: center;
+  }
 }
 
 /* The desktop: a 1920 × 1080 Windows 11 screen drawn at the width of the page.
@@ -142,7 +175,7 @@
   position: relative;
   width: min(100% - 2 * var(--pad), 1600px);
   aspect-ratio: 16 / 9;
-  margin: clamp(48px, 6vw, 80px) auto 64px;
+  margin: clamp(28px, 3vw, 40px) auto 64px;
   container-type: inline-size;
   border: 1px solid var(--stroke);
   border-radius: 16px;
@@ -941,8 +974,7 @@
   .hero h1 span,
   .lead,
   .hero .button-row,
-  .hero-replace,
-  .facts {
+  .hero-replace {
     animation: hero-rise 800ms var(--ease) both;
   }
   .hero h1 span:nth-child(2) {
@@ -953,9 +985,6 @@
   }
   .hero .button-row {
     animation-delay: 210ms;
-  }
-  .facts {
-    animation-delay: 280ms;
   }
   .stage {
     animation: hero-rise 900ms var(--ease) 200ms both;

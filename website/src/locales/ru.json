@@ -385,7 +385,7 @@
   "Replaces Task Manager": "Заменяет Диспетчер задач",
   "opens Argus": "открывает Argus",
   "Portable and checksums": "Портативная версия и контрольные суммы",
-  "{version} · installer {size} MiB": "{version} · установщик {size} MiB",
+  "installer {size} MiB": "установщик {size} MiB",
   "Open source · AGPL-3.0": "Открытый код · AGPL-3.0",
   "Made for finding what is wrong.": "Создан для поиска причин проблем.",
   " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place.": " Страницы появляются за десятки миллисекунд, а графики движутся в такт экрану. Порты, занятые файлы, I/O по процессам, состояние дисков и история за 30 дней доступны в одном месте.",

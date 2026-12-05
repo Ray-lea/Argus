@@ -385,7 +385,7 @@
   "Replaces Task Manager": "可取代工作管理員",
   "opens Argus": "即可開啟 Argus",
   "Portable and checksums": "免安裝版與總和檢查碼",
-  "{version} · installer {size} MiB": "{version} · 安裝版 {size} MiB",
+  "installer {size} MiB": "安裝版 {size} MiB",
   "Open source · AGPL-3.0": "開放原始碼 · AGPL-3.0",
   "Made for finding what is wrong.": "專為排查問題而設計。",
   " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place.": "從按一下到畫面出現只需數十毫秒，折線隨螢幕更新率移動；連接埠、檔案使用狀況、各處理程序磁碟 I/O、磁碟健康與30 天歷程，均可在同一處查看。",

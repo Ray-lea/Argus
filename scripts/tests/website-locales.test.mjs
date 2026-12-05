@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { languages, localized, languageOfPath, notesLanguage, offeredLanguage, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
+import { choiceKeys, languages, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
 import { translateValue } from "../../website/src/lib/translate.ts";
 import { labelTables, translateHtml } from "../../website/scripts/translate-html.mjs";
 import { prepareReplicaCatalogs } from "../../website/scripts/locales.mjs";
@@ -38,6 +38,18 @@ test("a page offers the visitor's language until one is chosen or the offer is c
   assert.equal(offeredLanguage("zh", null, "en", ["en-US"]), null);
   assert.equal(offeredLanguage("zh", "fr", "en", ["en-US"]), "fr");
   for (const { id } of languages) assert.ok(Object.values(offers[id]).every(text => text.trim()), id);
+});
+test("the mark made before the first frame names the language the page will offer", () => {
+  const browsers = [[], ["en-US", "zh-CN"], ["zh-CN", "en-US"], ["zh-Hant-CN"], ["zh-Hans-TW"], ["zh-HK"], ["zh-CN-x-hant"], ["it-IT", "de-AT", "en-US"], ["pt-BR"], [" Ko_kr "]];
+  for (const { id: page } of languages)
+    for (const chosen of [null, "ja", "xx", "zh-TW", "en"])
+      for (const dismissed of [null, "en", "zh-TW"])
+        for (const tags of browsers) {
+          const dataset = {};
+          const localStorage = { getItem: key => ({ [choiceKeys.chosen]: chosen, [choiceKeys.dismissed]: dismissed })[key] ?? null };
+          new Function("localStorage", "navigator", "document", offerMark(page))(localStorage, { languages: tags }, { documentElement: { dataset } });
+          assert.equal(dataset[offerMarkKey] ?? null, offeredLanguage(page, chosen, dismissed, tags), JSON.stringify({ page, chosen, dismissed, tags }));
+        }
 });
 test("page copy translates nested values and formatter results without changing links", () => {
   const source = { label: "Ready", rows: ["Ready", "/en/download/"], show: value => `Count: ${value}` };

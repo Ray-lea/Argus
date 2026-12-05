@@ -385,7 +385,7 @@
   "Replaces Task Manager": "Sustituye al Administrador de tareas",
   "opens Argus": "abre Argus",
   "Portable and checksums": "Versión portátil y verificaciones",
-  "{version} · installer {size} MiB": "{version} · instalador de {size} MiB",
+  "installer {size} MiB": "instalador de {size} MiB",
   "Open source · AGPL-3.0": "Código abierto · AGPL-3.0",
   "Made for finding what is wrong.": "Diseñado para localizar problemas.",
   " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place.": " Las páginas aparecen en decenas de milisegundos y las gráficas siguen el ritmo de la pantalla. Puertos, archivos en uso, I/O por proceso, salud del disco y 30 días de historial, en un solo lugar.",

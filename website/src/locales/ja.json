@@ -385,7 +385,7 @@
   "Replaces Task Manager": "タスク マネージャーを置き換え",
   "opens Argus": "で Argus を開く",
   "Portable and checksums": "ポータブル版とチェックサム",
-  "{version} · installer {size} MiB": "{version} · インストーラー {size} MiB",
+  "installer {size} MiB": "インストーラー {size} MiB",
   "Open source · AGPL-3.0": "オープンソース · AGPL-3.0",
   "Made for finding what is wrong.": "問題の原因を見つけるために。",
   " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place.": "ページは数十ミリ秒で表示され、グラフは画面に合わせて動きます。ポート、ファイルの使用状況、プロセス別ディスク I/O、ディスクの状態、30 日間の履歴を一か所で確認できます。",

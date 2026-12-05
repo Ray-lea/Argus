@@ -1,5 +1,5 @@
 import { copyFor, localize } from "@/lib/site-i18n";
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { DemoLanguage } from "@/components/replica/DemoLanguage";
 import { demoDictionary } from "@/lib/demo";
 import { languageInfo, languages } from "@/lib/languages";
@@ -40,7 +40,7 @@ const copy = {
     replace: ["Replaces Task Manager", "opens Argus"],
     download: "Download for Windows",
     other: "Portable and checksums",
-    facts: [r.tag + " · installer " + mebibytes(installer.size) + " MiB", "Windows 10 / 11 · x64 · ARM64", "Open source · AGPL-3.0"],
+    facts: ["Windows 10 / 11 · x64 · ARM64", "installer " + mebibytes(installer.size) + " MiB", "Open source · AGPL-3.0"],
     intro: ["Made for finding what is wrong.", " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place."],
     fast: ["Fast", "From a click to the page on screen, Argus needs a fraction of Task Manager's time.", " Back from CPU to Processes: " + fastest.argus + " ms against " + fastest.native + " ms."],
     note: "Median time from the mouse click until the window shows the target content.",
@@ -99,7 +99,7 @@ const copy = {
     replace: ["可替换系统任务管理器", "即打开 Argus"],
     download: "下载 Windows 版",
     other: "免安装版与校验值",
-    facts: [r.tag + " · 安装版 " + mebibytes(installer.size) + " MiB", "Windows 10 / 11 · x64 · ARM64", "开源 · AGPL-3.0"],
+    facts: ["Windows 10 / 11 · x64 · ARM64", "安装版 " + mebibytes(installer.size) + " MiB", "开源 · AGPL-3.0"],
     intro: ["为排查而生的任务管理器。", "从单击到画面出现只需几十毫秒，曲线随屏幕刷新率流动；端口、文件占用、每进程磁盘读写、磁盘健康和最近 30 天的历史，均可在同一窗口查看。"],
     fast: ["快速", "从单击到目标画面出现，Argus 只需要系统任务管理器的一小部分时间。", "从 CPU 性能回到进程页：" + fastest.argus + " 毫秒对 " + fastest.native + " 毫秒。"],
     note: "中位耗时：从鼠标单击开始，到窗口画面出现目标内容为止。",
@@ -231,18 +231,8 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
     >
       <section className="hero" aria-labelledby="hero-title">
         <div className="site-wrap hero-copy">
-          <a className="hero-pill" href="#changelog">
-            <b className="figures">{r.tag}</b>
-            <span>
-              {t.pill[0]}
-              {longDate(releasedOn(lang), lang)}
-            </span>
-            <span className="hero-pill-more">
-              {t.pill[1]}
-              <Icon name="arrow" size={14} />
-            </span>
-          </a>
-          {/* The lines are grid items; the space only keeps the words apart in the text. */}
+          {/* The two parts are inline blocks: the title takes one line where it
+              fits and breaks between them where it does not. */}
           <h1 id="hero-title">
             <span>{t.h1[0]}</span> <span>{t.h1[1]}</span>
           </h1>
@@ -266,12 +256,31 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             <SiteLink lang={lang} className="btn" href={localized(lang, "/download/")}>
               {t.other}
             </SiteLink>
+            {/* The latest release and what it needs, beside the buttons (under
+                them on a narrow screen). A separator never starts a line. */}
+            <div className="hero-meta">
+              <a href="#changelog">
+                <b className="figures">{r.tag}</b>
+                <span>
+                  {t.pill[0]}
+                  {longDate(releasedOn(lang), lang)}
+                </span>
+                {" · "}
+                <span className="hero-meta-more">
+                  {t.pill[1]}
+                  <Icon name="arrow" size={12} />
+                </span>
+              </a>
+              <p>
+                {t.facts.map((fact, i) => (
+                  <Fragment key={fact}>
+                    {i ? " · " : null}
+                    <span>{fact}</span>
+                  </Fragment>
+                ))}
+              </p>
+            </div>
           </div>
-          <ul className="facts">
-            {t.facts.map((fact) => (
-              <li key={fact}>{fact}</li>
-            ))}
-          </ul>
         </div>
         {/* A 1920 × 1080 desktop drawn at the width of the page; the window can be
             resized and maximized, and the desktop shown full screen. */}

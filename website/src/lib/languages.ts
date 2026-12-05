@@ -66,6 +66,15 @@ export function offeredLanguage(page: Language, chosen: string | null, dismissed
   const wanted = chosen && isLanguage(chosen) ? chosen : preferredLanguage(browser);
   return wanted === page || wanted === dismissed ? null : wanted;
 }
+/*
+ * The same choice as offeredLanguage, made before the page is first drawn
+ * (layout.tsx): the root is marked with the language a page will offer, so
+ * that the home page's first screen keeps room for the offer's tab from its
+ * first frame (home.css) and does not move when the tab slides out.
+ */
+export const offerMarkKey = "languageOffer";
+export const offerMark = (page: Language) =>
+  `(()=>{try{const ids=${JSON.stringify(languages.map((item) => item.id))},c=localStorage.getItem(${JSON.stringify(choiceKeys.chosen)}),d=localStorage.getItem(${JSON.stringify(choiceKeys.dismissed)}),tags=navigator.languages||[],chosen=ids.includes(c);if(!chosen&&!tags.length)return;let w=chosen?c:"en";if(!chosen)for(const tag of tags){const[p,...s]=tag.trim().toLowerCase().split(/[-_]/),x=s.findIndex(v=>v.length===1),q=x<0?s:s.slice(0,x);if(p==="zh"){w=q.includes("hant")||q.includes("cht")?"zh-TW":q.includes("hans")||q.includes("chs")?"zh":q.some(v=>["tw","hk","mo"].includes(v))?"zh-TW":"zh";break}if(ids.includes(p)){w=p;break}}if(w!==${JSON.stringify(page)}&&w!==d)document.documentElement.dataset.${offerMarkKey}=w}catch{}})()`;
 export function rememberLanguage(lang: Language) {
   try {
     localStorage.setItem(choiceKeys.chosen, lang);
