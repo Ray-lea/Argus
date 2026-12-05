@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) · [繁體中文](README.zh-TW.md) · **English** · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md)
 
-[![Website & Live Demo](../docs/images/website/en.svg)](https://argustask.com/en/)
+<a href="https://argustask.com/en/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/en-dark.svg"><img src="../docs/images/website/en-light.svg" alt="Website &amp; Live Demo"></picture></a>
 
 Try the full interactive interface and guided tour right in your browser on the [official website](https://argustask.com/en/) — no installation required
 

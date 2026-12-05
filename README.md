@@ -8,7 +8,7 @@
 
 **简体中文** · [繁體中文](readme/README.zh-TW.md) · [English](readme/README.en.md) · [Español](readme/README.es.md) · [Deutsch](readme/README.de.md) · [日本語](readme/README.ja.md) · [한국어](readme/README.ko.md) · [Français](readme/README.fr.md) · [Русский](readme/README.ru.md)
 
-[![官网与在线体验](docs/images/website/zh-CN.svg)](https://argustask.com/)
+<a href="https://argustask.com/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/website/zh-CN-dark.svg"><img src="docs/images/website/zh-CN-light.svg" alt="官网与在线体验"></picture></a>
 
 在[官方网站](https://argustask.com/)可直接在浏览器中交互体验完整界面与功能导览，无需下载安装
 

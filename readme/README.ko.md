@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · **한국어** · [Français](README.fr.md) · [Русский](README.ru.md)
 
-[![공식 웹 사이트 및 라이브 데모](../docs/images/website/ko.svg)](https://argustask.com/ko/)
+<a href="https://argustask.com/ko/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ko-dark.svg"><img src="../docs/images/website/ko-light.svg" alt="공식 웹 사이트 및 라이브 데모"></picture></a>
 
 [공식 웹 사이트](https://argustask.com/ko/)에서 설치 없이 브라우저로 인터페이스를 직접 조작하고 기능 둘러보기를 체험할 수 있습니다.
 

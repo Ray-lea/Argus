@@ -8,7 +8,7 @@
 
 [简体中文](../README.md) · **繁體中文** · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md)
 
-[![官網與線上體驗](../docs/images/website/zh-TW.svg)](https://argustask.com/zh-TW/)
+<a href="https://argustask.com/zh-TW/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/zh-TW-dark.svg"><img src="../docs/images/website/zh-TW-light.svg" alt="官網與線上體驗"></picture></a>
 
 在[官方網站](https://argustask.com/zh-TW/)可直接透過瀏覽器體驗完整介面與功能導覽，無需下載安裝。
 
