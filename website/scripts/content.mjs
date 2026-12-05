@@ -152,6 +152,27 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
   };
 }
 
+// The images a document shows, as written: Markdown images and the sources of
+// <picture> (an image for each theme), outside fenced code.
+export function imagesOf(text) {
+  const images = new Set();
+  let fence = "";
+  for (const line of text.split("\n")) {
+    const [, marker, rest] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (fence) {
+      if (marker?.[0] === fence[0] && marker.length >= fence.length && !rest.trim()) fence = "";
+      continue;
+    }
+    if (marker) {
+      fence = marker;
+      continue;
+    }
+    for (const [, href] of line.matchAll(/(?:!\[[^\]]*\]\(<?|\b(?:src|srcset)=")([^)>"\s]+)/g))
+      if (!/^(?:[a-z][\w+.-]*:|\/|#)/i.test(href)) images.add(decodeURIComponent(href));
+  }
+  return [...images];
+}
+
 export async function workspaceDocuments() {
   return (await Array.fromAsync(glob("docs/**/*.md", { cwd: root })))
     .map((name) => name.replaceAll("\\", "/"))
@@ -274,6 +295,15 @@ async function prepareEdition({ id, label, requested, worktree }, written) {
     });
     await putIfChanged(contentDir, page.file, page.markdown);
     written.add(join(contentDir, page.file));
+    // Each image sits where its path leads from the page's new place (a page
+    // that opens a folder lives a level down), and Fumadocs imports it there.
+    for (const href of imagesOf(page.markdown)) {
+      const image = posix.join(posix.dirname(file), href);
+      if (!image.startsWith("docs/images/")) throw Error(file + " shows " + href + ": images belong in docs/images/");
+      const copy = posix.join(posix.dirname(page.file), href);
+      await putIfChanged(contentDir, copy, await source(docs, image));
+      written.add(join(contentDir, copy));
+    }
   }
   const edition = { id, label, note: notes[id], ref, base, folder: folders[id], routes, nav };
   for (const [path, json] of Object.entries(editionMetas(edition))) {

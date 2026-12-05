@@ -73,6 +73,10 @@ const documentation = defineDocs({
     // - disclosures: <details><summary>…</summary> … </details> becomes an
     //   accordion, consecutive ones in one group (GitHub shows native
     //   disclosures). Raw HTML is otherwise dropped from these Markdown files.
+    // - pictures: <picture> with a dark <source> and a light <img> (GitHub
+    //   shows the image of its theme) becomes Picture with both images, each
+    //   shown in its theme of the site. It runs before Fumadocs' plugins, so
+    //   they import the two images like any other.
     // The macro moves this function into a module of its own without this
     // file's imports, so it imports what it uses. A development server keeps
     // the result per collection name until it restarts: restart
@@ -80,7 +84,7 @@ const documentation = defineDocs({
     mdxOptions: async (environment) => {
       const { applyMdxPreset } = await import("fumadocs-mdx/config");
       const { remarkSteps } = await import("fumadocs-core/mdx-plugins");
-      type Node = { type: string; value?: string; name?: string; children?: Node[] };
+      type Node = { type: string; value?: string; name?: string; url?: string; alt?: string; children?: Node[] };
       const opening = /^<details>\s*<summary>([\s\S]*?)<\/summary>$/;
       const jsx = (name: string, attributes: Record<string, string>, children: Node[]): Node =>
         Object.assign(
@@ -116,7 +120,27 @@ const documentation = defineDocs({
         };
         visit(tree);
       };
-      return applyMdxPreset({ remarkPlugins: (plugins) => [...plugins, remarkSteps, remarkDisclosures] })(environment);
+      const picture =
+        /^<picture>\s*<source media="\(prefers-color-scheme: dark\)" srcset="([^"]+)">\s*<img src="([^"]+)" alt="([^"]*)">\s*<\/picture>$/;
+      const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+      const remarkPictures = () => (tree: Node) => {
+        const visit = (parent: Node) =>
+          parent.children?.forEach((node, i, nodes) => {
+            const match = node.type === "html" ? picture.exec((node.value ?? "").trim()) : null;
+            if (!match) return visit(node);
+            const [, dark, light, alt] = match;
+            const image = (url: string): Node => ({
+              type: "image",
+              url,
+              alt: alt.replace(/&(amp|lt|gt|quot|#39);/g, (_, name: string) => entities[name]),
+            });
+            nodes[i] = jsx("Picture", {}, [image(light), image(dark)]);
+          });
+        visit(tree);
+      };
+      return applyMdxPreset({
+        remarkPlugins: (plugins) => [remarkPictures, ...plugins, remarkSteps, remarkDisclosures],
+      })(environment);
     },
   },
   meta: { schema: metaSchema },

@@ -12,7 +12,7 @@ import defaultMdxComponents from "fumadocs-ui/mdx";
 import { BookOpen, Code, Compass, Layers, Map, Palette, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ComponentProps, FC } from "react";
+import { Children, type ComponentProps, type FC, type ReactNode } from "react";
 import { DocsBlockquote } from "@/components/docs-blockquote";
 import {
   articleSchema,
@@ -86,6 +86,17 @@ export default async function Page({ params }: Props) {
               // <details> disclosures in the documents (source.ts).
               Accordion,
               Accordions,
+              // <picture> in the documents (source.ts): the image for the light
+              // theme, then the one for the dark theme.
+              Picture: ({ children }: { children?: ReactNode }) => {
+                const [light, dark] = Children.toArray(children);
+                return (
+                  <>
+                    <div className="dark:hidden">{light}</div>
+                    <div className="hidden dark:block">{dark}</div>
+                  </>
+                );
+              },
             }}
           />
         )}
