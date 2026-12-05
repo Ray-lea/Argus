@@ -496,6 +496,34 @@ async function repository() {
   }
 }
 
+// The README's feature demos that fit a phone's width (drawn 440 × 260 and
+// shown 390 wide; the wide one spans both columns), with the README's
+// description and caption: the home page shows them on a phone held upright,
+// where the desktop demo is too small to read.
+const entities = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+const plainText = (html) => html.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => entities[name]).trim();
+export function featureDemos(readme, file) {
+  const demos = [
+    ...readme.matchAll(
+      /<source media="\(prefers-color-scheme: dark\)" srcset="docs\/images\/features\/([\w.-]+)"><img src="docs\/images\/features\/([\w.-]+)" width="390" alt="([^"]*)"><\/picture><br><b>([^<]+)<\/b>( ?[:：] ?)([^<]+)<\/td>/g,
+    ),
+  ].map(([, dark, light, alt, title, separator, text]) => ({ light, dark, alt: plainText(alt), title: plainText(title), separator, text: plainText(text) }));
+  if (!demos.length) throw Error("No feature demos in " + file + "'s feature table");
+  return demos;
+}
+// A demo's resting frame, which it shows when motion is reduced (its
+// attributes hold that frame): on a phone, each demo in motion took about as
+// much of the main thread as the rest of the page, so the cards hold still,
+// without the keyframes they would never play.
+const holdStill = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}";
+export function stillFrame(svg, file) {
+  if (!svg.includes(holdStill)) throw Error(file + " has no frame to hold still on");
+  return svg
+    .replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
+    .replace(/\.a\d+\{animation:[^{}]*\}/g, "")
+    .replace(holdStill, "*{animation:none!important}");
+}
+
 // Link previews use the documented build's process page.
 async function previews(at) {
   for (const lang of ["zh", "en"])
@@ -526,7 +554,12 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     const requirements = section(readme, heading);
     if (!requirements.trim()) throw Error("Missing system requirements: " + readmeFile);
     const messages = ["zh", "en"].includes(lang) ? {} : JSON.parse(await readFile(join(websiteRoot, "src/locales", lang + ".json"), "utf8"));
+    const features = featureDemos(readme, readmeFile);
+    for (const { light, dark } of features)
+      for (const file of [light, dark])
+        await putIfChanged(assetsDir, "feature-stills/" + file, stillFrame((await source(at, "docs/images/features/" + file)).toString(), file));
     translations[lang] = {
+      features: features.map((demo) => ({ ...demo, light: "/assets/feature-stills/" + demo.light, dark: "/assets/feature-stills/" + demo.dark })),
       operatingSystem:
         requirements
           .match(/^[-*]\s+\*\*[^*]+\*\*\s*[:：]\s*(.+)$/m)?.[1]

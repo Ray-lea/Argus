@@ -48,6 +48,9 @@ interface Snapshot {
       requirements: string;
       signing: string;
       privacy: string;
+      // The README's feature demos that fit a phone's width, with their
+      // captions; absent from a site.json written before they were read.
+      features?: FeatureDemo[];
     }
   >;
   editions: Edition[];
@@ -58,6 +61,17 @@ interface Snapshot {
   activity: { total: number; first: string; days: [string, number][] };
   // GitHub's figures, absent when they could not be fetched.
   repository: { stars: number; forks: number; releases: number; downloads: number; checked: string } | null;
+}
+// One animated demo of the README's feature table (docs/images/features/),
+// as the README shows it: an image per theme, its description, and the
+// caption as the title, the language's colon and the text.
+export interface FeatureDemo {
+  light: string;
+  dark: string;
+  alt: string;
+  title: string;
+  separator: string;
+  text: string;
 }
 // One release of the changelog: plain text for summaries, HTML (links kept) for the full notes.
 export interface ReleaseNote {

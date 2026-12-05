@@ -529,33 +529,125 @@
   border-left: 1px solid var(--stroke-2);
 }
 
-/* Narrow portrait screens show the desktop too small to use. */
-.rotate-hint {
+/* Narrow portrait screens would show the desktop too small to read: the
+   README's feature demos take its place (FeatureCards.tsx), one to the page's
+   width with the next one's edge in view, swiped sideways. Hidden, the desktop
+   holds still (replica/sight.ts). Drawn 440 × 260, a demo's text keeps about
+   nine tenths of its size on a 390 px phone. */
+.feature-cards {
   display: none;
 }
 @media (orientation: portrait) and (max-width: 760px) {
-  .rotate-hint {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin: 0;
-    background: rgb(0 0 0 / 0.35);
-    backdrop-filter: blur(2px);
-    color: #fff;
-    font-size: 0.875rem;
-    text-align: center;
-  }
-  .stage .tour {
+  .stage:has(+ .feature-cards) {
     display: none;
   }
-  /* Covered, the demo holds still (replica/sight.ts), and so does its wallpaper. */
-  .stage .wallpaper {
-    animation-play-state: paused;
+  .feature-cards {
+    display: block;
+    margin: 36px 0 56px;
   }
+}
+.fc-track {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0 var(--pad) 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--pad);
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  list-style: none;
+}
+.fc-track::-webkit-scrollbar {
+  display: none;
+}
+.fc-card {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.fc-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+}
+.fc-dark {
+  display: none !important;
+}
+:root[data-theme="dark"] .fc-light {
+  display: none !important;
+}
+:root[data-theme="dark"] .fc-dark {
+  display: block !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .fc-light {
+    display: none !important;
+  }
+  :root:not([data-theme]) .fc-dark {
+    display: block !important;
+  }
+}
+.fc-card p {
+  margin: 12px 2px 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.fc-card b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Each dot is a 32 px target around a 6 px mark; the one on show widens. */
+.fc-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.fc-dots button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.fc-dots button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ink-3);
+  opacity: 0.5;
+  transition:
+    width 220ms var(--ease),
+    opacity 220ms var(--ease);
+}
+.fc-dots button[aria-current="true"]::before {
+  width: 18px;
+  background: var(--accent);
+  opacity: 1;
+}
+.fc-dots button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+.fc-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px var(--pad) 0;
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 /* Guided demo, and the controls under the stage. In full screen they take the

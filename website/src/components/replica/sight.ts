@@ -1,10 +1,11 @@
-// On a phone held upright the home page covers the demo with a hint to turn the
-// phone (home.css, .rotate-hint). The demo then holds still, as when it is
-// scrolled away: the hint only has a size while it is shown.
+// On a phone held upright the home page hides the desktop and shows the
+// README's feature demos in its place (home.css, .feature-cards). The demo then
+// holds still, as when it is scrolled away: the cards, beside the stage, only
+// have a size while they are shown.
 export function watchCover(el: Element, onChange: (covered: boolean) => void) {
-  const hint = el.closest(".stage")?.querySelector(".rotate-hint");
-  if (!hint) return () => {};
+  const cards = el.closest(".stage")?.parentElement?.querySelector(".feature-cards");
+  if (!cards) return () => {};
   const observer = new ResizeObserver(([entry]) => onChange(entry.contentRect.width > 0));
-  observer.observe(hint);
+  observer.observe(cards);
   return () => observer.disconnect();
 }

@@ -9,6 +9,7 @@ import AskAi, { type AskChat } from "@/components/home/AskAi";
 import { aiConfig, aiPromptIn } from "@/components/replica/ai";
 import CurveCompare from "@/components/home/CurveCompare";
 import DeskWindow from "@/components/home/DeskWindow";
+import FeatureCards from "@/components/home/FeatureCards";
 import FileDrop from "@/components/home/FileDrop";
 import HeroTour from "@/components/home/HeroTour";
 import LatencyBoard from "@/components/home/LatencyBoard";
@@ -201,7 +202,8 @@ const homeSchema = (lang: Language) => [
 // The route loads the shared window and only the selected language's dictionary.
 export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
   const en = lang !== "zh",
-    t = copyFor(lang, copy);
+    t = copyFor(lang, copy),
+    features = site.translations[lang].features ?? [];
   // On a phone the comparison's cells stack, and Task Manager's is labelled
   // with its column's heading and the language's colon.
   const nativeLabel = t.head[2] + (["zh", "zh-TW", "ja"].includes(lang) ? "：" : lang === "fr" ? "\u202f: " : ": ");
@@ -286,12 +288,19 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </DeskWindow>
             <Taskbar lang={lang} />
           </div>
-          <p className="rotate-hint">
-            <Icon name="rotate" size={18} />
-            {t.rotate}
-          </p>
           <HeroTour lang={lang} />
         </div>
+        {/* On a phone held upright the desktop is too small to read: the
+            README's feature demos stand in for it, and turning the phone
+            brings the desktop back. */}
+        {features.length ? (
+          <FeatureCards demos={features}>
+            <p className="fc-hint">
+              <Icon name="rotate" size={16} />
+              {t.rotate}
+            </p>
+          </FeatureCards>
+        ) : null}
       </section>
 
       <section className="site-wrap stats" aria-label={localize(lang, en ? "Project figures" : "项目数据")}>

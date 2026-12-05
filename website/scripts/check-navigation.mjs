@@ -66,9 +66,16 @@ try {
       title: document.querySelector("h1")?.textContent.trim(),
       rows: document.querySelectorAll(".a-tbody .a-tr").length,
       overviewHeight: document.querySelector(".a-vitals")?.offsetHeight ?? 0,
+      cards: document.querySelector(".feature-cards")?.offsetHeight ?? 0,
     }));
     assert(plain.title && plain.rows > 10, "The first screen renders without scripts");
-    assert(plain.overviewHeight > 0, "The regular window renders its overview band before hydration");
+    // A phone held upright shows the README's feature demos in place of the
+    // desktop, which is then left out of the layout.
+    if (mobile) assert(plain.cards > 0, "A phone held upright shows the feature demos without scripts");
+    else {
+      assert(plain.overviewHeight > 0, "The regular window renders its overview band before hydration");
+      assert.equal(plain.cards, 0, "Only a phone held upright shows the feature demos");
+    }
     await still.close();
 
     const page = await browser.newPage({ width, height, mobile, reducedMotion: true, scheme: "light" });
