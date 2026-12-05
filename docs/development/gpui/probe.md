@@ -49,6 +49,7 @@
 | `pnpm test:startup` | 在独立 Windows 桌面运行开发脚本，检查默认启动和 `--hidden` 的窗口可见性 |
 | `pnpm test:hold` | 以隐藏的隔离实例运行开发脚本，检查暂停期间的文件变更不触发重建、解除后只重建一次，以及此后的变更立即重建 |
 | `node scripts/readme-previews.mjs` | 生成 README 的四张预览图 |
+| `node scripts/guide-shots.mjs` | 生成使用指南的深浅主题截图 |
 
 `image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。
 

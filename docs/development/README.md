@@ -137,6 +137,10 @@ set ARGUS_LOCALE=zh-CN
 
 操作演示保存在 `docs/images/features/`。`supporters.mjs` 同时更新 README 中的卡片区块。
 
+## 使用指南截图
+
+`node scripts/guide-shots.mjs` 用快速构建和 README 预览图的模拟桌面，按深浅两种主题截取使用指南中的界面，保存在 `docs/images/guide/`。窗口为 1280 × 800，像素尺寸随显示器的缩放比例；截取的页面与操作写在 `scripts/lib/guide-shots.mjs`。页面中的写法见[截图](docs-style.md#截图)。
+
 ## README 预览图的生成方式
 
 README 预览图在启用透明效果的 Windows 11 上生成。探针让测试窗口保持在最底层，并通过 `WM_NCACTIVATE` 让 Windows 绘制激活态的 Mica，再与同一主题的失活截图对照。键盘焦点留在当前应用。
