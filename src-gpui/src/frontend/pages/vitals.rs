@@ -29,6 +29,8 @@ impl BandMode {
             _ => Self::Auto,
         }
     }
+    /// The table rows the band leaves room for: ten for Automatic, and
+    /// always the rows down to the first process (group headings included).
     fn minimum_rows(self, rows_through_first_process: usize) -> usize {
         match self {
             Self::Auto => 10.max(rows_through_first_process),
@@ -36,6 +38,11 @@ impl BandMode {
         }
     }
 
+    /// Whether the band shows over a process page `page` tall, where it
+    /// needs `minimum` (the band, the header and `minimum_rows`). Always
+    /// shown gives way only while the window leaves no room for a process.
+    /// Before the page was first laid out (`None`), the band counts on the
+    /// room it has in most windows.
     fn visible(self, page: Option<Pixels>, minimum: Pixels) -> bool {
         self != Self::Hide && page.is_none_or(|height| height >= minimum)
     }
@@ -70,6 +77,8 @@ impl Desktop {
         theme::dimension("vitalsHeight") + px(10.) + self.table_height_below_vitals(mode)
     }
 
+    /// The process table's least height: its header and the rows down to
+    /// the first process.
     pub(in crate::frontend) fn minimum_process_table_height(&self) -> Pixels {
         self.table_height_below_vitals(BandMode::Show)
     }
@@ -112,6 +121,9 @@ impl Desktop {
                         window.defer_presentation_until_layout();
                     }
                     let owner = owner.clone();
+                    // Observe the full page, never the table enlarged by hiding the
+                    // band. Only crossing the budget, or a regular bar that leaves
+                    // no process row, needs a new page render.
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |this, cx| {
                             if this.nav.page == Page::Processes {

@@ -622,6 +622,9 @@ export default function Replica({
     setDetailsMode(mode);
   };
 
+  // The band shows where the page has room for it and the rows under the
+  // header (the app's vitals.rs): ten in Automatic, and down to the first
+  // process even when always shown. It folds over 250 ms.
   const processPage = useRef<HTMLDivElement>(null);
   const rowsThroughFirstProcess = Math.max(1, rows.findIndex((row) => row.kind === "unit") + 1);
   const [bandFits, setBandFits] = useState(true);

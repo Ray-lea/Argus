@@ -19,8 +19,12 @@ pub(super) const SIDE_MIN: f32 = 200.;
 pub(super) const SIDE_MAX: f32 = 440.;
 /// Space between the device list and the detail card.
 pub(super) const PAGE_GAP: f32 = 12.;
+/// The narrowest chart beside the device list: below it the list folds
+/// away and the toolbar switches devices instead.
 const MIN_DEVICE_GRAPH_WIDTH: f32 = 128.;
+/// The detail card's border, both sides.
 const CARD_BORDER_WIDTH: f32 = 2.;
+/// The detail card's padding, both sides.
 const CARD_HORIZONTAL_PADDING: f32 = 40.;
 /// A detail card at most this tall (its content box) draws the chart
 /// captions inside the frames: `@container perf (max-height: 640px)`.
@@ -307,12 +311,15 @@ impl Desktop {
             .collect()
     }
 
+    /// Whether the device `id` is on this machine now, listed or hidden.
     pub(in crate::frontend) fn device_exists(&self, id: &str) -> bool {
         available_devices(self.snapshot.as_deref(), self.nav.palette)
             .iter()
             .any(|device| device.id.as_str() == id)
     }
 
+    /// Rebuilds the open device picker when a sample adds or removes a
+    /// device, so that it never offers one that is gone.
     pub(in crate::frontend) fn refresh_device_picker_after_snapshot(
         &mut self,
         previous: Option<&argus_core::Snapshot>,
@@ -409,7 +416,7 @@ impl Desktop {
 
     /// Hides a device from the list or shows it again (`rail::HIDE`). A
     /// hidden row's selection goes to the row after it.
-    pub(in crate::frontend) fn set_device_hidden(&mut self, change: &Value, _window: &Window) {
+    pub(in crate::frontend) fn set_device_hidden(&mut self, change: &Value) {
         let Some(key) = change["key"].as_str() else {
             return;
         };
@@ -526,6 +533,8 @@ impl Desktop {
                     .stay()
             })
             .collect::<Vec<_>>();
+        // Every device, to check in and out. A list too long for the window
+        // (a machine with dozens of adapters) scrolls.
         items.push(
             MenuItem::new(
                 label("performance.devices.shown"),
@@ -598,6 +607,8 @@ impl Desktop {
         self.open_popup(items, window, cx);
     }
 
+    /// The compact toolbar's device menu: the shown devices to switch to,
+    /// then the device list's own menu.
     fn device_picker_items(&self) -> Vec<MenuItem> {
         let devices = self.listed_devices();
         let shown = self.shown_devices(&devices);
@@ -623,6 +634,7 @@ impl Desktop {
         self.open_anchored(items, PERFORMANCE_DEVICE_PICKER, Side::Under, window, cx);
     }
 
+    /// The "⋯" button that opens the device menu.
     fn device_picker(&self, cx: &mut Context<Self>) -> AnyElement {
         let palette = self.nav.palette;
         let title = label("performance.devices.switch");
@@ -652,6 +664,8 @@ impl Desktop {
             .into_any_element()
     }
 
+    /// The page bar's controls while the device list is folded away: CPU and
+    /// Memory as buttons, the other devices in the menu.
     pub(in crate::frontend) fn compact_device_controls(
         &self,
         cx: &mut Context<Self>,
@@ -710,6 +724,8 @@ impl Desktop {
         f32::from(window.viewport_size().width) - navigation - 2. * PAGE_GAP
     }
 
+    /// Whether the device list folds away: beside it, the detail card would
+    /// leave its charts less than `MIN_DEVICE_GRAPH_WIDTH`.
     pub(in crate::frontend) fn compact_device_layout(&self, window: &Window) -> bool {
         let page = self.page_width(window);
         let side = self.side_width(page);

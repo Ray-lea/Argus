@@ -13,7 +13,11 @@ pub(in crate::frontend) const NAV_WIDTH: f32 = 184.;
 const NAV_MIN_WIDTH: f32 = 150.;
 const NAV_MAX_WIDTH: f32 = 320.;
 const NAV_RAIL: f32 = 48.;
+/// The narrowest page beside the side navigation: a narrower window moves
+/// the navigation to the top for as long as it stays that narrow.
 const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
+/// The page width the side navigation gives way to: below it the
+/// navigation narrows (down to the rail), its saved width unchanged.
 const MIN_INTERACTIVE_PAGE_WIDTH: f32 = 256.;
 const COMPACT_TOP_NAV_HEIGHT: f32 = 280.;
 const NAV_INSET: f32 = 4.;
@@ -44,6 +48,7 @@ const SEARCH_SHARE: f32 = 0.3;
 /// The refresh rates on offer, in milliseconds.
 const INTERVALS: [u64; 4] = [500, 1000, 2000, 5000];
 
+/// The icon of a process view in the compact bar's menu.
 fn process_view_glyph(view: ProcessView) -> &'static str {
     match view {
         ProcessView::Apps => "AppsIcon",
@@ -53,13 +58,17 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
 
+/// The top tabs' horizontal scroll in a window too narrow for them.
 #[derive(Default)]
 struct TopTabScroll {
     handle: ScrollHandle,
+    /// The selected tab and the geometry it was last revealed at.
     last_layout: Cell<Option<SelectedTabGeometry>>,
 }
 
 impl TopTabScroll {
+    /// Scrolls the selected tab into view once its page or the layout
+    /// changes, leaving a scroll made by hand alone until then.
     fn reveal_selected(&self, selected: usize, window: &mut Window) {
         let viewport = self.handle.bounds();
         let Some(tab) = self.handle.bounds_for_item(selected) else {
@@ -133,11 +142,15 @@ impl Desktop {
             NAV_RAIL
         }
     }
+    /// The side navigation's width as drawn: its width now, narrowed while
+    /// the window leaves the page less than `MIN_INTERACTIVE_PAGE_WIDTH`.
     pub(in crate::frontend) fn visible_side_nav_width(&self, window: &Window) -> f32 {
         let available =
             (f32::from(window.viewport_size().width) - MIN_INTERACTIVE_PAGE_WIDTH).max(NAV_RAIL);
         self.side_nav_width().min(available)
     }
+    /// Whether the navigation is at the top: chosen there, or moved there
+    /// while the window is too narrow for it beside the page.
     pub(in crate::frontend) fn navigation_at_top(&self, window: &Window) -> bool {
         self.nav.nav_top
             || f32::from(window.viewport_size().width)
@@ -338,6 +351,9 @@ impl Desktop {
                 mark.size = regions[0].size;
                 self.nav.mark.set(mark);
                 if morphing {
+                    // The morphing tabs keep one row and their widths are
+                    // known now: the mark follows the chosen one in the same
+                    // frame, not a measured frame behind.
                     let before = widths[..selected]
                         .iter()
                         .fold(px(0.), |left, width| left + *width + px(2.));
@@ -1401,6 +1417,9 @@ impl Desktop {
     pub(in crate::frontend) fn has_search(&self) -> bool {
         self.nav.page.is_list()
     }
+    /// Whether the process page moves its controls into the "⋯" menu: in a
+    /// short, narrow window, or while the regular bar, as last measured at
+    /// this width and navigation, would leave the table less than one row.
     pub(in crate::frontend) fn compact_process_toolbar(&self, window: &Window) -> bool {
         let viewport = window.viewport_size();
         self.nav.page == Page::Processes
@@ -1546,6 +1565,7 @@ impl Desktop {
         }
         level
     }
+    /// The bar's room: the window, less the side navigation beside it.
     pub(in crate::frontend) fn page_bar_width(&self, window: &Window) -> Pixels {
         window.viewport_size().width
             - if self.navigation_at_top(window) {

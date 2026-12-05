@@ -1,5 +1,5 @@
 {
-  "about": "在 309×312 epx 的窗口中用 `rowMenu` 打开带已知路径的单进程菜单。用 `state.menuScroll` 检查滚动范围与视口，用 `menuWheel` 滚动到底，再用 `menuClick` 确认鼠标可打开末尾的“复制”子菜单。此步骤只使用模拟进程，不启动外部程序。",
+  "about": "在 309×312 逻辑像素的窗口中用 `rowMenu` 打开带已知路径的单进程菜单。用 `state.menuScroll` 检查滚动范围与视口，用 `menuWheel` 滚动到底，再用 `menuClick` 确认鼠标可打开末尾的“复制”子菜单。此步骤只使用模拟进程，不启动外部程序。",
   "window": [309, 312],
   "steps": [
     {
