@@ -95,6 +95,9 @@ pub(super) fn split_primitive_batches(
             PrimitiveBatch::Underlines(range) => {
                 split!(scene.underlines, range, PrimitiveBatch::Underlines)
             }
+            PrimitiveBatch::NativeViews(range) => {
+                split!(scene.native_views, range, PrimitiveBatch::NativeViews)
+            }
             PrimitiveBatch::Surfaces(range) => {
                 split!(scene.surfaces, range, PrimitiveBatch::Surfaces)
             }
@@ -142,7 +145,9 @@ pub(super) fn suffix_damage(
     for batch in batches {
         match batch {
             // Shadows can extend beyond primitive bounds; use full presentation.
-            PrimitiveBatch::Shadows(_) | PrimitiveBatch::Surfaces(_) => return None,
+            PrimitiveBatch::Shadows(_)
+            | PrimitiveBatch::NativeViews(_)
+            | PrimitiveBatch::Surfaces(_) => return None,
             PrimitiveBatch::Quads(range) => {
                 for i in range.clone() {
                     let item = &scene.quads[i];
@@ -158,7 +163,7 @@ pub(super) fn suffix_damage(
             }
             PrimitiveBatch::Paths(range) => {
                 for item in &scene.paths[range.clone()] {
-                    include(item.bounds, item.content_mask);
+                    include(item.bounds, item.content_mask());
                 }
             }
             PrimitiveBatch::Underlines(range) => {
@@ -217,6 +222,7 @@ pub(super) fn batch_last_order(scene: &Scene, batch: &PrimitiveBatch) -> DrawOrd
         PrimitiveBatch::PolychromeSprites { range, .. } => {
             scene.polychrome_sprites[range.end - 1].order
         }
+        PrimitiveBatch::NativeViews(range) => scene.native_views[range.end - 1].order,
         PrimitiveBatch::Surfaces(range) => scene.surfaces[range.end - 1].order,
     }
 }

@@ -224,14 +224,6 @@ impl Scrollbar {
     }
 }
 
-impl IntoElement for Scrollbar {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 pub(in crate::frontend) struct ScrollbarPrepaint {
     geometry: Geometry,
     hitbox: Hitbox,

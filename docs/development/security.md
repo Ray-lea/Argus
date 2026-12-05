@@ -50,10 +50,10 @@
 | --- | --- | --- | --- |
 | `instant 0.1.13` | `gpui-base`、`gpui-component` | [RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html) | 跟进上游，评估改用 `web-time`，核对动画、光标与撤销记录的计时行为 |
 | `paste 1.0.15` | `gpui-component` | [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) | 评估维护中的 `pastey`，复核宏展开 |
-| `rustybuzz 0.20.1` | `resvg → usvg` | [RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html) | 跟进使用 HarfRust 的 SVG 依赖版本，核对文字整形与回退字体 |
-| `ttf-parser 0.25.1` | `gpui-pre`、`fontdb`、`rustybuzz` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 联动迁移 SVG 字体链与直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
+| `chrono 0.4.45` | `gpui-pre`、`gpui-pre-scheduler` | [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) | 跟进上游改用 `jiff` 或 `time`，本地补丁不新增对 `chrono` 的使用 |
+| `ttf-parser 0.25.1` | `gpui-pre` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 跟进上游迁移直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
 
-2026-11-16 升级到 GPUI Kit 0.10.0 后，GPUI Kit 仍引入 `instant` 与 `paste`；迁移需与现有的本地 GPUI 补丁一并评估。
+2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 
 锁文件中的 `rustls-pemfile`、`zbus_names`、`zvariant`、`zvariant_derive` 另有停维护提示，当前 Windows 目标的依赖树未使用这些包。扩展平台时重新核对。
 

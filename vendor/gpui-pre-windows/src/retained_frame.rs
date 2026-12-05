@@ -283,7 +283,9 @@ impl DirectXRenderer {
                     self.upload_scene_buffers(scene)?;
                     self.prepare_batches(batches)?;
                     self.timing_mark(2);
+                    self.begin_full_depth(scene.quads.len())?;
                     self.draw_batches(scene, batches, 0..batches.len())?;
+                    self.end_full_depth();
                 }
                 Damage::Rects(rects) => {
                     report.reused = true;
@@ -809,6 +811,10 @@ impl DirectXRenderer {
             }
         }
         let mut bound_pipeline: Option<u8> = None;
+        let depth_scale = self.globals.last_params.map_or(0., |p| p.depth_scale);
+        let mut quad_cursor = 0;
+        let mut path_cursor = 0;
+        let mut tile_cursor = 0;
         for index in range {
             if let Some((masks, bit)) = mask_filter
                 && bit != 0
@@ -825,7 +831,20 @@ impl DirectXRenderer {
                 Some(views) => views[index].clone(),
                 None => self.atlas.get_texture_view(id),
             };
+            if depth_scale > 0. {
+                match batch {
+                    PrimitiveBatch::Quads(quads) => {
+                        self.set_viewport_depth_range(0., 1.)?;
+                        quad_cursor = quads.end as u32;
+                    }
+                    _ => {
+                        let depth = quad_depth(quad_cursor, depth_scale);
+                        self.set_viewport_depth_range(depth, depth)?;
+                    }
+                }
+            }
             match batch {
+                PrimitiveBatch::NativeViews(_) => Ok(()),
                 PrimitiveBatch::Shadows(range) => {
                     let rebind = bound_pipeline != Some(0);
                     let res = self.draw_shadows_fast(range.start, range.len(), rebind);
@@ -843,21 +862,13 @@ impl DirectXRenderer {
                     res
                 }
                 PrimitiveBatch::Paths(range) => {
-                    let paths = &scene.paths[range.clone()];
-                    self.draw_paths_to_intermediate(paths)?;
-                    let res = self.draw_paths_from_intermediate(paths);
+                    let tiles = |paths: &[PaintedPath]| paths.iter().map(PaintedPath::tile_count).sum::<usize>();
+                    tile_cursor += tiles(&scene.paths[path_cursor..range.start]);
+                    let start = tile_cursor;
+                    tile_cursor += tiles(&scene.paths[range.clone()]);
+                    path_cursor = range.end;
                     bound_pipeline = None;
-                    if let Some(devices) = &self.devices {
-                        unsafe {
-                            devices
-                                .device_context
-                                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                            devices
-                                .device_context
-                                .PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
-                        }
-                    }
-                    res
+                    self.draw_paths(start..tile_cursor)
                 }
                 PrimitiveBatch::Underlines(range) => {
                     let rebind = bound_pipeline != Some(2);

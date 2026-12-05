@@ -1051,7 +1051,7 @@ impl Render for ChartLayer {
                     let Some(curve_bounds) = curve_bounds else {
                         return;
                     };
-                    window.paint_layer(curve_bounds, |window| {
+                    window.paint_reserved_layer(curve_bounds, |window| {
                         for mut drawn in elements {
                             with_lives(&drawn.lives, drawn.translation, window, |window| {
                                 window.with_content_mask(

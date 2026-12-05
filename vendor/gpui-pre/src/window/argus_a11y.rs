@@ -37,7 +37,7 @@ impl Window {
         if !self.a11y.is_active() {
             return;
         }
-        let scope = self.element_id_stack.hash();
+        let scope = self.element_id_stack.hash().0;
         let scale_factor = self.scale_factor();
         let _node = self.a11y.report_text(scope, text, bounds, scale_factor);
         #[cfg(debug_assertions)]

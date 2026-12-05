@@ -1628,7 +1628,9 @@ impl DirectXRenderer {
 
     pub(crate) fn release_hidden_chart_layers(&mut self) -> Result<bool> {
         self.atlas.finish_page_updates(false);
-        self.release_path_targets();
+        if let Some(resources) = self.resources.as_mut() {
+            resources.depth_stencil_view = None;
+        }
         self.retired = None;
         self.local = Scene::default();
         self.local_batches = Vec::new();
@@ -1637,15 +1639,18 @@ impl DirectXRenderer {
         self.fresh = Default::default();
         self.globals.batch_params.release_idle();
         if let Some(devices) = &self.devices {
-            self.pipelines.shrink_idle(&devices.device)?;
             unsafe {
+                // The bindings would otherwise keep the depth buffer and the
+                // path buffers (t4-t5) alive after the views are dropped.
+                devices.device_context.OMSetRenderTargets(None, None);
                 devices
                     .device_context
-                    .VSSetShaderResources(0, Some(&[None, None]));
+                    .VSSetShaderResources(0, Some(&[None, None, None, None, None, None]));
                 devices
                     .device_context
-                    .PSSetShaderResources(0, Some(&[None, None, None, None]));
+                    .PSSetShaderResources(0, Some(&[None, None, None, None, None, None]));
             }
+            self.pipelines.shrink_idle(&devices.device)?;
         }
         if let Some(r) = self.resources.as_mut() {
             // Drop cached full-window prefix/scroll textures and CPU snapshots
@@ -1909,6 +1914,7 @@ impl DirectXRenderer {
                     PrimitiveBatch::MonochromeSprites { .. } => "mono",
                     PrimitiveBatch::SubpixelSprites { .. } => "lcd",
                     PrimitiveBatch::PolychromeSprites { .. } => "image",
+                    PrimitiveBatch::NativeViews(_) => "native-view",
                     PrimitiveBatch::Surfaces(_) => "surface",
                 })
                 .collect::<Vec<_>>();

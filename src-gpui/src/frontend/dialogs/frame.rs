@@ -10,6 +10,11 @@ use widgets::{Handler, Tone};
 /// drawn without a scrollbar: less than any body's bottom padding.
 const OVERFLOW_TOLERANCE: f32 = 4.;
 
+/// The room the component's dialog keeps for focus rings around its body
+/// (`FOCUS_RING_WIDTH` in `gpui-component`, not exported): a negative margin
+/// on the body's box, taken back by the same padding on its scroll content.
+const FOCUS_RING_ROOM: f32 = 3.;
+
 /// Kind of modal dialog currently open or queued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::frontend) enum ModalKind {
@@ -519,7 +524,17 @@ impl Desktop {
             // Fill the actual space between the snapped border and footer.
             // An independently rounded height can overflow the component's
             // outer scroller by one device pixel, which captures the wheel.
-            .when(scrollable, |d| d.absolute().inset_0().overflow_y_scroll())
+            // Placed absolutely, the body is not moved by that content's
+            // padding, so it gives up the focus-ring room itself; it would
+            // otherwise reach that far past the border and the footer.
+            .when(scrollable, |d| {
+                d.absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(FOCUS_RING_ROOM))
+                    .bottom(px(FOCUS_RING_ROOM))
+                    .overflow_y_scroll()
+            })
             .when(!scrollable, |d| d.overflow_hidden())
             // The measurement above skips the first child in both cases.
             .child(if scrollable {

@@ -97,7 +97,9 @@ impl BatchConstants {
             PrimitiveBatch::MonochromeSprites { range, .. }
             | PrimitiveBatch::SubpixelSprites { range, .. }
             | PrimitiveBatch::PolychromeSprites { range, .. } => range.start as u32,
-            PrimitiveBatch::Paths(_) | PrimitiveBatch::Surfaces(_) => 0,
+            PrimitiveBatch::Paths(_)
+            | PrimitiveBatch::NativeViews(_)
+            | PrimitiveBatch::Surfaces(_) => 0,
         };
         let pages_needed = batches.len().div_ceil(BATCHES_PER_BUFFER);
         if !batches.is_empty()

@@ -142,11 +142,6 @@ fn mirror_selection(
 ) {
     state.delegate_mut().echo.push_back(index);
     state.set_selected_row(index, cx);
-    state
-        .vertical_scroll_handle
-        .0
-        .borrow_mut()
-        .deferred_scroll_to_item = None;
 }
 /// The pointer is off the list (`Desktop::leave_watch`): if the desktop still
 /// counts it there, it no longer does.
@@ -254,10 +249,7 @@ impl Desktop {
         )
     }
     /// Scrolls the list to the row `key` as `strategy` says, once the table
-    /// shows the selection. Asked for at once, the scroll would be lost: the
-    /// table takes a selection made here when it next renders, and taking it
-    /// cancels the scroll (`mirror_selection`). The rows may also change
-    /// before then, so the row is found by its key.
+    /// shows the selection. Resolve the key after any pending row reorder.
     pub(in crate::frontend) fn bring_into_view(
         &mut self,
         key: String,
@@ -606,8 +598,6 @@ impl Desktop {
                     state.clear_selection(cx);
                 }
             }
-            // Only now, after the selection above: taking it cancels a scroll
-            // asked for before (`bring_into_view`).
             if let Some((index, strategy)) = reveal {
                 changed = true;
                 state.vertical_scroll_handle.scroll_to_item(index, strategy);

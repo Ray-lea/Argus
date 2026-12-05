@@ -194,29 +194,9 @@ impl Ink for PolychromeSprite {
     movable!();
 }
 
-/// Where a shadow draws, as `shadow_vertex` places it: an inset shadow
-/// within its element, a drop shadow with three blur radii of tail around it.
-fn shadow_area(shadow: &Shadow) -> Bounds<ScaledPixels> {
-    if shadow.inset != 0 {
-        shadow.element_bounds
-    } else {
-        let margin = ScaledPixels(3. * shadow.blur_radius.0);
-        Bounds {
-            origin: point(
-                shadow.bounds.origin.x - margin,
-                shadow.bounds.origin.y - margin,
-            ),
-            size: size(
-                shadow.bounds.size.width + margin * 2.,
-                shadow.bounds.size.height + margin * 2.,
-            ),
-        }
-    }
-}
-
 impl Ink for Shadow {
     fn ink(&self) -> Bounds<ScaledPixels> {
-        shadow_area(self).intersect(&self.content_mask.bounds)
+        self.bounds.intersect(&self.content_mask.bounds)
     }
     fn mask(&self) -> Bounds<ScaledPixels> {
         self.content_mask.bounds
@@ -225,7 +205,7 @@ impl Ink for Shadow {
         self.order
     }
     fn bounds(&self) -> Bounds<ScaledPixels> {
-        shadow_area(self)
+        self.bounds
     }
     fn with_mask(&self, mask: Bounds<ScaledPixels>) -> Self {
         let mut masked = *self;
@@ -235,7 +215,7 @@ impl Ink for Shadow {
     fn shifted(&self, by: Point<ScaledPixels>, with_mask: bool) -> Option<Self> {
         let mut moved = *self;
         moved.bounds.origin = moved.bounds.origin + by;
-        moved.element_bounds.origin = moved.element_bounds.origin + by;
+        moved.shape_bounds.origin = moved.shape_bounds.origin + by;
         if with_mask {
             moved.content_mask.bounds.origin = moved.content_mask.bounds.origin + by;
         }
@@ -318,7 +298,7 @@ pub(super) fn local_scene(
             PrimitiveBatch::Shadows(r) => local.shadows.extend(
                 scene.shadows[r.clone()]
                     .iter()
-                    .filter(|s| reaches(&s.content_mask.bounds) && reaches(&shadow_area(s))),
+                    .filter(|s| reaches(&s.content_mask.bounds) && reaches(&s.bounds)),
             ),
             PrimitiveBatch::Quads(r) => local.quads.extend(
                 scene.quads[r.clone()]
@@ -397,7 +377,7 @@ pub(super) fn batch_rect_masks(
             PrimitiveBatch::Shadows(r) => {
                 let mut m = 0u8;
                 for s in &scene.shadows[r.clone()] {
-                    m |= mask_of(&s.content_mask.bounds, &shadow_area(s));
+                    m |= mask_of(&s.content_mask.bounds, &s.bounds);
                     if m == all {
                         break;
                     }
@@ -1024,8 +1004,28 @@ impl ScrollPass<'_> {
                 }
             }
         }
+        // Overlapping primitives of one kind may now share a draw order.
+        // Damage a reordered match on both frames so the copied pixels cannot
+        // retain its old stacking relative to items that crossed it.
+        let mut next_ordered = 0;
         for (i, item) in now.iter().enumerate() {
-            let found = self.scratch.matches[i];
+            let found = self.scratch.matches[i].filter(|&(index, _)| {
+                // Disjoint rows may be listed in a different order and still copy
+                // exactly. Bound the overlap search if an entire grid was reordered.
+                if index < next_ordered
+                    && (next_ordered - index > 256
+                        || old[index + 1..next_ordered].iter().any(|crossed| {
+                            crossed.order() == item.order()
+                                && crossed.ink().intersects(&old[index].ink())
+                        }))
+                {
+                    self.scratch.used[index] = false;
+                    false
+                } else {
+                    next_ordered = next_ordered.max(index + 1);
+                    true
+                }
+            });
             let Some(rect) = self.rect(item) else {
                 if let Some((index, _)) = found {
                     self.scratch.used[index] = true;
@@ -1272,6 +1272,41 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[::core::prelude::v1::test]
+    fn scrolling_repaints_reordered_overlapping_quads() {
+        let layers = |y, reverse| {
+            let first = Quad {
+                background: gpui::rgba(0xff0000ff).into(),
+                ..quad(10., y)
+            };
+            let second = Quad {
+                background: gpui::rgba(0x0000ffff).into(),
+                ..first
+            };
+            quads(if reverse {
+                vec![second, first]
+            } else {
+                vec![first, second]
+            })
+        };
+        let clip = rect(0, 0, 100, 100);
+        let plan = layers(30., true)
+            .scrolled(
+                &layers(40., false),
+                clip,
+                (0, -10),
+                100,
+                100,
+                &FreshTiles::default(),
+            )
+            .expect("overlapping source and destination");
+        assert!(
+            plan.damage
+                .iter()
+                .any(|r| r.left <= 10 && r.top <= 30 && r.right >= 30 && r.bottom >= 40)
+        );
     }
 
     fn quads(quads: Vec<Quad>) -> Snapshot {
@@ -1692,8 +1727,8 @@ mod tests {
             order: 1,
             blur_radius: ScaledPixels(4.),
             bounds: Bounds::new(
-                point(ScaledPixels(50.), ScaledPixels(50.)),
-                size(ScaledPixels(20.), ScaledPixels(10.)),
+                point(ScaledPixels(38.), ScaledPixels(38.)),
+                size(ScaledPixels(44.), ScaledPixels(34.)),
             ),
             corner_radii: Corners::default(),
             content_mask: ContentMask {
@@ -1703,9 +1738,12 @@ mod tests {
                 ),
             },
             color: gpui::black(),
-            element_bounds: Bounds::default(),
-            element_corner_radii: Corners::default(),
-            inset: 0,
+            shape_bounds: Bounds::new(
+                point(ScaledPixels(50.), ScaledPixels(50.)),
+                size(ScaledPixels(20.), ScaledPixels(10.)),
+            ),
+            shape_corner_radii: Corners::default(),
+            inset: false.into(),
             pad: 0,
         };
         assert_eq!(
@@ -2098,6 +2136,100 @@ mod tests {
         let mut renderer = DirectXRenderer::new(window, devices, false)?;
         renderer.resize(size(DevicePixels(width), DevicePixels(height)))?;
         Ok(HiddenRenderer { renderer, window })
+    }
+
+    #[::core::prelude::v1::test]
+    fn depth_and_painter_passes_agree_across_path_batches() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create_for_request(WindowsGraphicsRequest::Software)?;
+        let mut window = hidden_renderer(&devices, 80, 64)?;
+        let renderer = &mut window.renderer;
+        let mask = ContentMask {
+            bounds: Bounds::new(Point::default(), size(px(80.), px(64.))),
+        };
+        let path = |left: f32, top: f32, color| -> Result<PaintedPath> {
+            let mut path = PathBuilder::fill();
+            path.move_to(point(px(left), px(top)));
+            path.line_to(point(px(left + 50.), px(top)));
+            path.line_to(point(px(left), px(top + 50.)));
+            path.close();
+            Ok(PaintedPath::new(path.build()?, 1., mask, color))
+        };
+        let mut scene = Scene::default();
+        scene.insert_primitive(path(4., 4., rgb(0xff0000).into())?);
+        scene.insert_primitive(Quad {
+            bounds: Bounds::new(
+                point(ScaledPixels(12.), ScaledPixels(12.)),
+                size(ScaledPixels(48.), ScaledPixels(45.)),
+            ),
+            content_mask: mask.scale(1.),
+            background: rgb(0x00ff00).into(),
+            ..Default::default()
+        });
+        scene.insert_primitive(path(20., 20., rgb(0x0000ff).into())?);
+        scene.finish();
+        let batches = split_batches(&scene, None);
+        let targets = batches
+            .iter()
+            .filter(|batch| matches!(batch, PrimitiveBatch::Paths(_)))
+            .count();
+        assert_eq!(targets, 2);
+
+        renderer.render(&scene, WindowBackgroundAppearance::Opaque, false, None)?;
+        let context = renderer.devices.as_ref().unwrap().device_context.clone();
+        let mut bound_depth = None;
+        unsafe { context.OMGetRenderTargets(None, Some(&mut bound_depth)) };
+        assert!(
+            bound_depth.is_none(),
+            "the depth buffer stays bound after a full frame"
+        );
+        let depth = renderer.read_render_target()?;
+        renderer.pre_draw(&[1.; 4], Base::Clear)?;
+        renderer.upload_scene_buffers(&scene)?;
+        renderer.prepare_batches(&batches)?;
+        renderer.draw_batches(&scene, &batches, 0..batches.len())?;
+        let painter = renderer.read_render_target()?;
+        assert!(
+            depth.as_raw() == painter.as_raw(),
+            "depth and painter passes differ"
+        );
+        for (x, y, rgb) in [
+            (8, 8, [255, 0, 0]),
+            (15, 15, [0, 255, 0]),
+            (25, 25, [0, 0, 255]),
+        ] {
+            assert_eq!(depth.get_pixel(x, y).0[..3], rgb);
+        }
+
+        // Hiding drops the depth buffer and the path resources; bindings left
+        // in the context would keep them alive.
+        renderer.release_hidden_chart_layers()?;
+        assert!(
+            renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .depth_stencil_view
+                .is_none()
+        );
+        let (mut vertex, mut pixel) = ([None, None], [None, None]);
+        unsafe {
+            context.VSGetShaderResources(4, Some(&mut vertex));
+            context.PSGetShaderResources(4, Some(&mut pixel));
+        }
+        assert!(
+            vertex.iter().chain(&pixel).all(Option::is_none),
+            "path resources stay bound after hiding"
+        );
+        Ok(())
     }
 
     fn test_image(renderer: &DirectXRenderer, id: usize) -> Result<AtlasTile> {
@@ -2527,7 +2659,7 @@ mod tests {
             None,
         )?;
         assert!(tested.renderer.resources.as_ref().unwrap().prefix.is_some());
-        assert!(tested.renderer.pipelines.quad_pipeline.buffer_size > 256);
+        assert!(tested.renderer.pipelines.quad_pipeline.instances.capacity > 256);
 
         // Switching to a static scrollable scene drops the full-window prefix texture,
         // and scrolling allocates scroll_copy.
@@ -2605,7 +2737,10 @@ mod tests {
         assert!(r.prefix.is_none());
         assert!(r.scroll_copy.is_none());
         assert!(r.spare.is_empty());
-        assert_eq!(tested.renderer.pipelines.quad_pipeline.buffer_size, 64);
+        assert_eq!(
+            tested.renderer.pipelines.quad_pipeline.instances.capacity,
+            64
+        );
         Ok(())
     }
 

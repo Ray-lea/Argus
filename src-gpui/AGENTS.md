@@ -9,7 +9,7 @@
 - 单元格的字号、内边距、对齐或截断：改 `CellSpec`（`tables/cells.rs`）与 `CellText` / `ShapePool` / `CachedInlineText`（`tables/cell_text.rs`），用改动前后的构建在不同界面缩放（含 125%、150%）、字号和窄列下截图逐像素对照。
 - 新增影响单元格外观的状态：加入 `cells::CellValues`（`StyleKey` 与 `value_gen` / `name_gen` / `style_epoch` 代际戳）的失效条件（现有：行列表、页面、单位、主题、字号、语言）；离开表格页或关闭弹窗时经 `release_detached` 清空并回缩脱离视口的 `CellValues` 与 `ShapePool`。
 - 名称单元格与带标记单元格里的方框（`frontend/plain.rs`）及跨帧复用的名称排版（`CachedInlineText`）：用同一步骤文件对照改动前后的截图，判读只差悬停底色的截图见 `tools/window-probe/AGENTS.md`。
-- vendored GPUI 的 `Div`、`Interactivity`、`TextLayout` 或组件库的 `render_table_row`、`VirtualList`：`plain.rs`、`tables/cell_text.rs`、`tables/body.rs` 逐段照搬它们（共用的设备像素取整与单行截断塑形抽在 `vendor/gpui-pre/src/util/argus_layout.rs` 与 `src/elements/text/argus_text.rs`），同步核对后运行 `table-rows` 并做截图对照。
+- vendored GPUI 的 `Div`、`Interactivity`、`TextLayout` 或组件库的 `render_table_row`、`TableRowCells`：`plain.rs`、`tables/cell_text.rs`、`tables/body.rs` 逐段照搬它们（共用的设备像素取整与单行截断塑形抽在 `vendor/gpui-pre/src/util/argus_layout.rs` 与 `src/elements/text/argus_text.rs`），同步核对后运行 `table-rows` 并做截图对照。
 - 在表格滚动的视图之外按滚动偏移绘制的内容（悬浮标题、定位到行的覆盖层）：滑动期间自行请求隔离帧，照 `scrollbar::Scrollbar` 在 `ScrollHandle::gliding()` 期间的做法。逐帧核对：临时在 `smooth_scroll::advance` 打印每步偏移，与读取方绘制时读到的偏移（`scrollTrace` 测试控制）在同一帧一致。
 - 需要越过相邻单元格绘制（如列换位动画）：用 `flip::escaping`，不要为此改动或 vendor 组件。
 

@@ -98,6 +98,19 @@ impl Window {
         result
     }
 
+    /// Group paint within a reserved region that can move between full draws.
+    pub fn paint_reserved_layer<R>(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let bounds = self.cover_bounds(bounds.intersect(&self.content_mask().bounds));
+        self.next_frame.scene.push_reserved_layer(bounds);
+        let result = f(self);
+        self.next_frame.scene.pop_layer();
+        result
+    }
+
     /// Whether this window can present an overlay on its own composition surface.
     pub fn supports_composition_overlay(&self) -> bool {
         self.platform_window.supports_composition_overlay()
@@ -118,7 +131,7 @@ impl Window {
         if bounds.intersect(&self.content_mask().bounds).is_empty() {
             return draw(self);
         }
-        self.paint_layer(bounds, |window| {
+        self.paint_reserved_layer(bounds, |window| {
             window.next_frame.scene.mark_composition_overlay(None);
             draw(window)
         })
@@ -148,7 +161,7 @@ impl Window {
             self.next_frame.scene.insert_fading_quad(fade, quad);
             return;
         }
-        self.paint_layer(bounds, |window| {
+        self.paint_reserved_layer(bounds, |window| {
             window
                 .next_frame
                 .scene
@@ -194,13 +207,44 @@ impl Window {
             ) -> (Size<Pixels>, Option<Pixels>)
             + 'static,
     {
-        self.invalidator.debug_assert_prepaint();
+        self.request_keyed_baseline(
+            &style,
+            (),
+            |_, _| false,
+            move |_, known, available, _, window, cx| measure(known, available, window, cx),
+        )
+    }
 
+    pub(crate) fn request_keyed_baseline<K: 'static, F>(
+        &mut self,
+        style: &Style,
+        key: K,
+        reuse: fn(&mut K, &mut K) -> bool,
+        measure: F,
+    ) -> LayoutId
+    where
+        F: FnMut(
+                &K,
+                Size<Option<Pixels>>,
+                Size<AvailableSpace>,
+                bool,
+                &mut Window,
+                &mut App,
+            ) -> (Size<Pixels>, Option<Pixels>)
+            + 'static,
+    {
+        self.invalidator.debug_assert_prepaint();
+        let scope = self.element_id_stack.hash();
         let rem_size = self.rem_size();
         let scale_factor = self.scale_factor();
-        self.layout_engine
-            .as_mut()
-            .unwrap()
-            .request_measured_layout_with_baseline(style, rem_size, scale_factor, measure)
+        self.layout_engine.as_mut().unwrap().request_keyed_measure(
+            scope,
+            style,
+            rem_size,
+            scale_factor,
+            key,
+            reuse,
+            measure,
+        )
     }
 }

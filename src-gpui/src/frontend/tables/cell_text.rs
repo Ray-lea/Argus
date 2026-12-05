@@ -245,14 +245,6 @@ impl PlainStyled for CachedInlineText {
     }
 }
 
-impl IntoElement for CachedInlineText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 pub(super) struct CachedInlineLayoutState {
     style: Style,
     text_layout: TextLayout,
@@ -451,14 +443,6 @@ pub(super) struct Placed {
     /// The text's own box: its line is aligned within it.
     bounds: Bounds<Pixels>,
     align: TextAlign,
-}
-
-impl IntoElement for CellText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for CellText {

@@ -108,5 +108,5 @@ git fetch origin vendor-upstream:vendor-upstream   # 在其他克隆中取得分
 5. 用新构建运行 `node scripts/ui-smoke.mjs <标签> --live --fluid --move --exercise-updates`，复验窗口的移动与缩放。
 6. 运行 `cargo test -p argus --lib theme::tests::cjk`，复验中日文界面文案的断行。
 7. 运行 Windows 平台层自带的测试 `cargo test -p gpui-pre-windows --lib`，复验 Windows 渲染。各绘制路径的截图对照见[界面对照场景](../performance/scenarios.md)。
-8. 运行 `cargo tree -d -p argus` 检查重复依赖，再用 `cargo tree -p argus -i windows@<版本> -e features` 核对 `windows` 的份数。vendored GPUI 与 `accesskit_windows` 暂用 0.62，工作区用 0.101，两份并存。上游升到工作区的版本后应合并为一份，不应出现第三份。
+8. 运行 `cargo tree -d -p argus` 检查重复依赖，再用 `cargo tree -p argus -i windows@<版本> -e features` 核对 `windows` 的份数。vendored GPUI、GPUI Kit 的组件库与 `accesskit_windows` 暂用 0.62，工作区用 0.101，两份并存。上游升到工作区的版本后应合并为一份，不应出现第三份。
 9. 运行 `node scripts/notices.mjs`。

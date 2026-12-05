@@ -38,7 +38,20 @@ fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
             div()
                 .relative()
                 .size_full()
-                .children((0..self.fills).map(|_| div().absolute().inset_0().bg(rgb(0x223344))))
+                .children((0..self.fills).map(|_| {
+                    // Ordinary overlapping quads can share an order. Reserve each
+                    // fill so adding one actually moves the overlay boundary.
+                    gpui_test::canvas(
+                        |_, _, _| {},
+                        |bounds, _, window, _| {
+                            window.paint_reserved_layer(bounds, |window| {
+                                window.paint_quad(gpui_test::fill(bounds, rgb(0x223344)));
+                            });
+                        },
+                    )
+                    .absolute()
+                    .inset_0()
+                }))
                 .child(
                     self.overlay
                         .clone()
@@ -90,6 +103,81 @@ fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
         .unwrap();
     assert!(second.0 > first.0);
     assert!(second.1 > first.1);
+    assert_eq!(renders.get(), 1);
+}
+
+#[test]
+fn a_transformed_bar_keeps_its_compositor_geometry_across_replay() {
+    use gpui_test::{Bounds, size};
+
+    struct Bar(
+        Rc<Cell<usize>>,
+        Rc<Cell<Option<gpui_test::PaintedPrimitive>>>,
+    );
+    impl Render for Bar {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.0.set(self.0.get() + 1);
+            let handle = self.1.clone();
+            gpui_test::canvas(
+                |_, _, _| {},
+                move |region, _, window, _| {
+                    window.with_visual_transform(point(px(4.), px(0.)), 0.5, |window| {
+                        let bar = Bounds::new(
+                            region.origin + point(px(8.), px(8.)),
+                            size(px(12.), px(20.)),
+                        );
+                        handle.set(window.paint_animated_rect(
+                            bar,
+                            region,
+                            rgb(0x336699).into(),
+                            px(0.),
+                        ));
+                    });
+                },
+            )
+            .size_full()
+        }
+    }
+    struct Page(Entity<Bar>);
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                self.0
+                    .clone()
+                    .cached(StyleRefinement::default().size_full()),
+            )
+        }
+    }
+    let mut cx = TestAppContext::single();
+    let renders = Rc::new(Cell::new(0));
+    let handle = Rc::new(Cell::new(None));
+    let window = cx.add_window(|_, cx| Page(cx.new(|_| Bar(renders.clone(), handle.clone()))));
+    for frame in 0..2 {
+        cx.run_until_parked();
+        window
+            .update(&mut cx, |_, window, cx| {
+                let scene = window.rendered_scene();
+                assert_eq!(scene.retained_bars.len(), 1);
+                let (&index, bar) = scene.retained_bars.first_key_value().unwrap();
+                let (bounds, fill) = bar.paint().unwrap();
+                assert_eq!(scene.quads[index].bounds, bounds);
+                assert_eq!(scene.quads[index].background, fill);
+                assert_eq!(bar.color.a, 0.5);
+                if frame == 0 {
+                    let new_bounds = Bounds::new(point(px(8.), px(12.)), size(px(12.), px(16.)));
+                    assert!(window.update_painted_bounds(&handle.get().unwrap(), new_bounds));
+                }
+                let bar = window
+                    .rendered_scene()
+                    .retained_bars
+                    .first_key_value()
+                    .unwrap()
+                    .1;
+                assert_eq!(bar.bounds.size.height, px(16.).scale(window.scale_factor()));
+                cx.notify();
+            })
+            .unwrap();
+    }
     assert_eq!(renders.get(), 1);
 }
 

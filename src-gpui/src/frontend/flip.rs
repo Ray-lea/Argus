@@ -128,13 +128,6 @@ pub(super) struct Escaping {
     priority: usize,
 }
 
-impl IntoElement for Escaping {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for Escaping {
     type RequestLayoutState = ();
     type PrepaintState = ();

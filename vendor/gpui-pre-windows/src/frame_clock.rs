@@ -18,14 +18,25 @@
 //! then, rather than also sleeping between each invalidation and its paint.
 
 use std::{
+    cell::RefCell,
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::Duration,
 };
 
 use parking_lot::{Condvar, Mutex};
+use windows::Win32::{
+    Foundation::HWND,
+    System::Threading::GetCurrentProcessId,
+    UI::{
+        Accessibility::{HWINEVENTHOOK, SetWinEventHook},
+        WindowsAndMessaging::{
+            EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED, OBJID_WINDOW, WINEVENT_OUTOFCONTEXT,
+        },
+    },
+};
 
 #[cfg(test)]
 mod tests;
@@ -61,6 +72,66 @@ impl FrameWake {
                 timeout,
             )
             .timed_out()
+    }
+}
+
+thread_local! {
+    static CLOAK_WAKE: RefCell<Option<Weak<FrameWake>>> = const { RefCell::new(None) };
+}
+
+/// Makes DWM cloaking or uncloaking a window of this process wake `wake`.
+/// Switching virtual desktops cloaks the windows left behind and sends them
+/// no message; the clock reads cloaking as hidden, and an idle clock would
+/// otherwise see the window shown again only at its one-second timeout,
+/// leaving the frame drawn before it was hidden, without its chart layers, on
+/// screen until then. The hook is out of context: the thread that calls this,
+/// the one that owns the windows, runs it from its message loop. Later calls
+/// only change the clock it wakes.
+pub(crate) fn wake_on_cloaking(wake: &Arc<FrameWake>) {
+    CLOAK_WAKE.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let installed = slot.is_some();
+        *slot = Some(Arc::downgrade(wake));
+        if installed {
+            return;
+        }
+        let hook = unsafe {
+            SetWinEventHook(
+                EVENT_OBJECT_CLOAKED,
+                EVENT_OBJECT_UNCLOAKED,
+                None,
+                Some(cloaking_changed),
+                GetCurrentProcessId(),
+                0,
+                WINEVENT_OUTOFCONTEXT,
+            )
+        };
+        if hook.is_invalid() {
+            log::warn!("cannot watch window cloaking; uncloaked windows wait for the idle timeout");
+        }
+    });
+}
+
+unsafe extern "system" fn cloaking_changed(
+    _hook: HWINEVENTHOOK,
+    _event: u32,
+    _hwnd: HWND,
+    object: i32,
+    _child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    if object != OBJID_WINDOW.0 {
+        return;
+    }
+    // `try_with`: the thread's locals may be gone while it exits.
+    let wake = CLOAK_WAKE.try_with(|slot| {
+        slot.try_borrow()
+            .ok()
+            .and_then(|slot| slot.as_ref().and_then(Weak::upgrade))
+    });
+    if let Ok(Some(wake)) = wake {
+        wake.wake();
     }
 }
 

@@ -38,7 +38,13 @@ impl PaintedPrimitive {
                 let first = hits.next()?.0;
                 hits.next().is_none().then_some(first)
             }
-            PaintOperation::Primitive(Primitive::Quad(value)) => {
+            PaintOperation::Primitive(Primitive::Quad(source)) => {
+                let value = scene
+                    .bar_operations
+                    .get(&self.operation)
+                    .map_or(*source, |&(bar, transform)| {
+                        bar.placed(*source, transform).0
+                    });
                 let mut hits = scene.quads.iter().enumerate().filter(|(_, quad)| {
                     quad.order == value.order
                         && quad.bounds == value.bounds
@@ -184,7 +190,7 @@ impl Window {
         // this image's ordering relative to other primitives.
         let region = self.content_mask().bounds;
         let layer = self.cover_bounds(region);
-        let handle = self.paint_layer(region, |window| {
+        let handle = self.paint_reserved_layer(region, |window| {
             let operation = window.next_frame.scene.len();
             window.next_frame.scene.insert_primitive(sprite);
             let culled_mask =
@@ -219,7 +225,7 @@ impl Window {
         let retained =
             self.retained_bar(bounds, color.opacity(self.element_opacity()), layer.top());
         let bar = retained.paint();
-        self.paint_layer(region, |window| {
+        self.paint_reserved_layer(region, |window| {
             let operation = window.next_frame.scene.len();
             window.paint_quad(crate::fill(region, color).corner_radii(corner_radius));
             if window.next_frame.scene.len() != operation + 1 {
@@ -232,7 +238,7 @@ impl Window {
                 return None;
             };
             let background = recorded.background;
-            let quad = scene.quads.last_mut()?;
+            let quad = recorded;
             // A retained bar stays inside its reserved animation region.
             // Keep its restoration mask equally tight so an enclosing plot
             // clip cannot force unrelated charts back through background copies.
@@ -244,8 +250,7 @@ impl Window {
                 }
                 None => quad.background = background.opacity(0.),
             }
-            *recorded = *quad;
-            scene.retained_bars.insert(scene.quads.len() - 1, retained);
+            scene.record_bar(operation, retained);
             Some(PaintedPrimitive {
                 window_id: window.handle.window_id(),
                 generation: window.paint_generation,
@@ -368,14 +373,22 @@ impl Window {
                 let (target, fill) = bar
                     .paint()
                     .unwrap_or((handle.layer, background.opacity(0.)));
-                if !fits(target, quad.content_mask.bounds) {
+                if !fits(target, recorded.content_mask.bounds) {
                     return false;
                 }
-                scene.retained_bars.insert(index, bar);
-                let changed = quad.bounds != target || quad.background != fill;
-                quad.bounds = target;
-                quad.background = fill;
-                *recorded = *quad;
+                let transform = scene
+                    .bar_operations
+                    .get(&handle.operation)
+                    .and_then(|(_, t)| *t);
+                recorded.bounds = target;
+                recorded.background = fill;
+                let (placed, screen_bar) = bar.placed(*recorded, transform);
+                scene.retained_bars.insert(index, screen_bar);
+                scene
+                    .bar_operations
+                    .insert(handle.operation, (bar, transform));
+                let changed = *quad != placed;
+                *quad = placed;
                 changed
             }
             _ => return false,

@@ -234,7 +234,7 @@ fn suffix_damage_covers_a_transformed_glyph_at_its_painted_position() {
     };
     scene.monochrome_sprites.push(gpui::MonochromeSprite {
         order: 1,
-        is_glyph: 0,
+        animation: Default::default(),
         tile: ink.tile,
         bounds: ink.bounds,
         content_mask: mask,

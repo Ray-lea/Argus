@@ -84,6 +84,28 @@ pub struct RetainedBar {
 }
 
 impl RetainedBar {
+    /// The quad and compositor geometry for a bar under its paint transform.
+    pub(crate) fn placed(
+        mut self,
+        source: Quad,
+        transform: Option<VisualTransform>,
+    ) -> (Quad, Self) {
+        let Some(t) = transform else {
+            return (source, self);
+        };
+        let Primitive::Quad(mut quad) = t.apply(&Primitive::Quad(source)) else {
+            unreachable!()
+        };
+        self.bounds = t.bounds(self.bounds);
+        self.ceiling = self.ceiling * t.scale_y + t.offset.y;
+        self.color = self.color.opacity(t.opacity);
+        if let Some((bounds, fill)) = self.paint() {
+            quad.bounds = bounds;
+            quad.background = fill;
+        }
+        (quad, self)
+    }
+
     /// Geometry and coverage ramp for the antialiased leading edge.
     pub fn paint(self) -> Option<(Bounds<ScaledPixels>, Background)> {
         let Self {

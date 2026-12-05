@@ -26,6 +26,7 @@ mod shader_compilation {
 
         println!("cargo:rerun-if-changed=src/shaders.hlsl");
         println!("cargo:rerun-if-changed=src/alpha_correction.hlsl");
+        println!("cargo:rerun-if-changed=src/argus_sprites.hlsl");
 
         // Check if fxc.exe is available
         let fxc_path = find_fxc_compiler();
@@ -33,9 +34,9 @@ mod shader_compilation {
         // Define all modules
         let modules = [
             "quad",
+            "opaque_quad",
             "shadow",
-            "path_rasterization",
-            "path_sprite",
+            "path_tile",
             "underline",
             "monochrome_sprite",
             "subpixel_sprite",

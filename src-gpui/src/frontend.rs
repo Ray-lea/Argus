@@ -836,6 +836,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
             });
             let opts = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(
+                    None,
                     size(px(options.width), px(options.height)),
                     cx,
                 )),

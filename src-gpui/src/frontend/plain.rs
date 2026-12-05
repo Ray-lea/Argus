@@ -1,8 +1,7 @@
 //! A `div` without interactivity: a style, children and nothing else.
 //!
-//! A `Div` carries all that an element may listen for (`Interactivity`): a
-//! large value that each builder call moves, and that every phase visits for
-//! hitboxes, element state, focus, hover and the inspector even where nothing
+//! A `Div` keeps its interaction state in the element arena and visits it
+//! for hitboxes, element state, focus, hover and the inspector. Nothing here
 //! listens. Table rows build dozens of such boxes on every frame that touches
 //! them (the name cell's padding, icon box, name, image name and marks).
 //! `Plain` lays out, prepaints and paints as a `div` of the same style does
@@ -261,14 +260,6 @@ impl ParentElement for Plain {
     }
 }
 
-impl IntoElement for Plain {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for Plain {
     type RequestLayoutState = Style;
     type PrepaintState = ();
@@ -408,14 +399,6 @@ impl Prepainted for PlainText {
 impl PlainStyled for PlainText {
     fn plain_style(&mut self) -> &mut StyleRefinement {
         &mut self.style
-    }
-}
-
-impl IntoElement for PlainText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
