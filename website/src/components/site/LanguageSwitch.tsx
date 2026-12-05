@@ -101,6 +101,21 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
     const timer = setTimeout(() => setOffer(null), 240);
     return () => clearTimeout(timer);
   }, [offer]);
+  // Scrolled on by half a screen, the visitor has passed the offer by: it is
+  // put away, and the top of a phone's screen is the page's again. Not taken
+  // as a refusal, so another visit offers it again.
+  const shown = offer?.open === true;
+  useEffect(() => {
+    if (!shown) return;
+    const from = scrollY;
+    const passed = () => {
+      if (scrollY - from < innerHeight / 2) return;
+      withdraw();
+      setPointed(true);
+    };
+    addEventListener("scroll", passed, { passive: true });
+    return () => removeEventListener("scroll", passed);
+  }, [shown]);
   useEffect(() => {
     if (!pointed) return;
     const timer = setTimeout(() => setPointed(false), 1300);
