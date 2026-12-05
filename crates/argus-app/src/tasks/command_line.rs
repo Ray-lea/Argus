@@ -166,7 +166,13 @@ pub(super) fn build_process_command_line(
         return Ok(line);
     }
 
-    let program = if file.contains(char::is_whitespace) {
+    // Launch the file that was resolved here. `CreateProcess*` would search a
+    // bare name again, starting with Argus's own folder and the current
+    // directory, so a same-named program there could take the place of the
+    // system one under the chosen identity.
+    let program = if resolved.is_absolute() && existing(&resolved) == Some(Existing::File) {
+        quote(&resolved.to_string_lossy())
+    } else if file.contains(char::is_whitespace) {
         format!("\"{file}\"")
     } else {
         file.to_owned()
@@ -250,5 +256,19 @@ mod tests {
             build_process_command_line("powershell -NoLogo", sys, probe, existing).unwrap(),
             "powershell -NoLogo"
         );
+    }
+
+    #[test]
+    fn a_program_found_in_the_system_folder_is_launched_by_its_full_path() {
+        let system = Path::new(r"C:\Windows\System32");
+        let expected = system.join("example.exe");
+        let command = build_process_command_line("example.exe /q", system, system, |path| {
+            (path == expected).then_some(Existing::File)
+        })
+        .unwrap();
+
+        let (image, args) = split_command(&command, |_| None).unwrap();
+        assert_eq!(Path::new(image), expected.as_path());
+        assert_eq!(args, "/q");
     }
 }
