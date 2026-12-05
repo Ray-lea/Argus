@@ -35,8 +35,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/(settings\/|section_rail\.rs$)/, ["section-rail", "service-damaged", "hardware-acceleration", "history-settings"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/data\.rs$/, ["byte-units"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/ai\.rs$/, ["ai-access"]],
-  [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family"]],
-  [/^src-gpui\/src\/frontend\/pages\/components\.rs$/, ["tray-icon", "monitor-metrics", "section-rail", "tray-flyouts", "thresholds", "taskbar-format", "taskbar-names", "taskbar-swap"]],
+  [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family", "taskbar-font"]],
+  [/^src-gpui\/src\/frontend\/pages\/components\.rs$/, ["tray-icon", "monitor-metrics", "section-rail", "tray-flyouts", "thresholds", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font"]],
   [/^src-gpui\/src\/frontend\/pages\/components\/names\.rs$/, ["taskbar-names", "taskbar-swap", "monitor-metrics"]],
   [/^src-gpui\/src\/frontend\/pages\/components\/swap\.rs$/, ["taskbar-swap", "monitor-metrics"]],
   [/^src-gpui\/src\/frontend\/pages\/components\/thresholds\.rs$|^crates\/argus-view-logic\/src\/heat\.rs$/, ["thresholds", "monitors"]],
@@ -51,7 +51,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/menus\.rs$/, ["header-menu", "performance-menus", "history-menus", "process-tree", "process-dump", "process-copy", "process-window", "process-menu-overflow"]],
   [/^src-gpui\/src\/frontend\/(lists|collation|type_search)\.rs$|^crates\/argus-view-logic\/src\/collation\.rs$/, ["process-tree", "process-groups", "process-order-held", "process-visibility"]],
   [/^src-gpui\/src\/frontend\/(users|visibility)\.rs$|^crates\/argus-view-logic\/src\/visibility\.rs$/, ["process-users", "process-visibility"]],
-  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/(desk|taskbar|taskbar_draw|displays|gdi_icon)\.rs$|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|monitor_projection\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover"]],
+  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/(desk|taskbar|taskbar_draw|displays|gdi_icon)\.rs$|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|monitor_projection\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font"]],
   // What lights up under the pointer on the taskbar monitor: only a reading
   // with a card, or the mark.
   [/^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-hover"]],

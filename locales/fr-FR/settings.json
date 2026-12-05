@@ -733,6 +733,7 @@
   "fonts": {
     "interfaceDesc": "Choisissez la police du texte de l’interface. Elle s’applique dès que vous cliquez sur Appliquer.",
     "monoDesc": "Choisissez la police des chemins, des lignes de commande et des adresses réseau. Seules les polices à chasse fixe sont proposées.",
+    "taskbarDesc": "Choisissez la police du texte du moniteur de barre des tâches. Elle s’applique dès que vous cliquez sur Appliquer.",
     "search": "Rechercher des polices",
     "loading": "Lecture des polices installées…",
     "noMatch": "Aucune police correspondante",

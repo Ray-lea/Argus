@@ -363,6 +363,11 @@
     "swap": {
       "label": "Reihenfolge tauschen",
       "undo": "Standardreihenfolge wiederherstellen"
+    },
+    "font": {
+      "title": "Schriftart",
+      "desc": "Schriftart der Taskleistenanzeige, unabhängig von der Schriftart der Oberfläche, für alle vier Stile. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
+      "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
     }
   },
   "planned": {

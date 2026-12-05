@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use argus_core::monitors::{
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
     Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, taskbar_names, taskbar_swapped,
+    ValueFormat, font_family, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -133,6 +133,8 @@ pub struct TaskbarMonitorPatch {
     pub names: Option<BTreeMap<String, String>>,
     /// Every pair of rates shown the other way up, in place of those saved.
     pub swapped: Option<BTreeSet<String>>,
+    /// The family to set the text in; empty for the default.
+    pub font: Option<String>,
 }
 
 impl TaskbarMonitorPatch {
@@ -184,6 +186,9 @@ impl TaskbarMonitorPatch {
         if newer.swapped.is_some() {
             self.swapped = newer.swapped;
         }
+        if newer.font.is_some() {
+            self.font = newer.font;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -225,6 +230,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(swapped) = self.swapped {
             monitor.swapped = taskbar_swapped(&swapped);
+        }
+        if let Some(font) = self.font {
+            monitor.font = font_family(&font).unwrap_or_default();
         }
     }
 }

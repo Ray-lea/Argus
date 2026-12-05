@@ -726,6 +726,7 @@
   "fonts": {
     "interfaceDesc": "Wählen Sie die Schriftart für Oberflächentexte. Sie gilt, sobald Sie auf „Übernehmen“ klicken.",
     "monoDesc": "Wählen Sie die Schriftart für Pfade, Befehlszeilen und Netzwerkadressen. Es werden nur nichtproportionale Schriftarten aufgeführt.",
+    "taskbarDesc": "Wählen Sie die Schriftart für die Texte der Taskleistenanzeige. Sie gilt, sobald Sie auf „Übernehmen“ klicken.",
     "search": "Schriftarten suchen",
     "loading": "Installierte Schriftarten werden gelesen …",
     "noMatch": "Keine passenden Schriftarten",

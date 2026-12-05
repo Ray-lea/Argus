@@ -213,7 +213,7 @@ Explorer 只有一个 `Shell_TrayWnd`，主显示器改变时把它移到新的�
 
 任务栏监控的文字与界面一样由 DirectWrite 设置。界面每次采样提交各读数的名称、数值与最大宽度（`argus-view-logic` 的 `taskbar_layout`，经 `shell/taskbar_draw.rs` 绘制），线程按任务栏的 DPI 排版：
 
-- 使用界面的 Segoe UI Variable Text、等宽数字和随界面语言的字体回退。
+- 默认使用界面的 Segoe UI Variable Text，设置了任务栏监控的字体（`TaskbarMonitor::font`）时改用该字体；系统没有该字体，或它为符号字体、不含拉丁字母时仍用默认字体。数字取等宽数字，字体回退随界面语言。字体变化时重建绘制器，并放弃按旧字体为数值留出的宽度。
 - 名称为 Regular，数值为 Medium，经字重轴精确取 500；Semibold 在任务栏字号下笔画粘连。
 - 字形按每像素三个采样取覆盖率并合成一个值，再按系统文字渲染参数的 Gamma 与对比度校正。
 - 着色为预乘 BGRA，经 `UpdateLayeredWindow` 显示。

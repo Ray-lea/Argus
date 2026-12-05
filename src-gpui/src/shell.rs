@@ -44,6 +44,7 @@ pub(crate) use foreground::{ignored_pointer, ignores_pointer};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
+pub(crate) use taskbar_draw::default_family as taskbar_default_family;
 pub(crate) use tray_anchor::Anchor;
 
 use foreground::unhook_foreground;
@@ -418,14 +419,26 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     }
     let look = TaskbarLook::from(monitor);
     if let Some(running) = running.as_ref() {
-        running.place(monitor.place, look, monitor.display.clone());
+        running.place(
+            monitor.place,
+            look,
+            monitor.display.clone(),
+            monitor.font.clone(),
+        );
         return;
     }
     let Some(main) = app.get_window("main").and_then(|window| window.hwnd().ok()) else {
         return;
     };
     let test = std::env::args().any(|arg| arg == "--test");
-    match taskbar::Monitor::spawn(main, monitor.place, look, monitor.display.clone(), test) {
+    match taskbar::Monitor::spawn(
+        main,
+        monitor.place,
+        look,
+        monitor.display.clone(),
+        monitor.font.clone(),
+        test,
+    ) {
         Ok(started) => *running = Some(started),
         Err(error) => argus_core::diagnostics::warn(
             "taskbar monitor creation",

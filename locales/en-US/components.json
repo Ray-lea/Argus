@@ -363,6 +363,11 @@
     "swap": {
       "label": "Swap the order",
       "undo": "Restore the default order"
+    },
+    "font": {
+      "title": "Font",
+      "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
+      "unsuitable": "The font {name} cannot show the readings. The default font is in use."
     }
   },
   "planned": {

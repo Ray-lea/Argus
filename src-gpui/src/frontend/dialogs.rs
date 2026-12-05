@@ -350,15 +350,13 @@ impl Desktop {
             ),
             "shortcuts" => (label("settings.shortcuts.title"), String::new(), None),
             "fonts" => (
-                label(
-                    if args["role"].as_str()
-                        == Some(argus_view_logic::fonts::FontRole::Mono.as_str())
-                    {
+                label(match args["role"].as_str() {
+                    Some("taskbar") => "components.taskbar.font.title",
+                    Some(role) if role == argus_view_logic::fonts::FontRole::Mono.as_str() => {
                         "settings.appearance.monoTitle"
-                    } else {
-                        "settings.appearance.familyTitle"
-                    },
-                ),
+                    }
+                    _ => "settings.appearance.familyTitle",
+                }),
                 String::new(),
                 None,
             ),

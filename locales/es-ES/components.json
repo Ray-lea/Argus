@@ -366,6 +366,11 @@
     "swap": {
       "label": "Intercambiar el orden",
       "undo": "Restablecer el orden predeterminado"
+    },
+    "font": {
+      "title": "Fuente",
+      "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
+      "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
     }
   },
   "planned": {

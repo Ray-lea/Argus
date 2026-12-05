@@ -726,6 +726,7 @@
   "fonts": {
     "interfaceDesc": "Choose the font for interface text. It takes effect when you click Apply.",
     "monoDesc": "Choose the font for paths, command lines and network addresses. Only monospaced fonts are listed.",
+    "taskbarDesc": "Choose the font for the taskbar monitor's text. It takes effect when you click Apply.",
     "search": "Search fonts",
     "loading": "Reading installed fonts…",
     "noMatch": "No matching fonts",

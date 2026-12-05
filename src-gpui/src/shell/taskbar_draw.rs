@@ -226,10 +226,22 @@ fn sparkline(
 const NAME_WEIGHT: f32 = 400.;
 const VALUE_WEIGHT: f32 = 500.;
 
-/// The faces tried in turn, as the interface's (`resources/theme.json`
-/// `fonts.sans`); Chinese, Japanese and other scripts fall back by the
-/// interface language.
+/// The faces tried in turn after the one chosen (`TaskbarMonitor::font`), as
+/// the interface's (`resources/theme.json` `fonts.sans`); Chinese, Japanese
+/// and other scripts fall back by the interface language.
 const FAMILIES: [&str; 2] = ["Segoe UI Variable Text", "Segoe UI"];
+
+/// The family the text is set in when none is chosen: the first of
+/// `FAMILIES` the system has.
+pub(crate) fn default_family() -> &'static str {
+    static FOUND: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| {
+        FAMILIES
+            .into_iter()
+            .find(|name| crate::platform::family_usable(name) == Some(true))
+            .unwrap_or(FAMILIES[0])
+    })
+}
 
 /// Sets text with DirectWrite and composes the image: premultiplied BGRA,
 /// `width` × `height`. The factory, the face, the text formats of each size
@@ -256,14 +268,20 @@ pub(crate) struct Painter {
     weights: [u16; 3],
     /// The labels' size it was made for.
     pub font: i32,
+    /// The family it was asked for (`TaskbarMonitor::font`), whether or not
+    /// the text is set in it.
+    pub chosen: String,
 }
 
 impl Painter {
-    pub fn new(font: i32) -> Option<Self> {
-        Self::with_weight(font, VALUE_WEIGHT)
+    /// A painter for labels `font` pixels high, set in the family `chosen`
+    /// when the system has it and it can show the readings, else in the
+    /// default (`FAMILIES`).
+    pub fn new(font: i32, chosen: &str) -> Option<Self> {
+        Self::with_weight(font, chosen, VALUE_WEIGHT)
     }
 
-    fn with_weight(font: i32, value_weight: f32) -> Option<Self> {
+    fn with_weight(font: i32, chosen: &str, value_weight: f32) -> Option<Self> {
         unsafe {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let params: IDWriteRenderingParams1 =
@@ -273,17 +291,35 @@ impl Painter {
                 DWRITE_PIXEL_GEOMETRY_BGR => [19, 183, 54],
                 _ => [37, 182, 37],
             };
-            let mut collection = None;
-            factory
-                .GetSystemFontCollection(false, &mut collection, false)
-                .ok()?;
-            let collection = collection?;
-            let (family, index) = FAMILIES.iter().find_map(|name| {
-                let (mut index, mut exists) = (0, BOOL(0));
-                collection
-                    .FindFamilyName(&HSTRING::from(*name), &mut index, &mut exists)
+            let chosen = argus_core::monitors::font_family(chosen);
+            let read = |fresh: bool| {
+                let mut collection = None;
+                factory
+                    .GetSystemFontCollection(false, &mut collection, fresh)
                     .ok()?;
-                exists.as_bool().then(|| (HSTRING::from(*name), index))
+                collection
+            };
+            let mut collection = read(false)?;
+            // A chosen family not found may have been installed since the
+            // collection was last read.
+            if let Some(name) = chosen.as_deref()
+                && crate::platform::find_family(&collection, name).is_none()
+            {
+                collection = read(true).unwrap_or(collection);
+            }
+            let picked = chosen.as_deref().and_then(|name| {
+                crate::platform::find_family(&collection, name)
+                    .filter(|(_, usable)| *usable)
+                    .map(|(index, _)| (HSTRING::from(name), index))
+            });
+            let (family, index) = picked.or_else(|| {
+                FAMILIES.iter().find_map(|name| {
+                    let (mut index, mut exists) = (0, BOOL(0));
+                    collection
+                        .FindFamilyName(&HSTRING::from(*name), &mut index, &mut exists)
+                        .ok()?;
+                    exists.as_bool().then(|| (HSTRING::from(*name), index))
+                })
             })?;
             let typography = factory.CreateTypography().ok()?;
             typography
@@ -320,6 +356,7 @@ impl Painter {
                 weights,
                 factory,
                 font,
+                chosen: chosen.unwrap_or_default(),
             })
         }
     }
@@ -862,9 +899,32 @@ mod tests {
         }
     }
 
+    /// The chosen family sets the text (Consolas: narrow and wide letters of
+    /// one advance); one the system lacks, or a symbol font, gives way to the
+    /// default.
+    #[test]
+    fn text_is_set_in_the_chosen_family_or_else_the_default() {
+        let Some(usual) = Painter::new(16, "") else {
+            return;
+        };
+        let widths =
+            |painter: &Painter| ["iiii", "MMMM"].map(|text| painter.width(text, 16, false));
+        let [narrow, wide] = widths(&usual);
+        assert!(narrow < wide, "{narrow} {wide}");
+        let mono = Painter::new(16, " Consolas ").unwrap();
+        assert_eq!(mono.chosen, "Consolas");
+        let [narrow, wide] = widths(&mono);
+        assert_eq!(narrow, wide);
+        for missing in ["Contoso Sans", "Wingdings"] {
+            let painter = Painter::new(16, missing).unwrap();
+            assert_eq!(painter.chosen, missing);
+            assert_eq!(widths(&painter), widths(&usual), "{missing}");
+        }
+    }
+
     #[test]
     fn text_shows_in_its_runs_and_the_rest_keeps_a_trace_of_alpha() {
-        let Some(painter) = Painter::new(16) else {
+        let Some(painter) = Painter::new(16, "") else {
             return;
         };
         let groups = vec![Group {
@@ -1015,7 +1075,7 @@ mod tests {
             ),
             network,
         ];
-        let painter = Painter::new(15).unwrap();
+        let painter = Painter::new(15, "").unwrap();
         let mut strips = Vec::new();
         for (height, style) in [48, 40].into_iter().flat_map(|height| {
             [

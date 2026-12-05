@@ -1,16 +1,19 @@
 //! Font families: the interface's and the monospaced one's cards in Language
-//! and appearance, and the dialog that chooses a family (`ModalKind::Fonts`):
-//! the installed families, searched, beside a sample of the one picked and
-//! what to expect of it (characters it lacks, digits of unequal width).
+//! and appearance, the taskbar monitor's on the components page, and the
+//! dialog that chooses a family (`ModalKind::Fonts`): the installed
+//! families, searched, beside a sample of the one picked and what to expect
+//! of it (characters it lacks, digits of unequal width).
 //!
 //! The list names each family in the interface's own face; only the picked
 //! one is drawn in its face, so that scrolling past hundreds of families
 //! loads none of them.
 use super::*;
+use crate::frontend::monitors::{MonitorPatch, taskbar_ground};
 use crate::frontend::theme::Chosen;
 use crate::frontend::widgets::{ButtonExt, Field, Tone};
 use argus_view_logic::fonts::{self, Family, FontRole};
 use gpui_kit::component::dialog::Dialog;
+use std::cell::RefCell;
 
 /// The list's rows, as high as a drop-down list's.
 const ROW: f32 = 32.;
@@ -37,45 +40,186 @@ fn followed_pick(rows: &[FontRow], picked: Option<&str>) -> Option<Option<Shared
     rows.first().map(|row| row.name.clone())
 }
 
-fn role_of(args: &Value) -> FontRole {
-    args["role"]
-        .as_str()
-        .and_then(FontRole::named)
-        .unwrap_or(FontRole::Interface)
+/// What a family is chosen for: one of the theme's (the preferences
+/// `fontFamily` and `monoFontFamily`), or the taskbar monitor's
+/// (`TaskbarMonitor::font`), which the monitor draws itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FontTarget {
+    Theme(FontRole),
+    Taskbar,
+}
+
+impl FontTarget {
+    /// The target's name in the dialog's arguments (`role`) and in control
+    /// identifiers.
+    const TASKBAR: &str = "taskbar";
+
+    fn of(args: &Value) -> Self {
+        match args["role"].as_str() {
+            Some(Self::TASKBAR) => Self::Taskbar,
+            name => Self::Theme(
+                name.and_then(FontRole::named)
+                    .unwrap_or(FontRole::Interface),
+            ),
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Theme(role) => role.as_str(),
+            Self::Taskbar => Self::TASKBAR,
+        }
+    }
+
+    /// The families offered: the taskbar shows readings and names, as the
+    /// interface does.
+    fn offers(self) -> FontRole {
+        match self {
+            Self::Theme(role) => role,
+            Self::Taskbar => FontRole::Interface,
+        }
+    }
+
+    /// The family in use while none is chosen.
+    fn default_family(self) -> SharedString {
+        match self {
+            Self::Theme(role) => theme::theme_font(role),
+            Self::Taskbar => crate::shell::taskbar_default_family().into(),
+        }
+    }
+}
+
+std::thread_local! {
+    /// What became of the taskbar monitor's family, by its name: looked up
+    /// again when the name changes or the dialog reads the installed
+    /// families again.
+    static TASKBAR_CHOSEN: RefCell<Option<(String, Chosen)>> = const { RefCell::new(None) };
+}
+
+/// Whether the taskbar monitor's family `name` (empty for none) is in use,
+/// as `theme::chosen_font` says of the theme's: the monitor sets its text in
+/// the default while the system lacks it or it cannot show the readings.
+fn taskbar_chosen(name: &str) -> Chosen {
+    if name.is_empty() {
+        return Chosen::Default;
+    }
+    TASKBAR_CHOSEN.with_borrow_mut(|known| {
+        if let Some((known, chosen)) = known.as_ref()
+            && known == name
+        {
+            return chosen.clone();
+        }
+        let shared = SharedString::from(name.to_owned());
+        let chosen = match crate::platform::family_usable(name) {
+            Some(true) => Chosen::Applied(shared),
+            Some(false) => Chosen::Unsuitable(shared),
+            None => Chosen::Missing(shared),
+        };
+        *known = Some((name.to_owned(), chosen.clone()));
+        chosen
+    })
 }
 
 impl Desktop {
-    /// The card of `role`'s family: the family in use, on a button that
-    /// opens the dialog, and a button back to the theme's. A family chosen
-    /// that is not in use says why.
+    /// The card of `role`'s family in Language and appearance.
     pub(super) fn font_setting(&self, role: FontRole, cx: &mut Context<Self>) -> AnyElement {
+        self.font_card(FontTarget::Theme(role), cx)
+    }
+
+    /// The card of the taskbar monitor's family on the components page.
+    pub(in crate::frontend) fn taskbar_font_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+        self.font_card(FontTarget::Taskbar, cx)
+    }
+
+    /// Whether the font dialog is open for the taskbar monitor.
+    pub(in crate::frontend) fn choosing_taskbar_font(&self) -> bool {
+        self.overlay.modal.as_ref().is_some_and(|modal| {
+            modal.kind == dialogs::ModalKind::Fonts
+                && FontTarget::of(&modal.args) == FontTarget::Taskbar
+        })
+    }
+
+    /// The family saved for `target`, if one is.
+    fn saved_font(&self, target: FontTarget) -> Option<String> {
+        match target {
+            FontTarget::Theme(role) => appearance::saved_family(&self.prefs, role),
+            FontTarget::Taskbar => {
+                argus_core::monitors::font_family(&self.held.settings.taskbar_monitor.font)
+            }
+        }
+    }
+
+    /// What became of the family saved for `target`.
+    fn chosen_font(&self, target: FontTarget) -> Chosen {
+        match target {
+            FontTarget::Theme(role) => theme::chosen_font(role),
+            FontTarget::Taskbar => taskbar_chosen(&self.saved_font(target).unwrap_or_default()),
+        }
+    }
+
+    /// Saves `name` (`None` for the default) as `target`'s family.
+    fn save_font(
+        &mut self,
+        target: FontTarget,
+        name: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match target {
+            FontTarget::Theme(role) => self.preference(role.key(), json!(name), window, cx),
+            FontTarget::Taskbar => self.change_monitor(
+                MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                    font: Some(name.unwrap_or_default()),
+                    ..Default::default()
+                }),
+                window,
+                cx,
+            ),
+        }
+    }
+
+    /// The card of `target`'s family: the family in use, on a button that
+    /// opens the dialog, and a button back to the default. A family chosen
+    /// that is not in use says why.
+    fn font_card(&self, target: FontTarget, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let key = role.key();
-        let (title, desc, glyph) = match role {
-            FontRole::Interface => (
+        let (key, title, desc, glyph) = match target {
+            FontTarget::Theme(FontRole::Interface) => (
+                FontRole::Interface.key(),
                 "settings.appearance.familyTitle",
                 "settings.appearance.familyDesc",
                 "FontFamilyIcon",
             ),
-            FontRole::Mono => (
+            FontTarget::Theme(FontRole::Mono) => (
+                FontRole::Mono.key(),
                 "settings.appearance.monoTitle",
                 "settings.appearance.monoDesc",
                 "MonoFontIcon",
             ),
+            FontTarget::Taskbar => (
+                "taskbarFont",
+                "components.taskbar.font.title",
+                "components.taskbar.font.desc",
+                "FontFamilyIcon",
+            ),
         };
-        let chosen = theme::chosen_font(role);
+        let chosen = self.chosen_font(target);
         let (shown, face) = match &chosen {
             Chosen::Applied(name) => (self.shown_family(name), name.clone()),
             _ => {
-                let theme = theme::theme_font(role);
-                (tr!("settings.appearance.fontDefault", name = theme), theme)
+                let default = target.default_family();
+                (
+                    tr!("settings.appearance.fontDefault", name = default),
+                    default,
+                )
             }
         };
         let error = match &chosen {
             Chosen::Missing(name) => Some(tr!("settings.appearance.fontMissing", name = name)),
-            Chosen::Unsuitable(name) => {
-                Some(tr!("settings.appearance.fontUnsuitable", name = name))
-            }
+            Chosen::Unsuitable(name) => Some(match target {
+                FontTarget::Theme(_) => tr!("settings.appearance.fontUnsuitable", name = name),
+                FontTarget::Taskbar => tr!("components.taskbar.font.unsuitable", name = name),
+            }),
             Chosen::Default | Chosen::Applied(_) => None,
         };
         // The family in use, in its own face, like a drop-down's choice.
@@ -98,7 +242,7 @@ impl Desktop {
             )
             .child(icon("ChevronRight", p.muted).size(px(12.)))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_dialog("fonts", json!({ "role": role.as_str() }), window, cx);
+                this.open_dialog("fonts", json!({ "role": target.as_str() }), window, cx);
             }))
             .into_any_element();
         let reset = self
@@ -111,7 +255,7 @@ impl Desktop {
             // A family saved but missing can be let go of too.
             .inert(chosen == Chosen::Default)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.preference(role.key(), Value::Null, window, cx);
+                this.save_font(target, None, window, cx);
             }))
             .into_any_element();
         self.setting(
@@ -143,9 +287,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let role = role_of(args);
-        args["role"] = json!(role.as_str());
-        args["picked"] = json!(appearance::saved_family(&self.prefs, role));
+        let target = FontTarget::of(args);
+        args["role"] = json!(target.as_str());
+        args["picked"] = json!(self.saved_font(target));
         args["query"] = json!("");
         self.form(appearance::FONT_SEARCH, "", window, cx);
         let input = self.overlay.forms[appearance::FONT_SEARCH].clone();
@@ -166,11 +310,11 @@ impl Desktop {
                     return;
                 };
                 modal.args["query"] = json!(query);
-                let role = role_of(&modal.args);
+                let target = FontTarget::of(&modal.args);
                 let picked = modal.args["picked"].as_str().map(str::to_owned);
                 // A search that hides the pick picks its first match, which
                 // Enter then applies.
-                if let Some(rows) = this.font_rows(role, &query)
+                if let Some(rows) = this.font_rows(target, &query)
                     && let Some(name) = followed_pick(&rows, picked.as_deref())
                 {
                     this.pick_font(name, cx);
@@ -207,34 +351,36 @@ impl Desktop {
             let _ = this.update(cx, |this, cx| {
                 this.overlay.fonts.families = Some((locale, Rc::new(families)));
                 this.overlay.fonts.reading = None;
+                // The taskbar monitor's family may have been installed since.
+                TASKBAR_CHOSEN.with_borrow_mut(|known| *known = None);
                 cx.notify();
             });
         }));
     }
 
-    /// The list the dialog shows: the theme's family first while nothing is
-    /// searched for, then the families offered for the role.
-    fn font_rows(&self, role: FontRole, query: &str) -> Option<Rc<Vec<FontRow>>> {
+    /// The list the dialog shows: the default family first while nothing is
+    /// searched for, then the families offered for the target.
+    fn font_rows(&self, target: FontTarget, query: &str) -> Option<Rc<Vec<FontRow>>> {
         let locale = argus_core::i18n::locale();
         let (read_in, families) = self.overlay.fonts.families.as_ref()?;
         // Named in another language: read again (`read_fonts`) and wait.
         if *read_in != locale {
             return None;
         }
-        let current = appearance::saved_family(&self.prefs, role);
+        let current = self.saved_font(target);
         let mut rows = Vec::new();
         if query.trim().is_empty() {
             rows.push(FontRow {
                 name: None,
                 shown: tr!(
                     "settings.appearance.fontDefault",
-                    name = theme::theme_font(role)
+                    name = target.default_family()
                 )
                 .into(),
             });
         }
         rows.extend(
-            fonts::offered(families, role, current.as_deref(), query)
+            fonts::offered(families, target.offers(), current.as_deref(), query)
                 .into_iter()
                 .map(|family| FontRow {
                     name: Some(family.name.clone().into()),
@@ -273,10 +419,10 @@ impl Desktop {
         else {
             return false;
         };
-        let role = role_of(&modal.args);
+        let target = FontTarget::of(&modal.args);
         let picked = modal.args["picked"].as_str().map(str::to_owned);
         let query = modal.args["query"].as_str().unwrap_or_default().to_owned();
-        let Some(rows) = self.font_rows(role, &query) else {
+        let Some(rows) = self.font_rows(target, &query) else {
             return false;
         };
         if rows.is_empty() {
@@ -311,11 +457,11 @@ impl Desktop {
         else {
             return;
         };
-        let role = role_of(&modal.args);
+        let target = FontTarget::of(&modal.args);
         let picked = fonts::saved(&modal.args["picked"]);
         self.close_overlay(window, cx);
-        if picked != appearance::saved_family(&self.prefs, role) {
-            self.preference(role.key(), json!(picked), window, cx);
+        if picked != self.saved_font(target) {
+            self.save_font(target, picked, window, cx);
         }
     }
 
@@ -328,10 +474,10 @@ impl Desktop {
     ) -> Dialog {
         let p = self.nav.palette;
         let id = modal.id;
-        let role = role_of(&modal.args);
+        let target = FontTarget::of(&modal.args);
         let query = modal.args["query"].as_str().unwrap_or_default();
         let picked = modal.args["picked"].as_str().map(SharedString::from);
-        let rows = self.font_rows(role, query);
+        let rows = self.font_rows(target, query);
         if rows.is_none() {
             self.read_fonts(window, cx);
         }
@@ -361,7 +507,7 @@ impl Desktop {
                 .into_any_element(),
             Some(rows) => self.font_list(rows, picked.clone(), window, cx),
         };
-        let preview = self.font_preview(role, picked.as_deref(), window, cx);
+        let preview = self.font_sample(target, picked.as_deref(), window, cx);
         dialog
             .child(
                 self.dialog_body(id).child(
@@ -394,9 +540,14 @@ impl Desktop {
                                 .child(self.dialog_title(modal.title.clone()))
                                 .child(
                                     div().text_color(p.muted).text_size(theme::font(13.)).child(
-                                        label(match role {
-                                            FontRole::Interface => "settings.fonts.interfaceDesc",
-                                            FontRole::Mono => "settings.fonts.monoDesc",
+                                        label(match target {
+                                            FontTarget::Theme(FontRole::Interface) => {
+                                                "settings.fonts.interfaceDesc"
+                                            }
+                                            FontTarget::Theme(FontRole::Mono) => {
+                                                "settings.fonts.monoDesc"
+                                            }
+                                            FontTarget::Taskbar => "settings.fonts.taskbarDesc",
                                         }),
                                     ),
                                 ),
@@ -551,11 +702,12 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The picked family's sample, in its face at the interface's sizes, and
-    /// what to expect of it.
-    fn font_preview(
-        &self,
-        role: FontRole,
+    /// The picked family's sample, in its face at the interface's sizes (on
+    /// the taskbar as the monitor draws it, for the monitor's), and what to
+    /// expect of it.
+    fn font_sample(
+        &mut self,
+        target: FontTarget,
         picked: Option<&str>,
         window: &mut Window,
         cx: &App,
@@ -566,30 +718,31 @@ impl Desktop {
             (Some(family), _) => (family.name.clone().into(), family.shown.clone()),
             // A saved family that is not installed shows in the default face,
             // as the interface does.
-            (None, Some(name)) => (theme::theme_font(role), name.to_owned()),
+            (None, Some(name)) => (target.default_family(), name.to_owned()),
             (None, None) => {
-                let theme = theme::theme_font(role);
-                (theme.clone(), theme.to_string())
+                let default = target.default_family();
+                (default.clone(), default.to_string())
             }
         };
         let mut notes = Vec::new();
         if listed.as_ref().is_some_and(|family| !family.covers) {
             notes.push(label("settings.fonts.lacksScript"));
         }
-        match role {
-            FontRole::Interface => {
+        match target {
+            FontTarget::Theme(FontRole::Interface) | FontTarget::Taskbar => {
                 if !tabular_digits(&face, window, cx) {
                     notes.push(label("settings.fonts.proportionalDigits"));
                 }
             }
-            FontRole::Mono => {
+            FontTarget::Theme(FontRole::Mono) => {
                 if listed.as_ref().is_some_and(|family| !family.monospaced) {
                     notes.push(label("settings.fonts.notMonospaced"));
                 }
             }
         }
-        let lines: Vec<AnyElement> = match role {
-            FontRole::Interface => vec![
+        let lines: Vec<AnyElement> = match target {
+            FontTarget::Taskbar => self.taskbar_sample(picked, window).into_iter().collect(),
+            FontTarget::Theme(FontRole::Interface) => vec![
                 div()
                     .text_size(theme::font(15.))
                     .font_weight(theme::LABEL_WEIGHT)
@@ -611,7 +764,7 @@ impl Desktop {
             ],
             // Language-neutral samples: a command line and a connection,
             // between documentation addresses.
-            FontRole::Mono => vec![
+            FontTarget::Theme(FontRole::Mono) => vec![
                 div()
                     .text_size(theme::font(12.))
                     .child(r"C:\Windows\System32\svchost.exe -k netsvcs -p")
@@ -680,6 +833,30 @@ impl Desktop {
             .bg(p.layer)
             .child(content)
             .into_any_element()
+    }
+
+    /// The taskbar monitor's first readings with their text in `picked` (the
+    /// default for none), on the taskbar's colour at the size it draws them;
+    /// smaller only where the dialog is too narrow.
+    fn taskbar_sample(&mut self, picked: Option<&str>, window: &mut Window) -> Option<AnyElement> {
+        let image = self.font_preview(picked.unwrap_or_default(), window)?;
+        let scale = window.scale_factor();
+        let size = image.size(0);
+        let width = u32::from(size.width) as f32 / scale;
+        let height = u32::from(size.height) as f32 / scale;
+        Some(
+            div()
+                .h(px(height + 16.))
+                .px(px(8.))
+                .flex()
+                .items_center()
+                .rounded(px(4.))
+                .bg(taskbar_ground(crate::shell::taskbar_light()))
+                .child(div().min_w_0().w(px(width)).h(px(height)).child(
+                    crate::frontend::pages::components::preview_image(image, None),
+                ))
+                .into_any_element(),
+        )
     }
 }
 

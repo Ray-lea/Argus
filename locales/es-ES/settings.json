@@ -733,6 +733,7 @@
   "fonts": {
     "interfaceDesc": "Elija la fuente del texto de la interfaz. Se aplica al hacer clic en Aplicar.",
     "monoDesc": "Elija la fuente de las rutas, las líneas de comandos y las direcciones de red. Solo se muestran fuentes monoespaciadas.",
+    "taskbarDesc": "Elija la fuente del texto del monitor en la barra de tareas. Se aplica al hacer clic en Aplicar.",
     "search": "Buscar fuentes",
     "loading": "Leyendo las fuentes instaladas…",
     "noMatch": "No hay fuentes coincidentes",

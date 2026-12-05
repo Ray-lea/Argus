@@ -1641,6 +1641,7 @@ impl Desktop {
                 "components.taskbar.size.desc",
                 vec![size],
             ),
+            self.taskbar_font_setting(cx),
             self.setting_text(
                 "taskbarOpacity",
                 "EyeIcon",
@@ -1828,7 +1829,10 @@ struct Preview {
 
 /// A preview in its box: scaled down to fit, never up, and on whole pixels
 /// at its own size. With a `span` it scales as an image that wide would.
-fn preview_image(image: Arc<RenderImage>, span: Option<u32>) -> impl IntoElement {
+pub(in crate::frontend) fn preview_image(
+    image: Arc<RenderImage>,
+    span: Option<u32>,
+) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {

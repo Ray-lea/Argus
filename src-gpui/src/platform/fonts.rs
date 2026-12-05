@@ -48,14 +48,19 @@ pub(crate) fn installed_families(locale: Locale) -> Vec<Family> {
 /// Whether the installed family `name` (in any of its names) can show
 /// interface text, or `None` when the system does not list it.
 pub(crate) fn family_usable(name: &str) -> Option<bool> {
-    let collection = system_collection(false)?;
+    find_family(&system_collection(false)?, name).map(|(_, usable)| usable)
+}
+
+/// Where the family `name` (in any of its names) is in `collection`, and
+/// whether it can show interface text; `None` when it is not there.
+pub(crate) fn find_family(collection: &IDWriteFontCollection1, name: &str) -> Option<(u32, bool)> {
     let (mut index, mut exists) = (0, BOOL(0));
     unsafe { collection.FindFamilyName(&HSTRING::from(name), &mut index, &mut exists) }.ok()?;
     if !exists.as_bool() {
         return None;
     }
     let family = unsafe { collection.GetFontFamily(index) }.ok()?;
-    Some(regular(&family).is_some_and(|font| usable(&font)))
+    Some((index, regular(&family).is_some_and(|font| usable(&font))))
 }
 
 /// The system font collection; `fresh` looks again for fonts installed

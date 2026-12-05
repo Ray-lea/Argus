@@ -214,6 +214,9 @@ struct State {
     /// The display chosen, by its key (`displays::Display::key`); empty
     /// for the primary display.
     display: String,
+    /// The family chosen for the text (`TaskbarMonitor::font`); empty for
+    /// the default.
+    font: String,
     groups: Vec<Group>,
     revision: u64,
     closed: bool,
@@ -252,6 +255,7 @@ impl Monitor {
         place: TaskbarPlace,
         look: Look,
         display: String,
+        font: String,
         test: bool,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
@@ -259,6 +263,7 @@ impl Monitor {
                 place,
                 look,
                 display,
+                font,
                 groups: Vec::new(),
                 revision: 1,
                 closed: false,
@@ -293,11 +298,12 @@ impl Monitor {
         self.shared.post(CHANGED);
     }
 
-    pub fn place(&self, place: TaskbarPlace, look: Look, display: String) {
+    pub fn place(&self, place: TaskbarPlace, look: Look, display: String, font: String) {
         self.update(|state| {
             state.place = place;
             state.look = look;
             state.display = display;
+            state.font = font;
         });
     }
 
@@ -1203,12 +1209,19 @@ impl Worker {
         let font = super::taskbar_draw::font_size(
             super::taskbar_draw::size_scale(across, scale) * state.look.size.factor(),
         );
-        if self
-            .painter
-            .as_ref()
-            .is_none_or(|painter| painter.font != font || painter.locale_tag != locale_tag)
-        {
-            self.painter = Painter::new(font);
+        if self.painter.as_ref().is_none_or(|painter| {
+            painter.font != font || painter.chosen != state.font || painter.locale_tag != locale_tag
+        }) {
+            // Widths measured in another family hold no room in this one
+            // (`Reserve::start` lets go of another size's itself).
+            if self
+                .painter
+                .as_ref()
+                .is_some_and(|painter| painter.chosen != state.font)
+            {
+                self.reserve = Default::default();
+            }
+            self.painter = Painter::new(font, &state.font);
             self.image.clear();
             self.distinct_revisions = 0;
             self.reserve_dirty_until = None;

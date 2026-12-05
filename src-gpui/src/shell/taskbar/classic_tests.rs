@@ -91,6 +91,7 @@ impl Fixture {
                     ..Default::default()
                 },
                 display: String::new(),
+                font: String::new(),
                 groups,
                 revision: 1,
                 closed: false,
