@@ -630,17 +630,21 @@ export default function Replica({
   const [bandFits, setBandFits] = useState(true);
   useIsoLayoutEffect(() => {
     const el = processPage.current;
-    const body = el?.closest<HTMLElement>(".a-body");
+    const area = el?.closest<HTMLElement>(".a-content");
+    const body = area?.closest<HTMLElement>(".a-body");
     const bar = body?.querySelector<HTMLElement>(".a-page-bar");
     const status = body?.querySelector<HTMLElement>(".a-status");
     const header = el?.querySelector<HTMLElement>(".a-thead");
-    if (!el || !body || !bar || !status || !header) return;
+    if (!el || !area || !body || !bar || !status || !header) return;
     const measure = () => {
       const rowHeight = el.querySelector<HTMLElement>(".a-tr[data-row]")?.offsetHeight || 30;
       const tableChrome = header.offsetHeight + 10 + 2;
       const tableMinimum = tableChrome + rowsThroughFirstProcess * rowHeight;
-      body.style.setProperty("--a-process-table-min", tableMinimum + "px");
-      body.style.setProperty("--a-process-bar-max", Math.max(38, body.clientHeight - status.offsetHeight - tableMinimum) + "px");
+      // Each limit goes on the element that reads it and is registered as not
+      // inherited (replica.css), so a new value restyles that element alone.
+      // Set on .a-body, every change restyled the whole page under it.
+      area.style.setProperty("--a-process-table-min", tableMinimum + "px");
+      bar.style.setProperty("--a-process-bar-max", Math.max(38, body.clientHeight - status.offsetHeight - tableMinimum) + "px");
       const pageHeight = body.clientHeight - bar.offsetHeight - status.offsetHeight;
       const requiredRows = vitalsMode === "auto" ? Math.max(10, rowsThroughFirstProcess) : rowsThroughFirstProcess;
       setBandFits(pageHeight >= 138 + tableChrome + requiredRows * rowHeight);
@@ -650,8 +654,8 @@ export default function Replica({
     for (const element of [body, bar, status, header]) observer.observe(element);
     return () => {
       observer.disconnect();
-      body.style.removeProperty("--a-process-table-min");
-      body.style.removeProperty("--a-process-bar-max");
+      area.style.removeProperty("--a-process-table-min");
+      bar.style.removeProperty("--a-process-bar-max");
     };
   }, [page, rowsThroughFirstProcess, vitalsMode]);
   const bandShown = vitalsMode !== "hide" && bandFits;

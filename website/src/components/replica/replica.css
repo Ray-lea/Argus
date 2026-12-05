@@ -953,6 +953,17 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   min-width: 0;
   min-height: 0;
 }
+/* The processes page sets these on the elements that read them (Replica.tsx).
+   Registered as not inherited, a new value restyles only that element and
+   not the table inside it. */
+@property --a-process-table-min {
+  syntax: "*";
+  inherits: false;
+}
+@property --a-process-bar-max {
+  syntax: "*";
+  inherits: false;
+}
 .a-body.has-process-table {
   overflow-y: auto;
 }
