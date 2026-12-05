@@ -788,7 +788,7 @@
   transform: none;
 }
 .stage.is-full .tour-chip {min-width:0}
-.stage.is-full :is(.tour-text, .tour-hint) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage.is-full .tour-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stage.is-full:has(.w-task-monitor.at-start) .tour-bar {bottom:calc((100cqh - 1080px * var(--k))/2 + 48px * var(--k) + 6px)}
 .stage.is-full .tb-weather {
   visibility: hidden;
@@ -816,6 +816,43 @@
   inset: 0;
   z-index: 5;
   pointer-events: none;
+}
+/* How to take the window: beside the visitor's own pointer for a moment, as
+   it moves on the window while the tour plays (HeroTour.tsx places it). */
+.tour-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-solid) 90%, transparent);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms ease,
+    visibility 0s linear 180ms;
+}
+.tour-tip.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 180ms ease,
+    visibility 0s;
+}
+.tour-tip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .tour-cursor {
   position: absolute;
@@ -907,26 +944,10 @@
     transform: scale(0.8);
   }
 }
-/* The step on show, and in its place for a moment how to take the window. */
-.tour-say {
-  display: grid;
+.tour-text {
   flex: 1;
-  min-width: 0;
-}
-.tour-text,
-.tour-hint {
-  grid-area: 1 / 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  transition: opacity 220ms ease;
-}
-.tour-hint,
-.tour-say[data-hint] .tour-text {
-  opacity: 0;
-}
-.tour-say[data-hint] .tour-hint {
-  opacity: 1;
 }
 .tour-chip button {
   height: 26px;
