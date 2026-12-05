@@ -246,6 +246,83 @@ async function heading(page, label) {
   await page.waitFor((expected) => document.querySelector(".a-perf-body h2")?.textContent.trim() === expected, label);
 }
 
+async function openCompactDeviceMenu(page, base) {
+  await openPreview(page, base + "/en/");
+  await clickSelector(page, '[data-tour="nav-performance"]');
+  await resizeWindow(page, 309, 480);
+  await clickSelector(page, picker);
+  await revealAndClick(page, visibilityOwner);
+}
+
+export async function checkPickerReflow(browser, base, output) {
+  const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+  try {
+    await openCompactDeviceMenu(page, base);
+    const checkbox = deviceSubmenu + ' [role="menuitemcheckbox"]';
+    const count = await page.eval((selector) => document.querySelectorAll(selector).length, checkbox);
+    assert(count > 2);
+    for (let index = 2; index < count; index++) await revealAndClick(page, checkbox + `[data-entry="${index}"]`);
+    await dismissDeviceMenu(page);
+    await clickSelector(page, picker);
+    const bounds = () => page.eval(() => {
+      const root = document.querySelector(".a-menu");
+      const frame = root.closest(".a-window");
+      const rect = root.getBoundingClientRect();
+      const client = frame.getBoundingClientRect();
+      return { top: rect.top - client.top, bottom: client.bottom - rect.bottom, height: rect.height, choices: root.querySelectorAll('[role="menuitemcheckbox"]').length };
+    });
+    const small = await bounds();
+    assert.equal(small.choices, 2);
+    await captureWindow(page, output, "picker-before-growth.png");
+    await revealAndClick(page, visibilityOwner);
+    const submenuOrigin = () => page.eval((selector) => {
+      const { x, y } = document.querySelector(selector).getBoundingClientRect();
+      return [x, y];
+    }, deviceSubmenu);
+    const origin = await submenuOrigin();
+    for (let index = 2; index < count; index++) {
+      await revealAndClick(page, checkbox + `[data-entry="${index}"]`);
+      assert.deepEqual(await submenuOrigin(), origin, "Restoring a device keeps the open submenu under the pointer");
+    }
+    await page.key("ArrowLeft", { code: "ArrowLeft", keyCode: 37 });
+    await page.waitFor(() => !document.querySelector(".a-menu + .a-menu"));
+    const expanded = await bounds();
+    await captureWindow(page, output, "picker-after-growth.png");
+    assert.equal(expanded.choices, count);
+    assert(expanded.height > small.height, "Restoring devices grows the open root menu");
+    assert(expanded.top >= -1 && expanded.bottom >= -1, `The expanded picker fits the frame: ${JSON.stringify(expanded)}`);
+    return { small, expanded };
+  } finally {
+    await page.close();
+  }
+}
+
+export async function checkPickerPointerKeyboard(browser, base, output) {
+  const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+  try {
+    await openCompactDeviceMenu(page, base);
+    const battery = deviceSubmenu + ' [role="menuitemcheckbox"]:last-child';
+    await revealAndClick(page, battery);
+    const outside = await page.eval(() => {
+      const frame = document.querySelector(".stage .window").getBoundingClientRect();
+      return { x: frame.right + 12, y: frame.top + 16 };
+    });
+    await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...outside });
+    await page.waitFor((selector) => document.activeElement?.matches(selector + ":not(:hover)"), battery);
+    const checked = () => page.eval((selector) => document.querySelector(selector)?.getAttribute("aria-checked"), battery);
+    const states = [await checked()];
+    await page.key("Enter", { code: "Enter", keyCode: 13 });
+    states.push(await checked());
+    await captureWindow(page, output, "picker-after-pointer-leave-enter.png");
+    await page.key(" ", { code: "Space", keyCode: 32 });
+    states.push(await checked());
+    assert.deepEqual(states, ["false", "true", "false"], "Enter and Space toggle the focused Battery checkbox after the pointer leaves");
+    return states;
+  } finally {
+    await page.close();
+  }
+}
+
 export async function checkPerformanceCompact(browser, base, output) {
   const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
   try {

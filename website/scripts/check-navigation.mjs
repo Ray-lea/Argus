@@ -7,6 +7,8 @@ import { Browser } from "./browser.mjs";
 import { checkDemoMotion } from "./check-demo-motion.mjs";
 import {
   checkPerformanceCompact,
+  checkPickerPointerKeyboard,
+  checkPickerReflow,
   checkPickerZoom,
   checkProcessOverviewCompact,
   checkWindowCaptionWithExpandedSideNavigation,
@@ -43,6 +45,8 @@ async function clean(page, where) {
 try {
   await checkDemoMotion(browser, base);
   results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });
+  results.push({ pickerReflow: await checkPickerReflow(browser, base, output) });
+  results.push({ pickerPointerKeyboard: await checkPickerPointerKeyboard(browser, base, output) });
   results.push({ pickerZoom: await checkPickerZoom(browser, base) });
   const processOverviewCompact = await checkProcessOverviewCompact(browser, base, output);
   results.push({ processOverviewCompact });
