@@ -26,6 +26,8 @@ mod sampler;
 mod settings;
 mod shell;
 mod subclass;
+#[cfg(target_os = "windows")]
+mod system_fonts;
 mod tasks;
 mod tray_anchor;
 mod update_check;

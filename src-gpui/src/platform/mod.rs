@@ -2,10 +2,6 @@
 #[cfg(target_os = "windows")]
 mod collation;
 #[cfg(target_os = "windows")]
-mod fonts;
-#[cfg(target_os = "windows")]
-pub(crate) use fonts::{family_usable, find_family, installed_families};
-#[cfg(target_os = "windows")]
 mod regional;
 #[cfg(target_os = "windows")]
 mod windows;

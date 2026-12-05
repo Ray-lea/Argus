@@ -332,7 +332,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`；两项按 DirectWrite 的英文家族名保存，空值为主题字体。选定字体缺少的字符先回退到该列表中的其余字体，再回退到界面语言对应的 `japanese`、`korean`、`traditionalChinese` 或 `fallback` 列表（`argus_view_logic::fonts::fallbacks`）。
 
-保存的字体未安装、为符号字体或不含拉丁字母时（`platform::fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
+保存的字体未安装、为符号字体或不含拉丁字母时（`system_fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
 
 所用字体变化时 `theme::font_epoch` 递增。列宽测量（`NativeTable` 的字号与字体代际）和页面栏级别的宽度记录都带上它，换字体后重新测量；其余按字体缓存的测量以 `cx.theme().font_family` 为键。字体选择对话框在后台线程读取已安装的字体，列表只用界面字体绘制名称，仅预览选中的一项，滚动列表不会加载其余字体。
 

@@ -557,7 +557,7 @@ fn resolve_families(cx: &App) {
     let chosen = choice.clone().map(|name| match name {
         None => Chosen::Default,
         Some(name) if !installed(&name) => Chosen::Missing(name),
-        Some(name) if crate::platform::family_usable(&name) == Some(false) => {
+        Some(name) if crate::system_fonts::family_usable(&name) == Some(false) => {
             Chosen::Unsuitable(name)
         }
         Some(name) => Chosen::Applied(name),

@@ -238,7 +238,7 @@ pub(crate) fn default_family() -> &'static str {
     FOUND.get_or_init(|| {
         FAMILIES
             .into_iter()
-            .find(|name| crate::platform::family_usable(name) == Some(true))
+            .find(|name| crate::system_fonts::family_usable(name) == Some(true))
             .unwrap_or(FAMILIES[0])
     })
 }
@@ -303,12 +303,12 @@ impl Painter {
             // A chosen family not found may have been installed since the
             // collection was last read.
             if let Some(name) = chosen.as_deref()
-                && crate::platform::find_family(&collection, name).is_none()
+                && crate::system_fonts::find_family(&collection, name).is_none()
             {
                 collection = read(true).unwrap_or(collection);
             }
             let picked = chosen.as_deref().and_then(|name| {
-                crate::platform::find_family(&collection, name)
+                crate::system_fonts::find_family(&collection, name)
                     .filter(|(_, usable)| *usable)
                     .map(|(index, _)| (HSTRING::from(name), index))
             });

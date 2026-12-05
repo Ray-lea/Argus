@@ -110,7 +110,7 @@ fn taskbar_chosen(name: &str) -> Chosen {
             return chosen.clone();
         }
         let shared = SharedString::from(name.to_owned());
-        let chosen = match crate::platform::family_usable(name) {
+        let chosen = match crate::system_fonts::family_usable(name) {
             Some(true) => Chosen::Applied(shared),
             Some(false) => Chosen::Unsuitable(shared),
             None => Chosen::Missing(shared),
@@ -343,7 +343,7 @@ impl Desktop {
             let families = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut families = crate::platform::installed_families(locale);
+                    let mut families = crate::system_fonts::installed_families(locale);
                     fonts::sort(&mut families, argus_view_logic::collation::compare);
                     families
                 })

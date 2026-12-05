@@ -326,7 +326,7 @@ pub(in crate::frontend) struct OverlayModalState {
 }
 
 /// The installed font families the font dialog lists, read off the
-/// interface's thread (`platform::installed_families`) each time it opens;
+/// interface's thread (`system_fonts::installed_families`) each time it opens;
 /// the last list shows meanwhile, if it was read in the same language.
 #[derive(Default)]
 pub(in crate::frontend) struct FontCatalog {
