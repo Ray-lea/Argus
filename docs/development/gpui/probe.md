@@ -13,7 +13,8 @@
 | 命令 | 作用 |
 | --- | --- |
 | `app <JSON>` | 向测试实例的标准输入转发一行测试控制 JSON |
-| `size <宽> <高>` | 调整客户区的物理尺寸，输出带 `qpc100ns` 的 `resized` |
+| `size <宽> <高>` | 把客户区调整为该逻辑尺寸，输出 `resized`。按窗口的 DPI 换算为物理像素并向上取整，100% 缩放下与物理尺寸相同 |
+| `size <宽> <高> px` | 把客户区调整为该物理尺寸，输出 `resized`。用于须固定画面像素数的测量，如 `perf-native.mjs` 及其场景 |
 | `move <dx> <dy>` | 移动窗口，每个方向不超过 32 像素 |
 | `hide` | 隐藏窗口 |
 | `show` | 不激活地显示在最底层，并输出 `restoring` |
@@ -27,6 +28,8 @@
 | `observe <进程 ID,…>` | 替换额外观测的进程 |
 | `commit-limit <MiB>` | 设置测试作业的提交上限（128 MiB 至 2 GiB） |
 | `clock` | 安装时钟钩子，见[环境变量](../environment.md#窗口探针) |
+
+`size` 以逻辑像素为单位，与步骤文件的 `window`、`ui-shots.mjs` 的 `--width`、`--height` 和界面布局一致，同一步骤文件在任何显示缩放下得到相同的布局。`resized` 的 `width`、`height` 是调整后客户区的物理像素，`dpi` 是窗口的 DPI，`qpc100ns` 是调整生效的时刻。`shown` 同样带 `dpi`。按物理像素理解 `size` 的旧探针不在 `started` 中给出 `logicalSize`，`ui-shots.mjs`、`perf-native.mjs` 等脚本遇到这样的探针时要求重新构建；工作树没有自己的探针时借用主检出的那一份（`scripts/lib/window-probe.mjs`），它同样需要重新构建。
 
 `record` 与 `stop` 由脚本自己发送，步骤的 `probe` 不接受。录制命令为 `record [--from-first-frame] <目录> <毫秒> [左 上 宽 高]`。开始下一段录制时，上一段在后台写出。
 

@@ -7,7 +7,7 @@ import { repeatUntil, waitForLayout } from "../lib/perf-steps.mjs";
 test("an early final timer does not repeat the first resize", async () => {
   let elapsed = 0;
   const sent = [];
-  const steps = [{ probe: "size 3840 2160", waitMs: 25 }, { waitMs: 1000 }];
+  const steps = [{ probe: "size 3840 2160 px", waitMs: 25 }, { waitMs: 1000 }];
   await repeatUntil(steps, 35, item => sent.push(item), async ms => {
     assert(sent.length <= 2, "the first resize ran again");
     elapsed += sent.length === 2 ? ms - 0.25 : ms;

@@ -63,7 +63,7 @@ cargo build --release -p argus-window-probe --features capture
 | `--live` | 改用实时数据，此时按键、单击与拖动不生效 |
 | `--fixture <文件>` | 指定其他模拟快照 |
 | `--theme`、`--language` | 设定外观与语言 |
-| `--width`、`--height` | 指定客户区的物理尺寸 |
+| `--width`、`--height` | 指定客户区的逻辑尺寸，代替步骤文件的 `window` |
 | `--keep-executable` | 保留程序副本，留作之后对照的基准程序 |
 
 ### 输出与结果
@@ -93,6 +93,8 @@ cargo build --release -p argus-window-probe --features capture
 ### 步骤文件的格式
 
 步骤文件是步骤数组，或 `{ "about": "…", "window": [宽, 高], "run": {...}, "steps": [...] }` 形式的对象。
+
+`window` 与探针命令 `size` 的尺寸都是逻辑像素，与界面布局相同：显示缩放为 125% 时，`"size 720 560"` 得到 900×700 个物理像素的客户区，布局与 100% 下一致。截图中的坐标（`crop` 与 `sheet` 的 `region`）是图像的物理像素。
 
 `about` 说明这组步骤检查什么，仓库里的步骤文件都要有。每个步骤文件的用途、它用到的测试控制与检查字段都写在 `about` 里，`node scripts/ui-steps.mjs --list` 列出全部文件及其说明。
 

@@ -45,6 +45,14 @@ export function settles(step, live) {
   return !live && ["control", "probe", "record", "wait"].some((kind) => kind in step);
 }
 
+/**
+ * Whether a step resizes the window with the probe's `size`: logical pixels
+ * like the file's `window`, which only a probe that says `logicalSize` takes.
+ */
+export function resizes(step) {
+  return /^size\b/.test(step.probe ?? "");
+}
+
 const region = (value, where) => {
   assert(
     Array.isArray(value) && value.length === 4 && value.every((n) => Number.isInteger(n) && n >= 0),
@@ -76,6 +84,8 @@ export function parseSteps(value) {
     const step = { ...raw };
     if ("control" in step) assert(step.control && typeof step.control === "object", `${where}: control must be an object`);
     if ("probe" in step) assert(typeof step.probe === "string" && !/^(stop|record)\b/.test(step.probe), `${where}: probe takes a command other than stop or record`);
+    if (resizes(step))
+      assert(/^size [1-9]\d* [1-9]\d*( px)?$/.test(step.probe), `${where}: size takes a width and a height in logical pixels, or in physical ones followed by px`);
     if ("wait" in step) assert(Number.isFinite(step.wait) && step.wait >= 0, `${where}: wait is milliseconds`);
     if ("settle" in step) assert(typeof step.settle === "boolean", `${where}: settle is true or false`);
     if ("inspect" in step) {

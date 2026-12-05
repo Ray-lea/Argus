@@ -8,6 +8,17 @@ import { dirname, resolve } from "node:path";
 
 export const PROBE = "target/release/argus-window-probe.exe";
 
+/**
+ * Why the probe at `path`, whose `started` event this is, cannot take this
+ * checkout's `size` commands, or null. A probe built before `size W H` took
+ * logical pixels sizes the window in physical ones, which only agrees at
+ * 100 % display scale, and stops at `size W H px`.
+ */
+export function outdatedSize(started, path) {
+  if (started?.logicalSize) return null;
+  return `${path} predates "size" in logical pixels: rebuild it, e.g. cargo build --release -p argus-window-probe --features capture`;
+}
+
 /** The folder of the main checkout of the repository at `cwd`, or null. */
 export function mainCheckout(cwd = process.cwd(), run = execFileSync) {
   try {

@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
 import { compareChartPixels, pixels } from "./lib/capture-pixels.mjs";
-import { windowProbe } from "./lib/window-probe.mjs";
+import { outdatedSize, windowProbe } from "./lib/window-probe.mjs";
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
 const label = process.argv[2] ?? `smoke-${Date.now()}`;
@@ -185,11 +185,12 @@ createInterface({ input: child.stdout }).on("line", (line) => {
   }
 });
 const send = (control) => child.stdin.write(`app ${JSON.stringify(control)}\n`);
-const resizeLogical = (width, height) => {
-  // The probe accepts physical pixels; manifest window bounds are logical.
-  const scale = events.findLast((event) => event.event === "ui-conditions")?.dpiScale;
-  assert(Number.isFinite(scale) && scale > 0, "window scale missing before resize");
-  child.stdin.write(`size ${Math.ceil(width * scale)} ${Math.ceil(height * scale)}\n`);
+// The probe's `size` takes logical pixels, like the manifest's window bounds,
+// and physical ones followed by `px`.
+const resize = (width, height, physical = false) => {
+  const outdated = outdatedSize(events.find((event) => event.event === "started"), probe);
+  assert(!outdated, outdated);
+  child.stdin.write(`size ${width} ${height}${physical ? " px" : ""}\n`);
 };
 const capture = async (name, keepPointer = false, inspect = true, references) => {
   if (inspect) {
@@ -260,7 +261,7 @@ try {
     const width = shown.width + 1600 - header.readUInt32BE(16);
     const height = shown.height + 1000 - header.readUInt32BE(20);
     const resizeStart = events.length;
-    child.stdin.write(`size ${width} ${height}\n`);
+    resize(width, height, true);
     for (let i = 0; i < 100 && !events.slice(resizeStart).some(e => e.event === "resized" && e.width === width && e.height === height); i++) await sleep(50);
     assert(events.slice(resizeStart).some(e => e.event === "resized" && e.width === width && e.height === height), "README capture dimensions unavailable");
     const appearance = async command => {
@@ -319,10 +320,10 @@ try {
       await sleep(1000);
       await capture("hovered-performance",true);
       send({pointerOutside:true});
-      resizeLogical(metadata.window.minWidth, metadata.window.minHeight);
+      resize(metadata.window.minWidth, metadata.window.minHeight);
       await sleep(1800);
       await capture("live-narrow");
-      resizeLogical(metadata.window.width, metadata.window.height);
+      resize(metadata.window.width, metadata.window.height);
       await sleep(1800);
       await capture("live-resized");
     }
@@ -373,7 +374,7 @@ try {
     if (widthFlag >= 0 || heightFlag >= 0) {
       const width = Number(process.argv[widthFlag + 1]), height = Number(process.argv[heightFlag + 1]);
       assert(widthFlag >= 0 && heightFlag >= 0 && Number.isInteger(width) && width > 0 && Number.isInteger(height) && height > 0, "invalid chart test dimensions");
-      child.stdin.write(`size ${width} ${height}\n`);
+      resize(width, height, true);
       for (let i = 0; i < 100 && !events.some(e => e.event === "resized" && e.width === width && e.height === height); i++) await sleep(50);
       assert(events.some(e => e.event === "resized" && e.width === width && e.height === height), "chart test dimensions unavailable");
     }
@@ -877,16 +878,16 @@ try {
       await capture(name);
     }
     send({ page: "processes", language: "zh-CN", theme: "light", navPosition: "top" });
-    resizeLogical(metadata.window.minWidth, metadata.window.minHeight);
+    resize(metadata.window.minWidth, metadata.window.minHeight);
     await sleep(800);
     await capture("narrow");
     send({ page: "performance", device: "cpu", cpuMode: "overall" });
     await sleep(800);
     await capture("narrow-performance");
-    resizeLogical(1600, 1000);
+    resize(1600, 1000);
     await sleep(800);
     await capture("large-performance");
-    resizeLogical(...COMPLETE_WINDOW);
+    resize(...COMPLETE_WINDOW);
     await sleep(800);
     for (const [name, state] of overviewStates) {
       send(state);
