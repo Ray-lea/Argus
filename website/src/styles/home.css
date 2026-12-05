@@ -984,6 +984,17 @@
 .section-head p span {
   color: var(--ink-3);
 }
+/* Centred text breaks between phrases (at punctuation and spaces) rather than
+   inside a Chinese word, in lines of about equal length. */
+.lead,
+.intro p,
+.section-head p,
+.cta-inner > p,
+.fine {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
 
 /* Sections */
 .section {
@@ -1634,6 +1645,10 @@
 .cell-community {
   grid-column: span 5;
 }
+/* As tall as the chart beside it: the rows share the extra height. */
+.cell-repo {
+  justify-content: space-between;
+}
 .cell-activity,
 .cell-build {
   grid-column: span 7;
@@ -1709,7 +1724,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: auto;
   padding-top: 18px;
 }
 .commit-bars {
@@ -2688,11 +2702,17 @@
   color: var(--ink-2);
   font-size: 0.875rem;
 }
+/* The swatches follow the text; the sample keeps to the foot of the card, level
+   with its neighbour's chart. */
 .accent {
   display: grid;
+  flex: 1;
+  grid-template-rows: auto 1fr;
   gap: 16px;
-  margin-top: auto;
   padding-top: 8px;
+}
+.accent > .accent-sample {
+  align-self: end;
 }
 .accent-swatches {
   display: flex;

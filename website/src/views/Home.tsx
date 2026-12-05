@@ -547,7 +547,8 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </SiteLink>
           </div>
           <p className="fine">
-            {r.tag} · {site.translations[lang].operatingSystem} ·
+            {/* "Windows 11" stays on one line. */}
+            {r.tag} · {site.translations[lang].operatingSystem.replace(/Windows (\d)/g, "Windows $1")} ·{" "}
             <SiteLink lang={lang} href={stable.base}>
               {localize(lang, en ? "Documentation (Chinese)" : "使用文档")}
             </SiteLink>
