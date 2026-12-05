@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Provider } from "@/components/provider";
 import { origin } from "./site";
-import { choiceKeys, languageInfo, languages, offerMark, type Language } from "./languages";
+import { windowWait } from "@/components/home/windowWait";
+import { choiceKeys, languageInfo, languages, localized, offerMark, type Language } from "./languages";
 import { clientMessagesFor } from "./site-i18n";
 
 export const metadata: Metadata = {
@@ -45,6 +46,7 @@ export function RootLayout({ lang, children }: { lang: Language; children: React
         {lang === "zh" && <script dangerouslySetInnerHTML={{ __html: entry }} />}
         <script dangerouslySetInnerHTML={{ __html: place }} />
         <script dangerouslySetInnerHTML={{ __html: offerMark(lang) }} />
+        <script dangerouslySetInnerHTML={{ __html: windowWait(localized(lang, "/")) }} />
       </head>
       <body>
         <Provider lang={lang} messages={clientMessagesFor(lang)}>{children}</Provider>

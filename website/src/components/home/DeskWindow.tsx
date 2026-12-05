@@ -1,6 +1,7 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { windowWaitKey } from "./windowWait";
 
 // The demo window on the home page's desktop, whose size follows the page
 // (home.css, .desk). It opens at five sixths of the desktop's width in the
@@ -32,6 +33,25 @@ export default function DeskWindow({ resizable = true, children }: { resizable?:
   // Null until the visitor moves or resizes the window.
   const [rect, setRect] = useState<Rect | null>(null);
   const placed = rect !== null;
+  // The window waited unopened (windowWait.ts) while the server's render would
+  // have changed under the visitor. Two frames after hydration the demo's own
+  // renders, the columns fitted among them, are on screen: it opens when its
+  // opening was due, or at once if that time has passed.
+  useEffect(() => {
+    const html = document.documentElement;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!(windowWaitKey in html.dataset)) return;
+        const opening = self.current
+          ?.getAnimations()
+          .find((a): a is CSSAnimation => a instanceof CSSAnimation && a.animationName === "window-open");
+        const due = Number(opening?.effect?.getTiming().delay ?? 0);
+        if (opening && Number(opening.currentTime) > due) opening.currentTime = due;
+        delete html.dataset[windowWaitKey];
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   useEffect(() => {
     const desk = self.current?.parentElement;
     if (!placed || !desk) return;

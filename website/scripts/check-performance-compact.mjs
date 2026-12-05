@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+/** In the page: the demo has hydrated and its window has opened, which it does only then (windowWait.ts). */
+export const demoOpen = () => {
+  const app = document.querySelector(".argus-app");
+  return (
+    !!app &&
+    Object.keys(app).some((key) => key.startsWith("__reactFiber")) &&
+    getComputedStyle(app.closest(".window") ?? app).visibility === "visible"
+  );
+};
+
 async function clickAt(page, point, clickCount = 1) {
   await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
   await page.send("Input.dispatchMouseEvent", {
@@ -228,10 +238,7 @@ const deviceSubmenu = rootMenu + " + .a-menu";
 
 async function openPreview(page, url) {
   await page.goto(url);
-  await page.waitFor(() => {
-    const app = document.querySelector(".argus-app");
-    return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
-  });
+  await page.waitFor(demoOpen);
   await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
   await clickFullScreen(page);
   await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
@@ -400,10 +407,7 @@ export async function checkPickerZoom(browser, base) {
   const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
   try {
     await page.goto(base + "/ru/");
-    await page.waitFor(() => {
-      const app = document.querySelector(".argus-app");
-      return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
-    });
+    await page.waitFor(demoOpen);
     await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
     await clickFullScreen(page);
     await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
@@ -645,10 +649,7 @@ export async function checkProcessOverviewCompact(browser, base, output) {
     const run = { scalePercent, requestedWindow: { width: 309, height: 312 } };
     try {
       await page.goto(base + "/");
-      await page.waitFor(() => {
-        const app = document.querySelector(".argus-app");
-        return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
-      });
+      await page.waitFor(demoOpen);
       await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
       await clickFullScreen(page);
       await page.waitFor(() => document.querySelector(".stage")?.classList.contains("is-full"));
@@ -698,10 +699,7 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
     const screenshotScale = fontSize === 13 ? String(scalePercent) : `${scalePercent}-font${fontSize}`;
     try {
       await page.goto(base + "/");
-      await page.waitFor(() => {
-        const app = document.querySelector(".argus-app");
-        return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
-      });
+      await page.waitFor(demoOpen);
       await page.eval(() => document.querySelector(".stage")?.scrollIntoView({ block: "center", behavior: "instant" }));
       await clickFullScreen(page);
       await page.waitFor(() => document.querySelector(".stage")?.classList.contains("is-full"));

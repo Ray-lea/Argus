@@ -743,8 +743,10 @@ export function useColumnWidths(
   totals: Record<string, string>,
 ): ColumnWidths {
   // The server knows no fonts: the first render keeps the designed widths.
+  // Hydration fits them in its own task, so that the window, which waits for
+  // the frames after it (DeskWindow.tsx), never opens on the designed ones.
   const [ready, setReady] = useState(hydrated);
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
     hydrated = true;
     setReady(true);
   }, []);

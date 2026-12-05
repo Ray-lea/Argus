@@ -280,6 +280,10 @@
   width: var(--ww);
   height: var(--wh);
 }
+/* Unopened while it waits for the demo to come alive (windowWait.ts). */
+:root[data-window-wait] .window {
+  visibility: hidden;
+}
 /* Resize borders: 8 px wide, mostly outside the frame, corners on top. */
 .win-edge {
   position: absolute;

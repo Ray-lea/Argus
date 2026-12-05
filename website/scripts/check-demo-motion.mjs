@@ -1,14 +1,13 @@
 // Checks that depend on real animation frames run outside the reduced-motion navigation suite.
 import assert from "node:assert/strict";
+import { demoOpen } from "./check-performance-compact.mjs";
 
 export async function checkDemoMotion(browser, base) {
   const page = await browser.newPage({ width: 1440, height: 900, reducedMotion: false });
   try {
     await page.goto(base + "/");
-    await page.waitFor(() => {
-      const app = document.querySelector(".argus-app");
-      return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
-    });
+    // The pointer over the open window takes over the tour, which would otherwise start and change pages.
+    await page.waitFor(demoOpen);
     await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
     const point = await page.eval(() => {
       const b = document.querySelector(".a-brand").getBoundingClientRect();
