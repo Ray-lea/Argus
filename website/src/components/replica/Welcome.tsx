@@ -306,7 +306,7 @@ export default function Welcome({
         <Heading
           icon="shield"
           title="特权服务（可选）"
-          body="Argus 默认以标准权限运行，部分系统进程的信息无法读取，也无法结束或调整。可选的特权服务在后台以 SYSTEM 身份运行，安装后可以："
+          body="Argus 当前以管理员身份运行，进程管理操作无需特权服务；内核传感器和任务管理器替换仍需安装服务。可选的特权服务在后台以 SYSTEM 身份运行，安装后可以："
         />
         <List
           items={[
@@ -320,7 +320,6 @@ export default function Welcome({
         <Note warning>
           授权属于当前 Windows 账户：此账户下的任何程序都能调用这些功能，相当于获得部分管理员权限。请只在自己使用的账户上安装。
         </Note>
-        <Note>Argus 当前以管理员身份运行，进程管理操作无需特权服务；内核传感器和任务管理器替换仍需安装服务。</Note>
         <State text={`已连接 · ${appVersion}`} hint="接下来可以选择内核传感器和系统任务管理器替换。" done />
       </>
     ),
