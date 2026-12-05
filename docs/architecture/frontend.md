@@ -213,7 +213,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 随整个桌面一同重放过的区域，之后仍可单独重放。区域渲染计数、实时图表变换栈和卡片内标题标记通过 `state.rs` 的 RAII 守卫在作用域结束时自动恢复。
 
-**历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一投影实时 `ProcessRow` 与已录制 JSON，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
+**历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一读取实时 `ProcessRow` 与历史记录中的 `FrameProcess` 或 `TableProcess`，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
 
 ### 表格滚动的重绘
 

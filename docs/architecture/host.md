@@ -10,7 +10,7 @@
 
 `native_runtime.rs` 提供静态类型的 `HostServices`（`Host`）、合并的 `HostEvent` 队列及主线程调度，不使用动态服务定位器。`Host` 持有的状态定义在不引用它的模块中：快捷键的规则与状态机在 `hotkey.rs`，更新的状态在 `update_state.rs`，托盘锚点的几何在 `tray_anchor.rs`。
 
-`app_command.rs` 定义强类型的 `AppCommand`、`AppReply` 与 `HostActionError`，`commands/dispatch.rs` 的 `execute` 把每条命令交给对应的用例。后台命令在 `cx.background_executor` 上直接调度，密码凭据以 `SecretString` 按值传递。`AppReply::OptionalText` 将可选文本缓存为字符串或 JSON `null`，供系统调试器查询等轮询命令去重复用。
+`app_command.rs` 定义强类型的 `AppCommand`、`AppReply` 与 `HostActionError`，`commands/dispatch.rs` 的 `execute` 把每条命令交给对应的用例。后台命令在 `cx.background_executor` 上直接调度，密码凭据以 `SecretString` 按值传递。系统调试器查询等轮询命令以 `AppReply::OptionalText` 返回可选文本，界面以 `Heard<String>` 区分尚未回答、已回答为空与已有文本，并去重复用同一回答。
 
 `commands.rs` 与 `commands/`（`dispatch`、`history`、`process`、`services`、`settings`、`updates`）通过端口适配器连接应用层用例。`errors.rs` 在宿主与界面边界将各类结构化错误译为界面文案，`autostart.rs` 管理登录启动项。平台职责见 [GPUI 开发](../development/gpui.md#平台边界)。
 
