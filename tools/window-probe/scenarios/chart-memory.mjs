@@ -20,8 +20,9 @@ function resize() {
   const state = mode === "resize-cpu" ? cpu : processes;
   const repeat = [];
   for (let i = 1; i <= cycles; i++) {
-    repeat.push({ probe: "size 3840 2160", waitMs: 100 }, ...Array.from({ length: 6 }, tick),
-      inspect(`large-${i}`), mark(`large-${i}`), { probe: "size 1240 800", waitMs: 100 });
+    // Physical pixels: the same surfaces at any display scale.
+    repeat.push({ probe: "size 3840 2160 px", waitMs: 100 }, ...Array.from({ length: 6 }, tick),
+      inspect(`large-${i}`), mark(`large-${i}`), { probe: "size 1240 800 px", waitMs: 100 });
     for (let s = 1; s <= 30; s++) {
       repeat.push(tick());
       if ([1, 10, 30].includes(s)) repeat.push(mark(`small-${i}-${s}s`));

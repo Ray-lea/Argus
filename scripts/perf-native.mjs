@@ -8,7 +8,7 @@ import { availableParallelism } from "node:os";
 import assert from "node:assert/strict";
 import { physicalPixelsMatch, summarizeFrames } from "./perf-frames.mjs";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
-import { windowProbe } from "./lib/window-probe.mjs";
+import { outdatedSize, windowProbe } from "./lib/window-probe.mjs";
 import { repeatUntil, waitForLayout } from "./lib/perf-steps.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -252,7 +252,9 @@ try {
     const limit = result.events.find(e => e.event === "started")?.jobCommitLimit;
     assert(limit > 0 && limit <= 2 * 1024 ** 3, "streamed replay requires a window probe with the 2 GiB job commit limit");
   }
-  send(`size ${width} ${height}`);
+  const outdated = outdatedSize(result.events.find((e) => e.event === "started"), probe);
+  assert(!outdated, outdated);
+  send(`size ${width} ${height} px`);
   for (let i = 0; i < 200 && !result.events.some((event) => event.event === "resized") && !exited; i++)
     await sleep(50);
   result.client = result.events.findLast((event) => event.event === "resized");

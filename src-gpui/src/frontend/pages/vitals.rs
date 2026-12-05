@@ -207,7 +207,11 @@ impl Desktop {
             .into_any_element()
     }
 
-    pub(in crate::frontend) fn vitals_band_state(&self) -> Value {
+    /// `inspectLayout.vitals`. `scale` is the window's scale factor: layout
+    /// puts the band's edges on whole device pixels, so at a fractional scale
+    /// its height comes to rest up to one device pixel from the target (138
+    /// reads 137.6 at 125 %), and the band counts as settled within that.
+    pub(in crate::frontend) fn vitals_band_state(&self, scale: f32) -> Value {
         let shown = self.nav.page == Page::Processes && self.show_vitals_band();
         let height = if self.nav.page == Page::Processes {
             self.nav
@@ -223,9 +227,9 @@ impl Desktop {
         } else {
             0.
         };
-        json!({"targetVisible":shown,"items":self.process.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,
+        json!({"targetVisible":shown,"items":self.process.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,"target":target,
             "pageHeight":self.process.page_height.get().map(f32::from),"requiredHeight":f32::from(self.vitals_page_minimum(self.vitals_mode())),
-            "settled":(height-target).abs()<0.1,
+            "settled":(height-target).abs()<1./scale,
             "activeCharts":self.charts.active.borrow().iter().filter(|key|key.starts_with("vital-")).count()})
     }
 }
