@@ -1230,6 +1230,10 @@ impl Desktop {
                                 Tone::Plain,
                             )
                             .min_w(px(96.))
+                            // The warning opens with Cancel focused: a held
+                            // Enter that opened it repeats into the focused
+                            // button, and must not confirm the warning too.
+                            .track_focus(&self.primary_focus(id, cx))
                             .child(layout::anchor_probe(
                                 "task-danger-cancel",
                                 self.nav.anchors.clone(),
@@ -1246,7 +1250,6 @@ impl Desktop {
                                 Tone::Danger,
                             )
                             .min_w(px(124.))
-                            .track_focus(&self.primary_focus(id, cx))
                             .child(layout::anchor_probe(
                                 "task-danger-confirm",
                                 self.nav.anchors.clone(),
