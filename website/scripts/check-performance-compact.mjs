@@ -44,6 +44,14 @@ async function clickSelector(page, selector, clickCount = 1) {
   await clickAt(page, point, clickCount);
 }
 
+// The bar under the stage wraps where its chapters run long (Russian at
+// 1920 px), and the button then sits below a stage centred on the screen:
+// it is brought into view before the click.
+async function clickFullScreen(page) {
+  await page.eval(() => document.querySelector(".tour-full")?.scrollIntoView({ block: "nearest", behavior: "instant" }));
+  await clickSelector(page, ".tour-full");
+}
+
 async function activateFocusedButtonWithEnter(page) {
   await page.send("Input.dispatchKeyEvent", {
     type: "keyDown",
@@ -225,7 +233,7 @@ async function openPreview(page, url) {
     return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
   });
   await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
-  await clickSelector(page, ".tour-full");
+  await clickFullScreen(page);
   await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
 }
 
@@ -397,7 +405,7 @@ export async function checkPickerZoom(browser, base) {
       return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
     });
     await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
-    await clickSelector(page, ".tour-full");
+    await clickFullScreen(page);
     await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
     const measurements = [];
     for (const scale of [100, 150]) {
@@ -642,7 +650,7 @@ export async function checkProcessOverviewCompact(browser, base, output) {
         return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
       });
       await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
-      await clickSelector(page, ".tour-full");
+      await clickFullScreen(page);
       await page.waitFor(() => document.querySelector(".stage")?.classList.contains("is-full"));
       run.overviewMode = await setVitalsModeToShow(page);
       await setInterfaceScaleFromSettings(page, scalePercent);
@@ -695,7 +703,7 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
         return app && Object.keys(app).some((key) => key.startsWith("__reactFiber"));
       });
       await page.eval(() => document.querySelector(".stage")?.scrollIntoView({ block: "center", behavior: "instant" }));
-      await clickSelector(page, ".tour-full");
+      await clickFullScreen(page);
       await page.waitFor(() => document.querySelector(".stage")?.classList.contains("is-full"));
       scenario.pinBefore = await page.eval(() => document.querySelector('.a-caption button[aria-pressed]')?.getAttribute("aria-pressed"));
       await clickSelector(page, '.a-caption button[aria-pressed="false"]');
