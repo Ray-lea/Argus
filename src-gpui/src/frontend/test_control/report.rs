@@ -177,7 +177,7 @@ impl Desktop {
                 }))
             });
             let mut layout = json!({"event":"ui-layout","label":label,"page":self.nav.page,"device":self.perf.device,
-                "vitals":self.vitals_band_state(),
+                "vitals":self.vitals_band_state(window.scale_factor()),
                 "visibility":{"enabled":self.prefs.get::<bool>(visibility::preference(self.nav.page),false),
                     // A connection stands for the process that owns it; the
                     // other rows for the processes they hold.
