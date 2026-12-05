@@ -4,7 +4,7 @@
 
 ## 代码签名策略
 
-对外公开的 [Code signing policy](../../README.md#code-signing-policy) 与[英文版](../../README.en.md#code-signing-policy)说明签名状态、负责成员及[隐私策略](../../PRIVACY.md)。首页、下载区域及 GitHub Release 正文均须提供该策略的入口；签名状态变化时，同步更新中英文说明。
+对外公开的 [Code signing policy](../../README.md#code-signing-policy) 与[英文版](../../readme/README.en.md#code-signing-policy)说明签名状态、负责成员及[隐私策略](../../PRIVACY.md)。首页、下载区域及 GitHub Release 正文均须提供该策略的入口；签名状态变化时，同步更新中英文说明。
 
 ## SignPath 配置
 

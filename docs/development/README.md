@@ -127,7 +127,7 @@ set ARGUS_LOCALE=zh-CN
 
 ## README 素材
 
-以下命令生成根目录各语言 README 中的图片：
+以下命令生成各语言 README（根目录 `README.md` 与 `readme/`）中的图片：
 
 | 命令 | 生成的内容 |
 | --- | --- |

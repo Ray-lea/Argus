@@ -97,7 +97,7 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           # Settings and exclusions: lychee.toml.
-          args: --config lychee.toml 'docs/**/*.md' 'README*.md' PRIVACY.md '.github/**/*.md' 'changelog/*.md'
+          args: --config lychee.toml 'docs/**/*.md' 'README*.md' 'readme/README*.md' PRIVACY.md '.github/**/*.md' 'changelog/*.md'
           output: target/nightly/links/report.md
           # Sent with requests to GitHub, which rate-limits anonymous ones.
           token: ${{ github.token }}

@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="resources/logo.svg" width="112" height="112" alt="Logo d’Argus">
+<img src="../resources/logo.svg" width="112" height="112" alt="Logo d’Argus">
 
 # Argus
 
 **Un gestionnaire de tâches rapide, moderne et riche en informations pour Windows**
 
-[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Français** · [Русский](README.ru.md)
+[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Français** · [Русский](README.ru.md)
 
 [![Site web et démo](https://img.shields.io/static/v1?label=%F0%9F%8C%90+Site+web+et+d%C3%A9mo&message=argustask.com&color=2563eb&style=for-the-badge)](https://argustask.com/fr/)
 
@@ -15,7 +15,7 @@ Essayez l’interface interactive et la présentation des fonctions dans le navi
 [![Dernière version](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=Derni%C3%A8re+version&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![Téléchargements](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=T%C3%A9l%C3%A9chargements&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
 [![Plateforme](https://img.shields.io/static/v1?label=Plateforme&message=Windows+10+%2F+11+(x64+%C2%B7+ARM64)&color=0078D4)](#system-requirements)
-[![Licence](https://img.shields.io/static/v1?label=Licence&message=AGPL-3.0-or-later&color=A42E2B&logo=gnu&logoColor=white)](LICENSE)
+[![Licence](https://img.shields.io/static/v1?label=Licence&message=AGPL-3.0-or-later&color=A42E2B&logo=gnu&logoColor=white)](../LICENSE)
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
@@ -27,8 +27,8 @@ Essayez l’interface interactive et la présentation des fonctions dans le navi
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-en-dark.png">
-  <img src="docs/images/screenshot-en-light.png" alt="La page Processus d’Argus, avec les applications triées par nom et leur consommation de ressources. Les graphiques affichent la dernière minute d’activité du processeur, de la mémoire, du disque, du réseau et du GPU.">
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
+  <img src="../docs/images/screenshot-en-light.png" alt="La page Processus d’Argus, avec les applications triées par nom et leur consommation de ressources. Les graphiques affichent la dernière minute d’activité du processeur, de la mémoire, du disque, du réseau et du GPU.">
 </picture>
 
 <sub>Aperçu de l’interface en anglais.</sub>
@@ -56,19 +56,19 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/processes-fr-dark.svg"><img src="docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/performance-fr-dark.svg"><img src="docs/images/features/performance-fr-light.svg" width="390" alt="La page Performances affiche l’utilisation, la vitesse, la température et la puissance du CPU, avec un graphique par cœur P et E"></picture><br><b>Performances</b> : charge par cœur, vitesse, température et puissance du CPU, ainsi que mémoire, disques, réseau et GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-fr-dark.svg"><img src="../docs/images/features/performance-fr-light.svg" width="390" alt="La page Performances affiche l’utilisation, la vitesse, la température et la puissance du CPU, avec un graphique par cœur P et E"></picture><br><b>Performances</b> : charge par cœur, vitesse, température et puissance du CPU, ainsi que mémoire, disques, réseau et GPU</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/history-fr-dark.svg"><img src="docs/images/features/history-fr-light.svg" width="390" alt="Sur la page Historique, la plage 3 jours est choisie dans la liste, puis deux périodes du graphique sont sélectionnées tour à tour ; les processus les plus chargés de chacune s’affichent dessous"></picture><br><b>Historique</b> : après le choix d’une plage, un clic sur un instant du graphique affiche les processus les plus chargés à ce moment-là</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/files-fr-dark.svg"><img src="docs/images/features/files-fr-light.svg" width="390" alt="Après le dépôt d’un classeur sur la fenêtre, une boîte de dialogue indique qu’Excel et l’Explorateur Windows l’utilisent, et l’un d’eux est terminé"></picture><br><b>Fichiers utilisés</b> : déposer un fichier ou un dossier sur la fenêtre affiche les processus qui l’utilisent</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-fr-dark.svg"><img src="../docs/images/features/history-fr-light.svg" width="390" alt="Sur la page Historique, la plage 3 jours est choisie dans la liste, puis deux périodes du graphique sont sélectionnées tour à tour ; les processus les plus chargés de chacune s’affichent dessous"></picture><br><b>Historique</b> : après le choix d’une plage, un clic sur un instant du graphique affiche les processus les plus chargés à ce moment-là</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-fr-dark.svg"><img src="../docs/images/features/files-fr-light.svg" width="390" alt="Après le dépôt d’un classeur sur la fenêtre, une boîte de dialogue indique qu’Excel et l’Explorateur Windows l’utilisent, et l’un d’eux est terminé"></picture><br><b>Fichiers utilisés</b> : déposer un fichier ou un dossier sur la fenêtre affiche les processus qui l’utilisent</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-fr-dark.svg"><img src="docs/images/features/rules-fr-light.svg" width="390" alt="Un clic droit sur HandBrake règle sa priorité sur Basse, puis active le mode d’efficacité"></picture><br><b>Menu contextuel</b> : définir la priorité, activer le mode d’efficacité ou ajouter une règle appliquée à chaque démarrage</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-fr-dark.svg"><img src="docs/images/features/ports-fr-light.svg" width="390" alt="Une recherche de 8080 dans la page Connexions trouve le processus à l’écoute sur ce port et celui qui y est connecté, puis la connexion est fermée"></picture><br><b>Connexions et ports</b> : trouver les connexions et leurs processus par port, et les fermer</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-fr-dark.svg"><img src="../docs/images/features/rules-fr-light.svg" width="390" alt="Un clic droit sur HandBrake règle sa priorité sur Basse, puis active le mode d’efficacité"></picture><br><b>Menu contextuel</b> : définir la priorité, activer le mode d’efficacité ou ajouter une règle appliquée à chaque démarrage</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-fr-dark.svg"><img src="../docs/images/features/ports-fr-light.svg" width="390" alt="Une recherche de 8080 dans la page Connexions trouve le processus à l’écoute sur ce port et celui qui y est connecté, puis la connexion est fermée"></picture><br><b>Connexions et ports</b> : trouver les connexions et leurs processus par port, et les fermer</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-fr-dark.svg"><img src="docs/images/features/ai-fr-light.svg" width="806" alt="Un client IA demande pourquoi le PC a ralenti hier après-midi et répond après avoir appelé deux outils d’Argus via MCP ; à côté, la page Historique d’Argus marque 15:05–15:20 et liste les processus les plus actifs sur cette plage"></picture><br><b>Accès IA</b> : les clients IA de cet ordinateur peuvent consulter en lecture seule les processus, les performances, l’historique, les services et les éléments de démarrage via MCP ; désactivé par défaut (<a href="docs/guide/settings/ai-access.md">guide</a>, en chinois)</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-fr-dark.svg"><img src="../docs/images/features/ai-fr-light.svg" width="806" alt="Un client IA demande pourquoi le PC a ralenti hier après-midi et répond après avoir appelé deux outils d’Argus via MCP ; à côté, la page Historique d’Argus marque 15:05–15:20 et liste les processus les plus actifs sur cette plage"></picture><br><b>Accès IA</b> : les clients IA de cet ordinateur peuvent consulter en lecture seule les processus, les performances, l’historique, les services et les éléments de démarrage via MCP ; désactivé par défaut (<a href="../docs/guide/settings/ai-access.md">guide</a>, en chinois)</td>
 </tr>
 </table>
 
@@ -78,7 +78,7 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 <td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de la zone de notification affiche l’utilisation du CPU en direct, les moniteurs de bureau et de barre des tâches gardent les mesures à l’écran ; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="docs/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en chinois— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows</td>
+<td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en chinois— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows</td>
 <td width="50%" valign="top"><b>Aspect et langues</b><br>Arrière-plan Mica, couleur d’accentuation et thème clair ou sombre selon Windows ; 9 langues d’interface</td>
 </tr>
 <tr>
@@ -106,7 +106,7 @@ Activez **Autoriser les clients IA** dans le groupe **Accès IA** des paramètre
 }
 ```
 
-Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter de processus ni modifier les paramètres, et ne reçoivent ni lignes de commande, ni titres de fenêtre, ni noms de compte, ni connexions réseau ou adresses. Un client IA peut transmettre les résultats des requêtes au service de modèles qu’il utilise ; vérifiez ses règles de confidentialité avant d’activer cette option. Voir [Accès IA](docs/guide/settings/ai-access.md), en chinois.
+Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter de processus ni modifier les paramètres, et ne reçoivent ni lignes de commande, ni titres de fenêtre, ni noms de compte, ni connexions réseau ou adresses. Un client IA peut transmettre les résultats des requêtes au service de modèles qu’il utilise ; vérifiez ses règles de confidentialité avant d’activer cette option. Voir [Accès IA](../docs/guide/settings/ai-access.md), en chinois.
 
 </details>
 
@@ -124,7 +124,7 @@ La dernière version stable et ses sommes de contrôle SHA-256 sont disponibles 
 | `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Version portable.** Exécutable autonome qui partage les paramètres et l’historique avec la version installée. Les mises à jour automatiques ne sont pas prises en charge. |
 | `SHA256SUMS.txt` | Sommes de contrôle SHA-256 des fichiers de la version. |
 
-[Politique de signature du code](#code-signing-policy) · [Politique de confidentialité en anglais](PRIVACY.md#english)
+[Politique de signature du code](#code-signing-policy) · [Politique de confidentialité en anglais](../PRIVACY.md#english)
 
 <a id="system-requirements"></a>
 
@@ -133,7 +133,7 @@ La dernière version stable et ses sommes de contrôle SHA-256 sont disponibles 
 - **Système** : Windows 10 22H2, build 19045, ou version ultérieure, y compris Windows 11 ; architectures x64 et ARM64.
 - **Graphiques** : périphérique graphique et pilote compatibles avec DirectX 11.
 
-Les versions de Windows vérifiées, les différences fonctionnelles et les autorisations nécessaires sont décrites dans la [documentation de compatibilité](docs/guide/hardware-data.md#系统兼容范围), en chinois.
+Les versions de Windows vérifiées, les différences fonctionnelles et les autorisations nécessaires sont décrites dans la [documentation de compatibilité](../docs/guide/hardware-data.md#系统兼容范围), en chinois.
 
 <a id="build-from-source"></a>
 
@@ -152,7 +152,7 @@ Exécuter dans PowerShell à la racine du dépôt :
 .\start.bat build     # Compilation de distribution : produit target\release\argus.exe
 ```
 
-Le [guide de développement](docs/development/README.md), en chinois, détaille les vérifications du code, la création de l’installateur et le nettoyage des caches.
+Le [guide de développement](../docs/development/README.md), en chinois, détaille les vérifications du code, la création de l’installateur et le nettoyage des caches.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -168,7 +168,7 @@ Le [guide de développement](docs/development/README.md), en chinois, détaille 
 | Terminer une tâche | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd> ; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignore la confirmation |
 | Afficher ou masquer la fenêtre, globalement | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](docs/guide/README.md), en chinois, fournit d’autres explications.
+La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs/guide/README.md), en chinois, fournit d’autres explications.
 
 <a id="documentation"></a>
 
@@ -178,13 +178,13 @@ La documentation détaillée est en chinois. La [documentation en ligne](https:/
 
 | Document | Contenu |
 | --- | --- |
-| [Prise en main](docs/start/quick-start.md) | Démarrage rapide, présentation d’Argus, installation et mises à jour, comparaison avec le Gestionnaire des tâches Windows |
-| [Guide d’utilisation](docs/guide/README.md) | Interface et opérations, zone de notification et raccourcis, paramètres, sources et limites des données matérielles |
-| [Guide de développement](docs/development/README.md) | Environnement et commandes, compilation et caches, références et mesures de performances |
-| [Architecture](docs/architecture/README.md) | Couches du système, flux de données, technologies et responsabilités des modules |
-| [Conception](docs/design/README.md) | Principes de conception, animations des graphiques, apparence et matériaux des fenêtres |
-| [Problèmes connus](docs/known-issues.md) | Limites de la version actuelle |
-| [Journal des modifications](changelog/fr-FR.md) | Détail des changements de chaque version |
+| [Prise en main](../docs/start/quick-start.md) | Démarrage rapide, présentation d’Argus, installation et mises à jour, comparaison avec le Gestionnaire des tâches Windows |
+| [Guide d’utilisation](../docs/guide/README.md) | Interface et opérations, zone de notification et raccourcis, paramètres, sources et limites des données matérielles |
+| [Guide de développement](../docs/development/README.md) | Environnement et commandes, compilation et caches, références et mesures de performances |
+| [Architecture](../docs/architecture/README.md) | Couches du système, flux de données, technologies et responsabilités des modules |
+| [Conception](../docs/design/README.md) | Principes de conception, animations des graphiques, apparence et matériaux des fenêtres |
+| [Problèmes connus](../docs/known-issues.md) | Limites de la version actuelle |
+| [Journal des modifications](../changelog/fr-FR.md) | Détail des changements de chaque version |
 
 <a id="community"></a>
 
@@ -198,15 +198,15 @@ Le groupe QQ, de langue chinoise, permet de signaler des problèmes, de proposer
 
 ## 🤝 Contribuer
 
-Les signalements de problèmes et les pull requests sont les bienvenus. Consulter d’abord le [guide de contribution](.github/CONTRIBUTING.md), en chinois. Les vulnérabilités doivent être signalées en privé selon la [politique de sécurité](.github/SECURITY.md), également en chinois.
+Les signalements de problèmes et les pull requests sont les bienvenus. Consulter d’abord le [guide de contribution](../.github/CONTRIBUTING.md), en chinois. Les vulnérabilités doivent être signalées en privé selon la [politique de sécurité](../.github/SECURITY.md), également en chinois.
 
 <a id="roadmap"></a>
 
 ## 🧭 Feuille de route
 
-La [feuille de route](docs/roadmap.md), en chinois, présente les étapes terminées et le programme complet. Les travaux en cours ou prévus comprennent :
+La [feuille de route](../docs/roadmap.md), en chinois, présente les étapes terminées et le programme complet. Les travaux en cours ou prévus comprennent :
 
-- [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](docs/guide/hardware-data.md), en chinois.
+- [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](../docs/guide/hardware-data.md), en chinois.
 - [ ] **Raccourcis étendus** : distinguer les modificateurs gauches et droits et accepter les combinaisons composées uniquement de modificateurs ou de deux touches ordinaires.
 
 <a id="code-signing-policy"></a>
@@ -221,7 +221,7 @@ La signature de test est intégrée. Les versions officielles sont actuellement 
 
 - **Maintenance du code et revue** : [@Ray-lea](https://github.com/Ray-lea), responsable de la maintenance du code et de la revue des contributions externes.
 - **Approbation** : [@Ray-lea](https://github.com/Ray-lea), responsable de l’approbation manuelle de chaque demande de signature de production.
-- **Politique de confidentialité** : [English](PRIVACY.md#english) · [简体中文](PRIVACY.md#简体中文). Elle décrit les vérifications de mises à jour activées par défaut, le recours aux proxys, les téléchargements de PawnIO à la demande, les retours volontaires et le traitement des données par des tiers.
+- **Politique de confidentialité** : [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Elle décrit les vérifications de mises à jour activées par défaut, le recours aux proxys, les téléchargements de PawnIO à la demande, les retours volontaires et le traitement des données par des tiers.
 
 Les mises à jour intégrées utilisent une clé de publication Minisign distincte pour vérifier les installateurs et les numéros de version. Windows Authenticode identifie le signataire d’un exécutable.
 
@@ -241,13 +241,13 @@ Argus s’appuie sur les projets open source suivants :
 | [ZenStates-Core](https://github.com/irusanov/ZenStates-Core), [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), [GNR-SMU](https://github.com/Kyworn/gnr-smu) | Références des registres CPU, notamment les tables AMD SMU |
 | [Intel IGCL](https://github.com/intel/drivers.gpu.control-library), [AMD ADL](https://github.com/GPUOpen-LibrariesAndSDKs/display-library) | Interfaces de télémétrie GPU |
 
-La liste complète des composants tiers et de leurs licences figure dans [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+La liste complète des composants tiers et de leurs licences figure dans [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt).
 
 Merci à la communauté [LINUX DO](https://linux.do/) pour son soutien.
 
 <!-- supporters:start · node scripts/supporters.mjs -->
 <p align="center">
-  <a href="https://github.com/bronyaicu" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/supporters/bronyaicu-fr-dark.svg"><img src="docs/images/supporters/bronyaicu-fr-light.svg" width="720" alt="Soutien au projet &amp; remerciements particuliers: bronyaicu"></picture></a>
+  <a href="https://github.com/bronyaicu" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/supporters/bronyaicu-fr-dark.svg"><img src="../docs/images/supporters/bronyaicu-fr-light.svg" width="720" alt="Soutien au projet &amp; remerciements particuliers: bronyaicu"></picture></a>
 </p>
 <!-- supporters:end -->
 
@@ -255,7 +255,7 @@ Merci à la communauté [LINUX DO](https://linux.do/) pour son soutien.
 
 ## 📄 Licence
 
-Argus est un logiciel libre distribué sous la [GNU Affero General Public License](LICENSE), version 3 ou, au choix, toute version ultérieure (`AGPL-3.0-or-later`).
+Argus est un logiciel libre distribué sous la [GNU Affero General Public License](../LICENSE), version 3 ou, au choix, toute version ultérieure (`AGPL-3.0-or-later`).
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>

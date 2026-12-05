@@ -34,7 +34,12 @@ test("a README without the feature table stops the build rather than leaving the
 });
 
 test("every README's feature table names demos that exist", () => {
-  const readmes = readdirSync(root).filter((name) => /^README(\.[\w-]+)?\.md$/.test(name));
+  const readmes = [
+    "README.md",
+    ...readdirSync(join(root, "readme"))
+      .filter((name) => /^README\.[\w-]+\.md$/.test(name))
+      .map((name) => "readme/" + name),
+  ];
   assert.ok(readmes.length > 1);
   for (const name of readmes) {
     const demos = featureDemos(readFileSync(join(root, name), "utf8"), name);

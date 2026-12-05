@@ -1,14 +1,14 @@
 // Routes and native names are shared by metadata, navigation and build checks.
 export const languages = [
   { id: "zh", tag: "zh-CN", name: "简体中文", readme: "README.md", requirements: "系统要求" },
-  { id: "zh-TW", tag: "zh-TW", name: "繁體中文", readme: "README.zh-TW.md", requirements: "系統需求" },
-  { id: "en", tag: "en-US", name: "English", readme: "README.en.md", requirements: "System requirements" },
-  { id: "es", tag: "es-ES", name: "Español", readme: "README.es.md", requirements: "Requisitos del sistema" },
-  { id: "de", tag: "de-DE", name: "Deutsch", readme: "README.de.md", requirements: "Systemanforderungen" },
-  { id: "ja", tag: "ja-JP", name: "日本語", readme: "README.ja.md", requirements: "動作環境" },
-  { id: "ko", tag: "ko-KR", name: "한국어", readme: "README.ko.md", requirements: "시스템 요구 사항" },
-  { id: "fr", tag: "fr-FR", name: "Français", readme: "README.fr.md", requirements: "Configuration requise" },
-  { id: "ru", tag: "ru-RU", name: "Русский", readme: "README.ru.md", requirements: "Системные требования" },
+  { id: "zh-TW", tag: "zh-TW", name: "繁體中文", readme: "readme/README.zh-TW.md", requirements: "系統需求" },
+  { id: "en", tag: "en-US", name: "English", readme: "readme/README.en.md", requirements: "System requirements" },
+  { id: "es", tag: "es-ES", name: "Español", readme: "readme/README.es.md", requirements: "Requisitos del sistema" },
+  { id: "de", tag: "de-DE", name: "Deutsch", readme: "readme/README.de.md", requirements: "Systemanforderungen" },
+  { id: "ja", tag: "ja-JP", name: "日本語", readme: "readme/README.ja.md", requirements: "動作環境" },
+  { id: "ko", tag: "ko-KR", name: "한국어", readme: "readme/README.ko.md", requirements: "시스템 요구 사항" },
+  { id: "fr", tag: "fr-FR", name: "Français", readme: "readme/README.fr.md", requirements: "Configuration requise" },
+  { id: "ru", tag: "ru-RU", name: "Русский", readme: "readme/README.ru.md", requirements: "Системные требования" },
 ] as const;
 export type Language = typeof languages[number]["id"];
 export type SourceLanguage = "zh" | "en";

@@ -6,7 +6,9 @@
 /*
 !/docs/
 !/README.md
-!/README.zh-TW.md
+!/readme/
+/readme/*
+!/readme/README.zh-TW.md
 !/PRIVACY.md
 !/.github/
 /.github/*

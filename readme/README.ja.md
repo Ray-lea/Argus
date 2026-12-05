@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="resources/logo.svg" width="112" height="112" alt="Argus のロゴ">
+<img src="../resources/logo.svg" width="112" height="112" alt="Argus のロゴ">
 
 # Argus
 
 **高速でモダンな、情報豊富な Windows タスク マネージャー**
 
-[简体中文](README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · **日本語** · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md)
+[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · **日本語** · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md)
 
 [![公式サイトとデモ](https://img.shields.io/static/v1?label=%F0%9F%8C%90+%E5%85%AC%E5%BC%8F%E3%82%B5%E3%82%A4%E3%83%88%E3%81%A8%E3%83%87%E3%83%A2&message=argustask.com&color=2563eb&style=for-the-badge)](https://argustask.com/ja/)
 
@@ -15,7 +15,7 @@
 [![最新バージョン](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=%E6%9C%80%E6%96%B0%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![ダウンロード](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
 [![動作環境](https://img.shields.io/static/v1?label=%E5%8B%95%E4%BD%9C%E7%92%B0%E5%A2%83&message=Windows+10+%2F+11+(x64+%C2%B7+ARM64)&color=0078D4)](#system-requirements)
-[![ライセンス](https://img.shields.io/static/v1?label=%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9&message=AGPL-3.0-or-later&color=A42E2B&logo=gnu&logoColor=white)](LICENSE)
+[![ライセンス](https://img.shields.io/static/v1?label=%E3%83%A9%E3%82%A4%E3%82%BB%E3%83%B3%E3%82%B9&message=AGPL-3.0-or-later&color=A42E2B&logo=gnu&logoColor=white)](../LICENSE)
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
@@ -27,8 +27,8 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-en-dark.png">
-  <img src="docs/images/screenshot-en-light.png" alt="アプリを名前順に並べた Argus のプロセス画面。各プロセスのリソース使用量と、直近 1 分間の CPU、メモリ、ディスク、ネットワーク、GPU のグラフを表示。">
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
+  <img src="../docs/images/screenshot-en-light.png" alt="アプリを名前順に並べた Argus のプロセス画面。各プロセスのリソース使用量と、直近 1 分間の CPU、メモリ、ディスク、ネットワーク、GPU のグラフを表示。">
 </picture>
 
 <sub>プレビュー画像は英語表示です。</sub>
@@ -56,19 +56,19 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/processes-ja-dark.svg"><img src="docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/performance-ja-dark.svg"><img src="docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力に加え、メモリ、ディスク、ネットワーク、GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力に加え、メモリ、ディスク、ネットワーク、GPU</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/history-ja-dark.svg"><img src="docs/images/features/history-ja-light.svg" width="390" alt="履歴ページの期間の一覧で 3 日を選び、グラフ上の 2 つの時間帯を順にクリックすると、それぞれの時間帯で最もビジーなプロセスが下に表示される"></picture><br><b>履歴</b>：期間を選んでグラフ上の時刻をクリックすると、その時点で最もビジーなプロセスを表示</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/files-ja-dark.svg"><img src="docs/images/features/files-ja-light.svg" width="390" alt="スプレッドシートをウィンドウにドロップすると、使用中の Excel とエクスプローラーがダイアログに表示され、その一方を終了する"></picture><br><b>ファイルの使用状況</b>：ファイルやフォルダーをウィンドウにドロップすると、使用中のプロセスを一覧表示</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ja-dark.svg"><img src="../docs/images/features/history-ja-light.svg" width="390" alt="履歴ページの期間の一覧で 3 日を選び、グラフ上の 2 つの時間帯を順にクリックすると、それぞれの時間帯で最もビジーなプロセスが下に表示される"></picture><br><b>履歴</b>：期間を選んでグラフ上の時刻をクリックすると、その時点で最もビジーなプロセスを表示</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-ja-dark.svg"><img src="../docs/images/features/files-ja-light.svg" width="390" alt="スプレッドシートをウィンドウにドロップすると、使用中の Excel とエクスプローラーがダイアログに表示され、その一方を終了する"></picture><br><b>ファイルの使用状況</b>：ファイルやフォルダーをウィンドウにドロップすると、使用中のプロセスを一覧表示</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/rules-ja-dark.svg"><img src="docs/images/features/rules-ja-light.svg" width="390" alt="HandBrake を右クリックして優先度を低に設定し、続けて効率モードを有効にする"></picture><br><b>右クリック メニュー</b>：優先度の設定、効率モードの有効化、起動のたびに適用するルールの追加</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ports-ja-dark.svg"><img src="docs/images/features/ports-ja-light.svg" width="390" alt="接続ページで 8080 を検索し、ポートを待ち受けるプロセスと接続中のプロセスを見つけて接続を閉じる"></picture><br><b>接続とポート</b>：ポート番号で接続と関連プロセスを検索し、切断できます</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-ja-dark.svg"><img src="../docs/images/features/rules-ja-light.svg" width="390" alt="HandBrake を右クリックして優先度を低に設定し、続けて効率モードを有効にする"></picture><br><b>右クリック メニュー</b>：優先度の設定、効率モードの有効化、起動のたびに適用するルールの追加</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-ja-dark.svg"><img src="../docs/images/features/ports-ja-light.svg" width="390" alt="接続ページで 8080 を検索し、ポートを待ち受けるプロセスと接続中のプロセスを見つけて接続を閉じる"></picture><br><b>接続とポート</b>：ポート番号で接続と関連プロセスを検索し、切断できます</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/features/ai-ja-dark.svg"><img src="docs/images/features/ai-ja-light.svg" width="806" alt="AI クライアントが昨日の午後に PC が重くなった理由を尋ね、MCP 経由で Argus のツールを 2 つ呼び出してから回答する。横の Argus の履歴ページでは 15:05–15:20 が示され、その間に最も負荷の高かったプロセスが表示される"></picture><br><b>AI アクセス</b>：このコンピューターの AI クライアントが MCP を通じて、プロセス、パフォーマンス、履歴、サービス、スタートアップ項目を読み取り専用で照会できます。既定ではオフです（<a href="docs/guide/settings/ai-access.md">説明</a>は中国語）</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-ja-dark.svg"><img src="../docs/images/features/ai-ja-light.svg" width="806" alt="AI クライアントが昨日の午後に PC が重くなった理由を尋ね、MCP 経由で Argus のツールを 2 つ呼び出してから回答する。横の Argus の履歴ページでは 15:05–15:20 が示され、その間に最も負荷の高かったプロセスが表示される"></picture><br><b>AI アクセス</b>：このコンピューターの AI クライアントが MCP を通じて、プロセス、パフォーマンス、履歴、サービス、スタートアップ項目を読み取り専用で照会できます。既定ではオフです（<a href="../docs/guide/settings/ai-access.md">説明</a>は中国語）</td>
 </tr>
 </table>
 
@@ -78,7 +78,7 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 <td width="50%" valign="top"><b>通知領域とモニター</b><br>通知領域のアイコンに CPU 使用率をリアルタイム表示。デスクトップ モニターとタスク バー モニターで読み取り値を常時表示。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> でいつでも表示・非表示</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="docs/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は中国語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応</td>
+<td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は中国語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応</td>
 <td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。9 言語に対応</td>
 </tr>
 <tr>
@@ -106,7 +106,7 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 }
 ```
 
-AI クライアントはデータを読み取るだけで、プロセスの終了や設定の変更はできません。コマンド ライン、ウィンドウ タイトル、アカウント名、ネットワーク接続とアドレスは提供されません。AI クライアントは照会結果を利用中のモデル サービスに送信する場合があるため、オンにする前にそのクライアントのプライバシー規約を確認してください。詳しくは [AI アクセス](docs/guide/settings/ai-access.md)（中国語）を参照してください。
+AI クライアントはデータを読み取るだけで、プロセスの終了や設定の変更はできません。コマンド ライン、ウィンドウ タイトル、アカウント名、ネットワーク接続とアドレスは提供されません。AI クライアントは照会結果を利用中のモデル サービスに送信する場合があるため、オンにする前にそのクライアントのプライバシー規約を確認してください。詳しくは [AI アクセス](../docs/guide/settings/ai-access.md)（中国語）を参照してください。
 
 </details>
 
@@ -124,7 +124,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 | `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **ポータブル版。** 単一の実行ファイルから起動し、設定と履歴をインストーラー版と共有します。自動更新には対応していません。 |
 | `SHA256SUMS.txt` | 配布ファイルの SHA-256 チェックサム。 |
 
-[コード署名ポリシー](#code-signing-policy) · [プライバシー ポリシー（英語）](PRIVACY.md#english)
+[コード署名ポリシー](#code-signing-policy) · [プライバシー ポリシー（英語）](../PRIVACY.md#english)
 
 <a id="system-requirements"></a>
 
@@ -133,7 +133,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 - **OS**：Windows 10 22H2（ビルド 19045）以降、Windows 11 を含む。x64 および ARM64 に対応。
 - **グラフィックス**：DirectX 11 に対応したグラフィックス デバイスとドライバー。
 
-確認済みの Windows バージョン、機能差、権限要件は、[互換性の説明](docs/guide/hardware-data.md#系统兼容范围)（中国語）を参照してください。
+確認済みの Windows バージョン、機能差、権限要件は、[互換性の説明](../docs/guide/hardware-data.md#系统兼容范围)（中国語）を参照してください。
 
 <a id="build-from-source"></a>
 
@@ -152,7 +152,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 .\start.bat build     # リリース ビルド：target\release\argus.exe を生成
 ```
 
-コードのチェック、インストーラーの作成、キャッシュの削除は、[開発ガイド](docs/development/README.md)（中国語）を参照してください。
+コードのチェック、インストーラーの作成、キャッシュの削除は、[開発ガイド](../docs/development/README.md)（中国語）を参照してください。
 
 <a id="keyboard-shortcuts"></a>
 
@@ -168,7 +168,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 | タスクの終了 | <kbd>Alt</kbd>+<kbd>E</kbd> または <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> は確認を省略 |
 | ウィンドウの表示・非表示（グローバル） | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-全一覧は **設定 → キーボード ショートカット → ショートカットを表示** から確認できます。詳しい操作は、[利用ガイド](docs/guide/README.md)（中国語）を参照してください。
+全一覧は **設定 → キーボード ショートカット → ショートカットを表示** から確認できます。詳しい操作は、[利用ガイド](../docs/guide/README.md)（中国語）を参照してください。
 
 <a id="documentation"></a>
 
@@ -178,13 +178,13 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 | ドキュメント | 内容 |
 | --- | --- |
-| [はじめに](docs/start/quick-start.md) | クイック スタート、Argus の概要、インストールと更新、Windows タスク マネージャーとの比較 |
-| [利用ガイド](docs/guide/README.md) | 画面と操作、通知領域とショートカット、設定、ハードウェア データの取得元と制限 |
-| [開発ガイド](docs/development/README.md) | 環境とコマンド、ビルドとキャッシュ、性能の基準と測定方法 |
-| [アーキテクチャ](docs/architecture/README.md) | システム構成、データ フロー、技術構成、各モジュールの役割 |
-| [設計](docs/design/README.md) | 設計方針、グラフのアニメーション、ウィンドウの外観とマテリアル |
-| [既知の問題](docs/known-issues.md) | 現行バージョンの制限事項 |
-| [更新履歴](changelog/ja-JP.md) | 各バージョンの詳細な変更内容 |
+| [はじめに](../docs/start/quick-start.md) | クイック スタート、Argus の概要、インストールと更新、Windows タスク マネージャーとの比較 |
+| [利用ガイド](../docs/guide/README.md) | 画面と操作、通知領域とショートカット、設定、ハードウェア データの取得元と制限 |
+| [開発ガイド](../docs/development/README.md) | 環境とコマンド、ビルドとキャッシュ、性能の基準と測定方法 |
+| [アーキテクチャ](../docs/architecture/README.md) | システム構成、データ フロー、技術構成、各モジュールの役割 |
+| [設計](../docs/design/README.md) | 設計方針、グラフのアニメーション、ウィンドウの外観とマテリアル |
+| [既知の問題](../docs/known-issues.md) | 現行バージョンの制限事項 |
+| [更新履歴](../changelog/ja-JP.md) | 各バージョンの詳細な変更内容 |
 
 <a id="community"></a>
 
@@ -198,15 +198,15 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 ## 🤝 貢献
 
-Issue や Pull Request を歓迎します。[貢献ガイド](.github/CONTRIBUTING.md)（中国語）を確認してから参加してください。セキュリティ上の問題は、[セキュリティ ポリシー](.github/SECURITY.md)（中国語）に従って非公開で報告してください。
+Issue や Pull Request を歓迎します。[貢献ガイド](../.github/CONTRIBUTING.md)（中国語）を確認してから参加してください。セキュリティ上の問題は、[セキュリティ ポリシー](../.github/SECURITY.md)（中国語）に従って非公開で報告してください。
 
 <a id="roadmap"></a>
 
 ## 🧭 ロードマップ
 
-完了した項目と全体計画は、[ロードマップ](docs/roadmap.md)（中国語）にまとめています。現在進行中、または予定している主な項目は次のとおりです。
+完了した項目と全体計画は、[ロードマップ](../docs/roadmap.md)（中国語）にまとめています。現在進行中、または予定している主な項目は次のとおりです。
 
-- [ ] **ハードウェア センサーの拡充**：公式 PawnIO ドライバーを利用して、コンシューマー向けハードウェアの対応範囲を拡大。[現在の対応範囲](docs/guide/hardware-data.md)（中国語）を参照。
+- [ ] **ハードウェア センサーの拡充**：公式 PawnIO ドライバーを利用して、コンシューマー向けハードウェアの対応範囲を拡大。[現在の対応範囲](../docs/guide/hardware-data.md)（中国語）を参照。
 - [ ] **ショートカットの拡張**：左右の修飾キーの区別、修飾キーのみの組み合わせ、通常キー 2 つの組み合わせに対応。
 
 <a id="code-signing-policy"></a>
@@ -221,7 +221,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 
 - **コードの管理とレビュー**：[@Ray-lea](https://github.com/Ray-lea)。コードの保守と外部からの貢献のレビューを担当します。
 - **署名の承認**：[@Ray-lea](https://github.com/Ray-lea)。正式署名のリクエストを毎回手動で承認します。
-- **プライバシー ポリシー**：[English](PRIVACY.md#english) · [简体中文](PRIVACY.md#简体中文)。既定で有効な更新確認、プロキシへの切り替え、必要時の PawnIO ダウンロード、任意のフィードバック、第三者によるデータの取り扱いを説明しています。
+- **プライバシー ポリシー**：[English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文)。既定で有効な更新確認、プロキシへの切り替え、必要時の PawnIO ダウンロード、任意のフィードバック、第三者によるデータの取り扱いを説明しています。
 
 アプリ内更新では、独立した Minisign リリース キーでインストーラーとバージョン番号を検証します。Windows Authenticode は実行ファイルの署名者を確認するための仕組みです。
 
@@ -241,13 +241,13 @@ Argus は次のオープンソース プロジェクトを利用しています�
 | [ZenStates-Core](https://github.com/irusanov/ZenStates-Core)、[LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)、[GNR-SMU](https://github.com/Kyworn/gnr-smu) | AMD SMU テーブルなど、CPU レジスター構成の参考資料 |
 | [Intel IGCL](https://github.com/intel/drivers.gpu.control-library)、[AMD ADL](https://github.com/GPUOpen-LibrariesAndSDKs/display-library) | GPU テレメトリ インターフェース |
 
-第三者コンポーネントとライセンス表記の全一覧は [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) にあります。
+第三者コンポーネントとライセンス表記の全一覧は [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) にあります。
 
 [LINUX DO](https://linux.do/) コミュニティの支援に感謝します。
 
 <!-- supporters:start · node scripts/supporters.mjs -->
 <p align="center">
-  <a href="https://github.com/bronyaicu" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/supporters/bronyaicu-ja-dark.svg"><img src="docs/images/supporters/bronyaicu-ja-light.svg" width="720" alt="プロジェクト支援 &amp; スペシャルサンクス：bronyaicu"></picture></a>
+  <a href="https://github.com/bronyaicu" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/supporters/bronyaicu-ja-dark.svg"><img src="../docs/images/supporters/bronyaicu-ja-light.svg" width="720" alt="プロジェクト支援 &amp; スペシャルサンクス：bronyaicu"></picture></a>
 </p>
 <!-- supporters:end -->
 
@@ -255,7 +255,7 @@ Argus は次のオープンソース プロジェクトを利用しています�
 
 ## 📄 ライセンス
 
-Argus は、[GNU Affero General Public License](LICENSE) バージョン 3、または任意のそれ以降のバージョン（`AGPL-3.0-or-later`）で公開する自由ソフトウェアです。
+Argus は、[GNU Affero General Public License](../LICENSE) バージョン 3、または任意のそれ以降のバージョン（`AGPL-3.0-or-later`）で公開する自由ソフトウェアです。
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>

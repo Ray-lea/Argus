@@ -505,7 +505,7 @@ const plainText = (html) => html.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) =>
 export function featureDemos(readme, file) {
   const demos = [
     ...readme.matchAll(
-      /<source media="\(prefers-color-scheme: dark\)" srcset="docs\/images\/features\/([\w.-]+)"><img src="docs\/images\/features\/([\w.-]+)" width="390" alt="([^"]*)"><\/picture><br><b>([^<]+)<\/b>( ?[:：] ?)([^<]+)<\/td>/g,
+      /<source media="\(prefers-color-scheme: dark\)" srcset="(?:\.\.\/)*docs\/images\/features\/([\w.-]+)"><img src="(?:\.\.\/)*docs\/images\/features\/([\w.-]+)" width="390" alt="([^"]*)"><\/picture><br><b>([^<]+)<\/b>( ?[:：] ?)([^<]+)<\/td>/g,
     ),
   ].map(([, dark, light, alt, title, separator, text]) => ({ light, dark, alt: plainText(alt), title: plainText(title), separator, text: plainText(text) }));
   if (!demos.length) throw Error("No feature demos in " + file + "'s feature table");
@@ -533,6 +533,11 @@ async function previews(at) {
       await source(at, "docs/images/screenshot-" + (lang === "en" ? "en-" : "") + "dark.png"),
     );
 }
+
+// A README's relative link as a repository path (the translations live in
+// readme/ and link ../docs/…); addresses and fragments stay as they are.
+const fromReadme = (readmeFile, href) =>
+  /^([a-z][\w+.-]*:|#|\/)/i.test(href) ? href : posix.normalize(posix.join(posix.dirname(readmeFile), href));
 
 export async function prepareContent(release, { worktree = !process.env.ARGUS_DOCS_DEV_REF } = {}) {
   await prepareReplicaCatalogs();
@@ -564,16 +569,18 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
         requirements
           .match(/^[-*]\s+\*\*[^*]+\*\*\s*[:：]\s*(.+)$/m)?.[1]
           ?.trim() ?? "Windows x64 / ARM64",
-      requirements: render(requirements, (href) => {
+      requirements: render(requirements, (link) => {
+        const href = fromReadme(readmeFile, link);
         const [target, fragment] = href.split("#");
         return docs.routes[target]
           ? docs.routes[target] + (fragment ? "#" + fragment : "")
           : href;
       }),
       privacy: labelTables(lang === "zh" ? render(section(privacy, "简体中文"), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href) : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
-      signing: render(section(readme, "code signing policy"), (href) =>
-        href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href,
-      ),
+      signing: render(section(readme, "code signing policy"), (link) => {
+        const href = fromReadme(readmeFile, link);
+        return href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href;
+      }),
     };
   }
   await putIfChanged(assetsDir, "argus.svg", await readFile(join(root, "resources/logo.svg")));
