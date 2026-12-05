@@ -9,8 +9,6 @@ mod services;
 mod settings;
 mod updates;
 
-use std::os::windows::process::CommandExt;
-
 use crate::native_runtime::Host;
 use crate::settings::{Settings, TaskbarMonitor, Theme};
 
@@ -74,13 +72,8 @@ impl ShellPort for HostShellPort<'_> {
         if !std::path::Path::new(path).exists() {
             return Err(tr!("host.fileMissing"));
         }
-        // Windows paths cannot contain `"`, so quoting is safe; explorer needs the
-        // `/select,"path"` form verbatim, hence raw_arg.
-        std::process::Command::new("explorer.exe")
-            .raw_arg(format!("/select,\"{path}\""))
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| os_message::io_error(&e))
+        // In the file manager that opens folders, File Explorer or a replacement.
+        argus_app::reveal::reveal(path).map_err(|e| os_message::io_error(&e))
     }
 
     fn open_services_console(&self) -> Result<(), String> {

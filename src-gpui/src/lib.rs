@@ -142,6 +142,7 @@ pub fn run() -> anyhow::Result<()> {
         installer::run_mode,
         explorer::run_mode,
         tasks::run_mode,
+        argus_app::reveal::run_mode,
     ] {
         if let Some(code) = mode() {
             std::process::exit(code);
