@@ -584,7 +584,13 @@ impl Desktop {
         };
         let frames = self.overlay.dialog_frames.borrow();
         let frame = frames.get(&modal.id);
-        json!({"kind":modal.kind,"title":modal.title,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
+        // How far the onboarding's current step scrolls: it should fit.
+        let step_scroll = (modal.kind == ModalKind::Onboarding).then(|| {
+            let step = modal.args["step"].as_u64().unwrap_or(0);
+            let scroll = scrollbar::fresh_handle("onboarding-step", (modal.id << 8) | step);
+            f32::from(scroll.max_offset().y)
+        });
+        json!({"kind":modal.kind,"title":modal.title,"step":modal.args.get("step"),"stepScrollY":step_scroll,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
             "hasError":modal.error.is_some(),
             "identity":modal.args.get("identity"),
             "allPrivileges":modal.args.get("allPrivileges"),
