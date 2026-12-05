@@ -11369,6 +11369,15 @@
     "source": null,
     "portable": false
   },
+  "aiAccess": {
+    "listening": false,
+    "failure": null,
+    "program": "C:\\Program Files\\Argus\\argus.exe",
+    "args": [
+      "--mcp"
+    ],
+    "last": null
+  },
   "historyChannels": [
     {
       "key": "cpu",
