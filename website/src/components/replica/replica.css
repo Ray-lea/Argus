@@ -178,7 +178,9 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
 .argus-app:focus {
   outline: none;
 }
-.argus-app :focus-visible {
+/* Not around a menu or a dialog: they take the keyboard as they open, and the
+   app shows the lit item or the dialog's own field, keeping their corners. */
+.argus-app :focus-visible:where(:not(.a-menu, .a-dialog)) {
   outline: 2px solid var(--a-ink);
   outline-offset: 1px;
   border-radius: 4px;
@@ -4092,9 +4094,6 @@ button.a-th:active {
 }
 .argus-app[data-motion-off] .a-scrim::before {
   animation: none;
-}
-.a-dialog:focus-visible {
-  outline: none;
 }
 .a-dialog {
   display: flex;
