@@ -29,7 +29,7 @@
   "ArgusUninstalling": "正在卸载 Argus…",
   "ArgusUninstalled": "卸载完成",
   "ArgusUninstalledText": "Argus 已从本机移除。",
-  "appRunningOkKill": "{product} 正在运行！\n点击确定以终止运行。",
+  "appRunningOkKill": "{product} 正在运行。\n单击“确定”以结束程序。",
   "failedToKillApp": "无法终止 {product}。请关闭后再试。",
   "silentDowngrades": "降级操作在此安装程序上已禁用，无法进行安静安装，请使用图形操作界面。\n",
   "ArgusServiceUpdating": "正在更新 Argus 特权服务…",
