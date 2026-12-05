@@ -2976,7 +2976,7 @@
 }
 .ask-tool-head .ask-args {
   min-width: 0;
-  color: var(--ink-3);
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 .ask-spin {

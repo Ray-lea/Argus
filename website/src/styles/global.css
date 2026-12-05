@@ -1261,7 +1261,7 @@ button {
 }
 .release-badge.is-muted {
   background: var(--surface-2);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* Preserve every control and statistic; long translations can use another row. */

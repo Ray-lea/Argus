@@ -219,7 +219,7 @@
 .package-size {
   padding-left: 10px;
   border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  opacity: 0.8;
+  opacity: 0.9;
   font-size: 0.875rem;
 }
 .package-file {
@@ -850,7 +850,7 @@
   padding: 3px 11px 3px 9px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--kind) 14%, transparent);
-  color: color-mix(in srgb, var(--kind) 70%, var(--ink));
+  color: color-mix(in srgb, var(--kind) 60%, var(--ink));
   font-weight: 600;
 }
 .cl-kind::before {
