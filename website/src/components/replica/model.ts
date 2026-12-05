@@ -62,6 +62,15 @@ export interface Sample {
   rx: number;
   tx: number;
   gpu: number;
+  /** What the bursts add to the totals: each is one process's doing (readings). */
+  causes: Cause[];
+}
+/** A burst's (or a stretch of work's) part of a total, and the block that names it. */
+export interface Cause {
+  total: "cpu" | "read" | "write" | "net" | "gpu";
+  amount: number;
+  seed: number;
+  block: number;
 }
 
 // History ranges: the toolbar (Replica.tsx) and the page (Pages.tsx) both use them.
@@ -116,43 +125,73 @@ const load = (seed: number, tick: number) =>
   drift(seed, tick, 23) * 0.5 + drift(seed + 1, tick, 7) * 0.32 + drift(seed + 2, tick, 2.5) * 0.13 + noise(seed + 3, tick) * 0.05;
 // Now and then (in `chance` of the blocks of `every` samples) a burst of a few
 // samples: it rises at once and falls back over its length. 0 outside them.
-function burst(seed: number, tick: number, every: number, chance: number) {
+// `block` names the block the burst under way belongs to.
+function burstOf(seed: number, tick: number, every: number, chance: number) {
   const block = Math.floor(tick / every);
-  let peak = 0;
+  let peak = 0,
+    from = -1;
   for (const b of [block - 1, block]) {
     if (noise(seed, b) >= chance) continue;
     const length = 2 + Math.floor(noise(seed + 2, b) * 5);
     const at = tick - (b * every + Math.floor(noise(seed + 1, b) * every));
     if (at < 0 || at > length) continue;
     const shape = at === 0 ? 0.65 : 1 - (at - 1) / length;
-    peak = Math.max(peak, shape * (0.5 + noise(seed + 3, b) * 0.5));
+    const height = shape * (0.5 + noise(seed + 3, b) * 0.5);
+    if (height > peak) [peak, from] = [height, b];
   }
-  return peak;
+  return { peak, block: from };
 }
+const burst = (seed: number, tick: number, every: number, chance: number) => burstOf(seed, tick, every, chance).peak;
 // A restless load for the processor: quicker swings carry more weight.
 const restless = (seed: number, tick: number) =>
   drift(seed, tick, 19) * 0.36 + drift(seed + 1, tick, 6) * 0.3 + drift(seed + 2, tick, 2.2) * 0.2 + noise(seed + 3, tick) * 0.14;
 // A busy desktop, made up: never the same minute twice, yet any sample can be
 // drawn again from its tick alone. The processor has short bursts of two
-// kinds and, now and then, a stretch of sustained work.
+// kinds and, now and then, a stretch of sustained work. Each burst and each
+// stretch of work is kept apart in `causes`, so that one process can be given
+// all of it.
 function draw(tick: number): Sample {
-  const busy = burst(110, tick, 9, 0.5);
+  const busy = burstOf(110, tick, 9, 0.5),
+    jolt = burstOf(115, tick, 17, 0.4);
   const work = Math.max(0, drift(105, tick, 45) - 0.55) / 0.45;
-  const cpu = Math.min(97, 9 + restless(100, tick) * 40 + work * 24 + busy * 40 + burst(115, tick, 17, 0.4) * 26);
-  const read = 160 + load(140, tick) ** 2 * 1600 + burst(150, tick, 9, 0.25) * 22000;
-  const write = 1500 + load(160, tick) ** 2 * 7000 + burst(170, tick, 11, 0.45) * 46000;
-  const rx = 9500 + load(180, tick) * 9000 + burst(190, tick, 10, 0.4) * 9000;
-  const tx = 5000 + load(200, tick) * 6500 + burst(210, tick, 10, 0.35) * 3000;
+  const steady = 9 + restless(100, tick) * 40,
+    added = work * 24 + busy.peak * 40 + jolt.peak * 26;
+  const cpu = Math.min(97, steady + added);
+  // The cap takes its part from the bursts.
+  const kept = added > 0 ? Math.max(0, cpu - steady) / added : 0;
+  const reading = burstOf(150, tick, 9, 0.25),
+    writing = burstOf(170, tick, 11, 0.45),
+    receiving = burstOf(190, tick, 10, 0.4),
+    sending = burstOf(210, tick, 10, 0.35),
+    drawing = burstOf(230, tick, 14, 0.5);
+  const read = 160 + load(140, tick) ** 2 * 1600 + reading.peak * 22000;
+  const write = 1500 + load(160, tick) ** 2 * 7000 + writing.peak * 46000;
+  const rx = 9500 + load(180, tick) * 9000 + receiving.peak * 9000;
+  const tx = 5000 + load(200, tick) * 6500 + sending.peak * 3000;
+  const gpuSteady = 22 + load(220, tick) * 38,
+    gpu = Math.min(98, gpuSteady + drawing.peak * 30);
+  const cause = (total: Cause["total"], amount: number, seed: number, block: number): Cause => ({ total, amount, seed, block });
   return {
     cpu,
     kernel: cpu * (0.3 + drift(120, tick, 9) * 0.18),
-    mem: 39 + drift(130, tick, 40) * 3.2 + busy * 0.8,
+    mem: 39 + drift(130, tick, 40) * 3.2 + busy.peak * 0.8,
     read: read * 1024,
     write: write * 1024,
     active: Math.min(100, 1.5 + (read + write) / 1500),
     rx: rx * 1024,
     tx: tx * 1024,
-    gpu: Math.min(98, 22 + load(220, tick) * 38 + burst(230, tick, 14, 0.5) * 30),
+    gpu,
+    causes: [
+      // A stretch of work is named by the turn of the drift it rises around.
+      cause("cpu", work * 24 * kept, 105, Math.round(tick / 45)),
+      cause("cpu", busy.peak * 40 * kept, 110, busy.block),
+      cause("cpu", jolt.peak * 26 * kept, 115, jolt.block),
+      cause("read", reading.peak * 22000 * 1024, 150, reading.block),
+      cause("write", writing.peak * 46000 * 1024, 170, writing.block),
+      cause("net", receiving.peak * 9000 * 1024, 190, receiving.block),
+      cause("net", sending.peak * 3000 * 1024, 210, sending.block),
+      cause("gpu", gpu - gpuSteady, 230, drawing.block),
+    ].filter((c) => c.amount > 0),
   };
 }
 // Each tick is read by many cells and charts; the recent ones are kept.
@@ -462,34 +501,74 @@ export interface Reading {
   net: number;
 }
 
-// Share the recorded system totals among the processes that have weight in each.
+type Weighed = "cpu" | "disk" | "net" | "gpu";
+const weighedBy: Record<Cause["total"], Weighed> = { cpu: "cpu", read: "disk", write: "disk", net: "net", gpu: "gpu" };
+// A process's own activity, the weight of its share of a total's steady part.
+// It drifts at the process's own pace, from a sixth of its usual level to
+// about three times it, so that processes do not all rise and fall together:
+// the history table draws each one's trend scaled to its own highest value.
+function activity(pid: number, seed: number, tick: number) {
+  const key = pid * 31 + seed,
+    pace = 1 + noise(key, 0x51ed) * 3;
+  const a = drift(key, tick, 12 * pace) * 0.55 + drift(key + 1, tick, 3 * pace) * 0.3 + noise(key + 2, tick) * 0.15;
+  return 0.15 + 1.85 * a * a;
+}
+// The process a burst belongs to: one with a share of that total, picked by
+// the burst's block so that it takes the whole burst, heavier ones more often.
+function culprit(list: Process[], key: Weighed, cause: Cause) {
+  let total = 0;
+  for (const proc of list) if (!proc.suspended) total += proc[key] ?? 0;
+  let at = noise(cause.seed + 5, cause.block) * total;
+  for (let i = 0; i < list.length; i++) {
+    const weight = list[i].suspended ? 0 : (list[i][key] ?? 0);
+    if (weight && (at -= weight) < 0) return i;
+  }
+  return -1;
+}
+// Share the recorded system totals among the processes that have weight in
+// each: a burst goes whole to the process it belongs to, the steady rest by
+// weight and each process's own activity. The parts add up to the totals.
 export function readings(tick: number, list: Process[]) {
   const s = sampleAt(tick);
-  const share = (key: "cpu" | "disk" | "net" | "gpu", seed: number) => {
+  const share = (total: Cause["total"], amount: number, seed: number) => {
+    const key = weighedBy[total];
+    const parts = new Array<number>(list.length).fill(0);
+    let rest = amount;
+    for (const cause of s.causes) {
+      if (cause.total !== total) continue;
+      const i = culprit(list, key, cause);
+      if (i < 0) continue;
+      parts[i] += cause.amount;
+      rest -= cause.amount;
+    }
+    let sum = 0;
     const weights = list.map((proc) => {
       const base = proc[key] ?? 0;
-      if (!base || proc.suspended) return 0;
-      return base * (0.35 + 1.3 * smooth(proc.pid * 31 + seed, tick));
+      const weight = !base || proc.suspended ? 0 : base * activity(proc.pid, seed, tick);
+      sum += weight;
+      return weight;
     });
-    const sum = weights.reduce((a, b) => a + b, 0) || 1;
-    return weights.map((w) => w / sum);
+    if (sum > 0) for (let i = 0; i < list.length; i++) parts[i] += (Math.max(0, rest) * weights[i]) / sum;
+    return parts;
   };
-  const cpu = share("cpu", 1),
-    disk = share("disk", 2),
-    net = share("net", 3),
-    gpu = share("gpu", 4);
+  const cpu = share("cpu", s.cpu, 1),
+    read = share("read", s.read, 2),
+    write = share("write", s.write, 5),
+    net = share("net", s.rx + s.tx, 3),
+    gpu = share("gpu", s.gpu, 4);
+  // The part of the traffic received, which also counts toward I/O.
+  const inbound = s.rx / (s.rx + s.tx);
   const out = new Map<number, Reading>();
   list.forEach((proc, i) => {
     const drift = 1 + (smooth(proc.pid * 17 + 9, Math.floor(tick / 4)) - 0.5) * 0.04;
-    const readShare = disk[i] * (0.4 + noise(proc.pid, tick) * 0.6);
     out.set(proc.pid, {
-      cpu: s.cpu * cpu[i],
+      cpu: cpu[i],
       mem: proc.mem * drift,
-      read: s.read * readShare,
-      write: s.write * disk[i],
-      io: (s.read * readShare + s.write * disk[i]) * 1.08 + s.rx * net[i] * 0.02,
-      gpu: s.gpu * gpu[i] * 0.9,
-      net: (s.rx + s.tx) * net[i],
+      read: read[i],
+      write: write[i],
+      io: (read[i] + write[i]) * 1.08 + net[i] * inbound * 0.02,
+      gpu: gpu[i] * 0.9,
+      net: net[i],
     });
   });
   return out;
