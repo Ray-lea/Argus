@@ -23,6 +23,9 @@ mod chart_output;
 use chart_output::WindowBitmap;
 #[path = "chart_decisions.rs"]
 mod chart_decisions;
+#[path = "chart_skeleton.rs"]
+mod chart_skeleton;
+use chart_skeleton::{Look, Parent, Skeleton, Visuals};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct FrameKey {
@@ -94,6 +97,8 @@ pub(super) struct ChartComposition {
     surface_pool: Option<ChartSurfacePool>,
     pool_release_pending: bool,
     tree: Option<Tree>,
+    /// The visuals of a tree a complete frame replaced, for the next tree.
+    spare: Option<Skeleton>,
     output: Option<ChartOutput>,
     /// How long complete frames have occupied the old tree's backing surface.
     flat_since: Option<std::time::Instant>,
@@ -278,13 +283,26 @@ fn standard_sdr_window(hwnd: HWND) -> bool {
 struct Tree {
     key: FrameKey,
     layers: Vec<Layer>,
-    shift: SharedShift,
+    visuals: Skeleton,
     stationary: Option<scene_cache::Snapshot>,
     bar_count: usize,
     clips: Vec<RECT>,
     /// Additional coverage of an unsplit foreground above the backdrop.
     overlay_bounds: Option<RECT>,
     overlay: Option<foreground::Overlay>,
+}
+
+impl Tree {
+    /// Whether the next tree can take over this one's visuals. Readouts add
+    /// visuals of their own to the group, and dynamic images keep their
+    /// sheets in a pool of their own.
+    fn spare(&self) -> bool {
+        self.overlay.is_none()
+            && !self
+                .layers
+                .iter()
+                .any(|layer| matches!(layer.content, LayerContent::Dynamic(_)))
+    }
 }
 
 fn backdrop_patch_clear(dirty: RECT, clips: &[RECT], overlay: Option<RECT>) -> bool {
@@ -1666,8 +1684,8 @@ impl DirectXRenderer {
             .devices
             .as_ref()
             .context("missing chart frame device")?;
-        let tree = comp.charts.tree.as_ref();
-        let previous = tree.map(|t| t.key);
+        let tree = comp.charts.tree.as_mut();
+        let previous = tree.as_ref().map(|t| t.key);
         // The tree's backing contains just the prefix. A second flat frame
         // can update the dirty regions of the preceding completed frame.
         let suffix = if output.bitmap.tracks_damage()
@@ -1710,12 +1728,18 @@ impl DirectXRenderer {
                 if comp.charts.skipped == Some(tree.key) {
                     comp.charts.skipped = None;
                 }
+                // The next tree takes over these visuals: the sheets go now,
+                // in this commit, as they went with the whole tree before.
+                if tree.spare() {
+                    tree.visuals.release_sheets(&output.bitmap.surface)?;
+                }
             }
             comp.comp_device.Commit()?;
         }
         r.backdrop_damage = suffix;
         if let Some(tree) = comp.charts.tree.take() {
             comp.charts.flat_since = Some(std::time::Instant::now());
+            let spare = tree.spare();
             comp.charts.dynamic_pool = tree
                 .layers
                 .into_iter()
@@ -1724,6 +1748,7 @@ impl DirectXRenderer {
                     _ => None,
                 })
                 .collect();
+            comp.charts.spare = spare.then_some(tree.visuals);
         }
         crate::frame_trace::record(8, u64::from(previous.is_some()));
         if diagnostics()
@@ -1959,7 +1984,7 @@ impl DirectXRenderer {
                 }
             }
         }
-        changed |= place_layers(&mut tree.layers, &mut tree.shift, scene)?;
+        changed |= place_layers(&mut tree.layers, &mut tree.visuals.shift, scene)?;
         if dynamic_pixels > 0 {
             crate::frame_trace::record(9, dynamic_pixels);
         }
@@ -2626,7 +2651,6 @@ impl DirectXRenderer {
         });
         charts.bars.retain(|(k, _)| bar_keys.contains(k));
         let filter = charts.filter.as_ref().context("chart filter")?;
-        let root = unsafe { dev.CreateVisual()? };
         let alpha = if comp.swap_visual.is_none() {
             DXGI_ALPHA_MODE_IGNORE
         } else {
@@ -2661,29 +2685,23 @@ impl DirectXRenderer {
             right: self.width as i32,
             bottom: self.height as i32,
         };
-        let group = if !has_group {
-            unsafe {
-                root.SetContent(&background.surface)?;
-            }
-            root.clone()
-        } else {
-            unsafe {
-                for outside in subtract_rect(viewport, area) {
-                    child(dev, &root, outside, &background.surface)?;
-                }
-                let group = dev.CreateVisual()?;
-                child(dev, &group, area, &background.surface)?;
-                let output = dev
-                    .cast::<IDCompositionDevice3>()?
-                    .CreateColorMatrixEffect()?;
-                output.SetClampOutput(true)?;
-                group.SetEffect(&output)?;
-                root.AddVisual(&group, false, None)?;
-                group
-            }
+        let mut visuals = Visuals::new(dev, charts.spare.take(), has_group.then_some(area))?;
+        let backdrop = Look {
+            content: &background.surface,
+            linear: false,
+            offset: Some((0., 0.)),
+            transform: None,
         };
+        if !has_group {
+            visuals.root_content(&background.surface)?;
+        } else {
+            for outside in subtract_rect(viewport, area) {
+                visuals.child(Parent::Root, outside, backdrop)?;
+            }
+            visuals.child(Parent::Group, area, backdrop)?;
+            visuals.attach_group()?;
+        }
         let mut layers = Vec::new();
-        let mut shift = SharedShift::new(dev)?;
         let opaque_images = composed.len() + dynamic_images.len();
         let dynamic_count = dynamic_images.len();
         let mut image_sheets = 0;
@@ -2733,11 +2751,16 @@ impl DirectXRenderer {
                                 )?,
                             };
                             copy_dynamic_surface(&bitmap, &devices, &scratch, mask)?;
-                            let visual = child(dev, &group, mask, &bitmap)?;
-                            unsafe {
-                                visual.SetOffsetX2(mask.left as f32)?;
-                                visual.SetOffsetY2(mask.top as f32)?;
-                            }
+                            visuals.child(
+                                Parent::Group,
+                                mask,
+                                Look {
+                                    content: &bitmap,
+                                    linear: false,
+                                    offset: Some((mask.left as f32, mask.top as f32)),
+                                    transform: None,
+                                },
+                            )?;
                             layers.push(Layer {
                                 position: None,
                                 base: None,
@@ -2758,40 +2781,42 @@ impl DirectXRenderer {
                             mut strips,
                             corrections: extra,
                         } = composed.remove(&i).unwrap_or_default();
-                        let transform = unsafe { dev.CreateMatrixTransform()? };
-                        let moving = shift.moving(dev, &transform, None)?;
                         let samples = strips
                             .iter()
                             .find(|s| s.stride == 0)
                             .map_or(4., |s| s.samples as f32);
-                        let phases = if let Some(strip) =
-                            strips.iter().chain(&extra).find(|s| s.stride > 0)
-                        {
-                            let own = unsafe { dev.CreateMatrixTransform()? };
-                            let stride = strip.stride as f32;
-                            Some(PhaseMotion {
-                                moving: shift.moving(dev, &own, Some(stride))?,
-                                transform: own,
-                                reference_x: s.bounds.left().0.round(),
-                                stride,
-                            })
-                        } else {
-                            None
-                        };
+                        let chart_skeleton::LayerMotion {
+                            transform,
+                            moving,
+                            phases,
+                        } = visuals.motion(
+                            strips
+                                .iter()
+                                .chain(&extra)
+                                .find(|s| s.stride > 0)
+                                .map(|strip| strip.stride as f32),
+                        )?;
+                        let phases = phases.map(|(stride, own, moving)| PhaseMotion {
+                            transform: own,
+                            moving,
+                            reference_x: s.bounds.left().0.round(),
+                            stride,
+                        });
                         let mut attach =
                             |bitmap: &IDCompositionSurface,
-                             clip,
+                             clip: RECT,
                              offset: f32,
-                             motion: &IDCompositionTransform| unsafe {
-                                let visual = child(dev, &group, clip, bitmap)?;
-                                visual.SetBitmapInterpolationMode(
-                                    DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR,
+                             motion: &IDCompositionTransform| {
+                                visuals.child(
+                                    Parent::Group,
+                                    clip,
+                                    Look {
+                                        content: bitmap,
+                                        linear: true,
+                                        offset: Some((offset, (clip.top - mask.top) as f32)),
+                                        transform: Some(motion),
+                                    },
                                 )?;
-                                visual.SetOffsetX2(offset)?;
-                                if clip.top != mask.top {
-                                    visual.SetOffsetY2((clip.top - mask.top) as f32)?;
-                                }
-                                visual.SetTransform(motion)?;
                                 visual_count += 1;
                                 Ok::<_, anyhow::Error>(())
                             };
@@ -2911,11 +2936,15 @@ impl DirectXRenderer {
                             .find(|(key, _)| *key == k)
                             .context("bar sheet")?
                             .1;
-                        let visual = child(
-                            dev,
-                            &group,
+                        let visual = visuals.child(
+                            Parent::Group,
                             masks.next().context("missing bar clip")?,
-                            bitmap,
+                            Look {
+                                content: bitmap,
+                                linear: false,
+                                offset: None,
+                                transform: None,
+                            },
                         )?;
                         visual_count += 1;
                         layers.push(Layer {
@@ -2934,7 +2963,7 @@ impl DirectXRenderer {
                 _ => unreachable!(),
             }
         }
-        place_layers(&mut layers, &mut shift, scene)?;
+        place_layers(&mut layers, visuals.shift(), scene)?;
         if previous.is_none() {
             charts.charge("sheets-drawn");
         }
@@ -2994,24 +3023,31 @@ impl DirectXRenderer {
             && let (Some((_, bitmap)), Some(bounds)) = (&charts.foreground_overlay, foreground_rect)
         {
             for clip in overlay {
-                let visual = child(dev, &group, clip, bitmap)?;
-                unsafe {
-                    visual.SetOffsetX2(bounds.left as f32)?;
-                    visual.SetOffsetY2(bounds.top as f32)?;
-                }
+                visuals.child(
+                    Parent::Group,
+                    clip,
+                    Look {
+                        content: bitmap,
+                        linear: false,
+                        offset: Some((bounds.left as f32, bounds.top as f32)),
+                        transform: None,
+                    },
+                )?;
                 visual_count += 1;
             }
         }
+        let reused = visuals.reused;
+        let skeleton = visuals.finish()?;
         unsafe {
             if let Some(frame) = &output {
                 frame.root.RemoveAllVisuals()?;
                 frame.root.SetContent(None::<&windows::core::IUnknown>)?;
-                frame.root.AddVisual(&root, false, None)?;
+                frame.root.AddVisual(skeleton.root(), false, None)?;
                 if previous.is_none() {
                     comp.comp_target.SetRoot(&frame.root)?;
                 }
             } else {
-                comp.comp_target.SetRoot(&root)?;
+                comp.comp_target.SetRoot(skeleton.root())?;
             }
             dev.Commit()?;
         }
@@ -3028,10 +3064,11 @@ impl DirectXRenderer {
                 );
             }
             println!(
-                "{{\"event\":\"gpu-chart-layers\",\"images\":{images},\"layers\":{visual_count},\"imageSheets\":{image_sheets},\"bytes\":{tree_bytes},\"opaqueImages\":{opaque_images},\"opaqueStrips\":{opaque_strips},\"sparseImages\":{sparse_images},\"imageBytes\":{},\"untrimmedImageBytes\":{},\"barBytes\":{bar_bytes},\"groupBytes\":{group_bytes},\"foregroundBytes\":{foreground_bytes},\"foregroundGrouped\":{grouped_foreground},\"revision\":{}}}",
+                "{{\"event\":\"gpu-chart-layers\",\"images\":{images},\"layers\":{visual_count},\"imageSheets\":{image_sheets},\"bytes\":{tree_bytes},\"opaqueImages\":{opaque_images},\"opaqueStrips\":{opaque_strips},\"sparseImages\":{sparse_images},\"imageBytes\":{},\"untrimmedImageBytes\":{},\"barBytes\":{bar_bytes},\"groupBytes\":{group_bytes},\"foregroundBytes\":{foreground_bytes},\"foregroundGrouped\":{grouped_foreground},\"reusedVisuals\":{reused},\"revision\":{}}}",
                 image_bytes, untrimmed_bytes, key.revision
             );
         }
+        let group = skeleton.group().clone();
         let stationary = cached_stationary
             .take()
             .unwrap_or_else(|| scene_cache::Snapshot::stationary(scene));
@@ -3041,7 +3078,7 @@ impl DirectXRenderer {
         charts.tree = Some(Tree {
             key,
             layers,
-            shift,
+            visuals: skeleton,
             stationary,
             bar_count: scene.retained_bars.len(),
             clips: chart_clips,
@@ -3393,6 +3430,7 @@ impl ChartComposition {
     pub(super) fn disable(&mut self) {
         self.dynamic_budget = None;
         self.dynamic_pool.clear();
+        self.spare = None;
         self.backdrop_scan = None;
         self.scan_pool = None;
         self.foreground = None;
@@ -3405,6 +3443,7 @@ impl ChartComposition {
         self.release_surface_pool("disabled");
     }
     pub(super) fn release_transient(&mut self) {
+        self.spare = None;
         self.backdrop_scan = None;
         self.scan_pool = None;
         self.foreground = None;
@@ -3430,6 +3469,7 @@ impl ChartComposition {
         self.output = None;
         self.flat_since = None;
         self.tree = None;
+        self.spare = None;
         self.skipped = None;
     }
 }
