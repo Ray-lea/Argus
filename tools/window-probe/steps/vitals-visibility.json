@@ -33,6 +33,13 @@
     {"control":{"preference":{"vitalsMode":"auto"}},"inspect":"layout","label":"auto-small-empty","expect":{"vitals.targetVisible":false,"vitals.items":0,"vitals.height":0,"vitals.settled":true,"vitals.activeCharts":0}},
     {"control":{"uiMotion":"off","query":""},"probe":"size 1000 800","wait":100,"inspect":"layout","label":"reduced-motion-show","expect":{"vitals.targetVisible":true,"vitals.items":10,"vitals.height":138,"vitals.settled":true}},
     {"probe":"size 1000 573","wait":100,"inspect":"layout","label":"reduced-motion-hide","expect":{"vitals.targetVisible":false,"vitals.items":10,"vitals.height":0,"vitals.settled":true,"vitals.activeCharts":0}},
-    {"control":{"uiMotion":"on"},"probe":"size 1000 800","wait":600,"inspect":"layout","label":"restore-motion","expect":{"vitals.targetVisible":true,"vitals.items":10,"vitals.height":138,"vitals.settled":true}}
+    {"control":{"uiMotion":"on"},"probe":"size 1000 800","wait":600,"inspect":"layout","label":"restore-motion","expect":{"vitals.targetVisible":true,"vitals.items":10,"vitals.height":138,"vitals.settled":true}},
+    {"control":{"preference":{"vitalsMode":"show"},"contentZoom":1,"nativeResize":[309,312]},"wait":550,"inspect":"layout","label":"forced-overview-reserves-process-row","expect":{"vitals.targetVisible":false,"vitals.height":0,"vitals.items":10,"vitals.settled":true}},
+    {"control":{"pointer":{"event":"down","at":"row:1","fraction":[0,0.5],"dx":32}}},
+    {"control":{"pointer":{"event":"up","at":"row:1","fraction":[0,0.5],"dx":32}},"inspect":"layout","label":"first-process-can-be-selected","expect":{"selectedRow":"worker-0.exe"}},
+    {"control":{"keys":["escape"],"contentZoom":1.5},"wait":350,"inspect":"layout","label":"zoomed-grouped-table","expect":{"selectedRow":null,"vitals.targetVisible":false}},
+    {"control":{"pointer":{"event":"down","at":"row:1","fraction":[0,0.5],"dx":32}}},
+    {"control":{"pointer":{"event":"up","at":"row:1","fraction":[0,0.5],"dx":32}},"inspect":"layout","label":"zoomed-first-process-can-be-selected","expect":{"selectedRow":"worker-0.exe"}},
+    {"control":{"nativeResize":[1000,680],"contentZoom":1},"wait":550,"inspect":"layout","label":"forced-overview-returns-after-resize","expect":{"vitals.targetVisible":true,"vitals.height":138,"vitals.settled":true}}
   ]
 }

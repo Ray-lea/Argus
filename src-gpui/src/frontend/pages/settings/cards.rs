@@ -103,7 +103,10 @@ impl Desktop {
         let p = self.nav.palette;
         let tint = self.located_tint(id);
         let (border, fill) = self.located_colors(tint);
-        let header = div()
+        let description = div()
+            .min_w_0()
+            .flex_grow(1.)
+            .flex_basis(px(176.))
             .flex()
             .items_center()
             .gap(px(16.))
@@ -143,12 +146,22 @@ impl Desktop {
                                 .child(error),
                         )
                     }),
-            )
+            );
+        let header = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(16.))
+            .gap_y(px(8.))
+            .child(description)
             .when(!controls.is_empty(), |d| {
                 d.child(
                     div()
-                        .flex_shrink_0()
+                        .id(SharedString::from(format!("setting-{id}-controls")))
+                        .max_w_full()
+                        .overflow_x_scroll()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap(px(8.))
                         .children(controls),
@@ -230,23 +243,34 @@ impl Desktop {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(16.))
+                    .flex_wrap()
+                    .gap_x(px(16.))
+                    .gap_y(px(8.))
                     .px(px(16.))
                     .py(px(14.))
-                    .child(div().w(px(20.)).flex_shrink_0().child(self.glyph(glyph)))
                     .child(
                         div()
-                            .flex_1()
                             .min_w_0()
+                            .flex_grow(1.)
+                            .flex_basis(px(176.))
                             .flex()
-                            .flex_col()
-                            .child(title)
+                            .items_center()
+                            .gap(px(16.))
+                            .child(div().w(px(20.)).flex_shrink_0().child(self.glyph(glyph)))
                             .child(
                                 div()
-                                    .mt(px(2.))
-                                    .text_size(theme::font(12.))
-                                    .text_color(p.muted)
-                                    .child(desc),
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(title)
+                                    .child(
+                                        div()
+                                            .mt(px(2.))
+                                            .text_size(theme::font(12.))
+                                            .text_color(p.muted)
+                                            .child(desc),
+                                    ),
                             ),
                     )
                     .child(self.state_pill(state, tone)),
@@ -262,12 +286,14 @@ impl Desktop {
                     .py(px(8.))
                     .border_t_1()
                     .border_color(p.stroke)
+                    .flex_wrap()
                     .when(id == "taskManager", |d| d.flex_col().items_start())
                     .child(
                         div()
-                            .flex_1()
+                            .flex_grow(1.)
                             .min_w_0()
                             .when(id == "taskManager", |d| d.w_full())
+                            .when(id != "taskManager", |d| d.flex_basis(px(140.)))
                             .text_size(theme::font(12.))
                             .text_color(p.muted)
                             .child(note)
@@ -277,11 +303,14 @@ impl Desktop {
                     )
                     .child(
                         div()
-                            .flex_shrink_0()
+                            .id(SharedString::from(format!("feature-{id}-controls")))
+                            .max_w_full()
+                            .overflow_x_scroll()
                             .flex()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(8.))
-                            .when(id == "taskManager", |d| d.w_full().flex_wrap())
+                            .when(id == "taskManager", |d| d.w_full())
                             .children(controls),
                     ),
             )

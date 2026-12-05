@@ -18,6 +18,7 @@
   },
   "devices": {
     "hide": "Ocultar {name}",
+    "switch": "Cambiar de dispositivo",
     "shown": "Dispositivos mostrados",
     "diskOrder": {
       "title": "Orden de los discos",

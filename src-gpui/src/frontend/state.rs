@@ -4,6 +4,13 @@
 
 use super::*;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::frontend) struct ProcessChromeMeasurement {
+    pub bar_width: Pixels,
+    pub reserved_height: Pixels,
+    pub top_navigation: bool,
+}
+
 /// Process list state: rows, query/view/sort/folds, row selection/picks,
 /// details pane sizing, process icons, and window picker tracking.
 pub(in crate::frontend) struct ProcessPageState {
@@ -28,6 +35,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// Full process page height, independent of whether the overview band
     /// exists; `None` until the page area was first laid out.
     pub page_height: Rc<Cell<Option<Pixels>>>,
+    pub regular_chrome: Rc<Cell<Option<ProcessChromeMeasurement>>>,
     pub selected: HashMap<Page, String>,
     /// Process rows picked together with the selected one (`picks`).
     pub picks: argus_view_logic::selection::Picks,

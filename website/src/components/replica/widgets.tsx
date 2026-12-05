@@ -206,6 +206,15 @@ export interface Choice<T extends string | number> {
   label: string;
 }
 
+export function revealMenuRow(list: HTMLElement | null, index: number) {
+  const row = list?.children[index];
+  if (!list || !(row instanceof HTMLElement)) return;
+  const top = row.offsetTop;
+  const bottom = top + row.offsetHeight;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+}
+
 /*
  * A drop-down: a combo box as wide as its longest choice, opening a list under
  * it (or above it when there is no room). The arrow keys move through the list;

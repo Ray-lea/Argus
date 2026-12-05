@@ -10,6 +10,7 @@
   },
   "devices": {
     "hide": "隐藏“{name}”",
+    "switch": "切换设备",
     "shown": "显示的设备",
     "diskOrder": {
       "title": "磁盘排序",

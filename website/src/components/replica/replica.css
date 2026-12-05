@@ -953,6 +953,16 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   min-width: 0;
   min-height: 0;
 }
+.a-body.has-process-table {
+  overflow-y: auto;
+}
+.a-body.has-process-table > .a-content {
+  min-height: min(var(--a-process-table-min, 0px), 100%);
+}
+.a-body.has-process-table > .a-page-bar:not(.is-measuring) {
+  max-height: var(--a-process-bar-max, none);
+  overflow-y: auto;
+}
 @keyframes a-fade {
   from {
     opacity: 0;
@@ -2183,6 +2193,10 @@ button.a-th:active {
 .a-rail-chart .curve {
   position: absolute;
   inset: 0;
+}
+.argus-app[data-performance-compact="true"] .a-rail,
+.argus-app[data-performance-compact="true"] .a-perf-gap {
+  display: none;
 }
 /* The line between the list and the card: dragged, it resizes the list. */
 .a-perf-gap {
@@ -3983,13 +3997,16 @@ button.a-th:active {
   z-index: 40;
   display: flex;
   flex-direction: column;
-  min-width: 220px;
+  width: max-content;
+  min-width: min(220px, calc(100% - 16px));
+  max-width: calc(100% - 16px);
   padding: 4px;
   border: 1px solid var(--a-stroke-strong);
   border-radius: 8px;
   background: var(--a-flyout);
   color: var(--a-ink);
   white-space: nowrap;
+  transition-property: none;
   animation: a-fade 167ms var(--a-ease);
 }
 .a-menu [role^="menuitem"] {
@@ -4024,6 +4041,11 @@ button.a-th:active {
   width: 16px;
   height: 16px;
 }
+.a-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .a-menu kbd,
 .a-menu-more {
   margin-left: auto;
@@ -4033,6 +4055,7 @@ button.a-th:active {
 }
 .a-menu-more {
   display: grid;
+  flex: none;
 }
 .a-menu hr {
   flex: none;
@@ -5655,6 +5678,9 @@ button.a-th:active {
   .is-nav-left .a-frame {
     flex-direction: column;
   }
+  .is-nav-left .a-brand {
+    min-width: 0;
+  }
   .is-nav-left .a-nav-pane {
     flex-direction: row;
     width: auto;
@@ -5676,7 +5702,6 @@ button.a-th:active {
   }
 }
 @container argus (max-width: 520px) {
-  .a-brand span,
   .a-trailing .a-select-wrap {
     display: none;
   }
@@ -5704,9 +5729,32 @@ button.a-th:active {
   .a-history-axis {
     margin-left: 86px;
   }
-  .a-caption button {
-    width: 30px;
-  }
+}
+.argus-app.is-caption-compact .a-titlebar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+.argus-app.is-caption-compact .a-titlebar .a-brand {
+  min-width: 0;
+  flex-shrink: 1;
+  margin-right: 4px;
+  overflow: hidden;
+}
+.argus-app.is-caption-compact .a-titlebar .a-brand img {
+  display: none;
+}
+.argus-app.is-caption-compact .a-titlebar .a-brand span {
+  display: inline;
+}
+.argus-app.is-caption-compact .a-status {
+  gap: 4px;
+  padding-inline: 8px;
+}
+.argus-app.is-caption-compact .a-status .a-version {
+  margin-right: auto;
+}
+.argus-app.is-caption-compact .a-caption > button[aria-pressed] {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .argus-app *,
