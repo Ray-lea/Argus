@@ -215,8 +215,10 @@ try {
     // Enter opens the highlighted result in place once the list has settled.
     await page.waitFor(() => !!document.querySelector('[role="dialog"] [role="option"][aria-selected="true"]'));
     await new Promise((resolve) => setTimeout(resolve, 400));
-    await page.key("Enter", { code: "Enter", keyCode: 13 });
+    // The address before Enter: a result already loaded opens before a read
+    // made after the key returns, and the wait would never see it change.
     const before = await page.eval(() => location.href);
+    await page.key("Enter", { code: "Enter", keyCode: 13 });
     await page.waitFor((href) => location.href !== href && !document.querySelector('[role="dialog"] input'), before);
     assert(await page.eval(() => window.argusSamePage === true), "Search opens results without reloading");
     await clean(page, target);
