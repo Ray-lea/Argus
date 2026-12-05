@@ -7,12 +7,13 @@ import Hundred from "./Hundred";
 import { language, translate } from "./i18n";
 import { Icon, type UiIcon } from "./icons";
 import { appVersion } from "./model";
-import { setWidgets, useShared } from "./store";
+import type { ThemeChoice } from "./Pages";
+import { setMonitor, setWidgets, useShared } from "./store";
 import { Button, FeatureCard, Segments, Select, slideIn, Switch, useIsoLayoutEffect, useRefreshRate } from "./widgets";
 
-// The onboarding (welcome.rs `onboarding_dialog`), as the demo runs it: as
+// The onboarding (onboarding.rs `onboarding_dialog`), as the demo runs it: as
 // administrator, with the privileged service and the kernel sensors on.
-const steps = ["welcome", "display", "background", "update", "administrator", "privilege", "sensors", "taskManager", "tips"] as const;
+const steps = ["welcome", "display", "background", "components", "update", "administrator", "privilege", "sensors", "taskManager", "tips"] as const;
 type Step = (typeof steps)[number];
 
 // A step's heading: its icon on an accent tile, the title and the introduction.
@@ -88,7 +89,7 @@ function Rich({ text, parts }: { text: string; parts: Record<string, ReactNode> 
   );
 }
 const seconds = (ms: number) => `每 ${ms / 1000} 秒`;
-const background = [500, 1000, 2000, 5000, 10000, 30000].map((ms) => ({ value: ms, label: seconds(ms) }));
+const trayIcons = ["应用图标", "走势", "占比", "数字", "奔跑"].map((icon) => ({ value: icon, label: icon }));
 
 export default function Welcome({
   tick,
@@ -96,6 +97,8 @@ export default function Welcome({
   navLeft,
   onNav,
   onInterval,
+  theme,
+  onTheme,
   motion,
   onMotion,
   uiMotion,
@@ -107,6 +110,8 @@ export default function Welcome({
   navLeft: boolean;
   onNav: (left: boolean) => void;
   onInterval: (v: number) => void;
+  theme: ThemeChoice;
+  onTheme: (t: ThemeChoice) => void;
   motion: Motion;
   onMotion: (m: Motion) => void;
   uiMotion: boolean;
@@ -117,7 +122,7 @@ export default function Welcome({
   const dir = useRef(0);
   const body = useRef<HTMLDivElement>(null);
   const { widgets } = useShared();
-  const [values, setValues] = useState({ autostart: false, minimized: 5000, check: true, channel: "stable", route: "auto", taskManager: false });
+  const [values, setValues] = useState({ autostart: false, check: true, notify: true, channel: "stable", route: "auto", taskManager: false });
   const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) => setValues((v) => ({ ...v, [key]: value }));
   const [languageChoice, setLanguageChoice] = useState<Language | "system">(language);
   const hz = useRefreshRate();
@@ -159,6 +164,18 @@ export default function Welcome({
               options={[{ value: "system", label: "跟随系统" }, ...languages.map((item) => ({ value: item.id, label: item.name }))]}
             />
           </span>
+        </Row>
+        <Row title="主题">
+          <Segments
+            label="主题"
+            value={theme}
+            onChange={onTheme}
+            items={[
+              { value: "site", label: "跟随系统" },
+              { value: "light", label: "浅色" },
+              { value: "dark", label: "深色" },
+            ]}
+          />
         </Row>
       </>
     ),
@@ -206,15 +223,24 @@ export default function Welcome({
         <Row title="关闭窗口时保留在托盘" hint="关闭此项后，关闭窗口即退出 Argus。">
           <Switch state label="关闭窗口时保留在托盘" checked={widgets.closeToTray} onChange={(closeToTray) => setWidgets({ closeToTray })} />
         </Row>
-        <Row title="最小化时的刷新间隔" hint="默认 5 秒；更短的间隔会增加后台开销。">
-          <Select label="最小化时的刷新间隔" value={values.minimized} onChange={(v) => set("minimized", v)} options={background} />
-        </Row>
-        <Row title="后台常驻时的刷新间隔" hint="长于 5 秒时，历史记录随之变稀。">
-          <Select label="后台常驻时的刷新间隔" value={widgets.slow} onChange={(slow) => setWidgets({ slow })} options={background} />
-        </Row>
         <p className="a-onboarding-note is-rich">
           <Rich text="按 {hotkey} 可随时显示或隐藏 Argus，可在设置中更改。" parts={{ hotkey: <Keycaps keys={["Ctrl", "Alt", "Esc"]} /> }} />
         </p>
+      </>
+    ),
+    components: (
+      <>
+        <Heading icon="blocks" title="托盘与监控" body="无需打开窗口也能掌握系统状态：托盘、任务栏与桌面均可实时显示读数。" />
+        <Row title="托盘图标" hint="除应用图标外，其余样式均实时反映 CPU 占用。">
+          <Select label="托盘图标" value={widgets.icon} onChange={(icon) => setWidgets({ icon })} options={trayIcons} />
+        </Row>
+        <Row title="任务栏监控" hint="在任务栏上常驻显示 CPU、内存等读数。">
+          <Switch state label="任务栏监控" checked={widgets.taskbar.enabled} onChange={(enabled) => setMonitor("taskbar", { enabled })} />
+        </Row>
+        <Row title="桌面监控" hint="在桌面上以小窗口常驻显示读数。">
+          <Switch state label="桌面监控" checked={widgets.desktop.enabled} onChange={(enabled) => setMonitor("desktop", { enabled })} />
+        </Row>
+        <Note>显示的读数、样式与阈值可在“组件”页中调整。</Note>
       </>
     ),
     update: (
@@ -222,6 +248,9 @@ export default function Welcome({
         <Heading icon="update" title="保持最新" body="Argus 从 GitHub Releases 获取新版本。安装包须通过签名校验，安装前需手动确认。" />
         <Row title="自动检查更新" hint="启动约 1 分钟后检查一次，此后每天检查一次。">
           <Switch state label="自动检查更新" checked={values.check} onChange={(v) => set("check", v)} />
+        </Row>
+        <Row title="有新版本时发送通知" hint="窗口隐藏或不在前台时，通过 Windows 通知提示新版本。">
+          <Switch state label="有新版本时发送通知" checked={values.notify} onChange={(v) => set("notify", v)} />
         </Row>
         <Row title="更新通道" hint={values.channel === "beta" ? "测试版同时接收预发布版本，提前提供新功能，稳定性可能不及稳定版。" : undefined}>
           <Segments
@@ -282,9 +311,9 @@ export default function Welcome({
         <List
           items={[
             "结束、暂停或恢复其他用户的进程（系统关键进程除外）",
-            "设置进程优先级与效率模式，并由规则自动应用",
-            "查询所有进程的文件占用，采集每进程网络流量与磁盘读写",
-            "控制 Windows 服务，断开网络连接",
+            "设置进程优先级与效率模式（包括由规则自动应用），以及 I/O 与内存优先级",
+            "查询文件占用与磁盘 SMART 信息，采集每进程的网络流量与磁盘读写",
+            "控制与删除 Windows 服务，断开网络连接",
             "为内核传感器提供采集通道（驱动另行启用）",
           ]}
         />
@@ -327,19 +356,22 @@ export default function Welcome({
           items={[
             <Rich
               key="pages"
-              text="{keys} 切换页面，{search} 搜索进程"
+              text="{keys} 或 {cycle} 切换页面，{search} 在当前页面中搜索"
               parts={{
                 keys: (
                   <span className="a-onboarding-keys">
-                    <Keycaps keys={["Ctrl", "1"]} />–<Keycaps keys={["7"]} />
+                    <Keycaps keys={["Ctrl", "1"]} />–<Keycaps keys={["9"]} />
                   </span>
                 ),
+                cycle: <Keycaps keys={["Ctrl", "Tab"]} />,
                 search: <Keycaps keys={["Ctrl", "F"]} />,
               }}
             />,
-            "右键单击进程，可结束进程、调整优先级、开启效率模式或添加规则",
+            "右键单击进程，可结束、调整优先级、开启效率模式或添加规则；按住 Ctrl 或 Shift 单击可选中多个进程，一并操作",
+            "按住右上角的准星按钮并拖到任一窗口上，可定位该窗口所属的进程",
             "将文件或文件夹拖放到窗口，查找占用它的进程",
-            "历史页记录资源占用以及当时最忙的进程",
+            "历史页记录资源占用以及当时最忙的进程；在进程的右键菜单中选择“观察进程”，可持续记录该程序的读数",
+            "在“设置 → AI 访问”中开启后，本机的 AI 客户端可通过 MCP 只读查询进程、性能与历史记录",
           ]}
         />
         <Note>可随时在“关于”页重新打开本引导。</Note>

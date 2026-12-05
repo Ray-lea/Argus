@@ -1991,6 +1991,8 @@ export default function Replica({
                 navLeft={navLeft}
                 onNav={setNavLeft}
                 onInterval={setIntervalMs}
+                theme={theme}
+                onTheme={setTheme}
                 motion={motion}
                 onMotion={setMotion}
                 uiMotion={uiMotion}
