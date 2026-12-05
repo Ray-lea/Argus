@@ -9,8 +9,8 @@ import type { AnchorHTMLAttributes, ComponentProps, FocusEvent, MouseEvent, Touc
  * time (the router does nothing for the address already shown), or back to
  * the top without the section in the address. Sections below the home page's
  * first screen are laid out only as they near the view, so their heights
- * change on the way: the landing is checked when the scroll stops, and the
- * scroll carries on to the section if it moved.
+ * change on the way: a glide turns toward the section as soon as it moves,
+ * and the landing is checked again when the scroll stops.
  */
 function glide(event: MouseEvent<HTMLAnchorElement>, href: string) {
   if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -31,19 +31,30 @@ function glide(event: MouseEvent<HTMLAnchorElement>, href: string) {
 
 /**
  * Scrolls to a section, then keeps it there while the sections around it
- * finish their layout: whenever the scroll has rested for a moment with the
- * section pushed off its place, it scrolls to it again. Ends once the section
- * has stayed in place for a while, after a few tries, or when the visitor
- * scrolls, presses a key or touches the page.
+ * finish their layout: a glide under way turns toward the section's new
+ * place as soon as it moves, and whenever the scroll has rested for a moment
+ * with the section pushed off its place, it scrolls to it again. Ends once
+ * the section has stayed in place for a while, after a few tries, or when
+ * the visitor scrolls, presses a key or touches the page.
  */
 export function landOn(target: Element, behavior: ScrollBehavior) {
   const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
   const start = performance.now();
   let moved = start,
     steady = 0,
-    tries = 0;
+    tries = 0,
+    landing = true,
+    // The section's place on the page when the scroll last set off for it.
+    aim = NaN,
+    turns = 0;
+  const place = () => target.getBoundingClientRect().top + scrollY;
+  const go = () => {
+    aim = place();
+    target.scrollIntoView({ behavior, block: "start" });
+  };
   const scrolled = () => (moved = performance.now());
   const stop = () => {
+    landing = false;
     clearInterval(timer);
     removeEventListener("scroll", scrolled);
     for (const type of ["wheel", "touchstart", "keydown"]) removeEventListener(type, stop);
@@ -58,12 +69,28 @@ export function landOn(target: Element, behavior: ScrollBehavior) {
     }
     steady = 0;
     if (++tries > 4) return stop();
-    target.scrollIntoView({ behavior, block: "start" });
+    go();
     moved = now;
   }, 120);
   addEventListener("scroll", scrolled, { passive: true });
   for (const type of ["wheel", "touchstart", "keydown"]) addEventListener(type, stop, { passive: true });
-  target.scrollIntoView({ behavior, block: "start" });
+  if (behavior !== "smooth") return go();
+  // Sections laid out during a glide move the section: the glide turns toward
+  // its new place at once, instead of stopping at the old one and setting off
+  // again once the scroll has rested.
+  const follow = () => {
+    if (!landing) return;
+    if (Number.isFinite(aim) && Math.abs(place() - aim) > 2 && turns++ < 8) go();
+    requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+  const distance = target.getBoundingClientRect().top - padding;
+  if (Math.abs(distance) > innerHeight * 2) {
+    // A long way off, a smooth scroll lays out every section on the way and
+    // takes seconds: jump to a screen short of the section and glide the rest.
+    scrollBy({ top: distance - Math.sign(distance) * innerHeight, behavior: "instant" });
+    requestAnimationFrame(() => requestAnimationFrame(go));
+  } else go();
 }
 
 // Arriving from another page at a section (/#faq), the landing is checked the same way.
