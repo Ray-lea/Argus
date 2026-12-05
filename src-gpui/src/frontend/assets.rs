@@ -124,6 +124,8 @@ product_icons! {
     "PointerIcon" => MousePointer2,
     "ColumnsIcon" => Columns3,
     "FontSizeIcon" => ALargeSmall,
+    "FontFamilyIcon" => Type,
+    "MonoFontIcon" => Code,
     "NumberFormatIcon" => DecimalsArrowRight,
     "InterfaceScaleIcon" => ZoomIn,
     "GripIcon" => GripVertical,

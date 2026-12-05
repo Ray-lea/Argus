@@ -675,6 +675,13 @@
     "scaleDesc": "Cambiar el tamaño del texto, los iconos y los controles del 80 % al 150 %.",
     "fontTitle": "Tamaño de fuente",
     "fontDesc": "Tamaño de fuente base: 11–20 px. Los títulos y el texto secundario escalan proporcionalmente.",
+    "familyTitle": "Fuente de la interfaz",
+    "familyDesc": "Se usa en todo el texto de la interfaz. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
+    "monoTitle": "Fuente monoespaciada",
+    "monoDesc": "Se usa en rutas, líneas de comandos, direcciones de red y puertos.",
+    "fontDefault": "Predeterminada ({name})",
+    "fontMissing": "La fuente {name} no está instalada. Se usa la fuente predeterminada.",
+    "fontUnsuitable": "La fuente {name} no puede mostrar el texto de la interfaz. Se usa la fuente predeterminada.",
     "reset": "Restablecer",
     "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración."
   },
@@ -722,5 +729,18 @@
       "what": "instrucción",
       "text": "Añada Argus como servidor MCP local (nombre argus, transporte stdio, comando `{program}`, argumentos `{args}`) a la configuración de MCP de este cliente de IA y explique cómo recargarla para que el cambio surta efecto."
     }
+  },
+  "fonts": {
+    "interfaceDesc": "Elija la fuente del texto de la interfaz. Se aplica al hacer clic en Aplicar.",
+    "monoDesc": "Elija la fuente de las rutas, las líneas de comandos y las direcciones de red. Solo se muestran fuentes monoespaciadas.",
+    "search": "Buscar fuentes",
+    "loading": "Leyendo las fuentes instaladas…",
+    "noMatch": "No hay fuentes coincidentes",
+    "sampleTitle": "Procesos y rendimiento",
+    "sample": "Siga en tiempo real los procesos, el rendimiento y el historial, y localice los programas que consumen recursos.",
+    "lacksScript": "A esta fuente le faltan caracteres del idioma de la interfaz. Se muestran con las fuentes del sistema.",
+    "proportionalDigits": "Los dígitos de esta fuente tienen anchos distintos, por lo que las lecturas pueden desplazarse al cambiar.",
+    "notMonospaced": "Esta fuente no es monoespaciada, por lo que los caracteres de rutas y direcciones no se alinean en columnas.",
+    "apply": "Aplicar"
   }
 }

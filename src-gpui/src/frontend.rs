@@ -865,6 +865,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 // Before the theme and the first layout: text sizes and the
                 // viewport depend on them.
                 appearance::apply_font_size(appearance::FONT_SIZE.load(&prefs));
+                appearance::apply_font_families(&prefs);
                 appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
                 units::ByteUnit::load(&prefs).apply();
                 let saved = host.settings().get();

@@ -573,9 +573,9 @@ impl AutoWidths {
         });
         let mut run = theme::text_run(clean.as_ref(), theme::LABEL_WEIGHT, cx);
         if role == Role::Total {
-            run.font.family = theme::display_font(cx);
+            run.font.family = theme::display_font();
         } else if role == Role::Mono {
-            run.font.family = theme::mono_font(cx);
+            run.font.family = theme::mono_font();
         }
         let width = f32::from(system.layout_line(clean.as_ref(), size, &[run], None).width).ceil();
         if self.measured_total() >= 4096 {

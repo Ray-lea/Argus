@@ -690,7 +690,7 @@ impl Desktop {
         let stretch = f64::from(f32::from(height - stroke / 2.))
             / f64::from(f32::from(height - headroom).max(1.));
         let family = cx.theme().font_family.clone();
-        let display = theme::display_font(cx);
+        let display = theme::display_font();
         // Paint interaction colors on the opaque card, in both full and composited frames.
         let hover = p.chart_surface.blend(p.hover);
         let press = p.chart_surface.blend(p.press);

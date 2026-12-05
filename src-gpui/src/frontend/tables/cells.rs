@@ -156,7 +156,7 @@ impl StyleKey {
             font_size: theme.font_size,
             small_font: theme::font(12.),
             font_family: theme.font_family.clone(),
-            mono_font: theme::mono_font(cx),
+            mono_font: theme::mono_font(),
             locale: argus_core::i18n::locale(),
             byte_unit: ByteUnit::current(),
         }

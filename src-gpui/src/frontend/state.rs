@@ -321,6 +321,21 @@ pub(in crate::frontend) struct OverlayModalState {
     pub privilege_stop_noticed: bool,
     /// Sample timestamp when the last privileged service action finished.
     pub privilege_acted_at: Option<i64>,
+    /// The installed families the font dialog lists.
+    pub fonts: FontCatalog,
+}
+
+/// The installed font families the font dialog lists, read off the
+/// interface's thread (`platform::installed_families`) each time it opens;
+/// the last list shows meanwhile, if it was read in the same language.
+#[derive(Default)]
+pub(in crate::frontend) struct FontCatalog {
+    pub families: Option<(
+        argus_core::i18n::Locale,
+        Rc<Vec<argus_view_logic::fonts::Family>>,
+    )>,
+    pub reading: Option<Task<()>>,
+    pub scroll: UniformListScrollHandle,
 }
 
 /// RAII guard that pops/truncates entries pushed onto `ChartRuntime::lives` on drop.

@@ -160,7 +160,7 @@ impl Desktop {
             ));
         let units = ByteUnit::current();
         let gb_stat =
-            |key: &str, bytes: f64| self.stat(label(key), gb(bytes), Some(gb_symbol()), None, cx);
+            |key: &str, bytes: f64| self.stat(label(key), gb(bytes), Some(gb_symbol()), None);
         let in_use = if let Some((resident, stored)) = compression {
             // "39.5 GB (3.4 GB)", as Task Manager's "In use (Compressed)".
             let unit = |unit: String| {
@@ -208,7 +208,7 @@ impl Desktop {
             self.hinted(
                 "memory-stat-in-use",
                 Some(hint),
-                self.stat_element(label("performance.memory.inUseCompressed"), value, None, cx),
+                self.stat_element(label("performance.memory.inUseCompressed"), value, None),
             )
         } else {
             gb_stat("performance.memory.inUse", used)
@@ -225,18 +225,15 @@ impl Desktop {
                 ),
                 Some(gb_symbol()),
                 None,
-                cx,
             ),
             gb_stat("performance.memory.cached", sys.cached as f64),
             self.stat_parts(
                 label("performance.memory.pagedPool"),
                 theme::memory(sys.kernel_paged as f64),
-                cx,
             ),
             self.stat_parts(
                 label("performance.memory.nonPagedPool"),
                 theme::memory(sys.kernel_nonpaged as f64),
-                cx,
             ),
         ];
         let plain = |value: String| div().child(value).into_any_element();
@@ -282,7 +279,7 @@ impl Desktop {
             ));
         }
         vec![
-            self.perf_head(label("common.resource.memory"), Some(model), None, cx),
+            self.perf_head(label("common.resource.memory"), Some(model), None),
             self.chart_view(
                 "memory-usage",
                 &[Line::new("system.memUsed", p.memory)],

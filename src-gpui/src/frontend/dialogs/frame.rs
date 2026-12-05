@@ -42,6 +42,7 @@ pub(in crate::frontend) enum ModalKind {
     HistoryRange,
     Onboarding,
     WhatsNew,
+    Fonts,
 }
 
 impl ModalKind {
@@ -72,6 +73,7 @@ impl ModalKind {
             "historyRange" => Some(Self::HistoryRange),
             "onboarding" => Some(Self::Onboarding),
             "whatsnew" => Some(Self::WhatsNew),
+            "fonts" => Some(Self::Fonts),
             _ => None,
         }
     }
@@ -103,6 +105,7 @@ impl ModalKind {
             Self::HistoryRange => "historyRange",
             Self::Onboarding => "onboarding",
             Self::WhatsNew => "whatsnew",
+            Self::Fonts => "fonts",
         }
     }
 
@@ -791,7 +794,7 @@ impl Desktop {
     /// A dialog's title in the display face (`.dialog-title`).
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
-            .font_family(theme::DISPLAY_FONT)
+            .font_family(theme::display_font())
             .text_size(theme::font(20.))
             .font_weight(theme::LABEL_WEIGHT)
             .text_color(self.nav.palette.ink)
@@ -898,6 +901,10 @@ impl Desktop {
             ModalKind::Visibility => {
                 let dialog = self.surface(dialog, id, 580., 16., window, cx);
                 self.visibility_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::Fonts => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.font_dialog(dialog, &modal, window, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

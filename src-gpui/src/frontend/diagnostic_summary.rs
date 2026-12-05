@@ -11,6 +11,8 @@ struct ViewState {
     scale: f32,
     ui_scale: u32,
     font_size: u32,
+    /// The interface and monospaced families in use (`appearance::described_family`).
+    fonts: [String; 2],
     interval: u64,
     paused: bool,
 }
@@ -27,6 +29,7 @@ impl Desktop {
             scale: window.scale_factor(),
             ui_scale: self.nav.ui_scale,
             font_size: self.nav.font_size,
+            fonts: argus_view_logic::fonts::FontRole::ALL.map(super::appearance::described_family),
             interval: self.interval,
             paused: self.paused,
         };
@@ -245,6 +248,9 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
         "settings.about.diagnostics.fontSize",
         format!("{} px", view.font_size),
     );
+    // The families in use, which reports about text need.
+    row("settings.appearance.familyTitle", view.fonts[0].clone());
+    row("settings.appearance.monoTitle", view.fonts[1].clone());
     row(
         "settings.about.diagnostics.language",
         argus_core::i18n::locale().tag().into(),
@@ -305,6 +311,7 @@ mod tests {
             scale: 1.875,
             ui_scale: 150,
             font_size: 13,
+            fonts: ["Segoe UI Variable Text".into(), "Cascadia Mono".into()],
             interval: 500,
             paused: false,
         }

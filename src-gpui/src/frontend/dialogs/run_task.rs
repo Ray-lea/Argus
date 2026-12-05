@@ -546,7 +546,7 @@ impl Desktop {
                                                             self.text_field(
                                                                 input,
                                                                 widgets::input(input)
-                                                                    .font_family(theme::MONO_FONT)
+                                                                    .font_family(theme::mono_font())
                                                                     .readonly(pending),
                                                                 Field::Boxed,
                                                                 label("tasks.placeholder").into(),
@@ -1105,7 +1105,7 @@ impl Desktop {
                                     div()
                                         .flex_1()
                                         .min_w_0()
-                                        .font_family(theme::DISPLAY_FONT)
+                                        .font_family(theme::display_font())
                                         .text_size(theme::font(19.))
                                         .font_weight(theme::LABEL_WEIGHT)
                                         .text_color(p.danger)
@@ -1146,7 +1146,7 @@ impl Desktop {
                                                 .line_height(relative(1.5))
                                                 .child(
                                                     div()
-                                                        .font_family(theme::MONO_FONT)
+                                                        .font_family(theme::mono_font())
                                                         .font_weight(theme::LABEL_WEIGHT)
                                                         .text_color(p.danger)
                                                         .flex_shrink_0()
@@ -1210,7 +1210,7 @@ impl Desktop {
                                                         .flex_1()
                                                         .min_w_0()
                                                         .truncate()
-                                                        .font_family(theme::MONO_FONT)
+                                                        .font_family(theme::mono_font())
                                                         .text_color(p.ink)
                                                         .child(command_summary),
                                                 ),

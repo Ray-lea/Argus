@@ -229,7 +229,6 @@ impl Desktop {
             label("common.resource.cpu"),
             Some(cpu.name.clone()),
             Some(pages),
-            cx,
         )];
         if self.perf.cpu_page == DevicePage::Details {
             out.push(self.cpu_details(hw, window, cx));
@@ -249,7 +248,6 @@ impl Desktop {
                 format!("{}", f64::from(sys.cpu).round()),
                 Some("%".into()),
                 None,
-                cx,
             ),
             self.stat(
                 label("performance.cpu.speed"),
@@ -260,7 +258,6 @@ impl Desktop {
                     .unwrap_or_else(missing),
                 Some("GHz".into()),
                 None,
-                cx,
             ),
         ];
         if hybrid {
@@ -287,7 +284,6 @@ impl Desktop {
                         ),
                         Some("GHz".into()),
                         None,
-                        cx,
                     ));
                 }
             }
@@ -298,7 +294,6 @@ impl Desktop {
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-                cx,
             ));
         }
         // One power figure, its source named on hover. Graphics power belongs
@@ -309,7 +304,6 @@ impl Desktop {
                 charts::watts(watts),
                 Some("W".into()),
                 None,
-                cx,
             );
             stats.push(self.hinted("cpu-stat-power", Some(label(source)), stat));
         }
@@ -318,13 +312,12 @@ impl Desktop {
             (sys.thread_count, "performance.cpu.threads"),
             (sys.handle_count, "performance.cpu.handles"),
         ] {
-            stats.push(self.stat(label(title), theme::count(f64::from(value)), None, None, cx));
+            stats.push(self.stat(label(title), theme::count(f64::from(value)), None, None));
         }
         stats.push(self.stat_element(
             label("performance.cpu.uptime"),
             self.uptime_value(sys.uptime_ms as f64),
             None,
-            cx,
         ));
         // Specs.
         let base_source = match cpu.base_source {

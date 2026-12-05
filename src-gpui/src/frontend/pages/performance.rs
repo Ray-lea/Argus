@@ -242,7 +242,6 @@ impl Desktop {
         title: String,
         model: Option<String>,
         controls: Option<AnyElement>,
-        cx: &App,
     ) -> AnyElement {
         // `.perf-head`: the model on the title's baseline.
         div()
@@ -260,7 +259,7 @@ impl Desktop {
                     .gap(px(14.))
                     .child(
                         div()
-                            .font_family(theme::display_font(cx))
+                            .font_family(theme::display_font())
                             .text_size(theme::font_dimension("pageTitleSize"))
                             .font_weight(theme::LABEL_WEIGHT)
                             .whitespace_nowrap()
@@ -288,7 +287,6 @@ impl Desktop {
         value: impl Into<SharedString>,
         unit: Option<String>,
         note: Option<String>,
-        cx: &App,
     ) -> AnyElement {
         let value = div()
             .flex()
@@ -304,14 +302,13 @@ impl Desktop {
                 )
             })
             .into_any_element();
-        self.stat_element(title, value, note, cx)
+        self.stat_element(title, value, note)
     }
     fn stat_element(
         &self,
         title: impl Into<SharedString>,
         value: AnyElement,
         note: Option<String>,
-        cx: &App,
     ) -> AnyElement {
         // A long label (often a translation) wraps to a second line instead of
         // being cut off. Tiles stay top-aligned: some carry a note under the
@@ -330,7 +327,7 @@ impl Desktop {
             )
             .child(
                 div()
-                    .font_family(theme::display_font(cx))
+                    .font_family(theme::display_font())
                     .text_size(theme::font_dimension("metricSize"))
                     .whitespace_nowrap()
                     .child(value),
@@ -378,9 +375,9 @@ impl Desktop {
         }
     }
     /// A figure split into number and unit.
-    fn stat_parts(&self, title: String, value: String, cx: &App) -> AnyElement {
+    fn stat_parts(&self, title: String, value: String) -> AnyElement {
         let (number, unit) = split(value);
-        self.stat(title, number, unit, None, cx)
+        self.stat(title, number, unit, None)
     }
     /// Uptime to the second: days, then hh:mm:ss, which keeps its width as it ticks.
     fn uptime_value(&self, milliseconds: f64) -> AnyElement {

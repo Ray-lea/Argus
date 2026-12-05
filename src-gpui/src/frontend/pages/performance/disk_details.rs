@@ -250,7 +250,7 @@ impl Desktop {
         let width = (self.detail_width(window) - 34.).max(160.);
         let mut cards = Vec::new();
         if let Some(health) = &details.nvme_health {
-            cards.push(self.disk_health(disk, details, health, read_at.take(), width, cx));
+            cards.push(self.disk_health(disk, details, health, read_at.take(), width));
         } else if let Some(health) = &details.smart_health {
             cards.push(self.disk_legacy_health(disk, details, health, read_at.take(), width));
         } else {
@@ -526,7 +526,6 @@ impl Desktop {
         health: &NvmeHealth,
         read_at: Option<String>,
         width: f32,
-        cx: &App,
     ) -> AnyElement {
         let p = self.nav.palette;
         let identity = details.nvme_identity.as_ref();
@@ -544,7 +543,7 @@ impl Desktop {
             )))
             .into_any_element();
         let mut tiles = vec![self.disk_tile(
-            self.stat_element(label("common.status"), state, None, cx),
+            self.stat_element(label("common.status"), state, None),
             self.disk_meter(f64::from(life) / 100., None, tone),
             Some(tr!("performance.disk.lifeLeft", percent = life)),
             (!reasons.is_empty()).then(|| {
@@ -590,7 +589,6 @@ impl Desktop {
                         .unwrap_or_else(missing),
                     Some("°C".into()),
                     None,
-                    cx,
                 ),
                 self.disk_meter(
                     temperature.unwrap_or(0.) / top,
@@ -612,7 +610,6 @@ impl Desktop {
                 spare.map(|v| v.to_string()).unwrap_or_else(missing),
                 Some("%".into()),
                 None,
-                cx,
             ),
             self.disk_meter(
                 f64::from(spare.unwrap_or(0)) / 100.,

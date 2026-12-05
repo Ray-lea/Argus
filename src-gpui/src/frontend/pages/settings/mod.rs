@@ -15,6 +15,7 @@ mod ai;
 mod animation;
 mod cards;
 mod data;
+mod fonts;
 mod hotkey;
 mod language;
 mod privilege;
@@ -297,6 +298,8 @@ impl Desktop {
                     window,
                     cx,
                 ));
+                cards.push(self.font_setting(FontRole::Interface, cx));
+                cards.push(self.font_setting(FontRole::Mono, cx));
                 cards.push(self.setting_text(
                     "vitalsMode",
                     "GaugeIcon",

@@ -541,7 +541,7 @@ impl Desktop {
             return div().into_any_element();
         };
         let info = self.held.details.get(key);
-        let mono = theme::mono_font(cx);
+        let mono = theme::mono_font();
         let mut subtitle = div().mt(px(2.)).text_color(p.muted).child(if picked.group {
             format!(
                 "{} · {}",
@@ -610,7 +610,6 @@ impl Desktop {
             model::title(process),
             Some(subtitle),
             controls.into_any_element(),
-            cx,
         );
         let sum = |col: columns::ProcessColumn| {
             picked
@@ -1109,7 +1108,6 @@ impl Desktop {
             label("details.exited.title"),
             None,
             close.into_any_element(),
-            cx,
         )
         .items_center()
         .into_any_element()
@@ -1122,7 +1120,6 @@ impl Desktop {
         title: String,
         subtitle: Option<Div>,
         controls: AnyElement,
-        cx: &App,
     ) -> Div {
         div()
             .flex()
@@ -1137,7 +1134,7 @@ impl Desktop {
                     .flex_col()
                     .child(
                         div()
-                            .font_family(theme::display_font(cx))
+                            .font_family(theme::display_font())
                             .text_size(theme::font(18.))
                             .font_weight(theme::LABEL_WEIGHT)
                             .line_height(relative(1.25))
@@ -1219,7 +1216,7 @@ impl Desktop {
             )
             .child(
                 div()
-                    .font_family(theme::display_font(cx))
+                    .font_family(theme::display_font())
                     .text_size(theme::font(18.))
                     .font_features(tabular())
                     .child(value),
@@ -1396,7 +1393,6 @@ impl Desktop {
                 label("details.overview.title"),
                 None,
                 controls,
-                cx,
             )
             .items_center();
         let accent = p.accent;

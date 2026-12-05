@@ -107,7 +107,7 @@ impl Desktop {
             .text_size(theme::font(12.))
             .text_color(p.ink);
         let body = if mono {
-            body.font_family(theme::MONO_FONT)
+            body.font_family(theme::mono_font())
         } else {
             body
         };

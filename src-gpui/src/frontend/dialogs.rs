@@ -349,6 +349,19 @@ impl Desktop {
                 None,
             ),
             "shortcuts" => (label("settings.shortcuts.title"), String::new(), None),
+            "fonts" => (
+                label(
+                    if args["role"].as_str()
+                        == Some(argus_view_logic::fonts::FontRole::Mono.as_str())
+                    {
+                        "settings.appearance.monoTitle"
+                    } else {
+                        "settings.appearance.familyTitle"
+                    },
+                ),
+                String::new(),
+                None,
+            ),
             "historyRange" => (label("history.picker.title"), String::new(), None),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
@@ -416,6 +429,7 @@ impl Desktop {
                     ));
                 }
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
+                ModalKind::Fonts => self.init_font_dialog(&mut args, window, cx),
                 ModalKind::Note => self.form(
                     "value",
                     text(&self.marks()[text(&args, "key")], "note"),
@@ -488,6 +502,11 @@ impl Desktop {
         }
         if kind == "columns"
             && let Some(input) = self.overlay.forms.get("columnsSearch")
+        {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        }
+        if kind == "fonts"
+            && let Some(input) = self.overlay.forms.get(appearance::FONT_SEARCH)
         {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -622,6 +641,7 @@ impl Desktop {
             | ModalKind::Shortcuts
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
+            ModalKind::Fonts => self.apply_font_pick(window, cx),
             ModalKind::FileLock | ModalKind::Update => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
@@ -656,6 +676,10 @@ impl Desktop {
             }
             ModalKind::Columns => {
                 self.apply_process_columns(window, cx);
+                return;
+            }
+            ModalKind::Fonts => {
+                self.apply_font_pick(window, cx);
                 return;
             }
             ModalKind::RestartExplorer => {
@@ -868,7 +892,7 @@ impl Desktop {
                                 .border_color(p.stroke)
                                 .rounded(px(6.))
                                 .bg(p.layer)
-                                .font_family(theme::MONO_FONT)
+                                .font_family(theme::mono_font())
                                 .text_size(theme::font(12.))
                                 .line_height(relative(1.5))
                                 .text_color(p.muted)

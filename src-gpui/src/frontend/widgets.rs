@@ -467,7 +467,7 @@ pub(in crate::frontend) fn tooltip(
     cx: &mut App,
 ) -> AnyView {
     let view =
-        tooltip_text(gpui_kit::component::tooltip::Tooltip::new(text.into()), cx).build(window, cx);
+        tooltip_text(gpui_kit::component::tooltip::Tooltip::new(text.into())).build(window, cx);
     cx.new(|_| Hint(view)).into()
 }
 
@@ -477,9 +477,8 @@ pub(in crate::frontend) fn tooltip(
 /// Japanese Yu Gothic UI.
 fn tooltip_text(
     tooltip: gpui_kit::component::tooltip::Tooltip,
-    cx: &App,
 ) -> gpui_kit::component::tooltip::Tooltip {
-    let (family, fallbacks) = theme::tooltip_font(cx);
+    let (family, fallbacks) = theme::tooltip_font();
     let mut tooltip = tooltip
         // Keep hover surfaces shadow-free: 904bc43 / 77251a2 avoid the
         // screen-only halo reported on NVIDIA composition over Mica.
@@ -502,7 +501,7 @@ pub(in crate::frontend) fn wrapping_tooltip(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let (family, fallbacks) = theme::tooltip_font(cx);
+    let (family, fallbacks) = theme::tooltip_font();
     let mut tooltip_font = font(family);
     tooltip_font.fallbacks = Some(fallbacks);
     tooltip_font.features = theme::tabular();
@@ -524,12 +523,9 @@ pub(in crate::frontend) fn wrapping_tooltip(
                 .width
         })
         .fold(px(0.), Pixels::max);
-    let view = tooltip_text(
-        gpui_kit::component::tooltip::Tooltip::element(move |_, _| {
-            div().when(natural > max, |d| d.w(max)).child(text.clone())
-        }),
-        cx,
-    )
+    let view = tooltip_text(gpui_kit::component::tooltip::Tooltip::element(
+        move |_, _| div().when(natural > max, |d| d.w(max)).child(text.clone()),
+    ))
     .build(window, cx);
     cx.new(|_| Hint(view)).into()
 }

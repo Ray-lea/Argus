@@ -172,9 +172,11 @@ impl NativeTable {
             fields(page, sources, f32::from(available))
         };
         let font_size = theme::font(12.);
+        let font_epoch = theme::font_epoch();
         let same_layout = self.page == page
             && self.available == available
             && self.font_size == font_size
+            && self.font_epoch == font_epoch
             && self.locale == locale
             && self.byte_unit == byte_unit
             && self.scope.0 == scope.0
@@ -202,10 +204,12 @@ impl NativeTable {
             return false;
         }
         // A column whose contents or settings ask for another width eases
-        // there; a new window size, text size, language or byte unit takes
+        // there; a new window size, text size or family, language or byte unit takes
         // effect at once, as do a list's first rows.
-        let restyled =
-            self.font_size != font_size || self.locale != locale || self.byte_unit != byte_unit;
+        let restyled = self.font_size != font_size
+            || self.font_epoch != font_epoch
+            || self.locale != locale
+            || self.byte_unit != byte_unit;
         let animate = (page == Page::Processes || (fills(page) && had_rows))
             && self.page == page
             && !self.columns.is_empty()
@@ -219,7 +223,8 @@ impl NativeTable {
             .map(|(field, column)| (field.key, f32::from(column.width)))
             .collect();
         // Measured widths last through window sizes, views, pages and column
-        // order: only another text size, language or byte unit measures them anew.
+        // order: only another text size or family, language or byte unit measures
+        // them anew.
         if restyled {
             self.auto_widths.reset();
             self.fitted.clear();
@@ -229,6 +234,7 @@ impl NativeTable {
         self.scope = (scope.0.into(), scope.1.into());
         self.available = available;
         self.font_size = font_size;
+        self.font_epoch = font_epoch;
         self.process_columns = preferences.clone();
         let page_changed = self.page != page;
         self.page = page;

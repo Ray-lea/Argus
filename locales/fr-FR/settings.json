@@ -675,6 +675,13 @@
     "scaleDesc": "Redimensionnez le texte, les icônes et les contrôles de 80 % à 150 %.",
     "fontTitle": "Taille de la police",
     "fontDesc": "Taille de police de base : 11 à 20 px. Les titres et le texte secondaire sont mis à l’échelle proportionnellement.",
+    "familyTitle": "Police de l’interface",
+    "familyDesc": "Utilisée pour tout le texte de l’interface. Les caractères absents de la police s’affichent avec les polices du système.",
+    "monoTitle": "Police à chasse fixe",
+    "monoDesc": "Utilisée pour les chemins, les lignes de commande, les adresses réseau et les ports.",
+    "fontDefault": "Par défaut ({name})",
+    "fontMissing": "La police {name} n’est pas installée. La police par défaut est utilisée.",
+    "fontUnsuitable": "La police {name} ne peut pas afficher le texte de l’interface. La police par défaut est utilisée.",
     "reset": "Réinitialiser",
     "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture."
   },
@@ -722,5 +729,18 @@
       "what": "instruction",
       "text": "Ajoutez Argus comme serveur MCP local (nom argus, transport stdio, commande `{program}`, arguments `{args}`) à la configuration MCP de ce client IA, puis expliquez comment la recharger pour que la modification prenne effet."
     }
+  },
+  "fonts": {
+    "interfaceDesc": "Choisissez la police du texte de l’interface. Elle s’applique dès que vous cliquez sur Appliquer.",
+    "monoDesc": "Choisissez la police des chemins, des lignes de commande et des adresses réseau. Seules les polices à chasse fixe sont proposées.",
+    "search": "Rechercher des polices",
+    "loading": "Lecture des polices installées…",
+    "noMatch": "Aucune police correspondante",
+    "sampleTitle": "Processus et performances",
+    "sample": "Suivez en temps réel les processus, les performances et l’historique, et repérez les programmes qui consomment des ressources.",
+    "lacksScript": "Il manque à cette police certains caractères de la langue de l’interface. Ils s’affichent avec les polices du système.",
+    "proportionalDigits": "Les chiffres de cette police n’ont pas tous la même largeur : les valeurs qui changent peuvent se décaler.",
+    "notMonospaced": "Cette police n’est pas à chasse fixe : les caractères des chemins et des adresses ne s’alignent pas en colonnes.",
+    "apply": "Appliquer"
   }
 }

@@ -1184,7 +1184,7 @@ impl Desktop {
             .items_center()
             .h(px(32.))
             .flex_shrink_0()
-            .font_family(theme::display_font(cx))
+            .font_family(theme::display_font())
             .text_size(theme::font(20.))
             .font_weight(theme::LABEL_WEIGHT)
             .text_color(p.ink)
@@ -1493,9 +1493,10 @@ impl Desktop {
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
         let key = format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.nav.page,
             self.nav.font_size,
+            theme::font_epoch(),
             navigation_at_top,
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
