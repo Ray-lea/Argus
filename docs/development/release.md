@@ -515,6 +515,8 @@ GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code
 
 仓库继续使用现有的发布密钥、公钥与 Actions Secrets，迁移不生成新密钥。发布工作流将已有 Secrets 映射为 `ARGUS_SIGNING_PRIVATE_KEY` 与 `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD`，仅在签名工具进程内读取。签名工具接收既有的 Base64 私钥文本，环境变量须保存密钥的 Base64 内容。
 
+签名私钥（包括后量子私钥 `ARGUS_PQ_SIGNING_KEY`）只设在单独的签名步骤上。构建步骤不带私钥，编译应用与签名工具、运行依赖的构建脚本、打包与 NSIS 都在其中进行。签名步骤只运行构建步骤编好的 `target/debug/argus-update-signer.exe`，不编译，也不运行其他程序。`scripts/tests/release-workflow.test.mjs` 核对 `.github/workflows/release.yml` 保持这一安排。
+
 ### 安装包的签名
 
 发布工作流使用 `argus-update-signer` 为最终安装包签名，再用 `node scripts/release.mjs check-signature` 和 `resources/app.json` 中的公钥校验。本地构建安装包使用 `start.bat build installer`。
@@ -523,9 +525,9 @@ GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code
 
 更新对话框显示的更新内容同样签名，发布工作流依次执行：
 
-1. `node scripts/release.mjs release-notes <版本> release-notes.json` 写出更新内容的 JSON。
-2. `cargo run -p argus-update-signer -- <版本> <文件>` 用同一私钥签名，并把版本号写进可信注释。
-3. `check-signature` 校验签名。
+1. `node scripts/release.mjs release-notes <版本> release-notes.json` 写出更新内容的 JSON（不带私钥的步骤）。
+2. 签名步骤运行 `argus-update-signer <版本> <文件>`，与安装包一起用同一私钥签名，并把版本号写进可信注释。
+3. `check-signature` 校验签名（不带私钥的步骤）。
 
 JSON 包含该版本及之前最近 15 个版本的 `changelog/zh-CN.md` 条目。每个条目以 `translations` 按语言标签附上其他语言同一版本的译文：仍是草稿的译文不附。总大小超过应用接受的 512 KiB 时，省略较早的版本。
 

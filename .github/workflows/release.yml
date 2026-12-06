@@ -75,46 +75,51 @@ jobs:
       - name: Version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      # Builds the embedded task manager helpers, the native argus.exe and the
-      # NSIS installer, and signs the installer for the in-app updater. Local
-      # builds leave the updater artifacts off, so they need no key.
+      # Builds the embedded task manager helpers, the native argus.exe, the
+      # NSIS installer and the signer, without the signing keys: the build
+      # scripts of every dependency and the packaging run here. Local builds
+      # leave the updater artifacts off, so they need no key either.
       - name: Install NSIS
         shell: pwsh
         run: ./scripts/install-nsis.ps1
       # A release shows its version alone; other builds name their commit
-      # (build-support/build-version.rs). With ARGUS_PQ_SIGNING_KEY set the
-      # signer also writes the ML-DSA signature (.pqsig), which releases need
-      # once resources/app.json lists post-quantum keys.
+      # (build-support/build-version.rs).
       - name: Build
         env:
           ARGUS_BUILD_METADATA: ""
-          ARGUS_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          ARGUS_PQ_SIGNING_KEY: ${{ secrets.ARGUS_PQ_SIGNING_KEY }}
         run: |
           node scripts/build.mjs --installer --arch "${{ matrix.arch }}"
-          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
-          cargo run --locked -p argus-update-signer -- "$VERSION" "$setup"
-
-      # A secret that does not match the public key would ship an update that
-      # every installed copy rejects.
-      - name: Check the update signature
-        run: |
-          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
-          node scripts/release.mjs check-signature "$VERSION" "$setup" "$setup.sig"
+          cargo build --locked -p argus-update-signer
 
       # The update dialog shows only notes signed with the same key, bound to
-      # the version like the installer.
-      - name: Sign the release notes
+      # the version like the installer; the next step signs them.
+      - name: Release notes
         if: matrix.arch == 'x64'
+        run: node scripts/release.mjs release-notes "$VERSION" release-notes.json
+
+      # The keys reach the signer built above and nothing else. With
+      # ARGUS_PQ_SIGNING_KEY set it also writes the ML-DSA signature (.pqsig),
+      # which releases need once resources/app.json lists post-quantum keys.
+      - name: Sign the installer and the release notes
         env:
           ARGUS_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           ARGUS_PQ_SIGNING_KEY: ${{ secrets.ARGUS_PQ_SIGNING_KEY }}
         run: |
-          node scripts/release.mjs release-notes "$VERSION" release-notes.json
-          cargo run --locked -p argus-update-signer -- "$VERSION" release-notes.json
-          node scripts/release.mjs check-signature "$VERSION" release-notes.json release-notes.json.sig
+          target/debug/argus-update-signer.exe "$VERSION" "target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          if [[ "${{ matrix.arch }}" == "x64" ]]; then
+            target/debug/argus-update-signer.exe "$VERSION" release-notes.json
+          fi
+
+      # A secret that does not match the public key would ship an update that
+      # every installed copy rejects.
+      - name: Check the update signatures
+        run: |
+          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          node scripts/release.mjs check-signature "$VERSION" "$setup" "$setup.sig"
+          if [[ "${{ matrix.arch }}" == "x64" ]]; then
+            node scripts/release.mjs check-signature "$VERSION" release-notes.json release-notes.json.sig
+          fi
 
       # PowerShell, not bash: Git Bash rewrites /S and /D=... into paths.
       - name: Install and uninstall silently
