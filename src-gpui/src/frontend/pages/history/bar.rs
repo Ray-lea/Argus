@@ -190,9 +190,15 @@ impl Desktop {
             .track_scroll(&tabs_scroll)
             .overflow_x_scroll()
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
-                // An upright wheel moves the tabs along while they overflow.
+                // An upright wheel moves the tabs along while they overflow,
+                // a page at a time by the strip's width.
                 let max = wheel_scroll.max_offset().x;
-                let delta = event.delta.pixel_delta(window.line_height());
+                let width = wheel_scroll.bounds().size.width;
+                let delta = event.delta.pixel_delta_in(
+                    window.line_height(),
+                    size(width, width),
+                    window.scale_factor(),
+                );
                 if max <= px(0.) || delta.y == px(0.) || delta.x != px(0.) {
                     return;
                 }

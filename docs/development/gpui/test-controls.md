@@ -83,14 +83,14 @@
 | `pointer` | 悬停、按下、按住移动或松开；除悬停外仅模拟快照 |
 | `touch` | 发送原始触摸事件；仅模拟快照 |
 | `mouse` | 在窗口内坐标处发送一次原始鼠标事件 |
-| `wheel` | 在窗口内坐标处滚动若干行 |
+| `wheel` | 在窗口内坐标处滚动若干行；给出 `pages` 时按页滚动，即滚轮设为“一次滚动一个屏幕”时的格数，负值向下 |
 | `menuWheel` | 在可滚动菜单中央派发滚轮事件，仅模拟快照 |
 | `menuClick` | 单击可滚动菜单中的一项，仅模拟快照 |
 | `hoverChart`、`hoverHeader`（配 `hoverAt`） | 指针移到该图表或该列表头内的相对位置 |
 | `pointerOutside` | `true`：指针移出窗口 |
 | `passive` | `true`：只派发同一控制中的输入，不另行重绘整个窗口 |
 
-`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines", "linesX"?, "shift"? }`。`menuWheel` 的值为 `{ "surface": "menu" | "submenu", "lines" }`。`menuClick` 的值为 `{ "surface": "menu" | "submenu", "index" }`。
+`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines" | "pages", "linesX"?, "shift"? }`。`menuWheel` 的值为 `{ "surface": "menu" | "submenu", "lines" }`。`menuClick` 的值为 `{ "surface": "menu" | "submenu", "index" }`。
 
 `pointer` 的值为 `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`，各字段如下：
 
