@@ -168,7 +168,7 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
         ("مستكشف", vec![10, 8, 6, 4, 2, 0]),
         (
             "abc مستكشف def",
-            vec![0, 1, 2, 3, 14, 12, 10, 8, 6, 4, 16, 17, 18, 19],
+            vec![17, 18, 19, 16, 14, 12, 10, 8, 6, 4, 3, 0, 1, 2],
         ),
         ("مستكشف.exe", vec![10, 8, 6, 4, 2, 0, 12, 13, 14, 15]),
         ("مستكشف 2", vec![13, 12, 10, 8, 6, 4, 2, 0]),
@@ -248,6 +248,7 @@ fn native_layout(
 ) -> Result<IDWriteTextLayout> {
     let state = system.state.read();
     let font = &state.fonts[font_id.0];
+    let rtl = super::arabic_paragraph(text);
     let text = text.encode_utf16().collect::<Vec<_>>();
     unsafe {
         let format = system.components.factory.CreateTextFormat(
@@ -259,6 +260,13 @@ fn native_layout(
             font_size.as_f32(),
             &system.components.locale,
         )?;
+        if rtl {
+            use windows::Win32::Graphics::DirectWrite::{
+                DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_ALIGNMENT_TRAILING,
+            };
+            format.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+            format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+        }
         let layout = system.components.factory.CreateTextLayout(
             &text,
             &format,
@@ -275,6 +283,49 @@ fn native_layout(
         )?;
         Ok(layout)
     }
+}
+
+#[test]
+fn arabic_paragraph_wraps_in_logical_line_order() -> Result<()> {
+    let system = DirectWriteTextSystem::new()?;
+    let font_id = system.font_id(&gpui::font("Segoe UI"))?;
+    let text = "Argus مدير مهام لنظام Windows ويتابع استخدام CPU بنسبة 80%.";
+    let runs = [FontRun {
+        len: text.len(),
+        font_id,
+    }];
+    let wrapped = system
+        .layout_bidi_paragraph(text, px(14.), &runs, px(120.), None)
+        .unwrap();
+    assert!(wrapped.wrap_boundaries().len() >= 2);
+    let first_break = wrapped.wrap_boundaries()[0].run_ix;
+    let first_row = &wrapped.unwrapped_layout.runs[..first_break];
+    let left = first_row.iter().flat_map(|run| &run.glyphs).next().unwrap();
+    let right = first_row.iter().flat_map(|run| &run.glyphs).last().unwrap();
+    assert!(
+        left.index > right.index,
+        "the first row starts with Arabic on the left and ends with Argus on the right"
+    );
+    assert!(
+        first_row
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .any(|glyph| glyph.index == 0)
+    );
+    let number = text.find("80").unwrap();
+    let glyph_x = |index| {
+        wrapped
+            .unwrapped_layout
+            .runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .find(|glyph| glyph.index == index)
+            .unwrap()
+            .position
+            .x
+    };
+    assert!(glyph_x(number) < glyph_x(number + 1));
+    Ok(())
 }
 
 #[test]

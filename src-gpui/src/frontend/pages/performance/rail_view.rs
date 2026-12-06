@@ -254,8 +254,10 @@ impl Render for DeviceGhost {
 
 /// The common look of a device row, whatever element draws it.
 fn device_row<E: Styled>(row: E, p: Palette, height: Pixels) -> E {
+    use crate::frontend::direction::ReadingOrder;
     row.line_height(theme::line_height())
         .flex()
+        .reading_row()
         .items_center()
         .flex_shrink_0()
         .text_color(p.ink)
@@ -1414,6 +1416,9 @@ impl Desktop {
             .min_h_0()
             .px(px(PAGE_GAP))
             .flex()
+            .when(crate::frontend::direction::is_rtl(), |d| {
+                d.flex_row_reverse()
+            })
             // The interface body line height; GPUI's default is taller.
             .line_height(relative(1.4))
             // The card is as tall as the page; its content box is inside the

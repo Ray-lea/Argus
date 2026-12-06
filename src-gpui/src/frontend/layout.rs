@@ -46,6 +46,8 @@ const SEARCH_HINT: &str = "Ctrl+F";
 /// width and `searchWidth`.
 const SEARCH_SHARE: f32 = 0.3;
 
+use super::direction::{ReadingOrder, is_rtl};
+
 fn search_fit_key(placeholder: &str, font_epoch: u32) -> String {
     format!("{font_epoch}|{placeholder}")
 }
@@ -199,7 +201,8 @@ impl Desktop {
             .absolute()
             .top_0()
             .bottom_0()
-            .right(px(-4.))
+            .when(is_rtl(), |d| d.left(px(-4.)))
+            .when(!is_rtl(), |d| d.right(px(-4.)))
             .w(px(8.))
             .cursor_col_resize()
             .track_focus(&focus)
@@ -220,9 +223,14 @@ impl Desktop {
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                let step = if is_rtl() {
+                    -NAV_KEY_STEP
+                } else {
+                    NAV_KEY_STEP
+                };
                 let width = match event.keystroke.key.as_str() {
-                    "left" => this.nav.nav_width - NAV_KEY_STEP,
-                    "right" => this.nav.nav_width + NAV_KEY_STEP,
+                    "left" => this.nav.nav_width - step,
+                    "right" => this.nav.nav_width + step,
                     "home" => NAV_MIN_WIDTH,
                     "end" => NAV_MAX_WIDTH,
                     _ => return,
@@ -567,7 +575,9 @@ impl Desktop {
                 })
                 .when(!top, |tab| {
                     tab.h(px(36.))
+                        .reading_row()
                         .justify_start()
+                        .when(is_rtl(), |d| d.justify_end())
                         .gap(px(spacing))
                         .when(chosen, |tab| tab.bg(hover_strong))
                         .child(
@@ -605,6 +615,7 @@ impl Desktop {
             let tabs = gpui_kit::base::Tabs::new("page-navigation")
                 .relative()
                 .flex()
+                .reading_row()
                 .flex_wrap()
                 .gap(px(2.))
                 .when(wrap, |tabs| tabs.flex_shrink(1.).min_w_0())
@@ -696,7 +707,8 @@ impl Desktop {
             items = items.child(
                 div()
                     .absolute()
-                    .left_0()
+                    .when(is_rtl(), |d| d.right_0())
+                    .when(!is_rtl(), |d| d.left_0())
                     .top(marker_y)
                     .w(px(3.))
                     .h(px(16.))
@@ -725,8 +737,10 @@ impl Desktop {
                     .h(px(36.))
                     .px(px(12.))
                     .flex()
+                    .reading_row()
                     .items_center()
                     .justify_start()
+                    .when(is_rtl(), |d| d.justify_end())
                     .rounded(px(4.))
                     .text_color(p.muted)
                     .hover(move |s| s.bg(hover).text_color(p.ink))
@@ -1071,6 +1085,7 @@ impl Desktop {
         let trailing = div()
             .relative()
             .flex()
+            .reading_row()
             .items_center()
             .gap_2()
             .flex_shrink_0()
@@ -1089,17 +1104,19 @@ impl Desktop {
             .h(px(32.))
             .window_control_area(WindowControlArea::Drag)
             .child(probe(2));
+        let start = px(if self.navigation_at_top(window) {
+            12.
+        } else {
+            16.
+        });
+        let end = px(BAR_INSET);
         div()
             .relative()
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .pl(px(if self.navigation_at_top(window) {
-                12.
-            } else {
-                16.
-            }))
-            .pr(px(BAR_INSET))
+            .when(is_rtl(), |d| d.pl(end).pr(start))
+            .when(!is_rtl(), |d| d.pl(start).pr(end))
             .pb(px(if self.compact_process_toolbar(window) {
                 2.
             } else {
@@ -1108,13 +1125,14 @@ impl Desktop {
             .child(
                 div()
                     .flex()
+                    .reading_row()
                     .items_start()
                     .child(leading)
                     .child(stretch)
                     .child(trailing),
             )
             .when_some(own_row, |d, controls| {
-                d.child(div().flex().pt(px(6.)).child(controls))
+                d.child(div().flex().reading_row().pt(px(6.)).child(controls))
             })
             .child(probe(1))
             .into_any_element()
@@ -1132,7 +1150,12 @@ impl Desktop {
             return None;
         }
         let compact = (FOLD..OWN_ROW).contains(&level);
-        let row = div().flex().items_center().gap_2().flex_shrink_0();
+        let row = div()
+            .flex()
+            .reading_row()
+            .items_center()
+            .gap_2()
+            .flex_shrink_0();
         // The services and connections filters are in their columns' headers
         // (`NativeTable::header_filter`).
         let row = match self.nav.page {
@@ -1547,7 +1570,7 @@ impl Desktop {
             && regions[0].size.width > px(0.)
             && regions[1].size.width > px(0.)
         {
-            let overflow = regions[0].right() - (regions[1].right() - px(BAR_INSET));
+            let overflow = bar_overflow(regions[0], regions[1]);
             if overflow > px(0.5) && state.level < OWN_ROW {
                 let need = room + overflow;
                 let mut level = state.level;
@@ -1686,6 +1709,7 @@ impl Desktop {
         };
         let mut figures = div()
             .flex()
+            .reading_row()
             .flex_wrap()
             .flex_1()
             .min_w_0()
@@ -1720,6 +1744,7 @@ impl Desktop {
             figures = figures.child(
                 div()
                     .flex()
+                    .reading_row()
                     .gap_1()
                     .whitespace_nowrap()
                     .child(label(key))
@@ -1750,6 +1775,7 @@ impl Desktop {
             .px(px(if narrow { 8. } else { 16. }))
             .flex_shrink_0()
             .flex()
+            .reading_row()
             .items_center()
             .gap(px(if narrow { 4. } else { 20. }))
             .text_size(theme::font(12.))
@@ -2119,19 +2145,15 @@ impl Desktop {
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
+            let dx = f32::from(event.position.x - origin.x) * if is_rtl() { -1. } else { 1. };
             if kind == "details" {
-                self.process.details_width = Self::clamp_details_width(
-                    *start - f32::from(event.position.x - origin.x),
-                    window,
-                );
+                self.process.details_width = Self::clamp_details_width(*start - dx, window);
                 cx.notify();
             } else if kind == "perf-sidebar" {
-                self.perf.sidebar_width =
-                    (*start + f32::from(event.position.x - origin.x)).clamp(200., 440.);
+                self.perf.sidebar_width = (*start + dx).clamp(200., 440.);
                 cx.notify();
             } else if kind == "nav" {
-                self.nav.nav_width =
-                    Self::clamp_nav_width(*start + f32::from(event.position.x - origin.x));
+                self.nav.nav_width = Self::clamp_nav_width(*start + dx);
                 cx.notify();
             }
         }
@@ -2193,6 +2215,7 @@ impl Render for Desktop {
             .flex_1()
             .min_h_0()
             .flex()
+            .reading_row()
             .when(!navigation_at_top, |d| {
                 let width = px(self.visible_side_nav_width(window));
                 d.child(self.region(
@@ -2230,6 +2253,7 @@ impl Render for Desktop {
             .flex_col()
             .bg(p.background)
             .text_color(p.ink)
+            .when(is_rtl(), |d| d.text_right())
             .font_family(cx.theme().font_family.clone())
             .text_size(cx.theme().font_size)
             .track_focus(&self.nav.focus)
@@ -2370,7 +2394,7 @@ fn track_bar(
             let [trailing, bar, _] = *regions.borrow();
             if trailing.size.width > px(0.)
                 && bar.size.width > px(0.)
-                && trailing.right() - (bar.right() - px(BAR_INSET)) > px(0.5)
+                && bar_overflow(trailing, bar) > px(0.5)
             {
                 window.defer_presentation_until_layout();
             }
@@ -2381,6 +2405,15 @@ fn track_bar(
                 this.fit_toolbar(window, cx);
             });
         });
+    }
+}
+
+fn bar_overflow(trailing: Bounds<Pixels>, bar: Bounds<Pixels>) -> Pixels {
+    let inset = px(BAR_INSET);
+    if is_rtl() {
+        bar.left() + inset - trailing.left()
+    } else {
+        trailing.right() - (bar.right() - inset)
     }
 }
 

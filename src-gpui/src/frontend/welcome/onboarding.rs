@@ -183,6 +183,9 @@ impl Desktop {
         let p = self.nav.palette;
         div()
             .flex()
+            .when(crate::frontend::direction::is_rtl(), |d| {
+                d.flex_row_reverse()
+            })
             .items_center()
             .gap(px(16.))
             .min_h(px(56.))
@@ -199,6 +202,7 @@ impl Desktop {
                     .min_w_0()
                     .flex()
                     .flex_col()
+                    .when(crate::frontend::direction::is_rtl(), |d| d.text_right())
                     .child(title)
                     .when_some(hint, |d, hint| {
                         d.child(
@@ -451,7 +455,13 @@ impl Desktop {
         let section = steps.get(step).copied().unwrap_or("tips");
         let last = step + 1 >= steps.len();
         let settings = &self.held.settings;
-        let mut body = div().flex().flex_col().gap(px(12.));
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .when(crate::frontend::direction::is_rtl(), |body| {
+                body.text_right()
+            });
         match section {
             "welcome" => {
                 let portable = self.portable().then(|| self.onboarding_portable(cx));
@@ -1138,10 +1148,12 @@ impl Desktop {
                 &scroll,
                 p.dark,
             ));
+        let rtl = crate::frontend::direction::is_rtl();
         let dots = div()
             .flex()
             .gap(px(6.))
-            .mr_auto()
+            .when(rtl, |d| d.flex_row_reverse().ml_auto())
+            .when(!rtl, |d| d.mr_auto())
             .children((0..steps.len()).map(|index| {
                 let width = gpui_kit::base::motion::transition(
                     format!("onboarding-dot-{index}"),

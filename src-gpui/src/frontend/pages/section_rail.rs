@@ -260,6 +260,7 @@ impl Desktop {
                 .child(margin())
         };
         let (test, anchors) = (self.options.test, self.nav.anchors.clone());
+        let rtl = crate::frontend::direction::is_rtl();
         let sections = sections.into_iter().enumerate().map(|(index, section)| {
             // Where tests read the cards' column: the first section's.
             let section = if test && index == 0 {
@@ -282,7 +283,13 @@ impl Desktop {
             } else {
                 section
             };
-            framed(div().pl(px(lead)).child(section)).flex_shrink_0()
+            framed(
+                div()
+                    .when(rtl, |d| d.pr(px(lead)))
+                    .when(!rtl, |d| d.pl(px(lead)))
+                    .child(section),
+            )
+            .flex_shrink_0()
         });
         let body = div()
             .id(SharedString::from(format!("{page}-content")))
@@ -317,7 +324,8 @@ impl Desktop {
         let list = div()
             .absolute()
             .top(px(4.))
-            .left_0()
+            .when(rtl, |d| d.right_0())
+            .when(!rtl, |d| d.left_0())
             .w(px(rail_width))
             .flex()
             .flex_col()
@@ -336,7 +344,8 @@ impl Desktop {
                     .child(
                         div()
                             .absolute()
-                            .left_0()
+                            .when(rtl, |d| d.right_0())
+                            .when(!rtl, |d| d.left_0())
                             .top(px(8.))
                             .w(px(3.))
                             .h(px(18.))
@@ -352,9 +361,13 @@ impl Desktop {
                     .h(px(36.))
                     .pl(px(NAV_LEFT))
                     .pr(px(NAV_RIGHT))
+                    .when(rtl, |d| {
+                        d.flex_row_reverse().pl(px(NAV_RIGHT)).pr(px(NAV_LEFT))
+                    })
                     .gap(px(NAV_GAP))
                     .line_height(theme::line_height())
                     .justify_start()
+                    .when(rtl, |d| d.justify_end())
                     .rounded(px(6.))
                     .text_color(if current { p.ink } else { p.muted })
                     .when(!current, |b| {
@@ -367,7 +380,14 @@ impl Desktop {
                     .when(!current, |b| b.child(self.icon_probe(&control)))
                     .child(div().whitespace_nowrap().child(entry.name))
                     .when(entry.dot == Some(true), |b| {
-                        b.child(div().ml_auto().size(px(DOT)).rounded_full().bg(p.accent))
+                        b.child(
+                            div()
+                                .when(rtl, |d| d.mr_auto())
+                                .when(!rtl, |d| d.ml_auto())
+                                .size(px(DOT))
+                                .rounded_full()
+                                .bg(p.accent),
+                        )
                     })
                     // Where tests take hold of it.
                     .when(test, |b| {

@@ -694,8 +694,10 @@ impl Desktop {
         // Paint interaction colors on the opaque card, in both full and composited frames.
         let hover = p.chart_surface.blend(p.hover);
         let press = p.chart_surface.blend(p.press);
+        let rtl = super::is_rtl();
         let mut band = div()
             .flex()
+            .when(rtl, |d| d.flex_row_reverse())
             .flex_shrink_0()
             .h(theme::dimension("vitalsHeight"))
             .mx(px(12.))
@@ -785,9 +787,16 @@ impl Desktop {
                     .h_full()
                     .hover(move |s| s.bg(hover))
                     .active(move |s| s.bg(press))
-                    .when(index == 0, |b| b.rounded_l(px(CORNER)))
-                    .when(index + 1 == count, |b| b.rounded_r(px(CORNER)))
-                    .when(index > 0, |d| d.border_l_1().border_color(p.stroke))
+                    .when(if rtl { index + 1 == count } else { index == 0 }, |b| {
+                        b.rounded_l(px(CORNER))
+                    })
+                    .when(if rtl { index == 0 } else { index + 1 == count }, |b| {
+                        b.rounded_r(px(CORNER))
+                    })
+                    .when(index > 0, |d| {
+                        let d = if rtl { d.border_r_1() } else { d.border_l_1() };
+                        d.border_color(p.stroke)
+                    })
                     .accessibility_label(open.clone())
                     .tooltip(move |window, cx| widgets::tooltip(open.clone(), window, cx))
                     .child(

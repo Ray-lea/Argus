@@ -10,6 +10,7 @@ mod columns;
 mod command_backend;
 mod diagnostic_summary;
 mod dialogs;
+mod direction;
 mod fixture;
 mod flip;
 mod gpu_usage;

@@ -2,6 +2,93 @@
 //! draws them, and its clusters in visual order.
 use super::*;
 
+pub(super) type Paragraph = (LineLayout, SmallVec<[WrapBoundary; 1]>);
+
+/// Arabic paragraphs can start with a Latin product name or a number.
+/// Arabic digits alone do not make a technical value a right-to-left paragraph.
+pub(super) fn arabic_paragraph(text: &str) -> bool {
+    if text.is_ascii() {
+        return false;
+    }
+    if !text.contains(char::is_whitespace)
+        && text.rsplit_once('.').is_some_and(|(_, extension)| {
+            !extension.is_empty() && extension.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        })
+    {
+        return false;
+    }
+    text.chars().any(|ch| {
+        matches!(ch, '\u{0600}'..='\u{06ff}' | '\u{0750}'..='\u{077f}'
+            | '\u{0870}'..='\u{08ff}' | '\u{fb50}'..='\u{fdff}' | '\u{fe70}'..='\u{fefc}')
+            && ch.is_alphabetic()
+    })
+}
+
+pub(super) struct RunPlacement {
+    pub baseline: f32,
+    pub left: f32,
+    pub right: f32,
+}
+
+/// DirectWrite emits runs in logical order. Keep rows in reading order and
+/// runs in visual order within each row. GPUI's wrapping represents rows as
+/// adjacent horizontal spans, with a boundary marking each new baseline.
+pub(super) fn place_runs(
+    runs: &mut Vec<ShapedRun>,
+    placements: SmallVec<[RunPlacement; 4]>,
+    width: f32,
+    bidirectional: bool,
+    wrapped: bool,
+    max_lines: Option<usize>,
+) -> (Pixels, SmallVec<[WrapBoundary; 1]>) {
+    let mut boundaries = SmallVec::new();
+    if !bidirectional {
+        return (px(width), boundaries);
+    }
+    let mut placed: Vec<_> = placements.into_iter().zip(runs.drain(..)).collect();
+    placed.sort_by(|(a, _), (b, _)| {
+        a.baseline
+            .total_cmp(&b.baseline)
+            .then_with(|| a.left.total_cmp(&b.left))
+    });
+    if !wrapped {
+        runs.extend(placed.into_iter().map(|(_, run)| run));
+        return (px(width), boundaries);
+    }
+
+    let mut placed = placed.into_iter().peekable();
+    let mut width = px(0.);
+    let mut row = 0;
+    while let Some((start, run)) = placed.next() {
+        if max_lines.is_some_and(|limit| row >= limit.max(1)) {
+            break;
+        }
+        let first_glyph = run.glyphs[0].position.x;
+        if row != 0 {
+            boundaries.push(WrapBoundary {
+                run_ix: runs.len(),
+                glyph_ix: 0,
+            });
+        }
+        let mut right = start.right;
+        let row_runs = std::iter::once((start.right, run)).chain(std::iter::from_fn(|| {
+            placed
+                .next_if(|(placement, _)| placement.baseline == start.baseline)
+                .map(|(placement, run)| (placement.right, run))
+        }));
+        for (edge, mut run) in row_runs {
+            right = right.max(edge);
+            for glyph in &mut run.glyphs {
+                glyph.position.x += width - first_glyph;
+            }
+            runs.push(run);
+        }
+        width += px(right - start.left);
+        row += 1;
+    }
+    (width, boundaries)
+}
+
 /// Places the next glyph of a run whose pen is at `pen` and returns the x of
 /// the glyph's origin, as DirectWrite draws the run. In a right-to-left run
 /// (odd bidi level), given the glyph's design advance, the pen moves leftward

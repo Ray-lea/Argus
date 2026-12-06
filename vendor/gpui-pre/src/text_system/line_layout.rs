@@ -681,22 +681,30 @@ impl LineLayoutCache {
         } else {
             drop(state);
             let text = SharedString::from(text);
-            let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
-                    text.as_ref(),
-                    wrap_width,
-                    max_lines,
-                    &mut self.wrap_scratch.borrow_mut(),
-                )
-            } else {
-                SmallVec::new()
-            };
-            let layout = Arc::new(WrappedLineLayout {
-                unwrapped_layout,
-                wrap_boundaries,
-                wrap_width,
-            });
+            let layout = Arc::new(
+                wrap_width
+                    .and_then(|width| {
+                        self.platform_text_system
+                            .layout_bidi_paragraph(&text, font_size, runs, width, max_lines)
+                    })
+                    .unwrap_or_else(|| {
+                        let unwrapped_layout =
+                            self.layout_line::<&SharedString>(&text, font_size, runs, None);
+                        let wrap_boundaries = wrap_width.map_or_else(SmallVec::new, |width| {
+                            unwrapped_layout.compute_wrap_boundaries(
+                                text.as_ref(),
+                                width,
+                                max_lines,
+                                &mut self.wrap_scratch.borrow_mut(),
+                            )
+                        });
+                        WrappedLineLayout {
+                            unwrapped_layout,
+                            wrap_boundaries,
+                            wrap_width,
+                        }
+                    }),
+            );
             let key = Arc::new(CacheKey {
                 text,
                 font_size,

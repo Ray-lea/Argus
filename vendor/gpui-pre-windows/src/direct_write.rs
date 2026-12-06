@@ -29,7 +29,10 @@ mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
 #[path = "direct_write_rtl.rs"]
 mod direct_write_rtl;
-use direct_write_rtl::{clusters_in_visual_order, design_advances, place_glyph};
+use direct_write_rtl::{
+    Paragraph, RunPlacement, arabic_paragraph, clusters_in_visual_order, design_advances,
+    place_glyph, place_runs,
+};
 
 #[derive(Debug)]
 struct FontInfo {
@@ -211,6 +214,36 @@ impl PlatformTextSystem for DirectWriteTextSystem {
             });
         crate::frame_trace::record(13, 0);
         layout
+    }
+
+    fn layout_bidi_paragraph(
+        &self,
+        text: &str,
+        font_size: Pixels,
+        runs: &[FontRun],
+        wrap_width: Pixels,
+        max_lines: Option<usize>,
+    ) -> Option<WrappedLineLayout> {
+        if !arabic_paragraph(text) || text.contains(is_line_separator) {
+            return None;
+        }
+        let (layout, wrap_boundaries) = self
+            .state
+            .write()
+            .layout_paragraph(
+                &self.components,
+                text,
+                font_size,
+                runs,
+                Some(wrap_width),
+                max_lines,
+            )
+            .log_err()?;
+        Some(WrappedLineLayout {
+            unwrapped_layout: std::sync::Arc::new(layout),
+            wrap_boundaries,
+            wrap_width: Some(wrap_width),
+        })
     }
 
     fn recommended_rendering_mode(
@@ -483,7 +516,9 @@ impl DirectWriteState {
         font_runs: &[FontRun],
     ) -> Result<LineLayout> {
         if !text.contains(is_line_separator) {
-            return self.layout_line_without_separators(components, text, font_size, font_runs);
+            return self
+                .layout_paragraph(components, text, font_size, font_runs, None, None)
+                .map(|(line, _)| line);
         }
 
         // DirectWrite honors mandatory breaks even without wrapping. Keep each
@@ -519,8 +554,8 @@ impl DirectWriteState {
                 }
             }
 
-            let segment_layout =
-                self.layout_line_without_separators(components, segment, font_size, &segment_runs)?;
+            let (segment_layout, _) =
+                self.layout_paragraph(components, segment, font_size, &segment_runs, None, None)?;
             for mut run in segment_layout.runs {
                 for glyph in &mut run.glyphs {
                     glyph.index += text_offset;
@@ -542,19 +577,25 @@ impl DirectWriteState {
         Ok(layout)
     }
 
-    fn layout_line_without_separators(
+    fn layout_paragraph(
         &mut self,
         components: &DirectWriteComponents,
         text: &str,
         font_size: Pixels,
         font_runs: &[FontRun],
-    ) -> Result<LineLayout> {
+        wrap_width: Option<Pixels>,
+        max_lines: Option<usize>,
+    ) -> Result<Paragraph> {
         if font_runs.is_empty() {
-            return Ok(LineLayout {
-                font_size,
-                ..Default::default()
-            });
+            return Ok((
+                LineLayout {
+                    font_size,
+                    ..Default::default()
+                },
+                SmallVec::new(),
+            ));
         }
+        let rtl = arabic_paragraph(text);
         unsafe {
             self.layout_line_scratch.clear();
             self.layout_line_scratch.extend(text.encode_utf16());
@@ -581,6 +622,11 @@ impl DirectWriteState {
                 if let Some(ref fallbacks) = font_info.fallbacks {
                     format.SetFontFallback(fallbacks)?;
                 }
+                if rtl {
+                    format.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+                    // GPUI aligns the shaped rows inside its own bounds.
+                    format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+                }
                 if font_info.weight_axis
                     && let Ok(format) = format.cast::<IDWriteTextFormat3>()
                 {
@@ -590,7 +636,7 @@ impl DirectWriteState {
                 let layout = components.factory.CreateTextLayout(
                     text_wide,
                     &format,
-                    f32::INFINITY,
+                    wrap_width.map_or(f32::INFINITY, |width| width.as_f32().max(1.)),
                     f32::INFINITY,
                 )?;
                 let current_text = &text[utf8_offset..(utf8_offset + first_run.len)];
@@ -668,7 +714,8 @@ impl DirectWriteState {
                 components,
                 index_converter: StringIndexConverter::new(text),
                 runs: &mut runs,
-                run_lefts: SmallVec::new(),
+                placements: SmallVec::new(),
+                rtl,
                 bidirectional: false,
                 layout: &text_layout,
                 width: 0.0,
@@ -679,28 +726,26 @@ impl DirectWriteState {
                 0.0,
                 0.0,
             )?;
-            let width = px(renderer_context.width);
-            // Argus patch: DirectWrite draws a line's runs in logical order.
-            // Once bidirectional text has moved some of them, put them back in
-            // visual order, the order GPUI paints, wraps and hit-tests glyphs in.
-            if renderer_context.bidirectional {
-                let run_lefts = std::mem::take(&mut renderer_context.run_lefts);
-                let mut placed = run_lefts
-                    .into_iter()
-                    .zip(runs.drain(..))
-                    .collect::<Vec<_>>();
-                placed.sort_by(|(left, _), (other, _)| left.total_cmp(other));
-                runs.extend(placed.into_iter().map(|(_, run)| run));
-            }
+            let (width, wrap_boundaries) = place_runs(
+                renderer_context.runs,
+                renderer_context.placements,
+                renderer_context.width,
+                renderer_context.bidirectional || rtl,
+                wrap_width.is_some(),
+                max_lines,
+            );
 
-            Ok(LineLayout {
-                font_size,
-                width,
-                ascent,
-                descent,
-                runs,
-                len: text.len(),
-            })
+            Ok((
+                LineLayout {
+                    font_size,
+                    width,
+                    ascent,
+                    descent,
+                    runs,
+                    len: text.len(),
+                },
+                wrap_boundaries,
+            ))
         }
     }
 
@@ -1289,8 +1334,8 @@ struct RendererContext<'t, 'a, 'b> {
     components: &'a DirectWriteComponents,
     index_converter: StringIndexConverter<'a>,
     runs: &'b mut Vec<ShapedRun>,
-    /// The left edge of each run in `runs`.
-    run_lefts: SmallVec<[f32; 4]>,
+    placements: SmallVec<[RunPlacement; 4]>,
+    rtl: bool,
     /// Whether a run at a nonzero bidi level has been drawn.
     bidirectional: bool,
     layout: &'b IDWriteTextLayout,
@@ -1394,7 +1439,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
         &self,
         clientdrawingcontext: *const ::core::ffi::c_void,
         baselineoriginx: f32,
-        _baselineoriginy: f32,
+        baselineoriginy: f32,
         _measuringmode: DWRITE_MEASURING_MODE,
         glyphrun: *const DWRITE_GLYPH_RUN,
         glyphrundescription: *const DWRITE_GLYPH_RUN_DESCRIPTION,
@@ -1458,7 +1503,12 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             // Tabs have layout advances but no glyph advances. Keep invisible
             // glyphs so LineLayout can map their byte indices to caret positions.
             let mut glyphs = Vec::new();
-            let left = context.width;
+            let left = if context.rtl {
+                baselineoriginx
+            } else {
+                context.width
+            };
+            let start_width = context.width;
             for (offset, &character) in text.iter().enumerate() {
                 if character != u16::from(b'\t') {
                     continue;
@@ -1483,7 +1533,14 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                     .advance_to_utf16_ix(position as usize);
                 glyphs.push(ShapedGlyph {
                     id: GlyphId(u32::from(space)),
-                    position: point(px(context.width), px(0.0)),
+                    position: point(
+                        px(if context.rtl {
+                            metrics.left
+                        } else {
+                            context.width
+                        }),
+                        px(0.0),
+                    ),
                     index: context.index_converter.utf8_ix,
                     is_emoji: false,
                 });
@@ -1491,7 +1548,11 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             }
             if !glyphs.is_empty() {
                 context.runs.push(ShapedRun { font_id, glyphs });
-                context.run_lefts.push(left);
+                context.placements.push(RunPlacement {
+                    baseline: baselineoriginy,
+                    left,
+                    right: left + context.width - start_width,
+                });
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
@@ -1544,7 +1605,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             } else {
                 SmallVec::new()
             };
-            let start = if glyphrun.bidiLevel == 0 {
+            let start = if glyphrun.bidiLevel == 0 && !context.rtl {
                 context.width
             } else {
                 baselineoriginx
@@ -1593,7 +1654,11 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 start
             };
             context.runs.push(ShapedRun { font_id, glyphs });
-            context.run_lefts.push(left);
+            context.placements.push(RunPlacement {
+                baseline: baselineoriginy,
+                left,
+                right: start.max(pen),
+            });
         }
         Ok(())
     }

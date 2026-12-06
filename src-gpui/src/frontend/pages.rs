@@ -8,6 +8,7 @@ pub(in crate::frontend) mod section_rail;
 mod settings;
 mod vitals;
 pub(in crate::frontend) mod watch;
+use super::direction::{ReadingOrder, is_rtl};
 use super::*;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
@@ -80,21 +81,26 @@ impl Desktop {
                     )
                 });
                 let (spacer, pane) = details.unzip();
+                let rtl = is_rtl();
                 let list = super::shift::clipped(
                     div()
                         .absolute()
                         .top_0()
-                        .left_0()
                         .bottom_0()
-                        .right(reserved)
+                        .when(rtl, |d| d.right_0().left(reserved))
+                        .when(!rtl, |d| d.left_0().right(reserved))
                         .child(table),
-                    px(0.),
-                    hidden,
+                    if rtl { hidden } else { px(0.) },
+                    if rtl { px(0.) } else { hidden },
                 );
                 // Drawn here rather than in the table, at the edge the list shows.
-                let bar = self
-                    .table_scrollbar(cx)
-                    .map(|bar| super::shift::shifted(bar, point(-hidden, px(0.)), 1.));
+                let bar = self.table_scrollbar(cx).map(|bar| {
+                    super::shift::shifted(
+                        bar,
+                        point(if rtl { px(0.) } else { -hidden }, px(0.)),
+                        1.,
+                    )
+                });
                 // A search narrows the list: an accent ring around it says so at a glance.
                 let filtered = !self.process.query.trim().is_empty();
                 let accent = self.nav.palette.accent;
@@ -111,6 +117,7 @@ impl Desktop {
                             .min_h_0()
                             .mx(px(12.))
                             .flex()
+                            .reading_row()
                             .relative()
                             // The interface's 3 px ring (a spread box shadow) as a
                             // border just outside the card: GPUI paints a shadow

@@ -149,7 +149,9 @@ impl Desktop {
             window.request_animation_frame();
         }
         let progress = ease_out()(entering);
-        let offset = point(pane - width + px((1. - progress) * 24.), px(0.));
+        let rtl = super::is_rtl();
+        let slide = pane - width + px((1. - progress) * 24.);
+        let offset = point(if rtl { -slide } else { slide }, px(0.));
         {
             let mut motion = self.charts.pane_motion.borrow_mut();
             motion.offset = offset;
@@ -168,7 +170,8 @@ impl Desktop {
                     .absolute()
                     .top_0()
                     .bottom_0()
-                    .right_0()
+                    .when(rtl, |d| d.left_0())
+                    .when(!rtl, |d| d.right_0())
                     .w(pane)
                     // Over the list, which keeps the whole card while the pane moves.
                     .occlude()
@@ -176,7 +179,10 @@ impl Desktop {
                     // clips are their frames, which move with the pane.
                     .on_prepaint(move |bounds, _, _| {
                         motion.borrow_mut().clip = Some(Bounds::new(
-                            point(bounds.left() - wider, bounds.top()),
+                            point(
+                                bounds.left() - if rtl { px(0.) } else { wider },
+                                bounds.top(),
+                            ),
                             size(bounds.size.width + wider, bounds.size.height),
                         ));
                     })
@@ -184,8 +190,8 @@ impl Desktop {
                 offset,
                 progress,
             ),
-            -wider,
-            px(0.),
+            if rtl { px(0.) } else { -wider },
+            if rtl { -wider } else { px(0.) },
         )
         .into_any_element()
     }
@@ -437,7 +443,8 @@ impl Desktop {
             .flex_col()
             // The workspace card already paints the layer; the pane only adds
             // its separator.
-            .border_l_1()
+            .when(super::is_rtl(), |d| d.border_r_1())
+            .when(!super::is_rtl(), |d| d.border_l_1())
             .border_color(p.stroke)
             .line_height(relative(1.4))
             .aria_label(label("shell.details.label"))
@@ -467,7 +474,8 @@ impl Desktop {
             .absolute()
             .top(relative(0.5))
             .mt(px(-16.))
-            .left_0()
+            .when(super::is_rtl(), |d| d.right_0())
+            .when(!super::is_rtl(), |d| d.left_0())
             .w(px(2.))
             .h(px(32.))
             .rounded(px(1.))
@@ -487,7 +495,8 @@ impl Desktop {
             .top_0()
             .bottom_0()
             // Over the pane's border, so the grip covers the line it moves.
-            .left(px(-1.))
+            .when(super::is_rtl(), |d| d.right(px(-1.)))
+            .when(!super::is_rtl(), |d| d.left(px(-1.)))
             .w(px(8.))
             .cursor_col_resize()
             .track_focus(&focus)
@@ -512,10 +521,10 @@ impl Desktop {
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                // The pane sits right of its handle: moving the handle left widens it.
+                let step = if super::is_rtl() { -KEY_STEP } else { KEY_STEP };
                 let width = match event.keystroke.key.as_str() {
-                    "left" => this.process.details_width + KEY_STEP,
-                    "right" => this.process.details_width - KEY_STEP,
+                    "left" => this.process.details_width + step,
+                    "right" => this.process.details_width - step,
                     "home" => Self::DETAILS_MIN_WIDTH,
                     "end" => Self::DETAILS_MAX_WIDTH,
                     _ => return,

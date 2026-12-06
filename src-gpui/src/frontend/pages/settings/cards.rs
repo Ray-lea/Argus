@@ -103,11 +103,13 @@ impl Desktop {
         let p = self.nav.palette;
         let tint = self.located_tint(id);
         let (border, fill) = self.located_colors(tint);
+        use crate::frontend::direction::{ReadingOrder, is_rtl};
         let description = div()
             .min_w_0()
             .flex_grow(1.)
             .flex_basis(px(176.))
             .flex()
+            .reading_row()
             .items_center()
             .gap(px(16.))
             // A card is at least 68 high: this less its padding and border.
@@ -149,6 +151,7 @@ impl Desktop {
             );
         let header = div()
             .flex()
+            .reading_row()
             .flex_wrap()
             .items_center()
             .gap_x(px(16.))
@@ -161,6 +164,7 @@ impl Desktop {
                         .max_w_full()
                         .overflow_x_scroll()
                         .flex()
+                        .reading_row()
                         .flex_wrap()
                         .items_center()
                         .gap(px(8.))
@@ -184,7 +188,8 @@ impl Desktop {
                 card.child(
                     div()
                         .pt(px(10.))
-                        .pl(px(36.))
+                        .when(is_rtl(), |d| d.pr(px(36.)))
+                        .when(!is_rtl(), |d| d.pl(px(36.)))
                         .text_size(theme::font(13.))
                         .text_color(p.ink)
                         .child(body),

@@ -393,13 +393,16 @@ impl Desktop {
             return div().child(clock).into_any_element();
         }
         let text = tr!("format.uptimeExact", days = days, clock = clock);
+        let rtl = super::is_rtl();
         div()
             .flex()
+            .when(rtl, |d| d.flex_row_reverse())
             .items_baseline()
             .children(rich_runs(&text).into_iter().map(|(run, small)| {
                 if small {
                     div()
-                        .ml(px(2.))
+                        .when(rtl, |d| d.mr(px(2.)))
+                        .when(!rtl, |d| d.ml(px(2.)))
                         .text_size(theme::font(13.))
                         .text_color(self.nav.palette.muted)
                         .child(run)
@@ -411,6 +414,7 @@ impl Desktop {
     }
     /// Labels and values in two columns: the labels as wide as the longest, the values the rest.
     fn info_list(&self, rows: Vec<(String, AnyElement)>) -> AnyElement {
+        let rtl = super::is_rtl();
         div()
             .grid()
             .grid_cols_max_content(2)
@@ -418,14 +422,13 @@ impl Desktop {
             .gap_y(px(6.))
             .items_start()
             .children(rows.into_iter().flat_map(|(name, value)| {
-                [
-                    div()
-                        .text_color(self.nav.palette.muted)
-                        .whitespace_nowrap()
-                        .child(name)
-                        .into_any_element(),
-                    div().min_w_0().child(value).into_any_element(),
-                ]
+                let name = div()
+                    .text_color(self.nav.palette.muted)
+                    .whitespace_nowrap()
+                    .child(name)
+                    .into_any_element();
+                let value = div().min_w_0().child(value).into_any_element();
+                if rtl { [value, name] } else { [name, value] }
             }))
             .into_any_element()
     }

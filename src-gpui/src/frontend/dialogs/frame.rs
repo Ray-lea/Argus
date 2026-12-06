@@ -822,6 +822,9 @@ impl Desktop {
     pub(in crate::frontend) fn dialog_footer(&self) -> Div {
         div()
             .flex()
+            .when(crate::frontend::direction::is_rtl(), |d| {
+                d.flex_row_reverse()
+            })
             .items_center()
             .justify_end()
             .gap(px(8.))
