@@ -1,0 +1,66 @@
+{
+  "filter": {
+    "all": {
+      "label": "הכל"
+    },
+    "listen": {
+      "label": "מאזין"
+    },
+    "established": {
+      "label": "מחובר"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "מאזין",
+    "established": "מחובר",
+    "synSent": "SYN נשלח",
+    "synReceived": "SYN התקבל",
+    "finWait1": "בסגירה",
+    "finWait2": "בסגירה",
+    "closeWait": "ממתין לסגירה",
+    "closing": "בסגירה",
+    "lastAck": "בסגירה",
+    "timeWait": "ממתין לפקיעת זמן",
+    "closed": "סגור"
+  },
+  "menu": {
+    "end": "סיים את {name}",
+    "close": "סגור חיבור זה",
+    "copyLocal": "העתק כתובת מקומית",
+    "copyRemote": "העתק כתובת מרוחקת"
+  },
+  "copied": {
+    "local": "כתובת מקומית",
+    "remote": "כתובת מרוחקת"
+  },
+  "search": "יציאה, כתובת או תהליך, לדוגמה 8080",
+  "column": {
+    "process": "תהליך",
+    "protocol": "פרוטוקול",
+    "localAddress": "כתובת מקומית",
+    "localPort": "יציאה מקומית",
+    "remoteAddress": "כתובת מרוחקת",
+    "remotePort": "יציאה מרוחקת"
+  },
+  "exited": "הסתיים",
+  "unowned": "אין תהליך בעלים",
+  "loading": "קורא חיבורים…",
+  "noMatch": "אין חיבורים תואמים",
+  "noMatchPort": "אין חיבורים תואמים: אף תוכנית אינה משתמשת ביציאה {port}",
+  "clearFilter": "נקה מסננים",
+  "note": "לחיצה כפולה על חיבור עוברת לתהליך שלו.",
+  "close": {
+    "failed": "לא ניתן היה לסגור את החיבור {local} ← {remote}. {error}",
+    "error": {
+      "accessDenied": "הגישה נדחתה. יש להפעיל את השירות בעל ההרשאות בהגדרות, או להפעיל את Argus כמנהל מערכת.",
+      "accessDeniedPrivileged": "Windows דחה את הפעולה, גם עם הרשאות מנהל מערכת.",
+      "serviceOutdated": "הגישה נדחתה. גרסת השירות בעל ההרשאות אינה תואמת; יש לעדכן את השירות ולנסות שוב."
+    }
+  }
+}

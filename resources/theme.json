@@ -48,7 +48,8 @@
       "Microsoft YaHei UI",
       "Yu Gothic UI",
       "Segoe UI Symbol"
-    ]
+    ],
+    "hebrew": ["Segoe UI", "Arial", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Segoe UI Symbol"]
   },
   "light": {
     "accent": "#0067c0",
