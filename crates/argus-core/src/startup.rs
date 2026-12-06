@@ -34,6 +34,18 @@ pub struct StartupItem {
     pub icon: Option<u32>,
 }
 
+/// Locations of scheduled tasks, as opposed to Run keys, Startup folders and
+/// packaged startup tasks.
+const TASK_LOCATIONS: [&str; 4] = ["userTask", "commonTask", "systemTask", "otherTask"];
+
+/// Whether the entry an ID names (`<location>|<name>`, as `set_enabled` and
+/// `delete` route it) is a scheduled task. A task's own security settings
+/// decide who may change or delete it, not file or registry permissions.
+pub fn is_task_id(id: &str) -> bool {
+    id.split_once('|')
+        .is_some_and(|(location, _)| TASK_LOCATIONS.contains(&location))
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct StartupItemWire {
@@ -677,6 +689,24 @@ mod tests {
         HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ, RegQueryValueExW, RegSetValueExW,
     };
     use windows::core::PCWSTR;
+
+    #[test]
+    fn a_task_id_is_told_by_the_location_the_actions_route_by() {
+        for location in TASK_LOCATIONS {
+            let id = format!(r"{location}|\Contoso\Updater");
+            assert!(is_task_id(&id), "{id}");
+            assert!(scheduled::is_task_location(id.split_once('|').unwrap().0));
+        }
+        for id in [
+            "hkcuRun|Updater",
+            "userFolder|Updater.lnk",
+            "package|Contoso.Updater_8wekyb3d8bbwe|Updater",
+            "Updater|userTask",
+            "userTask",
+        ] {
+            assert!(!is_task_id(id), "{id}");
+        }
+    }
 
     #[test]
     fn command_separators_preserve_quoted_and_unquoted_paths() {

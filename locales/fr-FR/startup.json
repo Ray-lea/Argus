@@ -23,6 +23,8 @@
     "done": "L’application de démarrage {name} a été supprimée.",
     "error": {
       "accessDenied": "Accès refusé : impossible de supprimer l’application de démarrage {name}. Les éléments destinés à tous les utilisateurs nécessitent d’exécuter Argus en tant qu’administrateur ; les autres peuvent être protégés par des autorisations de fichier ou de registre.",
+      "taskAccessDenied": "Accès refusé : impossible de supprimer la tâche planifiée {name}. Exécutez Argus en tant qu’administrateur et réessayez.",
+      "taskAccessDeniedElevated": "Accès refusé : impossible de supprimer la tâche planifiée {name}, même avec Argus exécuté en tant qu’administrateur.",
       "notFound": "L’élément de démarrage {name} est introuvable.",
       "refused": "L’application de démarrage {name} ne peut pas être supprimée. Les tâches de démarrage des packages d’application peuvent seulement être désactivées.",
       "generic": "Impossible de supprimer l’application de démarrage {name} : {error}"
@@ -46,6 +48,8 @@
     "disable": "Désactiver {name}",
     "error": {
       "accessDenied": "Accès refusé : impossible de modifier l’élément de démarrage {name}. Les éléments et tâches planifiées pour tous les utilisateurs, d’autres comptes ou SYSTEM nécessitent d’exécuter Argus en tant qu’administrateur.",
+      "taskAccessDenied": "Accès refusé : impossible de modifier la tâche planifiée {name}. Exécutez Argus en tant qu’administrateur et réessayez.",
+      "taskAccessDeniedElevated": "Accès refusé : impossible de modifier la tâche planifiée {name}, même avec Argus exécuté en tant qu’administrateur.",
       "notFound": "L’élément de démarrage {name} est introuvable.",
       "refused": "L’élément de démarrage {name} ne peut pas être modifié."
     }

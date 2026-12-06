@@ -755,10 +755,10 @@ impl Desktop {
                     id: text(args, "id").to_owned(),
                 },
                 None,
-                crate::app_command::RequestMeta {
-                    target_name: Some(text(args, "name").to_owned()),
-                    ..Default::default()
-                },
+                crate::app_command::RequestMeta::startup(
+                    text(args, "id"),
+                    Some(text(args, "name").to_owned()),
+                ),
                 window,
                 cx,
             ),

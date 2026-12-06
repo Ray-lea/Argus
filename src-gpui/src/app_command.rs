@@ -247,6 +247,9 @@ pub struct RequestMeta {
     /// The local and remote ends of a connection to close (`endpoint`), for
     /// the notice that names it.
     pub connection: Option<(String, String)>,
+    /// The startup entry a `set_startup_enabled` or `delete_startup_item`
+    /// request names is a scheduled task, as its ID said when it was sent.
+    pub scheduled_task: bool,
     pub generation: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
     pub history_part: HistoryPart,
@@ -264,6 +267,18 @@ pub fn endpoint(address: &str, port: u16) -> String {
 }
 
 impl RequestMeta {
+    /// For a request that changes or deletes the startup entry `id`, named
+    /// `name` in its notices. Whether the entry is a scheduled task is read
+    /// from the ID now: by the time a refusal answers, the list may show
+    /// another entry of the name, or none.
+    pub fn startup(id: &str, name: Option<String>) -> Self {
+        Self {
+            target_name: name,
+            scheduled_task: argus_core::startup::is_task_id(id),
+            ..Default::default()
+        }
+    }
+
     pub fn from_json(args: &Value) -> Self {
         let port = |key: &str| {
             args.get(key)
@@ -291,6 +306,8 @@ impl RequestMeta {
                 .unwrap_or(false),
             service_action: None,
             connection: end("localAddress", "localPort").zip(end("remoteAddress", "remotePort")),
+            // Read from a startup request's ID (`startup`), not its arguments.
+            scheduled_task: false,
             generation: args.get("generation").and_then(Value::as_u64),
             history_tip: args
                 .get("tip")
@@ -1208,13 +1225,10 @@ impl UiCommand {
                     ..Default::default()
                 },
             ),
-            Self::SetStartupEnabled { id, enabled, name } => (
-                AppCommand::SetStartupEnabled { id, enabled },
-                RequestMeta {
-                    target_name: name,
-                    ..Default::default()
-                },
-            ),
+            Self::SetStartupEnabled { id, enabled, name } => {
+                let meta = RequestMeta::startup(&id, name);
+                (AppCommand::SetStartupEnabled { id, enabled }, meta)
+            }
             Self::RevealInExplorer { path } => (
                 AppCommand::RevealInExplorer { path },
                 RequestMeta::default(),
@@ -1615,6 +1629,12 @@ impl AppCommand {
                 )));
             }
         };
+        let meta = match &cmd {
+            Self::SetStartupEnabled { id, .. } | Self::DeleteStartupItem { id } => {
+                RequestMeta::startup(id, meta.target_name)
+            }
+            _ => meta,
+        };
         Ok((cmd, meta))
     }
 }
@@ -1639,6 +1659,41 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    #[test]
+    fn a_startup_request_tells_a_scheduled_task_by_its_id_not_its_name() {
+        use super::{RequestMeta, UiCommand};
+        // Two entries of one name from different sources.
+        for (id, task) in [
+            (r"userTask|\Contoso\Updater", true),
+            (r"systemTask|\Updater", true),
+            ("hkcuRun|Updater", false),
+            ("userFolder|Updater.lnk", false),
+            ("package|Contoso.Updater_8wekyb3d8bbwe|Updater", false),
+        ] {
+            let (_, toggled) = UiCommand::SetStartupEnabled {
+                id: id.into(),
+                enabled: false,
+                name: Some("Updater".into()),
+            }
+            .into_request();
+            assert_eq!(toggled.scheduled_task, task, "{id}");
+            assert_eq!(toggled.target_name.as_deref(), Some("Updater"));
+            assert_eq!(RequestMeta::startup(id, None).scheduled_task, task, "{id}");
+            for command in ["set_startup_enabled", "delete_startup_item"] {
+                let (_, meta) = AppCommand::from_test_control(
+                    command,
+                    &json!({ "id": id, "name": "Updater", "enabled": false }),
+                )
+                .unwrap();
+                assert_eq!(meta.scheduled_task, task, "{command} {id}");
+            }
+        }
+        // Other requests name no startup entry.
+        let (_, meta) =
+            AppCommand::from_test_control("delete_service", &json!({ "name": "Updater" })).unwrap();
+        assert!(!meta.scheduled_task);
     }
 
     #[test]

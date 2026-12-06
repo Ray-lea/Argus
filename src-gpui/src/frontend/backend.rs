@@ -909,7 +909,12 @@ impl Desktop {
         if let Some(texts) = deleting {
             let name = super::dialogs::deleted_name(command, meta);
             let kind = error.kind();
-            let key = format!("{texts}.error.{kind}");
+            let told = if command == "delete_startup_item" {
+                startup_failure_kind(meta.scheduled_task, self.held.info.elevated, kind)
+            } else {
+                kind
+            };
+            let key = format!("{texts}.error.{told}");
             let message = argus_core::i18n::format(&key, &[("name", &name)]);
             if message != key {
                 return message;
@@ -997,7 +1002,12 @@ impl Desktop {
         // Services are changed, not ended.
         let name = if service { service_name(meta) } else { name };
         if let Some(group) = group {
-            let key = format!("{group}.{kind}");
+            let told = if command == "set_startup_enabled" {
+                startup_failure_kind(meta.scheduled_task, self.held.info.elevated, kind)
+            } else {
+                kind
+            };
+            let key = format!("{group}.{told}");
             let result = argus_core::i18n::format(&key, &[("name", &name)]);
             if result != key {
                 return result;
@@ -1899,6 +1909,19 @@ impl Desktop {
     }
 }
 
+/// The text a startup entry's `kind` of failure is told with. Task Scheduler
+/// refuses a scheduled task by the task's own security settings, not a file's
+/// or a registry key's. Those may refuse administrators too, so the text
+/// suggests running as administrator only while Argus does not
+/// (`scheduled_task`: the request's ID named a task).
+fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str) -> &'static str {
+    match kind {
+        "accessDenied" if scheduled_task && elevated => "taskAccessDeniedElevated",
+        "accessDenied" if scheduled_task => "taskAccessDenied",
+        _ => kind,
+    }
+}
+
 #[cfg(test)]
 mod navigation_tests {
     use super::navigation_row;
@@ -1908,5 +1931,60 @@ mod navigation_tests {
         for key in ["up", "pageup", "end", "down", "pagedown", "home"] {
             assert!(navigation_row(&[], key, None, || 10).is_none(), "{key}");
         }
+    }
+}
+
+#[cfg(test)]
+mod startup_failure_tests {
+    use super::startup_failure_kind;
+    use crate::app_command::RequestMeta;
+    use argus_core::i18n::{Locale, text_in};
+
+    #[test]
+    fn a_scheduled_task_refused_is_told_by_its_own_permissions() {
+        // Not elevated, Argus may suggest running as administrator; elevated,
+        // the refusal stands whatever the rights.
+        assert_eq!(
+            startup_failure_kind(true, false, "accessDenied"),
+            "taskAccessDenied"
+        );
+        assert_eq!(
+            startup_failure_kind(true, true, "accessDenied"),
+            "taskAccessDeniedElevated"
+        );
+        // Other causes, and entries that are no tasks, keep their texts.
+        for elevated in [false, true] {
+            assert_eq!(startup_failure_kind(true, elevated, "notFound"), "notFound");
+            assert_eq!(
+                startup_failure_kind(false, elevated, "accessDenied"),
+                "accessDenied"
+            );
+        }
+        crate::catalog::register();
+        for locale in Locale::ALL {
+            for group in ["startup.delete.error", "startup.toggle.error"] {
+                for told in ["taskAccessDenied", "taskAccessDeniedElevated"] {
+                    let key = format!("{group}.{told}");
+                    assert_ne!(text_in(locale, &key), key, "{locale:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_told_by_the_entry_the_request_named_whatever_is_listed_now() {
+        // A Run key entry and a scheduled task of one name: each request
+        // carries its own entry's kind from when it was sent, so neither the
+        // other entry nor a list refreshed while it waited changes the text.
+        let run = RequestMeta::startup("hkcuRun|Updater", Some("Updater".into()));
+        let task = RequestMeta::startup(r"userTask|\Updater", Some("Updater".into()));
+        assert_eq!(
+            startup_failure_kind(run.scheduled_task, false, "accessDenied"),
+            "accessDenied"
+        );
+        assert_eq!(
+            startup_failure_kind(task.scheduled_task, false, "accessDenied"),
+            "taskAccessDenied"
+        );
     }
 }

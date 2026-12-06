@@ -23,6 +23,8 @@
     "done": "Se eliminó la aplicación de inicio {name}.",
     "error": {
       "accessDenied": "Acceso denegado: no se pudo eliminar la aplicación de inicio {name}. Los elementos para todos los usuarios requieren ejecutar Argus como administrador; los demás pueden estar protegidos por permisos de archivo o del registro.",
+      "taskAccessDenied": "Acceso denegado: no se pudo eliminar la tarea programada {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "taskAccessDeniedElevated": "Acceso denegado: no se pudo eliminar la tarea programada {name}, ni siquiera con Argus ejecutándose como administrador.",
       "notFound": "No se encontró el elemento de inicio {name}.",
       "refused": "No se puede eliminar la aplicación de inicio {name}. Las tareas de inicio de los paquetes de aplicación solo se pueden desactivar.",
       "generic": "No se pudo eliminar la aplicación de inicio {name}: {error}"
@@ -46,6 +48,8 @@
     "disable": "Desactivar {name}",
     "error": {
       "accessDenied": "Acceso denegado: no se pudo cambiar el elemento de inicio {name}. Los elementos y tareas programadas de todos los usuarios, otras cuentas o SYSTEM requieren ejecutar Argus como administrador.",
+      "taskAccessDenied": "Acceso denegado: no se pudo cambiar la tarea programada {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "taskAccessDeniedElevated": "Acceso denegado: no se pudo cambiar la tarea programada {name}, ni siquiera con Argus ejecutándose como administrador.",
       "notFound": "No se encontró el elemento de inicio {name}.",
       "refused": "No se puede cambiar el elemento de inicio {name}."
     }
