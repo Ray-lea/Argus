@@ -285,7 +285,9 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
         {/* A Windows desktop at the width of the page, drawn at the scale a
             1920 × 1080 one has on a wide screen (home.css, .stage); the window
             can be moved, resized and maximized, and the desktop shown full
-            screen. */}
+            screen. The window's own headings (h3) sit under this one, so the
+            outline does not jump from the page's h1 to them. */}
+        <h2 className="sr-only">{localize(lang, en ? "Interface demo" : "界面演示")}</h2>
         <div className="stage" id="demo" data-motion="" data-markdown="skip">
           <div className="desk">
             <div className="wallpaper" aria-hidden="true">

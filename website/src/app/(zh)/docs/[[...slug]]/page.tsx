@@ -102,6 +102,10 @@ export default async function Page({ params }: Props) {
         )}
         {home && (
           <>
+            {/* Fumadocs' cards title themselves with h3: a heading for each
+                group, for screen readers only, keeps the outline from jumping
+                from the page's h1 while the page looks as on fumadocs.dev. */}
+            <h2 className="sr-only">文档章节</h2>
             <Cards>
               {edition.nav
                 .filter((group) => group.label in chapters)
@@ -127,6 +131,7 @@ export default async function Page({ params }: Props) {
                 </>
               )}
             </Callout>
+            <h2 className="sr-only">更多页面</h2>
             <Cards>
               {edition.nav
                 .filter((group) => !(group.label in chapters))
