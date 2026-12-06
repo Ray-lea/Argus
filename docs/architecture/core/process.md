@@ -177,7 +177,7 @@
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
 - 打包应用的外框窗口归到其中核心窗口所属的进程。
 
-进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。`app_windows::state` 用 `GetWindowPlacement` 读取普通、最小化与最大化状态。`app_windows::control` 先校验 PID 与创建时间，再经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行操作。
+进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。`app_windows::state` 用 `GetWindowPlacement` 读取普通、最小化与最大化状态。`app_windows::control` 先校验 PID 与创建时间，再经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行操作。校验时打开的进程句柄保持到定位窗口之后，期间 PID 不会被复用；当前账户无法打开的进程（其他账户或受保护的进程）改为在定位窗口之后读取进程快照，仍列出同一实例时才执行，读取失败时返回 `AccessDenied`，不向窗口发送任何操作。
 
 准星拾取使用的 `app_windows::pick_at` 同样按 Z 序枚举顶层窗口，跳过不可见、最小化、被 DWM 隐藏以及鼠标穿透的分层叠层窗口。命中范围优先取 `DWMWA_EXTENDED_FRAME_BOUNDS` 与窗口自定义裁剪区，并将停止响应的替代窗口（`HungWindowFromGhostWindow`）及 `ApplicationFrameWindow` 解析到实际所属进程实例。
 

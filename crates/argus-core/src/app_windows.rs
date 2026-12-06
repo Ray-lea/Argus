@@ -45,7 +45,7 @@ mod native {
 
     use windows::Win32::Foundation::{
         ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, FILETIME, GetLastError, HWND, LPARAM,
-        RECT, SetLastError, WIN32_ERROR, WPARAM,
+        NTSTATUS, RECT, SetLastError, WIN32_ERROR, WPARAM,
     };
     use windows::Win32::Graphics::Dwm::{
         DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
@@ -127,14 +127,18 @@ mod native {
             return Err(ActionError::NotFound);
         };
         // Keep the verified handle open across window lookup so the PID cannot be
-        // recycled in between; if OpenProcess itself is denied on a protected GUI
-        // process, still try the window operation and let UIPI decide.
+        // recycled in between. A process this account may not open is checked
+        // against a snapshot taken after the lookup instead (`instance_confirmed`);
+        // UIPI then decides whether its window takes the operation.
         let verified = match actions::open_verified(pid, birth, PROCESS_ACCESS_RIGHTS(0)) {
             Ok(handle) => Some(handle),
             Err(ActionError::AccessDenied) => None,
             Err(error) => return Err(error),
         };
         let hwnd = find_window(pid).ok_or(ActionError::NotFound)?;
+        instance_confirmed(verified.is_some(), || {
+            crate::process::suspension(pid, birth).map(|found| found.is_some())
+        })?;
         drop(verified);
 
         match action {
@@ -154,6 +158,27 @@ mod native {
             WindowAction::Minimize => show_async(hwnd, SW_MINIMIZE),
             WindowAction::Maximize => show_async(hwnd, SW_MAXIMIZE),
             WindowAction::Close => post_close(hwnd),
+        }
+    }
+
+    /// Whether the window found for a PID belongs to the instance the action
+    /// names. An open, verified handle proves it: the PID cannot be reused
+    /// while the handle is held. A process this account cannot open (another
+    /// account's, a protected one) needs a snapshot taken after the lookup
+    /// (`listed`): an instance born before the lookup and still running after
+    /// it owned the PID throughout. Without that proof nothing is sent, since
+    /// the window may belong to whichever process has the PID now.
+    pub(super) fn instance_confirmed(
+        opened: bool,
+        listed: impl FnOnce() -> Result<bool, NTSTATUS>,
+    ) -> Result<(), ActionError> {
+        if opened {
+            return Ok(());
+        }
+        match listed() {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(ActionError::NotFound),
+            Err(_) => Err(ActionError::AccessDenied),
         }
     }
 
@@ -684,6 +709,27 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         check()
+    }
+
+    #[test]
+    fn an_instance_that_cannot_be_opened_is_acted_on_only_once_a_snapshot_lists_it() {
+        use super::native::instance_confirmed;
+        use windows::Win32::Foundation::{NTSTATUS, STATUS_INSUFFICIENT_RESOURCES};
+        let no_snapshot =
+            || -> Result<bool, NTSTATUS> { panic!("an open handle needs no snapshot") };
+        assert!(instance_confirmed(true, no_snapshot).is_ok());
+        assert!(instance_confirmed(false, || Ok(true)).is_ok());
+        // Not listed after the window lookup: the instance has exited, and the
+        // window found may be its PID's next owner's.
+        assert!(matches!(
+            instance_confirmed(false, || Ok(false)),
+            Err(ActionError::NotFound)
+        ));
+        // Nothing proves whose window it is.
+        assert!(matches!(
+            instance_confirmed(false, || Err(STATUS_INSUFFICIENT_RESOURCES)),
+            Err(ActionError::AccessDenied)
+        ));
     }
 
     #[test]
