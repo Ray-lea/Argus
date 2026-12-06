@@ -327,13 +327,10 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
             COLLECT_SLOW_LOG_THRESHOLD
         };
         if elapsed >= threshold {
-            diagnostics::warn(
+            diagnostics::warn_with_detail(
                 "cpu sensors pdh",
-                format!(
-                    "query={}; stage={stage}; elapsed_ms={}",
-                    self.label,
-                    elapsed.as_millis()
-                ),
+                format_args!("query={}; stage={stage}", self.label),
+                format_args!("; elapsed_ms={}", elapsed.as_millis()),
             );
         }
     }
@@ -360,6 +357,30 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn slow_query_warnings_keep_one_elapsed_time_per_stage() {
+        const LABEL: &str = "test-pdh-dedup";
+        crate::diagnostics::capture_helper_failures();
+        let worker = BoundedWorker::spawn(
+            LABEL,
+            LABEL,
+            || Some(()),
+            |_, ()| SampleOutcome::keep(Some(())),
+        )
+        .unwrap();
+        worker.log_slow("collect", Duration::from_millis(510));
+        worker.log_slow("collect", Duration::from_millis(517));
+        worker.log_slow("init", Duration::from_millis(1200));
+        let logs = crate::diagnostics::captured_failures();
+        let matching: Vec<_> = logs
+            .iter()
+            .filter(|entry| entry.message.contains(LABEL))
+            .collect();
+        assert_eq!(matching.len(), 2);
+        assert!(matching[0].message.contains("elapsed_ms=510"));
+        assert!(matching[1].message.contains("elapsed_ms=1200"));
+    }
 
     #[test]
     fn fast_worker_delivers_fresh_values_synchronously() {
