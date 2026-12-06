@@ -713,15 +713,20 @@ mod tests {
             app_commands::website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
+        // The website has no Hebrew pages: Hebrew opens the English ones.
+        assert_eq!(
+            app_commands::website_page("https://argustask.com", Locale::HeIl, "/download/"),
+            app_commands::website_page("https://argustask.com", Locale::EnUs, "/download/")
+        );
         // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
-            .filter(|locale| !matches!(locale, Locale::TrTr | Locale::PtBr))
+            .filter(|locale| !matches!(locale, Locale::TrTr | Locale::PtBr | Locale::HeIl))
             .map(|locale| {
                 app_commands::website_page("https://argustask.com", *locale, "/download/")
             })
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 2);
+        assert_eq!(pages.len(), Locale::ALL.len() - 3);
         assert_eq!(
             app_commands::website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"
