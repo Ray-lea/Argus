@@ -62,7 +62,7 @@
 
 ## 显示同步与窗口表面
 
-`gpu-frame-clock` 记录实际的同步源：Windows 11 默认使用 `compositor`，Windows 10 使用 `dwm-flush`。诊断时可设置 `ARGUS_GPUI_USE_DWM_FLUSH=1`，在同一 EXE 上对照旧同步源的呈现节拍。
+`gpu-frame-clock` 记录实际的同步源：Windows 11 默认使用 `compositor`，Windows 10 使用 `dwm-flush`。合成器时钟因连续等待超时回退时，会再次输出 `source: "dwm-flush"` 与 `reason: "compositor-timeout"`。诊断时可设置 `ARGUS_GPUI_USE_DWM_FLUSH=1` 对照 `DwmFlush` 的呈现节拍；开发构建的 `--test` 实例可设置 `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK=1` 验证超时回退路径。
 
 逐秒的 GPU 波动可用[场景文件](../performance.md#场景文件)中的 `probe: "mark tick"` 与一秒等待取样，再按相邻的 QPC 时间和累计引擎时间计算；同时保留显卡频率和 DWM 计数。
 

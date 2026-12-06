@@ -1,10 +1,16 @@
-use super::{FrameDemand, FrameWake};
+use super::{
+    ClockDriver, ClockTick, CompositorClockGuard, DECAY_CLEAN_TICKS, FrameDemand, FrameWake,
+    remaining_refresh_sleep,
+};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
 
 fn window() -> (Arc<FrameWake>, FrameDemand) {
     let clock = Arc::new(FrameWake::default());
@@ -167,4 +173,130 @@ fn multi_vblank_requests_count_down_and_yield_to_immediate_requests() {
     window.request_after_vblanks(4);
     assert!(window.take_at_vblank());
     assert!(!window.is_pending());
+}
+
+#[test]
+fn compositor_clock_timeout_scales_with_refresh_interval_and_respects_bounds() {
+    assert_eq!(
+        CompositorClockGuard::new(Duration::from_micros(6_060)).timeout_ms(),
+        36
+    );
+    assert_eq!(
+        CompositorClockGuard::new(Duration::from_micros(16_666)).timeout_ms(),
+        36
+    );
+    assert_eq!(
+        CompositorClockGuard::new(Duration::from_micros(33_333)).timeout_ms(),
+        66
+    );
+    assert_eq!(
+        CompositorClockGuard::new(Duration::from_secs(1)).timeout_ms(),
+        100
+    );
+}
+
+#[test]
+fn compositor_clock_retires_across_idle_wake_stalls_and_forgives_isolated_hiccups() {
+    // A single transient timeout forgiven after sustained clean ticks does not retire.
+    let transient = CompositorClockGuard::new(Duration::from_millis(8));
+    assert_eq!(
+        transient.record_status(WAIT_TIMEOUT.0),
+        (ClockTick::LocalSchedule, false)
+    );
+    assert!(!transient.is_retired());
+    for _ in 0..DECAY_CLEAN_TICKS {
+        assert_eq!(
+            transient.record_status(WAIT_OBJECT_0.0),
+            (ClockTick::Native, false)
+        );
+    }
+    assert_eq!(
+        transient.record_status(WAIT_TIMEOUT.0),
+        (ClockTick::LocalSchedule, false)
+    );
+    assert!(!transient.is_retired());
+
+    // Under windowed VRR, an idle wake can time out, wake DWM for a handful of
+    // frames once Present1 runs, then time out again on the next scroll: retire.
+    let vrr = CompositorClockGuard::new(Duration::from_millis(8));
+    assert_eq!(
+        vrr.record_status(WAIT_TIMEOUT.0),
+        (ClockTick::LocalSchedule, false)
+    );
+    for _ in 0..24 {
+        assert_eq!(
+            vrr.record_status(WAIT_OBJECT_0.0),
+            (ClockTick::Native, false)
+        );
+    }
+    assert_eq!(
+        vrr.record_status(WAIT_TIMEOUT.0),
+        (ClockTick::LocalSchedule, true)
+    );
+    assert!(vrr.is_retired());
+}
+
+#[test]
+fn remaining_sleep_skips_extra_delay_after_timeout_and_paces_early_returns() {
+    let interval = Duration::from_micros(8_333);
+    assert_eq!(
+        remaining_refresh_sleep(interval, Duration::from_millis(36)),
+        None
+    );
+    assert_eq!(remaining_refresh_sleep(interval, interval), None);
+    assert_eq!(
+        remaining_refresh_sleep(interval, Duration::from_micros(333)),
+        Some(Duration::from_millis(8))
+    );
+}
+
+#[test]
+fn clock_driver_retires_stalled_compositor_to_dwm_flush_without_retiring_occlusion() {
+    const STATUS_GRAPHICS_PRESENT_OCCLUDED: u32 = 0xC01E_05A6;
+    let occluded = ClockDriver::new(
+        Duration::ZERO,
+        Some(Box::new(|_| STATUS_GRAPHICS_PRESENT_OCCLUDED)),
+        Box::new(|| unreachable!("occlusion must not retire compositor clock")),
+        false,
+    );
+    for _ in 0..8 {
+        assert_eq!(
+            occluded.wait(Duration::from_millis(1)).0,
+            ClockTick::LocalSchedule
+        );
+    }
+
+    let compositor_calls = Rc::new(Cell::new(0u32));
+    let flush_calls = Rc::new(Cell::new(0u32));
+    let compositor_seen = compositor_calls.clone();
+    let flush_seen = flush_calls.clone();
+    let driver = ClockDriver::new(
+        Duration::from_millis(8),
+        Some(Box::new(move |timeout_ms| {
+            assert_eq!(timeout_ms, 36);
+            compositor_seen.set(compositor_seen.get() + 1);
+            std::thread::sleep(Duration::from_millis(10));
+            WAIT_TIMEOUT.0
+        })),
+        Box::new(move || {
+            flush_seen.set(flush_seen.get() + 1);
+            std::thread::sleep(Duration::from_millis(2));
+            true
+        }),
+        false,
+    );
+
+    assert_eq!(
+        driver.wait(Duration::from_millis(1)).0,
+        ClockTick::LocalSchedule
+    );
+    assert_eq!((compositor_calls.get(), flush_calls.get()), (1, 0));
+    assert_eq!(
+        driver.wait(Duration::from_millis(1)).0,
+        ClockTick::LocalSchedule
+    );
+    assert_eq!((compositor_calls.get(), flush_calls.get()), (2, 0));
+    // Once retired, subsequent waits bypass the stalled compositor clock and use DwmFlush.
+    assert_eq!(driver.wait(Duration::from_millis(1)).0, ClockTick::Native);
+    assert_eq!((compositor_calls.get(), flush_calls.get()), (2, 1));
 }

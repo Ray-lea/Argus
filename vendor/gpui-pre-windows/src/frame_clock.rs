@@ -18,7 +18,7 @@
 //! then, rather than also sleeping between each invalidation and its paint.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     sync::{
         Arc, Weak,
         atomic::{AtomicBool, AtomicU8, Ordering},
@@ -28,7 +28,7 @@ use std::{
 
 use parking_lot::{Condvar, Mutex};
 use windows::Win32::{
-    Foundation::HWND,
+    Foundation::{HWND, WAIT_OBJECT_0, WAIT_TIMEOUT},
     System::Threading::GetCurrentProcessId,
     UI::{
         Accessibility::{HWINEVENTHOOK, SetWinEventHook},
@@ -235,5 +235,191 @@ pub(crate) struct Painting<'a>(&'a FrameDemand);
 impl Drop for Painting<'_> {
     fn drop(&mut self) {
         self.0.painting.store(false, Ordering::Release);
+    }
+}
+
+/// Floor for `DCompositionWaitForCompositorClock`: exceeds two 60 Hz refreshes
+/// (Dynamic Refresh Rate's low gear and common secondary monitors) and one
+/// 30 Hz refresh so ordinary cadence changes do not time out.
+const MIN_COMPOSITOR_TIMEOUT: Duration = Duration::from_millis(36);
+const MAX_COMPOSITOR_TIMEOUT: Duration = Duration::from_millis(100);
+/// Timeouts required before retiring the compositor clock to `DwmFlush`.
+pub(crate) const RETIRE_AFTER_TIMEOUTS: u8 = 2;
+/// Uninterrupted compositor ticks needed to forgive one transient timeout.
+pub(crate) const DECAY_CLEAN_TICKS: u16 = 512;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ClockTick {
+    /// A native compositor tick arrived.
+    Native,
+    /// The wait ended without a tick (timeout or occlusion); pace by the
+    /// remaining local refresh interval.
+    LocalSchedule,
+}
+
+/// Bounds `DCompositionWaitForCompositorClock` waits and retires the clock to
+/// `DwmFlush` when it repeatedly times out while shown windows demand frames
+/// (such as under windowed VRR when DWM suppresses ticks while idle).
+pub(crate) struct CompositorClockGuard {
+    timeout_ms: u32,
+    timeouts: Cell<u8>,
+    clean_ticks: Cell<u16>,
+    retired: Cell<bool>,
+}
+
+impl CompositorClockGuard {
+    pub(crate) fn new(interval: Duration) -> Self {
+        let timeout_ms = interval
+            .saturating_mul(2)
+            .clamp(MIN_COMPOSITOR_TIMEOUT, MAX_COMPOSITOR_TIMEOUT)
+            .as_millis() as u32;
+        Self {
+            timeout_ms,
+            timeouts: Cell::new(0),
+            clean_ticks: Cell::new(0),
+            retired: Cell::new(false),
+        }
+    }
+
+    pub(crate) fn timeout_ms(&self) -> u32 {
+        self.timeout_ms
+    }
+
+    pub(crate) fn is_retired(&self) -> bool {
+        self.retired.get()
+    }
+
+    /// Classifies a `DCompositionWaitForCompositorClock` status (`count == 0`)
+    /// and reports whether this wait retired the compositor clock.
+    pub(crate) fn record_status(&self, status: u32) -> (ClockTick, bool) {
+        if status == WAIT_OBJECT_0.0 {
+            let clean = self.clean_ticks.get().saturating_add(1);
+            if clean >= DECAY_CLEAN_TICKS {
+                self.clean_ticks.set(0);
+                self.timeouts.set(self.timeouts.get().saturating_sub(1));
+            } else {
+                self.clean_ticks.set(clean);
+            }
+            return (ClockTick::Native, false);
+        }
+        if status == WAIT_TIMEOUT.0 {
+            self.clean_ticks.set(0);
+            let timeouts = self.timeouts.get().saturating_add(1);
+            self.timeouts.set(timeouts);
+            let just_retired = !self.retired.get() && timeouts >= RETIRE_AFTER_TIMEOUTS;
+            if just_retired {
+                self.retired.set(true);
+            }
+            return (ClockTick::LocalSchedule, just_retired);
+        }
+        // Display sleep and desktop occlusion return immediately with their own
+        // NTSTATUS values; pace locally while occluded without retiring the clock.
+        (ClockTick::LocalSchedule, false)
+    }
+}
+
+/// How much of `interval` remains to sleep after a failed or early wait. A
+/// timed-out compositor wait has already spent more than `interval` blocking.
+pub(crate) fn remaining_refresh_sleep(interval: Duration, elapsed: Duration) -> Option<Duration> {
+    interval.checked_sub(elapsed).filter(|d| !d.is_zero())
+}
+
+pub(crate) fn note_compositor_clock_retired(timeout_ms: u32, diagnostics: bool) {
+    log::info!(
+        target: "argus::graphics",
+        "Compositor clock timed out; switching frame clock to DwmFlush; timeout_ms={}; timeouts={}",
+        timeout_ms,
+        RETIRE_AFTER_TIMEOUTS,
+    );
+    if diagnostics {
+        println!(
+            "{{\"event\":\"gpu-frame-clock\",\"source\":\"dwm-flush\",\"reason\":\"compositor-timeout\"}}"
+        );
+    }
+}
+
+/// Debug builds of isolated test instances (`--test`) only: with
+/// `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK=1`, simulates a compositor clock
+/// that stalls until its timeout on every wait (Argus issue 269).
+pub(crate) fn stalled_compositor_clock_injected() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| {
+            std::env::var_os("ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK").is_some()
+                && std::env::args().any(|arg| arg == "--test")
+        })
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
+/// Runs the compositor clock or `DwmFlush` wait and falls back to `DwmFlush`
+/// once the compositor clock retires after repeated timeouts.
+pub(crate) struct ClockDriver {
+    interval: Duration,
+    compositor: Option<(Box<dyn Fn(u32) -> u32>, CompositorClockGuard)>,
+    dwm_flush: Box<dyn Fn() -> bool>,
+    diagnostics: bool,
+}
+
+impl ClockDriver {
+    pub(crate) fn new(
+        interval: Duration,
+        compositor_wait: Option<Box<dyn Fn(u32) -> u32>>,
+        dwm_flush: Box<dyn Fn() -> bool>,
+        diagnostics: bool,
+    ) -> Self {
+        let compositor = compositor_wait.map(|wait| (wait, CompositorClockGuard::new(interval)));
+        if diagnostics {
+            println!(
+                "{{\"event\":\"gpu-frame-clock\",\"source\":\"{}\"}}",
+                if compositor.is_some() {
+                    "compositor"
+                } else {
+                    "dwm-flush"
+                }
+            );
+        }
+        Self {
+            interval,
+            compositor,
+            dwm_flush,
+            diagnostics,
+        }
+    }
+
+    pub(crate) fn wait(&self, flush_threshold: Duration) -> (ClockTick, Duration) {
+        let start = std::time::Instant::now();
+        if let Some((wait, guard)) = &self.compositor
+            && !guard.is_retired()
+        {
+            let status = wait(guard.timeout_ms());
+            let elapsed = start.elapsed();
+            let (tick, retired) = guard.record_status(status);
+            if retired {
+                note_compositor_clock_retired(guard.timeout_ms(), self.diagnostics);
+            }
+            if tick == ClockTick::LocalSchedule {
+                log::trace!("VSyncProvider is using the local refresh interval");
+                if let Some(remaining) = remaining_refresh_sleep(self.interval, elapsed) {
+                    std::thread::sleep(remaining);
+                }
+            }
+            return (tick, elapsed);
+        }
+        let succeeded = (self.dwm_flush)();
+        let elapsed = start.elapsed();
+        if !succeeded || elapsed < flush_threshold {
+            log::trace!("VSyncProvider is using the local refresh interval");
+            if let Some(remaining) = remaining_refresh_sleep(self.interval, elapsed) {
+                std::thread::sleep(remaining);
+            }
+            (ClockTick::LocalSchedule, elapsed)
+        } else {
+            (ClockTick::Native, elapsed)
+        }
     }
 }
