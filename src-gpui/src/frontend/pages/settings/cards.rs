@@ -4,6 +4,10 @@
 //! The About and Components pages and the history's settings use them too.
 use super::*;
 
+/// How far a card's body sits in under its title: past the icon and the gap
+/// beside it.
+pub(in crate::frontend) const BODY_INDENT: f32 = 36.;
+
 impl Desktop {
     /// A card glyph at the cards' 20 px.
     pub(in crate::frontend) fn glyph(&self, name: &str) -> AnyElement {
@@ -180,11 +184,10 @@ impl Desktop {
             .children(self.located_ring(tint))
             .child(header)
             .when_some(body, |card, body| {
-                // Under the title: past the icon and the gap beside it.
                 card.child(
                     div()
                         .pt(px(10.))
-                        .pl(px(36.))
+                        .pl(px(BODY_INDENT))
                         .text_size(theme::font(13.))
                         .text_color(p.ink)
                         .child(body),

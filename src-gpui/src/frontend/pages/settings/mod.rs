@@ -25,6 +25,8 @@ mod shortcuts;
 mod startup;
 mod update;
 
+pub(in crate::frontend) use cards::BODY_INDENT;
+
 pub(super) const SECTIONS: [&str; 9] = [
     "language",
     "startup",

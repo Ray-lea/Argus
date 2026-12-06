@@ -200,6 +200,9 @@ pub(in crate::frontend) struct Monitors {
     pub(in crate::frontend) format_open: bool,
     /// Bytes per second per unit when the cached threshold inputs were filled.
     pub(in crate::frontend) threshold_rate_scale: Option<f64>,
+    /// How wide the thresholds' table is under its card's title, logical
+    /// pixels, as last laid out; 0 before (`Desktop::thresholds_compact`).
+    pub(in crate::frontend) threshold_width: Rc<Cell<f32>>,
     /// The values the taskbar monitor was last given, for a test's checks.
     taskbar_values: Vec<Vec<String>>,
     /// The names the taskbar monitor was last given, for a test's checks:
