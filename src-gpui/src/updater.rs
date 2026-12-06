@@ -399,7 +399,7 @@ fn describe(e: &Error) -> String {
         Error::Minisign | Error::MissingSignedVersion => {
             tr!("updater.signatureFailed")
         }
-        Error::ReleaseNotFound => tr!("updater.notFound"),
+        Error::ReleaseNotFound | Error::Prerelease => tr!("updater.notFound"),
         Error::Reqwest(e) => RequestFailure::of(e).text(),
     }
 }
@@ -461,6 +461,7 @@ fn cause(e: &Error) -> Cow<'static, str> {
     match e {
         _ if signature_error(e) => SIGNATURE.into(),
         Error::ReleaseNotFound => "not found".into(),
+        Error::Prerelease => "a prerelease for the stable channel".into(),
         Error::Reqwest(e) => format!(
             "http_status={:?}; timeout={}; connect={}; body={}; causes={}",
             e.status().map(|s| s.as_u16()),
@@ -591,14 +592,25 @@ fn notes_for(
     }
 }
 
+/// The release `source` offers in `channel`. A prerelease the stable
+/// channel's manifest names fails the source (`Error::Prerelease`): the next
+/// one is asked, and an installer kept meanwhile stays.
 async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<Update>, Failed> {
     crate::update_transport::check(
         source.manifest(channel).map_err(Failed::address)?,
         &TrustedKeys::embedded(),
         MANIFEST_TIMEOUT,
+        channel == UpdateChannel::Beta,
     )
     .await
     .map_err(|e| Failed::of(&e))
+}
+
+/// Whether `channel` offers `version`: the stable channel releases alone,
+/// the beta channel prereleases as well.
+fn offers(channel: UpdateChannel, version: &str) -> bool {
+    channel == UpdateChannel::Beta
+        || semver::Version::parse(version).is_ok_and(|version| version.pre.is_empty())
 }
 
 /// Checks the chosen channel and downloads a newer release. Does nothing while
@@ -1027,6 +1039,15 @@ fn ranks_above(version: &str, than: &str) -> bool {
     }
 }
 
+/// Whether an installer kept from an earlier run may still be offered in
+/// `channel`, once it passes its signatures again.
+fn restorable(pending: &Pending, channel: UpdateChannel) -> bool {
+    pending.channel == channel
+        && offers(channel, &pending.version)
+        && newer(&pending.version, env!("CARGO_PKG_VERSION"))
+        && file_name(&pending.version).as_deref() == Some(pending.file.as_str())
+}
+
 /// Offers an installer kept from an earlier run after checking it again, or
 /// removes it once its version is installed or no longer belongs to the
 /// chosen channel.
@@ -1040,11 +1061,9 @@ fn restore(app: &Host) {
         return;
     };
     let channel = app.settings().get().update_channel;
-    let kept = serde_json::from_str::<Pending>(&text).ok().filter(|p| {
-        p.channel == channel
-            && newer(&p.version, env!("CARGO_PKG_VERSION"))
-            && file_name(&p.version).as_deref() == Some(p.file.as_str())
-    });
+    let kept = serde_json::from_str::<Pending>(&text)
+        .ok()
+        .filter(|p| restorable(p, channel));
     let Some(pending) = kept else {
         discard(app);
         return;
@@ -1858,6 +1877,7 @@ mod tests {
             (Error::MissingSignedVersion, SIGNATURE),
             (Error::Minisign, SIGNATURE),
             (Error::ReleaseNotFound, "not found"),
+            (Error::Prerelease, "a prerelease for the stable channel"),
         ] {
             assert_eq!(cause(&error), logged);
         }
@@ -2050,6 +2070,38 @@ mod tests {
         assert!(!newer("0.1.0", "0.1.0"));
         assert!(!newer("0.1.0", "0.2.0"));
         assert!(!newer("x", "0.1.0"));
+    }
+
+    /// The stable channel offers releases alone: an installer kept for a
+    /// prerelease is not offered there either (a manifest naming one fails
+    /// its source, `update_transport`). The beta channel takes both.
+    #[test]
+    fn the_stable_channel_takes_no_prereleases() {
+        let (stable, beta) = (UpdateChannel::Stable, UpdateChannel::Beta);
+        assert!(offers(stable, "1.2.3"));
+        assert!(offers(stable, "1.2.3+583.g4c638d7"));
+        assert!(!offers(stable, "1.2.3-beta.1"));
+        assert!(!offers(stable, "1.2.3-583"));
+        assert!(offers(beta, "1.2.3-beta.1"));
+        assert!(offers(beta, "1.2.3"));
+
+        let kept = |version: &str, channel| Pending {
+            version: version.into(),
+            channel,
+            file: file_name(version).unwrap(),
+            signature: String::new(),
+            pq_signature: None,
+            date: None,
+            signed_notes: None,
+            source: None,
+        };
+        assert!(restorable(&kept("999.0.0", stable), stable));
+        assert!(!restorable(&kept("999.0.0-beta.1", stable), stable));
+        assert!(restorable(&kept("999.0.0-beta.1", beta), beta));
+        assert!(restorable(&kept("999.0.0", beta), beta));
+        // Kept in the other channel, or no newer than this copy.
+        assert!(!restorable(&kept("999.0.0", beta), stable));
+        assert!(!restorable(&kept("0.0.1", stable), stable));
     }
 
     /// A folder of its own for one test, removed with what is in it.

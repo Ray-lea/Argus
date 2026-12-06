@@ -15,13 +15,18 @@ pub enum Error {
     Minisign,
     MissingSignedVersion,
     ReleaseNotFound,
+    /// A prerelease in the manifest of a channel without them: the source
+    /// sent the beta channel's.
+    Prerelease,
     Reqwest(reqwest::Error),
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reqwest(error) => write!(f, "{error}"),
-            Self::ReleaseNotFound => f.write_str(&argus_core::tr!("updater.notFound")),
+            Self::ReleaseNotFound | Self::Prerelease => {
+                f.write_str(&argus_core::tr!("updater.notFound"))
+            }
             _ => f.write_str(&argus_core::tr!("updater.signatureFailed")),
         }
     }
@@ -79,10 +84,13 @@ fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
+/// The release `endpoint`'s manifest offers, if newer than this copy.
+/// `prereleases`: whether the channel takes them (beta).
 pub async fn check(
     endpoint: Url,
     keys: &TrustedKeys,
     timeout: Duration,
+    prereleases: bool,
 ) -> Result<Option<Update>, Error> {
     let response = client(timeout)?.get(endpoint).send().await?;
     if response.status() == reqwest::StatusCode::NO_CONTENT {
@@ -105,16 +113,28 @@ pub async fn check(
         bytes.extend_from_slice(&chunk);
     }
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| Error::ReleaseNotFound)?;
-    parse_release(raw, keys)
+    let installed = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("package version");
+    parse_release(raw, keys, &installed, prereleases)
 }
-fn parse_release(raw: Value, keys: &TrustedKeys) -> Result<Option<Update>, Error> {
+fn parse_release(
+    raw: Value,
+    keys: &TrustedKeys,
+    installed: &semver::Version,
+    prereleases: bool,
+) -> Result<Option<Update>, Error> {
     let version = raw["version"]
         .as_str()
         .ok_or(Error::ReleaseNotFound)?
         .trim_start_matches('v')
         .to_owned();
     let remote = semver::Version::parse(&version).map_err(|_| Error::ReleaseNotFound)?;
-    if remote <= semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("package version") {
+    // Whatever its version: a manifest sent for the wrong channel says
+    // nothing about this one's releases, while nothing newer would end the
+    // check here and withdraw a kept installer.
+    if !prereleases && !remote.pre.is_empty() {
+        return Err(Error::Prerelease);
+    }
+    if remote <= *installed {
         return Ok(None);
     }
     let platforms = raw.get("platforms").ok_or(Error::ReleaseNotFound)?;
@@ -230,6 +250,11 @@ mod tests {
         assert_eq!(bytes, [1, 2, 3, 4]);
     }
 
+    /// This copy's version, as `check` reads it.
+    fn installed() -> semver::Version {
+        semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap()
+    }
+
     #[test]
     fn a_manifest_without_a_signed_artifact_cannot_be_offered() {
         // This machine's own platform: on ARM64 an x86_64 entry is no release at all.
@@ -237,10 +262,55 @@ mod tests {
         assert!(matches!(
             parse_release(
                 serde_json::json!({"version":"999.0.0","platforms":{platform:{"url":"https://example.invalid/update.exe"}}}),
-                &TrustedKeys::default()
+                &TrustedKeys::default(),
+                &installed(),
+                false
             ),
             Err(Error::MissingSignedVersion)
         ));
+    }
+
+    /// The stable channel's manifest naming a prerelease came for the beta
+    /// channel: it fails the source whether that prerelease is below, equal
+    /// to or above this copy, never meaning nothing newer. Releases count by
+    /// version alone, and the beta channel takes prereleases.
+    #[test]
+    fn a_prerelease_fails_the_stable_channel_whatever_its_version() {
+        let [platform, _] = crate::platform::update_targets();
+        let installed = semver::Version::parse("1.2.0-beta.2").unwrap();
+        let parse = |version: &str, prereleases: bool| {
+            parse_release(
+                serde_json::json!({
+                    "version": version,
+                    "platforms": {
+                        &platform: {
+                            "url": "https://example.invalid/update.exe",
+                            "signature": "signature"
+                        }
+                    }
+                }),
+                &TrustedKeys::default(),
+                &installed,
+                prereleases,
+            )
+        };
+        let (stable, beta) = (false, true);
+        for version in ["1.2.0-beta.1", "1.2.0-beta.2", "1.2.0-beta.3"] {
+            assert!(
+                matches!(parse(version, stable), Err(Error::Prerelease)),
+                "{version}"
+            );
+        }
+        assert!(matches!(parse("1.2.0-beta.2", beta), Ok(None)));
+        let offered = parse("1.2.0-beta.3", beta).unwrap().unwrap();
+        assert_eq!(offered.version, "1.2.0-beta.3");
+        for prereleases in [stable, beta] {
+            assert!(matches!(parse("1.1.0", prereleases), Ok(None)));
+            assert_eq!(
+                parse("1.2.0", prereleases).unwrap().unwrap().version,
+                "1.2.0"
+            );
+        }
     }
     #[test]
     fn the_post_quantum_signature_comes_with_the_platform_entry() {
@@ -257,6 +327,8 @@ mod tests {
             parse_release(
                 serde_json::json!({ "version": "999.0.0", "platforms": { &platform: fields } }),
                 &TrustedKeys::default(),
+                &installed(),
+                false,
             )
             .unwrap()
             .unwrap()
@@ -282,7 +354,9 @@ mod tests {
                             }
                         }
                     }),
-                    &TrustedKeys::default()
+                    &TrustedKeys::default(),
+                    &installed(),
+                    false
                 )
                 .is_err()
             );
