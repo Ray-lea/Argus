@@ -277,11 +277,12 @@ impl Desktop {
             Some(index) => {
                 let start = points.ts[index];
                 let length = points.span[index];
-                let (time, kind) = if points.single(index) {
+                let (time, kind, split) = if points.single(index) {
                     let cadence = self.perf.history.run.is_none_or(|run| start != run.first);
                     (
                         moment_label(start, true),
                         cadence.then(|| sample_kind(length)),
+                        false,
                     )
                 } else if length <= FRAME && self.perf.history.source == Source::System {
                     (
@@ -291,15 +292,17 @@ impl Desktop {
                         } else {
                             "history.tip.frame"
                         })),
+                        false,
                     )
                 } else {
-                    (
-                        range_label(start, start + length, length < MINUTE),
-                        Some(label("history.tip.average")),
-                    )
+                    let (time, split) = span_label(start, start + length, length < MINUTE);
+                    (time, Some(label("history.tip.average")), split)
                 };
+                // A span across the change of the offset gives each end its
+                // own (`span_label`); other times carry the start's while
+                // the chart spans such a change.
                 rows.push(head(
-                    with_offset(time, start, self.history_offsets_differ()),
+                    with_offset(time, start, self.history_offsets_differ() && !split),
                     kind,
                 ));
                 let mut readings = vec![self.history_reading(&lane.reading)];

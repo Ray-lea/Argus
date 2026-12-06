@@ -601,10 +601,12 @@ impl Desktop {
             }
             TableMode::Range => {
                 let (from, to) = self.history_table_range();
-                tr!(
-                    "history.table.range",
-                    range = range_label(from, to, to - from < series::HOUR)
-                )
+                // As the tip writes a span: across the change of the offset
+                // each end carries its own, else the start's while the chart
+                // spans such a change.
+                let (range, split) = span_label(from, to, to - from < series::HOUR);
+                let range = with_offset(range, from, self.history_offsets_differ() && !split);
+                tr!("history.table.range", range = range)
             }
         }
     }
@@ -1945,7 +1947,52 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{MOMENT, Page, RANGE, tables};
+    use super::{MOMENT, Page, RANGE, local_span, tables};
+    use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    #[test]
+    fn a_range_across_the_fall_back_hour_tells_its_ends_apart() {
+        crate::catalog::register();
+        // The night daylight saving time ends at UTC-07:00: 01:30 comes
+        // twice, an hour apart, the second time at UTC-08:00.
+        let daylight = UtcOffset::from_hms(-7, 0, 0).unwrap();
+        let standard = UtcOffset::from_hms(-8, 0, 0).unwrap();
+        let day = Date::from_calendar_date(2026, Month::November, 1).unwrap();
+        let utc = |hour, minute| {
+            PrimitiveDateTime::new(day, Time::from_hms(hour, minute, 0).unwrap()).assume_utc()
+        };
+        let labels = [daylight, standard].map(crate::regional::offset_label);
+        let (from, to) = (
+            utc(8, 30).to_offset(daylight),
+            utc(9, 30).to_offset(standard),
+        );
+        // By the clock alone, the two ends read the same.
+        assert_eq!((from.hour(), from.minute()), (to.hour(), to.minute()));
+        let (range, split) = local_span(from, to, false);
+        assert!(split, "{range}");
+        // Each end carries its own offset.
+        for offset in &labels {
+            assert_eq!(
+                range.matches(offset.as_str()).count(),
+                1,
+                "{offset} in {range}"
+            );
+        }
+        // Within one offset, on one day or across two, the clock tells the
+        // ends apart and no offset is added.
+        for (start, end) in [
+            (utc(8, 10), utc(8, 40)),
+            (utc(8, 10), utc(8, 40) + time::Duration::DAY),
+        ] {
+            let (range, split) =
+                local_span(start.to_offset(daylight), end.to_offset(daylight), false);
+            assert!(!split, "{range}");
+            assert!(
+                labels.iter().all(|offset| !range.contains(offset.as_str())),
+                "{range}"
+            );
+        }
+    }
 
     #[test]
     fn every_column_header_sorts() {

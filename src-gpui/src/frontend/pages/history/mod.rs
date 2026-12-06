@@ -161,9 +161,10 @@ fn local_midnight(ts: i64) -> i64 {
         .unwrap_or(ts - ts.rem_euclid(series::DAY))
 }
 fn month_day(ts: i64) -> String {
-    let Some(t) = local(ts) else {
-        return label("format.missing");
-    };
+    local(ts).map_or_else(|| label("format.missing"), month_day_of)
+}
+/// `month_day` of a local time.
+fn month_day_of(t: time::OffsetDateTime) -> String {
     // The month as the locale names it: a number in Chinese, an abbreviation in English.
     let names = label("format.monthNames");
     let month = names
@@ -174,9 +175,10 @@ fn month_day(ts: i64) -> String {
     tr!("format.monthDay", month = month, day = t.day())
 }
 fn clock(ts: i64, seconds: bool) -> String {
-    let Some(t) = local(ts) else {
-        return label("format.missing");
-    };
+    local(ts).map_or_else(|| label("format.missing"), |t| clock_of(t, seconds))
+}
+/// `clock` of a local time.
+fn clock_of(t: time::OffsetDateTime, seconds: bool) -> String {
     if seconds {
         format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second())
     } else {
@@ -190,15 +192,17 @@ fn same_day(a: i64, b: i64) -> bool {
 /// offset (daylight saving time), where an hour can repeat.
 fn with_offset(text: String, ts: i64, needed: bool) -> String {
     match local(ts) {
-        Some(time) if needed => {
-            tr!(
-                "history.withOffset",
-                time = text,
-                offset = crate::regional::offset_label(time.offset())
-            )
-        }
+        Some(time) if needed => offset_text(text, time.offset()),
         _ => text,
     }
+}
+/// A time followed by its UTC offset.
+fn offset_text(text: String, offset: time::UtcOffset) -> String {
+    tr!(
+        "history.withOffset",
+        time = text,
+        offset = crate::regional::offset_label(offset)
+    )
 }
 /// A date and a time of day, joined as the language writes them.
 fn date_time(date: String, time: String) -> String {
@@ -219,11 +223,50 @@ fn moment_label(ts: i64, seconds: bool) -> String {
 }
 /// A span of time between two moments, the date said once when they share it.
 fn range_label(from: i64, to: i64, seconds: bool) -> String {
-    if same_day(from, to) {
-        times_span(moment_label(from, seconds), clock(to, seconds))
-    } else {
-        dates_span(moment_label(from, seconds), moment_label(to, seconds))
+    span_label(from, to, seconds).0
+}
+/// `range_label`, and whether its ends carry their UTC offsets (`local_span`).
+fn span_label(from: i64, to: i64, seconds: bool) -> (String, bool) {
+    match (local(from), local(to)) {
+        (Some(start), Some(end)) => local_span(start, end, seconds),
+        _ => (label("format.missing"), false),
     }
+}
+/// A span between two local times, the date said once when they share it,
+/// and whether its ends carry their UTC offsets. Across a change of the
+/// offset (daylight saving time) an hour repeats, and the clock alone can
+/// show the end before the start: there each end carries its own, as the
+/// calendar's hours do (`picker`).
+fn local_span(
+    start: time::OffsetDateTime,
+    end: time::OffsetDateTime,
+    seconds: bool,
+) -> (String, bool) {
+    let moment = |t| date_time(month_day_of(t), clock_of(t, seconds));
+    let one_day = start.date() == end.date();
+    let (from, to) = (
+        moment(start),
+        if one_day {
+            clock_of(end, seconds)
+        } else {
+            moment(end)
+        },
+    );
+    let split = start.offset() != end.offset();
+    let (from, to) = if split {
+        (
+            offset_text(from, start.offset()),
+            offset_text(to, end.offset()),
+        )
+    } else {
+        (from, to)
+    };
+    let text = if one_day {
+        times_span(from, to)
+    } else {
+        dates_span(from, to)
+    };
+    (text, split)
 }
 /// A clock tick: the date at midnight or for whole days, else the time.
 fn tick_label(ts: i64, step: i64) -> String {
