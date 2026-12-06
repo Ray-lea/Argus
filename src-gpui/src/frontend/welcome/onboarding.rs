@@ -1160,9 +1160,14 @@ impl Desktop {
                         p.stroke_strong
                     })
             }));
+        // On one line with the dots where the dialog has room; in a narrower
+        // window what does not fit goes on to the next line rather than past
+        // the dialog's edge: buttons that fit side by side stay on one line,
+        // and wrap again where even they have no room.
         dialog.child(self.dialog_body(id).child(content)).footer(
             self.measure(id, 1).child(
                 self.dialog_footer()
+                    .flex_wrap()
                     .child(dots)
                     .when(!last, |d| {
                         d.child(
@@ -1179,36 +1184,46 @@ impl Desktop {
                             ),
                         )
                     })
-                    .when(step > 0, |d| {
-                        d.child(
-                            self.btn(
-                                format!("modal-{id}-back"),
-                                label("onboarding.back"),
-                                None,
-                                Tone::Plain,
-                            )
-                            .min_w(px(96.))
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| this.onboarding_go(step - 1, window, cx),
-                            )),
-                        )
-                    })
                     .child(
-                        self.btn(
-                            format!("modal-{id}-next"),
-                            label(if last {
-                                "onboarding.finish"
-                            } else {
-                                "onboarding.next"
-                            }),
-                            None,
-                            Tone::Accent,
-                        )
-                        .min_w(px(96.))
-                        .track_focus(&self.focus_for(&format!("modal-{id}-primary"), cx))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.onboarding_next(window, cx)),
-                        ),
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .justify_end()
+                            .gap(px(8.))
+                            .when(step > 0, |d| {
+                                d.child(
+                                    self.btn(
+                                        format!("modal-{id}-back"),
+                                        label("onboarding.back"),
+                                        None,
+                                        Tone::Plain,
+                                    )
+                                    .min_w(px(96.))
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.onboarding_go(step - 1, window, cx)
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                self.btn(
+                                    format!("modal-{id}-next"),
+                                    label(if last {
+                                        "onboarding.finish"
+                                    } else {
+                                        "onboarding.next"
+                                    }),
+                                    None,
+                                    Tone::Accent,
+                                )
+                                .min_w(px(96.))
+                                .track_focus(&self.focus_for(&format!("modal-{id}-primary"), cx))
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| this.onboarding_next(window, cx),
+                                )),
+                            ),
                     ),
             ),
         )

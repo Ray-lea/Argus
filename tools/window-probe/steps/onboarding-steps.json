@@ -1,5 +1,5 @@
 {
-  "about": "逐步截取首次启动引导的每一步（x64 模拟快照，共 10 步），窗口为首次启动的默认尺寸 1000×680。每一步核对 `dialog.step` 与 `dialog.stepScrollY`（当前步骤内容的纵向滚动范围，为 0 时无需滚动），再补免安装版的第一步与以管理员身份运行时的“特权服务”一步。用 Enter 前进，与单击“下一步”相同；更换 `--language` 可复核各语言是否放得下，九种语言均应通过。",
+  "about": "逐步截取首次启动引导的每一步（x64 模拟快照，共 10 步），窗口为首次启动的默认尺寸 1000×680。每一步核对 `dialog.step` 与 `dialog.stepScrollY`（当前步骤内容的纵向滚动范围，为 0 时无需滚动），再补免安装版的第一步与以管理员身份运行时的“特权服务”一步，最后在最小窗口（309×312）中捕获中间两步：页脚放不下时换行，能并排的按钮保持一行，空间不足时继续换行，各按钮均完整可见。用 Enter 前进，与单击“下一步”相同；更换 `--language` 可复核各语言是否放得下，九种语言均应通过。",
   "window": [1000, 680],
   "steps": [
     { "control": { "page": "processes", "theme": "dark", "pointerOutside": true, "dialog": "onboarding", "args": { "step": 0 } }, "wait": 900,
@@ -34,6 +34,13 @@
     { "control": { "data": { "info": { "version": "0.1.0", "elevated": true, "updated": false, "taskManager": false, "portable": false } },
         "dialog": "onboarding", "args": { "step": 6 } }, "wait": 900,
       "inspect": "layout", "label": "privilege-elevated",
-      "expect": { "dialog.step": 6, "dialog.stepScrollY": 0 }, "capture": "6-privilege-elevated" }
+      "expect": { "dialog.step": 6, "dialog.stepScrollY": 0 }, "capture": "6-privilege-elevated" },
+    { "control": { "dismiss": true } },
+    { "note": "In the smallest window the footer wraps to the available width and every navigation button stays in view." },
+    { "probe": "size 309 312", "wait": 700 },
+    { "control": { "dialog": "onboarding", "args": { "step": 1 } }, "wait": 900,
+      "inspect": "layout", "label": "smallest-display", "expect": { "dialog.step": 1 }, "capture": "1-display-smallest" },
+    { "control": { "keys": ["enter"] }, "wait": 500, "inspect": "layout", "label": "smallest-background",
+      "expect": { "dialog.step": 2 }, "capture": "2-background-smallest" }
   ]
 }
