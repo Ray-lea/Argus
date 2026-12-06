@@ -56,7 +56,7 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-fr-dark.svg"><img src="../docs/images/features/processes-fr-light.svg" width="390" alt="La page Processus passe de l’affichage par application à l’arborescence, puis une recherche de code ne garde que Visual Studio Code et ses processus enfants"></picture><br><b>Processus</b> : affichage par application, arborescence ou liste ; rechercher, trier et terminer une arborescence entière. Sélectionnez plusieurs processus pour les arrêter ou modifier leur priorité en une seule opération.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-fr-dark.svg"><img src="../docs/images/features/performance-fr-light.svg" width="390" alt="La page Performances affiche l’utilisation, la vitesse, la température et la puissance du CPU, avec un graphique par cœur P et E"></picture><br><b>Performances</b> : charge par cœur, vitesse, température et puissance du CPU, ainsi que mémoire, disques, réseau et GPU</td>
 </tr>
 <tr>
@@ -74,11 +74,11 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Services et applications au démarrage</b><br>Démarrer, arrêter ou supprimer les services, modifier leur type de démarrage, activer, désactiver ou supprimer les applications au démarrage</td>
+<td width="50%" valign="top"><b>Services et applications au démarrage</b><br>Démarrer, arrêter ou supprimer les services, modifier leur type de démarrage, activer, désactiver ou supprimer les applications au démarrage. La page Démarrage inclut les tâches planifiées hors système et permet de filtrer la liste par la colonne « Emplacement ».</td>
 <td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de la zone de notification affiche l’utilisation du CPU en direct, les moniteurs de bureau et de barre des tâches gardent les mesures à l’écran ; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en chinois— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows</td>
+<td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en chinois— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows. « Exécuter une nouvelle tâche » propose cinq options sous « Exécuter en tant que ».</td>
 <td width="50%" valign="top"><b>Aspect et langues</b><br>Arrière-plan Mica, couleur d’accentuation et thème clair ou sombre selon Windows ; 9 langues d’interface</td>
 </tr>
 <tr>
@@ -204,7 +204,7 @@ Les signalements de problèmes et les pull requests sont les bienvenus. Consulte
 
 ## 🧭 Feuille de route
 
-La [feuille de route](../docs/roadmap.md), en chinois, présente les étapes terminées et le programme complet. Les travaux en cours ou prévus comprennent :
+Les changements publiés figurent dans le [journal des modifications](../changelog/fr-FR.md). La [feuille de route](../docs/roadmap.md) (en chinois) présente les travaux prévus, dont les deux points suivants.
 
 - [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](../docs/guide/hardware-data.md), en chinois.
 - [ ] **Raccourcis étendus** : distinguer les modificateurs gauches et droits et accepter les combinaisons composées uniquement de modificateurs ou de deux touches ordinaires.

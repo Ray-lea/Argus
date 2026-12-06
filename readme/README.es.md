@@ -56,7 +56,7 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos o lista; buscar, ordenar y finalizar árboles completos</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos o lista; buscar, ordenar y finalizar árboles completos. Seleccione varios procesos para finalizarlos o cambiar su prioridad a la vez.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-es-dark.svg"><img src="../docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, además de memoria, discos, red y GPU</td>
 </tr>
 <tr>
@@ -74,11 +74,11 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar, detener y eliminar servicios, cambiar su tipo de inicio, y activar, desactivar o eliminar aplicaciones de inicio</td>
+<td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar, detener y eliminar servicios, cambiar su tipo de inicio, y activar, desactivar o eliminar aplicaciones de inicio. Inicio incluye tareas programadas que no son del sistema y permite filtrar por «Ubicación».</td>
 <td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja muestra el uso de CPU en tiempo real, y los monitores de escritorio y de la barra de tareas mantienen las lecturas a la vista; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en chino— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows</td>
+<td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en chino— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>
 <td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 9 idiomas de interfaz</td>
 </tr>
 <tr>
@@ -204,7 +204,7 @@ Se agradecen los informes de problemas y las solicitudes de cambios. Antes de co
 
 ## 🧭 Hoja de ruta
 
-La [hoja de ruta](../docs/roadmap.md), en chino, recoge los hitos completados y el plan completo. Entre los trabajos actuales y previstos:
+Consulte el [registro de cambios](../changelog/es-ES.md) para conocer las novedades publicadas y la [hoja de ruta](../docs/roadmap.md) (en chino) para conocer los planes. Estas son algunas de las tareas previstas.
 
 - [ ] **Más sensores de hardware**: ampliar la cobertura de hardware de consumo mediante el controlador oficial PawnIO; consultar el [hardware compatible](../docs/guide/hardware-data.md), en chino.
 - [ ] **Más combinaciones de teclas**: distinguir modificadores izquierdos y derechos, y admitir combinaciones compuestas solo por modificadores o por dos teclas normales.

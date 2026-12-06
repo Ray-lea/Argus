@@ -52,7 +52,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹。可選取多個處理程序，一次結束或調整優先順序。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，以及記憶體、磁碟、網路與 GPU</td>
 </tr>
 <tr>
@@ -70,11 +70,11 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>服務與啟動項目</b><br>啟動、停止或刪除服務並修改啟動類型，啟用、停用或刪除啟動項目</td>
+<td width="50%" valign="top"><b>服務與啟動項目</b><br>啟動、停止或刪除服務並修改啟動類型，啟用、停用或刪除啟動項目。啟動頁包含非系統排程工作，可依位置篩選。</td>
 <td width="50%" valign="top"><b>系統匣與監控</b><br>系統匣圖示即時顯示 CPU 使用率，桌面監控與工作列監控常駐顯示讀數；<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 隨時顯示或隱藏視窗</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管</td>
+<td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管。「執行新工作」提供五種執行身分。</td>
 <td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 9 種介面語言</td>
 </tr>
 <tr>
@@ -196,7 +196,7 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 ## 🧭 路線圖
 
-已完成的里程碑與完整規劃見[路線圖](../docs/roadmap.md)（簡體中文），目前推進及規劃中的工作包括：
+已發布的變更見[更新記錄](../changelog/zh-TW.md)，後續計畫見[路線圖](../docs/roadmap.md)（簡體中文）。目前的工作包括以下兩項。
 
 - [ ] **硬體感測器擴充**：透過官方 PawnIO 驅動程式持續擴大消費級硬體的感測器涵蓋範圍；詳見[硬體支援範圍](../docs/guide/hardware-data.md)（簡體中文）。
 - [ ] **快速鍵擴充**：區分左右輔助按鍵，支援僅由輔助按鍵或兩個一般按鍵組成的組合。
