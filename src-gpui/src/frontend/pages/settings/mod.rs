@@ -56,7 +56,7 @@ pub(super) fn short_time(ms: i64) -> String {
     let Ok(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)) else {
         return label("format.missing");
     };
-    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
+    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
     let value = value.to_offset(offset);
     format!(
         "{:02}-{:02} {:02}:{:02}",
@@ -489,5 +489,30 @@ impl Desktop {
             )
             .children(cards)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_time;
+
+    #[test]
+    fn short_time_uses_each_dates_local_offset() {
+        // January and July exercise both offsets in DST zones.
+        for seconds in [1_768_478_400, 1_784_116_800] {
+            let value = time::OffsetDateTime::from_unix_timestamp(seconds).unwrap();
+            let expected = value
+                .to_offset(time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC));
+            assert_eq!(
+                short_time(seconds * 1000),
+                format!(
+                    "{:02}-{:02} {:02}:{:02}",
+                    u8::from(expected.month()),
+                    expected.day(),
+                    expected.hour(),
+                    expected.minute()
+                )
+            );
+        }
     }
 }
