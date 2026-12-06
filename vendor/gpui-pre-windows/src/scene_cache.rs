@@ -34,8 +34,35 @@ pub(super) fn glyph_bounds(
     )
 }
 
+/// When a primitive is drawn: by draw order, then by kind, then by its place
+/// in its kind's sorted list, as `BatchIterator` in gpui's scene.rs batches
+/// them. Since GPUI 0.3.15 a primitive painted over another can share its
+/// draw order when its kind is drawn later at one order
+/// (`PrimitiveKind::max_shared_kind`): the order alone no longer tells which
+/// of two overlapping primitives is drawn first.
+pub(super) type DrawStep = (DrawOrder, u8, usize);
+
+/// Where each kind of primitive comes among those drawn at one draw order:
+/// its place in the declaration of `PrimitiveKind` in gpui's scene.rs, by
+/// which `BatchIterator` sorts them. Paths, surfaces and native views never
+/// compare here.
+pub(super) mod rank {
+    pub const SHADOW: u8 = 0;
+    pub const QUAD: u8 = 1;
+    pub const UNDERLINE: u8 = 3;
+    pub const MONOCHROME: u8 = 4;
+    pub const SUBPIXEL: u8 = 5;
+    pub const POLYCHROME: u8 = 6;
+}
+
 /// A kind of primitive whose instances are compared across frames.
 trait Ink: Copy + PartialEq {
+    /// Where its kind comes at one draw order (`rank`).
+    const KIND: u8;
+    /// When it is drawn, at `index` in its kind's list.
+    fn step(&self, index: usize) -> DrawStep {
+        (self.order(), Self::KIND, index)
+    }
     /// Where it can draw: its bounds within its mask.
     fn ink(&self) -> Bounds<ScaledPixels>;
     /// The atlas tile it shows.
@@ -137,6 +164,7 @@ macro_rules! movable_glyph {
 }
 
 impl Ink for Quad {
+    const KIND: u8 = rank::QUAD;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
@@ -163,6 +191,7 @@ impl Ink for Quad {
 }
 
 impl Ink for Underline {
+    const KIND: u8 = rank::UNDERLINE;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
@@ -170,6 +199,7 @@ impl Ink for Underline {
 }
 
 impl Ink for MonochromeSprite {
+    const KIND: u8 = rank::MONOCHROME;
     fn ink(&self) -> Bounds<ScaledPixels> {
         glyph_bounds(self.bounds, self.transformation).intersect(&self.content_mask.bounds)
     }
@@ -180,6 +210,7 @@ impl Ink for MonochromeSprite {
 }
 
 impl Ink for SubpixelSprite {
+    const KIND: u8 = rank::SUBPIXEL;
     fn ink(&self) -> Bounds<ScaledPixels> {
         glyph_bounds(self.bounds, self.transformation).intersect(&self.content_mask.bounds)
     }
@@ -190,6 +221,7 @@ impl Ink for SubpixelSprite {
 }
 
 impl Ink for PolychromeSprite {
+    const KIND: u8 = rank::POLYCHROME;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
@@ -206,6 +238,7 @@ impl Ink for PolychromeSprite {
 }
 
 impl Ink for Shadow {
+    const KIND: u8 = rank::SHADOW;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
@@ -460,7 +493,7 @@ pub(super) fn batch_rect_masks(
 
 /// The ink of some batches of a scene, per kind of primitive in draw order.
 /// Equal kinds draw the same pixels: their draw orders decide how the kinds
-/// interleave.
+/// interleave, at one order in a fixed sequence (`DrawStep`).
 #[derive(Clone, Default)]
 pub(super) struct Snapshot {
     shadows: Vec<Shadow>,
@@ -697,7 +730,7 @@ impl Snapshot {
             fresh,
             damage: Vec::new(),
             scratch,
-            lowest_moved: DrawOrder::MAX,
+            first_moved: [(DrawOrder::MAX, u8::MAX, usize::MAX); 2],
             moved: 0,
         };
         // The strip that comes into view first: what lies in it then adds
@@ -713,14 +746,16 @@ impl Snapshot {
         pass.match_kind(&self.subpixel, &previous.subpixel);
         pass.match_kind(&self.images, &previous.images);
         // A fixed draw under the copied pixels must show the same one move
-        // away: one color, without its edges or corners in `clip`, below all
-        // that moved. Anything else there is drawn again.
-        let lowest_moved = pass.lowest_moved;
+        // away: one color, without its edges or corners in `clip`, drawn
+        // before all that moved, this frame and the last. Anything else there
+        // is drawn again.
+        let first_moved = pass.first_moved;
         for index in 0..pass.scratch.fixed.len() {
-            let (order, ink, interior) = pass.scratch.fixed[index];
+            let (steps, ink, interior) = pass.scratch.fixed[index];
+            let below = steps[0] < first_moved[0] && steps[1] < first_moved[1];
             for rect in [ink, offset(ink, by)] {
                 if let Some((uniform, transparent)) = interior
-                    && (transparent || order < lowest_moved)
+                    && (transparent || below)
                 {
                     for edge in subtract_rect(rect, uniform) {
                         pass.include_copied(edge);
@@ -745,10 +780,11 @@ pub(super) struct ScrollScratch {
     matches: Vec<Option<(usize, u8)>>,
     heads: collections::FxHashMap<u64, u32>,
     entries: Vec<(u32, u8, u32)>,
-    /// Draws that stayed in place over the copied pixels: their order,
-    /// bounds, and the copied pixels where source and destination share one
-    /// fill. A transparent interior is safe even above the moving rows.
-    fixed: Vec<(DrawOrder, RECT, Option<(RECT, bool)>)>,
+    /// Draws that stayed in place over the copied pixels: when they are
+    /// drawn this frame and the last, their bounds, and the copied pixels
+    /// where source and destination share one fill. A transparent interior
+    /// is safe even above the moving rows.
+    fixed: Vec<([DrawStep; 2], RECT, Option<(RECT, bool)>)>,
 }
 
 /// The plan for a frame that copies scrolled pixels (`Snapshot::scrolled`).
@@ -770,7 +806,9 @@ struct ScrollPass<'a> {
     fresh: &'a FreshTiles,
     damage: Vec<RECT>,
     scratch: &'a mut ScrollScratch,
-    lowest_moved: DrawOrder,
+    /// When the first of the primitives that moved is drawn, this frame and
+    /// the last.
+    first_moved: [DrawStep; 2],
     moved: usize,
 }
 
@@ -1077,13 +1115,17 @@ impl ScrollPass<'_> {
                             };
                             (uniform, transparent)
                         });
-                        self.scratch.fixed.push((item.order(), rect, interior));
+                        let steps = [item.step(i), old[index].step(index)];
+                        self.scratch.fixed.push((steps, rect, interior));
                     }
                 }
                 Some((index, _)) => {
                     self.scratch.used[index] = true;
                     self.moved += 1;
-                    self.lowest_moved = self.lowest_moved.min(item.order());
+                    let steps = [item.step(i), old[index].step(index)];
+                    for (first, step) in self.first_moved.iter_mut().zip(steps) {
+                        *first = (*first).min(step);
+                    }
                     // The copy brings it only from inside the clip to inside
                     // the clip; any part elsewhere is drawn in both places.
                     for piece in subtract_rect(rect, self.clip) {
@@ -1418,6 +1460,207 @@ mod tests {
             .scrolled(&list(0., near), clip, (0, -10), 300, 200, &none)
             .expect("copied pixels");
         assert!(drawn(&plan).len() > 1);
+    }
+
+    /// `list` with a label in each row, all at the card's draw order: since
+    /// GPUI 0.3.15 a primitive painted over another shares its order when
+    /// its kind is drawn later at one order (`PrimitiveKind::max_shared_kind`).
+    fn shared_order_list(offset: f32) -> Snapshot {
+        let mut snapshot = list(offset, card(8.));
+        for quad in &mut snapshot.quads {
+            quad.order = 1;
+        }
+        let mask = snapshot.quads[1].content_mask;
+        snapshot.mono = (0..12u32)
+            .map(|index| MonochromeSprite {
+                order: 1,
+                animation: Default::default(),
+                tile: AtlasTile {
+                    texture_id: AtlasTextureId {
+                        index: 0,
+                        kind: AtlasTextureKind::Monochrome,
+                    },
+                    tile_id: TileId(index),
+                    padding: 0,
+                    bounds: Bounds::new(
+                        point(DevicePixels(0), DevicePixels(0)),
+                        size(DevicePixels(140), DevicePixels(12)),
+                    ),
+                },
+                bounds: Bounds::new(
+                    point(
+                        ScaledPixels(10.),
+                        ScaledPixels(24. + offset + index as f32 * 20.),
+                    ),
+                    size(ScaledPixels(140.), ScaledPixels(12.)),
+                ),
+                content_mask: mask,
+                color: gpui::white(),
+                transformation: TransformationMatrix::unit(),
+            })
+            .collect();
+        snapshot
+    }
+
+    #[::core::prelude::v1::test]
+    fn rows_sharing_the_cards_draw_order_still_move_over_it() {
+        // The card is drawn before its rows all the same: at one order by
+        // kind, then in paint order (`DrawStep`).
+        let none = FreshTiles::default();
+        let clip = rect(0, 20, 200, 120);
+        let plan = shared_order_list(-10.)
+            .scrolled(&shared_order_list(0.), clip, (0, -10), 300, 200, &none)
+            .expect("copied pixels");
+        let strip = rect(0, 110, 200, 120);
+        assert!(
+            drawn(&plan).iter().all(|r| within(*r, strip)),
+            "{:?}",
+            drawn(&plan)
+        );
+        assert!(plan.moved > 0);
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_fill_drawn_after_rows_at_their_order_is_drawn_again() {
+        // A translucent pane painted over the rows at their draw order is
+        // drawn after them: all of it over the copied pixels is drawn again,
+        // as above them. A transparent one shows nothing to draw again.
+        let none = FreshTiles::default();
+        let clip = rect(0, 20, 200, 120);
+        let center = rect(40, 50, 160, 90);
+        let pane_rect = rect(0, 20, 200, 120);
+        let mut pane = card(0.);
+        pane.order = 1;
+        pane.bounds = Bounds::from_corners(
+            point(ScaledPixels(0.), ScaledPixels(20.)),
+            point(ScaledPixels(200.), ScaledPixels(120.)),
+        );
+        for alpha in [0., 0.5] {
+            pane.background = hsla(0., 0., 1., alpha).into();
+            let mut before = shared_order_list(0.);
+            before.quads.push(pane);
+            let mut after = shared_order_list(-10.);
+            after.quads.push(pane);
+            let plan = after
+                .scrolled(&before, clip, (0, -10), 300, 200, &none)
+                .expect("copied pixels");
+            if alpha == 0. {
+                assert!(
+                    !plan.damage.iter().any(|r| overlaps(r, &center)),
+                    "{:?}",
+                    drawn(&plan)
+                );
+                continue;
+            }
+            let over_copy = RECT {
+                left: pane_rect.left.max(plan.copied.left),
+                top: pane_rect.top.max(plan.copied.top),
+                right: pane_rect.right.min(plan.copied.right),
+                bottom: pane_rect.bottom.min(plan.copied.bottom),
+            };
+            assert_eq!(over_copy, rect(0, 20, 200, 110));
+            assert!(covers(&plan.damage, over_copy), "{:?}", drawn(&plan));
+        }
+    }
+
+    /// Whether the union of `rects` covers every pixel of `area`, however
+    /// the damage is split: each cell between the rectangles' edges within
+    /// `area` must lie inside one of them.
+    fn covers(rects: &[RECT], area: RECT) -> bool {
+        fn cuts(low: i32, high: i32, edges: impl Iterator<Item = i32>) -> Vec<i32> {
+            let mut list: Vec<i32> = [low, high]
+                .into_iter()
+                .chain(edges.filter(|&edge| low < edge && edge < high))
+                .collect();
+            list.sort_unstable();
+            list.dedup();
+            list
+        }
+        let xs = cuts(
+            area.left,
+            area.right,
+            rects.iter().flat_map(|r| [r.left, r.right]),
+        );
+        let ys = cuts(
+            area.top,
+            area.bottom,
+            rects.iter().flat_map(|r| [r.top, r.bottom]),
+        );
+        xs.windows(2).all(|x| {
+            ys.windows(2).all(|y| {
+                rects
+                    .iter()
+                    .any(|r| r.left <= x[0] && x[1] <= r.right && r.top <= y[0] && y[1] <= r.bottom)
+            })
+        })
+    }
+
+    #[::core::prelude::v1::test]
+    fn kinds_at_one_draw_order_are_batched_in_their_rank() {
+        // `DrawStep` compares kinds by `rank`: `BatchIterator` must draw
+        // them in that sequence at one order.
+        let quad = Quad {
+            order: 1,
+            ..quad(0., 0.)
+        };
+        let (bounds, content_mask) = (quad.bounds, quad.content_mask);
+        let sprite = coverage_image(0);
+        let mut scene = Scene::default();
+        scene.polychrome_sprites.push(sprite);
+        scene.subpixel_sprites.push(SubpixelSprite {
+            order: 1,
+            pad: 0,
+            tile: sprite.tile,
+            bounds,
+            content_mask,
+            color: gpui::white(),
+            transformation: TransformationMatrix::unit(),
+        });
+        scene.monochrome_sprites.push(MonochromeSprite {
+            order: 1,
+            animation: Default::default(),
+            tile: sprite.tile,
+            bounds,
+            content_mask,
+            color: gpui::white(),
+            transformation: TransformationMatrix::unit(),
+        });
+        scene.underlines.push(Underline {
+            order: 1,
+            pad: 0,
+            bounds,
+            content_mask,
+            color: gpui::white(),
+            thickness: ScaledPixels(1.),
+            wavy: false.into(),
+        });
+        scene.quads.push(quad);
+        scene.shadows.push(Shadow {
+            order: 1,
+            blur_radius: ScaledPixels(2.),
+            bounds,
+            corner_radii: Corners::default(),
+            content_mask,
+            color: gpui::black(),
+            shape_bounds: bounds,
+            shape_corner_radii: Corners::default(),
+            inset: false.into(),
+            pad: 0,
+        });
+        let kinds = scene
+            .batches()
+            .map(|batch| match batch {
+                PrimitiveBatch::Shadows(_) => Shadow::KIND,
+                PrimitiveBatch::Quads(_) => Quad::KIND,
+                PrimitiveBatch::Underlines(_) => Underline::KIND,
+                PrimitiveBatch::MonochromeSprites { .. } => MonochromeSprite::KIND,
+                PrimitiveBatch::SubpixelSprites { .. } => SubpixelSprite::KIND,
+                PrimitiveBatch::PolychromeSprites { .. } => PolychromeSprite::KIND,
+                _ => u8::MAX,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(kinds.len(), 6, "{kinds:?}");
+        assert!(kinds.windows(2).all(|pair| pair[0] < pair[1]), "{kinds:?}");
     }
 
     /// `list` with a label in each row, clipped to its text box within the
@@ -3350,6 +3593,7 @@ mod tests {
         }
 
         impl Ink for CountedItem {
+            const KIND: u8 = rank::QUAD;
             fn ink(&self) -> Bounds<ScaledPixels> {
                 self.bounds.intersect(&self.content_mask.bounds)
             }

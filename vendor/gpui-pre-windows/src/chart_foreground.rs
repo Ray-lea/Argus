@@ -342,22 +342,23 @@ pub(super) fn plan(
     width: u32,
     height: u32,
 ) -> Option<Foreground> {
+    use scene_cache::{DrawStep, rank};
     if foreground.is_empty() {
         return Some(Foreground::default());
     }
     let mut regions = Vec::new();
     for batch in moving {
         match batch {
-            PrimitiveBatch::Quads(range) => regions.extend(
-                scene.quads[range.clone()]
-                    .iter()
-                    .map(|q| (q.order, q.content_mask.bounds)),
-            ),
-            PrimitiveBatch::PolychromeSprites { range, .. } => regions.extend(
-                scene.polychrome_sprites[range.clone()]
-                    .iter()
-                    .map(|s| (s.order, s.content_mask.bounds)),
-            ),
+            PrimitiveBatch::Quads(range) => regions.extend(range.clone().map(|i| {
+                let q = &scene.quads[i];
+                ((q.order, rank::QUAD, i), q.content_mask.bounds)
+            })),
+            PrimitiveBatch::PolychromeSprites { range, .. } => {
+                regions.extend(range.clone().map(|i| {
+                    let s = &scene.polychrome_sprites[i];
+                    ((s.order, rank::POLYCHROME, i), s.content_mask.bounds)
+                }))
+            }
             _ => return None,
         }
     }
@@ -367,45 +368,55 @@ pub(super) fn plan(
         .filter(|r| r.left < r.right && r.top < r.bottom)
         .reduce(union)?;
     let mut plan = Foreground::default();
-    let mut include = |order, bounds: Bounds<ScaledPixels>, mask: ContentMask<ScaledPixels>| {
-        let bounds = bounds.intersect(&mask.bounds);
-        if regions
-            .iter()
-            .any(|(other, region)| order <= *other && !bounds.intersect(region).is_empty())
-        {
-            return None;
-        }
-        let r = clip(bounds, width, height);
-        if r.left < r.right && r.top < r.bottom {
-            plan.include(r, motion);
-        }
-        Some(())
-    };
+    // Foreground ink is composed above the moving ink: each must be drawn
+    // after all it overlaps of that. Batches handed in at one draw order are
+    // judged by when they are drawn (`DrawStep`), as the scroll copy judges
+    // them; charts in use giving foreground and moving ink one order is not
+    // established.
+    let mut include =
+        |step: DrawStep, bounds: Bounds<ScaledPixels>, mask: ContentMask<ScaledPixels>| {
+            let bounds = bounds.intersect(&mask.bounds);
+            if regions
+                .iter()
+                .any(|(other, region)| step < *other && !bounds.intersect(region).is_empty())
+            {
+                return None;
+            }
+            let r = clip(bounds, width, height);
+            if r.left < r.right && r.top < r.bottom {
+                plan.include(r, motion);
+            }
+            Some(())
+        };
     for batch in foreground {
         match batch {
             PrimitiveBatch::Quads(range) => {
-                for q in &scene.quads[range.clone()] {
+                for i in range.clone() {
+                    let q = &scene.quads[i];
                     q.background.as_solid()?;
-                    include(q.order, q.bounds, q.content_mask)?;
+                    include((q.order, rank::QUAD, i), q.bounds, q.content_mask)?;
                 }
             }
             PrimitiveBatch::Underlines(range) => {
-                for u in &scene.underlines[range.clone()] {
-                    include(u.order, u.bounds, u.content_mask)?;
+                for i in range.clone() {
+                    let u = &scene.underlines[i];
+                    include((u.order, rank::UNDERLINE, i), u.bounds, u.content_mask)?;
                 }
             }
             PrimitiveBatch::MonochromeSprites { range, .. } => {
-                for s in &scene.monochrome_sprites[range.clone()] {
+                for i in range.clone() {
+                    let s = &scene.monochrome_sprites[i];
                     include(
-                        s.order,
+                        (s.order, rank::MONOCHROME, i),
                         scene_cache::glyph_bounds(s.bounds, s.transformation),
                         s.content_mask,
                     )?;
                 }
             }
             PrimitiveBatch::PolychromeSprites { range, .. } => {
-                for s in &scene.polychrome_sprites[range.clone()] {
-                    include(s.order, s.bounds, s.content_mask)?;
+                for i in range.clone() {
+                    let s = &scene.polychrome_sprites[i];
+                    include((s.order, rank::POLYCHROME, i), s.bounds, s.content_mask)?;
                 }
             }
             // Subpixel glyphs need an opaque destination. Keep other primitive
@@ -476,5 +487,36 @@ mod tests {
         .finish(charts);
         assert_eq!(fallback.detached, None);
         assert_eq!(fallback.near, Some(rect(19, 10, 3577, 1000)));
+    }
+
+    #[test]
+    fn ink_drawn_after_a_moving_bar_at_its_order_stays_above_it() {
+        use gpui::{Bounds, ContentMask, PrimitiveBatch, Quad, ScaledPixels, Scene, point, size};
+        let bounds = |x, y, w, h| {
+            Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(y)),
+                size(ScaledPixels(w), ScaledPixels(h)),
+            )
+        };
+        // Two batches handed in at one draw order, filled in by hand: the
+        // later one is drawn above the other (`DrawStep`), as the scroll copy
+        // compares them. Charts in use giving foreground and moving ink one
+        // order is not established: a retained bar takes a layer of its own
+        // (`paint_reserved_layer`), and a label painted over it a later order.
+        let quad = |x, y, w, h| Quad {
+            order: 1,
+            bounds: bounds(x, y, w, h),
+            content_mask: ContentMask {
+                bounds: bounds(0., 0., 200., 100.),
+            },
+            background: gpui::white().into(),
+            ..Default::default()
+        };
+        let mut scene = Scene::default();
+        scene.quads = vec![quad(10., 10., 100., 20.), quad(20., 15., 30., 10.)];
+        let (bar, label) = ([PrimitiveBatch::Quads(0..1)], [PrimitiveBatch::Quads(1..2)]);
+        assert!(super::plan(&scene, &bar, &label, 200, 100).is_some());
+        // Ink drawn before a moving bar it overlaps stays under it.
+        assert!(super::plan(&scene, &label, &bar, 200, 100).is_none());
     }
 }
