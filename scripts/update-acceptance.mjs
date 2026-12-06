@@ -18,14 +18,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { t } from "./lib/console-language.mjs";
-import { FLAG, LAST_WITHOUT_CHECK, checksumOf, hasCheck, portableName, publishedVersions, readReport } from "./lib/update-acceptance.mjs";
+import { FLAG, LAST_WITHOUT_CHECK, checksumOf, hasCheck, portableName, publishedVersions, readPublishedChannels, readReport } from "./lib/update-acceptance.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--releases");
+const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
 const releases =
   at >= 0
     ? args.splice(at, 2)[1]
-    : process.env.GITHUB_REPOSITORY && `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${process.env.GITHUB_REPOSITORY}/releases`;
+    : process.env.GITHUB_REPOSITORY && `${server}/${process.env.GITHUB_REPOSITORY}/releases`;
 const [version, arch, manifest, folder] = args;
 if (!version || !["x64", "arm64"].includes(arch) || !manifest || !folder || !releases) {
   console.error(
@@ -48,26 +49,33 @@ function check(label, exe) {
   }
 }
 
+const request = url => fetch(url, { signal: AbortSignal.timeout(120_000) });
+
 async function fetchBytes(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  const response = await request(url);
   if (!response.ok) throw new Error(`${response.status} ${url}`);
   return Buffer.from(await response.arrayBuffer());
 }
 
 check(t(`新构建 ${version}`, `the new build ${version}`), join(folder, portableName(version, arch)));
 
-const feeds = [];
-for (const channel of ["latest", "beta"]) {
-  try {
-    feeds.push(JSON.parse((await fetchBytes(`${releases}/latest/download/${channel}.json`)).toString("utf8")));
-  } catch (e) {
-    // The first release has no published manifest yet.
-    console.log(t(`[跳过] 读不到已发布的 ${channel}.json：${e.message}`, `[skip] No published ${channel}.json: ${e.message}`));
-  }
+const releasePath = releases.startsWith(`${server}/`) ? releases.slice(server.length) : "";
+const api = process.env.GITHUB_API_URL ?? (server === "https://github.com" ? "https://api.github.com" : null);
+const listUrl = api && /^\/[\w.-]+\/[\w.-]+\/releases\/?$/.test(releasePath)
+  ? `${api}/repos${releasePath.replace(/\/$/, "")}`
+  : null;
+let versions;
+try {
+  const feeds = await readPublishedChannels(releases, listUrl, request);
+  versions = publishedVersions(feeds, version);
+  if (!feeds.length) console.log(t("仓库尚无已发布的稳定版", "The repository has no published stable release yet"));
+} catch (error) {
+  console.error(`${t("[失败]", "[fail]")} ${error.message}`);
+  process.exit(1);
 }
 const scratch = mkdtempSync(join(tmpdir(), "argus-acceptance-"));
 try {
-  for (const published of publishedVersions(feeds, version)) {
+  for (const published of versions) {
     if (!hasCheck(published)) {
       console.log(
         t(
