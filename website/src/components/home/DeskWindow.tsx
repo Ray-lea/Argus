@@ -76,15 +76,27 @@ export default function DeskWindow({ resizable = true, children }: { resizable?:
     const from = rect ?? placeOf(frame),
       area = workArea(desk);
     const { clientX, clientY, pointerId } = event;
+    let pending: Rect | null = null,
+      raf = 0;
+    const flush = () => {
+      raf = 0;
+      if (!pending) return;
+      const next = pending;
+      pending = null;
+      setRect(next);
+    };
     const drag = (pointer: PointerEvent) => {
       if (pointer.pointerId !== pointerId) return;
-      setRect({
+      pending = {
         ...from,
         x: clamp(Math.round(from.x + (pointer.clientX - clientX) / scale), 0, area.w - from.w),
         y: clamp(Math.round(from.y + (pointer.clientY - clientY) / scale), 0, area.h - from.h),
-      });
+      };
+      if (!raf) raf = requestAnimationFrame(flush);
     };
     const end = () => {
+      if (raf) cancelAnimationFrame(raf);
+      flush();
       window.removeEventListener("pointermove", drag, true);
       window.removeEventListener("pointerup", end, true);
       window.removeEventListener("pointercancel", end, true);
@@ -110,6 +122,15 @@ export default function DeskWindow({ resizable = true, children }: { resizable?:
       y0 = event.clientY;
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
+    let pending: Rect | null = null,
+      raf = 0;
+    const flush = () => {
+      raf = 0;
+      if (!pending) return;
+      const next = pending;
+      pending = null;
+      setRect(next);
+    };
     const move = (e: PointerEvent) => {
       const dx = (e.clientX - x0) / k,
         dy = (e.clientY - y0) / k;
@@ -124,9 +145,12 @@ export default function DeskWindow({ resizable = true, children }: { resizable?:
         y = clamp(from.y + dy, 0, from.y + from.h - MIN.h);
         h = from.h + from.y - y;
       }
-      setRect({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+      pending = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+      if (!raf) raf = requestAnimationFrame(flush);
     };
     const end = () => {
+      if (raf) cancelAnimationFrame(raf);
+      flush();
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", end);
       handle.removeEventListener("pointercancel", end);

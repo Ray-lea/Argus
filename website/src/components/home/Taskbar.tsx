@@ -9,7 +9,23 @@ const TaskMonitor = lazy(() => resident().then((m) => ({ default: m.TaskMonitor 
 const TrayGlyph = lazy(() => resident().then((m) => ({ default: m.TrayGlyph })));
 const TrayPanel = lazy(() => resident().then((m) => ({ default: m.TrayPanel })));
 
-import { store, useShared } from "../replica/store";
+import { store, useSharedSelector } from "../replica/store";
+
+const timeFormatters = new Map<string, Intl.DateTimeFormat>();
+const dateFormatters = new Map<string, Intl.DateTimeFormat>();
+const formatClock = (date: Date, locale: string) => {
+  let tf = timeFormatters.get(locale);
+  if (!tf) {
+    tf = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+    timeFormatters.set(locale, tf);
+  }
+  let df = dateFormatters.get(locale);
+  if (!df) {
+    df = new Intl.DateTimeFormat(locale);
+    dateFormatters.set(locale, df);
+  }
+  return { time: tf.format(date), date: df.format(date) };
+};
 
 // The Windows 11 taskbar under the demo window: widgets on the left, Start and
 // the pinned apps in the middle, the notification area and the clock on the
@@ -58,10 +74,11 @@ const glyph = (d: string) => (
 
 export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
   const w = useSiteCopy(words);
-  const [now, setNow] = useState<Date | null>(null);
+  const [clockText, setClockText] = useState<{ time: string; date: string } | null>(null);
   const [tick, setTick] = useState(0);
   const [hidden, setHidden] = useState(false);
-  const { widgets, paused } = useShared();
+  const widgets = useSharedSelector((s) => s.widgets);
+  const paused = useSharedSelector((s) => s.paused);
   const [fly, setFly] = useState<"card" | "panel" | null>(null);
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancel = () => clearTimeout(delay.current);
@@ -73,15 +90,36 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
   useEffect(() => () => clearTimeout(delay.current), []);
   const taskbarWasActive = useRef<boolean | null>(null);
   const area = useRef<HTMLDivElement>(null);
+  const locale = dateLocale(lang);
+  // Update the taskbar clock only when the displayed minute changes.
   useEffect(() => {
-    const update = () => {
-      setNow(new Date());
-      if (!paused) setTick((t) => t + 1);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      const now = new Date();
+      setClockText(formatClock(now, locale));
+      const msToNextMin = 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50;
+      timer = setTimeout(sync, msToNextMin);
     };
-    update();
-    const id = setInterval(update, 1000);
-    return () => clearInterval(id);
-  }, [paused]);
+    sync();
+    return () => clearTimeout(timer);
+  }, [locale]);
+  // Tick simulated readings at 1 Hz only while a live monitor or tray flyout is visible.
+  const needsLiveTick = !paused && (widgets.desktop.enabled || widgets.taskbar.enabled || hidden);
+  useEffect(() => {
+    if (!needsLiveTick) return;
+    let onScreen = true;
+    const stage = area.current?.closest(".stage");
+    const io = stage ? new IntersectionObserver(([e]) => (onScreen = e.isIntersecting)) : null;
+    if (stage && io) io.observe(stage);
+    // A background tab shows nothing; an unfocused window may still be in view.
+    const id = setInterval(() => {
+      if (onScreen && !document.hidden) setTick((t) => t + 1);
+    }, 1000);
+    return () => {
+      clearInterval(id);
+      io?.disconnect();
+    };
+  }, [needsLiveTick]);
   // The hidden icons close on a press elsewhere or Escape, as the flyout does.
   useEffect(() => {
     if (!hidden) return;
@@ -96,8 +134,8 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
       document.removeEventListener("keydown", key);
     };
   }, [hidden]);
-  const s = sampleAt(tick);
-  const tip = `Argus\nCPU ${Math.round(s.cpu)}%  ${w.memory} ${Math.round(s.mem)}%`;
+  const s = hidden ? sampleAt(tick) : null;
+  const tip = s ? `Argus\nCPU ${Math.round(s.cpu)}%  ${w.memory} ${Math.round(s.mem)}%` : "Argus";
   const app = () => area.current?.closest(".stage")?.querySelector(".argus-app");
   const send = (action: "show" | "minimize") => store.set({ command: { action, at: Date.now() } });
   return (
@@ -223,8 +261,8 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
             {glyph("M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11")}
           </span>
           <span className="tb-clock figures" aria-hidden="true">
-            <span>{now ? now.toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit" }) : " "}</span>
-            <span>{now ? now.toLocaleDateString(dateLocale(lang)) : " "}</span>
+            <span>{clockText ? clockText.time : " "}</span>
+            <span>{clockText ? clockText.date : " "}</span>
           </span>
           <span className="tb-small tb-bell" aria-hidden="true">
             {glyph("M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0")}

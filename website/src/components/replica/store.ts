@@ -183,3 +183,10 @@ export const store = {
   },
 };
 export const useShared = () => useSyncExternalStore(store.subscribe, store.get, store.get);
+export function useSharedSelector<T>(select: (s: State) => T): T {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => select(store.get()),
+    () => select(store.get()),
+  );
+}

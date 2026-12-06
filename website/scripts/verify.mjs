@@ -238,16 +238,20 @@ async function local() {
       moved.split("\n").some((line) => line.startsWith(from + " ")),
       "Missing redirect for " + from,
     );
-  // The search dialog loads one exported index per edition.
+  // The search dialog loads one exported compact index per edition.
   for (const edition of ["stable", "dev"]) {
     const index = JSON.parse(await readFile(join(dir, "docs-search", edition + ".json"), "utf8"));
-    const records = Object.values(index.docs.docs);
+    const pagesList = Array.isArray(index.pages) ? index.pages : [];
     assert(
-      records.length > 0 &&
-        records.every(
-          (record) =>
-            record.tags.includes(edition) &&
-            (record.url === "/docs/dev/" || record.url.startsWith("/docs/dev/")) === (edition === "dev"),
+      index.v === 1 &&
+        index.edition === edition &&
+        pagesList.length > 0 &&
+        pagesList.every(
+          ([url, title, , sections]) =>
+            typeof url === "string" &&
+            typeof title === "string" &&
+            Array.isArray(sections) &&
+            (url === "/docs/dev/" || url.startsWith("/docs/dev/")) === (edition === "dev"),
         ),
       "Invalid search index for the " + edition + " edition",
     );

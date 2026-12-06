@@ -1,54 +1,9 @@
 import { loader } from "fumadocs-core/source";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
-import {
-  Activity,
-  AppWindow,
-  ArrowLeftRight,
-  BadgeCheck,
-  BookMarked,
-  BookOpen,
-  Calculator,
-  ChartLine,
-  ChartSpline,
-  CircleHelp,
-  Code,
-  Command,
-  Compass,
-  Cpu,
-  Download,
-  Gauge,
-  GitBranch,
-  Globe,
-  Hammer,
-  History,
-  KeyRound,
-  Keyboard,
-  Languages,
-  Layers,
-  LayoutDashboard,
-  ListTree,
-  Map,
-  Monitor,
-  MousePointerClick,
-  Network,
-  Palette,
-  PanelTop,
-  PanelsTopLeft,
-  PenLine,
-  Rocket,
-  Scale,
-  ServerCog,
-  Settings,
-  Shield,
-  ShieldCheck,
-  Tag,
-  Terminal,
-  TriangleAlert,
-  Variable,
-} from "lucide-react";
 import { createElement } from "react";
 import { z } from "zod";
+import { DocIcon, type DocIconName } from "@/components/docs-icon";
 
 // scripts/content.mjs writes both editions here before every build and development session.
 const documentation = defineDocs({
@@ -60,6 +15,7 @@ const documentation = defineDocs({
       source: z.string(),
       updated: z.string(),
       anchor: z.string(),
+      disclosures: z.boolean().optional(),
     }),
     // Each document compiles when it is first requested, so the development
     // server does not compile every page of both editions up front.
@@ -84,7 +40,15 @@ const documentation = defineDocs({
     mdxOptions: async (environment) => {
       const { applyMdxPreset } = await import("fumadocs-mdx/config");
       const { remarkSteps } = await import("fumadocs-core/mdx-plugins");
-      type Node = { type: string; value?: string; name?: string; url?: string; alt?: string; children?: Node[] };
+      type Node = {
+        type: string;
+        value?: string;
+        name?: string;
+        url?: string;
+        alt?: string;
+        properties?: Record<string, unknown>;
+        children?: Node[];
+      };
       const opening = /^<details>\s*<summary>([\s\S]*?)<\/summary>$/;
       const jsx = (name: string, attributes: Record<string, string>, children: Node[]): Node =>
         Object.assign(
@@ -138,67 +102,86 @@ const documentation = defineDocs({
           });
         visit(tree);
       };
+      // Shorten Shiki inline custom property names (--shiki-light -> --sl, --shiki-dark -> --sd)
+      // to cut ~36 bytes per highlighted token across HTML and RSC payloads (matched in docs.css).
+      const shikiVar = /--shiki-(light|dark)(-font-style)?(?=:)/g;
+      const rehypeShortShiki = () => (tree: Node) => {
+        const visit = (node: Node) => {
+          const style = node.properties?.style;
+          if (typeof style === "string" && style.includes("--shiki-")) {
+            node.properties!.style = style.replace(
+              shikiVar,
+              (_, mode: string, fontStyle?: string) => (mode === "light" ? "--sl" : "--sd") + (fontStyle ? "f" : ""),
+            );
+          }
+          if (node.children) for (const child of node.children) visit(child);
+        };
+        visit(tree);
+      };
       return applyMdxPreset({
         remarkPlugins: (plugins) => [remarkPictures, ...plugins, remarkSteps, remarkDisclosures],
+        rehypePlugins: (plugins) => [...plugins, rehypeShortShiki],
       })(environment);
     },
   },
   meta: { schema: metaSchema },
 });
 
-// The icons named in content/docs; listed one by one so the bundle holds only these.
-const icons = {
-  Activity,
-  AppWindow,
-  ArrowLeftRight,
-  BadgeCheck,
-  BookMarked,
-  BookOpen,
-  Calculator,
-  ChartLine,
-  ChartSpline,
-  CircleHelp,
-  Code,
-  Command,
-  Compass,
-  Cpu,
-  Download,
-  Gauge,
-  GitBranch,
-  Globe,
-  Hammer,
-  History,
-  KeyRound,
-  Keyboard,
-  Languages,
-  Layers,
-  LayoutDashboard,
-  ListTree,
-  Map,
-  Monitor,
-  MousePointerClick,
-  Network,
-  Palette,
-  PanelTop,
-  PanelsTopLeft,
-  PenLine,
-  Rocket,
-  Scale,
-  ServerCog,
-  Settings,
-  Shield,
-  ShieldCheck,
-  Tag,
-  Terminal,
-  TriangleAlert,
-  Variable,
-};
+// Valid icon names resolved by the client DocIcon component, avoiding ~53 KB of
+// duplicated Lucide SVG path AST inside every documentation page's RSC payload.
+const docIconNames = new Set<string>([
+  "Activity",
+  "AppWindow",
+  "ArrowLeftRight",
+  "BadgeCheck",
+  "BookMarked",
+  "BookOpen",
+  "Calculator",
+  "ChartLine",
+  "ChartSpline",
+  "CircleHelp",
+  "Code",
+  "Command",
+  "Compass",
+  "Cpu",
+  "Download",
+  "Gauge",
+  "GitBranch",
+  "Globe",
+  "Hammer",
+  "History",
+  "House",
+  "KeyRound",
+  "Keyboard",
+  "Languages",
+  "Layers",
+  "LayoutDashboard",
+  "ListTree",
+  "Map",
+  "Monitor",
+  "MousePointerClick",
+  "Network",
+  "Palette",
+  "PanelTop",
+  "PanelsTopLeft",
+  "PenLine",
+  "Rocket",
+  "Scale",
+  "ServerCog",
+  "Settings",
+  "Shield",
+  "ShieldCheck",
+  "Tag",
+  "Terminal",
+  "TriangleAlert",
+  "Variable",
+]);
 
 export const source = loader({
   baseUrl: "/docs",
   source: documentation.toFumadocsSource(),
   icon(name) {
-    if (name && name in icons) return createElement(icons[name as keyof typeof icons]);
+    if (name && docIconNames.has(name)) return createElement(DocIcon, { name: name as DocIconName });
   },
 });
 

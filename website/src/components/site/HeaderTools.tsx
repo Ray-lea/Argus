@@ -1,8 +1,5 @@
 "use client";
-import { useSearchContext } from "fumadocs-ui/contexts/search";
-// next-themes is not a direct dependency; Fumadocs re-exports the hook of the
-// provider instance it mounts.
-import { useTheme } from "fumadocs-ui/provider/base";
+import { useSiteSearch, useSiteTheme } from "../provider";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { preloadSearch } from "../search";
 import { Icon, type IconName } from "./Icon";
@@ -13,7 +10,7 @@ export function MastFrame({ wide, children }: { wide: boolean; children: ReactNo
   useLayoutEffect(() => {
     const header = ref.current;
     if (!header) return;
-    let previous = 0;
+    let previous = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--header")) || 0;
     const update = () => {
       const height = Math.ceil(header.getBoundingClientRect().height);
       if (height > 0 && height !== previous) {
@@ -29,17 +26,20 @@ export function MastFrame({ wide, children }: { wide: boolean; children: ReactNo
   return <header ref={ref} className={wide ? "mast is-wide" : "mast"}>{children}</header>;
 }
 
-// Opens the documentation search dialog; Fumadocs binds Ctrl/⌘+K itself.
+const IS_PROD = process.env.NODE_ENV === "production";
+
+// Opens the documentation search dialog; Provider binds Ctrl/⌘+K.
 export function SearchButton({ label, children }: { label: string; children: ReactNode }) {
-  const { setOpenSearch } = useSearchContext();
+  const { setOpenSearch } = useSiteSearch();
   return (
     <button
       className="tool"
       type="button"
       data-search-open=""
       aria-label={label}
-      onPointerEnter={preloadSearch}
-      onFocus={preloadSearch}
+      onPointerEnter={IS_PROD ? preloadSearch : undefined}
+      onPointerDown={preloadSearch}
+      onFocus={IS_PROD ? preloadSearch : undefined}
       onClick={() => setOpenSearch(true)}
     >
       {children}
@@ -108,7 +108,7 @@ function revealTheme(apply: () => void, from: Element | null | undefined, before
 // stored preference is only known in the browser, so the server and the
 // hydrating render both show "auto" and the real choice follows after mount.
 export function ThemePicker({ label, options }: { label: string; options: Record<Choice, string> }) {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme } = useSiteTheme();
   const mounted = useSyncExternalStore(noop, () => true, () => false);
   const value: Choice = mounted && (theme === "light" || theme === "dark") ? theme : "auto";
   const [open, setOpen] = useState(false);

@@ -17,7 +17,7 @@ export function Supporters({ lang }: { lang: Language }) {
       ...colors.dark.map((colour, i) => [`--d${i}`, colour]),
     ]) as CSSProperties;
     return (
-      <article key={id} className="cell cell-thanks" data-spotlight="" data-motion="" data-rise="" style={style}>
+      <article key={id} className="cell cell-thanks" data-spotlight="" data-motion="" data-still="" data-rise="" style={style}>
         <div className="thanks-sky" aria-hidden="true">
           {[0, 1, 2, 3, 4].map((i) => (
             <i key={i} className={`thanks-light thanks-light-${i}`} />
@@ -43,17 +43,17 @@ export function Supporters({ lang }: { lang: Language }) {
             <a className="thanks-name" href={url} target="_blank" rel="noopener noreferrer">
               {signature ? (
                 <>
-                  {/* The nickname in Great Vibes, as outlines drawn at 100 px:
-                      the same letters as the README card, with no font to load. */}
-                  <svg
+                  {/* Externalized SVG mask avoids repeating the 9 KB path twice in uncompressed HTML + RSC. */}
+                  <span
                     className="thanks-signature"
-                    viewBox={`${signature.left} ${-signature.top} ${signature.right - signature.left} ${signature.top + signature.bottom}`}
-                    width={`${(signature.right - signature.left) / 100}em`}
-                    height={`${(signature.top + signature.bottom) / 100}em`}
+                    style={{
+                      width: `${(signature.right - signature.left) / 100}em`,
+                      aspectRatio: `${signature.right - signature.left} / ${signature.top + signature.bottom}`,
+                      maskImage: `url(/assets/supporters/${id}-sig.svg)`,
+                      WebkitMaskImage: `url(/assets/supporters/${id}-sig.svg)`,
+                    }}
                     aria-hidden="true"
-                  >
-                    <path d={signature.d} />
-                  </svg>
+                  />
                   <span className="sr-only">{name}</span>
                 </>
               ) : (

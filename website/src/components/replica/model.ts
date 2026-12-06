@@ -2,8 +2,8 @@
 // every sample (sampleAt); process rows share those totals out, so the
 // columns add up the way they do in the app.
 
-import metadata from "../../../../resources/app.json";
-export const appVersion = metadata.version;
+import appVersionValue from "../../../content/app-version.json";
+export const appVersion: string = appVersionValue;
 export type Group = "app" | "background" | "windows";
 export type Glyph =
   | "app"
@@ -528,7 +528,17 @@ function culprit(list: Process[], key: Weighed, cause: Cause) {
 // Share the recorded system totals among the processes that have weight in
 // each: a burst goes whole to the process it belongs to, the steady rest by
 // weight and each process's own activity. The parts add up to the totals.
+// Cache process readings per (list reference, tick) so 61-tick details histories
+// and history hover tooltips reuse already-computed samples instead of recomputing 61× per second.
+const readingsCache = new WeakMap<Process[], Map<number, Map<number, Reading>>>();
 export function readings(tick: number, list: Process[]) {
+  let byTick = readingsCache.get(list);
+  if (!byTick) {
+    byTick = new Map();
+    readingsCache.set(list, byTick);
+  }
+  const hit = byTick.get(tick);
+  if (hit) return hit;
   const s = sampleAt(tick);
   const share = (total: Cause["total"], amount: number, seed: number) => {
     const key = weighedBy[total];
@@ -542,13 +552,18 @@ export function readings(tick: number, list: Process[]) {
       rest -= cause.amount;
     }
     let sum = 0;
-    const weights = list.map((proc) => {
+    const weights = new Float64Array(list.length);
+    for (let i = 0; i < list.length; i++) {
+      const proc = list[i];
       const base = proc[key] ?? 0;
       const weight = !base || proc.suspended ? 0 : base * activity(proc.pid, seed, tick);
       sum += weight;
-      return weight;
-    });
-    if (sum > 0) for (let i = 0; i < list.length; i++) parts[i] += (Math.max(0, rest) * weights[i]) / sum;
+      weights[i] = weight;
+    }
+    if (sum > 0) {
+      const factor = Math.max(0, rest) / sum;
+      for (let i = 0; i < list.length; i++) parts[i] += factor * weights[i];
+    }
     return parts;
   };
   const cpu = share("cpu", s.cpu, 1),
@@ -556,11 +571,12 @@ export function readings(tick: number, list: Process[]) {
     write = share("write", s.write, 5),
     net = share("net", s.rx + s.tx, 3),
     gpu = share("gpu", s.gpu, 4);
-  // The part of the traffic received, which also counts toward I/O.
   const inbound = s.rx / (s.rx + s.tx);
   const out = new Map<number, Reading>();
-  list.forEach((proc, i) => {
-    const drift = 1 + (smooth(proc.pid * 17 + 9, Math.floor(tick / 4)) - 0.5) * 0.04;
+  const driftTick = Math.floor(tick / 4);
+  for (let i = 0; i < list.length; i++) {
+    const proc = list[i];
+    const drift = 1 + (smooth(proc.pid * 17 + 9, driftTick) - 0.5) * 0.04;
     out.set(proc.pid, {
       cpu: cpu[i],
       mem: proc.mem * drift,
@@ -570,7 +586,9 @@ export function readings(tick: number, list: Process[]) {
       gpu: gpu[i] * 0.9,
       net: net[i],
     });
-  });
+  }
+  byTick.set(tick, out);
+  if (byTick.size > 128) byTick.delete(byTick.keys().next().value as number);
   return out;
 }
 
@@ -962,10 +980,19 @@ function drawTotals(t: number) {
     busiestGpu,
   };
 }
+export const processByPid = new Map<number, Process>(processes.map((p) => [p.pid, p]));
 /** The GPU engine the busiest of `pids` on the GPU runs on, as the app's GPU engine column names it:
  * the desktop's composition and a video in the browser on the integrated GPU, the rest on the NVIDIA one. */
 export function gpuEngine(pids: number[]) {
-  const busiest = processes.filter((p) => p.gpu && pids.includes(p.pid)).sort((a, b) => (b.gpu ?? 0) - (a.gpu ?? 0))[0];
+  let busiest: Process | undefined;
+  let best = 0;
+  for (let i = 0; i < pids.length; i++) {
+    const p = processByPid.get(pids[i]);
+    if (p?.gpu && p.gpu > best) {
+      best = p.gpu;
+      busiest = p;
+    }
+  }
   if (busiest?.exe === "dwm.exe") return "GPU 1 - 3D";
   if (busiest?.exe === "msedge.exe" && busiest.args?.includes("gpu-process")) return "GPU 1 - Video Decode";
   return "GPU 0 - 3D";

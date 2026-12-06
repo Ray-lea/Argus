@@ -167,13 +167,22 @@ function Header<K extends string>({
     </div>
   );
 }
+const listCollators = new Map<string, Intl.Collator>();
+let sharedListCanvas: CanvasRenderingContext2D | null | undefined;
+let lastListFont = "";
+const sharedListWidths = new Map<string, number>();
+
 function sorted<T>(rows: T[], value: (row: T) => string | number, desc: boolean) {
-  // Text sorts as it reads in the page's language.
-  const collator = new Intl.Collator(dateLocale(language()), { numeric: true });
+  const loc = dateLocale(language());
+  let collator = listCollators.get(loc);
+  if (!collator) {
+    collator = new Intl.Collator(loc, { numeric: true });
+    listCollators.set(loc, collator);
+  }
   return [...rows].sort((a, b) => {
     const x = value(a);
     const y = value(b);
-    const c = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(translate(String(x)), translate(String(y)));
+    const c = typeof x === "number" && typeof y === "number" ? x - y : collator!.compare(translate(String(x)), translate(String(y)));
     return desc ? -c : c;
   });
 }
@@ -255,21 +264,26 @@ function useListColumns(grid: RefObject<HTMLDivElement | null>, list: string, co
     const el = grid.current;
     const body = el?.querySelector<HTMLElement>(".a-tbody");
     const label = el?.querySelector<HTMLElement>(".a-th-label");
-    const canvas = document.createElement("canvas").getContext("2d");
+    sharedListCanvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    const canvas = sharedListCanvas;
     if (!el || !body || !label || !canvas) return;
-    const cache = new Map<string, number>();
     const update = () => {
       const style = getComputedStyle(el);
       const scale = parseFloat(style.fontSize) / 13 || 1;
-      // In the interface's label weight, as the app measures (a hair wider than drawn).
+      const monoFamily = style.getPropertyValue("--a-mono");
+      const sansFamily = style.fontFamily;
       const measure: Measure = (text, size = 13, mono = false, context = "") => {
-        const font = `500 ${size * scale}px ${mono ? style.getPropertyValue("--a-mono") : style.fontFamily}`;
-        const key = font + "\u0000" + context + "\u0000" + text;
-        let width = cache.get(key);
+        const font = `500 ${size * scale}px ${mono ? monoFamily : sansFamily}`;
+        const cacheKey = font + "\u0000" + context + "\u0000" + text;
+        let width = sharedListWidths.get(cacheKey);
         if (width === undefined) {
-          canvas.font = font;
+          if (lastListFont !== font) {
+            canvas.font = font;
+            lastListFont = font;
+          }
           width = Math.ceil(canvas.measureText(translate(text, context)).width);
-          cache.set(key, width);
+          if (sharedListWidths.size >= 8000) sharedListWidths.clear();
+          sharedListWidths.set(cacheKey, width);
         }
         return width;
       };

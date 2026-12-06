@@ -23,8 +23,13 @@ function useNotes() {
   const [note, setNote] = useState<Note | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
+    const fetchNote = (id: string, init?: RequestInit) =>
+      fetch(`/assets/release-notes-${id}.json`, init).then((r) => (r.ok ? (r.json() as Promise<Note>) : Promise.reject(r.status)));
+    // Assets are served with stale-while-revalidate (public/_headers): right after
+    // a release the cached notes may still be the previous version's, so a
+    // mismatch is fetched once more past the cache.
     const get = (id: string) =>
-      fetch(`/assets/release-notes-${id}.json`).then((r) => (r.ok ? (r.json() as Promise<Note>) : Promise.reject(r.status)));
+      fetchNote(id).then((n) => (n.version === appVersion ? n : fetchNote(id, { cache: "reload" })));
     const lang = language();
     get(lang)
       .catch(() => (notesLanguage(lang) === lang ? Promise.reject() : get(notesLanguage(lang))))

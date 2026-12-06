@@ -406,7 +406,7 @@ function HardDiskDetails({ read, interval, hex, onHex }: DetailsProps) {
     const k = scaleOf(el);
     const [name, ...cells] = [0, 1, 2, 3, 4].map((i) => Math.ceil(el.children[i].getBoundingClientRect().width / k) + 1);
     setNeeds((n) => (n.name === name && n.cells.every((cell, i) => cell === cells[i]) ? n : { name, cells }));
-  });
+  }, [text, hex]);
   const sheet = fitTables(width, needs.name, needs.cells, Math.min(SPLIT_TABLES, Math.max(1, Math.floor(rows.length / SPLIT_ROWS))));
   const per = Math.ceil(rows.length / sheet.tables);
   const row = (name: ReactNode, cells: string[], head: boolean, key: string) => (
@@ -566,7 +566,7 @@ function NvmeDetails({ read, interval, hex, onHex }: DetailsProps) {
     const k = scaleOf(el);
     const [name, ...cells] = [0, 1, 2].map((i) => Math.ceil(el.children[i].getBoundingClientRect().width / k) + 1);
     setNeeds((n) => (n.name === name && n.cells.every((cell, i) => cell === cells[i]) ? n : { name, cells }));
-  });
+  }, [text, hex]);
   const sheet = fitTables(width, needs.name, needs.cells, groups.length);
   const runs = arrange(
     groups.map(([, rows]) => rows.length),

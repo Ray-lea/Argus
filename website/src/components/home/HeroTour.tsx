@@ -257,6 +257,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     const stage = self.current?.closest<HTMLElement>(".stage");
     if (!stage) return;
     stage.classList.toggle("is-full", full);
+    document.documentElement.classList.toggle("is-stage-full", full);
     if (full && stage.requestFullscreen && !document.fullscreenElement) stage.requestFullscreen().catch(() => {});
     if (!full && document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
     const exit = () => document.fullscreenElement !== stage && setFull(false);
@@ -264,6 +265,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     document.addEventListener("fullscreenchange", exit);
     if (full) document.addEventListener("keydown", key);
     return () => {
+      document.documentElement.classList.remove("is-stage-full");
       document.removeEventListener("fullscreenchange", exit);
       document.removeEventListener("keydown", key);
     };
@@ -273,7 +275,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
   useEffect(() => {
     const stage = self.current?.closest(".stage") as HTMLElement | null;
     if (!stage) return;
-    // Covered on a phone held upright, the tour is hidden and does not play.
+    // Covered on a phone held upright, the tour is hidden and does not play. A
+    // background tab or an unfocused window does not count: turning visible again
+    // starts the chapter over, so leaving for the address bar or another window
+    // would replay it (background tabs throttle the tour's timers anyway).
     let inView = false,
       covered = false;
     const update = () => setVisible(inView && !covered);
@@ -344,7 +349,11 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       const to = under(event);
       to?.dispatchEvent(new MouseEvent(event.type, event));
       if (event.type !== "mousedown") return;
-      const focus = to?.closest<HTMLElement>("a[href], button, input, select, textarea, [tabindex], [contenteditable]");
+      // Only move keyboard focus on mouse takeover for text/form controls (and
+      // table bodies): calling programmatic `.focus()` on a `<button>` causes
+      // Chromium to match `:focus-visible`, painting a keyboard focus ring on a
+      // plain mouse click.
+      const focus = to?.closest<HTMLElement>("input, select, textarea, [contenteditable], .a-tbody");
       if (focus && win?.contains(focus)) focus.focus({ preventScroll: true });
       else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     };
@@ -362,16 +371,22 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     // tip goes as the page scrolls or the pointer leaves the window.
     const aside = tip.current;
     let hinted = -Infinity,
-      timer = 0;
-    const place = (event: PointerEvent) => {
+      timer = 0,
+      cachedBox: DOMRect | null = null,
+      cachedAsideW = 0;
+    const place = (event: PointerEvent, fresh = false) => {
       if (!aside) return;
-      const box = stage.getBoundingClientRect();
-      let x = event.clientX - box.left + 14;
-      if (x + aside.offsetWidth > box.width - 8) x = event.clientX - box.left - aside.offsetWidth - 10;
-      aside.style.transform = `translate(${Math.round(x)}px, ${Math.round(event.clientY - box.top + 22)}px)`;
+      if (fresh || !cachedBox) {
+        cachedBox = stage.getBoundingClientRect();
+        cachedAsideW = aside.offsetWidth;
+      }
+      let x = event.clientX - cachedBox.left + 14;
+      if (x + cachedAsideW > cachedBox.width - 8) x = event.clientX - cachedBox.left - cachedAsideW - 10;
+      aside.style.transform = `translate(${Math.round(x)}px, ${Math.round(event.clientY - cachedBox.top + 22)}px)`;
     };
     function unhint() {
       clearTimeout(timer);
+      cachedBox = null;
       aside?.classList.remove("is-on");
     }
     const hint = (event: PointerEvent) => {
@@ -379,7 +394,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       if (aside.classList.contains("is-on")) return place(event);
       if (!(event.movementX || event.movementY) || !onSheet(event) || event.timeStamp - hinted < 10000) return;
       hinted = event.timeStamp;
-      place(event);
+      place(event, true);
       aside.classList.add("is-on");
       timer = window.setTimeout(unhint, 2500);
     };
@@ -484,9 +499,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       move(x, y);
       await wait(760, signal);
       if (step.sweep) {
-        // The pointer glides along the curve and the readout follows it on
-        // every frame, as it follows a real pointer.
         const [from, to] = step.sweep;
+        // The pointer glides along the curve and the readout follows it on
+        // every frame, as it follows a real pointer; read the curve's place on
+        // every frame too, so a page scrolled meanwhile does not leave it behind.
         pointer.style.transition = "opacity 300ms ease";
         await glide(1700, signal, (progress) => {
           const at = pointIn(target, from + (to - from) * progress);

@@ -33,6 +33,7 @@ const line = CPU.map((v, i) => `${((i / 72) * 720).toFixed(1)},${(100 - v).toFix
 const BARS: [string, number][] = [["msedge.exe", 2.67], ["Code.exe", 1.34], ["Photoshop.exe", 1.02], ["explorer.exe", 0.17]];
 // The demo window's startup page has the same items.
 const ROWS: [string, boolean][] = [["OneDrive", true], ["Discord", true], ["PowerToys", true], ["Steam", false]];
+const barFormatters = new Map<string, Intl.NumberFormat>();
 
 // A number keeps its unit on the same line: "92 °C", "2.67 GB", "94 %".
 const keep = (text: string) => text.replace(/(\d) (?=°C|GB|%)/g, "$1 ");
@@ -62,7 +63,11 @@ function Figure({ kind, tag, copy }: { kind: AskChat["figure"]; tag: string; cop
       </div>
     );
   if (kind === "bars") {
-    const format = new Intl.NumberFormat(tag, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let format = barFormatters.get(tag);
+    if (!format) {
+      format = new Intl.NumberFormat(tag, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      barFormatters.set(tag, format);
+    }
     return BARS.map(([name, value]) => (
       <div className="ask-bar" key={name} translate="no">
         <span>{name}</span>
@@ -131,6 +136,8 @@ export default function AskAi({ chats, copy, tag }: { chats: AskChat[]; copy: As
     const update = () => setStill(query.matches);
     update();
     query.addEventListener("change", update);
+    // Only the viewport decides: resuming replays the conversation from the
+    // start, so a background tab or an unfocused window must not pause it.
     const seen = new IntersectionObserver(([entry]) => setPlaying(entry.isIntersecting));
     seen.observe(root.current!);
     return () => {

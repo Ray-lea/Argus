@@ -1,10 +1,11 @@
 import { ViewTransition, type ReactNode } from "react";
+import "@/styles/site-route.css";
 import { pageGraph } from "@/lib/page";
 import { jsonLd, text, type Language } from "@/lib/site";
 import { Disclosure } from "./Disclosure";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
-import { HashLanding } from "./IntentLink";
+import { HashLanding } from "./HashLanding";
 import { MotionGate } from "./MotionGate";
 import { Spotlight } from "./Spotlight";
 

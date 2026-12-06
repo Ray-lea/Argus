@@ -641,13 +641,25 @@ class Flips {
 // ("全宽"). Without automatic widths the columns keep their designed widths.
 // A width dragged by hand stays as it is.
 let measure: CanvasRenderingContext2D | null | undefined;
+let lastMeasureFont = "";
+const widthCache = new Map<string, number>();
 const SANS = `"Segoe UI Variable Text", "Segoe UI", system-ui, "Microsoft YaHei UI", sans-serif`;
 const DISPLAY = `"Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, "Microsoft YaHei UI", sans-serif`;
-function textWidth(text: string, scale: number, size = 13, weight = 400, family = SANS) {
+export function textWidth(text: string, scale: number, size = 13, weight = 400, family = SANS) {
   measure ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   if (!measure || !text) return 0;
-  measure.font = `${weight} ${size * scale}px ${family}`;
-  return measure.measureText(text).width;
+  const font = `${weight} ${size * scale}px ${family}`;
+  const key = font + "\u0000" + text;
+  const hit = widthCache.get(key);
+  if (hit !== undefined) return hit;
+  if (lastMeasureFont !== font) {
+    measure.font = font;
+    lastMeasureFont = font;
+  }
+  const w = measure.measureText(text).width;
+  if (widthCache.size >= 8000) widthCache.clear();
+  widthCache.set(key, w);
+  return w;
 }
 const labelWidth = (text: string, scale: number) => textWidth(text, scale, 12, 500);
 /** The header's figure above its label: 15 px in the display face. */

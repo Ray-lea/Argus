@@ -1,0 +1,314 @@
+/* Minimal base reset shared by marketing pages and docs (matches Tailwind preflight). */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html,
+  :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    tab-size: 4;
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    text-decoration: underline dotted;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    text-decoration: inherit;
+  }
+  b,
+  strong {
+    font-weight: bolder;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub,
+  sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol,
+  ul,
+  menu {
+    list-style: none;
+  }
+  img,
+  svg,
+  video,
+  canvas,
+  audio,
+  iframe,
+  embed,
+  object {
+    display: block;
+    vertical-align: middle;
+  }
+  img,
+  video {
+    max-width: 100%;
+    height: auto;
+  }
+  button,
+  input,
+  select,
+  optgroup,
+  textarea,
+  ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  textarea {
+    resize: vertical;
+  }
+  button,
+  input:where([type="button"], [type="reset"], [type="submit"]),
+  ::file-selector-button {
+    appearance: button;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+
+/* Shared page root, language font stacks, view transitions and search list containment. */
+@layer site {
+html {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  scroll-padding-block-start: calc(var(--header) + 40px);
+}
+html:lang(zh-TW) {
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
+}
+html:lang(ja) {
+  --font: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+}
+html:lang(ko) {
+  --font: "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+}
+/* The header's height at the widths where its controls wrap (global.css). */
+@media (max-width: 640px) {
+  :root { --header: 98px; }
+}
+@media (max-width: 359px) {
+  :root { --header: 140px; }
+}
+
+/* Element rules for every page, the documentation included: here rather than in
+   global.css, so a page looks the same whether it was loaded directly or
+   reached from another one (styles loaded once stay for the whole visit). */
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--ink-body);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+main {
+  flex: 1;
+}
+::selection {
+  background: var(--selection);
+}
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+figure,
+blockquote {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+p {
+  text-wrap: pretty;
+}
+a {
+  color: inherit;
+  text-underline-offset: 0.22em;
+  text-decoration-thickness: 1px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* The search dialog lays out and paints only the results near the view. */
+#fd-search-list > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+/* Moving between pages (React's ViewTransition around each page, SiteFrame and
+   the docs layout): the page leaves quickly and the next one rises into place
+   once it has gone; the header, outside them, stays, and its mark under the
+   current link slides to the next one. Clicks go through to the new page. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page-exit) {
+  animation: page-out 140ms ease-in both;
+}
+::view-transition-new(.page-enter) {
+  animation: page-in 360ms var(--ease) 100ms both;
+}
+::view-transition-group(.mast-current) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease);
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* Between the two languages' pages the old one dissolves and the new one
+   sharpens into place; the header stays, and the thumb glides across. */
+@media (prefers-reduced-motion: no-preference) {
+  html:active-view-transition-type(lang)::view-transition-old(root) {
+    animation: lang-out 200ms ease-in both;
+  }
+  html:active-view-transition-type(lang)::view-transition-new(root) {
+    animation: lang-in 420ms var(--ease) 60ms both;
+  }
+  html:active-view-transition-type(lang)::view-transition-group(lang-trigger) {
+    animation-duration: 420ms;
+    animation-timing-function: var(--ease);
+  }
+}
+@keyframes lang-out {
+  to {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+@keyframes lang-in {
+  from {
+    opacity: 0;
+    filter: blur(8px);
+  }
+}
+
+/* While the theme changes, the new page spreads from the button (HeaderTools.tsx). */
+:root.is-theme-change :is(.mast, .lang-trigger) {
+  view-transition-name: none;
+}
+:root.is-theme-change::view-transition-old(root),
+:root.is-theme-change::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+}
+
+/* A page reached by a full load fades in over the last one instead of flashing. */
+@view-transition {
+  navigation: auto;
+}

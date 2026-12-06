@@ -6,6 +6,7 @@ import { Segments, Select, Switch } from "./widgets";
 import { Icon, type UiIcon } from "./icons";
 import { Readings, Styles } from "./MonitorReadings";
 import { setWidgets, setMonitor, useShared, type MonitorKind } from "./store";
+import "./monitors-layer.css";
 const sections: [string, string, UiIcon][] = [
   ["托盘", "托盘", "tray"],
   ["桌面监控", "桌面监控", "computer"],

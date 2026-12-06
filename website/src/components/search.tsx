@@ -1,15 +1,26 @@
 "use client";
 import type { SharedProps } from "fumadocs-ui/components/dialog/search";
-import { lazy, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
-// The dialog, its search engine and the Chinese word segmenter load when search
-// is first opened (or hovered, see preloadSearch), not with every page.
-const load = () => import("./search-dialog");
+export interface SearchDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  dialogHandle?: SharedProps["dialogHandle"];
+  standalone?: boolean;
+}
+
+// The dialog, its search engine and minimal standalone CSS load when search
+// is first opened (or hovered in production), not with every page.
+const load = () => import("./search-standalone");
 const Dialog = lazy(load);
 export const preloadSearch = () => void load();
 
-export default function SearchDialog(props: SharedProps) {
-  const [used, setUsed] = useState(false);
-  if (props.open && !used) setUsed(true);
-  return used ? <Dialog {...props} /> : null;
+export default function SearchDialog(props: SearchDialogProps) {
+  const [used, setUsed] = useState(!props.standalone);
+  if ((props.open || !props.standalone) && !used) setUsed(true);
+  return used ? (
+    <Suspense fallback={null}>
+      <Dialog {...props} />
+    </Suspense>
+  ) : null;
 }

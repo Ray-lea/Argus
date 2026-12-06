@@ -7,6 +7,7 @@ import { byMetric } from "./metrics";
 import { store, useShared, setWidgets, setMonitor, type Request } from "./store";
 import { MiniCurve, MonitorFace, Styles, Readings } from "./MonitorReadings";
 import { Button } from "./widgets";
+import "./monitors-layer.css";
 
 // RunCat365's five 32 px silhouettes (`resources/tray/runner/cat_0..4.png`, Apache-2.0).
 const RUNNER_FRAMES = [

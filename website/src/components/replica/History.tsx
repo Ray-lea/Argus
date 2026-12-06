@@ -23,6 +23,7 @@ import { glide } from "./HistoryRaster";
 import { sampleTimes } from "./historySeries";
 import motionConfig from "../../../../resources/motion.json";
 import { DAY, durationLabel, tickLabel, type Span } from "./historyTime";
+import "./history-layer.css";
 import { Navigator, Plot, peakAt, type Lane } from "./HistoryPlot";
 import { HistoryTable, WatchPanel } from "./HistoryTable";
 import RangeDialog from "./HistoryRangeDialog";
@@ -290,14 +291,14 @@ const HistoryPage = memo(function HistoryPage({
     setSelection(null);
     setMode("moment");
   };
-  const zoom = (x: number, delta: number, pan: boolean, keys = false) => {
+  const zoomRef = useRef((_x: number, _delta: number, _pan: boolean, _keys?: boolean) => {});
+  zoomRef.current = (x: number, delta: number, pan: boolean, keys = false) => {
     const phase = instant(),
       a = extent[0] + phase,
       b = extent[1] + phase,
       whole = b - a,
       shown = stop - start;
     const desired = pan ? shown : Math.min(whole, Math.max(Math.min(600, Math.max(30, whole / 5)), shown * (delta > 0 ? 1.4 : 0.7)));
-    // The keys zoom about the pin or the middle and keep following.
     if (keys && cursor === null) {
       setZoomSpan(desired < whole - 1 ? desired : null);
       return;
@@ -309,6 +310,7 @@ const HistoryPage = memo(function HistoryPage({
     onCursor(keys && pinned ? pinned.time : from + x * desired);
     if (!keys) setSelection(null);
   };
+  const zoom = useMemo(() => (x: number, delta: number, pan: boolean, keys = false) => zoomRef.current(x, delta, pan, keys), []);
   useEffect(() => {
     if (cursor === null) setPinned(null);
   }, [cursor]);
@@ -330,20 +332,22 @@ const HistoryPage = memo(function HistoryPage({
   };
   const found = (m: Metric) =>
     [m.long, m.name, m.device ?? "", m.part ?? "", translate(m.long), translate(m.group)].join(" ").toLowerCase().includes(query.trim().toLowerCase());
-  const offered = metrics.filter((m) => m.listed && !settings?.exclude.includes(m.id));
+  const offered = chooser ? metrics.filter((m) => m.listed && !settings?.exclude.includes(m.id)) : [];
   type Line = { kind: "group" | "device"; text: string } | { kind: "none" } | { kind: "reading"; m: Metric; indent: boolean };
   const searching = !!query.trim();
   const lines: Line[] = [];
-  if (settings?.none && !searching) lines.push({ kind: "none" });
-  for (const g of groups) {
-    if (!searching && group && group !== g) continue;
-    const of = offered.filter((m) => m.group === g && (!searching || found(m)));
-    if (!of.length) continue;
-    if (searching || !group) lines.push({ kind: "group", text: g });
-    for (const m of of.filter((m) => !m.device)) lines.push({ kind: "reading", m, indent: false });
-    for (const device of [...new Set(of.filter((m) => m.device).map((m) => m.device!))]) {
-      lines.push({ kind: "device", text: device });
-      for (const m of of.filter((m) => m.device === device)) lines.push({ kind: "reading", m, indent: true });
+  if (chooser) {
+    if (settings?.none && !searching) lines.push({ kind: "none" });
+    for (const g of groups) {
+      if (!searching && group && group !== g) continue;
+      const of = offered.filter((m) => m.group === g && (!searching || found(m)));
+      if (!of.length) continue;
+      if (searching || !group) lines.push({ kind: "group", text: g });
+      for (const m of of.filter((m) => !m.device)) lines.push({ kind: "reading", m, indent: false });
+      for (const device of [...new Set(of.filter((m) => m.device).map((m) => m.device!))]) {
+        lines.push({ kind: "device", text: device });
+        for (const m of of.filter((m) => m.device === device)) lines.push({ kind: "reading", m, indent: true });
+      }
     }
   }
   const choices = lines.filter((l) => l.kind === "none" || l.kind === "reading");
@@ -371,7 +375,7 @@ const HistoryPage = memo(function HistoryPage({
     const below = chooserAnchor.bottom - win.top + 4 + h <= frame.clientHeight - 8 || chooserAnchor.top - win.top - 4 - h < 8;
     el.style.left = left + "px";
     el.style.top = (below ? chooserAnchor.bottom - win.top + 4 : chooserAnchor.top - win.top - 4 - h) + "px";
-  });
+  }, [chooser, chooserAnchor]);
   const choosable = quick.includes(range) && !custom && followSpan === null;
   const pillName =
     rangeName ??

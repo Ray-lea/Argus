@@ -6,13 +6,19 @@ export function graphSnapshot(element: HTMLElement) {
   const sources = element.querySelectorAll("canvas");
   ghost.querySelectorAll("canvas").forEach((canvas, i) => {
     const src = sources[i];
-    if (src?.width && src.height) canvas.getContext("2d")?.drawImage(src, 0, 0);
+    if (src?.width && src.height) {
+      canvas.width = src.width;
+      canvas.height = src.height;
+      canvas.getContext("2d")?.drawImage(src, 0, 0);
+    }
   });
+  ghost.style.minHeight = "0";
   ghost.inert = true;
   ghost.setAttribute("aria-hidden", "true");
   return ghost;
 }
 export function animateGraphSwitch(parent: HTMLElement, ghost: HTMLElement) {
+  parent.querySelectorAll(":scope > .a-graph-ghost").forEach((el) => el.remove());
   ghost.classList.add("a-graph-ghost");
   parent.append(ghost);
   const incoming = parent.firstElementChild as HTMLElement | null;

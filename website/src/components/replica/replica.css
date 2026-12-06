@@ -224,7 +224,7 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   display: flex;
   flex-direction: column;
   height: 100%;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--a-stroke-strong);
   border-radius: 8px;
   background: var(--a-window);
@@ -954,6 +954,30 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   flex: 1;
   min-width: 0;
   min-height: 0;
+  overflow: clip;
+}
+/* Keep visited heavy tabs (Processes, Performance) alive as compositor-only layers:
+   the active pane sits opaque at z-index: 1 covering inset: 0, while hidden panes
+   drop to z-index: 0 + opacity: 0 (both non-inherited, avoiding ~800-element style
+   recalc and full repaint on switch, and avoiding off-screen transform/zoom bugs). */
+.a-page-pane,
+.a-content > .a-processes {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--a-window);
+  contain: layout style;
+}
+.a-page-pane[data-pane-hidden],
+.a-content > .a-processes[data-pane-hidden] {
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
 }
 /* The processes page sets these on the elements that read them (Replica.tsx).
    Registered as not inherited, a new value restyles only that element and
@@ -1241,7 +1265,7 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   display: flex;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   border-radius: 7px;
 }
 .a-work.is-filtered {
@@ -1272,6 +1296,9 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   display: grid;
   grid-template-columns: var(--cols);
   align-items: stretch;
+}
+.a-tbody .a-tr {
+  contain: layout style;
 }
 .a-thead {
   position: relative;
@@ -1818,7 +1845,7 @@ button.a-th:active {
   min-width: 0;
   height: 74px;
   padding: 8px 10px;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--a-stroke);
   border-radius: 6px;
   background: var(--a-surface);
@@ -2175,8 +2202,24 @@ button.a-th:active {
 .a-rail.is-dragging .a-rail-mark {
   transition: none;
 }
+/* Match native cpu.rs `cpu_graphs` flex container so switching overall <-> logical
+   keeps the ghost overlay strictly inside the graph region without jumping surrounding
+   header/legend/stats layout, while keeping min-height: auto so short windows scroll. */
 .a-cpu-graphs {
-  display: contents;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  isolation: isolate;
+}
+.a-cpu-graphs > .a-graph-ghost {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-height: 0;
+  margin: 0;
+  pointer-events: none;
 }
 .a-rail-item:not([aria-current]):hover {
   background: var(--a-hover);
@@ -2206,7 +2249,7 @@ button.a-th:active {
   flex: none;
   width: 76px;
   height: 40px;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
   border-radius: 3px;
   background: var(--a-surface);
@@ -2355,7 +2398,7 @@ button.a-th:active {
    7 px from the sides, 4 px from the top and 3 px from the bottom: over the
    curve, under its readout. */
 @container perf (max-height: 640px) {
-  .a-chart.is-boxed {
+  .a-chart.is-boxed:not(.a-graph-ghost) {
     position: relative;
   }
   .a-chart.is-boxed > .a-chart-caption {
@@ -2380,7 +2423,7 @@ button.a-th:active {
   position: relative;
   flex: none;
   height: 120px;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
   border-radius: 4px;
   background: var(--a-surface);
@@ -6246,9 +6289,6 @@ button.a-th:active {
 .w-styles > button {
   overflow: hidden;
 }
-.a-window:has(.h-scrim) .a-caption {
-  z-index: auto;
-}
 
 .a-sort-held {
   display: flex;
@@ -6328,7 +6368,7 @@ button.a-th:active {
     transition: none;
   }
 }
-.window:has(.argus-app:not(.is-tray) [data-pinned]) {
+.window:has(> .argus-app[data-pinned]:not(.is-tray)) {
   z-index: 5;
 }
 .argus-app[data-motion-off] * {
@@ -6513,17 +6553,4 @@ button.a-th:active {
 /* Paused, it is a plain button with an arrow (history/mod.rs `history_controls`). */
 .h-follow:not([aria-pressed="true"]):before {
   display: none;
-}
-
-.a-cpu-graphs {
-  position: relative;
-  isolation: isolate;
-}
-.a-cpu-graphs > .a-graph-ghost {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2;
-  pointer-events: none;
 }

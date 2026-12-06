@@ -1,6 +1,5 @@
 import { copyFor, localize } from "@/lib/site-i18n";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
-import { DemoLanguage } from "@/components/replica/DemoLanguage";
 import { demoDictionary } from "@/lib/demo";
 import { languageInfo, languages } from "@/lib/languages";
 import AccentPicker from "@/components/home/AccentPicker";
@@ -222,7 +221,6 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
     { label: t.setup.manual, text: aiConfig, code: true },
   ];
   return (
-    <DemoLanguage lang={lang} dictionary={demoDictionary(lang)}>
     <SiteFrame
       lang={lang}
       path="/"
@@ -371,7 +369,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
               <AccentPicker />
             </article>
           )}
-          <article className="cell cell-keys" data-spotlight="" data-rise="2" data-motion="">
+          <article className="cell cell-keys" data-spotlight="" data-rise="2" data-motion="" data-still="">
             <div className="keys" aria-hidden="true">
               <kbd>
                 <span>Ctrl</span>
@@ -389,7 +387,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             <h3>{t.keys[0]}</h3>
             <p>{t.keys[1]}</p>
           </article>
-          <article className="cell cell-native" data-spotlight="" data-rise="3" data-motion="">
+          <article className="cell cell-native" data-spotlight="" data-rise="3" data-motion="" data-still="">
             <h3>{t.native[0]}</h3>
             <p>{t.native[1]}</p>
             <ol className="pipeline" aria-hidden="true">
@@ -447,7 +445,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </tbody>
           </table>
           {(
-            <aside className="cell drop" data-spotlight="" data-motion="" data-markdown="skip">
+            <aside className="cell drop" data-spotlight="" data-motion="" data-still="" data-markdown="skip">
               <h3>{localize(lang, en ? "Drop a file here" : "把文件拖到这里")}</h3>
               <p>{localize(lang, en ? "Only file names are read. Results are simulated in the browser; files stay on the device." : "只读取文件名，在浏览器内演示查询结果，不会上传。")}</p>
               <FileDrop />
@@ -467,7 +465,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
           </p>
         </header>
         <div className="feature-grid">
-          <article className="cell cell-ask" data-spotlight="" data-rise="" data-motion="" data-markdown="skip">
+          <article className="cell cell-ask" data-spotlight="" data-rise="" data-motion="" data-still="" data-markdown="skip">
             <h3>{t.ask[0]}</h3>
             <p>{t.ask[1]}</p>
             <AskAi chats={chats} copy={t.askCopy} tag={languageInfo(lang).tag} />
@@ -554,7 +552,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
       </section>
 
       <section className="site-wrap cta" aria-labelledby="cta-title">
-        <div className="cta-inner" data-spotlight="" data-rise="" data-motion="">
+        <div className="cta-inner" data-spotlight="" data-rise="" data-motion="" data-still="">
           <div className="cta-mark" aria-hidden="true">
             <img src="/assets/argus.svg" width="64" height="64" alt="" />
           </div>
@@ -578,6 +576,5 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
         </div>
       </section>
     </SiteFrame>
-    </DemoLanguage>
   );
 }

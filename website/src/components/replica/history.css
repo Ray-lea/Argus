@@ -430,7 +430,7 @@
 .h-nav-plot {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
 }
 .h-raster canvas {
@@ -638,7 +638,7 @@
   flex: none;
   height: 22px;
   margin: 0 48px;
-  overflow: hidden;
+  overflow: clip;
   color: var(--a-ink-3);
   font-size: calc(11px * var(--a-text));
 }

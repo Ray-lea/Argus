@@ -73,8 +73,11 @@ function enterEase(t: number) {
  * settles with a jump. These keyframes hold each step on a whole screen
  * pixel; the compositor plays them as it plays a CSS animation.
  */
+const activeSlide = new WeakMap<HTMLElement, Animation>();
+
 export function slideIn(el: HTMLElement | null, { x = 0, y = 0, duration = 250, fade = false }) {
   if (!el || el.closest("[data-motion-off]") || (!x && !y && !fade) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  activeSlide.get(el)?.cancel();
   const box = el.getBoundingClientRect(),
     s = el.offsetWidth ? (box.width * devicePixelRatio) / el.offsetWidth : devicePixelRatio;
   const steps = Math.max(1, Math.round(duration / 4)),
@@ -89,7 +92,7 @@ export function slideIn(el: HTMLElement | null, { x = 0, y = 0, duration = 250, 
     if (fade) frame.opacity = 1 - left;
     frames.push(frame);
   }
-  el.animate(frames, { duration, easing: "linear" });
+  activeSlide.set(el, el.animate(frames, { duration, easing: "linear" }));
 }
 
 // Roll away the existing pixels while releasing focus and invoking the command.

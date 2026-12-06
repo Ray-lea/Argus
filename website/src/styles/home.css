@@ -199,7 +199,7 @@
   left: 0;
   width: var(--dw);
   height: calc(var(--dw) * 9 / 16);
-  overflow: hidden;
+  overflow: clip;
   border-radius: calc(15px / var(--k));
   transform: scale(var(--k));
   transform-origin: 0 0;
@@ -227,13 +227,13 @@
   transform: translate(-50%, -50%) scale(var(--k));
   transform-origin: 50% 50%;
 }
-:root:has(.stage.is-full) {
+:root.is-stage-full {
   overflow: hidden;
 }
 .wallpaper {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   background: var(--wall);
   pointer-events: none;
 }
@@ -355,10 +355,10 @@
   bottom: -6px;
   cursor: nwse-resize;
 }
-.window:has(.is-max, .is-tray) .win-edge {
+.window:has(> .argus-app.is-max, > .argus-app.is-tray) .win-edge {
   display: none;
 }
-.window:has(.is-max) {
+.window:has(> .argus-app.is-max) {
   top: 0;
   left: 0;
   width: var(--dw);
@@ -504,18 +504,18 @@
     margin 200ms var(--ease-fluent),
     background-color 200ms;
 }
-.stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus {
+.stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus {
   background: rgb(255 255 255 / 0.06);
 }
-:root[data-theme="light"] .stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus {
+:root[data-theme="light"] .stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus {
   background: rgb(0 0 0 / 0.05);
 }
-.stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus::after {
+.stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus::after {
   width: 16px;
   margin-left: -8px;
   background: var(--accent);
 }
-.stage:has([data-window="exited"]) .tb-argus {
+.stage:has(> .desk > .window > .argus-app[data-window="exited"]) .tb-argus {
   display: none;
 }
 .tb-folder,
@@ -1104,8 +1104,9 @@
   .taskbar {
     animation: taskbar-up 600ms var(--ease-fluent) 520ms both;
   }
+  /* Each keyframe interval of breathe steps 24 times: 12 moves a second. */
   .wallpaper {
-    animation: breathe 18s ease-in-out infinite alternate;
+    animation: breathe 18s steps(24, end) infinite alternate;
   }
   @supports (animation-timeline: view()) {
     .wallpaper .petal {
@@ -1142,7 +1143,41 @@
     transform: translateY(100%);
   }
 }
+/* The wallpaper breathes by at most 7 px a second, at the corners of a
+   1920×1080 desk where it shows only its plain colour, and by about half
+   that where the petals are, under their 36 px blur. Moved 12 times a second
+   it looks as smooth as on every frame, while the desk and every backdrop
+   blur over it are composited a fraction as often: moved on every frame, the
+   drift alone kept the compositor and the GPU busy while the demo was in
+   view. The keyframes follow ease-in-out every 2 seconds. */
 @keyframes breathe {
+  from {
+    transform: scale(1) rotate(0deg);
+  }
+  11.111% {
+    transform: scale(1.00147) rotate(0.0367deg);
+  }
+  22.222% {
+    transform: scale(1.00608) rotate(0.1521deg);
+  }
+  33.333% {
+    transform: scale(1.01391) rotate(0.3477deg);
+  }
+  44.444% {
+    transform: scale(1.0243) rotate(0.6074deg);
+  }
+  55.556% {
+    transform: scale(1.0357) rotate(0.8926deg);
+  }
+  66.667% {
+    transform: scale(1.04609) rotate(1.1523deg);
+  }
+  77.778% {
+    transform: scale(1.05392) rotate(1.3479deg);
+  }
+  88.889% {
+    transform: scale(1.05853) rotate(1.4633deg);
+  }
   to {
     transform: scale(1.06) rotate(1.5deg);
   }
@@ -2569,14 +2604,27 @@
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-/* The nickname as script outlines; its box holds the loops and tails. */
+/* The nickname as script outlines, painted through the outline file as a mask
+   (one request instead of the path twice in the HTML and its RSC payload). */
 .thanks-signature {
   display: block;
   max-width: 100%;
   height: auto;
   margin-top: 2px;
   font-size: 3.75rem;
-  fill: currentColor;
+  background: currentColor;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+/* Forced colours would paint the background as Canvas, the page's own colour,
+   and the name would vanish; draw it in the text colour instead. */
+@media (forced-colors: active) {
+  .thanks-signature {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 .thanks-note {
   margin-top: 10px;
@@ -2709,7 +2757,7 @@
   display: grid;
   justify-items: center;
   gap: 14px;
-  overflow: hidden;
+  overflow: clip;
   padding: clamp(48px, 7vw, 96px) 24px;
   border: 1px solid var(--stroke);
   border-radius: 20px;
@@ -2826,7 +2874,7 @@
   height: 10px;
   border-radius: 5px;
   background: var(--surface-2);
-  overflow: hidden;
+  overflow: clip;
 }
 .latency-fill {
   position: absolute;

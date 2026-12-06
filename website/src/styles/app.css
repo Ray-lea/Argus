@@ -1,24 +1,12 @@
 /* The site's own styles sit above Tailwind's reset and below Fumadocs'
-   components and utilities, so home-page rules never restyle the docs. */
-@layer theme, base, site, components, utilities;
-
-/* Fumadocs ships its component styles prebuilt; only our own files are
-   scanned, so plain class names in the home page (.grid, .table) never
-   pick up utilities. */
-@import "tailwindcss" source(none);
-@source "../components/search-dialog.tsx";
-@source "../app";
-/* The same imports as fumadocs.dev. */
-@import "fumadocs-ui/css/neutral.css";
-@import "fumadocs-ui/css/generated/spacious.css";
-@import "fumadocs-ui/css/preset.css";
+   components and utilities, so site rules never restyle the docs.
+   Marketing pages load site-route.css via SiteFrame; documentation loads
+   docs-route.css via the docs layout; search dialog loads its own minimal CSS on demand.
+   Tailwind's `properties` layer (the --tw-* defaults for browsers without
+   @property: Safari before 16.4, Firefox before 128) must come first, as in
+   Tailwind's own output: named later, by the route styles, it would outrank
+   the utilities and reset their variables. */
+@layer properties, theme, base, site, search-dialog, components, utilities;
 
 @import "./tokens.css" layer(site);
-@import "./global.css" layer(site);
-@import "./docs.css";
-
-/* A page reached by a full load (the other language, or the documentation
-   from the English site) fades in over the last one instead of flashing. */
-@view-transition {
-  navigation: auto;
-}
+@import "./shared.css";
