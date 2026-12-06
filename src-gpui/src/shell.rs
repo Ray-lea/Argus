@@ -351,8 +351,10 @@ pub fn apply_language(app: &Host) {
     app.emit(HostEvent::LanguageChanged);
 }
 
-pub fn tray_tooltip(usage: &str) -> String {
-    format!("{}\n{usage}", app_title())
+fn tray_usage(load: u8, memory: f64) -> (String, u8) {
+    let memory = memory.round().clamp(0., 100.) as u8;
+    let usage = argus_core::tr!("tray.tooltip", cpu = load, memory = memory);
+    (format!("{}\n{usage}", app_title()), memory)
 }
 
 pub fn build_tray(app: &Host) -> anyhow::Result<()> {
@@ -698,7 +700,7 @@ fn tray_cpu(
 }
 
 /// A new sample for the tray: its tooltip, CPU load and memory use.
-pub fn set_tray_reading(_app: &Host, text: &str, cpu: f64, memory: u8) {
+pub fn set_tray_reading(cpu: f64, memory: f64) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
         let (load, level) = tray_cpu(
             cpu,
@@ -706,7 +708,8 @@ pub fn set_tray_reading(_app: &Host, text: &str, cpu: f64, memory: u8) {
             &mut TRAY_HEAT.lock().unwrap(),
             Instant::now(),
         );
-        worker.reading(text, load, level, memory);
+        let (text, memory) = tray_usage(load, memory);
+        worker.reading(&text, load, level, memory);
     }
 }
 
@@ -769,8 +772,21 @@ mod tray_level_tests {
     use argus_view_logic::heat::Heat;
     use std::time::Instant;
 
-    /// The CPU loads of samples (`f32`, as `set_tray_reading` gets them
-    /// widened), measured as the monitors measure them.
+    #[test]
+    fn tooltip_percentages_match_the_icon_at_half_values() {
+        let (load, _) = tray_cpu(
+            80.5,
+            &Thresholds::default(),
+            &mut Heat::default(),
+            Instant::now(),
+        );
+        let expected = argus_core::tr!("tray.tooltip", cpu = "81", memory = "63");
+        let (text, memory) = super::tray_usage(load, 62.5);
+        assert_eq!((load, memory), (81, 63));
+        assert!(text.ends_with(&expected));
+    }
+
+    /// CPU samples are widened from f32 before threshold comparison.
     #[test]
     fn the_tray_measures_the_load_as_the_monitors_do() {
         let shown = |high: f64, load: f32| {

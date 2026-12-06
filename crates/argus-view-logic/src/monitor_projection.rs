@@ -1986,6 +1986,36 @@ mod tests {
     }
 
     #[test]
+    fn whole_degrees_agree_with_the_integer_temperature_limit() {
+        let mut snap = snapshot();
+        snap.hardware.gpus[1].temperature = Some(70.5);
+        let limit = Limit {
+            high: Some(71.),
+            ..Default::default()
+        };
+        let thresholds = Thresholds([("gpuTemperature".to_owned(), limit)].into());
+        for decimals in [Decimals::Auto, Decimals::None] {
+            let mut shown = super::gauges(
+                Some(&snap),
+                &[Reading::from(Metric::GpuTemperature)],
+                false,
+                &thresholds,
+            );
+            write_values(
+                &mut shown,
+                &ValueFormat {
+                    decimals,
+                    ..Default::default()
+                },
+                &mut Recent::default(),
+                Some(1),
+            );
+            assert_eq!(shown[0].level, Level::High);
+            assert_eq!(texts(&shown[0]), ["71 °C"]);
+        }
+    }
+
+    #[test]
     fn values_are_measured_to_the_precision_of_their_limits() {
         let bounds = |high: f64, critical: Option<f64>, rate: bool| Bounds {
             high: Some(high),

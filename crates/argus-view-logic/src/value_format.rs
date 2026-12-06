@@ -78,7 +78,7 @@ pub fn write(figure: Figure, format: &ValueFormat, units: ByteUnit) -> String {
         }
         Unit::Celsius => match format.decimals {
             Decimals::One => number!("{:.1} °C", tenths(value)),
-            Decimals::Auto | Decimals::None => number!("{value:.0} °C"),
+            Decimals::Auto | Decimals::None => number!("{:.0} °C", value.round()),
         },
         Unit::Rate { bits } => rate(value.max(0.), bits, format, units),
     }
