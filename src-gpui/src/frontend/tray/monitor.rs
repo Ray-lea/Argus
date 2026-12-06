@@ -646,7 +646,7 @@ impl Flyout {
         // see-through.
         let raised = div()
             .absolute()
-            .left(at.x)
+            .left_at(at.x)
             .top(at.y)
             .w(lift.start.size.width)
             .rounded(px(6.))

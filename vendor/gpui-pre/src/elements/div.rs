@@ -2147,6 +2147,9 @@ impl Element for Div {
                 }
 
                 window.with_image_cache(image_cache, |window| {
+                    // Argus patch: content overflows to the left of a mirrored
+                    // interface, and scrolling brings it in from there.
+                    let scroll_offset = crate::mirrored_scroll_offset(scroll_offset);
                     window.with_element_offset(scroll_offset, |window| {
                         if let Some(order_fn) = &self.prepaint_order_fn {
                             let order = order_fn(window, cx);

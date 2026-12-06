@@ -716,7 +716,10 @@ impl AnyElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Size<Pixels> {
-        self.0.layout_as_root(available_space, window, cx)
+        let size = self.0.layout_as_root(available_space, window, cx);
+        // Argus patch: see `Window::mirror_roots_in`.
+        crate::window::argus_mirror::note_root_width(size.width);
+        size
     }
 
     /// Prepaints this element at the given absolute origin.
@@ -727,7 +730,11 @@ impl AnyElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<FocusHandle> {
-        window.with_absolute_element_offset(origin, |window| self.prepaint(window, cx))
+        // Argus patch: see `Window::mirror_roots_in`.
+        let (origin, lane) = crate::window::argus_mirror::root_origin(origin);
+        let focus = window.with_absolute_element_offset(origin, |window| self.prepaint(window, cx));
+        crate::window::argus_mirror::resume_roots(lane);
+        focus
     }
 
     /// Performs layout on this element in the available space, then prepaints it at the given absolute origin.

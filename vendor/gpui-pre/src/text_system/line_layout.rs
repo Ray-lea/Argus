@@ -18,7 +18,9 @@ use super::LineWrapper;
 #[path = "line_layout/argus_rtl_wrap.rs"]
 mod argus_rtl_wrap;
 pub(crate) use argus_rtl_wrap::direction_generation;
-pub use argus_rtl_wrap::{is_right_to_left_paragraph, set_right_to_left_interface};
+pub use argus_rtl_wrap::{
+    is_right_to_left_interface, is_right_to_left_paragraph, set_right_to_left_interface,
+};
 #[path = "line_layout/argus_bidi_index.rs"]
 mod argus_bidi_index;
 

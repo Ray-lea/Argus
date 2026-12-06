@@ -14,3 +14,30 @@ pub(super) fn color_at(runs: &[DecorationRun], index: usize) -> Option<Hsla> {
         (index < end).then_some(run.color)
     })
 }
+
+/// `align` in the interface's direction: a right-to-left interface lays out
+/// as the mirror image of a left-to-right one (`crate::taffy`'s
+/// `argus_mirror`), so text starts at the right of its box and figures
+/// aligned to the right end at its left.
+pub(super) fn mirrored(align: &TextAlign) -> TextAlign {
+    let mirrored = crate::is_right_to_left_interface() && !PAINTING_PHYSICAL.get();
+    match align {
+        TextAlign::Left if mirrored => TextAlign::Right,
+        TextAlign::Right if mirrored => TextAlign::Left,
+        other => *other,
+    }
+}
+
+thread_local! {
+    static PAINTING_PHYSICAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Paints with `f` what a part of the interface laid out left to right in any
+/// interface holds (`Window::keep_physical_layout`): its text keeps the
+/// alignment it asks for.
+pub fn paint_physical<R>(f: impl FnOnce() -> R) -> R {
+    let outer = PAINTING_PHYSICAL.replace(true);
+    let result = f();
+    PAINTING_PHYSICAL.set(outer);
+    result
+}

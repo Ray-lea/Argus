@@ -1473,7 +1473,7 @@ impl Plot for TimePlot {
             )
             .child(dots)
             .child(layered(tip));
-        Some(overlay.into_any_element())
+        Some(physical(overlay).into_any_element())
     }
 }
 impl TimePlot {
@@ -1723,7 +1723,8 @@ impl Desktop {
                 }),
         );
         if let Some(bottom) = bottom {
-            frame = frame.child(caption_row(bottom));
+            // Under the time axis, which runs left to right in any interface.
+            frame = frame.child(physical(caption_row(bottom)));
         }
         if !look.legend.is_empty() {
             frame = frame.child(

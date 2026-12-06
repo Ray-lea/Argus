@@ -1,3 +1,5 @@
+#[path = "style/argus_mirror.rs"]
+mod argus_mirror;
 use std::{
     hash::{Hash, Hasher},
     iter, mem,
@@ -744,10 +746,12 @@ impl Style {
         }
 
         let rem_size = window.rem_size();
-        let corner_radii = self
-            .corner_radii
-            .to_pixels(rem_size)
-            .clamp_radii_for_quad_size(bounds.size);
+        // Argus patch: see `argus_mirror`.
+        let corner_radii = argus_mirror::corners(
+            self.corner_radii
+                .to_pixels(rem_size)
+                .clamp_radii_for_quad_size(bounds.size),
+        );
 
         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
 
@@ -785,7 +789,7 @@ impl Style {
         continuation(window, cx);
 
         if self.is_border_visible() {
-            let border_widths = self.border_widths.to_pixels(rem_size);
+            let border_widths = argus_mirror::edges(self.border_widths.to_pixels(rem_size));
             let mut background = self.border_color.unwrap_or_default();
             background.a = 0.;
             window.paint_quad(quad(

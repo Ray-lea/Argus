@@ -294,11 +294,9 @@ impl Desktop {
         unit: Option<String>,
         note: Option<String>,
     ) -> AnyElement {
-        let value = div()
-            .flex()
-            .items_baseline()
-            .child(value.into())
-            .when_some(unit, |d, unit| {
+        let value = left_to_right(div().flex().items_baseline().child(value.into()).when_some(
+            unit,
+            |d, unit| {
                 d.child(
                     div()
                         .ml(px(2.))
@@ -306,8 +304,9 @@ impl Desktop {
                         .text_color(self.nav.palette.muted)
                         .child(unit),
                 )
-            })
-            .into_any_element();
+            },
+        ))
+        .into_any_element();
         self.stat_element(title, value, note)
     }
     fn stat_element(

@@ -9,6 +9,7 @@ use std::{ops::Range, sync::Arc};
 
 #[path = "line/argus_bidi_color.rs"]
 mod argus_bidi_color;
+pub use argus_bidi_color::paint_physical;
 
 /// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
 ///
@@ -964,7 +965,8 @@ fn aligned_origin_x(
 
     let line_width = end_of_line - last_glyph_x;
 
-    match align {
+    // Argus patch: see `argus_bidi_color::mirrored`.
+    match argus_bidi_color::mirrored(align) {
         TextAlign::Left => origin.x,
         TextAlign::Center => (origin.x * 2.0 + align_width - line_width) / 2.0,
         TextAlign::Right => origin.x + align_width - line_width,

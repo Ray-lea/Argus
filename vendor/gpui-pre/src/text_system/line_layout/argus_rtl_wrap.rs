@@ -33,6 +33,11 @@ pub(crate) fn direction_generation() -> usize {
     DIRECTION_GENERATION.load(std::sync::atomic::Ordering::Acquire)
 }
 
+/// Whether the interface is written in a right-to-left language.
+pub fn is_right_to_left_interface() -> bool {
+    RIGHT_TO_LEFT_INTERFACE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Whether `c` is a Hebrew or Arabic letter: a strong right-to-left
 /// character. Digits and signs of those blocks (Arabic-Indic digits are of
 /// bidi class AN) are not.
@@ -47,7 +52,7 @@ fn right_to_left_letter(c: char) -> bool {
 /// right-to-left interface, it holds such a letter at all. The platform text
 /// system lays such a line out right to left.
 pub fn is_right_to_left_paragraph(text: &str) -> bool {
-    if RIGHT_TO_LEFT_INTERFACE.load(std::sync::atomic::Ordering::Relaxed) {
+    if is_right_to_left_interface() {
         return text.chars().any(right_to_left_letter);
     }
     text.chars()

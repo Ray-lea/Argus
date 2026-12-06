@@ -646,7 +646,7 @@ impl Desktop {
                                     - px(2.)
                                     - theme::dimension("navigationIndicatorHeight"),
                             )
-                            .left(marker_x)
+                            .left_at(marker_x)
                             .w(marker_width)
                             .h(theme::dimension("navigationIndicatorHeight"))
                             .rounded(px(2.))
@@ -1019,7 +1019,7 @@ impl Desktop {
                         .inset_0(),
                     )
                     .absolute()
-                    .left(centered.max(left).min(right - width))
+                    .left_at(centered.max(left).min(right - width))
                     .top((height - px(32.)) / 2.)
                     .w(width);
                 toolbar = toolbar.child(search);

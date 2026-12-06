@@ -1112,7 +1112,14 @@ impl NativeTable {
                     icon("ChevronRight", p.muted)
                         .size(px(12.))
                         .when(expanded, |i| {
-                            i.rotate(gpui_kit::gpui::radians(std::f32::consts::FRAC_PI_2))
+                            // Down from either side: the chevron points left
+                            // in a right-to-left interface.
+                            let quarter = if gpui_kit::gpui::is_right_to_left_interface() {
+                                -std::f32::consts::FRAC_PI_2
+                            } else {
+                                std::f32::consts::FRAC_PI_2
+                            };
+                            i.rotate(gpui_kit::gpui::radians(quarter))
                         }),
                 )
                 // Its press never reaches the row: the row's double-click does

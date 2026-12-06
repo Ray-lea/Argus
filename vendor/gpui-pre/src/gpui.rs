@@ -147,7 +147,7 @@ pub use style::*;
 pub use styled::*;
 pub use subscription::*;
 pub use svg_renderer::*;
-pub use taffy::{AvailableSpace, LayoutId};
+pub use taffy::{AvailableSpace, LayoutId, mirrored_scroll_offset};
 pub use text_system::*;
 pub use util::argus_layout::*;
 pub use util::{FutureExt, Timeout};
