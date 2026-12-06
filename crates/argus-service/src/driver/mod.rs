@@ -53,6 +53,10 @@ const DOWNLOAD_FAILED: u32 = 0x2000_0101;
 const PACKAGE_INVALID: u32 = 0x2000_0102;
 const SIGNATURE_INVALID: u32 = 0x2000_0103;
 const FOREIGN_DRIVER: u32 = 0x2000_0104;
+const FOREIGN_DRIVER_SERVICE_TYPE: u32 = 0x2000_0110;
+const FOREIGN_DRIVER_DRIVER_PATH: u32 = 0x2000_0111;
+const FOREIGN_DRIVER_THIRD_PARTY_LOCATION: u32 = 0x2000_0112;
+const FOREIGN_DRIVER_IDENTITY: u32 = 0x2000_0113;
 const NOT_READY: u32 = 0x2000_0105;
 const UNSAFE_DRIVER_PATH: u32 = 0x2000_0106;
 const WRITABLE_DRIVER_STORE: u32 = 0x2000_0107;
@@ -65,6 +69,26 @@ const MIN_DEVICE_VERSION: u32 = (MIN_VERSION.0 << 16) | (MIN_VERSION.1 << 8) | M
 const INSTALL_ARGS: [&str; 2] = ["-install", "-silent"];
 const UNINSTALL_ARGS: [&str; 2] = ["-uninstall", "-silent"];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ForeignDriverReason {
+    ServiceType,
+    DriverPath,
+    ThirdPartyLocation,
+    VersionIdentity,
+}
+
+impl ForeignDriverReason {
+    fn code(self) -> u32 {
+        match self {
+            Self::ServiceType => FOREIGN_DRIVER_SERVICE_TYPE,
+            Self::DriverPath => FOREIGN_DRIVER_DRIVER_PATH,
+            Self::ThirdPartyLocation => FOREIGN_DRIVER_THIRD_PARTY_LOCATION,
+            Self::VersionIdentity => FOREIGN_DRIVER_IDENTITY,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum DriverError {
@@ -73,7 +97,10 @@ pub enum DriverError {
     Download,
     PackageInvalid,
     SignatureInvalid,
-    ForeignDriver,
+    ForeignDriver {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<ForeignDriverReason>,
+    },
     NotReady,
     UnsafeDriverPath,
     WritableDriverStore,
@@ -82,10 +109,18 @@ pub enum DriverError {
     DeviceDisabled,
     Cancelled,
     StartTimeout,
-    DriverInUse { code: u32 },
-    Reboot { code: Option<u32> },
-    Service { issue: util::ServiceIssue },
-    Text { message: String },
+    DriverInUse {
+        code: u32,
+    },
+    Reboot {
+        code: Option<u32>,
+    },
+    Service {
+        issue: util::ServiceIssue,
+    },
+    Text {
+        message: String,
+    },
 }
 
 impl DriverError {
@@ -96,7 +131,10 @@ impl DriverError {
             Self::Download => argus_core::diagnostics::code(DOWNLOAD_FAILED).into(),
             Self::PackageInvalid => argus_core::diagnostics::code(PACKAGE_INVALID).into(),
             Self::SignatureInvalid => argus_core::diagnostics::code(SIGNATURE_INVALID).into(),
-            Self::ForeignDriver => argus_core::diagnostics::code(FOREIGN_DRIVER).into(),
+            Self::ForeignDriver { reason } => argus_core::diagnostics::code(
+                reason.map_or(FOREIGN_DRIVER, ForeignDriverReason::code),
+            )
+            .into(),
             Self::NotReady => argus_core::diagnostics::code(NOT_READY).into(),
             Self::UnsafeDriverPath => argus_core::diagnostics::code(UNSAFE_DRIVER_PATH).into(),
             Self::WritableDriverStore => {
@@ -128,7 +166,19 @@ fn error_from_code(code: u32, install_dir: Option<&Path>) -> DriverError {
         DOWNLOAD_FAILED => DriverError::Download,
         PACKAGE_INVALID => DriverError::PackageInvalid,
         SIGNATURE_INVALID => DriverError::SignatureInvalid,
-        FOREIGN_DRIVER => DriverError::ForeignDriver,
+        FOREIGN_DRIVER => DriverError::ForeignDriver { reason: None },
+        FOREIGN_DRIVER_SERVICE_TYPE => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::ServiceType),
+        },
+        FOREIGN_DRIVER_DRIVER_PATH => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::DriverPath),
+        },
+        FOREIGN_DRIVER_THIRD_PARTY_LOCATION => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::ThirdPartyLocation),
+        },
+        FOREIGN_DRIVER_IDENTITY => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::VersionIdentity),
+        },
         NOT_READY => DriverError::NotReady,
         UNSAFE_DRIVER_PATH => DriverError::UnsafeDriverPath,
         WRITABLE_DRIVER_STORE => DriverError::WritableDriverStore,
@@ -534,8 +584,8 @@ pub fn verify_installer_download() -> std::result::Result<&'static str, DriverEr
 mod tests {
     use super::plan::{missing_node_plan, package_version, parse_version, plan, reuse_or_inspect};
     use super::probe::{
-        Inspection, driver_path_error, image_path, image_version, protect_setup_path,
-        service_device_version,
+        Inspection, check_original_filename, check_service_type, driver_path_error, image_path,
+        image_version, protect_setup_path, service_device_version,
     };
     use super::*;
     use std::path::PathBuf;
@@ -665,7 +715,7 @@ mod tests {
         let unsigned = Path::new(&root).join("2.0.1/files/11/PawnIO.sys");
         assert_eq!(
             image_version(&unsigned, &mut Inspection::default()),
-            Err(FOREIGN_DRIVER)
+            Err(FOREIGN_DRIVER_IDENTITY)
         );
         package::verify(
             &Path::new(&root).join("2.0.1/PawnIO_setup.exe"),
@@ -795,8 +845,8 @@ mod tests {
             Path::new(r"C:\Program Files"),
             &mut trace,
         );
-        assert!(result.is_err());
-        let line = trace.summary(&Err(FOREIGN_DRIVER));
+        assert_eq!(result, Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION));
+        let line = trace.summary(&result.map(|_| Plan::Start));
         assert!(line.contains("image location policy") && line.contains("outside supported roots"));
         // The rejected path is kept, with the account's profile folder named
         // `<user>` as every logged path is (`diagnostics::path`).
@@ -807,29 +857,29 @@ mod tests {
         assert!(!line.contains("Private Person"), "{line}");
         assert!(line.contains("image_path="));
         let mut trace = Inspection::default();
-        assert!(
-            image_path(
-                r"C:\Program Files\Other Monitor\PawnIO.sys",
-                Path::new(r"C:\Windows"),
-                Path::new(r"C:\Program Files"),
-                &mut trace
-            )
-            .is_err()
+        let result = image_path(
+            r"C:\Program Files\Other Monitor\PawnIO.sys",
+            Path::new(r"C:\Windows"),
+            Path::new(r"C:\Program Files"),
+            &mut trace,
         );
-        let line = trace.summary(&Err(FOREIGN_DRIVER));
+        assert_eq!(result, Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION));
+        let line = trace.summary(&result.map(|_| Plan::Start));
         assert!(line.contains("other Program Files location"));
         assert!(line.contains("Other Monitor"));
         let mut trace = Inspection::default();
-        assert!(
-            image_path(
-                r#""C:\Program Files\PawnIO\PawnIO.sys" --password secret"#,
-                Path::new(r"C:\Windows"),
-                Path::new(r"C:\Program Files"),
-                &mut trace
-            )
-            .is_err()
+        let result = image_path(
+            r#""C:\Program Files\PawnIO\PawnIO.sys" --password secret"#,
+            Path::new(r"C:\Windows"),
+            Path::new(r"C:\Program Files"),
+            &mut trace,
         );
-        assert!(!trace.summary(&Err(FOREIGN_DRIVER)).contains("secret"));
+        assert_eq!(result, Err(FOREIGN_DRIVER_DRIVER_PATH));
+        assert!(
+            !trace
+                .summary(&result.map(|_| Plan::Start))
+                .contains("secret")
+        );
     }
 
     #[test]
@@ -935,6 +985,139 @@ mod tests {
             r"C:\Program Files\PawnIO-other\PawnIO.sys",
         ] {
             assert!(image_path(path, windows, programs, &mut Inspection::default()).is_err());
+        }
+    }
+
+    #[test]
+    fn foreign_driver_checks_report_distinct_reasons() {
+        let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+
+        let mut third_party_trace = Inspection::default();
+        let third_party_code = image_path(
+            r"\??\G:\Tools\Flydigi Space Station\Driver\PawnIO.sys",
+            windows,
+            programs,
+            &mut third_party_trace,
+        )
+        .unwrap_err();
+
+        let mut bad_name_trace = Inspection::default();
+        let bad_name_code = image_path(
+            r"C:\Windows\System32\drivers\Other.sys",
+            windows,
+            programs,
+            &mut bad_name_trace,
+        )
+        .unwrap_err();
+
+        let dummy_path = std::env::temp_dir().join(format!(
+            "argus-foreign-identity-{:?}.sys",
+            unsafe { CoCreateGuid() }.unwrap()
+        ));
+        fs::write(&dummy_path, b"not-a-valid-pawnio-driver").unwrap();
+        let mut identity_trace = Inspection::default();
+        let identity_code = legacy::verify_image(&dummy_path, &mut identity_trace).unwrap_err();
+        let _ = fs::remove_file(&dummy_path);
+
+        assert_ne!(third_party_code, bad_name_code);
+        assert_ne!(third_party_code, identity_code);
+        assert_ne!(bad_name_code, identity_code);
+        assert_ne!(
+            error_from_code(third_party_code, None),
+            error_from_code(bad_name_code, None)
+        );
+        assert_ne!(
+            error_from_code(third_party_code, None),
+            error_from_code(identity_code, None)
+        );
+        assert!(argus_core::diagnostics::code(third_party_code).contains("third-party"));
+        assert!(argus_core::diagnostics::code(bad_name_code).contains("driver path"));
+        assert!(argus_core::diagnostics::code(identity_code).contains("version identity"));
+    }
+
+    #[test]
+    fn foreign_driver_service_type_and_original_filename_checks() {
+        assert_eq!(check_service_type(SERVICE_KERNEL_DRIVER), Ok(()));
+        assert_eq!(
+            check_service_type(SERVICE_WIN32_OWN_PROCESS),
+            Err(FOREIGN_DRIVER_SERVICE_TYPE)
+        );
+        assert_eq!(
+            check_service_type(SERVICE_FILE_SYSTEM_DRIVER),
+            Err(FOREIGN_DRIVER_SERVICE_TYPE)
+        );
+
+        let mut trace = Inspection::default();
+        assert_eq!(
+            check_original_filename(Some("PawnIO.sys"), &mut trace),
+            Ok(())
+        );
+        assert_eq!(trace.original_name_matches, Some(true));
+
+        let mut trace = Inspection::default();
+        assert_eq!(
+            check_original_filename(Some("OtherDriver.sys"), &mut trace),
+            Err(FOREIGN_DRIVER_IDENTITY)
+        );
+        assert_eq!(trace.original_name_matches, Some(false));
+
+        let mut trace = Inspection::default();
+        assert_eq!(
+            check_original_filename(None, &mut trace),
+            Err(FOREIGN_DRIVER_IDENTITY)
+        );
+        assert_eq!(trace.original_name_matches, None);
+
+        let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+        for path in [
+            r"\??\G:\Tools\Flydigi Space Station\Driver\PawnIO.sys",
+            r"C:\Program Files\Other Monitor\PawnIO.sys",
+            r"C:\Users\Public\PawnIO.sys",
+        ] {
+            assert_eq!(
+                image_path(path, windows, programs, &mut Inspection::default()),
+                Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION),
+                "{path}"
+            );
+        }
+        for path in [
+            r"C:\Windows\System32\drivers\Other.sys",
+            r"C:\Windows\System32\drivers\..\PawnIO.sys",
+            r"\\server\share\PawnIO.sys",
+            r"relative\PawnIO.sys",
+            r#""C:\Program Files\PawnIO\PawnIO.sys" --arg"#,
+        ] {
+            assert_eq!(
+                image_path(path, windows, programs, &mut Inspection::default()),
+                Err(FOREIGN_DRIVER_DRIVER_PATH),
+                "{path}"
+            );
+        }
+
+        for (code, expected) in [
+            (FOREIGN_DRIVER, None),
+            (
+                FOREIGN_DRIVER_SERVICE_TYPE,
+                Some(ForeignDriverReason::ServiceType),
+            ),
+            (
+                FOREIGN_DRIVER_DRIVER_PATH,
+                Some(ForeignDriverReason::DriverPath),
+            ),
+            (
+                FOREIGN_DRIVER_THIRD_PARTY_LOCATION,
+                Some(ForeignDriverReason::ThirdPartyLocation),
+            ),
+            (
+                FOREIGN_DRIVER_IDENTITY,
+                Some(ForeignDriverReason::VersionIdentity),
+            ),
+        ] {
+            let err = error_from_code(code, None);
+            assert_eq!(err, DriverError::ForeignDriver { reason: expected });
+            assert!(err.diagnostic().contains(&format!("0x{code:08x}")));
         }
     }
 
