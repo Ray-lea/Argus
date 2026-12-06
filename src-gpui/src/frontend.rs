@@ -344,10 +344,7 @@ struct Desktop {
     pending: HashMap<u64, Pending>,
     /// Settings commands waiting for the one in flight to answer, in the
     /// order they were made (`backend::admission`).
-    settings_queue: std::collections::VecDeque<(
-        crate::app_command::AppCommand,
-        crate::app_command::RequestMeta,
-    )>,
+    settings_queue: backend::settings_edit::SettingsQueue,
     next_request: u64,
     interval: u64,
     paused: bool,

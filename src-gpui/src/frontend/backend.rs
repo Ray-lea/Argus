@@ -7,9 +7,11 @@ use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
 mod admission;
 mod failure_texts;
+pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
 
 use admission::Admission;
+use settings_edit::SettingsEdit;
 
 fn navigation_row<'a>(
     rows: &'a [Row],
@@ -92,7 +94,7 @@ impl Desktop {
         match admission::admit(cache.as_ref(), awaited, command.is_main_thread()) {
             Admission::Send => {}
             Admission::Queue => {
-                self.settings_queue.push_back((command, meta));
+                self.settings_queue.push(command, meta);
                 return;
             }
             Admission::Skip => return,
@@ -161,10 +163,60 @@ impl Desktop {
     /// fixture does not carry out) lets the next go straight away.
     fn send_queued_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         while !self.awaits(&Answer::Settings) {
-            let Some((command, meta)) = self.settings_queue.pop_front() else {
-                return;
-            };
-            self.request(command, Some(Answer::Settings), meta, window, cx);
+            match self.settings_queue.next(&self.held.settings.settings) {
+                None => return,
+                Some(Ok((command, meta))) => {
+                    self.request(command, Some(Answer::Settings), meta, window, cx);
+                }
+                Some(Err(held)) => self.already_held(held, window, cx),
+            }
+        }
+    }
+
+    /// A change to a group of settings found them holding it already as it
+    /// was sent (`settings_edit::Held`): a rule for the program asked for is
+    /// shown in place of a new one. A rule asked for while a command was in
+    /// flight is opened now, from the rules held.
+    fn already_held(
+        &mut self,
+        held: settings_edit::Held,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match held {
+            settings_edit::Held::Same => {}
+            settings_edit::Held::Rule(id) => {
+                self.nav.focus_rule = Some((id, Instant::now()));
+                cx.notify();
+            }
+            settings_edit::Held::Open(name) => self.add_rule_for(&name, window, cx),
+        }
+    }
+
+    /// Saves a change to a group of settings that one command saves as a
+    /// whole (`settings_edit`): the command is made from the settings held
+    /// as it is sent, so that a change to the group still waiting before it
+    /// stays made.
+    pub(in crate::frontend) fn edit_settings(
+        &mut self,
+        edit: SettingsEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let in_flight = self.awaits(&Answer::Settings);
+        match self
+            .settings_queue
+            .ask(edit, &self.held.settings.settings, in_flight)
+        {
+            Some(Ok(command)) => self.request(
+                command,
+                Some(Answer::Settings),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
+            Some(Err(held)) => self.already_held(held, window, cx),
+            None => {}
         }
     }
 

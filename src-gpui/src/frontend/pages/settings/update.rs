@@ -2,17 +2,10 @@
 //! the check schedule, channel, route and proxy, and the version and kind of
 //! this build, which the About page and the tray show as well.
 use super::*;
+use crate::frontend::backend::settings_edit::{UpdateChange, typed_proxy, update_settings};
 use crate::frontend::widgets::{ButtonExt, Field, Tone};
 use crate::settings::{UpdateChannel, UpdateRoute};
 use crate::updater::UpdatePhase;
-
-/// One of the update settings, which a single command saves together.
-enum UpdateChange {
-    Check(bool),
-    Channel(UpdateChannel),
-    Route(UpdateRoute),
-    Proxy(String),
-}
 
 /// The channels on offer, each with the text that names it.
 const CHANNELS: [(UpdateChannel, &str); 2] = [
@@ -32,40 +25,18 @@ impl Desktop {
 
     /// Saves the update settings with `change` made to them.
     fn save_update(&mut self, change: UpdateChange, window: &mut Window, cx: &mut Context<Self>) {
-        let settings = &self.held.settings;
-        let mut check = settings.update_check;
-        let mut channel = settings.update_channel;
-        let mut route = settings.update_route;
-        let mut proxy = settings.update_proxy.clone();
-        match change {
-            UpdateChange::Check(to) => check = to,
-            UpdateChange::Channel(to) => channel = to,
-            UpdateChange::Route(to) => route = to,
-            UpdateChange::Proxy(to) => proxy = to,
-        }
-        self.request(
-            crate::app_command::AppCommand::SetUpdateSettings {
-                check,
-                channel,
-                route,
-                proxy,
-            },
-            Some(Answer::Settings),
-            crate::app_command::RequestMeta::default(),
-            window,
-            cx,
-        );
+        self.edit_settings(update_settings(change), window, cx);
     }
 
     fn save_proxy_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(input) = self.overlay.inputs.get("proxyDraft").cloned() else {
             return;
         };
-        let proxy = input.read(cx).value().trim().to_owned();
-        if proxy.is_empty() || proxy == self.held.settings.update_proxy {
-            return;
+        // Whether it is the proxy saved is told as it is sent, after the
+        // settings changes waiting before it.
+        if let Some(edit) = typed_proxy(&input.read(cx).value()) {
+            self.edit_settings(edit, window, cx);
         }
-        self.save_update(UpdateChange::Proxy(proxy), window, cx);
     }
 
     pub(super) fn update_cards(
@@ -434,6 +405,10 @@ impl Desktop {
                     cx,
                 );
                 let draft = input.read(cx).value().trim().to_owned();
+                // While a settings change is on its way, the proxy saved may
+                // change before this one is sent: it is told then whether
+                // the draft saves anything.
+                let unchanged = draft == proxy && !self.awaits(&Answer::Settings);
                 let form = div()
                     .flex()
                     .items_center()
@@ -454,7 +429,7 @@ impl Desktop {
                             None,
                             Tone::Plain,
                         )
-                        .inert(draft.is_empty() || draft == proxy)
+                        .inert(draft.is_empty() || unchanged)
                         .on_click(
                             cx.listener(|this, _, window, cx| this.save_proxy_draft(window, cx)),
                         ),

@@ -410,16 +410,30 @@ impl Desktop {
     }
 
     /// Opens Settings on the rule for `name`, creating one first.
-    pub(super) fn add_rule_for(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn add_rule_for(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if name.is_empty() {
             return;
         }
-        let rule = self
-            .held
-            .settings
-            .rules
-            .iter()
-            .find(|rule| model::same_executable_name(&rule.name, name));
+        // While a settings command is in flight the rules are about to change
+        // (the program's rule removed, say): its rule is looked for once the
+        // commands before have answered, and only a program that has none
+        // then is asked about (`settings_edit::open_rule`).
+        if self.awaits(&Answer::Settings) {
+            self.edit_settings(
+                crate::frontend::backend::settings_edit::open_rule(name),
+                window,
+                cx,
+            );
+            self.set_settings_section("rules", window, cx);
+            return;
+        }
+        let rule =
+            crate::frontend::backend::settings_edit::rule_for(&self.held.settings.rules, name);
         if let Some(id) = rule.map(|rule| rule.id.clone()) {
             self.nav.focus_rule = Some((id, Instant::now()));
             self.set_settings_section("rules", window, cx);
@@ -451,13 +465,12 @@ impl Desktop {
                     .unwrap_or_default()
                     .as_nanos()
             );
-            let mut rules = this.held.settings.rules.clone();
             let priority = process
                 .as_ref()
                 .and_then(model::priority_class)
                 .filter(|p| *p != "normal" && PRIORITIES.contains(p))
                 .and_then(|p| serde_json::from_value(json!(p)).ok());
-            rules.push(argus_core::rules::ProcessRule {
+            let rule = argus_core::rules::ProcessRule {
                 id: id.clone(),
                 name: name.clone(),
                 enabled: true,
@@ -467,15 +480,15 @@ impl Desktop {
                 } else {
                     None
                 },
-            });
-            this.request(
-                crate::app_command::AppCommand::SetRules { rules },
-                Some(Answer::Settings),
-                crate::app_command::RequestMeta::default(),
+            };
+            // Shown once saved; a rule the program has by then is shown
+            // instead.
+            this.nav.focus_rule = Some((id, Instant::now()));
+            this.edit_settings(
+                crate::frontend::backend::settings_edit::add_rule(rule),
                 window,
                 cx,
             );
-            this.nav.focus_rule = Some((id, Instant::now()));
             this.set_settings_section("rules", window, cx);
         };
         if broad {

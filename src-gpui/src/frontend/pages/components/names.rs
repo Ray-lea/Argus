@@ -48,6 +48,22 @@ pub(super) fn chosen_text(chosen: &[Reading], row: &OptionRow, metric: Metric) -
         .text()
 }
 
+/// What saves `typed` as the name of the reading `key` (as saved), over
+/// `names`, the names shown: nothing when it is that name already. It
+/// carries that name alone, so that another changed just before and not
+/// saved (its save failed) is not saved with it.
+fn rename(
+    names: &std::collections::BTreeMap<String, String>,
+    key: &str,
+    typed: &str,
+) -> Option<TaskbarMonitorPatch> {
+    let name = taskbar_name(typed);
+    (names.get(key) != name.as_ref()).then(|| TaskbarMonitorPatch {
+        rename: Some([(key.to_owned(), name)].into()),
+        ..Default::default()
+    })
+}
+
 impl Desktop {
     /// What follows an option of the taskbar monitor's readings, one it
     /// shows (`key`, as saved): a name of its own, in quotes, then `swap`
@@ -196,21 +212,8 @@ impl Desktop {
     /// Keeps `typed` as the name of the reading `key` (as saved) on the
     /// taskbar: nothing typed gives it back its usual name.
     fn save_name(&mut self, key: &str, typed: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = &self.held.settings.taskbar_monitor.names;
-        let mut names = saved.clone();
-        match taskbar_name(typed) {
-            Some(name) => names.insert(key.to_owned(), name),
-            None => names.remove(key),
-        };
-        if names != *saved {
-            self.change_monitor(
-                MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                    names: Some(names),
-                    ..Default::default()
-                }),
-                window,
-                cx,
-            );
+        if let Some(patch) = rename(&self.held.settings.taskbar_monitor.names, key, typed) {
+            self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
         }
     }
 
@@ -421,5 +424,38 @@ impl Desktop {
             .with_priority(gpui_kit::base::POPUP_PRIORITY - 1)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::rename;
+    use crate::settings::TaskbarMonitor;
+
+    /// The CPU renamed, then the memory before that was saved: the first
+    /// save fails, the second does not. The names shown hold both, as
+    /// the page shows a name at once; only the memory's is saved.
+    #[test]
+    fn a_name_that_failed_to_save_is_not_saved_with_the_next() {
+        let shown: BTreeMap<String, String> = [("cpu".to_owned(), "Processor".to_owned())].into();
+        let next = rename(&shown, "memory", " RAM ").unwrap();
+        let mut saved = TaskbarMonitor::default();
+        next.apply(&mut saved);
+        assert_eq!(
+            saved.names,
+            [("memory".to_owned(), "RAM".to_owned())].into()
+        );
+        // A name typed as it is shown saves nothing; an empty one gives the
+        // reading its usual name back.
+        assert!(rename(&shown, "cpu", "Processor ").is_none());
+        let usual = rename(&shown, "cpu", "").unwrap();
+        let mut renamed = TaskbarMonitor {
+            names: shown.clone(),
+            ..TaskbarMonitor::default()
+        };
+        usual.apply(&mut renamed);
+        assert!(renamed.names.is_empty());
     }
 }

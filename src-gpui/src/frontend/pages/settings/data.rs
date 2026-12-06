@@ -211,24 +211,14 @@ impl Desktop {
             superseded,
             move |this, index, window, cx| {
                 let ms = choices[index];
-                let save = move |this: &mut Desktop,
-                                 window: &mut Window,
-                                 cx: &mut Context<Desktop>| {
-                    let mut minimized = this.held.settings.minimized_interval;
-                    let mut tray = this.held.settings.tray_interval;
-                    if away == "minimized" {
-                        minimized = ms;
-                    } else {
-                        tray = ms;
-                    }
-                    this.request(
-                        crate::app_command::AppCommand::SetBackgroundIntervals { minimized, tray },
-                        Some(Answer::Settings),
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    );
-                };
+                let save =
+                    move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                        this.edit_settings(
+                            crate::frontend::backend::settings_edit::background_intervals(away, ms),
+                            window,
+                            cx,
+                        );
+                    };
                 if ms >= 5000 {
                     save(this, window, cx);
                 } else {
