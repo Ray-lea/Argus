@@ -7,6 +7,7 @@
 //! the lines are joined left to right in reading order: the wrap boundaries
 //! fall between them and painting draws each one as a line of its own.
 use super::*;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 static RIGHT_TO_LEFT_INTERFACE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
@@ -115,7 +116,7 @@ impl LineLayoutCache {
         }
         let max_lines = max_lines.map(|max_lines| max_lines.max(1));
         // Greedy breaks: each line takes the words that fit. A word wider than
-        // the line stays whole on its own line.
+        // the line goes on a line of its own.
         // ponytail: shapes each candidate line, cached per frame: the work per
         // line grows with the square of its length, bounded by the wrap width
         // and the line limit; a width table per break if long lines show up.
@@ -139,6 +140,35 @@ impl LineLayoutCache {
             && let Some(previous) = candidate.filter(|previous| *previous > start)
         {
             starts.push(previous);
+        }
+        // A word wider than the line, alone on its line, breaks between
+        // grapheme clusters, as upstream breaks it.
+        let mut split = Vec::with_capacity(starts.len());
+        for (line_ix, start) in starts.iter().copied().enumerate() {
+            split.push(start);
+            let end = starts
+                .get(line_ix + 1)
+                .map_or(text.len(), |next| trimmed_end(text, start, *next));
+            if layout(start..end).width <= wrap_width {
+                continue;
+            }
+            let mut line_start = start;
+            let mut previous = start;
+            for (offset, _) in text[start..end].grapheme_indices(true).skip(1) {
+                let boundary = start + offset;
+                if layout(line_start..boundary).width > wrap_width && previous > line_start {
+                    split.push(previous);
+                    line_start = previous;
+                }
+                previous = boundary;
+            }
+            if layout(line_start..end).width > wrap_width && previous > line_start {
+                split.push(previous);
+            }
+        }
+        let mut starts = split;
+        if let Some(max_lines) = max_lines {
+            starts.truncate(max_lines);
         }
         if starts.len() < 2 {
             return None;
