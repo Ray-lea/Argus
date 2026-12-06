@@ -8,11 +8,11 @@ use windows::Win32::Security::{
     TOKEN_LINKED_TOKEN, TokenElevation, TokenElevationType, TokenElevationTypeFull,
     TokenElevationTypeLimited, TokenLinkedToken, TokenPrimary,
 };
+use windows::Win32::System::Environment::CreateEnvironmentBlock;
 use windows::Win32::System::Threading::{
     CREATE_UNICODE_ENVIRONMENT, CreateProcessWithLogonW, LOGON_WITH_PROFILE, PROCESS_INFORMATION,
     STARTF_USESHOWWINDOW, STARTUPINFOW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{PCWSTR, PWSTR};
 use zeroize::Zeroize;
 
@@ -21,9 +21,10 @@ use super::command_line::{
 };
 use super::options::{TaskIdentity, TaskOptions};
 use super::tokens::{
-    Handle, enable_all_token_privileges, impersonate_system, spawn_with_primary_token, wide,
+    Environment, Handle, enable_all_token_privileges, impersonate_system, spawn_with_primary_token,
+    wide,
 };
-use super::{ErrorKind, TaskError, valid};
+use super::{ErrorKind, TaskError, environment_block, valid};
 
 const MAX_USER_CHARS: usize = 512;
 const MAX_PASSWORD_CHARS: usize = 512;
@@ -95,11 +96,39 @@ pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), Ta
     let sys_dir_w = wide(&sys_dir.to_string_lossy());
     let expanded = expand_for_token(&options.command, None)?;
     let line = build_process_command_line(&expanded, &sys_dir, &sys_dir, fs_existing)?;
-    let mut line_w = wide(&line);
+    let mut line_w = wide(&line.text);
 
     let account_w = wide(account);
     let domain_w = domain.map(wide);
     let password_w = WideSecret::new(&options.password);
+    // A document or link takes two variables in the account's environment
+    // (`through_association`). Secondary Logon builds that environment only
+    // when given none: build it here from a logon of the same account, as
+    // `launch_other_user_elevated` does for its token.
+    let opening = if line.opens() {
+        let mut logon_tok = HANDLE::default();
+        unsafe {
+            LogonUserW(
+                PCWSTR(account_w.as_ptr()),
+                domain_w
+                    .as_ref()
+                    .map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+                password_w.as_pcwstr(),
+                LOGON32_LOGON_INTERACTIVE,
+                LOGON32_PROVIDER_DEFAULT,
+                &mut logon_tok,
+            )
+        }
+        .map_err(|e| TaskError::win("LogonUserW", e))?;
+        let logon_tok = Handle(logon_tok);
+        let mut block = std::ptr::null_mut();
+        unsafe { CreateEnvironmentBlock(&mut block, Some(logon_tok.0), false) }
+            .map_err(|e| TaskError::win("CreateEnvironmentBlock", e))?;
+        let block = Environment(block);
+        line.environment(unsafe { environment_block(block.0.cast()) })
+    } else {
+        None
+    };
     // No desktop named: Secondary Logon then grants the account access to the
     // window station and desktop inherited from this process. It grants none
     // for a named one, even `WinSta0\Default`, and the program then fails to
@@ -107,7 +136,7 @@ pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), Ta
     let startup = STARTUPINFOW {
         cb: size_of::<STARTUPINFOW>() as u32,
         dwFlags: STARTF_USESHOWWINDOW,
-        wShowWindow: SW_SHOWNORMAL.0 as u16,
+        wShowWindow: line.show(),
         ..Default::default()
     };
     let mut pi = PROCESS_INFORMATION::default();
@@ -122,20 +151,21 @@ pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), Ta
             PCWSTR::null(),
             Some(PWSTR(line_w.as_mut_ptr())),
             CREATE_UNICODE_ENVIRONMENT,
-            None,
+            opening.as_ref().map(|block| block.as_ptr().cast()),
             PCWSTR(sys_dir_w.as_ptr()),
             &startup,
             &mut pi,
         )
     }
     .map_err(|e| TaskError::win("CreateProcessWithLogonW", e))?;
+    let finished = line.finished(pi.hProcess);
     if !pi.hProcess.is_invalid() {
         drop(Handle(pi.hProcess));
     }
     if !pi.hThread.is_invalid() {
         drop(Handle(pi.hThread));
     }
-    Ok(())
+    finished
 }
 
 pub(super) fn launch_other_user_elevated(
