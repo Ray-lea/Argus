@@ -356,6 +356,9 @@
         "other": "{count} weitere Prozesse"
       },
       "idle": "Kein Prozess nutzt es gerade",
+      "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
+      "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
+      "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
       "more": "Weitere Aktionen",
       "performance": "In Leistung öffnen",
       "history": "Verlauf anzeigen"

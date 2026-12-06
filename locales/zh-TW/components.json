@@ -347,6 +347,9 @@
       "busiestDisk": "最繁忙：{disk}",
       "rest": "其餘 {count} 個處理程序",
       "idle": "暫無處理程序使用",
+      "allDiskRates": "應用程式速率為所有磁碟的合計值。",
+      "allNetworkRates": "應用程式速率為所有網路介面卡的合計值。",
+      "networkUnavailable": "暫無各處理程序的網路流量資料。",
       "more": "更多動作",
       "performance": "在效能頁面開啟",
       "history": "檢視歷程記錄"

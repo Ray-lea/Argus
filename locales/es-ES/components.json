@@ -359,6 +359,9 @@
         "other": "{count} procesos más"
       },
       "idle": "Ningún proceso lo está usando",
+      "allDiskRates": "Las tasas por aplicación son la suma de todos los discos.",
+      "allNetworkRates": "Las tasas por aplicación son la suma de todos los adaptadores de red.",
+      "networkUnavailable": "Los datos de tráfico de red por proceso no están disponibles.",
       "more": "Más acciones",
       "performance": "Abrir en Rendimiento",
       "history": "Ver historial"

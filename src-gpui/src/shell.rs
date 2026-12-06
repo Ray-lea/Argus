@@ -514,8 +514,13 @@ pub fn taskbar_hovered() -> Option<(TaskbarTarget, Anchor)> {
 /// The block `target` is in and where the card about it opens while the
 /// taskbar monitor shows it, as if the pointer rested there: for tests,
 /// whose instances do not receive the system's pointer (`taskbarCard`).
-pub fn taskbar_spot(target: &TaskbarTarget) -> Option<(TaskbarTarget, Anchor)> {
-    taskbar::spot(target).map(|(block, rect)| (block, anchor_of(rect)))
+pub fn rest_on_test_taskbar(target: TaskbarTarget) -> Option<(TaskbarTarget, Anchor)> {
+    let spot = taskbar::spot(&target)
+        .map(|(block, rect)| (block, anchor_of(rect)))
+        .or_else(|| taskbar_monitor_anchor().map(|anchor| (target, anchor)))?;
+    // Synthetic rests bypass the native Rest message that arms the close event.
+    RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
+    Some(spot)
 }
 
 /// A test's pointer on `target` of the taskbar monitor, or off the monitor

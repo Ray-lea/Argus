@@ -359,6 +359,9 @@
         "other": "{count} autres processus"
       },
       "idle": "Aucun processus ne l’utilise",
+      "allDiskRates": "Les débits par application cumulent tous les disques.",
+      "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
+      "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
       "more": "Plus d’actions",
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"

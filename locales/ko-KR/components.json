@@ -347,6 +347,9 @@
       "busiestDisk": "활성 시간 최고: {disk}",
       "rest": "그 외 프로세스 {count}개",
       "idle": "사용 중인 프로세스가 없습니다",
+      "allDiskRates": "앱별 속도는 모든 디스크의 합계입니다.",
+      "allNetworkRates": "앱별 속도는 모든 네트워크 어댑터의 합계입니다.",
+      "networkUnavailable": "프로세스별 네트워크 트래픽 데이터를 사용할 수 없습니다.",
       "more": "추가 작업",
       "performance": "성능에서 열기",
       "history": "기록 보기"

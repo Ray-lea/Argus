@@ -347,6 +347,9 @@
       "busiestDisk": "アクティブ時間最大: {disk}",
       "rest": "ほか {count} 個のプロセス",
       "idle": "使用中のプロセスはありません",
+      "allDiskRates": "アプリの速度はすべてのディスクの合計です。",
+      "allNetworkRates": "アプリの速度はすべてのネットワーク アダプターの合計です。",
+      "networkUnavailable": "プロセスごとのネットワーク通信量を取得できません。",
       "more": "その他の操作",
       "performance": "パフォーマンスで開く",
       "history": "履歴を表示"

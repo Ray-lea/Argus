@@ -2002,8 +2002,15 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if !open {
-            self.close_tray(Some(Kind::Cut), cx);
-            self.close_tray(Some(Kind::Detail), cx);
+            if self
+                .tray
+                .open
+                .as_ref()
+                .is_some_and(|open| open.flyout.read(cx).anchor.aside.is_none())
+            {
+                self.close_tray(Some(Kind::Cut), cx);
+                self.close_tray(Some(Kind::Detail), cx);
+            }
             return;
         }
         if let Some((target, anchor)) = crate::shell::taskbar_hovered() {
@@ -2020,9 +2027,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rested = crate::shell::taskbar_spot(&target)
-            .or_else(|| crate::shell::taskbar_monitor_anchor().map(|anchor| (target, anchor)));
-        if let Some((target, anchor)) = rested {
+        if let Some((target, anchor)) = crate::shell::rest_on_test_taskbar(target) {
             self.open_monitor_card(target, anchor, window, cx);
         }
     }

@@ -338,6 +338,6 @@
 
 名称框的输入框在 `formValues` 中为 `taskbarName`。⋯ 的锚点是读数选项的锚点加 `-name`，如 `taskbarMetrics-cpu-cpuTemperature-name`；“恢复默认名称”为 `taskbarName-reset`。
 
-`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`；`unknown` 表示缺少进程的磁盘读数，`page` 为**在性能页打开**所转到的设备。
+`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
 
 `tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。

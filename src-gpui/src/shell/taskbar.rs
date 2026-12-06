@@ -1069,10 +1069,7 @@ impl Worker {
         self.reserve_dirty_until = None;
         self.last_layout_at = None;
         self.last_geometry = None;
-        // Gone from under the pointer: what it opened by resting there goes.
-        if std::mem::take(&mut self.hover) {
-            self.ask(Action::Leave);
-        }
+        self.hover = false;
         self.tracking = false;
         self.resting = false;
         self.under = None;
@@ -1093,7 +1090,11 @@ impl Worker {
         }
         *SHOWN.lock().unwrap() = next.rect;
         *ON.lock().unwrap() = next.on.clone();
-        self.last_shown = Some(next);
+        let previous = self.last_shown.replace(next);
+        if rect.is_none() && previous.is_some_and(|state| state.rect.is_some()) {
+            // The pointer can have crossed to the card before its source disappeared.
+            self.ask(Action::Leave);
+        }
         let before = LIVE.swap(rect.is_some(), Ordering::Relaxed);
         // On the taskbar while the window is away: a fresh sample at the
         // faster pace.

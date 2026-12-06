@@ -347,6 +347,9 @@
       "busiestDisk": "最繁忙：{disk}",
       "rest": "其余 {count} 个进程",
       "idle": "暂无进程占用",
+      "allDiskRates": "应用速率按全部磁盘合计。",
+      "allNetworkRates": "应用速率按全部网卡合计。",
+      "networkUnavailable": "暂无逐进程网络流量数据。",
       "more": "更多操作",
       "performance": "在性能页打开",
       "history": "查看历史"

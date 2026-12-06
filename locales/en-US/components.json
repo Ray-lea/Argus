@@ -356,6 +356,9 @@
         "other": "{count} more processes"
       },
       "idle": "No process is using it",
+      "allDiskRates": "Application rates are totals across all disks.",
+      "allNetworkRates": "Application rates are totals across all network adapters.",
+      "networkUnavailable": "Per-process network traffic data is unavailable.",
       "more": "More actions",
       "performance": "Open in Performance",
       "history": "View history"

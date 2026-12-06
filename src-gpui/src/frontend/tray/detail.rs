@@ -36,6 +36,27 @@ const GRACE: Duration = Duration::from_millis(350);
 /// How often where the pointer is gets looked at while a card shows.
 const WATCH: Duration = Duration::from_millis(100);
 
+/// Whether a monitor's card stays with the pointer at `[x, y]`: over the
+/// card or the monitor, or off both for less than `GRACE` (`away` holds
+/// since when). None once the monitor is hidden, wherever the pointer is.
+fn keep_monitor_card(
+    monitor: Option<[i32; 4]>,
+    card: [i32; 4],
+    [x, y]: [i32; 2],
+    away: &mut Option<Instant>,
+    now: Instant,
+) -> bool {
+    let Some(monitor) = monitor else { return false };
+    let within = |[left, top, right, bottom]: [i32; 4]| {
+        (left..right).contains(&x) && (top..bottom).contains(&y)
+    };
+    if within(card) || within(monitor) {
+        *away = None;
+        return true;
+    }
+    now.duration_since(*away.get_or_insert(now)) < GRACE
+}
+
 /// An application in a card's list: its processes together.
 #[derive(Clone)]
 pub(in crate::frontend) struct Listed {
@@ -92,13 +113,14 @@ pub(in crate::frontend) struct Detail {
     curves: Vec<Vec<f32>>,
     /// Three more figures: their names and values.
     stats: Vec<(String, String)>,
+    rates_scope: Option<&'static str>,
     listed: Vec<Listed>,
     /// How many more processes use the device, and how much.
     rest: Option<(usize, [String; 2])>,
     /// Why no process tells what it takes of the device (a disk's, without
     /// the privileged service), as the processes page says it.
     unknown: Option<String>,
-    /// The performance page's device it opens.
+    /// The performance page's device it opens, if still connected.
     page: String,
 }
 
@@ -187,7 +209,7 @@ impl Desktop {
                 },
             ]
         };
-        let busiest = reading_card::busiest(&snapshot.processes, device, LISTED);
+        let busiest = reading_card::busiest_of(snapshot, &reading, device, LISTED);
         Some(Detail {
             reading: text.to_owned(),
             device: Some(device),
@@ -216,6 +238,11 @@ impl Desktop {
                     )
                 })
                 .collect(),
+            rates_scope: match (device, reading.device.is_some()) {
+                (Device::Disk, true) => Some("components.taskbar.detail.allDiskRates"),
+                (Device::Network, true) => Some("components.taskbar.detail.allNetworkRates"),
+                _ => None,
+            },
             listed: busiest
                 .apps
                 .into_iter()
@@ -234,7 +261,10 @@ impl Desktop {
                 })
                 .collect(),
             rest: busiest.rest.map(|rest| (rest.count, written(rest.figures))),
-            unknown: busiest.unknown.then(|| self.missing_disk_hint(false)),
+            unknown: busiest.unknown.then(|| match device {
+                Device::Network => label("components.taskbar.detail.networkUnavailable"),
+                _ => self.missing_disk_hint(false),
+            }),
             page: summary.page,
         })
     }
@@ -304,22 +334,17 @@ impl Desktop {
                     if !flyout.showing(None) || !flyout.kind.follows_pointer() {
                         return false;
                     }
-                    let [x, y] = crate::shell::cursor();
-                    let within = |[left, top, right, bottom]: [i32; 4]| {
-                        (left..right).contains(&x) && (top..bottom).contains(&y)
-                    };
                     let monitor = match flyout.anchor.aside {
                         Some(_) => crate::shell::desk_monitor_rect(),
                         None => crate::shell::taskbar_monitor_rect(),
                     };
-                    let on = within(crate::shell::flyout::rect(flyout.hwnd))
-                        || monitor.is_some_and(within);
-                    if on {
-                        away = None;
-                        return true;
-                    }
-                    let since = *away.get_or_insert_with(Instant::now);
-                    if since.elapsed() < GRACE {
+                    if keep_monitor_card(
+                        monitor,
+                        crate::shell::flyout::rect(flyout.hwnd),
+                        crate::shell::cursor(),
+                        &mut away,
+                        Instant::now(),
+                    ) {
                         return true;
                     }
                     this.close_tray(None, cx);
@@ -575,14 +600,16 @@ impl Flyout {
             .py(px(6.))
             .border_t_1()
             .border_color(p.stroke)
-            .child(self.ghost(
-                "detail-performance",
-                "PulseIcon",
-                label("components.taskbar.detail.performance"),
-                Ask::Device(detail.page.clone()),
-                p,
-                cx,
-            ))
+            .when(!detail.page.is_empty(), |footer| {
+                footer.child(self.ghost(
+                    "detail-performance",
+                    "PulseIcon",
+                    label("components.taskbar.detail.performance"),
+                    Ask::Device(detail.page.clone()),
+                    p,
+                    cx,
+                ))
+            })
             .child(self.ghost(
                 "detail-history",
                 "HistoryIcon",
@@ -603,6 +630,14 @@ impl Flyout {
             .child(summary)
             .child(div().mt(px(12.)).h(px(1.)).bg(p.stroke))
             .child(head)
+            .children(detail.rates_scope.map(|key| {
+                div()
+                    .px(px(16.))
+                    .pb(px(4.))
+                    .text_size(theme::font(12.))
+                    .text_color(p.muted)
+                    .child(label(key))
+            }))
             .child(div().flex().flex_col().children(rows).children(empty))
             .children(rest)
             .child(footer)
@@ -975,4 +1010,28 @@ fn curve(curves: Vec<Vec<f32>>, color: Hsla) -> Div {
             )
             .size_full(),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GRACE, keep_monitor_card};
+    use std::time::Instant;
+
+    #[test]
+    fn hiding_the_source_closes_even_a_pointed_at_card() {
+        let monitor = Some([0, 20, 20, 30]);
+        let card = [0, 0, 20, 15];
+        let now = Instant::now();
+        let mut away = None;
+        assert!(keep_monitor_card(monitor, card, [10, 10], &mut away, now));
+        assert!(!keep_monitor_card(None, card, [10, 10], &mut away, now));
+        assert!(keep_monitor_card(monitor, card, [10, 18], &mut away, now));
+        assert!(!keep_monitor_card(
+            monitor,
+            card,
+            [10, 18],
+            &mut away,
+            now + GRACE
+        ));
+    }
 }
