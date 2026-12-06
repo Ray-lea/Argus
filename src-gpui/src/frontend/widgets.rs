@@ -52,12 +52,47 @@ pub(in crate::frontend) struct OpenSelect {
     /// An option that acts even while it is the selected one (one opening a
     /// dialog).
     pub again: Option<usize>,
+    /// The options are being listed again (`select_relisted`): none is
+    /// picked until they come and take the place of those shown (`relist`).
+    pub listing: bool,
 }
 
 impl OpenSelect {
     fn activate(&mut self, index: usize) {
         self.active = index;
         self.scroll.scroll_to_item(index);
+    }
+
+    /// Takes the options listed again, with what picking each does, in
+    /// place of those shown; `listing` while more are still to come. The
+    /// active option stays where the options read the same.
+    pub(in crate::frontend) fn relist(
+        &mut self,
+        options: Vec<String>,
+        selected: Option<usize>,
+        pick: Pick,
+        listing: bool,
+    ) {
+        let same = options == self.options;
+        self.options = options;
+        self.selected = selected;
+        self.pick = pick;
+        self.listing = listing;
+        if !same {
+            self.activate(selected.unwrap_or(0));
+        }
+    }
+}
+
+impl super::state::OverlayModalState {
+    /// Drops the open drop-down, and one still rolling up, as its page goes
+    /// (`FrontendAction::Page`): its control is not on the page that comes,
+    /// where an option picked from it would make a choice out of view. What
+    /// is still being listed for it (`OpenSelect::listing`) then only
+    /// changes what the list shows the next time it opens.
+    pub(in crate::frontend) fn drop_select(&mut self) {
+        self.select = None;
+        self.select_leaving = None;
     }
 }
 
@@ -1196,7 +1231,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, disabled, false, false, pick, cx,
+            id, name, options, selected, disabled, false, false, None, pick, cx,
         )
     }
 
@@ -1216,7 +1251,38 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, false, false, superseded, pick, cx,
+            id, name, options, selected, false, false, superseded, None, pick, cx,
+        )
+    }
+
+    /// `select_superseded` for options that may change while the list is
+    /// closed: `opening` lists them again as it opens and holds it
+    /// (`OpenSelect::listing`) until they take the place of those shown
+    /// (`OpenSelect::relist`).
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn select_relisted(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        options: Vec<String>,
+        selected: Option<usize>,
+        superseded: bool,
+        opening: impl Fn(&mut Desktop, &mut Window, &mut Context<Desktop>) + 'static,
+        pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let opening: Handler = Rc::new(opening);
+        self.select_with(
+            id,
+            name,
+            options,
+            selected,
+            false,
+            false,
+            superseded,
+            Some(opening),
+            pick,
+            cx,
         )
     }
 
@@ -1233,7 +1299,9 @@ impl Desktop {
         pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.select_with(id, name, options, selected, false, true, false, pick, cx)
+        self.select_with(
+            id, name, options, selected, false, true, false, None, pick, cx,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1246,6 +1314,7 @@ impl Desktop {
         disabled: bool,
         compact: bool,
         superseded: bool,
+        opening: Option<Handler>,
         pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1264,6 +1333,9 @@ impl Desktop {
                     this.close_select();
                 } else {
                     this.open_select(id.clone(), options.clone(), selected, None, pick.clone());
+                    if let Some(opening) = &opening {
+                        opening(this, window, cx);
+                    }
                 }
                 window.refresh();
                 cx.notify();
@@ -1472,6 +1544,7 @@ impl Desktop {
             opened: Instant::now(),
             scroll: ScrollHandle::new(),
             again,
+            listing: false,
         };
         open.activate(selected.unwrap_or(0));
         self.overlay.select = Some(open);
@@ -1523,6 +1596,11 @@ impl Desktop {
         let Some(open) = self.overlay.select.clone() else {
             return;
         };
+        // An option listed before the list opened may name what is gone
+        // since: the list stays open until those listed again take its place.
+        if open.listing {
+            return;
+        }
         self.close_select();
         let index = index.unwrap_or(open.active);
         let focus = self.nav.widget_focus.borrow().get(&open.id).cloned();
@@ -1837,6 +1915,7 @@ mod select_tests {
             opened: Instant::now(),
             scroll: ScrollHandle::new(),
             again: None,
+            listing: false,
         };
         open.activate(8);
         let window = cx.add_window(|_, _| Options(open.scroll.clone()));

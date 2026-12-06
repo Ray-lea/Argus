@@ -57,19 +57,22 @@ pub fn graphics_adapter_log(adapter: &GraphicsAdapter) -> String {
 
 /// Returns the selectable hardware graphics adapters, refreshing from DXGI when requested.
 pub fn list_graphics_adapters(refresh: bool) -> Vec<SelectedAdapter> {
-    let mut cached = GRAPHICS_ADAPTERS.lock().unwrap();
-    if refresh || cached.is_none() {
-        let fresh = gpui_kit::gpui::windows_graphics_adapters()
-            .into_iter()
-            .map(|info| SelectedAdapter {
-                vendor_id: info.target.vendor_id,
-                device_id: info.target.device_id,
-                sub_sys_id: info.target.sub_sys_id,
-                pci: info.target.pci,
-                name: info.name,
-            })
-            .collect::<Vec<_>>();
-        *cached = Some(fresh);
+    if !refresh && let Some(cached) = GRAPHICS_ADAPTERS.lock().unwrap().clone() {
+        return cached;
     }
-    cached.clone().unwrap_or_default()
+    // Listed with the lock released: the settings page lists them again in
+    // the background, while the answers to settings commands read the list,
+    // some of them on the interface thread.
+    let fresh = gpui_kit::gpui::windows_graphics_adapters()
+        .into_iter()
+        .map(|info| SelectedAdapter {
+            vendor_id: info.target.vendor_id,
+            device_id: info.target.device_id,
+            sub_sys_id: info.target.sub_sys_id,
+            pci: info.target.pci,
+            name: info.name,
+        })
+        .collect::<Vec<_>>();
+    *GRAPHICS_ADAPTERS.lock().unwrap() = Some(fresh.clone());
+    fresh
 }

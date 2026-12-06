@@ -1151,6 +1151,7 @@ impl Desktop {
                         (page.index() as f32 - self.nav.page.index() as f32).signum();
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
+                    self.overlay.drop_select();
                 }
                 self.process
                     .queries

@@ -348,6 +348,9 @@ struct Desktop {
     /// When the host asked to quit, if the settings changes made before
     /// were still being saved (`quit_when_settled`).
     quit_asked: Option<Instant>,
+    /// The graphics adapters listed again in the background as Settings and
+    /// its rendering GPU list open (`read_graphics_adapters`).
+    adapter_listing: pages::AdapterListing,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -481,6 +484,7 @@ impl Desktop {
             pending: HashMap::new(),
             settings_queue: Default::default(),
             quit_asked: None,
+            adapter_listing: Default::default(),
             next_request: 0,
             interval,
             paused: false,

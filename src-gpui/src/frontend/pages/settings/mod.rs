@@ -25,6 +25,7 @@ mod shortcuts;
 mod startup;
 mod update;
 
+pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
 
 pub(super) const SECTIONS: [&str; 9] = [
@@ -115,6 +116,7 @@ impl Desktop {
                 window,
                 cx,
             );
+            self.read_graphics_adapters(cx);
         }
         self.request(
             crate::app_command::AppCommand::RuleStats,
