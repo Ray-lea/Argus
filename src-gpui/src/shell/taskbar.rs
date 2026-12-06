@@ -225,6 +225,9 @@ struct State {
     format: ValueFormat,
     revision: u64,
     closed: bool,
+    /// The taskbar is looked for at the next refresh, rather than at most
+    /// every two seconds while it is missing (`Sought::woken`).
+    seek: bool,
 }
 
 struct Shared {
@@ -273,6 +276,7 @@ impl Monitor {
                 format: ValueFormat::default(),
                 revision: 1,
                 closed: false,
+                seek: false,
             }),
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),
@@ -300,6 +304,7 @@ impl Monitor {
             let mut state = self.shared.state.lock().unwrap();
             change(&mut state);
             state.revision = state.revision.wrapping_add(1);
+            state.seek = true;
         }
         self.shared.post(CHANGED);
     }
@@ -443,9 +448,48 @@ struct Worker {
     last_layout_at: Option<Instant>,
     last_geometry: Option<Geometry>,
     last_shown: Option<ShownState>,
-    /// When the shell's taskbar was last looked for while missing.
-    sought: Option<Instant>,
+    sought: Sought,
     failed: bool,
+}
+
+/// What a refresh of the monitor answers (`Worker::refresh`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Wake {
+    /// The check every half second (`CHECK`).
+    Timer,
+    /// A change `Monitor` posted: new readings, or new settings, which ask
+    /// for the taskbar to be looked for at once (`State::seek`).
+    Changed,
+    /// The displays, the system's settings or the shell changed: the
+    /// taskbar chosen may have too.
+    Shell,
+}
+
+/// When the shell's taskbar was last looked for while missing, or while
+/// the primary display's stood in for the one chosen (`Worker::find_host`):
+/// it is looked for again two seconds later at the soonest, however often
+/// the timer or new readings refresh the monitor, and at once after new
+/// settings or a change of the displays or the shell (`woken`).
+#[derive(Default)]
+struct Sought {
+    last: Option<Instant>,
+}
+
+impl Sought {
+    /// Notes what woke a refresh, before the refresh looks for the taskbar.
+    fn woken(&mut self, wake: Wake, shared: &Shared) {
+        // Taken whatever woke the refresh: a change asks once.
+        let asked = std::mem::take(&mut shared.state.lock().unwrap().seek);
+        if asked || wake == Wake::Shell {
+            self.last = None;
+        }
+    }
+
+    /// Whether it was looked for less than two seconds before `now`.
+    fn lately(&self, now: Instant) -> bool {
+        self.last
+            .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(2))
+    }
 }
 
 thread_local! {
@@ -521,7 +565,7 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
     WORKER.with(|worker| *worker.borrow_mut() = Some(Worker::new(shared.clone(), main, test)));
     // Closed before the control window existed to hear it.
     if !shared.state.lock().unwrap().closed {
-        with_worker(|worker| worker.refresh(false));
+        with_worker(|worker| worker.refresh(Wake::Changed));
         let mut message = MSG::default();
         while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
             unsafe {
@@ -560,8 +604,12 @@ unsafe extern "system" fn control_procedure(
     l: LPARAM,
 ) -> LRESULT {
     match message {
-        CHANGED | WM_TIMER => {
-            with_worker(|worker| worker.refresh(message == WM_TIMER));
+        CHANGED => {
+            with_worker(|worker| worker.refresh(Wake::Changed));
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            with_worker(|worker| worker.refresh(Wake::Timer));
             LRESULT(0)
         }
         CLOSE => {
@@ -577,15 +625,14 @@ unsafe extern "system" fn control_procedure(
                 super::displays::forget();
             }
             with_worker(|worker| {
-                // A display came or went: the taskbar chosen may have too.
-                worker.sought = None;
                 worker.shell_flags = None;
                 worker.classic.settings_changed();
                 worker.applied_revision = None;
                 worker.last_geometry = None;
                 worker.light = super::taskbar_light();
                 worker.image.clear();
-                worker.refresh(false);
+                // A display came or went: the taskbar chosen may have too.
+                worker.refresh(Wake::Shell);
             });
             LRESULT(0)
         }
@@ -593,8 +640,7 @@ unsafe extern "system" fn control_procedure(
             // The shell restarted: its taskbar is a new window.
             with_worker(|worker| {
                 worker.detach();
-                worker.sought = None;
-                worker.refresh(false);
+                worker.refresh(Wake::Shell);
             });
             LRESULT(0)
         }
@@ -734,7 +780,7 @@ impl Worker {
             last_layout_at: None,
             last_geometry: None,
             last_shown: None,
-            sought: None,
+            sought: Sought::default(),
             failed: false,
         }
     }
@@ -970,16 +1016,15 @@ impl Worker {
                 }
                 (host.window, host.fallback, settled)
             });
-        let lately = self
-            .sought
-            .is_some_and(|at| at.elapsed() < Duration::from_secs(2));
+        let now = Instant::now();
+        let lately = self.sought.lately(now);
         match current {
             Some((window, false, true)) => return Some(window),
             Some((window, true, true)) if lately => return Some(window),
             None if lately && !self.test => return None,
             _ => {}
         }
-        self.sought = Some(Instant::now());
+        self.sought.last = Some(now);
         let found = if self.test {
             self.stand_in_for(wanted)
         } else {
@@ -1136,13 +1181,11 @@ impl Worker {
 
     /// Lays the monitor out, places it and draws it as the state, the
     /// taskbar and the pointer now are.
-    fn refresh(&mut self, is_timer: bool) {
+    fn refresh(&mut self, wake: Wake) {
         let now = Instant::now();
         let locale_tag = argus_core::i18n::locale().tag();
-        if !is_timer {
-            self.sought = None;
-        }
-        if is_timer {
+        self.sought.woken(wake, &self.shared);
+        if wake == Wake::Timer {
             let state_guard = self.shared.state.lock().unwrap();
             if state_guard.closed {
                 return;
@@ -1926,6 +1969,76 @@ fn widgets_shown() -> bool {
 mod tests {
     use super::{Geometry, Room, rooms, widgets_allowed};
     use crate::settings::TaskbarPlace;
+
+    #[test]
+    fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
+        use super::{CHECK, Group, Look, Monitor, Shared, Sought, State, ValueFormat, Wake};
+        use argus_view_logic::taskbar_layout::Cell;
+        use std::sync::atomic::AtomicIsize;
+        use std::sync::{Arc, Condvar, Mutex};
+        use std::time::Instant;
+
+        let monitor = Monitor {
+            shared: Arc::new(Shared {
+                state: Mutex::new(State {
+                    place: TaskbarPlace::default(),
+                    look: Look::default(),
+                    display: String::new(),
+                    font: String::new(),
+                    groups: Vec::new(),
+                    format: ValueFormat::default(),
+                    revision: 1,
+                    closed: false,
+                    seek: false,
+                }),
+                control: AtomicIsize::new(0),
+                done: (Mutex::new(false), Condvar::new()),
+                test_hover: Mutex::new(None),
+            }),
+        };
+        // The taskbar missing, the timer refreshes the monitor each half
+        // second, new readings each second, new settings once and a change
+        // of the displays once, on a clock of the test's own. Each refresh
+        // looks for the taskbar as `Worker::refresh` and `find_host` do.
+        let start = Instant::now();
+        let mut sought = Sought::default();
+        let mut looked = Vec::new();
+        for half in 0..12u32 {
+            let now = start + CHECK * half;
+            let mut wakes = Vec::new();
+            if half % 2 == 0 {
+                let cell = Cell {
+                    value: format!("{half}%"),
+                    ..Cell::default()
+                };
+                let group = Group {
+                    cells: vec![cell],
+                    ..Group::default()
+                };
+                monitor.readings(vec![group], ValueFormat::default());
+                wakes.push(Wake::Changed);
+            }
+            if half == 5 {
+                let (display, font) = (String::new(), String::new());
+                monitor.place(TaskbarPlace::default(), Look::default(), display, font);
+                wakes.push(Wake::Changed);
+            }
+            if half == 11 {
+                wakes.push(Wake::Shell);
+            }
+            wakes.push(Wake::Timer);
+            for wake in wakes {
+                sought.woken(wake, &monitor.shared);
+                if !sought.lately(now) {
+                    sought.last = Some(now);
+                    looked.push(half);
+                }
+            }
+        }
+        // Two seconds apart, and at once after the new settings and the
+        // change of the displays.
+        assert_eq!(looked, [0, 4, 5, 9, 11]);
+    }
 
     #[test]
     fn standard_format_drops_tenths_width_with_the_same_widest_sample() {
