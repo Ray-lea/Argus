@@ -584,34 +584,42 @@ impl Desktop {
             .map(|(metric, gauge)| self.threshold_row(*metric, gauge, name_width, window, cx))
             .collect::<Vec<_>>();
         let any_set = !self.held.settings.thresholds.0.is_empty();
+        let reset_label = label("components.thresholds.resetAll");
         let reset_all = self
-            .btn_small(
-                "thresholds-reset",
-                label("components.thresholds.resetAll"),
-                None,
-                Tone::Plain,
-            )
+            .btn_small("thresholds-reset", "", None, Tone::Plain)
+            .accessibility_label(reset_label.clone())
+            .child(div().min_w_0().whitespace_normal().child(reset_label))
+            .max_w_full()
+            .whitespace_normal()
+            .min_h(px(24.))
+            .h_auto()
             .inert(!any_set)
             .child(crate::frontend::layout::anchor_probe(
                 "thresholds-reset",
                 self.nav.anchors.clone(),
             ))
             .on_click(cx.listener(|this, _, window, cx| this.reset_limits(None, window, cx)));
+        // The button goes under the note, at the end, where beside it the
+        // note would be left less than this.
+        const NOTE: f32 = 120.;
         let footer = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_between()
-            .gap(px(16.))
+            .gap_x(px(16.))
+            .gap_y(px(8.))
             .pt(px(10.))
             .child(
                 div()
                     .flex_1()
+                    .flex_basis(px(NOTE))
                     .min_w_0()
                     .text_size(theme::font(12.))
                     .text_color(p.faint)
                     .child(label("components.thresholds.note")),
             )
-            .child(reset_all);
+            .child(div().ml_auto().max_w_full().child(reset_all));
         // Measured as laid out, as wide as under the card's title: where
         // that calls for the other layout, the page is drawn again.
         let width = self.monitors.threshold_width.clone();

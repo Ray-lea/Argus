@@ -408,7 +408,7 @@
     "seconds": "{seconds} s",
     "reported": "Auto",
     "reset": "Standardwerte wiederherstellen",
-    "resetAll": "Alle Standardwerte wiederherstellen",
+    "resetAll": "Alle zurücksetzen",
     "note": "Die Datenträgertemperatur folgt der vom Datenträger gemeldeten Warntemperatur, ohne Meldung 70 °C; die Akkuladung zählt nur im Akkubetrieb; Netzwerkraten haben keinen Schwellenwert, sofern keiner festgelegt ist."
   }
 }
