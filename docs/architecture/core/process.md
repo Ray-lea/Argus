@@ -183,7 +183,11 @@
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
 - 打包应用的外框窗口归到其中核心窗口所属的进程。
 
-进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。`app_windows::state` 用 `GetWindowPlacement` 读取普通、最小化与最大化状态。`app_windows::control` 先校验 PID 与创建时间，再经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行操作。另一应用占据前台时（命令执行前已切换到其他应用），Windows 拒绝置于前台且不给出错误码，此时返回 `WindowRejected`。
+进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。菜单打开时，`app_windows::window` 返回该窗口的句柄与 `GetWindowPlacement` 读取的普通、最小化或最大化状态，各项命令都带上这个句柄。
+
+`app_windows::control` 先校验 PID 与创建时间，再定位窗口。命令带有句柄时，仅当该窗口仍然存在、仍是顶层窗口（未被应用嵌入其他窗口），且按上述规则仍是该进程的任务栏窗口时才执行，否则返回 `NotFound`，不改用同一进程的其他窗口；不带句柄时（测试控制）取该进程此刻位于最前的任务栏窗口。
+
+操作经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行。另一应用占据前台时（命令执行前已切换到其他应用），Windows 拒绝置于前台且不给出错误码，此时返回 `WindowRejected`。
 
 校验时打开的进程句柄保持到定位窗口之后，期间 PID 不会被复用。当前账户无法打开的进程（其他账户或受保护的进程）改为在定位窗口之后读取进程快照，仍列出同一实例时才执行；读取失败时返回 `AccessDenied`，不向窗口发送任何操作。
 

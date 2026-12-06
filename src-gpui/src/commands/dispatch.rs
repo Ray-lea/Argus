@@ -167,9 +167,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::ControlProcessWindow {
             pid,
             create_time,
+            window,
             action,
         } => {
-            commands::control_process_window(app, pid, create_time, action)?;
+            commands::control_process_window(app, pid, create_time, window, action)?;
             Ok(AppReply::Unit)
         }
         AppCommand::RevealInExplorer { path } => {

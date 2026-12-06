@@ -106,10 +106,10 @@ pub(crate) fn is_dark(theme: crate::settings::Theme) -> bool {
 pub(crate) fn system_motion() -> bool {
     crate::shell::animations_enabled()
 }
-/// Placement state of `pid`'s front-most taskbar window, or `None` when none
-/// is available.
-pub(crate) fn process_window_state(pid: u32) -> Option<argus_core::app_windows::WindowState> {
-    argus_core::app_windows::state(pid)
+/// `pid`'s front-most taskbar window, its handle and placement, or `None`
+/// when none is available.
+pub(crate) fn process_window(pid: u32) -> Option<argus_core::app_windows::ProcessWindow> {
+    argus_core::app_windows::window(pid)
 }
 /// Starts the crosshair window picker session on the main window.
 pub(crate) fn start_window_picker(host: &Host) {

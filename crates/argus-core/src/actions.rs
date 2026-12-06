@@ -811,6 +811,7 @@ mod tests {
                 crate::app_windows::control(
                     std::process::id(),
                     birth,
+                    None,
                     crate::app_windows::WindowAction::Minimize
                 ),
                 Err(super::ActionError::NotFound)
