@@ -28,7 +28,7 @@ pub fn set_right_to_left_interface(right_to_left: bool) {
 static DIRECTION_GENERATION: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
-pub(super) fn direction_generation() -> usize {
+pub(crate) fn direction_generation() -> usize {
     DIRECTION_GENERATION.load(std::sync::atomic::Ordering::Acquire)
 }
 
