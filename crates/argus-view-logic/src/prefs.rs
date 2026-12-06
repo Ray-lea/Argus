@@ -5,7 +5,8 @@
 //! page, a sort, a pane width) never waits for disk on the UI thread. Writes
 //! keep their order, and the queue is drained before the application quits
 //! (`flush`). Each write's outcome goes back through an `std::sync::mpsc`
-//! channel (`outcomes`), which says when saving starts to fail.
+//! channel (`outcomes`), which says when saving starts to fail. The changes
+//! of a write that failed go first in the store's next write.
 //!
 //! A preference is saved only when chosen, so one never chosen follows a
 //! changed default with no migration. Saved values that have to change with
@@ -85,26 +86,18 @@ impl Prefs {
             .unwrap_or(fallback)
     }
 
-    /// Runs the steps of `MIGRATIONS` this profile has not run yet.
+    /// Runs the steps of `MIGRATIONS` this profile has not run yet: on the
+    /// values read at the start now, and on the store by the count it holds
+    /// when they are written (`Job::Migrate`).
     pub fn migrate(&mut self) {
-        let done = self.get::<usize>(MIGRATED, 0);
-        if done >= MIGRATIONS.len() {
+        if run_steps(&mut self.values).is_empty() {
             return;
         }
-        let mut changes = Vec::new();
-        for step in &MIGRATIONS[done..] {
-            for (key, value) in step(&self.values) {
-                match &value {
-                    Some(v) => self.values.insert(key.clone(), v.clone()),
-                    None => self.values.remove(&key),
-                };
-                changes.push((key, value));
-            }
-        }
-        let count = Value::from(MIGRATIONS.len());
-        self.values.insert(MIGRATED.into(), count.clone());
-        changes.push((MIGRATED.into(), Some(count)));
-        self.write(changes);
+        let _ = self.writer.send(Job::Migrate(
+            self.store.clone(),
+            self.report_id,
+            self.report.clone(),
+        ));
     }
 
     pub fn set(&mut self, key: &str, value: impl serde::Serialize) {
@@ -143,21 +136,85 @@ impl Prefs {
     }
 }
 
+/// Runs on `values` the steps of `MIGRATIONS` they have yet to record, and
+/// records them: the changes made, none when every step has run (a newer
+/// version's count included).
+fn run_steps(values: &mut BTreeMap<String, Value>) -> Vec<Change> {
+    let done = values
+        .get(MIGRATED)
+        .and_then(|count| serde_json::from_value::<usize>(count.clone()).ok())
+        .unwrap_or(0);
+    if done >= MIGRATIONS.len() {
+        return Vec::new();
+    }
+    let mut changes = Vec::new();
+    for step in &MIGRATIONS[done..] {
+        for (key, value) in step(values) {
+            match &value {
+                Some(v) => values.insert(key.clone(), v.clone()),
+                None => values.remove(&key),
+            };
+            changes.push((key, value));
+        }
+    }
+    let count = Value::from(MIGRATIONS.len());
+    values.insert(MIGRATED.into(), count.clone());
+    changes.push((MIGRATED.into(), Some(count)));
+    changes
+}
+
 enum Job {
     /// A value to store, or none to remove the key.
     Set(Arc<dyn PreferenceStore>, Vec<Change>, u64, Sender<bool>),
+    /// The steps of `MIGRATIONS` the store has yet to record, decided by the
+    /// count it holds when written: what was read at the start may be
+    /// nothing (the read failed), or out of date by then.
+    Migrate(Arc<dyn PreferenceStore>, u64, Sender<bool>),
     Flush(mpsc::SyncSender<()>),
 }
 
 /// A store's pending changes and who to tell how writing them went.
 struct Batch {
     store: Arc<dyn PreferenceStore>,
-    entries: Vec<(String, Option<Value>)>,
+    /// Steps of `MIGRATIONS` may be due (`Job::Migrate`): they go first,
+    /// ahead of the changes chosen since the start.
+    migrate: bool,
+    entries: Vec<Change>,
     reports: Vec<(u64, Sender<bool>)>,
+}
+
+/// What a store failed to write: whether steps were due, and the last
+/// change to each key.
+struct Unsaved {
+    store: Arc<dyn PreferenceStore>,
+    migrate: bool,
+    entries: BTreeMap<String, Option<Value>>,
+}
+
+/// Writes a batch to its store, the steps of `MIGRATIONS` it has yet to
+/// record first, read from the store as it is now. A batch left with
+/// nothing to write (its steps found recorded already, and no change
+/// chosen) leaves the store as it is.
+fn write_batch(store: &dyn PreferenceStore, migrate: bool, entries: &[Change]) -> io::Result<()> {
+    let mut changes = Vec::new();
+    if migrate {
+        changes = run_steps(&mut store.load()?);
+    }
+    changes.extend_from_slice(entries);
+    if changes.is_empty() {
+        return Ok(());
+    }
+    store.apply(changes)
 }
 
 /// The preference writer: each wake-up takes every queued change and writes
 /// each store once.
+///
+/// A write that fails is kept, the last change to each key, and goes first
+/// in the store's next write. Dropped, a migration that failed to be saved
+/// would leave its steps to run again at the next start, after values chosen
+/// since were saved, and remove those. A migration kept is decided again by
+/// the count the store holds then.
 fn writer() -> &'static Sender<Job> {
     static WRITER: OnceLock<Sender<Job>> = OnceLock::new();
     WRITER.get_or_init(|| {
@@ -165,44 +222,71 @@ fn writer() -> &'static Sender<Job> {
         std::thread::Builder::new()
             .name("argus-preferences".into())
             .spawn(move || {
+                let mut unsaved: Vec<Unsaved> = Vec::new();
                 while let Ok(job) = receiver.recv() {
                     let mut batches: Vec<Batch> = Vec::new();
                     let mut flushed = Vec::new();
                     for job in std::iter::once(job).chain(receiver.try_iter()) {
-                        match job {
+                        let (store, changes, migrate, report_id, report) = match job {
                             Job::Set(store, changes, report_id, report) => {
-                                let index = match batches
-                                    .iter()
-                                    .position(|batch| Arc::ptr_eq(&batch.store, &store))
-                                {
-                                    Some(index) => index,
-                                    None => {
-                                        batches.push(Batch {
-                                            store,
-                                            entries: Vec::new(),
-                                            reports: Vec::new(),
-                                        });
-                                        batches.len() - 1
-                                    }
-                                };
-                                let batch = &mut batches[index];
-                                batch.entries.extend(changes);
-                                if !batch.reports.iter().any(|(id, _)| *id == report_id) {
-                                    batch.reports.push((report_id, report));
-                                }
+                                (store, changes, false, report_id, report)
                             }
-                            Job::Flush(done) => flushed.push(done),
+                            Job::Migrate(store, report_id, report) => {
+                                (store, Vec::new(), true, report_id, report)
+                            }
+                            Job::Flush(done) => {
+                                flushed.push(done);
+                                continue;
+                            }
+                        };
+                        let index = match batches
+                            .iter()
+                            .position(|batch| Arc::ptr_eq(&batch.store, &store))
+                        {
+                            Some(index) => index,
+                            None => {
+                                let kept = unsaved
+                                    .iter()
+                                    .position(|kept| Arc::ptr_eq(&kept.store, &store))
+                                    .map(|index| unsaved.swap_remove(index));
+                                batches.push(Batch {
+                                    store,
+                                    migrate: kept.as_ref().is_some_and(|kept| kept.migrate),
+                                    entries: kept
+                                        .map(|kept| kept.entries.into_iter().collect())
+                                        .unwrap_or_default(),
+                                    reports: Vec::new(),
+                                });
+                                batches.len() - 1
+                            }
+                        };
+                        let batch = &mut batches[index];
+                        batch.migrate |= migrate;
+                        batch.entries.extend(changes);
+                        if !batch.reports.iter().any(|(id, _)| *id == report_id) {
+                            batch.reports.push((report_id, report));
                         }
                     }
-                    for batch in batches {
-                        let result = batch.store.apply(batch.entries);
+                    for Batch {
+                        store,
+                        migrate,
+                        entries,
+                        reports,
+                    } in batches
+                    {
+                        let result = write_batch(store.as_ref(), migrate, &entries);
                         if let Err(error) = &result {
                             log::warn!(
                                 "native preferences write failed: {}",
                                 argus_core::diagnostics::failure(&error.to_string())
                             );
+                            unsaved.push(Unsaved {
+                                store,
+                                migrate,
+                                entries: entries.into_iter().collect(),
+                            });
                         }
-                        for (_, report) in batch.reports {
+                        for (_, report) in reports {
                             let _ = report.send(result.is_ok());
                         }
                     }
@@ -229,19 +313,24 @@ mod tests {
     use super::*;
     use std::sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     };
 
     struct MemoryStore {
         values: Mutex<BTreeMap<String, Value>>,
+        fail_loads: AtomicBool,
         fail_writes: AtomicBool,
+        /// Writes asked of it, those that failed included.
+        applied: AtomicUsize,
     }
 
     impl MemoryStore {
         fn with(values: BTreeMap<String, Value>) -> Arc<Self> {
             Arc::new(Self {
                 values: Mutex::new(values),
+                fail_loads: AtomicBool::new(false),
                 fail_writes: AtomicBool::new(false),
+                applied: AtomicUsize::new(0),
             })
         }
 
@@ -252,10 +341,14 @@ mod tests {
 
     impl PreferenceStore for MemoryStore {
         fn load(&self) -> io::Result<BTreeMap<String, Value>> {
+            if self.fail_loads.load(Ordering::Acquire) {
+                return Err(io::Error::other("simulated read failure"));
+            }
             Ok(self.values.lock().unwrap().clone())
         }
 
         fn apply(&self, entries: Vec<(String, Option<Value>)>) -> io::Result<()> {
+            self.applied.fetch_add(1, Ordering::AcqRel);
             if self.fail_writes.load(Ordering::Acquire) {
                 return Err(io::Error::other("simulated write failure"));
             }
@@ -330,6 +423,107 @@ mod tests {
         assert!(!saved.contains_key("historyRange"));
         assert_eq!(saved[MIGRATED], MIGRATIONS.len());
         assert_eq!(saved["unrelated"], 42);
+    }
+
+    /// The migration's write fails (a full disk), then a range picked
+    /// afterwards is saved: the restart finds the migration done and keeps
+    /// the range.
+    #[test]
+    fn a_range_saved_after_failed_migration_survives_restart() {
+        let store = MemoryStore::with(BTreeMap::new());
+        let mut prefs = Prefs::with_store(store.clone());
+        let outcomes = prefs.outcomes().unwrap();
+        store.fail_writes.store(true, Ordering::Release);
+        prefs.migrate();
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(false));
+
+        store.fail_writes.store(false, Ordering::Release);
+        prefs.set("historyRange", "3d");
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
+        assert_eq!(store.snapshot()["historyRange"], "3d");
+        let mut restored = Prefs::with_store(store.clone());
+        restored.migrate();
+        flush(Duration::from_secs(5));
+        assert_eq!(
+            store.snapshot().get("historyRange"),
+            Some(&Value::from("3d"))
+        );
+    }
+
+    /// Another program holds the file at the start: neither the read nor the
+    /// migration's write gets through. Once the file is free, a change to
+    /// another preference is saved by the count of steps the file holds,
+    /// none being due: the range chosen after the migration stays.
+    #[test]
+    fn a_profile_unread_at_the_start_keeps_the_range_chosen_after_its_migration() {
+        let initial = BTreeMap::from([
+            (MIGRATED.into(), Value::from(MIGRATIONS.len())),
+            ("historyRange".into(), Value::from("7d")),
+        ]);
+        let store = MemoryStore::with(initial);
+        store.fail_loads.store(true, Ordering::Release);
+        store.fail_writes.store(true, Ordering::Release);
+        let mut prefs = Prefs::with_store(store.clone());
+        let outcomes = prefs.outcomes().unwrap();
+        prefs.migrate();
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(false));
+
+        store.fail_loads.store(false, Ordering::Release);
+        store.fail_writes.store(false, Ordering::Release);
+        prefs.set("unrelated", 42);
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
+        let saved = store.snapshot();
+        assert_eq!(saved["historyRange"], "7d");
+        assert_eq!(saved["unrelated"], 42);
+        assert_eq!(saved[MIGRATED], MIGRATIONS.len());
+    }
+
+    /// The same with a profile an earlier release saved, its steps not run:
+    /// they run in the first write that gets through, before a range chosen
+    /// meanwhile, which stays across a restart.
+    #[test]
+    fn a_profile_unread_at_the_start_runs_its_steps_before_a_range_chosen_meanwhile() {
+        let initial = BTreeMap::from([("historyRange".into(), Value::from("7d"))]);
+        let store = MemoryStore::with(initial);
+        store.fail_loads.store(true, Ordering::Release);
+        store.fail_writes.store(true, Ordering::Release);
+        let mut prefs = Prefs::with_store(store.clone());
+        let outcomes = prefs.outcomes().unwrap();
+        prefs.migrate();
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(false));
+
+        store.fail_loads.store(false, Ordering::Release);
+        store.fail_writes.store(false, Ordering::Release);
+        prefs.set("historyRange", "3d");
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
+        assert_eq!(store.snapshot()[MIGRATED], MIGRATIONS.len());
+        let mut restored = Prefs::with_store(store.clone());
+        restored.migrate();
+        flush(Duration::from_secs(5));
+        assert_eq!(restored.get::<String>("historyRange", "5m".into()), "3d");
+        assert_eq!(store.snapshot()["historyRange"], "3d");
+    }
+
+    /// A profile migrated already, held at the start and unread, and free
+    /// but read-only by the time the migration is written: it records every
+    /// step, so with no change chosen meanwhile there is nothing to write.
+    /// The store is not written, and no failure is told.
+    #[test]
+    fn a_migration_found_done_as_it_is_written_writes_nothing() {
+        let initial = BTreeMap::from([
+            (MIGRATED.into(), Value::from(MIGRATIONS.len())),
+            ("historyRange".into(), Value::from("7d")),
+        ]);
+        let store = MemoryStore::with(initial.clone());
+        store.fail_loads.store(true, Ordering::Release);
+        let mut prefs = Prefs::with_store(store.clone());
+        let outcomes = prefs.outcomes().unwrap();
+        store.fail_loads.store(false, Ordering::Release);
+        store.fail_writes.store(true, Ordering::Release);
+        prefs.migrate();
+        assert_eq!(outcomes.recv_timeout(Duration::from_secs(5)), Ok(true));
+        assert_eq!(store.applied.load(Ordering::Acquire), 0);
+        assert_eq!(store.snapshot(), initial);
     }
 
     #[test]
