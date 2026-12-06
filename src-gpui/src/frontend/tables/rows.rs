@@ -121,29 +121,8 @@ impl Desktop {
             self.refresh_width_rows(None, cx);
         }
         if hold && self.nav.page == Page::Processes {
-            let order: HashMap<_, _> = self
-                .process
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| (&r.key, i))
-                .collect();
-            // Rows keep their places; a new row follows the row it comes after in
-            // the fresh order, so it stays in its category instead of dropping to the end.
             let fresh: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
-            let mut place = -1.;
-            let mut keyed: Vec<(f64, Row)> = rows
-                .into_iter()
-                .map(|row| {
-                    place = match order.get(&row.key) {
-                        Some(&index) => index as f64,
-                        None => place + 1e-6,
-                    };
-                    (place, row)
-                })
-                .collect();
-            keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
-            rows = keyed.into_iter().map(|(_, row)| row).collect();
+            rows = Row::keep_places(&self.process.rows, rows);
             self.table_chrome.held_order = !rows.iter().map(|r| &r.key).eq(fresh.iter());
         } else {
             self.table_chrome.held_order = false;
