@@ -236,7 +236,8 @@ fn uninstall() -> Result<()> {
     let Some(directory) = crate::cleanup::Directory::open(&dir)? else {
         return Ok(());
     };
-    let removed = clean(&directory);
+    let recovery_files_unused = lock.is_some() && crate::taskmgr::recovery_files_unused(&dir);
+    let removed = clean(&directory, recovery_files_unused);
     drop(lock);
     drop(pins);
     directory.remove_file(LOCK_FILE)?;
