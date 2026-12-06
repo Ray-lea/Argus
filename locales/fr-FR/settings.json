@@ -221,6 +221,9 @@
     "uninstall": {
       "title": "Désinstaller le service privilégié ?",
       "body": "Le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyNative": "Le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyOther": "Le service en arrière-plan est arrêté et supprimé. La configuration des accès au Gestionnaire des tâches effectuée par un autre programme reste inchangée. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyUnknown": "Si le Gestionnaire des tâches a été remplacé par Argus, le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
       "confirm": "Désinstaller le service",
       "action": "Désinstaller"
     },

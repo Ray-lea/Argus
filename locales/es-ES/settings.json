@@ -221,6 +221,9 @@
     "uninstall": {
       "title": "¿Desinstalar el servicio privilegiado?",
       "body": "Primero se restaura el Administrador de tareas de Windows y después se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyNative": "Se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyOther": "Se detiene y elimina el servicio en segundo plano. La configuración de los accesos al Administrador de tareas que estableció otro programa se mantiene sin cambios. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyUnknown": "Si Argus ha sustituido el Administrador de tareas, primero se restaura el Administrador de tareas de Windows y después se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
       "confirm": "Desinstalar servicio",
       "action": "Desinstalar"
     },

@@ -221,6 +221,9 @@
     "uninstall": {
       "title": "Uninstall the privileged service?",
       "body": "Windows Task Manager is restored first, then the background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
+      "bodyNative": "The background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
+      "bodyOther": "The background service is stopped and removed. The configuration another program made for Task Manager entry points stays unchanged. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
+      "bodyUnknown": "If Argus has replaced Task Manager, Windows Task Manager is restored first, then the background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
       "confirm": "Uninstall service",
       "action": "Uninstall"
     },

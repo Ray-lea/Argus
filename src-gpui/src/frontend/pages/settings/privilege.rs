@@ -291,7 +291,9 @@ impl Desktop {
             ),
             argus_service::ManageServiceAction::Uninstall => (
                 label("settings.privilege.uninstall.title"),
-                label("settings.privilege.uninstall.body"),
+                label(uninstall_body(
+                    self.held.taskmgr.get().map(|status| status.state),
+                )),
                 "settings.privilege.uninstall.confirm",
             ),
             argus_service::ManageServiceAction::Update
@@ -818,6 +820,23 @@ impl Desktop {
     }
 }
 
+/// What the removal's confirmation says about the task manager entry, by the
+/// state the card shows: the removal restores Windows Task Manager only where
+/// Argus's value is in the entry, and keeps another program's configuration
+/// as it is. Unread, it says what is done in either case.
+fn uninstall_body(replacement: Option<TaskmgrState>) -> &'static str {
+    match replacement {
+        Some(TaskmgrState::Enabled | TaskmgrState::RecoveryNeeded) => {
+            "settings.privilege.uninstall.body"
+        }
+        Some(TaskmgrState::Disabled | TaskmgrState::Revoked) => {
+            "settings.privilege.uninstall.bodyNative"
+        }
+        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.bodyOther",
+        None => "settings.privilege.uninstall.bodyUnknown",
+    }
+}
+
 /// How long after a service action of this window's ends the sensors may
 /// still go down because of it: the sensor client asks the service about once
 /// a second, and a removal stops the service before it finishes.
@@ -846,7 +865,36 @@ fn stopped(scm: Option<ServiceState>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{AdministratorView, administrator_view, stopped};
+    use super::{AdministratorView, administrator_view, stopped, uninstall_body};
+
+    #[test]
+    fn the_removal_says_what_becomes_of_the_task_manager_entry() {
+        use argus_service::taskmgr::TaskmgrState::*;
+        // Argus's value is in the entry: the removal restores it first.
+        for state in [Enabled, RecoveryNeeded] {
+            assert_eq!(
+                uninstall_body(Some(state)),
+                "settings.privilege.uninstall.body"
+            );
+        }
+        // Windows Task Manager opens already: nothing to restore.
+        for state in [Disabled, Revoked] {
+            assert_eq!(
+                uninstall_body(Some(state)),
+                "settings.privilege.uninstall.bodyNative"
+            );
+        }
+        // Another program's configuration, which the removal keeps.
+        assert_eq!(
+            uninstall_body(Some(Conflict)),
+            "settings.privilege.uninstall.bodyOther"
+        );
+        // Not read: what is done in either case.
+        assert_eq!(
+            uninstall_body(None),
+            "settings.privilege.uninstall.bodyUnknown"
+        );
+    }
 
     #[test]
     fn only_the_service_manager_confirms_a_stop() {
