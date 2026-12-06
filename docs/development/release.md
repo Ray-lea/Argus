@@ -90,6 +90,7 @@ nightly 的任务如下：
 - 窗口捕获（Windows.Graphics.Capture）在运行器上拒绝测试窗口，探针改用 `PrintWindow` 截取静态画面。
 - 录制帧的步骤文件记为跳过（`ui-steps.mjs --skip-recordings`）。
 - 两条绘制路径的逐像素对照允许色差 2（`--parity-tolerance 2`）：软件渲染下，滚动后的表格每次运行都有这样的差异。
+- 列表滚动复制的逐像素对照（`ui-smoke --scroll-copy`）带 `--software-rendering` 运行：软件渲染下，随复制移动的字形与在新位置重绘的字形，边缘可差两个色阶。
 
 #### 在实验虚拟机中运行
 

@@ -146,7 +146,10 @@ const child = spawn(
     "--identifier",
     identifier,
     "--stop-after",
-    String(180 + 12 * retainedDevices.length),
+    // The scroll-copy cases take 56 wheel steps, 112 captures and 56
+    // comparisons: over three minutes on a slow machine, after which the
+    // instance would exit and the next capture find no window.
+    String(scrollCopy ? 600 : 180 + 12 * retainedDevices.length),
     ...(opaqueWindow ? ["--opaque-window"] : []),
     ...(live ? [] : ["--fixture", resolve(output, "fixture.json")]),
     ...(preview ? ["--width", "1600", "--height", "1000"] : []),
