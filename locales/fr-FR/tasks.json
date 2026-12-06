@@ -69,7 +69,7 @@
   "danger": {
     "hint": "Privilèges système à haut risque ; une confirmation sera demandée avant l’exécution.",
     "title": "Avertissement de privilèges élevés",
-    "intro": "Cette tâche va démarrer avec des privilèges exemptés des contrôles d’accès habituels et de la protection des fichiers système. Une commande inappropriée peut endommager Windows ou entraîner une perte de données. Gardez ces principes à l’esprit :",
+    "intro": "La tâche s’exécutera avec l’identité et les privilèges sélectionnés. Elle pourra modifier des ressources système protégées. Une commande incorrecte peut endommager Windows ou entraîner une perte de données. Gardez ces principes à l’esprit :",
     "rule1": "Respectez la vie privée d’autrui.",
     "rule2": "Vérifiez attentivement la commande et ses arguments avant d’exécuter.",
     "rule3": "Un grand pouvoir implique de grandes responsabilités.",
