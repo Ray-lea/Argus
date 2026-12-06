@@ -193,7 +193,7 @@ impl Desktop {
     /// The picked rows' details as the pane lists each, a blank line apart.
     fn picked_details(&self, rows: &[&Row]) -> String {
         rows.iter()
-            .filter_map(|row| self.details_text(&row.key))
+            .filter_map(|row| self.row_details_text(row))
             .collect::<Vec<_>>()
             .join("\n\n")
     }

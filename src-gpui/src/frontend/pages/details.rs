@@ -64,6 +64,22 @@ struct Picked<'a> {
     group: bool,
 }
 
+impl<'a> Picked<'a> {
+    /// A row the list shows: its members are already there.
+    fn of_row(row: &'a Row) -> Self {
+        let group = row.key.starts_with("g:");
+        Picked {
+            process: if group {
+                row.members().next()
+            } else {
+                row.primary_process()
+            },
+            members: row.members().collect(),
+            group,
+        }
+    }
+}
+
 /// One computer part in the overview, in the performance page's order.
 struct Part {
     device: String,
@@ -190,9 +206,21 @@ impl Desktop {
         .into_any_element()
     }
 
+    /// Whether the row `key` can stand for processes: a category or user
+    /// heading selected with the keyboard is no process.
+    fn details_key(key: &str) -> bool {
+        !(key.is_empty() || key.starts_with("s:") || key.starts_with("u:"))
+    }
+
+    /// A row the list shows, as `details_pick` resolves its key, without
+    /// looking the row up again.
+    fn details_pick_row<'a>(&'a self, row: &'a Row) -> Option<Picked<'a>> {
+        self.snapshot.as_ref()?;
+        (Self::details_key(&row.key) && row.section.is_none()).then(|| Picked::of_row(row))
+    }
+
     fn details_pick(&self, key: &str) -> Option<Picked<'_>> {
-        // A category or user heading selected with the keyboard is no process.
-        if key.is_empty() || key.starts_with("s:") || key.starts_with("u:") {
+        if !Self::details_key(key) {
             return None;
         }
         let snapshot = self.snapshot.as_ref()?;
@@ -204,16 +232,7 @@ impl Desktop {
             .iter()
             .find(|row| row.section.is_none() && row.key == key)
         {
-            let group = key.starts_with("g:");
-            return Some(Picked {
-                process: if group {
-                    row.members().next()
-                } else {
-                    row.primary_process()
-                },
-                members: row.members().collect(),
-                group,
-            });
+            return Some(Picked::of_row(row));
         }
         let processes = &snapshot.processes;
         if key.starts_with("g:") {

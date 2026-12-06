@@ -708,6 +708,19 @@ impl Desktop {
     /// The row's details as text, as the pane lists them ("Copy details").
     pub(in crate::frontend) fn details_text(&self, key: &str) -> Option<String> {
         let picked = self.details_pick(key)?;
+        self.picked_text(key, picked)
+    }
+
+    /// The details of a row the list shows, as `details_text` gives them
+    /// for its key: rows picked together are copied without looking each
+    /// one up in the list again.
+    pub(in crate::frontend) fn row_details_text(&self, row: &Row) -> Option<String> {
+        let picked = self.details_pick_row(row)?;
+        self.picked_text(&row.key, picked)
+    }
+
+    /// The details of the row `key`, resolved as `picked`, as text.
+    fn picked_text(&self, key: &str, picked: Picked<'_>) -> Option<String> {
         let process = picked.process?;
         let info = self.held.details.get(key);
         let sheet = self.details_sheet(&picked, info);
