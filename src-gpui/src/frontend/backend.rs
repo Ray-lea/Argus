@@ -11,6 +11,32 @@ mod settings_reply;
 
 use admission::Admission;
 
+fn navigation_row<'a>(
+    rows: &'a [Row],
+    key: &str,
+    selected: Option<usize>,
+    page: impl FnOnce() -> usize,
+) -> Option<&'a Row> {
+    let last = rows.len().checked_sub(1)?;
+    let index = match (key, selected) {
+        ("up", Some(i)) => i.saturating_sub(1),
+        ("down", Some(i)) => (i + 1).min(last),
+        ("pageup", Some(i)) => i.saturating_sub(page()),
+        ("pagedown", Some(i)) => (i + page()).min(last),
+        ("end", _) => last,
+        _ => 0,
+    };
+    // Step past category headings in the direction of travel.
+    let index = if matches!(key, "down" | "pagedown" | "home") {
+        (index..rows.len()).find(|&i| rows[i].section.is_none())
+    } else {
+        (0..=index).rev().find(|&i| rows[i].section.is_none())
+    }
+    .or_else(|| rows.iter().position(|row| row.section.is_none()))
+    .unwrap_or(index);
+    rows.get(index)
+}
+
 /// The name a service's notices give it: the display name the menu passed
 /// along, else the key name.
 fn service_name(meta: &RequestMeta) -> String {
@@ -1496,51 +1522,28 @@ impl Desktop {
             .get(&self.nav.page)
             .and_then(|key| self.process.rows.iter().position(|r| &r.key == key));
         if list_page && matches!(key, "up" | "down" | "home" | "end" | "pageup" | "pagedown") {
-            let last = self.process.rows.len().saturating_sub(1);
             // A page is the rows that fit, less one.
-            let page = self
-                .table_chrome
-                .table
-                .as_ref()
-                .map(|table| {
-                    let height = table
-                        .read(cx)
-                        .vertical_scroll_handle
-                        .0
-                        .borrow()
-                        .base_handle
-                        .bounds()
-                        .size
-                        .height;
-                    ((f32::from(height) / 30.).floor() as usize).saturating_sub(1)
-                })
-                .unwrap_or(10)
-                .max(1);
-            let index = match (key, selected) {
-                ("up", Some(i)) => i.saturating_sub(1),
-                ("down", Some(i)) => (i + 1).min(last),
-                ("pageup", Some(i)) => i.saturating_sub(page),
-                ("pagedown", Some(i)) => (i + page).min(last),
-                ("end", _) => last,
-                _ => 0,
+            let page = || {
+                self.table_chrome
+                    .table
+                    .as_ref()
+                    .map(|table| {
+                        let height = table
+                            .read(cx)
+                            .vertical_scroll_handle
+                            .0
+                            .borrow()
+                            .base_handle
+                            .bounds()
+                            .size
+                            .height;
+                        ((f32::from(height) / 30.).floor() as usize).saturating_sub(1)
+                    })
+                    .unwrap_or(10)
+                    .max(1)
             };
-            // Category headings are not selectable: step past them in the move's direction.
-            let forward = matches!(key, "down" | "pagedown" | "home");
-            let index = if forward {
-                (index..self.process.rows.len()).find(|i| self.process.rows[*i].section.is_none())
-            } else {
-                (0..=index.min(last))
-                    .rev()
-                    .find(|i| self.process.rows[*i].section.is_none())
-            }
-            .or_else(|| {
-                self.process
-                    .rows
-                    .iter()
-                    .position(|row| row.section.is_none())
-            })
-            .unwrap_or(index);
-            if let Some(key) = self.process.rows.get(index).map(|row| row.key.clone()) {
+            if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
+                let key = row.key.clone();
                 // Keyboard moves select; they never toggle the selection off.
                 // With Shift they take the rows from the anchor on the process
                 // list, with Ctrl too besides those picked.
@@ -1887,5 +1890,17 @@ impl Desktop {
             WindowPickOutcome::Cancelled => {}
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::navigation_row;
+
+    #[test]
+    fn all_six_navigation_keys_leave_an_empty_list_unselected() {
+        for key in ["up", "pageup", "end", "down", "pagedown", "home"] {
+            assert!(navigation_row(&[], key, None, || 10).is_none(), "{key}");
+        }
     }
 }
