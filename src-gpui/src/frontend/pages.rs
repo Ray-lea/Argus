@@ -386,7 +386,7 @@ impl Desktop {
         // Like showService: a remembered search or filter must not
         // hide the service being shown.
         self.clear_search(window, cx);
-        self.set_filter("services", "all", cx);
+        self.clear_filters(Page::Services, cx);
         self.process.selected.insert(Page::Services, name.into());
     }
 
