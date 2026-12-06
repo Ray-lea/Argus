@@ -30,14 +30,32 @@ unsafe impl Send for Query {}
 
 impl Query {
     pub fn open() -> Option<Self> {
+        Self::try_open().ok()
+    }
+
+    pub fn try_open() -> Result<Self, u32> {
         let mut query = PDH_HQUERY::default();
-        (unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) } == 0).then_some(Self(query))
+        let status = unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) };
+        if status == 0 {
+            Ok(Self(query))
+        } else {
+            Err(status)
+        }
     }
 
     /// Adds a counter by its English path; None if this machine lacks it.
     pub fn add(&self, path: PCWSTR) -> Option<PDH_HCOUNTER> {
+        self.try_add(path).ok()
+    }
+
+    pub fn try_add(&self, path: PCWSTR) -> Result<PDH_HCOUNTER, u32> {
         let mut counter = PDH_HCOUNTER::default();
-        (unsafe { PdhAddEnglishCounterW(self.0, path, 0, &mut counter) } == 0).then_some(counter)
+        let status = unsafe { PdhAddEnglishCounterW(self.0, path, 0, &mut counter) };
+        if status == 0 {
+            Ok(counter)
+        } else {
+            Err(status)
+        }
     }
 
     /// Takes a new reading of every counter; false if PDH failed.
@@ -53,6 +71,7 @@ impl Drop for Query {
 }
 
 /// Every instance of a wildcard counter, as (instance name, value).
+#[cfg(test)]
 pub(crate) fn array(counter: PDH_HCOUNTER, buf: &mut AlignedBuf) -> Vec<(String, f64)> {
     let mut out = Vec::new();
     each(counter, buf, |name, v| out.push((name.to_string(), v)));
@@ -142,6 +161,9 @@ fn formatted_array(
     let (mut size, mut count) = (0u32, 0u32);
     let status =
         unsafe { PdhGetFormattedCounterArrayW(counter, format, &mut size, &mut count, None) };
+    if status == 0 && size == 0 && count == 0 {
+        return true;
+    }
     if status != PDH_MORE_DATA || size == 0 {
         return false;
     }

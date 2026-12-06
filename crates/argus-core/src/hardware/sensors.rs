@@ -89,6 +89,7 @@ const CPU_RAILS: bool = cfg!(not(target_arch = "x86_64"));
 #[cfg(any(windows, test))]
 impl CpuPower {
     /// One sample of `\Energy Meter(*)\Power`, in milliwatts per instance.
+    #[cfg(test)]
     fn from_meters(meters: &[(String, f64)], cpu_rails: bool) -> (Self, PowerSource) {
         let mut iter = meters.iter().map(|(name, mw)| (name.as_str(), *mw));
         Self::from_each(
@@ -170,12 +171,19 @@ fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
 }
 
 /// One line per process with every energy meter Windows reports, the raw
-/// readings included, so a report from an unfamiliar PC shows which rails
-/// there are and which ones were skipped.
+/// readings included (`n/a` for one without a valid reading yet), so a
+/// report from an unfamiliar PC shows which rails there are and which ones
+/// were skipped. Meters that appear after a line that listed none get one
+/// more.
 #[cfg(windows)]
-fn log_sources(meters: &[(String, f64)], source: PowerSource) {
-    static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if LOGGED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+fn log_sources(meters: &[(String, Option<f64>)], source: PowerSource) {
+    static LOGGED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let level = if meters.iter().any(|(name, _)| name != "_Total") {
+        2
+    } else {
+        1
+    };
+    if LOGGED.fetch_max(level, std::sync::atomic::Ordering::Relaxed) >= level {
         return;
     }
     let source = match source {
@@ -186,7 +194,10 @@ fn log_sources(meters: &[(String, f64)], source: PowerSource) {
     log::info!(
         target: "argus_diagnostics",
         "sensor sources: cpu power={source}; energy meters: {}",
-        source_list(meters, |mw| format!("{mw:.0} mW")),
+        source_list(meters, |mw| mw.map_or_else(
+            || "n/a".to_owned(),
+            |mw| format!("{mw:.0} mW")
+        )),
     );
 }
 
@@ -341,68 +352,213 @@ impl CpuPdhState {
     }
 }
 
+/// The wait after the first Energy Meter collection that gives no meter to
+/// read; it doubles with each such collection in a row.
+#[cfg(any(windows, test))]
+const METER_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
+/// The longest wait between collections that give no meter: no more than
+/// one collection a minute while the provider fails or lists none, never
+/// more often than the sampling interval asks, and meters that come back or
+/// register late are read within a minute.
+#[cfg(any(windows, test))]
+const METER_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What an Energy Meter collection gave.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MeterListing {
+    /// `PdhCollectQueryData` failed.
+    CollectFailed,
+    /// PDH did not return the instance array.
+    ListFailed,
+    /// The array names no meter, `_Total` aside: none registered yet, or
+    /// none on this machine.
+    Empty,
+    /// At least one meter, its reading valid yet or not.
+    Listed,
+}
+
+/// When the Energy Meter query is collected. A collection that gives no
+/// meter to read, whatever the reason, only means none for now: the next
+/// comes after a backoff. Only an unsupported operation or an invalid fixed
+/// counter path ends the worker during setup.
+#[cfg(any(windows, test))]
+#[derive(Debug, Default)]
+struct MeterWatch {
+    misses: u32,
+    resume_at: Option<std::time::Instant>,
+}
+
+#[cfg(any(windows, test))]
+impl MeterWatch {
+    /// Whether to collect for this sample: not while backing off.
+    fn due(&self, now: std::time::Instant) -> bool {
+        self.resume_at.is_none_or(|at| now >= at)
+    }
+
+    /// What a collection gave. Listed meters end any backoff; anything else
+    /// starts or lengthens one, with no PDH call at all until it is over.
+    fn record(&mut self, now: std::time::Instant, listing: MeterListing) {
+        if listing == MeterListing::Listed {
+            self.misses = 0;
+            self.resume_at = None;
+            return;
+        }
+        self.misses = self.misses.saturating_add(1);
+        let backoff = METER_RETRY_FIRST
+            .saturating_mul(2u32.saturating_pow(self.misses - 1))
+            .min(METER_RETRY_MAX);
+        self.resume_at = Some(now + backoff);
+    }
+}
+
+/// One Energy Meter sample, or `None` while backing off. `collect` and
+/// `list` stand for the PDH calls: `list` passes every instance with its
+/// reading, `None` for one not valid yet, and returns false when PDH did not
+/// return the array. Every instance but `_Total` is a meter, valid yet or
+/// not; the power adds up the valid readings.
+#[cfg(any(windows, test))]
+fn sample_meters(
+    watch: &mut MeterWatch,
+    now: std::time::Instant,
+    collect: impl FnOnce() -> bool,
+    list: impl FnOnce(&mut dyn FnMut(&str, Option<f64>)) -> bool,
+) -> Option<(MeterListing, CpuPower, PowerSource)> {
+    if !watch.due(now) {
+        return None;
+    }
+    let mut listing = MeterListing::CollectFailed;
+    let (mut power, mut source) = (CpuPower::default(), PowerSource::None);
+    if collect() {
+        let (mut returned, mut meters) = (false, false);
+        (power, source) = CpuPower::from_each(
+            |fold| {
+                returned = list(&mut |name: &str, value: Option<f64>| {
+                    meters |= name != "_Total";
+                    if let Some(milliwatts) = value {
+                        fold(name, milliwatts);
+                    }
+                });
+            },
+            CPU_RAILS,
+        );
+        listing = match (returned, meters) {
+            (false, _) => MeterListing::ListFailed,
+            (true, false) => MeterListing::Empty,
+            (true, true) => MeterListing::Listed,
+        };
+    }
+    watch.record(now, listing);
+    if listing != MeterListing::Listed {
+        (power, source) = (CpuPower::default(), PowerSource::None);
+    }
+    Some((listing, power, source))
+}
+
 #[cfg(windows)]
 struct EnergyPdhState {
-    query: Query,
-    energy: PDH_HCOUNTER,
+    counter: Option<(Query, PDH_HCOUNTER)>,
     buf: AlignedBuf,
-    ready_samples: u8,
-    consecutive_failures: u8,
+    watch: MeterWatch,
+    /// Collections that returned the instance array. The meters are logged
+    /// from the second on, the first with a whole sampling interval behind
+    /// its readings.
+    listings: u8,
+    /// Whether the meters have been logged; until then every listing is
+    /// kept for the log.
+    logged: bool,
 }
 
 #[cfg(windows)]
 impl EnergyPdhState {
     fn open() -> Option<Self> {
-        let Some(query) = Query::open() else {
-            log_sources(&[], PowerSource::None);
-            return None;
-        };
-        let Some(energy) = query.add(w!(r"\Energy Meter(*)\Power")) else {
-            log_sources(&[], PowerSource::None);
-            return None;
-        };
-        // Rate counters need a first collection to have something to diff against.
+        Self::open_with(Self::open_counter())
+    }
+
+    fn open_counter() -> Result<(Query, PDH_HCOUNTER), u32> {
+        let query = Query::try_open()?;
+        let energy = query.try_add(w!(r"\Energy Meter(*)\Power"))?;
         query.collect();
-        Some(Self {
-            query,
-            energy,
+        Ok((query, energy))
+    }
+
+    fn open_with(result: Result<(Query, PDH_HCOUNTER), u32>) -> Option<Self> {
+        let mut state = Self {
+            counter: None,
             buf: AlignedBuf::with_capacity(16 * 1024),
-            ready_samples: 0,
-            consecutive_failures: 0,
-        })
+            watch: MeterWatch::default(),
+            listings: 0,
+            logged: false,
+        };
+        state.connected(result, Instant::now()).then_some(state)
+    }
+
+    fn connected(&mut self, result: Result<(Query, PDH_HCOUNTER), u32>, now: Instant) -> bool {
+        use windows::Win32::System::Performance::{
+            PDH_CSTATUS_BAD_COUNTERNAME, PDH_NOT_IMPLEMENTED,
+        };
+        match result {
+            Ok(counter) => {
+                self.counter = Some(counter);
+                self.watch = MeterWatch::default();
+            }
+            Err(status) => {
+                log_sources(&[], PowerSource::None);
+                if matches!(status, PDH_CSTATUS_BAD_COUNTERNAME | PDH_NOT_IMPLEMENTED) {
+                    return false;
+                }
+                self.watch.record(now, MeterListing::CollectFailed);
+            }
+        }
+        true
     }
 
     fn sample(&mut self) -> SampleOutcome<CpuPower> {
-        if !self.query.collect() {
-            self.consecutive_failures = self.consecutive_failures.saturating_add(1);
-            if self.consecutive_failures >= 3 {
-                log_sources(&[], PowerSource::None);
-                return SampleOutcome::stop(None);
-            }
+        let now = Instant::now();
+        if self.counter.is_none()
+            && self.watch.due(now)
+            && !self.connected(Self::open_counter(), now)
+        {
+            return SampleOutcome::stop(None);
+        }
+        let Some((query, energy)) = &self.counter else {
             return SampleOutcome::keep(None);
-        }
-        self.consecutive_failures = 0;
-        // The second collection: rate counters have had a baseline by then.
-        self.ready_samples = self.ready_samples.saturating_add(1);
-        if self.ready_samples == 2 {
-            let meters = pdh::array(self.energy, &mut self.buf);
-            let (power, source) = CpuPower::from_meters(&meters, CPU_RAILS);
-            log_sources(&meters, source);
-            let has_meters = meters.iter().any(|(name, _)| name != "_Total");
-            if !has_meters {
-                // Stop polling the user-mode Energy Meter provider when this
-                // machine exposes no meters at all.
-                return SampleOutcome::stop(Some(power));
-            }
-            return SampleOutcome::keep(Some(power));
-        }
-        let energy = self.energy;
+        };
         let buf = &mut self.buf;
-        let (power, _) = CpuPower::from_each(
-            |visit| pdh::each(energy, buf, |name, mw| visit(name, mw)),
-            CPU_RAILS,
-        );
-        SampleOutcome::keep(Some(power))
+        let keep = !self.logged;
+        let mut listed = Vec::new();
+        let Some((listing, power, source)) = sample_meters(
+            &mut self.watch,
+            now,
+            || query.collect(),
+            |visit: &mut dyn FnMut(&str, Option<f64>)| {
+                pdh::each_value(*energy, buf, |name, value| {
+                    if keep {
+                        listed.push((name.to_owned(), value));
+                    }
+                    visit(name, value);
+                })
+            },
+        ) else {
+            return SampleOutcome::keep(None);
+        };
+        match listing {
+            MeterListing::CollectFailed => crate::diagnostics::warn(
+                "cpu sensors pdh",
+                "query=energy-meter; stage=collect; failed; retrying after a backoff",
+            ),
+            // PDH may well report a counter without instances this way too,
+            // as on a machine without meters: no warning, the same backoff.
+            MeterListing::ListFailed => {}
+            MeterListing::Empty | MeterListing::Listed => {
+                self.listings = self.listings.saturating_add(1);
+                if keep && self.listings >= 2 {
+                    log_sources(&listed, source);
+                    self.logged = listing == MeterListing::Listed;
+                }
+            }
+        }
+        SampleOutcome::keep((listing == MeterListing::Listed).then_some(power))
     }
 }
 
@@ -1057,6 +1213,156 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// What PDH lists after a collection, as `sample_meters` takes it.
+    type Listing = fn(&mut dyn FnMut(&str, Option<f64>)) -> bool;
+
+    #[cfg(windows)]
+    #[test]
+    fn meter_initialization_retries_a_temporary_provider_error() {
+        use windows::Win32::System::Performance::{
+            PDH_MEMORY_ALLOCATION_FAILURE, PDH_NOT_IMPLEMENTED,
+        };
+        let state = EnergyPdhState::open_with(Err(PDH_MEMORY_ALLOCATION_FAILURE))
+            .expect("a temporary PDH error must leave the meter worker alive");
+        assert!(state.watch.resume_at.is_some());
+        assert!(EnergyPdhState::open_with(Err(PDH_NOT_IMPLEMENTED)).is_none());
+    }
+
+    /// A package meter reading 15 W, and `_Total`.
+    fn package_meter(visit: &mut dyn FnMut(&str, Option<f64>)) -> bool {
+        visit("RAPL_Package0_PKG", Some(15_000.0));
+        visit("_Total", Some(15_000.0));
+        true
+    }
+
+    /// A sample at `now` with PDH answering `collects` and `list`: what it
+    /// listed and the package power, or `None` without any PDH call.
+    fn sample_with(
+        watch: &mut MeterWatch,
+        now: std::time::Instant,
+        collects: bool,
+        list: Listing,
+    ) -> Option<(MeterListing, Option<f32>)> {
+        let called = std::cell::Cell::new(false);
+        let sample = sample_meters(
+            watch,
+            now,
+            || {
+                called.set(true);
+                collects
+            },
+            list,
+        );
+        assert_eq!(called.get(), sample.is_some());
+        sample.map(|(listing, power, _)| (listing, power.package))
+    }
+
+    /// A failed collection, an array PDH does not return, an empty one and
+    /// one with only `_Total`: no meter for now, never no meter for good.
+    #[test]
+    fn meters_that_appear_after_misses_are_read() {
+        let misses: [(bool, Listing); 4] = [
+            (false, |_| unreachable!("no listing without a collection")),
+            (true, |_| false),
+            (true, |_| true),
+            (true, |visit| {
+                visit("_Total", Some(0.0));
+                true
+            }),
+        ];
+        let read = Some((MeterListing::Listed, Some(15.0)));
+        for (collects, list) in misses {
+            let mut watch = MeterWatch::default();
+            let start = std::time::Instant::now();
+            // Two in a row, the second where a machine without meters used
+            // to be decided for good.
+            let miss = sample_with(&mut watch, start, collects, list).unwrap();
+            assert_ne!(miss.0, MeterListing::Listed);
+            assert_eq!(miss.1, None);
+            let again = start + METER_RETRY_FIRST;
+            assert_eq!(sample_with(&mut watch, again, collects, list), Some(miss));
+            // Meters registered meanwhile are read once the backoff is over,
+            // and from then on with every sample.
+            let after = again + METER_RETRY_FIRST * 2;
+            let early = after - std::time::Duration::from_millis(1);
+            assert_eq!(sample_with(&mut watch, early, true, package_meter), None);
+            assert_eq!(sample_with(&mut watch, after, true, package_meter), read);
+            assert_eq!(sample_with(&mut watch, after, true, package_meter), read);
+        }
+    }
+
+    /// Meters read at the first collection; the next one, which used to
+    /// decide whether the machine has meters, gets no array from PDH.
+    #[test]
+    fn a_listing_that_fails_after_meters_were_read_only_backs_off() {
+        let mut watch = MeterWatch::default();
+        let start = std::time::Instant::now();
+        let read = Some((MeterListing::Listed, Some(15.0)));
+        assert_eq!(sample_with(&mut watch, start, true, package_meter), read);
+        let next = start + std::time::Duration::from_secs(1);
+        assert_eq!(
+            sample_with(&mut watch, next, true, |_| false),
+            Some((MeterListing::ListFailed, None))
+        );
+        assert_eq!(sample_with(&mut watch, next, true, package_meter), None);
+        let after = next + METER_RETRY_FIRST;
+        assert_eq!(sample_with(&mut watch, after, true, package_meter), read);
+    }
+
+    #[test]
+    fn a_listed_meter_without_a_valid_reading_yet_is_read_with_every_sample() {
+        let mut watch = MeterWatch::default();
+        let now = std::time::Instant::now();
+        let unread: Listing = |visit| {
+            visit("RAPL_Package0_PKG", None);
+            visit("_Total", None);
+            true
+        };
+        for _ in 0..3 {
+            assert_eq!(
+                sample_with(&mut watch, now, true, unread),
+                Some((MeterListing::Listed, None))
+            );
+        }
+    }
+
+    #[test]
+    fn misses_back_off_up_to_a_minute_and_never_give_up() {
+        let mut watch = MeterWatch::default();
+        let mut now = std::time::Instant::now();
+        let listed = Some(MeterListing::Listed);
+        let kind = |sample: Option<(MeterListing, Option<f32>)>| sample.map(|(kind, _)| kind);
+        assert_eq!(
+            kind(sample_with(&mut watch, now, true, package_meter)),
+            listed
+        );
+        // Failed collections, missing arrays and empty ones share one backoff:
+        // without meters, about one collection a minute.
+        let misses: [(bool, Listing); 3] = [
+            (false, |_| unreachable!("no listing without a collection")),
+            (true, |_| false),
+            (true, |_| true),
+        ];
+        let mut waits = Vec::new();
+        for (collects, list) in misses.into_iter().cycle().take(12) {
+            assert!(sample_with(&mut watch, now, collects, list).is_some());
+            let wait = watch.resume_at.expect("backoff") - now;
+            let early = now + wait - std::time::Duration::from_millis(1);
+            assert_eq!(sample_with(&mut watch, early, true, package_meter), None);
+            waits.push(wait.as_secs());
+            now += wait;
+        }
+        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60, 60, 60, 60]);
+        // Listed meters end the backoff; the next miss starts over.
+        assert_eq!(
+            kind(sample_with(&mut watch, now, true, package_meter)),
+            listed
+        );
+        assert!(watch.due(now));
+        sample_with(&mut watch, now, true, |_| true);
+        assert_eq!(watch.resume_at, Some(now + METER_RETRY_FIRST));
     }
 
     /// With `CPU` rails allowed, as on ARM64; RAPL behaves the same either way.

@@ -28,6 +28,7 @@ impl<Val> SampleOutcome<Val> {
         Self { value, stop: false }
     }
 
+    /// Ends the worker after a definitive initialization error.
     pub(super) fn stop(value: Option<Val>) -> Self {
         Self { value, stop: true }
     }
