@@ -367,7 +367,7 @@
   "Does it need to run as administrator?": "管理者として実行する必要はありますか？",
   "Standard rights are enough to view processes and resource use. The optional privileged service handles operations and collection that require additional permissions, including controlling services and collecting per-process network traffic. Installing it requires administrator approval; the interface can keep standard rights.": "プロセスやリソース使用量の確認には標準権限で十分です。追加の権限が必要な操作や収集は、任意の特権サービスが担当します。サービスの制御やプロセス別ネットワーク通信量の収集などが対象です。インストール時は管理者承認が必要ですが、UI は標準権限のまま使えます。",
   "Which versions of Windows are supported?": "対応する Windows のバージョンは？",
-  "Windows 10 22H2 (build 19045) and later, including Windows 11, on x64, with a DirectX 11 capable graphics device and driver.": "Windows 10 22H2（ビルド 19045）以降および Windows 11 の x64 版。DirectX 11 対応のグラフィックスデバイスとドライバーが必要です。",
+  "Windows 10 22H2 (build 19045) and later, including Windows 11, on x64 and ARM64, with a DirectX 11 capable graphics device and driver.": "Windows 10 22H2（ビルド 19045）以降および Windows 11 の x64 版と ARM64 版。DirectX 11 対応のグラフィックスデバイスとドライバーが必要です。",
   "How much does it cost to keep running?": "常駐時の負荷はどのくらいですか？",
   "Hidden in the tray, the window stops drawing; sampling, history and rules continue. The tray and minimized states each have their own sampling interval, five seconds by default. While the desktop or taskbar monitor is on, sampling keeps the refresh rate of the visible window.": "通知領域に隠れている間は描画を停止し、サンプリング、履歴、ルールを継続します。通知領域と最小化状態には別々のサンプリング間隔があり、既定はどちらも 5 秒です。デスクトップ モニターまたはタスク バー モニターがオンの間は、ウィンドウ表示時の更新頻度でサンプリングします。",
   "Why is the CPU temperature missing?": "CPU 温度が表示されないのはなぜですか？",

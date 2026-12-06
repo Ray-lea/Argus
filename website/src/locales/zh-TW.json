@@ -367,7 +367,7 @@
   "Does it need to run as administrator?": "是否需要以系統管理員身分執行？",
   "Standard rights are enough to view processes and resource use. The optional privileged service handles operations and collection that require additional permissions, including controlling services and collecting per-process network traffic. Installing it requires administrator approval; the interface can keep standard rights.": "標準權限即可查看處理程序與資源使用量。選用的特殊權限服務負責需要額外權限的操作與資料擷取，包括控制服務及擷取各處理程序的網路流量。安裝服務需要系統管理員授權，介面可維持標準權限。",
   "Which versions of Windows are supported?": "支援哪些 Windows 版本？",
-  "Windows 10 22H2 (build 19045) and later, including Windows 11, on x64, with a DirectX 11 capable graphics device and driver.": "Windows 10 22H2（組建 19045）及更新版本，包含 Windows 11；需使用 x64 架構及支援 DirectX 11 的圖形裝置與驅動程式。",
+  "Windows 10 22H2 (build 19045) and later, including Windows 11, on x64 and ARM64, with a DirectX 11 capable graphics device and driver.": "Windows 10 22H2（組建 19045）及更新版本，包含 Windows 11，支援 x64 與 ARM64 架構；需要支援 DirectX 11 的圖形裝置與驅動程式。",
   "How much does it cost to keep running?": "常駐執行會使用多少資源？",
   "Hidden in the tray, the window stops drawing; sampling, history and rules continue. The tray and minimized states each have their own sampling interval, five seconds by default. While the desktop or taskbar monitor is on, sampling keeps the refresh rate of the visible window.": "隱藏於系統匣時，視窗停止繪製，取樣、歷程記錄與規則持續執行。系統匣與最小化狀態各有獨立取樣間隔，預設皆為五秒。開啟桌面監控或工作列監控時，取樣維持視窗顯示時的更新頻率。",
   "Why is the CPU temperature missing?": "為何未顯示 CPU 溫度？",
