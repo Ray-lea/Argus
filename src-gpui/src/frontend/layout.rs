@@ -896,7 +896,10 @@ impl Desktop {
             let left = regions[0].right() + px(8.);
             // The row's 4 px inset before the caption buttons, and 8 px more.
             let right = regions[2].right() - px(12.);
-            if right > left {
+            if right <= left {
+                // No room for the box: forget where it was drawn last.
+                self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
+            } else {
                 let filled = !self.process.query.trim().is_empty();
                 let focused = self
                     .process
