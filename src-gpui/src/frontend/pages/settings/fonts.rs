@@ -24,6 +24,12 @@ const MIN_LIST_HEIGHT: f32 = 160.;
 /// What the rest of the dialog takes of the window's height: title, search,
 /// footer and margins.
 const DIALOG_CHROME: f32 = 300.;
+/// The dialog's width where the window has room (`Desktop::dialog`), what
+/// it keeps from the window's edges, and the least width of the preview
+/// beside the list: a narrower dialog puts the preview under the list.
+const DIALOG_WIDTH: f32 = 640.;
+const DIALOG_MARGIN: f32 = 16.;
+const MIN_PREVIEW_WIDTH: f32 = 200.;
 
 /// A row of the list: a family, or none for the theme's.
 struct FontRow {
@@ -534,7 +540,10 @@ impl Desktop {
                 .into_any_element(),
             Some(rows) => self.font_list(rows, picked.clone(), window, cx),
         };
-        let preview = self.font_sample(target, picked.as_deref(), window, cx);
+        let width =
+            (f32::from(window.viewport_size().width) - 2. * DIALOG_MARGIN).min(DIALOG_WIDTH);
+        let stacked = width - 48. < LIST_WIDTH + 16. + MIN_PREVIEW_WIDTH;
+        let preview = self.font_sample(target, picked.as_deref(), stacked, window, cx);
         dialog
             .child(
                 self.dialog_body(id).child(
@@ -583,13 +592,15 @@ impl Desktop {
                         .child(
                             div()
                                 .flex()
+                                .when(stacked, |d| d.flex_col())
                                 .gap(px(16.))
-                                .h(px(list_height))
+                                .when(!stacked, |d| d.h(px(list_height)))
                                 .child(
                                     div()
-                                        .w(px(LIST_WIDTH))
-                                        .flex_shrink_0()
-                                        .h_full()
+                                        .when(stacked, |d| d.h(px(list_height)))
+                                        .when(!stacked, |d| {
+                                            d.w(px(LIST_WIDTH)).flex_shrink_0().h_full()
+                                        })
                                         .border_1()
                                         .border_color(p.stroke)
                                         .rounded(px(6.))
@@ -601,9 +612,13 @@ impl Desktop {
                         ),
                 ),
             )
-            .child(
+            // In the dialog's footer rather than after its body, which
+            // scrolls under the title where the window is short; the buttons
+            // one over the other where they do not fit side by side.
+            .footer(
                 self.measure(id, 1).child(
                     self.dialog_footer()
+                        .flex_wrap()
                         .child(
                             self.btn(
                                 format!("modal-{id}-apply"),
@@ -731,11 +746,13 @@ impl Desktop {
 
     /// The picked family's sample, in its face at the interface's sizes (on
     /// the taskbar as the monitor draws it, for the monitor's), and what to
-    /// expect of it.
+    /// expect of it: beside the list as high as it, or under it (`stacked`)
+    /// as high as its content.
     fn font_sample(
         &mut self,
         target: FontTarget,
         picked: Option<&str>,
+        stacked: bool,
         window: &mut Window,
         cx: &App,
     ) -> AnyElement {
@@ -850,9 +867,8 @@ impl Desktop {
             }));
         div()
             .id("font-preview")
-            .flex_1()
+            .when(!stacked, |d| d.flex_1().h_full())
             .min_w_0()
-            .h_full()
             .overflow_y_scroll()
             .border_1()
             .border_color(p.stroke)
