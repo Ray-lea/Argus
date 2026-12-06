@@ -705,14 +705,20 @@ mod tests {
             app_commands::website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
-        // Every language has its own address.
+        // Every language has its own address, except Arabic, which has no
+        // website pages yet and shares the English ones.
         let pages = Locale::ALL
             .iter()
+            .filter(|locale| **locale != Locale::ArSa)
             .map(|locale| {
                 app_commands::website_page("https://argustask.com", *locale, "/download/")
             })
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len());
+        assert_eq!(pages.len(), Locale::ALL.len() - 1);
+        assert_eq!(
+            app_commands::website_page("https://argustask.com", Locale::ArSa, "/download/"),
+            app_commands::website_page("https://argustask.com", Locale::EnUs, "/download/")
+        );
         assert_eq!(
             app_commands::website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

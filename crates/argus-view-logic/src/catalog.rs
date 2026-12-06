@@ -40,6 +40,7 @@ pub fn register() {
     register!(KoKr, "ko-KR");
     register!(FrFr, "fr-FR");
     register!(RuRu, "ru-RU");
+    register!(ArSa, "ar-SA");
 }
 
 #[cfg(test)]

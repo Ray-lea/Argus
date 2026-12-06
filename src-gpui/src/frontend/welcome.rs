@@ -399,7 +399,7 @@ mod tests {
             ("ja-JP", "japanese"),
         ]);
         assert_eq!(notes_in("ja-JP", &translated), "japanese");
-        for locale in ["fr-FR", "de-DE", "ru-RU", "es-ES", "ko-KR"] {
+        for locale in ["fr-FR", "de-DE", "ru-RU", "es-ES", "ko-KR", "ar-SA"] {
             assert_eq!(notes_in(locale, &translated), "english");
         }
         assert_eq!(notes_in("zh-CN", &translated), "source");
