@@ -130,6 +130,18 @@ impl Desktop {
             .find(|m| m.kind == ModalKind::Task)
     }
 
+    /// Shows a failure at the end of the "Run new task" form and scrolls it
+    /// into view: another user's credentials can make the form taller than
+    /// the window.
+    pub(super) fn show_task_failure(&mut self, failure: Value) {
+        let Some(modal) = self.task_modal_mut() else {
+            return;
+        };
+        modal.args["failure"] = failure;
+        let id = modal.id;
+        self.scroll_dialog_to_end(id);
+    }
+
     /// Validates the "Run new task" form; opens the stacked red danger modal
     /// first when `SYSTEM`, `TrustedInstaller`, or `Enable all privileges` is
     /// selected, otherwise launches immediately.
@@ -177,9 +189,7 @@ impl Desktop {
                 .map(|v| v.read(cx).value().to_string())
                 .unwrap_or_default();
             if user.trim().is_empty() || user.contains(['\0', '\r', '\n']) {
-                if let Some(modal) = self.task_modal_mut() {
-                    modal.args["failure"] = json!({"kind": "emptyUser"});
-                }
+                self.show_task_failure(json!({"kind": "emptyUser"}));
                 if let Some(input) = self.overlay.forms.get("taskUser") {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }

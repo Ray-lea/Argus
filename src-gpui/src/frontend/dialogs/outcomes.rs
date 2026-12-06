@@ -256,13 +256,11 @@ impl Desktop {
                 {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }
-                if let Some(modal) = self.task_modal_mut() {
-                    modal.args["failure"] = if matches!(error, HostActionError::Message(_)) {
-                        json!({"kind": "os"})
-                    } else {
-                        error.to_value()
-                    };
-                }
+                self.show_task_failure(if matches!(error, HostActionError::Message(_)) {
+                    json!({"kind": "os"})
+                } else {
+                    error.to_value()
+                });
             }
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");

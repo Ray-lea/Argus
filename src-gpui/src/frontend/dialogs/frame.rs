@@ -552,6 +552,17 @@ impl Desktop {
             })
     }
 
+    /// Scrolls a dialog's body to its end on the next frame, when the body
+    /// scrolls, so that a message the dialog shows last is in view. A body
+    /// that fits, or that is still easing to a new height, is left as it is.
+    pub(super) fn scroll_dialog_to_end(&self, id: u64) {
+        if let Some(frame) = self.overlay.dialog_frames.borrow().get(&id)
+            && frame.clip.is_none()
+        {
+            frame.scroll.scroll_to_bottom();
+        }
+    }
+
     /// Drops what was kept for a dialog that closed.
     pub(super) fn forget_dialog(&self, id: u64) {
         // A card the pointer was on as it closed is not lit when it reopens.
