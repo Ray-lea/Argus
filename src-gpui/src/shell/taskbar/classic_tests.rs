@@ -93,6 +93,7 @@ impl Fixture {
                 display: String::new(),
                 font: String::new(),
                 groups,
+                format: Default::default(),
                 revision: 1,
                 closed: false,
             }),

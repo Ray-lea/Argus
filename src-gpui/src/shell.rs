@@ -31,7 +31,7 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds},
+    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat},
 };
 
 use crate::tray_anchor;
@@ -484,9 +484,9 @@ pub fn taskbar_cut() -> Vec<String> {
 }
 
 /// New readings for the taskbar monitor, one group per metric it shows.
-pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>) {
+pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>, format: ValueFormat) {
     if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
-        monitor.readings(groups);
+        monitor.readings(groups, format);
     }
 }
 

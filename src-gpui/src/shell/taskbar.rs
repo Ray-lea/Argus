@@ -46,7 +46,7 @@ use super::taskbar_draw::{
 };
 // The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
-use crate::settings::TaskbarPlace;
+use crate::settings::{TaskbarPlace, ValueFormat};
 use argus_view_logic::reading_card::Device;
 use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
@@ -222,6 +222,7 @@ struct State {
     /// the default.
     font: String,
     groups: Vec<Group>,
+    format: ValueFormat,
     revision: u64,
     closed: bool,
 }
@@ -269,6 +270,7 @@ impl Monitor {
                 display,
                 font,
                 groups: Vec::new(),
+                format: ValueFormat::default(),
                 revision: 1,
                 closed: false,
             }),
@@ -326,17 +328,18 @@ impl Monitor {
     }
 
     /// New readings, as the monitor's metrics show them.
-    pub fn readings(&self, mut groups: Vec<Group>) {
+    pub fn readings(&self, mut groups: Vec<Group>, format: ValueFormat) {
         for group in &mut groups {
             for value in &mut group.history {
                 *value = (value.clamp(0., 1.) * 256.).round() / 256.;
             }
         }
         let mut state = self.shared.state.lock().unwrap();
-        if state.groups == groups {
+        if state.groups == groups && state.format == format {
             return;
         }
         state.groups = groups;
+        state.format = format;
         state.revision = state.revision.wrapping_add(1);
         drop(state);
         self.shared.post(CHANGED);
@@ -383,6 +386,22 @@ struct ShownState {
     on: Option<(String, bool)>,
 }
 
+#[derive(Default)]
+struct WidthReserve {
+    format: ValueFormat,
+    widths: Reserve,
+}
+
+impl WidthReserve {
+    fn for_format(&mut self, format: ValueFormat) -> &mut Reserve {
+        if self.format != format {
+            self.widths = Reserve::default();
+            self.format = format;
+        }
+        &mut self.widths
+    }
+}
+
 struct Worker {
     shared: Arc<Shared>,
     main: HWND,
@@ -414,7 +433,7 @@ struct Worker {
     under: Option<Target>,
     classic: ClassicSpace,
     /// How wide the capsules' values have been lately.
-    reserve: Reserve,
+    reserve: WidthReserve,
     /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`.
     shell_flags: Option<(bool, bool)>,
     /// State revision and geometry of the last full layout pass.
@@ -707,7 +726,7 @@ impl Worker {
             resting: false,
             under: None,
             classic: ClassicSpace::default(),
-            reserve: Reserve::default(),
+            reserve: WidthReserve::default(),
             shell_flags: None,
             applied_revision: None,
             distinct_revisions: 0,
@@ -1245,7 +1264,7 @@ impl Worker {
                 return None;
             }
             let (groups, look) = (&state.groups, state.look);
-            let reserve = Some((&mut self.reserve, now));
+            let reserve = Some((self.reserve.for_format(state.format), now));
             let layout = if vertical {
                 lay_out_column(groups, width, scale, look, painter, reserve, length)
             } else {
@@ -1907,6 +1926,67 @@ fn widgets_shown() -> bool {
 mod tests {
     use super::{Geometry, Room, rooms, widgets_allowed};
     use crate::settings::TaskbarPlace;
+
+    #[test]
+    fn standard_format_drops_tenths_width_with_the_same_widest_sample() {
+        use super::{Group, Look, ValueFormat, WidthReserve};
+        use crate::settings::{Decimals, TaskbarStyle};
+        use argus_view_logic::taskbar_layout::{Cell, Fonts, lay_out};
+        use std::time::{Duration, Instant};
+
+        struct Font;
+        impl Fonts for Font {
+            fn width(&self, text: &str, _: i32, _: bool) -> i32 {
+                text.chars().count() as i32 * 10
+            }
+            fn cap(&self, size: i32) -> f32 {
+                size as f32
+            }
+        }
+        let look = Look {
+            style: TaskbarStyle::Labels,
+            ..Default::default()
+        };
+        let standard = ValueFormat::default();
+        let tenths = ValueFormat {
+            decimals: Decimals::One,
+            ..standard
+        };
+        let start = Instant::now();
+        let width = |reserve: &mut WidthReserve, format, value: &str, seconds| {
+            let group = Group {
+                cells: vec![Cell {
+                    label: "↓".into(),
+                    key: "network".into(),
+                    value: value.into(),
+                    widest: "999.9 MB/s".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            lay_out(
+                &[group],
+                48,
+                1.,
+                look,
+                &Font,
+                Some((
+                    reserve.for_format(format),
+                    start + Duration::from_secs(seconds),
+                )),
+            )
+            .width
+        };
+        let mut reserve = WidthReserve::default();
+        let wide = width(&mut reserve, tenths, "64.0 KB/s", 0);
+        assert_eq!(width(&mut reserve, tenths, "1.0 KB/s", 1), wide);
+        let after = width(&mut reserve, standard, "64 KB/s", 2);
+        assert_eq!(
+            after,
+            width(&mut WidthReserve::default(), standard, "64 KB/s", 2)
+        );
+        assert!(after < wide);
+    }
 
     #[test]
     fn a_policy_that_disables_widgets_hides_the_button_the_setting_still_shows() {

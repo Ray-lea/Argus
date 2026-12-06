@@ -911,7 +911,7 @@ impl Desktop {
                 })
                 .collect();
         }
-        crate::shell::set_taskbar_readings(groups);
+        crate::shell::set_taskbar_readings(groups, format);
     }
 
     /// The readings the taskbar monitor has no room for, in its order, as
