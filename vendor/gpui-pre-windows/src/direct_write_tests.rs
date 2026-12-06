@@ -364,6 +364,27 @@ fn right_to_left_edge_cases() -> Result<()> {
     // A right-to-left paragraph that fits needs no wrap boundaries.
     let lines = shape("מנהל משימות", Some(px(1000.0)))?;
     assert!(lines[0].wrap_boundaries().is_empty());
+    // A word wider than the line breaks inside, and no line is wider than it.
+    let text = "אבג abcdefghijklmnopqrstuvwxyz";
+    let wrap_width = px(60.0);
+    let lines = shape(text, Some(wrap_width))?;
+    let line = &lines[0];
+    assert!(line.wrap_boundaries().len() >= 3, "{:?}", line.wrap_boundaries());
+    let edges = line
+        .wrap_boundaries()
+        .iter()
+        .map(|boundary| {
+            line.unwrapped_layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix]
+                .position
+                .x
+        })
+        .chain([line.unwrapped_layout.width])
+        .collect::<Vec<_>>();
+    let mut start = px(0.0);
+    for end in edges {
+        assert!(end - start <= wrap_width, "{start:?}..{end:?}");
+        start = end;
+    }
     Ok(())
 }
 
