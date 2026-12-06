@@ -1039,6 +1039,11 @@ impl Desktop {
         }
     }
 
+    /// Whether changes to the monitors wait to be sent (`change_monitor`).
+    pub(in crate::frontend) fn monitor_changes_waiting(&self) -> bool {
+        !self.monitors.queued.is_empty()
+    }
+
     /// The theme or language changed: the desktop monitor draws again, and
     /// the taskbar monitor's names follow.
     pub(in crate::frontend) fn restyle_monitors(&mut self, cx: &mut Context<Self>) {

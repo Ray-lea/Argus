@@ -345,6 +345,9 @@ struct Desktop {
     /// Settings commands waiting for the one in flight to answer, in the
     /// order they were made (`backend::admission`).
     settings_queue: backend::settings_edit::SettingsQueue,
+    /// When the host asked to quit, if the settings changes made before
+    /// were still being saved (`quit_when_settled`).
+    quit_asked: Option<Instant>,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -477,6 +480,7 @@ impl Desktop {
             trace: Default::default(),
             pending: HashMap::new(),
             settings_queue: Default::default(),
+            quit_asked: None,
             next_request: 0,
             interval,
             paused: false,
@@ -748,7 +752,7 @@ impl Desktop {
                 if this
                     .update_in(cx, |this, window, cx| {
                         if this.host.exit_code().is_some() {
-                            cx.quit();
+                            this.quit_when_settled(cx);
                             return;
                         }
                         this.tick_ui(window, cx);

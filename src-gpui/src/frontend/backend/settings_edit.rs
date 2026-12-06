@@ -7,8 +7,11 @@
 //! the group as it was before that change, and undo it once sent. Those
 //! commands are made as they are sent instead (`SettingsEdit`), from the
 //! settings the commands before them answered with.
+//!
+//! A quit the host asks for waits for them to be saved (`quit`).
 
 use std::collections::VecDeque;
+use std::time::Duration;
 
 use argus_core::rules::ProcessRule;
 
@@ -85,6 +88,39 @@ impl SettingsQueue {
             Queued::Command(command, meta) => Ok((command, meta)),
             Queued::Edit(edit) => edit(held).map(|command| (command, RequestMeta::default())),
         })
+    }
+
+    /// How many wait their turn.
+    pub(in crate::frontend) fn waiting(&self) -> usize {
+        self.0.len()
+    }
+}
+
+/// How long a quit waits for the settings changes made before it.
+pub(in crate::frontend) const QUIT_WAIT: Duration = Duration::from_secs(2);
+
+/// What a quit the host asked for does now (`Desktop::quit_when_settled`).
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::frontend) enum Quit {
+    /// Every settings change made before it has answered.
+    Now,
+    /// A settings command is in flight, or changes wait their turn.
+    Wait,
+    /// Waited `QUIT_WAIT` already: quits without them.
+    Leave,
+}
+
+/// Whether a quit asked for `waited` ago goes now, with a settings command
+/// `in_flight` and `waiting` changes still to send. The changes go out only
+/// as the commands before them answer, so quitting at once would lose them;
+/// a command that takes long (a history folder moving) is not waited out.
+pub(in crate::frontend) fn quit(in_flight: bool, waiting: usize, waited: Duration) -> Quit {
+    if !in_flight && waiting == 0 {
+        Quit::Now
+    } else if waited < QUIT_WAIT {
+        Quit::Wait
+    } else {
+        Quit::Leave
     }
 }
 
@@ -215,9 +251,12 @@ pub(in crate::frontend) fn add_rule(rule: ProcessRule) -> SettingsEdit {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::{
-        AppCommand, ProcessRule, RequestMeta, Settings, SettingsQueue, UpdateChange, UpdateChannel,
-        UpdateRoute, add_rule, background_intervals, rules, update_settings,
+        AppCommand, ProcessRule, QUIT_WAIT, Quit, RequestMeta, Settings, SettingsQueue,
+        UpdateChange, UpdateChannel, UpdateRoute, add_rule, background_intervals, quit, rules,
+        update_settings,
     };
 
     /// What the host does with the commands made here: each saves its group
@@ -480,5 +519,29 @@ mod tests {
                 "set_close_to_tray"
             ]
         );
+    }
+
+    /// A quit waits while the settings changes made before it are saved: the
+    /// command in flight, then those that waited their turn. A command that
+    /// takes long (a history folder moving) holds it back no longer than
+    /// `QUIT_WAIT`.
+    #[test]
+    fn a_quit_waits_for_the_settings_asked_for_before_it() {
+        let held = Settings::default();
+        let mut queue = SettingsQueue::default();
+        assert_eq!(quit(false, queue.waiting(), Duration::ZERO), Quit::Now);
+        // Turning update checks off while another settings command is in
+        // flight: the change waits its turn.
+        assert!(
+            queue
+                .ask(update_settings(UpdateChange::Check(false)), &held, true)
+                .is_none()
+        );
+        assert_eq!(quit(true, queue.waiting(), Duration::ZERO), Quit::Wait);
+        // The command in flight answered, and the change went out in turn.
+        assert!(queue.next(&held).is_some());
+        assert_eq!(quit(true, queue.waiting(), QUIT_WAIT / 2), Quit::Wait);
+        assert_eq!(quit(false, queue.waiting(), QUIT_WAIT / 2), Quit::Now);
+        assert_eq!(quit(true, queue.waiting(), QUIT_WAIT), Quit::Leave);
     }
 }

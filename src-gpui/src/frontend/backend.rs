@@ -11,7 +11,7 @@ pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
 
 use admission::Admission;
-use settings_edit::SettingsEdit;
+use settings_edit::{Quit, SettingsEdit};
 
 fn navigation_row<'a>(
     rows: &'a [Row],
@@ -217,6 +217,31 @@ impl Desktop {
             ),
             Some(Err(held)) => self.already_held(held, window, cx),
             None => {}
+        }
+    }
+
+    /// Quits, as the host asked, once the settings changes made before are
+    /// saved: the command in flight has answered, and so have those that
+    /// waited their turn, each sent as the one before answered. Asked again
+    /// until then (`notifications` and the tick), for `QUIT_WAIT` at most.
+    pub(in crate::frontend) fn quit_when_settled(&mut self, cx: &mut Context<Self>) {
+        let asked = *self.quit_asked.get_or_insert_with(Instant::now);
+        let in_flight = self.awaits(&Answer::Settings);
+        let waiting = self.settings_queue.waiting();
+        match settings_edit::quit(in_flight, waiting, asked.elapsed()) {
+            Quit::Wait => {}
+            Quit::Now => cx.quit(),
+            Quit::Leave => {
+                // Monitor changes wait on their own, merged.
+                let monitors = self.monitor_changes_waiting();
+                argus_core::diagnostics::warn(
+                    "quit before settings were saved",
+                    format!(
+                        "in_flight={in_flight}; waiting={waiting}; monitor_changes_waiting={monitors}"
+                    ),
+                );
+                cx.quit();
+            }
         }
     }
 
@@ -451,7 +476,7 @@ impl Desktop {
             super::trace_work(trace_name, what.as_deref(), started);
         }
         if self.host.exit_code().is_some() {
-            cx.quit();
+            self.quit_when_settled(cx);
             return;
         }
         if self.options.fixture.is_none() {
