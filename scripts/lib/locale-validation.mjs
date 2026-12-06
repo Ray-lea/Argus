@@ -33,9 +33,10 @@ export function technicalLiterals(source) {
     ...[...source.matchAll(/--[a-z][a-z-]*\b/g)].map(m => m[0]),
   ]);
 }
-export function maySpellOne(locale) {
+export function maySpellCount(locale, form) {
+  if (locale === "ar-SA") return ["zero", "one", "two"].includes(form);
   // French includes zero; Russian includes 21, 31, etc. in category "one".
-  return ["en-US", "de-DE", "es-ES"].includes(locale);
+  return form === "one" && ["en-US", "de-DE", "es-ES"].includes(locale);
 }
 
 const PLURAL_FORM = /\.(?:zero|one|two|few|many|other)$/;

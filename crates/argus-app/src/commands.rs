@@ -1169,12 +1169,12 @@ pub fn quit(shell: &dyn ShellPort) {
 // ---- Web links & folders --------------------------------------------------------
 
 /// The website's page at `path` in the language `locale`: Simplified Chinese
-/// at the root and every other language in its own folder.
+/// at the root. Languages the website does not offer use the English page.
 pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
     let folder = match locale {
         Locale::ZhCn => "",
         Locale::ZhTw => "/zh-TW",
-        Locale::EnUs => "/en",
+        Locale::EnUs | Locale::ArSa => "/en",
         Locale::EsEs => "/es",
         Locale::DeDe => "/de",
         Locale::JaJp => "/ja",
@@ -1736,12 +1736,10 @@ mod tests {
             website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
-        // Every language has its own address.
-        let pages = Locale::ALL
-            .iter()
-            .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
-            .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len());
+        assert_eq!(
+            website_page("https://argustask.com", Locale::ArSa, "/download/"),
+            website_page("https://argustask.com", Locale::EnUs, "/download/")
+        );
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

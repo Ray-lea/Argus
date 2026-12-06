@@ -6,7 +6,7 @@
 
 **빠르고 현대적이며 다양한 정보를 한눈에 보여 주는 Windows 작업 관리자**
 
-[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · **한국어** · [Français](README.fr.md) · [Русский](README.ru.md)
+[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · **한국어** · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
 
 <a href="https://argustask.com/ko/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ko-dark.svg"><img src="../docs/images/website/ko-light.svg" alt="공식 웹 사이트 및 라이브 데모"></picture></a>
 
@@ -79,7 +79,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 </tr>
 <tr>
 <td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 중국어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>
-<td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 9개 인터페이스 언어 지원</td>
+<td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 10개 인터페이스 언어 지원</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>앱 내 업데이트</b><br>안정 버전과 베타 채널, 백그라운드 다운로드, 앱 내 업데이트 내역 확인</td>

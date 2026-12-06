@@ -34,13 +34,15 @@ pub enum Locale {
     FrFr,
     #[serde(rename = "ru-RU")]
     RuRu,
+    #[serde(rename = "ar-SA")]
+    ArSa,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 9] = [
+    pub const ALL: [Locale; 10] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -50,6 +52,7 @@ impl Locale {
         Self::KoKr,
         Self::FrFr,
         Self::RuRu,
+        Self::ArSa,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Locale {
             Locale::KoKr => "ko-KR",
             Locale::FrFr => "fr-FR",
             Locale::RuRu => "ru-RU",
+            Locale::ArSa => "ar-SA",
         }
     }
 
@@ -101,6 +105,7 @@ impl Locale {
     /// language in their low ten bits (including Spanish's multiple LCIDs).
     pub fn from_langid(id: u16) -> Option<Self> {
         match id & 0x3ff {
+            0x01 => Some(Self::ArSa),
             0x04 => Some(match id >> 10 {
                 0x01 | 0x03 | 0x05 | 0x1f => Self::ZhTw,
                 _ => Self::ZhCn,
@@ -172,6 +177,7 @@ impl Locale {
                 Locale::KoKr => include_str!("../../../locales/ko-KR/native.json"),
                 Locale::FrFr => include_str!("../../../locales/fr-FR/native.json"),
                 Locale::RuRu => include_str!("../../../locales/ru-RU/native.json"),
+                Locale::ArSa => include_str!("../../../locales/ar-SA/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -356,6 +362,16 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         .split_once('.')
         .is_some_and(|(_, digits)| !digits.is_empty());
     match locale {
+        Locale::ArSa if n.fract() == 0. => match integer {
+            0 => "zero",
+            1 => "one",
+            2 => "two",
+            _ => match integer % 100 {
+                3..=10 => "few",
+                11..=99 => "many",
+                _ => "other",
+            },
+        },
         Locale::ZhCn | Locale::ZhTw | Locale::JaJp | Locale::KoKr => "other",
         Locale::RuRu if !fraction && n.fract() == 0. => match (integer % 10, integer % 100) {
             (1, last) if last != 11 => "one",
@@ -446,7 +462,9 @@ mod tests {
                 .keys()
                 .map(|key| {
                     key.rsplit_once('.')
-                        .filter(|(_, form)| matches!(*form, "one" | "few" | "many" | "other"))
+                        .filter(|(_, form)| {
+                            matches!(*form, "zero" | "one" | "two" | "few" | "many" | "other")
+                        })
                         .map_or(key.as_str(), |(root, _)| root)
                 })
                 .collect()
@@ -462,6 +480,8 @@ mod tests {
     #[test]
     fn regions_and_scripts_resolve_without_changing_global_language() {
         for (tag, locale) in [
+            ("ar", Locale::ArSa),
+            ("ar-EG", Locale::ArSa),
             ("ES-mx", Locale::EsEs),
             ("de_AT", Locale::DeDe),
             ("fr-CA", Locale::FrFr),
@@ -488,6 +508,8 @@ mod tests {
             assert_eq!(Locale::from_tag(tag), None);
         }
         for (id, locale) in [
+            (0x0401, Locale::ArSa),
+            (0x0c01, Locale::ArSa),
             (0x0c0a, Locale::EsEs),
             (0x080a, Locale::EsEs),
             (0x0807, Locale::DeDe),
@@ -512,6 +534,23 @@ mod tests {
 
     #[test]
     fn cardinal_rules_cover_zero_teens_decimals_and_millions() {
+        for (count, form) in [
+            ("0", "zero"),
+            ("1.0", "one"),
+            ("2", "two"),
+            ("3", "few"),
+            ("10", "few"),
+            ("11", "many"),
+            ("99", "many"),
+            ("100", "other"),
+            ("102", "other"),
+            ("103", "few"),
+            ("111", "many"),
+            ("-3", "few"),
+            ("3.5", "other"),
+        ] {
+            assert_eq!(plural(Locale::ArSa, count), form, "{count}");
+        }
         for (count, form) in [
             ("0", "many"),
             ("1", "one"),
@@ -564,5 +603,18 @@ mod tests {
             format_args(Locale::RuRu, "installer.moreProcesses", &args, Some("1021")),
             render(template, &args)
         );
+    }
+
+    #[test]
+    fn arabic_native_catalog_has_singular_dual_and_plural_templates() {
+        let key = "installer.moreProcesses";
+        for (count, form) in [("1", "one"), ("2", "two"), ("7", "few"), ("111", "many")] {
+            let args: [(&str, &dyn Display); 1] = [("count", &count)];
+            let template = entry(Locale::ArSa, &format!("{key}.{form}")).unwrap();
+            assert_eq!(
+                format_args(Locale::ArSa, key, &args, Some(count)),
+                render(template, &args)
+            );
+        }
     }
 }

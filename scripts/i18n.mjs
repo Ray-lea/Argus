@@ -17,7 +17,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { macroCalls } from "./lib/rust-calls.mjs";
-import { maySpellOne, sharedKeys, textErrors } from "./lib/locale-validation.mjs";
+import { maySpellCount, sharedKeys, textErrors } from "./lib/locale-validation.mjs";
 import { installerLanguages } from "./lib/installer-locales.mjs";
 import { terminology, terminologyErrors } from "./lib/terminology.mjs";
 
@@ -92,7 +92,8 @@ for (const [locale, namespaces] of catalogs) {
   if (typeof months !== "string" || months.trim().split(/\s+/u).length !== 12) error(`locales/${locale}/format.json`, "monthNames must contain twelve entries");
   for (const tag of locales) {
     const key = `languageName.${tag.replace("-", "")}`;
-    if (namespaces.get("common")?.get(key) !== source.get("common")?.get(key)) error(`locales/${locale}/common.json`, `${key} must keep its native name`);
+    const name = namespaces.get("common")?.get(key);
+    if (typeof name !== "string" || !name.trim() || name !== source.get("common")?.get(key)) error(`locales/${locale}/common.json`, `${key} must keep its native name`);
   }
 }
 
@@ -134,7 +135,7 @@ for (const [locale, namespaces] of catalogs) {
         const label = form === "text" ? key : `${key}.${form}`;
         const got = placeholders(text);
         // A plural form may spell its count out ("one process").
-        if (form === "one" && maySpellOne(locale) && want.has("count")) got.add("count");
+        if (maySpellCount(locale, form) && want.has("count")) got.add("count");
         if (!same(got, want)) error(file, `${label}: placeholders ${list(got)}, ${SOURCE} has ${list(want)}`);
         if (tags(text) !== tags(original)) error(file, `${label}: tags differ from ${SOURCE}`);
         if (!/^(zh|ja)(-|$)/.test(locale) && !(ns === "common" && key.startsWith("languageName.")) && HAN.test(text)) error(file, `${label}: untranslated Chinese text`);

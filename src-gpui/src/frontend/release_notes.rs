@@ -8,13 +8,12 @@
 use argus_core::i18n::Locale;
 use std::sync::OnceLock;
 
-/// The changelog compiled into the app in `locale`: one file per language,
-/// translated entry for entry from the Simplified Chinese one.
+/// The bundled changelog for `locale`, with an English fallback.
 pub(super) fn source(locale: Locale) -> &'static str {
     match locale {
         Locale::ZhCn => include_str!("../../../changelog/zh-CN.md"),
         Locale::ZhTw => include_str!("../../../changelog/zh-TW.md"),
-        Locale::EnUs => include_str!("../../../changelog/en-US.md"),
+        Locale::EnUs | Locale::ArSa => include_str!("../../../changelog/en-US.md"),
         Locale::EsEs => include_str!("../../../changelog/es-ES.md"),
         Locale::DeDe => include_str!("../../../changelog/de-DE.md"),
         Locale::JaJp => include_str!("../../../changelog/ja-JP.md"),

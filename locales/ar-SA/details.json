@@ -1,0 +1,122 @@
+{
+  "deselect": "إلغاء التحديد",
+  "resize": "إعادة تحديد حجم نافذة التفاصيل",
+  "overview": {
+    "title": "هذا الحاسوب",
+    "hide": "إخفاء مواصفات الكمبيوتر",
+    "show": "عرض مواصفات الكمبيوتر",
+    "copy": "نسخ مواصفات الكمبيوتر كمصدر",
+    "copyWhat": "مواصفات الكمبيوتر",
+    "copyPart": "{kind}: {name}",
+    "selectTip": "اختر التطبيق أو العملية لمشاهدة تفاصيلها. اخترها مرة أخرى للتطهير من الاختيار.",
+    "closeTip": "استخدم {icon} في شريط أدوات الصفحة لإسقاط النافذة.",
+    "tips": "النصائح",
+    "tipsCollapse": "نصائح الانهيار",
+    "tipsExpand": "توسيع النصائح",
+    "cpu": "المعالج",
+    "cores": {
+      "zero": "لا أنوية",
+      "one": "نواة واحدة",
+      "two": "نواتان",
+      "few": "{count} أنوية",
+      "many": "{count} نواة",
+      "other": "{count} نواة"
+    },
+    "hybrid": " ({performance} P + {efficiency} E)",
+    "hybridLp": " ({performance} P + {efficiency} E + {lowPower} LP E)",
+    "hybridLpOnly": " ({performance} P + {lowPower} LP E)",
+    "threads": {
+      "zero": "لا مؤشرات ترابط",
+      "one": "مؤشر ترابط واحد",
+      "two": "مؤشرا ترابط",
+      "few": "{count} مؤشرات ترابط",
+      "many": "{count} مؤشر ترابط",
+      "other": "{count} مؤشر ترابط"
+    },
+    "base": "القاعدة {speed}",
+    "slots": "{used} من {total} الفتحات المستخدمة",
+    "disk": "التخزين",
+    "gpu": "الرسومات",
+    "vram": "ذاكرة مخصّصة بحجم {size}",
+    "sharedMemory": "تستخدم الذاكرة المشتركة",
+    "battery": "البطارية",
+    "designed": "قدرة التصميم {capacity}",
+    "health": "الصحة {percent}%"
+  },
+  "exited": {
+    "title": "لقد خرجت العملية"
+  },
+  "group": {
+    "count": {
+      "zero": "لا عمليات",
+      "one": "عملية واحدة",
+      "two": "عمليتان",
+      "few": "{count} عمليات",
+      "many": "{count} عملية",
+      "other": "{count} عملية"
+    },
+    "earliest": "بدأت أولاً",
+    "members": "العمليات {count}",
+    "open": "إظهار تفاصيل PID {pid}"
+  },
+  "services": "الخدمات التشغيلية {count}",
+  "section": {
+    "process": "العملية",
+    "resources": "الموارد",
+    "totals": "إجمالي",
+    "location": "موقع الملف",
+    "commandLine": "خط القيادة",
+    "version": "نسخة الملف"
+  },
+  "parent": "عملية الوالدين",
+  "parentLink": "{name} ({pid})",
+  "noParent": "لا يوجد PID {pid}",
+  "started": "بدأت",
+  "cpuTime": "وقت CPU",
+  "user": "اسم المستخدم",
+  "integrity": "النزاهة",
+  "integrityLevel": {
+    "untrusted": "غير موثوق",
+    "low": "منخفضة",
+    "medium": "المتوسط",
+    "mediumPlus": "المتوسط +",
+    "high": "عالية (مرتفعة)",
+    "system": "النظام",
+    "protected": "محمية"
+  },
+  "architecture": "الهندسة المعمارية",
+  "arch": {
+    "x64": "64 بت (x64)",
+    "x86": "32 بت (x86)",
+    "arm64": "ARM64",
+    "arm": "ARM"
+  },
+  "priority": "الأولوية",
+  "session": "الجلسة",
+  "privateWs": "مجموعة عمل خاصة",
+  "workingSet": "مجموعة العمل",
+  "commit": "حجم الالتزام",
+  "peak": "(قمة {value})",
+  "contextSwitches": "مبدلات السياق",
+  "pageFaults": "أخطاء الصفحة",
+  "eventRate": "{value}/s",
+  "hardFaultRate": "(صعب: {value} /s)",
+  "hardFaults": "(صعب: {value})",
+  "operationRate": "{value} عملية/ث",
+  "operations": "{value} عملية",
+  "gpuEngine": " ({engine})",
+  "gpuDedicated": "الذاكرة المخصصة GPU",
+  "gpuShared": "الذاكرة المشتركة GPU",
+  "powerTrend": "{level} · اتجاه: {trend}",
+  "netNeedsAdmin": "تشغيل Argus كمدير للمشاهدة",
+  "threads": "مؤشرات الترابط",
+  "handles": "اليدين",
+  "noAccess": "لا توجد خطوط الأوامر ومعلومات المستخدم مع الإذنات الحالية. حاول تشغيل Argus كمديري.",
+  "product": "المنتج",
+  "version": "الإصدار",
+  "copy": {
+    "action": "تفاصيل النسخة Ctrl+Shift+C",
+    "heading": "[{name}]",
+    "field": "{name}: {value}"
+  }
+}

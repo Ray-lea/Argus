@@ -1,0 +1,66 @@
+{
+  "filter": {
+    "all": {
+      "label": "جميعهم"
+    },
+    "listen": {
+      "label": "الاستماع"
+    },
+    "established": {
+      "label": "تأسست"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "الاستماع",
+    "established": "تأسست",
+    "synSent": "أرسلت SYN",
+    "synReceived": "SYN تلقت",
+    "finWait1": "الإغلاق",
+    "finWait2": "الإغلاق",
+    "closeWait": "انتظروا بقوة",
+    "closing": "الإغلاق",
+    "lastAck": "الإغلاق",
+    "timeWait": "وقت الانتظار",
+    "closed": "مغلق"
+  },
+  "menu": {
+    "end": "نهاية {name}",
+    "close": "أغلق هذا الاتصال",
+    "copyLocal": "نسخ العنوان المحلي",
+    "copyRemote": "نسخ العنوان عن بعد"
+  },
+  "copied": {
+    "local": "العنوان المحلي",
+    "remote": "عنوان بعيد"
+  },
+  "search": "المنفذ أو العنوان أو العملية، مثل 80",
+  "column": {
+    "process": "العملية",
+    "protocol": "البروتوكول",
+    "localAddress": "العنوان المحلي",
+    "localPort": "الميناء المحلي",
+    "remoteAddress": "عنوان بعيد",
+    "remotePort": "الميناء عن بعد"
+  },
+  "exited": "انتهت",
+  "unowned": "لا يوجد عملية ملكية",
+  "loading": "قراءة الاتصالات...",
+  "noMatch": "لا توجد اتصالات متطابقة",
+  "noMatchPort": "لا توجد اتصالات متطابقة: لا يوجد برنامج يستخدم ميناء {port}",
+  "clearFilter": "مرشحات واضحة",
+  "note": "انقر مرتين على الاتصال للذهاب إلى العملية.",
+  "close": {
+    "failed": "لم يتمكن من إغلاق الاتصال {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "تم رفض الوصول. قم بتشغيل الخدمة ذات الامتيازات في الإعدادات، أو تشغيل Argus كمدير.",
+      "accessDeniedPrivileged": "Windows رفضت العملية، حتى مع صلاحيات المسؤول.",
+      "serviceOutdated": "تم رفض الوصول. إصدار الخدمة ذات الامتيازات غير متوافق؛ تحديث الخدمة ومحاولة مرة أخرى."
+    }
+  }
+}

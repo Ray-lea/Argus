@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { markupError, maySpellOne, sharedKeys, textErrors } from "../lib/locale-validation.mjs";
+import { markupError, maySpellCount, sharedKeys, textErrors } from "../lib/locale-validation.mjs";
 
 test("rich text requires properly nested and closed tags", () => {
   assert.equal(markupError("<link>a <u>{count}</u></link>"), null);
@@ -20,9 +20,11 @@ test("native and desktop catalogs cannot define the same key", () => {
   assert.deepEqual(sharedKeys(["host.items.other"], ["host.items"]), ["host.items.other"]);
   assert.deepEqual(sharedKeys(["startup.changed", "startup.blocked.unavailable"], ["startup.changed.title", "startup.unavailable"]), []);
 });
-test("singular words cannot stand in for every French or Russian one count", () => {
-  for (const locale of ["fr-FR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
-  for (const locale of ["en-US", "de-DE", "es-ES"]) assert.equal(maySpellOne(locale), true);
+test("translations can spell out categories that represent a single count", () => {
+  for (const locale of ["fr-FR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellCount(locale, "one"), false);
+  for (const locale of ["en-US", "de-DE", "es-ES"]) assert.equal(maySpellCount(locale, "one"), true);
+  for (const form of ["zero", "one", "two"]) assert.equal(maySpellCount("ar-SA", form), true);
+  for (const form of ["few", "many", "other"]) assert.equal(maySpellCount("ar-SA", form), false);
 });
 
 test("recovery instructions preserve registry values, JSON literals, paths and switches", () => {
