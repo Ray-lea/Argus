@@ -18,11 +18,13 @@ pub fn set_right_to_left_interface(right_to_left: bool) {
     RIGHT_TO_LEFT_INTERFACE.store(right_to_left, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Whether `c` is a Hebrew or Arabic letter.
-/// ponytail: block ranges stand in for the bidi classes; the rarer
-/// right-to-left scripts are left to right here.
+/// Whether `c` is a Hebrew or Arabic letter: a strong right-to-left
+/// character. Digits and signs of those blocks (Arabic-Indic digits are of
+/// bidi class AN) are not.
+/// ponytail: block ranges and `is_alphabetic` stand in for the bidi classes;
+/// the rarer right-to-left scripts are left to right here.
 fn right_to_left_letter(c: char) -> bool {
-    matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
+    matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF) && c.is_alphabetic()
 }
 
 /// Whether `text` is a right-to-left paragraph: its first strong character is
@@ -62,11 +64,12 @@ fn runs_in(runs: &[FontRun], range: Range<usize>) -> SmallVec<[FontRun; 4]> {
     out
 }
 
-/// The end of `text[..end]` without its trailing whitespace, which a line
-/// break leaves at the end of a line and which would push a right-to-left line
-/// off its edge.
-fn trimmed_end(text: &str, end: usize) -> usize {
-    text[..end].trim_end().len()
+/// The end of `text[start..end]` without its trailing whitespace, which a
+/// line break leaves at the end of a line and which would push a right-to-left
+/// line off its edge. A line of whitespace alone (between two separators)
+/// trims to its start.
+fn trimmed_end(text: &str, start: usize, end: usize) -> usize {
+    start + text[start..end].trim_end().len()
 }
 
 impl LineLayoutCache {
@@ -91,15 +94,25 @@ impl LineLayoutCache {
                 None,
             )
         };
+        // A paragraph that fits on one line needs no breaks: shaped once, as
+        // it is anyway when it is drawn unwrapped.
+        if layout(0..text.len()).width <= wrap_width {
+            return None;
+        }
+        let max_lines = max_lines.map(|max_lines| max_lines.max(1));
         // Greedy breaks: each line takes the words that fit. A word wider than
         // the line stays whole on its own line.
-        // ponytail: shapes each candidate line, cached per frame; fine for
-        // interface text, a width table per break if long paragraphs show up.
+        // ponytail: shapes each candidate line, cached per frame: the work per
+        // line grows with the square of its length, bounded by the wrap width
+        // and the line limit; a width table per break if long lines show up.
         let mut starts = vec![0];
         let mut candidate = None;
         for end in LineWrapper::break_indices(text).filter(|end| *end > 0 && *end < text.len()) {
+            if max_lines.is_some_and(|max_lines| starts.len() >= max_lines) {
+                break;
+            }
             let start = *starts.last().unwrap();
-            if layout(start..trimmed_end(text, end)).width > wrap_width
+            if layout(start..trimmed_end(text, start, end)).width > wrap_width
                 && let Some(previous) = candidate.take()
             {
                 starts.push(previous);
@@ -107,13 +120,11 @@ impl LineLayoutCache {
             candidate = Some(end);
         }
         let start = *starts.last().unwrap();
-        if layout(start..text.len()).width > wrap_width
+        if max_lines.is_none_or(|max_lines| starts.len() < max_lines)
+            && layout(start..text.len()).width > wrap_width
             && let Some(previous) = candidate.filter(|previous| *previous > start)
         {
             starts.push(previous);
-        }
-        if let Some(max_lines) = max_lines {
-            starts.truncate(max_lines.max(1));
         }
         if starts.len() < 2 {
             return None;
@@ -128,7 +139,7 @@ impl LineLayoutCache {
         for (line_ix, start) in starts.iter().copied().enumerate() {
             let end = starts
                 .get(line_ix + 1)
-                .map_or(text.len(), |next| trimmed_end(text, *next));
+                .map_or(text.len(), |next| trimmed_end(text, start, *next));
             let line = layout(start..end);
             if line_ix > 0 {
                 boundaries.push(WrapBoundary {

@@ -56,16 +56,60 @@ impl WrappedLineLayout {
                 .and_then(|run| run.glyphs.get(glyph_ix))
                 .map_or(px(0.), |glyph| glyph.position.x)
         };
-        let Some((at, glyph)) = layout.glyph_at_or_after(index) else {
-            // The end of a right-to-left paragraph is the left of its last line.
-            let last = self.wrap_boundaries.len();
-            return (index <= layout.len).then(|| point(px(0.), last as f32 * line_height));
+        let line_of = |at: (usize, usize)| {
+            self.wrap_boundaries
+                .iter()
+                .take_while(|boundary| (boundary.run_ix, boundary.glyph_ix) <= at)
+                .count()
         };
-        let line_ix = self
-            .wrap_boundaries
-            .iter()
-            .take_while(|boundary| (boundary.run_ix, boundary.glyph_ix) <= at)
-            .count();
+        let Some((at, glyph)) = layout.glyph_at_or_after(index) else {
+            if index > layout.len {
+                return None;
+            }
+            // The end of the text: after its last character, which is right
+            // of it when it reads left to right (its glyph follows one with
+            // a smaller index) and left of it otherwise.
+            let glyphs = layout
+                .runs
+                .iter()
+                .enumerate()
+                .flat_map(|(run_ix, run)| {
+                    run.glyphs
+                        .iter()
+                        .enumerate()
+                        .map(move |(glyph_ix, glyph)| ((run_ix, glyph_ix), glyph))
+                })
+                .collect::<Vec<_>>();
+            let Some(last) = glyphs
+                .iter()
+                .enumerate()
+                .max_by_key(|(k, (_, glyph))| (glyph.index, std::cmp::Reverse(*k)))
+                .map(|(k, _)| k)
+            else {
+                return Some(point(px(0.), px(0.)));
+            };
+            let (at, glyph) = glyphs[last];
+            let line_ix = line_of(at);
+            let same_line = |k: usize| glyphs.get(k).filter(|(at, _)| line_of(*at) == line_ix);
+            let left_to_right = last
+                .checked_sub(1)
+                .and_then(same_line)
+                .is_some_and(|(_, previous)| previous.index < glyph.index);
+            let x = if left_to_right {
+                same_line(last + 1).map_or(
+                    if line_ix == self.wrap_boundaries.len() {
+                        layout.width
+                    } else {
+                        glyph.position.x
+                    },
+                    |(_, next)| next.position.x,
+                )
+            } else {
+                glyph.position.x
+            };
+            return Some(point(x - line_left(line_ix), line_ix as f32 * line_height));
+        };
+        let line_ix = line_of(at);
         Some(point(
             glyph.position.x - line_left(line_ix),
             line_ix as f32 * line_height,

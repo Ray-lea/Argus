@@ -317,6 +317,51 @@ fn right_to_left_paragraphs_wrap_in_reading_order() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn right_to_left_edge_cases() -> Result<()> {
+    let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
+    let font = Font {
+        family: "Segoe UI".into(),
+        ..Default::default()
+    };
+    platform_text_system.font_id(&font)?;
+    let text_system =
+        WindowTextSystem::new(Arc::new(TextSystem::new(platform_text_system.clone())));
+    let shape = |text: &str, wrap_width: Option<gpui::Pixels>| {
+        let runs = [TextRun {
+            len: text.len(),
+            font: font.clone(),
+            ..Default::default()
+        }];
+        text_system.shape_text(text.to_owned().into(), px(14.0), &runs, wrap_width, None)
+    };
+    // Arabic-Indic digits are weak: the first strong character decides.
+    assert!(!gpui::is_right_to_left_paragraph("١٢٣ Chrome.exe"));
+    assert!(gpui::is_right_to_left_paragraph("١٢٣ مستكشف"));
+    // Separators with only whitespace between them wrap without panicking.
+    for text in [
+        "אבג\u{2028} \u{2028}דהו",
+        "אבג\u{2029}  \u{2029} \u{2029}דהו זחט",
+        "אבג\u{0085}\u{000B}\u{000C}דהו",
+    ] {
+        shape(text, Some(px(20.0)))?;
+    }
+    // The end of a line that ends left to right is right of its last word.
+    let text = "abc مستكشف def";
+    let lines = shape(text, None)?;
+    let end = lines[0]
+        .position_for_index(text.len(), px(20.0))
+        .expect("end");
+    assert!(
+        (end.x - lines[0].unwrapped_layout.width).abs() < px(0.001),
+        "{end:?}"
+    );
+    // A right-to-left paragraph that fits needs no wrap boundaries.
+    let lines = shape("מנהל משימות", Some(px(1000.0)))?;
+    assert!(lines[0].wrap_boundaries().is_empty());
+    Ok(())
+}
+
 fn native_layout(
     system: &DirectWriteTextSystem,
     font_id: gpui::FontId,
