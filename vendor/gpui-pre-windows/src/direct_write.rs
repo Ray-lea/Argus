@@ -243,6 +243,7 @@ impl PlatformTextSystem for DirectWriteTextSystem {
             unwrapped_layout: std::sync::Arc::new(layout),
             wrap_boundaries,
             wrap_width: Some(wrap_width),
+            native_bidi_wrap: true,
         })
     }
 

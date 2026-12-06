@@ -15,6 +15,9 @@ use std::{
 
 use super::LineWrapper;
 
+#[path = "line_layout/argus_bidi.rs"]
+mod argus_bidi;
+
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
 pub struct LineLayout {
@@ -107,26 +110,14 @@ impl LineLayout {
 
     /// The x position of the character at the given index
     pub fn x_for_index(&self, index: usize) -> Pixels {
-        for run in &self.runs {
-            for glyph in &run.glyphs {
-                if glyph.index >= index {
-                    return glyph.position.x;
-                }
-            }
-        }
-        self.width
+        self.glyph_at_or_after(index)
+            .map_or(self.width, |(_, glyph)| glyph.position.x)
     }
 
     /// The corresponding Font at the given index
     pub fn font_id_for_index(&self, index: usize) -> Option<FontId> {
-        for run in &self.runs {
-            for glyph in &run.glyphs {
-                if glyph.index >= index {
-                    return Some(run.font_id);
-                }
-            }
-        }
-        None
+        self.glyph_at_or_after(index)
+            .map(|(location, _)| self.runs[location.run_ix].font_id)
     }
 
     /// Split this layout at a byte index, returning `(prefix, suffix)`.
@@ -303,6 +294,9 @@ pub struct WrappedLineLayout {
 
     /// The width of the line, if it was wrapped
     pub wrap_width: Option<Pixels>,
+
+    /// Native wrap boundaries locate the visual start of each reordered row.
+    pub native_bidi_wrap: bool,
 }
 
 /// A boundary at which a line was wrapped
@@ -445,6 +439,9 @@ impl WrappedLineLayout {
 
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
+        if self.native_bidi_wrap || self.wrap_boundaries.is_empty() {
+            return self.position_in_visual_row(index, line_height);
+        }
         let mut line_start_ix = 0;
         let line_end_indices = self
             .wrap_boundaries
@@ -702,6 +699,7 @@ impl LineLayoutCache {
                             unwrapped_layout,
                             wrap_boundaries,
                             wrap_width,
+                            native_bidi_wrap: false,
                         }
                     }),
             );

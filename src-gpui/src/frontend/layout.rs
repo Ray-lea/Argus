@@ -327,6 +327,8 @@ impl Desktop {
         } else {
             Vec::new()
         };
+        let rtl = is_rtl();
+        let physical_tab_index = |index| if rtl { PAGES.len() - 1 - index } else { index };
         let mut last_mark = self.nav.mark.get();
         if last_mark.top != top {
             self.nav
@@ -404,7 +406,8 @@ impl Desktop {
         let top_nav_scroll = if top
             && !morphing
             && (f32::from(window.viewport_size().height) < COMPACT_TOP_NAV_HEIGHT
-                || self.compact_process_toolbar(window))
+                || self.compact_process_toolbar(window)
+                || (rtl && self.nav.toolbar_fit.borrow().level >= OWN_ROW))
         {
             Some(top_tabs.handle.clone())
         } else {
@@ -488,6 +491,23 @@ impl Desktop {
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.act(FrontendAction::Page(page), window, cx);
                 }))
+                .when_some(top_nav_scroll.clone().filter(|_| rtl), |tab, scroll| {
+                    let item = physical_tab_index(index);
+                    tab.on_key_down(move |event, _, _| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let focused = match event.keystroke.key.as_str() {
+                            "left" => (item + PAGES.len() - 1) % PAGES.len(),
+                            "right" => (item + 1) % PAGES.len(),
+                            "home" => 0,
+                            "end" => PAGES.len() - 1,
+                            _ => return,
+                        };
+                        // The tab list moves focus after this handler.
+                        scroll.scroll_to_item(focused);
+                    })
+                })
                 .when(page == Page::History, |tab| {
                     tab.on_hover(cx.listener(|this, hovered: &bool, window, cx| {
                         if *hovered {
@@ -606,7 +626,8 @@ impl Desktop {
         };
         if top {
             // Up to the last compact level the tabs keep one row and the page
-            // bar steps down a level instead; then they wrap beside "More".
+            // bar steps down a level instead; then they wrap beside "More"
+            // in LTR or scroll in RTL to keep the first tab at the right.
             // Morphing, they keep one row and give way to the end controls:
             // what does not fit yet is cut off at the drag stretch.
             let wrap = self.nav.toolbar_fit.borrow().level >= OWN_ROW
@@ -615,7 +636,6 @@ impl Desktop {
             let tabs = gpui_kit::base::Tabs::new("page-navigation")
                 .relative()
                 .flex()
-                .reading_row()
                 .flex_wrap()
                 .gap(px(2.))
                 .when(wrap, |tabs| tabs.flex_shrink(1.).min_w_0())
@@ -624,15 +644,18 @@ impl Desktop {
                         .flex_shrink(1.)
                         .min_w_0()
                         .overflow_hidden()
+                        .when(rtl, |tabs| tabs.justify_end())
                 })
                 .when(!wrap && !morphing, |tabs| tabs.flex_shrink_0())
-                .children(
-                    PAGES
-                        .iter()
-                        .enumerate()
-                        .map(|(index, (page, glyph))| entry(index, *page, glyph)),
-                )
+                // A normal-origin row allows the scrollbar to measure all
+                // tabs. Register them in physical order for Left and Right.
+                .children((0..PAGES.len()).map(|ix| {
+                    let index = physical_tab_index(ix);
+                    let (page, glyph) = PAGES[index];
+                    entry(index, page, glyph)
+                }))
                 .when_some(top_nav_scroll.clone(), |tabs, scroll| {
+                    let item = physical_tab_index(selected);
                     tabs.flex_nowrap()
                         .flex_shrink(1.)
                         .min_w_0()
@@ -643,7 +666,7 @@ impl Desktop {
                             scrollbar::scrollbar("page-navigation-top-scrollbar", &scroll, p.dark)
                                 .horizontal(),
                         )
-                        .on_prepaint(move |_, window, _| top_tabs.reveal_selected(selected, window))
+                        .on_prepaint(move |_, window, _| top_tabs.reveal_selected(item, window))
                 })
                 .on_prepaint(measure_container)
                 .when_some(marker, |tabs, marker_x| {
@@ -657,7 +680,10 @@ impl Desktop {
                                     - px(2.)
                                     - theme::dimension("navigationIndicatorHeight"),
                             )
-                            .left(marker_x)
+                            // During a morph, the offset is measured from
+                            // the start edge. At rest it comes from bounds.
+                            .when(morphing && rtl, |mark| mark.right(marker_x))
+                            .when(!morphing || !rtl, |mark| mark.left(marker_x))
                             .w(marker_width)
                             .h(theme::dimension("navigationIndicatorHeight"))
                             .rounded(px(2.))

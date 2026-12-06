@@ -325,6 +325,51 @@ fn arabic_paragraph_wraps_in_logical_line_order() -> Result<()> {
             .x
     };
     assert!(glyph_x(number) < glyph_x(number + 1));
+    let line_height = px(18.);
+    let position = |index| wrapped.position_for_index(index, line_height).unwrap();
+    assert_eq!(position(0), point(glyph_x(0), px(0.)));
+    assert_eq!(position(1), point(glyph_x(1), px(0.)));
+    assert!(position(0).x < position(1).x);
+    let row = |index| {
+        let run = wrapped
+            .runs()
+            .iter()
+            .position(|run| run.glyphs.iter().any(|glyph| glyph.index == index))
+            .unwrap();
+        wrapped
+            .wrap_boundaries()
+            .partition_point(|boundary| boundary.run_ix <= run)
+    };
+    let number_row = row(number);
+    assert!(number_row > 0);
+    let start = wrapped.wrap_boundaries()[number_row - 1];
+    let start_x = wrapped.runs()[start.run_ix].glyphs[start.glyph_ix]
+        .position
+        .x;
+    assert_eq!(
+        position(number),
+        point(glyph_x(number) - start_x, number_row * line_height)
+    );
+    Ok(())
+}
+
+#[test]
+fn logical_byte_positions_survive_single_line_visual_reordering() -> Result<()> {
+    let system = DirectWriteTextSystem::new()?;
+    let font_id = system.font_id(&gpui::font("Segoe UI"))?;
+    let text = "abc مستكشف def";
+    let runs = [FontRun {
+        len: text.len(),
+        font_id,
+    }];
+    let layout = system.layout_line(text, px(16.), &runs);
+    let prefix = &layout.runs.last().unwrap().glyphs;
+    assert_eq!(prefix[0].index, 0);
+    assert_eq!(prefix[1].index, 1);
+    assert_eq!(layout.x_for_index(0), prefix[0].position.x);
+    assert_eq!(layout.x_for_index(1), prefix[1].position.x);
+    assert!(layout.x_for_index(0) < layout.x_for_index(1));
+    assert_eq!(layout.font_id_for_index(1), Some(font_id));
     Ok(())
 }
 

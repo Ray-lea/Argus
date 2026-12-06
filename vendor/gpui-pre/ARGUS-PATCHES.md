@@ -1,6 +1,6 @@
 # Argus patches
 
-The Windows text system can supply native wrap boundaries for bidirectional Arabic paragraphs through `PlatformTextSystem::layout_bidi_paragraph`. The wrapped-line cache uses those boundaries when available, so wrapped rows are kept in logical reading order before painting each row in visual order.
+The Windows text system can supply native wrap boundaries for bidirectional Arabic paragraphs through `PlatformTextSystem::layout_bidi_paragraph`. The wrapped-line cache uses those boundaries to keep rows in reading order while painting each row in visual order. `src/text_system/line_layout/argus_bidi.rs` resolves logical byte positions to the glyph and visual row. Both paint passes use `src/text_system/line/argus_decorations.rs` to resolve the foreground, background and strokes by logical byte range as glyph indices move in either direction.
 
 `Window::paint_image_subpixel_static` area-filters a straight-alpha sprite at fractional coordinates and reserves its painted bounds. Readout dots and settings arrows use this path. Only images with retained bounds contribute to the scene's animated draw order.
 
