@@ -21,6 +21,7 @@ use windows::{
     core::{HSTRING, Interface},
 };
 
+use crate::device_fallback::{self, Stage};
 use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
 use crate::*;
 use gpui::*;
@@ -287,23 +288,25 @@ impl DirectXRenderer {
         if disable_direct_composition {
             log::info!("Direct Composition is disabled.");
         }
+        device_fallback::injected_failure(directx_devices)?;
 
         let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
-            .context("Creating DirectX devices")?;
+            .map_err(device_fallback::at(Stage::Devices))?;
 
         let hwnd_swap_chain = disable_direct_composition || windows_opaque_window_requested();
         let resources = DirectXResources::new(&devices, 1, 1, hwnd, hwnd_swap_chain)
             .context("Creating DirectX resources")?;
         let globals = DirectXGlobalElements::new(&devices.device)
-            .context("Creating DirectX global elements")?;
+            .map_err(device_fallback::at(Stage::Globals))?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)
-            .context("Creating DirectX render pipelines")?;
+            .map_err(device_fallback::at(Stage::Pipelines))?;
 
         let direct_composition = DirectComposition::for_window(
             &devices,
             hwnd,
             (!hwnd_swap_chain).then_some(&resources.swap_chain),
-        )?;
+        )
+        .map_err(device_fallback::at(Stage::Composition))?;
 
         let atlas = Arc::new(DirectXAtlas::new(
             &devices.device,
@@ -644,18 +647,20 @@ impl DirectXResources {
         hwnd_swap_chain: bool,
     ) -> Result<Self> {
         let swap_chain = if hwnd_swap_chain {
-            create_swap_chain(&devices.dxgi_factory, &devices.device, hwnd, width, height)?
+            create_swap_chain(&devices.dxgi_factory, &devices.device, hwnd, width, height)
         } else {
             create_swap_chain_for_composition(
                 &devices.dxgi_factory,
                 &devices.device,
                 width,
                 height,
-            )?
-        };
+            )
+        }
+        .map_err(device_fallback::at(Stage::SwapChain))?;
 
         let (render_target, render_target_view, viewport) =
-            create_resources(devices, &swap_chain, width, height)?;
+            create_resources(devices, &swap_chain, width, height)
+                .map_err(device_fallback::at(Stage::RenderTarget))?;
         if chart_composition::diagnostics()
             && let Ok(desc) = unsafe { swap_chain.GetDesc1() }
         {
@@ -664,8 +669,10 @@ impl DirectXResources {
                 desc.Format.0, desc.AlphaMode.0
             );
         }
-        let rasterizer = create_rasterizer_state(&devices.device, false)?;
-        let prefix_scissor = create_rasterizer_state(&devices.device, true)?;
+        let rasterizer = create_rasterizer_state(&devices.device, false)
+            .map_err(device_fallback::at(Stage::Rasterizer))?;
+        let prefix_scissor = create_rasterizer_state(&devices.device, true)
+            .map_err(device_fallback::at(Stage::Rasterizer))?;
         unsafe {
             devices.device_context.RSSetState(&rasterizer);
         }
@@ -1087,11 +1094,13 @@ impl<T> PipelineState<T> {
     ) -> Result<Self> {
         let vertex = {
             let raw_shader = RawShaderBytes::new(shader_module, ShaderTarget::Vertex)?;
-            create_vertex_shader(device, raw_shader.as_bytes())?
+            create_vertex_shader(device, raw_shader.as_bytes())
+                .map_err(device_fallback::at(Stage::Pipeline(label)))?
         };
         let fragment = {
             let raw_shader = RawShaderBytes::new(shader_module, ShaderTarget::Fragment)?;
-            create_fragment_shader(device, raw_shader.as_bytes())?
+            create_fragment_shader(device, raw_shader.as_bytes())
+                .map_err(device_fallback::at(Stage::Pipeline(label)))?
         };
 
         Ok(PipelineState {

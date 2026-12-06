@@ -1499,6 +1499,7 @@ impl WindowsWindowInner {
             .borrow_mut()
             .handle_device_lost(&devices)
         {
+            crate::device_fallback::log_renderer_failure("device recovery", &err, devices);
             panic!("Device lost: {err}");
         }
         // Make sure the first `draw_window` after recovery (whether it comes

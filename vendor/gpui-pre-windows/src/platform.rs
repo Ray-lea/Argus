@@ -446,6 +446,21 @@ impl WindowsPlatform {
         Ok(())
     }
 
+    /// Makes the devices a window moved to (`device_fallback`) those of the
+    /// next windows, and has the frame clock move every window to a device
+    /// chosen the same way, as after a device loss: the clock's own device
+    /// may be the one that failed.
+    fn adopt_replacement_devices(&self, devices: DirectXDevices) {
+        let mut current = self.inner.state.directx_devices.borrow_mut();
+        if current.is_none() {
+            return;
+        }
+        *current = Some(devices);
+        drop(current);
+        self.invalidate_devices.store(true, Ordering::Release);
+        self.inner.state.frame_wake.wake();
+    }
+
     /// Stops vsync and releases the DirectX devices. No window may be open.
     fn detach_gpu(&self) {
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
@@ -832,7 +847,13 @@ impl Platform for WindowsPlatform {
         if !self.is_windowed() {
             return Err(anyhow!("cannot open windows while headless"));
         }
-        let window = WindowsWindow::new(handle, options, self.generate_creation_info())?;
+        let window = WindowsWindow::new(handle, options, self.generate_creation_info());
+        let replaced = crate::device_fallback::take_replacement();
+        let window = window.inspect_err(|_| {
+            if let Some(devices) = replaced.clone() {
+                self.adopt_replacement_devices(devices);
+            }
+        })?;
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
@@ -840,6 +861,9 @@ impl Platform for WindowsPlatform {
             frame_demand: window.state.frame_demand.clone(),
             presentable: Arc::new(AtomicBool::new(false)),
         });
+        if let Some(devices) = replaced {
+            self.adopt_replacement_devices(devices);
+        }
         self.inner.state.frame_wake.wake();
 
         Ok(Box::new(window))
