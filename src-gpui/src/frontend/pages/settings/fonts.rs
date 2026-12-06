@@ -40,6 +40,27 @@ fn followed_pick(rows: &[FontRow], picked: Option<&str>) -> Option<Option<Shared
     rows.first().map(|row| row.name.clone())
 }
 
+#[derive(Clone, Copy)]
+enum FontChange {
+    Query,
+    Catalog,
+}
+
+impl FontChange {
+    fn followed(
+        self,
+        args: &Value,
+        rows: impl FnOnce(FontTarget, &str) -> Option<Rc<Vec<FontRow>>>,
+    ) -> Option<Option<SharedString>> {
+        let query = text(args, "query");
+        if matches!(self, Self::Catalog) && query.trim().is_empty() {
+            return None;
+        }
+        let rows = rows(FontTarget::of(args), query)?;
+        followed_pick(&rows, args["picked"].as_str())
+    }
+}
+
 /// What a family is chosen for: one of the theme's (the preferences
 /// `fontFamily` and `monoFontFamily`), or the taskbar monitor's
 /// (`TaskbarMonitor::font`), which the monitor draws itself.
@@ -310,15 +331,7 @@ impl Desktop {
                     return;
                 };
                 modal.args["query"] = json!(query);
-                let target = FontTarget::of(&modal.args);
-                let picked = modal.args["picked"].as_str().map(str::to_owned);
-                // A search that hides the pick picks its first match, which
-                // Enter then applies.
-                if let Some(rows) = this.font_rows(target, &query)
-                    && let Some(name) = followed_pick(&rows, picked.as_deref())
-                {
-                    this.pick_font(name, cx);
-                }
+                this.follow_font_query(FontChange::Query, cx);
                 this.overlay
                     .fonts
                     .scroll
@@ -329,6 +342,19 @@ impl Desktop {
         ));
         self.overlay.fonts.scroll = UniformListScrollHandle::new();
         self.read_fonts(window, cx);
+    }
+
+    fn follow_font_query(&mut self, change: FontChange, cx: &mut Context<Self>) {
+        if let Some(modal) = self
+            .overlay
+            .modal
+            .as_ref()
+            .filter(|modal| modal.kind == dialogs::ModalKind::Fonts)
+            && let Some(name) =
+                change.followed(&modal.args, |target, query| self.font_rows(target, query))
+        {
+            self.pick_font(name, cx);
+        }
     }
 
     /// Reads the installed families again, off the interface's thread: fonts
@@ -351,6 +377,7 @@ impl Desktop {
             let _ = this.update(cx, |this, cx| {
                 this.overlay.fonts.families = Some((locale, Rc::new(families)));
                 this.overlay.fonts.reading = None;
+                this.follow_font_query(FontChange::Catalog, cx);
                 // The taskbar monitor's family may have been installed since.
                 TASKBAR_CHOSEN.with_borrow_mut(|known| *known = None);
                 cx.notify();
@@ -913,5 +940,28 @@ mod tests {
         let all = rows(&[None, Some("Arial"), Some("Georgia")]);
         assert_eq!(followed_pick(&all, None), None);
         assert_eq!(followed_pick(&[], Some("SimHei")), None);
+    }
+
+    #[test]
+    fn loaded_fonts_follow_the_query_enter_will_apply() {
+        use super::FontChange;
+        use serde_json::json;
+        let mut args = json!({"picked":"Old", "query":"geo"});
+        assert_eq!(FontChange::Query.followed(&args, |_, _| None), None);
+        let loaded = |_, query: &str| {
+            assert_eq!(query, "geo");
+            Some(std::rc::Rc::new(rows(&[Some("Georgia")])))
+        };
+        assert_eq!(
+            FontChange::Catalog.followed(&args, loaded),
+            Some(Some("Georgia".into()))
+        );
+        args["picked"] = json!("Georgia");
+        assert_eq!(FontChange::Catalog.followed(&args, loaded), None);
+        args["query"] = json!("");
+        assert_eq!(
+            FontChange::Catalog.followed(&args, |_, _| panic!("no active search")),
+            None
+        );
     }
 }

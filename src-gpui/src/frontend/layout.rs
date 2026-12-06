@@ -45,6 +45,10 @@ const SEARCH_HINT: &str = "Ctrl+F";
 /// The search box's share of the window's width, between its placeholder's
 /// width and `searchWidth`.
 const SEARCH_SHARE: f32 = 0.3;
+
+fn search_fit_key(placeholder: &str, font_epoch: u32) -> String {
+    format!("{font_epoch}|{placeholder}")
+}
 /// The refresh rates on offer, in milliseconds.
 const INTERVALS: [u64; 4] = [500, 1000, 2000, 5000];
 
@@ -1459,19 +1463,20 @@ impl Desktop {
             })
     }
     /// The narrowest the search box gets: its placeholder and the room around
-    /// it (`--fit` in the interface's SearchBox), measured once per text and size.
+    /// it (`--fit` in the interface's SearchBox), measured for the current face and size.
     fn search_fit(&self, window: &Window, cx: &App) -> Pixels {
         let placeholder = label(self.search_placeholder());
         let size = theme::font(13.);
+        let key = search_fit_key(&placeholder, theme::font_epoch());
         if let Some((text, at, fit)) = self.nav.search_fit.borrow().as_ref()
-            && *text == placeholder
+            && *text == key
             && *at == size
         {
             return *fit;
         }
         // The icon and padding on the left, padding on the right, the borders.
         let fit = theme::text_width(&placeholder, size, window, cx).ceil() + px(34. + 12. + 2.);
-        *self.nav.search_fit.borrow_mut() = Some((placeholder, size, fit));
+        *self.nav.search_fit.borrow_mut() = Some((key, size, fit));
         fit
     }
     /// Keeps the page bar inside the window, as the interface's `fitToolbar`:
@@ -2410,6 +2415,13 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
 mod navigation_marker_tests {
     use super::navigation_content_bounds;
     use gpui_kit::gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn search_width_expires_when_only_the_font_family_changes() {
+        use super::search_fit_key;
+        assert_ne!(search_fit_key("Search", 10), search_fit_key("Search", 11));
+        assert_ne!(search_fit_key("Search", 11), search_fit_key("Find", 11));
+    }
 
     #[test]
     fn scrolling_an_entry_keeps_the_indicator_at_its_centre() {
