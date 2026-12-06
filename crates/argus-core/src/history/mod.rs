@@ -138,8 +138,8 @@ pub use gpu_shares::GpuAdapterUse;
 pub use index::{Gap, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::{HistoryRecorder, recent_memory};
-pub use series::{Column, HistorySeries, series};
-pub use table::{HistoryTable, TableProcess, table};
+pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, series};
+pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
 
 // The parts share their items with one another and with the modules above

@@ -116,7 +116,7 @@ pub fn path(value: &Path) -> String {
 /// `value` with an account's profile folder named `<user>`: any folder right
 /// under `Users` on a drive or share but the shared ones, and `own` (this
 /// account's profile, which can have been moved elsewhere) wherever it is.
-fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
+pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
     use std::path::{Component, PathBuf};
     const SHARED: [&str; 4] = ["Public", "Default", "Default User", "All Users"];
     let parts: Vec<Component> = value.components().collect();

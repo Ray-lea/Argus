@@ -17,9 +17,9 @@ use argus_app::automation::answers::{self, Sources};
 use argus_app::automation::format::{local_offset, now_ms};
 use argus_app::automation::protocol::{self, PROTOCOL, Query, Request};
 use argus_app::automation::{AccessStatus, LastAccess, Refusal, Reply, mcp};
-use argus_core::Snapshot;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
+use argus_core::{BirthTime, ProcessBirthMs, Snapshot};
 use argus_service::user_pipe;
 use serde_json::Value;
 
@@ -196,23 +196,37 @@ struct HostSources {
     host: Host,
     folders: Vec<(String, &'static str)>,
     /// The bridge last asking and the client that started it.
-    client: Mutex<Option<(u32, String)>>,
+    client: Mutex<Option<(u32, ProcessBirthMs, String)>>,
 }
 
 impl HostSources {
     fn client(&self, bridge: u32) -> Option<String> {
-        let mut known = self.client.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((pid, name)) = known.as_ref()
-            && *pid == bridge
-        {
-            return Some(name.clone());
-        }
-        // Not kept while unknown: a bridge just started is in the next sample.
         let snapshot = self.snapshot()?;
-        let name = answers::client_of(&snapshot, bridge)?;
-        *known = Some((bridge, name.clone()));
-        Some(name)
+        let mut known = self.client.lock().unwrap_or_else(|e| e.into_inner());
+        cached_client(&mut known, &snapshot, bridge)
     }
+}
+
+fn cached_client(
+    known: &mut Option<(u32, ProcessBirthMs, String)>,
+    snapshot: &Snapshot,
+    bridge: u32,
+) -> Option<String> {
+    let created = snapshot
+        .processes
+        .iter()
+        .find(|p| p.pid == bridge)?
+        .create_time;
+    if let Some((pid, birth, name)) = known.as_ref()
+        && (*pid, *birth) == (bridge, created)
+    {
+        return Some(name.clone());
+    }
+    let name = answers::client_of(snapshot, bridge)?;
+    // A pending birth time cannot distinguish successive bridges with the same PID.
+    *known =
+        matches!(created.birth(), BirthTime::Verified(_)).then(|| (bridge, created, name.clone()));
+    Some(name)
 }
 
 impl Sources for HostSources {
@@ -282,10 +296,14 @@ pub fn run_mode(identifier: &str) -> Option<i32> {
     Some(match mcp::serve(input, output, &mut bridge) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("argus --mcp: {error}");
+            eprintln!("{}", bridge_failure(&error));
             1
         }
     })
+}
+
+fn bridge_failure(error: &std::io::Error) -> String {
+    format!("argus --mcp: stdio: {}", argus_core::diagnostics::io(error))
 }
 
 struct Bridge {
@@ -337,5 +355,48 @@ fn unreachable_reason(identifier: &str, code: u32) -> String {
         121 | 231 | 1460 => "Argus is busy answering another request. Try again.".to_owned(),
         5 | 109 | 232 | 233 => "Argus did not answer: it answers only programs of the same Windows user that are not sandboxed. Start the AI client as that user, outside any sandbox.".to_owned(),
         code => format!("Argus could not be reached (system error {code})."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bridge_failure, cached_client};
+    use argus_core::process::ProcessRow;
+    use argus_core::{ProcessBirthMs, Snapshot};
+
+    #[test]
+    fn client_cache_distinguishes_bridge_instances() {
+        let row = |pid, ppid, started, name: &str| ProcessRow {
+            pid,
+            ppid,
+            create_time: ProcessBirthMs(started),
+            name: name.into(),
+            ..Default::default()
+        };
+        let mut snapshot = Snapshot {
+            processes: vec![row(10, 0, 1, "Contoso.exe"), row(20, 10, 2, "argus.exe")],
+            ..Default::default()
+        };
+        let mut cache = None;
+        assert_eq!(
+            cached_client(&mut cache, &snapshot, 20).as_deref(),
+            Some("Contoso.exe")
+        );
+        snapshot.processes[0] = row(11, 0, 3, "Contoso2.exe");
+        snapshot.processes[1] = row(20, 11, 4, "argus.exe");
+        assert_eq!(
+            cached_client(&mut cache, &snapshot, 20).as_deref(),
+            Some("Contoso2.exe")
+        );
+        snapshot.processes.clear();
+        assert_eq!(cached_client(&mut cache, &snapshot, 20), None);
+    }
+
+    #[test]
+    fn bridge_failure_omits_io_payloads() {
+        let error = std::io::Error::new(std::io::ErrorKind::BrokenPipe, "ContosoPrivate");
+        let detail = bridge_failure(&error);
+        assert!(!detail.contains("ContosoPrivate"));
+        assert!(detail.contains(&argus_core::diagnostics::io(&error)));
     }
 }

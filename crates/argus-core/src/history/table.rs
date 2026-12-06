@@ -2,6 +2,17 @@
 //! their trends, from the summaries where whole ones fit.
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TableSort {
+    Cpu,
+    CpuPeak,
+    Memory,
+    Disk,
+    Network,
+    Gpu,
+}
+
 #[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct HistoryTable {
@@ -239,6 +250,17 @@ impl TableQuery<'_> {
 /// CPU and GPU are time-weighted over all recorded time. An omitted instance
 /// contributes zero. Trends average only its observed intervals; absent bins are null.
 pub fn table(dir: &Path, from: i64, to: i64, trend_key: &str, trend_points: usize) -> HistoryTable {
+    table_sorted(dir, from, to, trend_key, trend_points, TableSort::Cpu)
+}
+
+pub fn table_sorted(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    trend_key: &str,
+    trend_points: usize,
+    sort: TableSort,
+) -> HistoryTable {
     let _read = maintenance::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
@@ -259,16 +281,28 @@ pub fn table(dir: &Path, from: i64, to: i64, trend_key: &str, trend_points: usiz
         }
     }
     let adapters: Vec<Option<&str>> = q.adapters.iter().map(|id| Some(id.as_str())).collect();
+    let bytes = |v: f64| (v / 1000.).round() as u64;
+    let disk_bytes =
+        |t: &Totals| u128::from(t.read.map_or(0, bytes)) + u128::from(t.write.map_or(0, bytes));
     let mut rows: Vec<_> = q.rows.into_iter().collect();
     rows.sort_unstable_by(|(ia, a), (ib, b)| {
-        b.totals
-            .cpu
-            .total_cmp(&a.totals.cpu)
-            .then_with(|| b.totals.io.total_cmp(&a.totals.io))
-            .then_with(|| b.totals.mem.cmp(&a.totals.mem))
-            .then_with(|| ia.pid.cmp(&ib.pid))
-            .then_with(|| ia.created.cmp(&ib.created))
-            .then_with(|| ia.name.cmp(&ib.name))
+        let (a, b) = (&a.totals, &b.totals);
+        match sort {
+            TableSort::Cpu => std::cmp::Ordering::Equal,
+            TableSort::CpuPeak => b.cpu_max.total_cmp(&a.cpu_max),
+            TableSort::Memory => b.mem.cmp(&a.mem),
+            TableSort::Disk => disk_bytes(b).cmp(&disk_bytes(a)),
+            TableSort::Network => finite(b.net)
+                .map_or(0, bytes)
+                .cmp(&finite(a.net).map_or(0, bytes)),
+            TableSort::Gpu => b.gpu.total_cmp(&a.gpu),
+        }
+        .then_with(|| b.cpu.total_cmp(&a.cpu))
+        .then_with(|| b.io.total_cmp(&a.io))
+        .then_with(|| b.mem.cmp(&a.mem))
+        .then_with(|| ia.pid.cmp(&ib.pid))
+        .then_with(|| ia.created.cmp(&ib.created))
+        .then_with(|| ia.name.cmp(&ib.name))
     });
     let recorded = q.recorded;
     let processes = rows
@@ -276,7 +310,6 @@ pub fn table(dir: &Path, from: i64, to: i64, trend_key: &str, trend_points: usiz
         .take(500)
         .map(|(id, row)| {
             let t = row.totals;
-            let bytes = |v: f64| (v / 1000.).round() as u64;
             let (gpu_adapters, gpu_untold) = by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
             TableProcess {
                 gpu_adapters,
