@@ -1609,7 +1609,7 @@ impl Desktop {
             );
         }
         items.push(MenuItem::separator());
-        items.extend(self.batch_items(&members, &args, identity_ready));
+        items.extend(Self::batch_items(&members, &args, identity_ready));
         items.push(MenuItem::new(
             label("processes.menu.addRule"),
             FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
@@ -1791,7 +1791,6 @@ impl Desktop {
     /// mode, and suspending or resuming. Each item's dialog takes `base`
     /// (the members and how to name them) with its own choice.
     pub(super) fn batch_items(
-        &self,
         members: &[&argus_core::ProcessRow],
         base: &Value,
         identity_ready: bool,
@@ -1902,6 +1901,11 @@ impl Desktop {
                 continue;
             }
             let mut args = with("on", json!(on));
+            if base["picked"].is_u64() {
+                args["name"] = json!(picks::named(
+                    members.iter().map(|member| member.name.as_ref())
+                ));
+            }
             args["members"] = json!(members);
             items.push(
                 MenuItem::new(label(name), FrontendAction::Dialog("suspend".into(), args))
@@ -2274,6 +2278,50 @@ mod tests {
 
     fn item(label: &str) -> MenuItem {
         MenuItem::new(label, FrontendAction::CloseOverlay)
+    }
+
+    #[test]
+    fn suspend_and_resume_name_only_their_target_members() {
+        use super::Desktop;
+        use argus_core::ProcessRow;
+        use serde_json::json;
+        let running = ProcessRow {
+            pid: 1,
+            name: "Running.exe".into(),
+            ..Default::default()
+        };
+        let paused = ProcessRow {
+            pid: 2,
+            name: "Paused.exe".into(),
+            suspended: true,
+            ..Default::default()
+        };
+        let frozen = ProcessRow {
+            pid: 3,
+            name: "Frozen.exe".into(),
+            frozen: true,
+            ..Default::default()
+        };
+        let members = [&running, &paused, &frozen];
+        let base =
+            json!({"name": "Running.exe, Paused.exe, Frozen.exe", "members": members, "picked": 3});
+        let actions = Desktop::batch_items(&members, &base, true);
+        let mut checked = 0;
+        for action in actions {
+            if let FrontendAction::Dialog(kind, args) = action.action
+                && kind == "suspend"
+            {
+                let target = if args["on"] == true {
+                    &running
+                } else {
+                    &paused
+                };
+                assert_eq!(args["members"], json!([target]));
+                assert_eq!(args["name"], json!(target.name));
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 2);
     }
 
     fn device_visibility_item(label: &str, key: &str, hidden: bool) -> MenuItem {
