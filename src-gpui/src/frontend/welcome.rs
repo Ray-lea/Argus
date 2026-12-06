@@ -39,6 +39,9 @@ const RISE_STEP: f32 = 0.06;
 const RISE_STEPS: usize = 8;
 const RISE_LENGTH: f32 = 0.56;
 const RISE_DISTANCE: f32 = 16.;
+/// How long the notice that the saved settings could not be read stays
+/// (ms), as long as the portable copy's: it asks for a restart.
+const UNREAD_NOTICE_MS: u64 = 30_000;
 
 pub(super) fn configuration() -> &'static Value {
     static CONFIG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
@@ -159,6 +162,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Settings that could not be read at start leave the defaults for
+        // this run, which tell of no first start nor a new version: no
+        // welcome and no release notes, only the notice, in a test instance
+        // too.
+        if self.held.settings.unread {
+            self.notice_unread_settings();
+            return;
+        }
         if self.overlay.welcome_checked
             || self.options.test
             || self.snapshot.is_none()
@@ -221,6 +232,27 @@ impl Desktop {
                 cx,
             );
         }
+    }
+
+    /// Says once, when the window is first in view, that the saved settings
+    /// could not be read: this run uses the defaults and saves no change.
+    fn notice_unread_settings(&mut self) {
+        if self.overlay.unread_noticed
+            || self.snapshot.is_none()
+            || !self.host.get_window("main").is_some_and(|w| {
+                w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)
+            })
+        {
+            return;
+        }
+        self.overlay.unread_noticed = true;
+        self.toast_titled(
+            ToastKind::Error,
+            Some(label("settings.unread.title")),
+            label("settings.unread.notice"),
+            UNREAD_NOTICE_MS,
+            vec![],
+        );
     }
 
     /// Says once per version that an update waits, with a way to its dialog:

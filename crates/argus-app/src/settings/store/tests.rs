@@ -195,3 +195,147 @@ fn flushing_at_exit_writes_what_is_unsaved_after_a_save_in_progress() {
     assert_eq!((saved.theme, saved.onboarding), (Theme::Light, 1));
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// Opens `path` the way a backup or sync program may hold it: shared with
+/// no one, so that it can be neither read nor replaced until closed.
+#[cfg(windows)]
+fn held_open(path: &Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(path)
+        .unwrap()
+}
+
+/// Another program holds the file through the whole start: the settings are
+/// the defaults, and no save of this run writes over the file, not even once
+/// it is free. Each fails with the error the start met; a change made in
+/// memory stays there for the run.
+#[cfg(windows)]
+#[test]
+fn a_file_unread_at_start_is_not_written_in_that_run() {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    let directory = scratch();
+    let path = directory.join("settings.json");
+    let before = br#"{"history":false,"closeToTray":false,"theme":"light"}"#;
+    std::fs::write(&path, before).unwrap();
+    let held = held_open(&path);
+    let store = SettingsStore::load_waiting(path.clone(), Duration::ZERO);
+    assert!(store.unread() && store.start_failure().is_some());
+    let started = store.get();
+    assert!(started.history && started.close_to_tray);
+    assert_eq!(started.theme, Settings::default().theme);
+    let refused = |result: std::io::Result<()>| {
+        assert_eq!(
+            result.unwrap_err().raw_os_error(),
+            Some(ERROR_SHARING_VIOLATION)
+        );
+    };
+    refused(store.flush());
+    let theme = store.change(|s| s.theme = Theme::Dark);
+    store.amend(|s| s.whats_new = false);
+    assert!(store.current.lock().unwrap().since_copy.is_empty());
+    for held in [Some(held), None] {
+        refused(store.update(|s| s.onboarding = 1).map(drop));
+        refused(store.save(&theme));
+        // As the process ends.
+        refused(store.flush());
+        drop(held);
+    }
+    let now = store.get();
+    assert_eq!((now.onboarding, now.theme), (0, Theme::Dark));
+    assert!(!now.whats_new);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(!path.with_extension("json.partial").exists());
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// A file held for a moment at start is read once it is free: the settings
+/// are the saved ones, and saves write as always.
+#[cfg(windows)]
+#[test]
+fn a_file_held_for_a_moment_at_start_is_read() {
+    let directory = scratch();
+    let path = directory.join("settings.json");
+    std::fs::write(&path, br#"{"closeToTray":false}"#).unwrap();
+    let held = held_open(&path);
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(held);
+    });
+    let store = SettingsStore::load_waiting(path.clone(), Duration::from_secs(10));
+    release.join().unwrap();
+    assert!(!store.unread() && !store.get().close_to_tray);
+    store.update(|s| s.onboarding = 1).unwrap();
+    let saved = on_disk(&path);
+    assert!(!saved.close_to_tray && saved.onboarding == 1);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// How long the start tries the file again, by a clock that does not wait:
+/// a file another program holds for ten seconds is read by a start without
+/// a window (`--hidden`), and given up by one that shows its window, each
+/// after its own patience. A file that is not there is not waited for.
+#[test]
+fn a_start_without_a_window_waits_longer_for_a_held_file() {
+    let path = std::env::temp_dir().join("argus-settings-never-written.json");
+    let read = |patience: Duration, held_for: Duration| {
+        let passed = std::cell::Cell::new(Duration::ZERO);
+        let read = super::read(
+            &path,
+            patience,
+            || {
+                if passed.get() < held_for {
+                    Err(std::io::Error::from_raw_os_error(32))
+                } else {
+                    Ok(br#"{"closeToTray":false}"#.to_vec())
+                }
+            },
+            |pause| {
+                passed.set(passed.get() + pause);
+                passed.get()
+            },
+        );
+        (
+            read.map(|saved| saved.map(|s| s.close_to_tray)),
+            passed.get(),
+        )
+    };
+    let hidden = SettingsStore::read_patience(true);
+    let shown = SettingsStore::read_patience(false);
+    let (seconds, never) = (Duration::from_secs, Duration::MAX);
+    assert!(hidden > shown);
+    let (saved, waited) = read(hidden, seconds(10));
+    assert_eq!((saved.unwrap(), waited), (Some(false), seconds(10)));
+    let (saved, waited) = read(shown, seconds(10));
+    assert!(saved.is_err() && waited == shown);
+    let (saved, waited) = read(shown, seconds(1));
+    assert_eq!((saved.unwrap(), waited), (Some(false), seconds(1)));
+    let (saved, waited) = read(hidden, never);
+    assert!(saved.is_err() && waited == hidden);
+
+    let missing = super::read(
+        &path,
+        hidden,
+        || Err(std::io::ErrorKind::NotFound.into()),
+        |_| unreachable!("a file that is not there is not waited for"),
+    );
+    assert!(missing.unwrap().is_none());
+}
+
+/// A file that is not there, or one that does not read as settings (kept
+/// aside as `settings.json.bad`), holds nothing to keep: saves write over it
+/// at once.
+#[test]
+fn only_a_file_that_cannot_be_read_is_left_unwritten() {
+    let directory = scratch();
+    let path = directory.join("settings.json");
+    assert!(!SettingsStore::load(path.clone()).unread());
+    std::fs::write(&path, b"{\"onboarding\": 1, \"lang").unwrap();
+    let store = SettingsStore::load(path.clone());
+    assert!(!store.unread() && path.with_extension("json.bad").exists());
+    store.update(|s| s.onboarding = 2).unwrap();
+    assert_eq!(on_disk(&path).onboarding, 2);
+    std::fs::remove_dir_all(directory).unwrap();
+}

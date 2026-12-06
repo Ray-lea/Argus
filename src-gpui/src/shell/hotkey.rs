@@ -102,10 +102,22 @@ unsafe extern "system" fn hotkey_proc(
     unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
 }
 
-/// The combination to register; `None` while the hotkey is off.
+/// The combination to register; `None` while the hotkey is off, and for the
+/// whole run when the saved settings that say whether it is could not be
+/// read at start (`SettingsStore::unread`).
 fn saved_hotkey(store: &SettingsStore) -> Option<String> {
     let settings = store.get();
-    settings.hotkey_enabled.then_some(settings.hotkey)
+    (settings.hotkey_enabled && !store.unread()).then_some(settings.hotkey)
+}
+
+/// No hotkey change is made when the saved settings could not be read at
+/// start: none is registered this run, and the change could not be saved.
+fn refuse_unread(app: &Host, what: &str) -> Result<(), HotkeyError> {
+    if app.settings().unread() {
+        log::warn!("hotkey not {what}: the saved settings could not be read at start");
+        return Err(HotkeyError::SaveFailed);
+    }
+    Ok(())
 }
 
 pub fn error(app: &Host) -> Option<HotkeyError> {
@@ -184,6 +196,7 @@ impl HotkeyFinish {
 /// Replaces the hotkey with `text` and turns it on: registered at once,
 /// left to save.
 pub fn set(app: &Host, text: &str) -> Result<HotkeyChange, HotkeyError> {
+    refuse_unread(app, "changed")?;
     let staged = app
         .hotkey()
         .0
@@ -198,6 +211,7 @@ pub fn set(app: &Host, text: &str) -> Result<HotkeyChange, HotkeyError> {
 /// Turns the hotkey on or off, keeping the combination: registered or
 /// unregistered at once, left to save.
 pub fn set_enabled(app: &Host, enabled: bool) -> Result<HotkeyChange, HotkeyError> {
+    refuse_unread(app, "turned on or off")?;
     let saved = app.settings().get().hotkey;
     let staged = app
         .hotkey()
@@ -278,5 +292,41 @@ pub fn retry_failed(app: &Host) {
                 handle.emit(HostEvent::HotkeyChanged);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::saved_hotkey;
+    use crate::settings::SettingsStore;
+    use std::os::windows::fs::OpenOptionsExt;
+
+    /// Settings that could not be read at start register no hotkey, though
+    /// the defaults standing in for them turn it on; read, they do.
+    #[test]
+    fn settings_unread_register_no_hotkey() {
+        let directory = std::env::temp_dir().join(format!(
+            "argus-hotkey-unread-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&directory).unwrap();
+        let file = directory.join("settings.json");
+        std::fs::write(&file, b"{}").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+        let unread = SettingsStore::load_waiting(file.clone(), std::time::Duration::ZERO);
+        assert!(unread.get().hotkey_enabled);
+        assert_eq!(saved_hotkey(&unread), None);
+        drop(held);
+        let read = SettingsStore::load(file);
+        assert_eq!(saved_hotkey(&read), Some(read.get().hotkey));
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }

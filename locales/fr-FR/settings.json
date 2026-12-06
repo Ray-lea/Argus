@@ -746,5 +746,9 @@
     "proportionalDigits": "Les chiffres de cette police n’ont pas tous la même largeur : les valeurs qui changent peuvent se décaler.",
     "notMonospaced": "Cette police n’est pas à chasse fixe : les caractères des chemins et des adresses ne s’alignent pas en colonnes.",
     "apply": "Appliquer"
+  },
+  "unread": {
+    "title": "Impossible de lire le fichier de paramètres",
+    "notice": "Cette session utilise les paramètres par défaut et n’enregistre pas les modifications ; l’historique, le raccourci clavier et la recherche de mises à jour sont suspendus. Fermez le programme qui utilise le fichier, puis redémarrez Argus pour retrouver vos paramètres."
   }
 }

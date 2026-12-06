@@ -79,7 +79,7 @@ fn watch_error_message(error: app_commands::WatchCommandError) -> String {
     }
 }
 
-fn history_error_message(error: app_commands::HistoryCommandError) -> String {
+pub(super) fn history_error_message(error: app_commands::HistoryCommandError) -> String {
     match error {
         app_commands::HistoryCommandError::InvalidRequest => tr!("app.invalidRequest"),
         app_commands::HistoryCommandError::SamplerStalled => tr!("host.samplerStalled"),
@@ -88,6 +88,7 @@ fn history_error_message(error: app_commands::HistoryCommandError) -> String {
         app_commands::HistoryCommandError::Move => tr!("history.error.move"),
         app_commands::HistoryCommandError::Open => tr!("history.error.open"),
         app_commands::HistoryCommandError::Clear => tr!("history.error.clear"),
+        app_commands::HistoryCommandError::SettingsUnread => tr!("app.settingsUnread"),
     }
 }
 
@@ -96,6 +97,15 @@ pub fn watch_process(
     app: &Host,
     action: argus_core::watch::WatchAction,
 ) -> Result<Option<argus_core::watch::WatchView>, String> {
+    // The settings the start could not read name the folder the records go
+    // to: nothing is watched this run, and the sampler opens no recorder,
+    // not even to say so.
+    if app.settings().unread() {
+        return match action {
+            argus_core::watch::WatchAction::Status => Ok(None),
+            _ => Err(tr!("app.settingsUnread")),
+        };
+    }
     let dir = app.history_dir();
     app_commands::watch_process(&app.app().sampler, &history_location(dir), action)
         .map_err(watch_error_message)
@@ -171,8 +181,11 @@ pub fn history_reset_dir(app: &Host, move_records: bool) -> Result<SettingsView,
     history_move(app, String::new(), move_records)
 }
 
-pub fn history_open_dir(dir: &HistoryDir) -> Result<(), String> {
-    app_commands::history_open_dir(&HostShellPort(None), &dir.read()).map_err(history_error_message)
+pub fn history_open_dir(app: &Host) -> Result<(), app_commands::HistoryCommandError> {
+    if app.settings().unread() {
+        return Err(app_commands::HistoryCommandError::SettingsUnread);
+    }
+    app_commands::history_open_dir(&HostShellPort(None), &app.history_dir().read())
 }
 
 /// Deletes all recorded history.

@@ -213,7 +213,12 @@ pub fn run() -> anyhow::Result<()> {
     };
     catalog::register();
     platform::register_view_providers();
-    let settings = SettingsStore::load(paths.app_config_dir()?.join("settings.json"));
+    // A start that shows no window waits longer for a file another program
+    // holds: mostly the start at sign-in, which no one waits for.
+    let settings = SettingsStore::load_waiting(
+        paths.app_config_dir()?.join("settings.json"),
+        SettingsStore::read_patience(options.hidden),
+    );
     let initial_settings = settings.get();
     catalog::set_locale(initial_settings.language.resolve());
     // Before the event loop creates the graphics device.
@@ -225,6 +230,11 @@ pub fn run() -> anyhow::Result<()> {
         paths.app_log_dir()?.join("diagnostics"),
         std::env::args().any(|arg| arg == "--startup-trace"),
     )?;
+    // Read before the log opened, the failure was not logged then.
+    if let Some(failure) = settings.start_failure() {
+        argus_core::diagnostics::warn("read settings", failure);
+        log::warn!("settings: not read at start; this run uses the defaults and saves nothing");
+    }
     log::info!(
         "Argus {} started; renderer=GPUI; hardware_acceleration={}; graphics_adapter={}; hidden={}; isolated_test={}",
         env!("ARGUS_VERSION"),
@@ -286,7 +296,13 @@ pub fn run() -> anyhow::Result<()> {
     let saved = settings.get();
     let default = local_data.join("history");
     let configured = saved.history_dir.as_deref().unwrap_or(&default);
-    let history =
+    // Settings that could not be read say where history goes and whether it
+    // is recorded: nothing is this run, and no folder is made for the
+    // defaults standing in.
+    let unread = settings.unread();
+    let history = if unread {
+        configured.to_owned()
+    } else {
         match argus_core::history::prepare_directory(&default, saved.history_dir.as_deref()) {
             Ok(actual) => {
                 if actual != configured
@@ -300,9 +316,10 @@ pub fn run() -> anyhow::Result<()> {
                 argus_core::diagnostics::file_failure("history prepare directory", configured, &e);
                 configured.to_owned()
             }
-        };
-    let record_history =
-        !options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1");
+        }
+    };
+    let record_history = !unread
+        && (!options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1"));
     // Before the interface restores a disk's details page and reads for it.
     disk_reads::install(&local_data);
     let history_dir = HistoryDir {
@@ -310,7 +327,7 @@ pub fn run() -> anyhow::Result<()> {
         default,
         recording_allowed: record_history,
     };
-    let (updates, update_worker) = updater::init_updates(&options.identifier);
+    let (updates, update_worker) = updater::init_updates(&options.identifier, unread);
     let host = Host::new(
         options.identifier.clone(),
         app_state,

@@ -161,19 +161,16 @@ pub fn run_mode() -> Option<i32> {
         })
 }
 
-pub fn init_updates(identifier: &str) -> (Updates, bool) {
+/// The updates of this run, and whether they are checked for (`start`).
+/// `settings_unread`: the saved settings could not be read at start
+/// (`SettingsStore::unread`).
+pub fn init_updates(identifier: &str, settings_unread: bool) -> (Updates, bool) {
     let portable = is_portable(identifier);
     let key_empty = argus_app::config::manifest()["updater"]["pubkey"]
         .as_str()
         .unwrap_or_default()
         .is_empty();
-    let disabled = if cfg!(debug_assertions) {
-        Some(tr!("updater.devBuild"))
-    } else if key_empty {
-        Some(tr!("updater.noPublicKey"))
-    } else {
-        None
-    };
+    let disabled = disabled_reason(cfg!(debug_assertions), key_empty, settings_unread);
     let status = UpdateStatus {
         state: if disabled.is_some() {
             UpdatePhase::Disabled
@@ -191,6 +188,23 @@ pub fn init_updates(identifier: &str) -> (Updates, bool) {
         Updates(Mutex::new(Inner::new(status)), restored),
         disabled.is_none(),
     )
+}
+
+/// Why this run looks for no update, as the updates card says it; None when
+/// it does. Settings that could not be read say whether to look, where from
+/// and through what: neither the checks nor the restoring of an installer
+/// an update kept (`restore`) go by the defaults, but wait for a later
+/// start to read them.
+fn disabled_reason(dev_build: bool, key_empty: bool, settings_unread: bool) -> Option<String> {
+    if settings_unread {
+        Some(tr!("app.settingsUnread"))
+    } else if dev_build {
+        Some(tr!("updater.devBuild"))
+    } else if key_empty {
+        Some(tr!("updater.noPublicKey"))
+    } else {
+        None
+    }
 }
 
 pub fn start(app: &Host) {
@@ -1485,6 +1499,22 @@ mod tests {
             false
         ));
         assert!(installed_image(copy, None, None, true));
+    }
+
+    /// Settings that could not be read at start keep a release build from
+    /// looking for updates this run, and say so before any other reason.
+    #[test]
+    fn settings_unread_hold_back_the_update_checks() {
+        assert!(disabled_reason(false, false, false).is_none());
+        assert!(disabled_reason(false, false, true).is_some());
+        assert_eq!(
+            disabled_reason(true, true, true),
+            disabled_reason(false, false, true)
+        );
+        assert_ne!(
+            disabled_reason(true, false, false),
+            disabled_reason(false, false, true)
+        );
     }
 
     #[test]

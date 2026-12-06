@@ -746,5 +746,9 @@
     "proportionalDigits": "Los dígitos de esta fuente tienen anchos distintos, por lo que las lecturas pueden desplazarse al cambiar.",
     "notMonospaced": "Esta fuente no es monoespaciada, por lo que los caracteres de rutas y direcciones no se alinean en columnas.",
     "apply": "Aplicar"
+  },
+  "unread": {
+    "title": "No se pudo leer el archivo de configuración",
+    "notice": "Esta sesión usa la configuración predeterminada y no guardará los cambios; el historial, el atajo de teclado y la búsqueda de actualizaciones están en pausa. Cierre el programa que está usando el archivo y reinicie Argus para recuperar la configuración."
   }
 }

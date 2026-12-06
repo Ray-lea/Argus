@@ -282,6 +282,9 @@ pub(in crate::frontend) struct OverlayModalState {
     pub star: star::State,
     pub portable_ready: Option<Instant>,
     pub welcome_checked: bool,
+    /// The notice that the saved settings could not be read has been shown
+    /// (`check_welcome`).
+    pub unread_noticed: bool,
     /// Whether start-up noticed an older privileged service to offer updating once visible.
     pub offer_service: bool,
     pub administrator_announced: bool,

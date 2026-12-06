@@ -739,5 +739,9 @@
     "proportionalDigits": "Die Ziffern dieser Schriftart sind unterschiedlich breit, daher können sich wechselnde Werte seitlich verschieben.",
     "notMonospaced": "Diese Schriftart ist proportional, daher stehen die Zeichen von Pfaden und Adressen nicht spaltenweise untereinander.",
     "apply": "Übernehmen"
+  },
+  "unread": {
+    "title": "Einstellungsdatei konnte nicht gelesen werden",
+    "notice": "Diese Sitzung verwendet die Standardeinstellungen und speichert keine Änderungen; Verlauf, Tastenkombination und Updatesuche sind angehalten. Schließen Sie das Programm, das die Datei verwendet, und starten Sie Argus neu, um Ihre Einstellungen wiederherzustellen."
   }
 }

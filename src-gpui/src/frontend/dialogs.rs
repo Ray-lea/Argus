@@ -113,6 +113,11 @@ impl Desktop {
     ) {
         self.close_menu(window, cx);
         self.close_select();
+        if self.held.settings.unread && matches!(kind, "onboarding" | "whatsnew") {
+            self.notify_toast(ToastKind::Info, label("app.settingsUnread"));
+            cx.notify();
+            return;
+        }
         if kind == "columns" {
             args = json!({"draft":columns::Preferences::load(&self.prefs),"category":"all","query":""});
             // The order list is laid out anew: nothing glides in from last time.

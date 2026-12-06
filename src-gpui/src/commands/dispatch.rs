@@ -310,7 +310,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::history_reset_dir(host, move_records)?,
         )),
         AppCommand::HistoryOpenDir => {
-            commands::history_open_dir(dir)?;
+            commands::history_open_dir(host).map_err(super::history::history_error_message)?;
             Ok(AppReply::Unit)
         }
         AppCommand::SetKernelSensors { enabled } => Ok(AppReply::Settings(
