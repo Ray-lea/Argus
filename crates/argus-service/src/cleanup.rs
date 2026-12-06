@@ -428,7 +428,7 @@ pub(crate) mod tests {
     /// junction needs no symbolic-link privilege, and setting it takes only
     /// FILE_WRITE_ATTRIBUTES, which no sharing mode denies: the folder's
     /// owner can do it while Argus holds the folder open.
-    fn junction(path: &Path, target: &Path) {
+    pub(crate) fn junction(path: &Path, target: &Path) {
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::IO::DeviceIoControl;

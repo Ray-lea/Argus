@@ -635,7 +635,7 @@ fn revoke(dir: &Path, mut remove_task: impl FnMut() -> Result<()>) -> Result<()>
     // a trusted record, leave every copy to the next grant or the uninstaller;
     // a running copy stays until a later management operation.
     if let Ok(launch) = read_launch(dir) {
-        sweep(dir, Some(&launch.image));
+        sweep(&directory, Some(&launch.image));
     }
     Ok(())
 }
@@ -720,17 +720,13 @@ pub fn launcher_mode() -> Option<i32> {
         .unwrap_or(0) as i32,
     )
 }
-/// Deletes the administrator copies in `dir` but `keep`, unless they still run.
-fn sweep(dir: &Path, keep: Option<&str>) {
-    if let Ok(files) = fs::read_dir(dir) {
-        for file in files.flatten() {
-            if let Some(name) = file.file_name().to_str()
-                && copy_name(name)
-                && !keep.is_some_and(|keep| keep.eq_ignore_ascii_case(name))
-            {
-                let _ = fs::remove_file(file.path());
-            }
-        }
+/// Deletes the administrator copies in `dir` but `keep`, unless they still run:
+/// by name in that pinned folder, never along its path again.
+fn sweep(dir: &crate::cleanup::Directory, keep: Option<&str>) {
+    let stale =
+        |name: &str| copy_name(name) && !keep.is_some_and(|keep| keep.eq_ignore_ascii_case(name));
+    for name in dir.names(stale).unwrap_or_default() {
+        let _ = dir.remove_file(&name);
     }
 }
 /// Puts the file just written at `from` in place of `to`. Security software

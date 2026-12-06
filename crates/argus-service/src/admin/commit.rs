@@ -138,7 +138,9 @@ impl Steps for Runtime<'_> {
         if let Some(swapped) = self.swapped.take() {
             swapped.release();
         }
-        sweep(&self.dir, Some(IMAGE));
+        if let Ok(Some(dir)) = crate::cleanup::Directory::open(&self.dir) {
+            sweep(&dir, Some(IMAGE));
+        }
     }
 
     fn prepare(&mut self) -> Result<()> {
