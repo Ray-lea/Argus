@@ -189,14 +189,22 @@ fn service_order(s: &ServiceInfo, column: tables::ServiceSort) -> Order {
     }
 }
 
-fn startup_order(s: &StartupItem, column: tables::StartupSort) -> Order {
+fn startup_order(
+    s: &StartupItem,
+    column: tables::StartupSort,
+    locale: argus_core::i18n::Locale,
+) -> Order {
     use tables::StartupSort as By;
     match column {
         // The first column: the row's title.
         By::Name => Order::Key(collation::key(&s.name)),
         By::Publisher => Order::Key(collation::key(s.publisher.as_deref().unwrap_or(""))),
         By::Enabled => Order::Bool(s.enabled),
-        By::Location => Order::Key(collation::key(s.location)),
+        By::Location => {
+            let shown =
+                argus_core::i18n::text_in(locale, &format!("startup.location.{}", s.location));
+            Order::Key(collation::key_for(&locale, &shown))
+        }
     }
 }
 
@@ -300,7 +308,9 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                     }
                     let title = s.name.clone();
                     let order = match column {
-                        Some(tables::SortColumn::Startup(column)) => startup_order(s, column),
+                        Some(tables::SortColumn::Startup(column)) => {
+                            startup_order(s, column, spec.locale)
+                        }
                         _ => Order::Missing,
                     };
                     let mut row = Row::startup(Arc::clone(s), row_key, title);
@@ -782,7 +792,7 @@ impl Desktop {
 mod tests {
     // Not the glob: the frontend's imports bring GPUI's own `test` attribute.
     use super::tables::{ServiceSort, Sort, SortColumn, StartupSort};
-    use super::{ListSource, ListSpec, Page, Row, list_rows, owners};
+    use super::{ListSource, ListSpec, Page, Row, collation, list_rows, owners};
     use argus_core::ProcessRow;
     use argus_core::connections::Connection;
     use argus_core::services::ServiceInfo;
@@ -1191,5 +1201,66 @@ mod tests {
         assert_eq!(shown("folder"), ["Kiosk", "Note"]);
         assert_eq!(shown("package"), ["Contoso"]);
         assert_eq!(shown("task"), ["Agent", "AllLogon", "Guest", "Sync"]);
+    }
+
+    #[test]
+    fn startup_location_sort_uses_the_displayed_source_in_the_list_locale() {
+        use argus_core::i18n::Locale;
+        crate::catalog::register();
+        let mut list_spec = spec("name", false, "", json!({}));
+        list_spec.page = Page::Startup;
+        list_spec.sort = Some(Sort {
+            key: SortColumn::Startup(StartupSort::Location),
+            descending: false,
+        });
+        let locations = [
+            "hkcuRun",
+            "hklmRun",
+            "hklmRun32",
+            "userFolder",
+            "commonFolder",
+            "package",
+            "userTask",
+            "commonTask",
+            "systemTask",
+            "otherTask",
+        ];
+        let source: Vec<Arc<StartupItem>> = locations
+            .iter()
+            .map(|location| {
+                let value = json!({"id": format!("{location}|Contoso"), "name": "Contoso",
+                                   "location": location});
+                Arc::new(serde_json::from_value(value).unwrap())
+            })
+            .collect();
+        let mut orders = Vec::new();
+        for locale in Locale::ALL {
+            list_spec.locale = locale;
+            let rows = list_rows(
+                &list_spec,
+                ListSource::Startup(&source),
+                &Default::default(),
+            );
+            let keys: Vec<_> = rows.iter().map(|row| row.key.to_string()).collect();
+            // As the column shows the source in the list's language, whatever
+            // the process's.
+            let mut expected = locations.map(|location| {
+                let shown =
+                    argus_core::i18n::text_in(locale, &format!("startup.location.{location}"));
+                (
+                    collation::key_for(&locale, &shown),
+                    format!("{location}|Contoso"),
+                )
+            });
+            expected.sort_by(|(a, _), (b, _)| a.cmp(b));
+            assert_eq!(keys, expected.map(|(_, key)| key), "{locale:?}");
+            orders.push(keys);
+        }
+        // Not the internal names' order everywhere.
+        assert!(
+            orders.iter().any(|keys| {
+                !keys.is_sorted_by(|a, b| a.split('|').next() <= b.split('|').next())
+            })
+        );
     }
 }
