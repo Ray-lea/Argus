@@ -6,7 +6,7 @@
 
 **Быстрый, современный и информативный диспетчер задач для Windows**
 
-[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · **Русский**
+[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · **Русский** · [العربية](README.ar.md)
 
 <a href="https://argustask.com/ru/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ru-dark.svg"><img src="../docs/images/website/ru-light.svg" alt="Сайт и демо"></picture></a>
 
