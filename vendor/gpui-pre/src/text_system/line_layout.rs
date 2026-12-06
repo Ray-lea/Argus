@@ -799,7 +799,12 @@ impl LineLayoutCache {
     }
 
     fn clear_if_font_generation_changed(&self) -> usize {
-        let font_generation = self.font_generation.load(Ordering::Acquire);
+        // Argus patch: a change of the interface's direction counts as a
+        // change of fonts (`argus_rtl_wrap::direction_generation`).
+        let font_generation = self
+            .font_generation
+            .load(Ordering::Acquire)
+            .wrapping_add(argus_rtl_wrap::direction_generation());
         if self.cached_font_generation.load(Ordering::Acquire) == font_generation {
             return font_generation;
         }

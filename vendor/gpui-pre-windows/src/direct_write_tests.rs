@@ -344,7 +344,12 @@ fn right_to_left_edge_cases() -> Result<()> {
         "אבג\u{2029}  \u{2029} \u{2029}דהו זחט",
         "אבג\u{0085}\u{000B}\u{000C}דהו",
     ] {
-        shape(text, Some(px(20.0)))?;
+        let lines = shape(text, Some(px(20.0)))?;
+        let boundaries = lines[0].wrap_boundaries();
+        assert!(
+            boundaries.windows(2).all(|pair| pair[0] < pair[1]),
+            "{text:?}: {boundaries:?}"
+        );
     }
     // The end of a line that ends left to right is right of its last word.
     let text = "abc مستكشف def";
