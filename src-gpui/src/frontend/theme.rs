@@ -497,6 +497,7 @@ fn fallbacks(kind: Kind) -> FontFallbacks {
         argus_core::i18n::Locale::JaJp => "japanese",
         argus_core::i18n::Locale::KoKr => "korean",
         argus_core::i18n::Locale::ZhTw => "traditionalChinese",
+        argus_core::i18n::Locale::ArSa => "arabic",
         _ => "fallback",
     };
     let fallbacks = FontFallbacks::from_fonts(argus_view_logic::fonts::fallbacks(

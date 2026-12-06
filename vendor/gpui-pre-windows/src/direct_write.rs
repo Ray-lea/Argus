@@ -29,7 +29,7 @@ mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
 #[path = "direct_write_rtl.rs"]
 mod direct_write_rtl;
-use direct_write_rtl::{clusters_in_visual_order, design_advances, place_glyph};
+use direct_write_rtl::{clusters_in_visual_order, design_advances, latin_digit, place_glyph};
 
 #[derive(Debug)]
 struct FontInfo {
@@ -251,7 +251,8 @@ impl DirectWriteState {
                 (w - font_weight_from_dwrite(unsafe { font_face.GetWeight() }).0).abs() > 0.5
             }),
         });
-        self.font_to_font_id.insert(font.clone(), font_id);
+        // Another face of the family's name keeps the font's own entry.
+        self.font_to_font_id.entry(font.clone()).or_insert(font_id);
         Some(font_id)
     }
 
@@ -669,7 +670,9 @@ impl DirectWriteState {
                 index_converter: StringIndexConverter::new(text),
                 runs: &mut runs,
                 run_lefts: SmallVec::new(),
+                run_widths: SmallVec::new(),
                 bidirectional: false,
+                retimed: false,
                 layout: &text_layout,
                 width: 0.0,
             };
@@ -680,17 +683,33 @@ impl DirectWriteState {
                 0.0,
             )?;
             let width = px(renderer_context.width);
+            let retimed = renderer_context.retimed;
             // Argus patch: DirectWrite draws a line's runs in logical order.
             // Once bidirectional text has moved some of them, put them back in
             // visual order, the order GPUI paints, wraps and hit-tests glyphs in.
             if renderer_context.bidirectional {
                 let run_lefts = std::mem::take(&mut renderer_context.run_lefts);
+                let run_widths = std::mem::take(&mut renderer_context.run_widths);
                 let mut placed = run_lefts
                     .into_iter()
+                    .zip(run_widths)
                     .zip(runs.drain(..))
+                    .map(|((left, width), run)| (left, width, run))
                     .collect::<Vec<_>>();
-                placed.sort_by(|(left, _), (other, _)| left.total_cmp(other));
-                runs.extend(placed.into_iter().map(|(_, run)| run));
+                placed.sort_by(|(left, ..), (other, ..)| left.total_cmp(other));
+                // Runs with a glyph of another advance go back to back from
+                // the line start, in the same order.
+                let mut next_left = 0.0;
+                for (left, width, run) in &mut placed {
+                    if retimed {
+                        let shift = px(next_left - *left);
+                        for glyph in &mut run.glyphs {
+                            glyph.position.x += shift;
+                        }
+                        next_left += *width;
+                    }
+                }
+                runs.extend(placed.into_iter().map(|(.., run)| run));
             }
 
             Ok(LineLayout {
@@ -1291,8 +1310,13 @@ struct RendererContext<'t, 'a, 'b> {
     runs: &'b mut Vec<ShapedRun>,
     /// The left edge of each run in `runs`.
     run_lefts: SmallVec<[f32; 4]>,
+    /// The width of each run in `runs`, as laid out here.
+    run_widths: SmallVec<[f32; 4]>,
     /// Whether a run at a nonzero bidi level has been drawn.
     bidirectional: bool,
+    /// Whether a glyph took an advance other than DirectWrite's, which moves
+    /// the runs after it from where DirectWrite put them.
+    retimed: bool,
     layout: &'b IDWriteTextLayout,
     width: f32,
 }
@@ -1438,8 +1462,22 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 || {
                     let font = font_face_to_font(font_face, &self.locale)
                         .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?;
-                    let font_id = match context.text_system.font_to_font_id.get(&font) {
-                        Some(&font_id) => font_id,
+                    // Argus patch: a face with the family name of a font already
+                    // listed is that font only if it has its glyphs. DirectWrite's
+                    // fallback served a Cascadia Mono face with Arabic glyphs
+                    // under that name, and its glyph indices were drawn with
+                    // the listed font's.
+                    let listed = context
+                        .text_system
+                        .font_to_font_id
+                        .get(&font)
+                        .copied()
+                        .filter(|id| unsafe {
+                            context.text_system.fonts[id.0].font_face.GetGlyphCount()
+                                == font_face.GetGlyphCount()
+                        });
+                    let font_id = match listed {
+                        Some(font_id) => font_id,
                         None => context
                             .text_system
                             .cache_font_face(context.components, &font, font_face)
@@ -1492,6 +1530,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             if !glyphs.is_empty() {
                 context.runs.push(ShapedRun { font_id, glyphs });
                 context.run_lefts.push(left);
+                context.run_widths.push(context.width - left);
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
@@ -1550,11 +1589,25 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 baselineoriginx
             };
             let mut pen = start;
+            let width_before = context.width;
             let cluster_analyzer = ClusterAnalyzer::new(cluster_map, glyph_count);
             let mut utf16_idx = desc.textPosition as usize;
             let mut glyph_idx = 0;
             let mut glyphs = Vec::with_capacity(glyph_count);
+            // Argus patch: digits stay Latin in Arabic text (see `latin_digit`).
+            let run_string = if glyphrun.bidiLevel != 0 && !right_to_left {
+                unsafe {
+                    slice_from_nullable(
+                        desc.string.as_ptr(),
+                        desc.stringLength as usize,
+                        "DirectWrite returned a null run string",
+                    )?
+                }
+            } else {
+                &[]
+            };
             for (cluster_utf16_len, cluster_glyph_count) in cluster_analyzer {
+                let cluster_start = utf16_idx;
                 context.index_converter.advance_to_utf16_ix(utf16_idx);
                 utf16_idx += cluster_utf16_len;
                 for (cluster_glyph_idx, glyph_id) in glyph_ids
@@ -1566,7 +1619,24 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                     let is_emoji =
                         color_font && is_color_glyph(font_face, id, &context.components.factory);
                     let this_glyph_idx = glyph_idx + cluster_glyph_idx;
-                    let advance = glyph_advances[this_glyph_idx];
+                    let mut advance = glyph_advances[this_glyph_idx];
+                    let mut id = id;
+                    if cluster_utf16_len == 1
+                        && cluster_glyph_count == 1
+                        && let Some(&unit) =
+                            run_string.get(cluster_start - desc.textPosition as usize)
+                        && let Some((latin, latin_advance)) = latin_digit(
+                            font_face,
+                            glyphrun.fontEmSize,
+                            glyphrun.isSideways,
+                            unit,
+                            *glyph_id,
+                        )
+                    {
+                        id = GlyphId(u32::from(latin));
+                        advance = latin_advance;
+                        context.retimed = true;
+                    }
                     let offset = glyph_offsets[this_glyph_idx];
                     glyphs.push(ShapedGlyph {
                         id,
@@ -1594,6 +1664,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             };
             context.runs.push(ShapedRun { font_id, glyphs });
             context.run_lefts.push(left);
+            context.run_widths.push(context.width - width_before);
         }
         Ok(())
     }
