@@ -646,30 +646,39 @@ pub fn apply_thresholds(thresholds: &Thresholds) {
     *TRAY_LIMITS.lock().unwrap() = thresholds.clone();
 }
 
-/// How the tray's CPU `load` stands against the CPU's limits, held as they
-/// say: 0 normal, 1 high, 2 critical.
-fn tray_level(load: f64) -> u8 {
+/// What the tray shows of a sample's CPU load at `now`: its whole percent,
+/// and how it stands against the CPU's `limits`, held in `heat` as they say
+/// (0 normal, 1 high, 2 critical). The load is measured as the monitors
+/// measure the CPU's, to the precision of its limits.
+fn tray_cpu(
+    cpu: f64,
+    limits: &Thresholds,
+    heat: &mut argus_view_logic::heat::Heat,
+    now: Instant,
+) -> (u8, u8) {
     use argus_view_logic::heat::{Bounds, HIGH, Level};
-    let bounds = Bounds::of(Metric::Cpu, &TRAY_LIMITS.lock().unwrap(), Some(HIGH));
-    let Some(bounds) = bounds else {
-        return 0;
-    };
-    match TRAY_HEAT
-        .lock()
-        .unwrap()
-        .settle("cpu", Some(load), &bounds, Instant::now())
-    {
-        Level::Normal => 0,
-        Level::High => 1,
-        Level::Critical => 2,
-    }
+    use argus_view_logic::monitor_projection::measured;
+    let load = cpu.clamp(0., 100.);
+    let level = Bounds::of(Metric::Cpu, limits, Some(HIGH)).map_or(0, |bounds| {
+        match heat.settle("cpu", Some(measured(load, &bounds)), &bounds, now) {
+            Level::Normal => 0,
+            Level::High => 1,
+            Level::Critical => 2,
+        }
+    });
+    (load.round() as u8, level)
 }
 
 /// A new sample for the tray: its tooltip, CPU load and memory use.
 pub fn set_tray_reading(_app: &Host, text: &str, cpu: f64, memory: u8) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        let load = cpu.round().clamp(0., 100.);
-        worker.reading(text, load as u8, tray_level(load), memory);
+        let (load, level) = tray_cpu(
+            cpu,
+            &TRAY_LIMITS.lock().unwrap(),
+            &mut TRAY_HEAT.lock().unwrap(),
+            Instant::now(),
+        );
+        worker.reading(text, load, level, memory);
     }
 }
 
@@ -721,6 +730,47 @@ pub fn set_tray_update(_app: &Host, version: Option<&str>) {
     *RUNTIME.update.lock().unwrap() = version.map(str::to_owned);
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
         worker.badge(version.is_some());
+    }
+}
+
+#[cfg(test)]
+mod tray_level_tests {
+    use super::tray_cpu;
+    use crate::settings::Thresholds;
+    use argus_core::monitors::Limit;
+    use argus_view_logic::heat::Heat;
+    use std::time::Instant;
+
+    /// The CPU loads of samples (`f32`, as `set_tray_reading` gets them
+    /// widened), measured as the monitors measure them.
+    #[test]
+    fn the_tray_measures_the_load_as_the_monitors_do() {
+        let shown = |high: f64, load: f32| {
+            let limit = Limit {
+                high: Some(high),
+                ..Default::default()
+            };
+            let thresholds = Thresholds([("cpu".to_owned(), limit)].into());
+            tray_cpu(
+                f64::from(load),
+                &thresholds,
+                &mut Heat::default(),
+                Instant::now(),
+            )
+        };
+        for (high, load, expected) in [
+            (80.2, 80.3, (80, 1)),
+            (79.9, 79.8, (80, 0)),
+            (80.5, 80.4, (80, 0)),
+            // 80.449997: 80.4.
+            (80.5, 80.45, (80, 0)),
+            (80.5, 80.46, (80, 1)),
+            (80.5, 80.6, (81, 1)),
+            (80., 79.6, (80, 1)),
+            (80., 79.4, (79, 0)),
+        ] {
+            assert_eq!(shown(high, load), expected, "{load} against {high}");
+        }
     }
 }
 
