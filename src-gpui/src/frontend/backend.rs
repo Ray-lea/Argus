@@ -1379,11 +1379,12 @@ impl Desktop {
             }
             FrontendAction::Copy(value, what) => self.copy_text(value, label(what), cx),
             FrontendAction::CopyAs(value, what) => self.copy_text(value, what, cx),
-            FrontendAction::CopyDetails(key) => {
-                if let Some(details) = self.details_text(&key) {
-                    self.copy_text(details, label("actions.copyWhat.details"), cx);
-                }
-            }
+            FrontendAction::CopyDetails(key) => match self.details_text(&key) {
+                Some(details) => self.copy_text(details, label("actions.copyWhat.details"), cx),
+                // The process exited since its menu or pane offered this: the
+                // clipboard keeps what it holds.
+                None => self.notify_toast(widgets::ToastKind::Error, label("actions.staleProcess")),
+            },
             FrontendAction::CopyPicked(details) => self.copy_picked(details, window, cx),
             FrontendAction::SelectedDialog(kind) => self.open_selected_action(kind, window, cx),
             FrontendAction::ExportTableCsv => self.export_table_csv(window, cx),
