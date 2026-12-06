@@ -1400,6 +1400,9 @@ impl DirectXRenderer {
             .render_target_view
             .replace(foreground.target.clone());
         let compose = std::mem::replace(&mut resources.compose_prefix, false);
+        // A coverage image's ink dithers by window row, as a complete paint
+        // draws it.
+        let origin = std::mem::replace(&mut resources.target_origin, [bounds.left, bounds.top]);
         let viewport = std::mem::replace(
             &mut resources.viewport,
             D3D11_VIEWPORT {
@@ -1459,6 +1462,7 @@ impl DirectXRenderer {
         resources.render_target = target;
         resources.render_target_view = view;
         resources.compose_prefix = compose;
+        resources.target_origin = origin;
         resources.viewport = viewport;
         unsafe {
             devices
@@ -1786,6 +1790,20 @@ impl DirectXRenderer {
             self.height,
             WindowBackgroundAppearance::Transparent,
         );
+    }
+
+    /// `batches` of `scene` drawn as a local surface whose first pixel is
+    /// `bounds`' top left (`paint_foreground`).
+    #[cfg(test)]
+    pub(super) fn paint_local_test(
+        &mut self,
+        scene: &Scene,
+        batches: &[PrimitiveBatch],
+        bounds: RECT,
+    ) -> Result<ID3D11Texture2D> {
+        Ok(self
+            .paint_foreground(scene, batches, bounds, None, None)?
+            .texture)
     }
 
     #[cfg(test)]

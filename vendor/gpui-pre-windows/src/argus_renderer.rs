@@ -23,6 +23,8 @@ impl DirectXRenderer {
             compose_prefix: resources.compose_prefix as u32,
             linear_area_filter,
             depth_scale: 0.,
+            target_origin: resources.target_origin,
+            _padding: [0; 2],
         };
         if self.globals.last_params != Some(params) {
             update_buffer(

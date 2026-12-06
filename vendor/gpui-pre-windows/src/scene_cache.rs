@@ -66,11 +66,16 @@ trait Ink: Copy + PartialEq {
     }
 }
 
+/// The rows of the ordered dither a coverage image's ink is blended with
+/// (`dithered_ink` in argus_sprites.hlsl): its pixels repeat only this far
+/// apart.
+const DITHER_ROWS: i32 = 256;
+
 macro_rules! movable {
     () => {
-        movable!(|_: &Self| true);
+        movable!(|_: &Self, _| true);
     };
-    // `$moves`: whether its pixels move with its bounds.
+    // `$moves`: whether its pixels move with its bounds, moved by `by`.
     ($moves:expr) => {
         fn mask(&self) -> Bounds<ScaledPixels> {
             self.content_mask.bounds
@@ -87,7 +92,7 @@ macro_rules! movable {
             self.order
         }
         fn shifted(&self, by: Point<ScaledPixels>, with_mask: bool) -> Option<Self> {
-            if !($moves)(self) {
+            if !($moves)(self, by) {
                 return None;
             }
             let mut moved = *self;
@@ -137,7 +142,7 @@ impl Ink for Quad {
     }
     // A gradient is dithered by screen position (`gradient_color`): moved,
     // it draws other pixels.
-    movable!(|quad: &Self| quad.background.as_solid().is_some());
+    movable!(|quad: &Self, _| quad.background.as_solid().is_some());
     fn plain_fill(&self) -> Option<(f32, f32, bool)> {
         let w = self.border_widths;
         let r = self.corner_radii;
@@ -191,7 +196,13 @@ impl Ink for PolychromeSprite {
     fn tile(&self) -> Option<&AtlasTile> {
         Some(&self.tile)
     }
-    movable!();
+    // A coverage image's ink is dithered by screen row: moved by other than
+    // whole periods of the dither, it draws other pixels. Across columns its
+    // pixels move.
+    movable!(
+        |image: &Self, by: Point<ScaledPixels>| image.coverage_tint == 0
+            || (by.y.0 as i32).rem_euclid(DITHER_ROWS) == 0
+    );
 }
 
 impl Ink for Shadow {
@@ -1562,6 +1573,83 @@ mod tests {
         assert!(quad.shifted(by, true).is_none());
     }
 
+    fn coverage_image(tint: u32) -> PolychromeSprite {
+        PolychromeSprite {
+            order: 1,
+            pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+            grayscale: false.into(),
+            opacity: 1.,
+            coverage_tint: tint,
+            bounds: Bounds::new(
+                point(ScaledPixels(12.), ScaledPixels(20.)),
+                size(ScaledPixels(32.), ScaledPixels(24.)),
+            ),
+            content_mask: ContentMask {
+                bounds: Bounds::new(
+                    point(ScaledPixels(0.), ScaledPixels(0.)),
+                    size(ScaledPixels(128.), ScaledPixels(600.)),
+                ),
+            },
+            corner_radii: Corners::default(),
+            tile: AtlasTile {
+                texture_id: AtlasTextureId {
+                    index: 0,
+                    kind: AtlasTextureKind::Coverage,
+                },
+                tile_id: TileId(0),
+                padding: 0,
+                bounds: Bounds::new(
+                    point(DevicePixels(0), DevicePixels(0)),
+                    size(DevicePixels(32), DevicePixels(24)),
+                ),
+            },
+        }
+    }
+
+    #[::core::prelude::v1::test]
+    fn vertically_copied_coverage_ink_uses_the_destination_row() {
+        // A one-ink chart's ink is dithered by target row, over 256 rows
+        // (`dithered_ink`): copied a row down, its pixels keep the row above's.
+        let image = coverage_image(0xff404040);
+        let mut moved = image;
+        moved.bounds.origin.y += ScaledPixels(1.);
+        let previous = Snapshot {
+            images: vec![image],
+            ..Default::default()
+        };
+        let current = Snapshot {
+            images: vec![moved],
+            ..Default::default()
+        };
+        // A rejected copy or a pass painting the sampled interior is correct.
+        if let Some(plan) = current.scrolled(
+            &previous,
+            rect(0, 0, 128, 96),
+            (0, 1),
+            128,
+            96,
+            &FreshTiles::default(),
+        ) {
+            assert!(
+                plan.damage
+                    .iter()
+                    .any(|r| r.left <= 24 && 24 < r.right && r.top <= 30 && 30 < r.bottom),
+                "{:?}",
+                drawn(&plan)
+            );
+        }
+        // Across columns, by whole dither periods and without a tint, the
+        // copy shows what a paint would.
+        let shift = |x: f32, y: f32| point(ScaledPixels(x), ScaledPixels(y));
+        for by in [shift(7., 0.), shift(-3., 256.), shift(0., -512.)] {
+            assert!(image.shifted(by, true).is_some(), "{by:?}");
+        }
+        for by in [shift(0., 1.), shift(0., 255.), shift(5., -10.)] {
+            assert!(image.shifted(by, true).is_none(), "{by:?}");
+            assert!(coverage_image(0).shifted(by, true).is_some(), "{by:?}");
+        }
+    }
+
     #[::core::prelude::v1::test]
     fn a_changed_row_draws_where_it_is_and_where_the_copy_puts_its_old_pixels() {
         let none = FreshTiles::default();
@@ -2413,6 +2501,112 @@ mod tests {
                 [rgb[0], rgb[1], rgb[2], 255]
             );
         }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_local_surface_dithers_as_the_window_does() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create_for_request(gpui::WindowsGraphicsRequest::Software)?;
+        let (width, height) = (64, 160);
+        let mut tested = hidden_renderer(&devices, width, height)?;
+        // Partial coverage of many levels on every row, so that each row's
+        // dither threshold settles some of the blends.
+        let (w, h) = (48, 100);
+        let alpha: Vec<u8> = (0..w * h)
+            .map(|i| ((i % w) * 5 + (i / w) * 3) % 250 + 3)
+            .map(|level| level as u8)
+            .collect();
+        let mask = tested
+            .renderer
+            .atlas
+            .get_or_insert_with(
+                AtlasKey::Coverage(RenderImageParams {
+                    image_id: ImageId(51),
+                    frame_index: 0,
+                }),
+                &mut || {
+                    Ok(Some((
+                        size(DevicePixels(w as i32), DevicePixels(h as i32)),
+                        std::borrow::Cow::Borrowed(&alpha),
+                    )))
+                },
+            )?
+            .context("coverage tile")?;
+        let window = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(0.)),
+            size(ScaledPixels(width as f32), ScaledPixels(height as f32)),
+        );
+        let mut scene = Scene::default();
+        scene.quads.push(Quad {
+            bounds: window,
+            content_mask: ContentMask { bounds: window },
+            background: gpui::rgb(0x202124).into(),
+            ..Default::default()
+        });
+        scene.polychrome_sprites.push(PolychromeSprite {
+            order: 1,
+            pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+            tile: mask,
+            grayscale: false.into(),
+            coverage_tint: 0xff4080c0,
+            opacity: 1.,
+            bounds: Bounds::new(
+                point(ScaledPixels(8.), ScaledPixels(29.)),
+                size(ScaledPixels(w as f32), ScaledPixels(h as f32)),
+            ),
+            content_mask: ContentMask { bounds: window },
+            corner_radii: Default::default(),
+        });
+        scene.finish();
+        let painted = tested
+            .renderer
+            .render_to_image(&scene, WindowBackgroundAppearance::Transparent)?;
+        // A dynamic chart, a cached foreground or an overlay patch drawn on
+        // its own surface, from window column 5 and row 3: not a whole
+        // period of the dither away.
+        let rect = RECT {
+            left: 5,
+            top: 3,
+            right: width,
+            bottom: height,
+        };
+        let batches = scene.batches().collect::<Vec<_>>();
+        let texture = tested.renderer.paint_local_test(&scene, &batches, rect)?;
+        let resources = tested.renderer.resources.as_mut().context("resources")?;
+        let target = resources.render_target.replace(texture);
+        let local = tested.renderer.read_render_target();
+        tested
+            .renderer
+            .resources
+            .as_mut()
+            .context("resources")?
+            .render_target = target;
+        let local = local?;
+        let mut differing = Vec::new();
+        for y in rect.top..rect.bottom {
+            for x in rect.left..rect.right {
+                let drawn = local.get_pixel((x - rect.left) as u32, (y - rect.top) as u32);
+                let expected = painted.get_pixel(x as u32, y as u32);
+                if drawn != expected {
+                    differing.push((x, y, drawn.0, expected.0));
+                }
+            }
+        }
+        assert!(
+            differing.is_empty(),
+            "{} pixels differ; the first (x, y, local, window): {:?}",
+            differing.len(),
+            differing.first()
+        );
         Ok(())
     }
 
