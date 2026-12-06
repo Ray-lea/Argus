@@ -15,7 +15,21 @@ static RIGHT_TO_LEFT_INTERFACE: std::sync::atomic::AtomicBool =
 /// sentences may start with a Latin name ("Argus …"); while it is, any text
 /// holding a right-to-left letter is a right-to-left paragraph.
 pub fn set_right_to_left_interface(right_to_left: bool) {
-    RIGHT_TO_LEFT_INTERFACE.store(right_to_left, std::sync::atomic::Ordering::Relaxed);
+    if RIGHT_TO_LEFT_INTERFACE.swap(right_to_left, std::sync::atomic::Ordering::AcqRel)
+        != right_to_left
+    {
+        DIRECTION_GENERATION.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    }
+}
+
+/// Advances each time the interface changes direction: a line laid out
+/// before may read the other way now, so the layout caches start anew
+/// (`LineLayoutCache::clear_if_font_generation_changed`).
+static DIRECTION_GENERATION: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+pub(super) fn direction_generation() -> usize {
+    DIRECTION_GENERATION.load(std::sync::atomic::Ordering::Acquire)
 }
 
 /// Whether `c` is a Hebrew or Arabic letter: a strong right-to-left
@@ -141,11 +155,14 @@ impl LineLayoutCache {
                 .get(line_ix + 1)
                 .map_or(text.len(), |next| trimmed_end(text, start, *next));
             let line = layout(start..end);
-            if line_ix > 0 {
-                boundaries.push(WrapBoundary {
-                    run_ix: joined.runs.len(),
-                    glyph_ix: 0,
-                });
+            // A line of whitespace alone adds no glyphs: its boundary would
+            // repeat the next one, which painting would then never reach.
+            let boundary = WrapBoundary {
+                run_ix: joined.runs.len(),
+                glyph_ix: 0,
+            };
+            if line_ix > 0 && boundaries.last() != Some(&boundary) {
+                boundaries.push(boundary);
             }
             for run in line.runs.iter().filter(|run| !run.glyphs.is_empty()) {
                 joined.runs.push(ShapedRun {
