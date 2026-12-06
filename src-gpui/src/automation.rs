@@ -25,6 +25,8 @@ use serde_json::Value;
 
 use crate::native_runtime::Host;
 
+mod http;
+
 /// How long a bridge waits while the instance answers another client.
 const BUSY_WAIT: Duration = Duration::from_secs(10);
 /// How long a bridge waits for an answer: a year of history takes seconds.
@@ -274,10 +276,11 @@ impl Sources for HostSources {
 }
 
 /// `argus --mcp`: the bridge an AI client starts, speaking MCP on standard
-/// input and output and asking the running Argus. It neither elevates nor
-/// becomes an instance, and writes nothing but MCP to standard output.
+/// input and output, or serves the opt-in HTTP metrics endpoint. Neither
+/// bridge elevates or becomes an instance; both query the running Argus.
 pub fn run_mode(identifier: &str) -> Option<i32> {
-    if !std::env::args().skip(1).any(|arg| arg == "--mcp") {
+    let http_mode = std::env::args().skip(1).any(|arg| arg == "--metrics-http");
+    if !http_mode && !std::env::args().skip(1).any(|arg| arg == "--mcp") {
         return None;
     }
     let name = match user_pipe::name(identifier) {
@@ -290,7 +293,17 @@ pub fn run_mode(identifier: &str) -> Option<i32> {
     let mut bridge = Bridge {
         identifier: identifier.to_owned(),
         name,
+        http_mode,
     };
+    if http_mode {
+        return Some(match http::serve(&mut bridge) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("argus --metrics-http: {error}");
+                1
+            }
+        });
+    }
     let input = std::io::stdin().lock();
     let output = std::io::stdout().lock();
     Some(match mcp::serve(input, output, &mut bridge) {
@@ -309,6 +322,7 @@ fn bridge_failure(error: &std::io::Error) -> String {
 struct Bridge {
     identifier: String,
     name: String,
+    http_mode: bool,
 }
 
 impl mcp::Backend for Bridge {
@@ -322,8 +336,16 @@ impl mcp::Backend for Bridge {
             &self.name,
             &request,
             protocol::MAX_REPLY,
-            BUSY_WAIT,
-            ANSWER_TIMEOUT,
+            if self.http_mode {
+                Duration::from_secs(1)
+            } else {
+                BUSY_WAIT
+            },
+            if self.http_mode {
+                Duration::from_secs(3)
+            } else {
+                ANSWER_TIMEOUT
+            },
         )
         .map_err(|code| unreachable_reason(&self.identifier, code))?;
         match serde_json::from_slice(&reply) {
