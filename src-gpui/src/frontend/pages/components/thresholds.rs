@@ -141,6 +141,25 @@ fn rate_scale(bits: bool) -> (f64, String) {
     }
 }
 
+/// Whether a box's text changes the limit `set`: anything but the limit as
+/// written for `scale`. A box left as filled saves nothing, so a rate rounded
+/// for display never replaces the limit it shows.
+fn edits(text: &str, set: Option<f64>, scale: f64) -> bool {
+    text != written_limit(set, scale)
+}
+
+fn written_limit(value: Option<f64>, scale: f64) -> String {
+    let Some(value) = value else {
+        return String::new();
+    };
+    let figure = value / scale;
+    if (figure - figure.round()).abs() < 0.05 {
+        crate::regional::number!("{:.0}", figure.round())
+    } else {
+        crate::regional::number!("{figure:.1}")
+    }
+}
+
 /// The value now: a single value's text, or a pair's faster rate with its
 /// mark, and the level it reaches.
 fn now_text(gauge: &Gauge) -> (String, Level) {
@@ -169,6 +188,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        if self.monitors.threshold_rate_scale != Some(rate_scale(self.bits()).0) {
+            self.refill_limit_boxes(window, cx);
+        }
         let body = self.threshold_table(window, cx);
         vec![self.setting_with_body(
             "thresholds",
@@ -190,20 +212,15 @@ impl Desktop {
             .unwrap_or_default()
     }
 
-    /// A limit as its box holds it: whole numbers without a fraction.
-    fn limit_text(&self, metric: Metric, value: Option<f64>) -> String {
-        let Some(value) = value else {
-            return String::new();
-        };
-        let figure = match Unit::of(metric) {
-            Unit::Rate => value / rate_scale(self.bits()).0,
-            _ => value,
-        };
-        if (figure - figure.round()).abs() < 0.05 {
-            crate::regional::number!("{:.0}", figure.round())
-        } else {
-            crate::regional::number!("{figure:.1}")
+    fn limit_scale(&self, metric: Metric) -> f64 {
+        match Unit::of(metric) {
+            Unit::Rate => rate_scale(self.bits()).0,
+            _ => 1.,
         }
+    }
+
+    fn limit_text(&self, metric: Metric, value: Option<f64>) -> String {
+        written_limit(value, self.limit_scale(metric))
     }
 
     /// The limit a box's text gives: none for an empty box, an error for
@@ -219,10 +236,7 @@ impl Desktop {
             return Err(());
         }
         let figure = (figure * 10.).round() / 10.;
-        Ok(Some(match unit {
-            Unit::Rate => figure * rate_scale(self.bits()).0,
-            _ => figure,
-        }))
+        Ok(Some(figure * self.limit_scale(metric)))
     }
 
     /// The critical limit offered as it is turned on.
@@ -282,12 +296,16 @@ impl Desktop {
     }
 
     /// Puts the limits as set into the boxes not being typed in, after they
-    /// changed elsewhere than in their boxes (a test's control).
+    /// changed elsewhere than in their boxes (a test's control) or the rate
+    /// units changed. A rate box being typed in is refilled too when its
+    /// units change: its text was written for the old ones.
     pub(in crate::frontend) fn refill_limit_boxes(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let scale = self.limit_scale(Metric::Network);
+        let units_changed = self.monitors.threshold_rate_scale.replace(scale) != Some(scale);
         for metric in Metric::LIMITED {
             let set = self.set_limit(metric);
             for (edge, value) in [(Edge::High, set.high), (Edge::Critical, set.critical)] {
@@ -296,7 +314,7 @@ impl Desktop {
                     .inputs
                     .get(&box_key(metric, edge))
                     .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window));
-                if !typing {
+                if !typing || (metric == Metric::Network && units_changed) {
                     let text = self.limit_text(metric, value);
                     self.fill_box(metric, edge, text, window, cx);
                 }
@@ -306,7 +324,8 @@ impl Desktop {
 
     /// Saves what a limit's box holds, as Enter is pressed or it is left; a
     /// figure out of range puts back the limit as set. A high limit typed
-    /// as the built-in one is the built-in one.
+    /// as the built-in one is the built-in one. A box still holding the
+    /// limit as set, refilled when the rate units change, saves nothing.
     fn save_limit_box(
         &mut self,
         metric: Metric,
@@ -319,6 +338,13 @@ impl Desktop {
         };
         let text = input.read(cx).value().to_string();
         let mut limit = self.set_limit(metric);
+        let set = match edge {
+            Edge::High => limit.high,
+            Edge::Critical => limit.critical,
+        };
+        if !edits(&text, set, self.limit_scale(metric)) {
+            return;
+        }
         let kept = match self.limit_value(metric, &text) {
             Ok(value) => {
                 match edge {
@@ -764,5 +790,25 @@ impl Desktop {
                     .child(unit.to_owned()),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{edits, written_limit};
+
+    #[test]
+    fn a_box_refilled_for_new_rate_units_and_left_saves_nothing() {
+        let (bytes, bits) = (1_000_000., 125_000.);
+        let saved = Some(5_000_001.);
+        let written = |scale| written_limit(saved, scale).parse::<f64>().unwrap();
+        // Saving the rounded figure would move the limit to 5,000,000.
+        assert_eq!((written(bytes), written(bits)), (5., 40.));
+        for scale in [bytes, bits] {
+            assert!(!edits(&written_limit(saved, scale), saved, scale));
+        }
+        assert!(edits("41", saved, bits));
+        assert!(edits("", saved, bits));
+        assert!(!edits("", None, bits));
     }
 }

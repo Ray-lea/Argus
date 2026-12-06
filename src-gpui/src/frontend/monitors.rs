@@ -198,6 +198,8 @@ pub(in crate::frontend) struct Monitors {
     format_previews: Option<(u64, Vec<Option<Arc<RenderImage>>>)>,
     /// The components page shows the choices of a format of one's own.
     pub(in crate::frontend) format_open: bool,
+    /// Bytes per second per unit when the cached threshold inputs were filled.
+    pub(in crate::frontend) threshold_rate_scale: Option<f64>,
     /// The values the taskbar monitor was last given, for a test's checks.
     taskbar_values: Vec<Vec<String>>,
     /// The names the taskbar monitor was last given, for a test's checks:
