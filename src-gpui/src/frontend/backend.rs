@@ -178,6 +178,11 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::Lockers)
+            && !self.accept_locker_reply(pending.meta.generation, window, cx)
+        {
+            return;
+        }
         if matches!(pending.command, PendingCommand::WatchProcess { .. })
             && pending.meta.generation.unwrap_or(0) != self.perf.watch_generation.unwrap_or(0)
         {

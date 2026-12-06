@@ -4,6 +4,29 @@ use super::*;
 use crate::explorer::Identity;
 use argus_core::filelock::{LockReport, Locker};
 
+#[derive(Debug, PartialEq)]
+enum LockerReply {
+    Keep,
+    Retry(Vec<String>),
+    Discard,
+}
+
+fn locker_reply(paths: &[Value], sent: Option<u64>, current: u64) -> LockerReply {
+    if paths.is_empty() {
+        LockerReply::Discard
+    } else if sent == Some(current) {
+        LockerReply::Keep
+    } else {
+        LockerReply::Retry(
+            paths
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+        )
+    }
+}
+
 /// A locker's action button.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct LockerAction {
@@ -85,13 +108,7 @@ impl Desktop {
         }
         self.overlay.lock_searches += 1;
         self.held.forget(&Answer::Lockers);
-        self.request(
-            crate::app_command::AppCommand::FindLockers { paths },
-            Some(Answer::Lockers),
-            crate::app_command::RequestMeta::default(),
-            window,
-            cx,
-        );
+        self.request_lockers(paths, window, cx);
         // The desktop's own Explorer is offered a restart instead of an end.
         self.request(
             crate::app_command::AppCommand::DesktopShell,
@@ -101,6 +118,42 @@ impl Desktop {
             cx,
         );
         window.refresh();
+    }
+
+    fn request_lockers(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.request(
+            crate::app_command::AppCommand::FindLockers { paths },
+            Some(Answer::Lockers),
+            crate::app_command::RequestMeta {
+                generation: Some(self.overlay.lock_searches),
+                ..Default::default()
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(in crate::frontend) fn accept_locker_reply(
+        &mut self,
+        sent: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let paths = self
+            .overlay
+            .modal
+            .iter()
+            .chain(self.overlay.below.iter().rev())
+            .find(|modal| modal.kind == ModalKind::FileLock)
+            .map_or(&[][..], |modal| values(&modal.args["paths"]));
+        match locker_reply(paths, sent, self.overlay.lock_searches) {
+            LockerReply::Keep => true,
+            LockerReply::Retry(paths) => {
+                self.request_lockers(paths, window, cx);
+                false
+            }
+            LockerReply::Discard => false,
+        }
     }
 
     /// Checks the file-lock dialog's paths again, while it is open.
@@ -673,14 +726,26 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{Identity, Locker, locker_action};
+    use super::{Identity, Locker, LockerReply, locker_action, locker_reply};
     use argus_core::ProcessBirthMs;
+    use serde_json::json;
 
     fn shell() -> Identity {
         Identity {
             pid: 8844,
             create_time: ProcessBirthMs(1792249514645),
         }
+    }
+
+    #[test]
+    fn previous_drop_requeries_only_the_paths_still_open() {
+        let current = [json!("B.txt"), json!("C.txt")];
+        assert_eq!(
+            locker_reply(&current, Some(1), 3),
+            LockerReply::Retry(vec!["B.txt".into(), "C.txt".into()])
+        );
+        assert_eq!(locker_reply(&current, Some(3), 3), LockerReply::Keep);
+        assert_eq!(locker_reply(&[], Some(3), 3), LockerReply::Discard);
     }
 
     fn locker(pid: u32, create_time: i64) -> Locker {

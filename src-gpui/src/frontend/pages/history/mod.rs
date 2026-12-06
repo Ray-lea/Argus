@@ -272,6 +272,96 @@ const CURVE_POINTS: usize = 160;
 /// a pixel a second.
 const FLOW_SPAN: i64 = 15 * MINUTE;
 
+fn range_points(cache: &Answer) -> usize {
+    if matches!(cache, Answer::HistoryCurve(_)) {
+        CURVE_POINTS
+    } else {
+        table::TREND_POINTS
+    }
+}
+
+impl HistoryState {
+    fn frame_request(&mut self, ts: i64) -> Option<crate::app_command::AppCommand> {
+        (self.frame_at.replace(ts) != Some(ts))
+            .then_some(crate::app_command::AppCommand::HistoryFrame { ts })
+    }
+
+    fn range_request(
+        &mut self,
+        cache: &Answer,
+        range: (i64, i64),
+        trend: &'static str,
+        moving: bool,
+        in_flight: bool,
+        now: Instant,
+    ) -> Option<crate::app_command::AppCommand> {
+        let (from, to) = range;
+        let points = range_points(cache);
+        let following = moving.then(|| self.follow_starts(to).0);
+        if let Some(asked) = self.ranges_asked.get(cache) {
+            let same_window = asked.following == following && (moving || asked.range == range);
+            let due = now.duration_since(asked.at)
+                >= refresh_every(to - from).max(Duration::from_secs(10));
+            // A slow periodic read still serves the following window. Only an actual
+            // change of selection, zoom or trend should supersede it while it runs.
+            if same_window && asked.trend == trend && (!moving || !due || in_flight) {
+                return None;
+            }
+        }
+        self.ranges_asked.insert(
+            cache.clone(),
+            state::RangeAsked {
+                range,
+                trend,
+                following,
+                at: now,
+            },
+        );
+        Some(crate::app_command::AppCommand::HistoryTable {
+            from,
+            to,
+            trend: trend.to_owned(),
+            points,
+        })
+    }
+
+    /// A newer read can share the answer key of the one that just finished.
+    /// Forget that request marker so the table immediately asks for its current values.
+    fn retry_table_read(
+        &mut self,
+        pending: &crate::app_command::PendingCommand,
+        cache: Option<&Answer>,
+    ) -> bool {
+        use crate::app_command::PendingCommand;
+        match (pending, cache) {
+            (PendingCommand::HistoryFrame { ts }, Some(Answer::HistoryFrame))
+                if self.frame_at != Some(*ts) =>
+            {
+                self.frame_at = None;
+                true
+            }
+            (
+                PendingCommand::HistoryTable { from, to, trend },
+                Some(
+                    cache
+                    @ (Answer::HistoryTable | Answer::HistoryTrends | Answer::HistoryCurve(_)),
+                ),
+            ) => {
+                // The answer key fixes the point count (range_points).
+                if self
+                    .ranges_asked
+                    .get(cache)
+                    .is_some_and(|wanted| wanted.range == (*from, *to) && wanted.trend == trend)
+                {
+                    return false;
+                }
+                self.ranges_asked.remove(cache);
+                true
+            }
+            _ => false,
+        }
+    }
+}
 /// How often the newest readings are asked for while following: at every
 /// sample up to six hours on screen (at most four times a second), every
 /// minute beyond. A pace of exactly one sample skipped every sample that came
@@ -1241,31 +1331,21 @@ impl Desktop {
             TableMode::Moment if self.history_table_live() => {}
             TableMode::Moment => {
                 let moment = self.history_moment();
-                if self.perf.history.frame_at == Some(moment) {
-                    return;
+                if let Some(command) = self.perf.history.frame_request(moment) {
+                    self.request(
+                        command,
+                        Some(Answer::HistoryFrame),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
                 }
-                self.perf.history.frame_at = Some(moment);
-                self.request(
-                    crate::app_command::AppCommand::HistoryFrame { ts: moment },
-                    Some(Answer::HistoryFrame),
-                    crate::app_command::RequestMeta::default(),
-                    window,
-                    cx,
-                );
             }
             TableMode::Range => {
                 let range = self.history_table_range();
                 let trend = self.history_trend_key();
                 let moving = self.perf.history.follow && self.perf.history.selection.is_none();
-                self.history_ask_range(
-                    Answer::HistoryTable,
-                    range,
-                    trend,
-                    table::TREND_POINTS,
-                    moving,
-                    window,
-                    cx,
-                );
+                self.history_ask_range(Answer::HistoryTable, range, trend, moving, window, cx);
             }
         }
         // In moment mode the trend column still shows the window.
@@ -1273,15 +1353,7 @@ impl Desktop {
             let trend = self.history_trend_key();
             let follow = self.perf.history.follow;
             let view = self.perf.history.view;
-            self.history_ask_range(
-                Answer::HistoryTrends,
-                view,
-                trend,
-                table::TREND_POINTS,
-                follow,
-                window,
-                cx,
-            );
+            self.history_ask_range(Answer::HistoryTrends, view, trend, follow, window, cx);
         }
         // The process laid over the lanes: its readings for each lane's key.
         if self.perf.history.curve.is_some() {
@@ -1297,7 +1369,7 @@ impl Desktop {
             let view = self.perf.history.view;
             for key in keys {
                 let cache = Answer::HistoryCurve(key.to_owned());
-                self.history_ask_range(cache, view, key, CURVE_POINTS, follow, window, cx);
+                self.history_ask_range(cache, view, key, follow, window, cx);
             }
         }
     }
@@ -1309,13 +1381,11 @@ impl Desktop {
 
     /// Asks for each process's aggregates over `range` once per range and trend,
     /// and again every ten seconds (a minute beyond six hours) while it moves.
-    #[allow(clippy::too_many_arguments)]
     fn history_ask_range(
         &mut self,
         cache: Answer,
-        (from, to): (i64, i64),
+        range: (i64, i64),
         trend: &'static str,
-        points: usize,
         moving: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1323,32 +1393,20 @@ impl Desktop {
         if self.options.fixture.is_some() {
             return;
         }
-        let key = (from, to, trend, points);
-        if let Some((asked, at)) = self.perf.history.ranges_asked.get(&cache) {
-            let same = asked.2 == trend
-                && asked.3 == points
-                && (moving || (asked.0, asked.1) == (from, to));
-            let due = at.elapsed() >= refresh_every(to - from).max(Duration::from_secs(10));
-            if same && !(moving && due) {
-                return;
-            }
+        let in_flight = moving && self.awaits(&cache);
+        if let Some(command) =
+            self.perf
+                .history
+                .range_request(&cache, range, trend, moving, in_flight, Instant::now())
+        {
+            self.request(
+                command,
+                Some(cache),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
         }
-        self.perf
-            .history
-            .ranges_asked
-            .insert(cache.clone(), (key, Instant::now()));
-        self.request(
-            crate::app_command::AppCommand::HistoryTable {
-                from,
-                to,
-                trend: trend.to_owned(),
-                points,
-            },
-            Some(cache),
-            crate::app_command::RequestMeta::default(),
-            window,
-            cx,
-        );
     }
 
     /// A fixture run reads the page's data from its fixture, and again after
@@ -1459,6 +1517,9 @@ impl Desktop {
             parked.points_asked = None;
             parked.overview_asked = None;
             parked.frame_at = None;
+            if let Some(key) = cache {
+                parked.ranges_asked.remove(key);
+            }
             if std::mem::take(&mut self.perf.history.points_again) {
                 self.perf.history.points_asked = None;
                 self.history_ask_points(window, cx);
@@ -1556,6 +1617,12 @@ impl Desktop {
             }
             return true;
         }
+        if self.perf.history.retry_table_read(pending, cache) {
+            if self.nav.page == Page::History {
+                self.history_ask_table(window, cx);
+            }
+            return true;
+        }
         let Ok(answer) = result else {
             // Kept as it was; asked again on the next poll.
             return true;
@@ -1636,10 +1703,8 @@ impl Desktop {
                     self.history_ask_points(window, cx);
                 }
             }
-            (PendingCommand::HistoryFrame { ts }, AppReply::HistoryFrame(frame)) => {
-                if Some(*ts) == self.perf.history.frame_at {
-                    self.perf.history.frame = frame.clone().map(Rc::new).into();
-                }
+            (PendingCommand::HistoryFrame { .. }, AppReply::HistoryFrame(frame)) => {
+                self.perf.history.frame = frame.clone().map(Rc::new).into();
             }
             (
                 PendingCommand::HistoryTable {

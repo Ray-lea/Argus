@@ -146,7 +146,7 @@ impl Range {
 }
 
 /// A following window either keeps its duration or grows from a timestamp.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FollowStart {
     At(i64),
     Last(i64),
@@ -486,14 +486,17 @@ pub(in crate::frontend) struct HistoryState {
     /// readings over the window by trend key.
     pub(super) curve: Option<String>,
     pub(super) curves: std::collections::HashMap<&'static str, Trends>,
-    /// What each range-table query was last sent for, and when.
+    /// The last range wanted for each answer key, including a change made during a read.
     pub(super) ranges_asked:
-        std::collections::HashMap<crate::frontend::answers::Answer, (RangeAsked, Instant)>,
+        std::collections::HashMap<crate::frontend::answers::Answer, RangeAsked>,
 }
 
-/// A range-table query's window and trend: from, to, the trend's reading and
-/// how many points it has.
-pub(super) type RangeAsked = (i64, i64, &'static str, usize);
+pub(super) struct RangeAsked {
+    pub(super) range: (i64, i64),
+    pub(super) trend: &'static str,
+    pub(super) following: Option<FollowStart>,
+    pub(super) at: Instant,
+}
 
 /// A range table with the window it was asked for, which the answer does
 /// not name: each process's trend spreads evenly across it.
@@ -816,7 +819,7 @@ impl HistoryState {
         self.view = (view.time(end).max(self.extent.0), end);
     }
 
-    fn follow_starts(&self, end: i64) -> (FollowStart, FollowStart) {
+    pub(super) fn follow_starts(&self, end: i64) -> (FollowStart, FollowStart) {
         let extent = self.range.start(end, self.first);
         let view = if self.view == self.extent || self.span() >= end - extent.time(end) {
             extent
@@ -1368,6 +1371,96 @@ mod tests {
     use std::time::Duration;
 
     const NOW: i64 = 1_800_000_000_000;
+
+    #[test]
+    fn stale_frame_reopens_the_latest_moment_for_one_request() {
+        use crate::app_command::PendingCommand;
+        use crate::frontend::answers::Answer;
+        let mut history = HistoryState::default();
+        let cache = Some(&Answer::HistoryFrame);
+        let first = history.frame_request(10).unwrap().pending();
+        // The backend skips the second read while the first owns its answer key.
+        assert!(history.frame_request(20).is_some());
+        assert!(history.retry_table_read(&first, cache));
+        let retry = history.frame_request(20).unwrap().pending();
+        assert!(matches!(retry, PendingCommand::HistoryFrame { ts: 20 }));
+        assert!(!history.retry_table_read(&retry, cache));
+        assert!(history.frame_request(20).is_none());
+    }
+
+    #[test]
+    fn stale_range_or_trend_reopens_only_its_own_query() {
+        use crate::app_command::AppCommand;
+        use crate::frontend::answers::Answer;
+        let now = std::time::Instant::now();
+        let mut history = HistoryState::default();
+        for cache in [
+            Answer::HistoryTable,
+            Answer::HistoryTrends,
+            Answer::HistoryCurve("cpu".into()),
+        ] {
+            for (range, trend) in [((10, 30), "cpu"), ((20, 40), "mem")] {
+                let first = history
+                    .range_request(&cache, range, trend, false, false, now)
+                    .unwrap()
+                    .pending();
+                let current = |history: &mut HistoryState| {
+                    history.range_request(&cache, (20, 40), "cpu", false, true, now)
+                };
+                assert!(current(&mut history).is_some());
+                assert!(history.retry_table_read(&first, Some(&cache)));
+                let retry = current(&mut history).unwrap();
+                assert!(
+                    matches!(&retry, AppCommand::HistoryTable { from: 20, to: 40, trend, points }
+                    if trend == "cpu" && *points == super::super::range_points(&cache))
+                );
+                assert!(!history.retry_table_read(&retry.pending(), Some(&cache)));
+                assert!(current(&mut history).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn following_clock_keeps_an_inflight_read_until_the_zoom_or_selection_changes() {
+        use crate::frontend::answers::Answer;
+        let cache = Answer::HistoryTable;
+        let now = std::time::Instant::now();
+        let later = now + Duration::from_secs(30);
+        for preset in [Range::Last(HOUR), Range::Since(NOW - HOUR)] {
+            let mut history = HistoryState::default();
+            history.set_range(preset, NOW);
+            let first = history
+                .range_request(&cache, history.view, "cpu", true, false, now)
+                .unwrap();
+            history.anchor(NOW + 30 * SECOND);
+            assert!(
+                history
+                    .range_request(&cache, history.view, "cpu", true, true, later)
+                    .is_none()
+            );
+            assert!(!history.retry_table_read(&first.pending(), Some(&cache)));
+            let refresh = history
+                .range_request(&cache, history.view, "cpu", true, false, later)
+                .unwrap();
+            history.zoom(0.5, NOW, Duration::ZERO);
+            assert!(
+                history
+                    .range_request(&cache, history.view, "cpu", true, true, later)
+                    .is_some()
+            );
+            assert!(history.retry_table_read(&refresh.pending(), Some(&cache)));
+            let fixed = (NOW - 2 * HOUR, NOW - HOUR);
+            let fixed = history
+                .range_request(&cache, fixed, "cpu", false, false, later)
+                .unwrap();
+            assert!(
+                history
+                    .range_request(&cache, history.view, "cpu", true, true, later)
+                    .is_some()
+            );
+            assert!(history.retry_table_read(&fixed.pending(), Some(&cache)));
+        }
+    }
 
     #[test]
     fn changing_lanes_at_the_same_time_supersedes_the_pending_tooltip() {
