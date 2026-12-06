@@ -547,6 +547,27 @@ fn paint_line(
         let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
         let baseline_offset = point(px(0.), padding_top + layout.ascent);
         let underline_y_offset = underline_y_offset(line_height, layout.ascent, layout.descent);
+        // Argus patch: a right-to-left layout lists its glyphs in visual
+        // order, so their text indices do not ascend and the style runs cannot
+        // be consumed in sequence; each glyph then looks its colour up by
+        // index (underlines and strikethroughs are not drawn there).
+        let ascending = layout
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter())
+            .map(|glyph| glyph.index)
+            .is_sorted();
+        let style_colors: Vec<(usize, Hsla)> = if ascending {
+            Vec::new()
+        } else {
+            decoration_runs
+                .iter()
+                .scan(0, |end, run| {
+                    *end += run.len as usize;
+                    Some((*end, run.color))
+                })
+                .collect()
+        };
         let mut decoration_runs = decoration_runs.iter();
         let mut wraps = wrap_boundaries.iter().peekable();
         let mut run_end = 0;
@@ -633,7 +654,13 @@ fn paint_line(
                 let mut finished_underline: Option<(Point<Pixels>, UnderlineStyle, Range<usize>)> =
                     None;
                 let mut finished_strikethrough: Option<(Point<Pixels>, StrikethroughStyle)> = None;
-                if glyph.index >= run_end {
+                if !ascending
+                    && let Some((_, style_color)) =
+                        style_colors.iter().find(|(end, _)| glyph.index < *end)
+                {
+                    color = *style_color;
+                }
+                if ascending && glyph.index >= run_end {
                     let mut style_run = decoration_runs.next();
 
                     // ignore style runs that apply to a partial glyph
@@ -823,6 +850,9 @@ fn paint_line_background(
             ),
             origin.y,
         );
+        // Where the line being painted starts once aligned: its end is measured
+        // from here, as its start is.
+        let mut line_origin_x = glyph_origin.x;
         let mut prev_glyph_position = Point::default();
         let mut max_glyph_size = size(px(0.), px(0.));
         for (run_ix, run) in layout.runs.iter().enumerate() {
@@ -861,6 +891,7 @@ fn paint_line_background(
                         layout,
                         wraps.peek(),
                     );
+                    line_origin_x = glyph_origin.x;
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
@@ -913,7 +944,7 @@ fn paint_line_background(
             }
         }
 
-        let mut last_line_end_x = origin.x + layout.width;
+        let mut last_line_end_x = line_end_x(line_origin_x, layout.width);
         if let Some(boundary) = wrap_boundaries.last() {
             let run = &layout.runs[boundary.run_ix];
             let glyph = &run.glyphs[boundary.glyph_ix];
@@ -935,6 +966,11 @@ fn paint_line_background(
 
         Ok(())
     })
+}
+
+/// Where a line ends: its aligned start plus its width.
+fn line_end_x(line_origin_x: Pixels, width: Pixels) -> Pixels {
+    line_origin_x + width
 }
 
 fn aligned_origin_x(
@@ -1002,6 +1038,19 @@ mod tests {
             text: SharedString::new(text),
             decoration_runs: SmallVec::from(decorations.to_vec()),
         }
+    }
+
+    #[test]
+    fn a_background_ends_where_the_aligned_line_does() {
+        // A 20 px line right-aligned in 100 px starts at 80 and ends at 100.
+        let layout = LineLayout {
+            width: px(20.),
+            ..LineLayout::default()
+        };
+        let origin = point(px(0.), px(0.));
+        let start = aligned_origin_x(origin, px(100.), px(0.), &TextAlign::Right, &layout, None);
+        let end = line_end_x(start, layout.width);
+        assert_eq!((start, end, end - start), (px(80.), px(100.), px(20.)));
     }
 
     #[gpui::test]

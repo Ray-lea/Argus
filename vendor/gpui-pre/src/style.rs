@@ -689,10 +689,13 @@ impl Style {
                     .border_color
                     .is_some_and(|color| !color.is_transparent())
                 {
-                    min.x += self.border_widths.left.to_pixels(rem_size);
-                    max.x -= self.border_widths.right.to_pixels(rem_size);
-                    min.y += self.border_widths.top.to_pixels(rem_size);
-                    max.y -= self.border_widths.bottom.to_pixels(rem_size);
+                    // Argus patch: the borders as the layout placed them.
+                    let border =
+                        crate::argus_direction::mirrored(&self.border_widths).to_pixels(rem_size);
+                    min.x += border.left;
+                    max.x -= border.right;
+                    min.y += border.top;
+                    max.y -= border.bottom;
                 }
 
                 let bounds = match (
@@ -785,7 +788,9 @@ impl Style {
         continuation(window, cx);
 
         if self.is_border_visible() {
-            let border_widths = self.border_widths.to_pixels(rem_size);
+            // Argus patch: the borders as the layout placed them.
+            let border_widths =
+                crate::argus_direction::mirrored(&self.border_widths).to_pixels(rem_size);
             let mut background = self.border_color.unwrap_or_default();
             background.a = 0.;
             window.paint_quad(quad(

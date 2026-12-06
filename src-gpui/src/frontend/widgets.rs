@@ -1072,26 +1072,29 @@ impl Desktop {
                 rest
             }
         };
-        div()
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .children(keys.iter().map(|key| {
-                div()
-                    .px(px(8.))
-                    .py(px(2.))
-                    .border_1()
-                    .border_b_2()
-                    .when(off, |d| d.border_dashed())
-                    .border_color(tint(p.stroke_strong))
-                    .rounded(px(4.))
-                    .bg(p.control_face)
-                    .text_size(theme::font(12.))
-                    .text_color(tint(if off { p.muted } else { p.ink }))
-                    .whitespace_nowrap()
-                    .child(key.clone())
-            }))
-            .into_any_element()
+        // Keys read left to right in a right-to-left interface too.
+        direction::left_to_right(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .children(keys.iter().map(|key| {
+                    div()
+                        .px(px(8.))
+                        .py(px(2.))
+                        .border_1()
+                        .border_b_2()
+                        .when(off, |d| d.border_dashed())
+                        .border_color(tint(p.stroke_strong))
+                        .rounded(px(4.))
+                        .bg(p.control_face)
+                        .text_size(theme::font(12.))
+                        .text_color(tint(if off { p.muted } else { p.ink }))
+                        .whitespace_nowrap()
+                        .child(key.clone())
+                })),
+        )
+        .into_any_element()
     }
 
     /// The indeterminate ring (`.spinner`): a faint track and an accent arc.

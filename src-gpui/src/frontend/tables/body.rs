@@ -404,13 +404,32 @@ impl Frame {
     /// last column or before any row was laid out.
     fn column_at(&self, x: Pixels) -> Option<usize> {
         let lane = self.lane.get()?;
-        column_at(
-            &self.origins,
-            &self.widths,
-            self.name,
-            x - lane.left,
+        let (x, offset) = from_row_start(
+            x,
+            lane.left,
+            lane.width,
             lane.offset.x,
-        )
+            gpui_kit::gpui::right_to_left(),
+        );
+        column_at(&self.origins, &self.widths, self.name, x, offset)
+    }
+}
+
+/// `x` and the scroll `offset` (both physical) as distances along a row from
+/// its start: the left edge, or the right edge of a right-to-left row, which
+/// lays the name column and then the others out from there. The columns scroll the
+/// other way round in a mirrored row, so the offset changes its sign.
+fn from_row_start(
+    x: Pixels,
+    row_left: Pixels,
+    row_width: Pixels,
+    offset: Pixels,
+    right_to_left: bool,
+) -> (Pixels, Pixels) {
+    if right_to_left {
+        (row_left + row_width - x, -offset)
+    } else {
+        (x - row_left, offset)
     }
 }
 
@@ -896,7 +915,7 @@ impl NativeTable {
 
 #[cfg(test)]
 mod tests {
-    use super::column_at;
+    use super::{column_at, from_row_start};
     use gpui_kit::gpui::{Pixels, px};
 
     fn at(x: f32, offset: f32) -> Option<usize> {
@@ -919,5 +938,38 @@ mod tests {
         assert_eq!(at(200., -80.), Some(2));
         assert_eq!(at(339., -80.), Some(3));
         assert_eq!(at(340., -80.), None);
+    }
+
+    #[test]
+    fn a_right_to_left_row_is_read_from_its_right_edge() {
+        // A row 600 px wide at 100: the name column covers 500..700 there.
+        let at = |x: f32, offset: f32| {
+            let (x, offset) = from_row_start(px(x), px(100.), px(600.), px(offset), true);
+            column_at(
+                &[px(0.), px(70.), px(170.)],
+                &[px(70.), px(100.), px(50.)],
+                px(200.),
+                x,
+                offset,
+            )
+        };
+        assert_eq!(at(701., 0.), None);
+        assert_eq!(at(700., 0.), Some(0));
+        assert_eq!(at(501., 0.), Some(0));
+        // The boundary between the name and the first column belongs to the
+        // column it starts: the half-open spans run from the start edge.
+        assert_eq!(at(500., 0.), Some(1));
+        assert_eq!(at(431., 0.), Some(1));
+        assert_eq!(at(430., 0.), Some(2));
+        assert_eq!(at(331., 0.), Some(2));
+        assert_eq!(at(330., 0.), Some(3));
+        assert_eq!(at(281., 0.), Some(3));
+        assert_eq!(at(280., 0.), None);
+        // The columns scrolled 80 px, which moves them right in a mirrored row
+        // as -80 moves them left in the other: the second shows first.
+        assert_eq!(at(500., 80.), Some(2));
+        // Left to right is the row read from its left edge, as it was.
+        let (x, offset) = from_row_start(px(300.), px(100.), px(600.), px(-80.), false);
+        assert_eq!((x, offset), (px(200.), px(-80.)));
     }
 }

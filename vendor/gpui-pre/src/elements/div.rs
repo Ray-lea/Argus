@@ -2613,7 +2613,8 @@ impl Interactivity {
                 // Argus: from the children's far edge, as CSS measures the
                 // scrollable overflow (see `content_end`).
                 Some(end) => {
-                    let border = style.border_widths.to_pixels(rem_size);
+                    let border =
+                        crate::argus_direction::mirrored(&style.border_widths).to_pixels(rem_size);
                     point(
                         end.x + padding.right + border.right - bounds.size.width,
                         end.y + padding.bottom + border.bottom - bounds.size.height,

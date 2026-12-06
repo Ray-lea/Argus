@@ -358,10 +358,7 @@ impl Desktop {
                     // The morphing tabs keep one row and their widths are
                     // known now: the mark follows the chosen one in the same
                     // frame, not a measured frame behind.
-                    let before = widths[..selected]
-                        .iter()
-                        .fold(px(0.), |left, width| left + *width + px(2.));
-                    return before + widths[selected] / 2. - marker_width / 2.;
+                    return morph_marker_offset(&widths, selected, marker_width);
                 }
                 let chosen = regions[selected + 1];
                 let (id, target) = if top {
@@ -646,7 +643,11 @@ impl Desktop {
                                     - px(2.)
                                     - theme::dimension("navigationIndicatorHeight"),
                             )
-                            .physical_left(marker_x)
+                            // Morphing, the mark is counted from the row's start
+                            // (the right edge in a right-to-left layout); at
+                            // rest it is where the chosen tab was measured.
+                            .when(morphing, |mark| mark.left(marker_x))
+                            .when(!morphing, |mark| mark.physical_left(marker_x))
                             .w(marker_width)
                             .h(theme::dimension("navigationIndicatorHeight"))
                             .rounded(px(2.))
@@ -2280,6 +2281,16 @@ impl Render for Desktop {
     }
 }
 
+/// Where the mark sits across the morphing tabs, counted from the start of
+/// the row to the mark's own start: centred on the chosen tab, whose widths
+/// are known before it is measured, each followed by the 2 px gap.
+fn morph_marker_offset(widths: &[Pixels], selected: usize, marker_width: Pixels) -> Pixels {
+    let before = widths[..selected]
+        .iter()
+        .fold(px(0.), |start, width| start + *width + px(2.));
+    before + widths[selected] / 2. - marker_width / 2.
+}
+
 fn navigation_content_bounds(mut entry: Bounds<Pixels>, scroll: Point<Pixels>) -> Bounds<Pixels> {
     entry.origin.x -= scroll.x;
     entry.origin.y -= scroll.y;
@@ -2421,7 +2432,7 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
 
 #[cfg(test)]
 mod navigation_marker_tests {
-    use super::navigation_content_bounds;
+    use super::{morph_marker_offset, navigation_content_bounds};
     use gpui_kit::gpui::{Bounds, point, px, size};
 
     #[test]
@@ -2429,6 +2440,26 @@ mod navigation_marker_tests {
         use super::search_fit_key;
         assert_ne!(search_fit_key("Search", 10), search_fit_key("Search", 11));
         assert_ne!(search_fit_key("Search", 11), search_fit_key("Find", 11));
+    }
+
+    #[test]
+    fn the_morphing_mark_is_centred_on_the_chosen_tab_from_the_row_start() {
+        let widths = [px(60.), px(100.), px(40.), px(80.)];
+        let mark = px(16.);
+        // Each tab is followed by the 2 px gap before the next.
+        assert_eq!(morph_marker_offset(&widths, 0, mark), px(22.));
+        assert_eq!(morph_marker_offset(&widths, 1, mark), px(104.));
+        assert_eq!(
+            morph_marker_offset(&widths, 3, mark),
+            px(60. + 100. + 40. + 6. + 40. - 8.)
+        );
+        // The same tabs at another size: the offset follows the widths alone,
+        // not the container's, which is what lets it count from either end.
+        let narrow = [px(30.), px(50.), px(20.), px(40.)];
+        assert_eq!(
+            morph_marker_offset(&narrow, 2, mark),
+            px(30. + 50. + 4. + 10. - 8.)
+        );
     }
 
     #[test]

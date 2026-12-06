@@ -373,25 +373,31 @@ fn menu_origin(at: Point<Pixels>, menu: Size<Pixels>, viewport: Size<Pixels>) ->
     point(x.max(px(0.)), y.max(px(0.)))
 }
 
-/// A submenu beside its owner, toward the free side, its first item level
-/// with the owner. `sub` is its width as placed (`ENTER_SCALE`) and its
-/// height once grown, so that a long one moved up from the bottom stays
-/// inside the window.
+/// A submenu beside its owner, on the side the reading direction opens to
+/// (the right, or the left if `right_to_left`) and else on the free side, its
+/// first item level with the owner. `sub` is its width as placed
+/// (`ENTER_SCALE`) and its height once grown, so that a long one moved up
+/// from the bottom stays inside the window.
 fn submenu_origin(
     menu: Point<Pixels>,
     menu_size: Size<Pixels>,
     owner_top: f32,
     sub: Size<Pixels>,
     viewport: Size<Pixels>,
+    right_to_left: bool,
 ) -> Point<Pixels> {
     let margin = px(MARGIN);
     let left = menu.x + px(1. + INSET);
     let right = menu.x + menu_size.width - px(1. + INSET);
     let top = menu.y + px(owner_top);
-    let x = if right + sub.width > viewport.width - margin {
-        (left - sub.width + px(4.)).max(margin)
-    } else {
+    let fits_right = right + sub.width <= viewport.width - margin;
+    let to_left = left - sub.width + px(4.);
+    let x = if right_to_left && to_left >= margin {
+        to_left
+    } else if fits_right {
         right - px(4.)
+    } else {
+        to_left.max(margin)
     };
     let y = (top - px(5.))
         .min(viewport.height - margin - sub.height)
@@ -1090,6 +1096,7 @@ impl Desktop {
                 layout.tops[sub.owner] + f32::from(parent_scroll),
                 size(sub_layout.size.width * enter_scale, sub_layout.size.height),
                 viewport,
+                gpui_kit::gpui::right_to_left(),
             );
             let sub_origin = sub.place(beside_owner, parent_scroll, sub_layout.size, viewport);
             let sub_opacity = entered(sub.opened, reduce);
@@ -2381,19 +2388,76 @@ mod tests {
         let sub = size(px(220.), px(190.));
         // 4 px over the owner's right edge, its first item level with the owner.
         assert_eq!(
-            submenu_origin(menu, menu_size, 74., sub, viewport),
+            submenu_origin(menu, menu_size, 74., sub, viewport, false),
             point(px(311.), px(169.))
         );
         // No room on the right: on the left, overlapping the owner by 4 px.
         assert_eq!(
-            submenu_origin(point(px(500.), px(100.)), menu_size, 74., sub, viewport),
+            submenu_origin(
+                point(px(500.), px(100.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                false
+            ),
             point(px(289.), px(169.))
         );
         // Near the bottom: moved up to stay 8 px inside the window.
         assert_eq!(
-            submenu_origin(point(px(100.), px(400.)), menu_size, 74., sub, viewport).y,
+            submenu_origin(
+                point(px(100.), px(400.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                false
+            )
+            .y,
             px(402.)
         );
+    }
+
+    #[test]
+    fn submenu_opens_toward_the_reading_direction_and_falls_back_to_the_other_side() {
+        let viewport = size(px(800.), px(600.));
+        let menu_size = size(px(220.), px(300.));
+        let sub = size(px(220.), px(190.));
+        let at = |x, right_to_left| {
+            submenu_origin(
+                point(px(x), px(100.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                right_to_left,
+            )
+            .x
+        };
+        // Room on both sides: right to left opens over the owner's left edge
+        // (4 px over it), left to right over its right edge.
+        assert_eq!(at(300., true), px(89.));
+        assert_eq!(at(300., false), px(511.));
+        // The left is the exact fit at x = 219 (8 px inside the window) and
+        // one pixel less no longer fits: it opens on the right instead.
+        assert_eq!(at(219., true), px(8.));
+        assert_eq!(at(218., true), px(429.));
+        // No room on the left in a right-to-left layout and none on the
+        // right either: the left, kept inside the window.
+        assert_eq!(
+            submenu_origin(
+                point(px(20.), px(100.)),
+                size(px(780.), px(300.)),
+                74.,
+                sub,
+                viewport,
+                true
+            )
+            .x,
+            px(8.)
+        );
+        // The mirror of both: left to right falls back to the left.
+        assert_eq!(at(500., false), px(289.));
     }
 
     #[test]
@@ -2522,7 +2586,7 @@ mod tests {
         let beside_owner = |height, owner_top| {
             let parent_size = size(px(220.), px(height));
             let parent = menu_origin(anchor, parent_size, viewport);
-            submenu_origin(parent, parent_size, owner_top, child_size, viewport)
+            submenu_origin(parent, parent_size, owner_top, child_size, viewport, false)
         };
         let above = beside_owner(289., 164.);
         let below = beside_owner(259., 134.);

@@ -844,6 +844,9 @@ macro_rules! layout_style {
         struct LayoutStyle {
             rem_size: Pixels,
             scale_factor: f32,
+            // Argus patch: the direction the style was converted in; a cached
+            // node converted in the other one must be converted again.
+            right_to_left: bool,
             $($field: $field_type,)*
         }
 
@@ -852,6 +855,7 @@ macro_rules! layout_style {
                 Self {
                     rem_size,
                     scale_factor,
+                    right_to_left: crate::argus_direction::right_to_left(),
                     $($field: Clone::clone(&style.$field),)*
                 }
             }
@@ -859,6 +863,7 @@ macro_rules! layout_style {
             fn matches(&self, style: &Style, rem_size: Pixels, scale_factor: f32) -> bool {
                 self.rem_size == rem_size
                     && self.scale_factor == scale_factor
+                    && self.right_to_left == crate::argus_direction::right_to_left()
                     $(&& self.$field == style.$field)*
             }
         }

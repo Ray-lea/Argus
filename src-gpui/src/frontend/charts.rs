@@ -475,19 +475,23 @@ impl FrameCaptions {
             .into_iter()
             .map(|((left, right), top)| {
                 // As the captions above and below a frame, at 11 instead of 12.
-                let mut row = div()
-                    .w(width)
-                    .flex()
-                    .justify_between()
-                    .gap_3()
-                    .font_family(family.clone())
-                    .font_features(theme::tabular())
-                    .text_size(theme::font(11.))
-                    .line_height(relative(1.4))
-                    .text_color(self.color)
-                    .child(div().min_w_0().truncate().child(left.clone()))
-                    .child(div().flex_shrink_0().child(right.clone()))
-                    .into_any_element();
+                // Left to right in every interface direction, as the chart is:
+                // the name at the frame's left, the value at its right.
+                let mut row = direction::left_to_right(
+                    div()
+                        .w(width)
+                        .flex()
+                        .justify_between()
+                        .gap_3()
+                        .font_family(family.clone())
+                        .font_features(theme::tabular())
+                        .text_size(theme::font(11.))
+                        .line_height(relative(1.4))
+                        .text_color(self.color)
+                        .child(div().min_w_0().truncate().child(left.clone()))
+                        .child(div().flex_shrink_0().child(right.clone())),
+                )
+                .into_any_element();
                 let height = row
                     .layout_as_root(
                         size(AvailableSpace::Definite(width), AvailableSpace::MinContent),

@@ -244,6 +244,7 @@ impl InlineText {
         let last = layout.position_for_index(layout.len());
         // The word's end lies on the line holding the word, even where a
         // line starts after it.
+        let right_to_left = gpui_kit::gpui::text_right_to_left();
         let (Some(at), Some(line)) = (
             layout.position_for_index(range.end),
             layout.line_layout_for_index(range.start),
@@ -251,6 +252,56 @@ impl InlineText {
             return;
         };
         let part = &mut self.parts[index];
+        // In a right-to-left sentence the glyphs are listed in visual order,
+        // so the word is found by its own first glyph: its visual line is
+        // the one the wrap boundaries before it leave, and its painted left
+        // edge is the line's origin (offset by the text alignment, which a
+        // right-to-left layout swaps) plus the glyph's place in the line.
+        // One paragraph is assumed: these sentences hold no line break.
+        let placed = right_to_left
+            .then(|| {
+                let text = &line.unwrapped_layout;
+                let (run_ix, glyph_ix, glyph) =
+                    text.runs.iter().enumerate().find_map(|(r, run)| {
+                        run.glyphs
+                            .iter()
+                            .enumerate()
+                            .find(|(_, glyph)| glyph.index == range.start)
+                            .map(|(g, glyph)| (r, g, glyph))
+                    })?;
+                let boundary_x = |b: &gpui_kit::gpui::WrapBoundary| {
+                    text.runs[b.run_ix].glyphs[b.glyph_ix].position.x
+                };
+                let row = line
+                    .wrap_boundaries
+                    .iter()
+                    .filter(|b| (b.run_ix, b.glyph_ix) <= (run_ix, glyph_ix))
+                    .count();
+                let start_x = row
+                    .checked_sub(1)
+                    .map_or(px(0.), |row| boundary_x(&line.wrap_boundaries[row]));
+                let end_x = line.wrap_boundaries.get(row).map_or(text.width, boundary_x);
+                let bounds = layout.bounds();
+                let free = bounds.size.width - (end_x - start_x);
+                let align = match (window.text_align(), gpui_kit::gpui::right_to_left()) {
+                    (TextAlign::Left, true) => TextAlign::Right,
+                    (TextAlign::Right, true) => TextAlign::Left,
+                    (align, _) => align,
+                };
+                let origin = bounds.origin.x
+                    + match align {
+                        TextAlign::Left => px(0.),
+                        TextAlign::Center => free / 2.,
+                        TextAlign::Right => free,
+                    };
+                Some((
+                    origin + glyph.position.x - start_x,
+                    bounds.origin.y + line_height * row as f32,
+                ))
+            })
+            .flatten();
+        let painted_left = placed.map(|(left, _)| left);
+        let at = placed.map_or(at, |(_, y)| point(at.x, y));
         let line = &line.unwrapped_layout;
         let room = line.x_for_index(range.end) - line.x_for_index(range.start);
         let top = match part.align {
@@ -266,7 +317,11 @@ impl InlineText {
                 }
             }
         };
-        let left = at.x - room / 2. - size.width / 2.;
+        let left = if let Some(painted_left) = painted_left {
+            painted_left + part.margin
+        } else {
+            at.x - room / 2. - size.width / 2.
+        };
         part.element
             .prepaint_at(window.pixel_snap_point(point(left, top)), window, cx);
     }
