@@ -177,8 +177,8 @@ fn start(host: &Host) -> Result<Server, u32> {
     let thread = std::thread::Builder::new()
         .name("argus-ai-access".into())
         .spawn(move || {
-            let served = listener.serve(protocol::MAX_REQUEST, |request, pid| {
-                respond(&sources, request, pid)
+            let served = listener.serve(protocol::MAX_REQUEST, |request, bridge| {
+                respond(&sources, request, bridge)
             });
             if let Err(code) = served {
                 log::warn!("AI access: the pipe stopped answering; error={code}");
@@ -189,7 +189,7 @@ fn start(host: &Host) -> Result<Server, u32> {
     Ok(Server { stopper, thread })
 }
 
-fn respond(sources: &HostSources, request: &[u8], pid: u32) -> Vec<u8> {
+fn respond(sources: &HostSources, request: &[u8], bridge: user_pipe::Client) -> Vec<u8> {
     let reply = match protocol::read_request(request) {
         Err(reply) => reply,
         Ok(request) => {
@@ -197,7 +197,7 @@ fn respond(sources: &HostSources, request: &[u8], pid: u32) -> Vec<u8> {
                 Ok(answer) => Reply::Answer(answer),
                 Err((reason, message)) => Reply::refused(reason, message),
             };
-            let client = sources.client(pid);
+            let client = sources.client(bridge);
             state().last = Some(LastAccess {
                 at: now_ms(),
                 client,
@@ -236,32 +236,35 @@ struct HostSources {
 }
 
 impl HostSources {
-    fn client(&self, bridge: u32) -> Option<String> {
+    fn client(&self, bridge: user_pipe::Client) -> Option<String> {
         let snapshot = self.snapshot()?;
         let mut known = self.client.lock().unwrap_or_else(|e| e.into_inner());
-        cached_client(&mut known, &snapshot, bridge)
+        cached_client(&mut known, &snapshot, bridge.pid, bridge.started)
     }
 }
 
+/// The client that started the bridge `bridge`, which started at `started`
+/// as it connected. None, for the settings page's general name, unless the
+/// cache or the sample holds that very process: either may still hold an
+/// earlier one of the same PID.
 fn cached_client(
     known: &mut Option<(u32, ProcessBirthMs, String)>,
     snapshot: &Snapshot,
     bridge: u32,
+    started: Option<ProcessBirthMs>,
 ) -> Option<String> {
-    let created = snapshot
-        .processes
-        .iter()
-        .find(|p| p.pid == bridge)?
-        .create_time;
+    let started = started.filter(|at| matches!(at.birth(), BirthTime::Verified(_)))?;
     if let Some((pid, birth, name)) = known.as_ref()
-        && (*pid, *birth) == (bridge, created)
+        && (*pid, *birth) == (bridge, started)
     {
         return Some(name.clone());
     }
+    let listed = snapshot.processes.iter().find(|p| p.pid == bridge)?;
+    if listed.create_time != started {
+        return None;
+    }
     let name = answers::client_of(snapshot, bridge)?;
-    // A pending birth time cannot distinguish successive bridges with the same PID.
-    *known =
-        matches!(created.birth(), BirthTime::Verified(_)).then(|| (bridge, created, name.clone()));
+    *known = Some((bridge, started, name.clone()));
     Some(name)
 }
 
@@ -453,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn client_cache_distinguishes_bridge_instances() {
+    fn a_client_is_named_only_for_the_bridge_that_asks() {
         let row = |pid, ppid, started, name: &str| ProcessRow {
             pid,
             ppid,
@@ -461,23 +464,38 @@ mod tests {
             name: name.into(),
             ..Default::default()
         };
-        let mut snapshot = Snapshot {
-            processes: vec![row(10, 0, 1, "Contoso.exe"), row(20, 10, 2, "argus.exe")],
+        let sample = |processes| Snapshot {
+            processes,
             ..Default::default()
         };
+        let at = |ms| Some(ProcessBirthMs(ms));
+        let earlier = sample(vec![
+            row(10, 0, 1, "Contoso.exe"),
+            row(20, 10, 2, "argus.exe"),
+        ]);
         let mut cache = None;
         assert_eq!(
-            cached_client(&mut cache, &snapshot, 20).as_deref(),
+            cached_client(&mut cache, &earlier, 20, at(2)).as_deref(),
             Some("Contoso.exe")
         );
-        snapshot.processes[0] = row(11, 0, 3, "Contoso2.exe");
-        snapshot.processes[1] = row(20, 11, 4, "argus.exe");
+        // Another bridge of the PID, before a sample shows it: neither the
+        // cache nor the earlier sample names its client.
+        assert_eq!(cached_client(&mut cache, &earlier, 20, at(4)), None);
+        // Nor any bridge whose start could not be read.
+        assert_eq!(cached_client(&mut cache, &earlier, 20, None), None);
+        let later = sample(vec![
+            row(11, 0, 3, "Contoso2.exe"),
+            row(20, 11, 4, "argus.exe"),
+        ]);
         assert_eq!(
-            cached_client(&mut cache, &snapshot, 20).as_deref(),
+            cached_client(&mut cache, &later, 20, at(4)).as_deref(),
             Some("Contoso2.exe")
         );
-        snapshot.processes.clear();
-        assert_eq!(cached_client(&mut cache, &snapshot, 20), None);
+        // The bridge the cache holds is named whatever the sample shows.
+        assert_eq!(
+            cached_client(&mut cache, &sample(Vec::new()), 20, at(4)).as_deref(),
+            Some("Contoso2.exe")
+        );
     }
 
     #[test]
