@@ -108,15 +108,20 @@ impl Picks {
             .filter(|anchor| at(anchor).is_some())
             .unwrap_or_else(|| key.to_owned());
         let start = at(&anchor).unwrap_or(end);
-        let span = order[start.min(end)..=start.max(end)]
-            .iter()
-            .map(|row| (*row).to_owned());
-        let mut rows = if add { self.current(focus) } else { Vec::new() };
-        for row in span {
-            if !rows.contains(&row) {
-                rows.push(row);
-            }
-        }
+        let span = order[start.min(end)..=start.max(end)].iter().copied();
+        let rows = if add {
+            let mut rows = self.current(focus);
+            let mut seen: std::collections::HashSet<&str> =
+                rows.iter().map(String::as_str).collect();
+            let additions: Vec<_> = span
+                .filter(|key| seen.insert(key))
+                .map(str::to_owned)
+                .collect();
+            rows.extend(additions);
+            rows
+        } else {
+            span.map(str::to_owned).collect()
+        };
         self.anchor = Some(anchor);
         self.keep(rows, key)
     }
@@ -217,6 +222,27 @@ mod tests {
         let focus = picks.range(focus.as_deref(), &ORDER, "c", true);
         assert_eq!(focus.as_deref(), Some("c"));
         assert_eq!(picked(&picks), ["a", "e", "c", "d"]);
+    }
+
+    #[test]
+    fn large_ranges_preserve_anchor_focus_and_insertion_order() {
+        let keys: Vec<_> = (0..5000).map(|i| format!("row-{i}")).collect();
+        let order: Vec<_> = keys.iter().map(String::as_str).collect();
+        let mut picks = Picks::default();
+        picks.select(Some(order[4999]));
+        let focus = picks.range(Some(order[4999]), &order, order[0], false);
+        assert_eq!(focus.as_deref(), Some(order[0]));
+        assert_eq!(picked(&picks), order);
+        let focus = picks.range(focus.as_deref(), &order, order[2500], false);
+        assert_eq!(picked(&picks), order[2500..]);
+        assert_eq!(
+            picks
+                .range(focus.as_deref(), &order, order[0], true)
+                .as_deref(),
+            Some(order[0])
+        );
+        assert_eq!(picked(&picks), [&order[2500..], &order[..2500]].concat());
+        assert_eq!(picks.anchor.as_deref(), Some(order[4999]));
     }
 
     #[test]
