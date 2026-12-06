@@ -146,13 +146,8 @@ mod native {
                 if placement_state(hwnd) == Some(WindowState::Minimized) {
                     show_async(hwnd, SW_RESTORE)?;
                 }
-                if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
-                    return Err(ActionError::NotFound);
-                }
-                unsafe {
-                    let _ = SetForegroundWindow(hwnd);
-                }
-                Ok(())
+                let accepted = unsafe { SetForegroundWindow(hwnd) }.as_bool();
+                foreground_outcome(accepted, || unsafe { IsWindow(Some(hwnd)) }.as_bool())
             }
             WindowAction::Restore => show_async(hwnd, SW_RESTORE),
             WindowAction::Minimize => show_async(hwnd, SW_MINIMIZE),
@@ -179,6 +174,23 @@ mod native {
             Ok(true) => Ok(()),
             Ok(false) => Err(ActionError::NotFound),
             Err(_) => Err(ActionError::AccessDenied),
+        }
+    }
+
+    /// What came of asking Windows to bring a window to the front. While
+    /// another application holds the foreground (the user moved to it before
+    /// the action ran), Windows refuses and gives no error code; a window that
+    /// closed since it was found is reported as gone.
+    pub(super) fn foreground_outcome(
+        accepted: bool,
+        exists: impl FnOnce() -> bool,
+    ) -> Result<(), ActionError> {
+        if accepted {
+            Ok(())
+        } else if exists() {
+            Err(ActionError::WindowRejected)
+        } else {
+            Err(ActionError::NotFound)
         }
     }
 
@@ -712,6 +724,22 @@ mod tests {
     }
 
     #[test]
+    fn a_window_windows_will_not_bring_to_the_front_is_reported() {
+        use super::native::foreground_outcome;
+        // The foreground lock: the user moved to another application before
+        // the action ran, and Windows kept it in front.
+        assert!(matches!(
+            foreground_outcome(false, || true),
+            Err(ActionError::WindowRejected)
+        ));
+        assert!(matches!(
+            foreground_outcome(false, || false),
+            Err(ActionError::NotFound)
+        ));
+        assert!(foreground_outcome(true, || panic!("an accepted request is not checked")).is_ok());
+    }
+
+    #[test]
     fn an_instance_that_cannot_be_opened_is_acted_on_only_once_a_snapshot_lists_it() {
         use super::native::instance_confirmed;
         use windows::Win32::Foundation::{NTSTATUS, STATUS_INSUFFICIENT_RESOURCES};
@@ -793,7 +821,13 @@ mod tests {
             control(me, created, WindowAction::Maximize).expect("maximize");
             assert!(wait_until(|| state(me) == Some(WindowState::Maximized)));
 
-            control(me, created, WindowAction::BringToFront).expect("bring maximized to front");
+            // A desktop without input may not take a foreground window; that
+            // is reported, and the placement is left alone either way.
+            let front = control(me, created, WindowAction::BringToFront);
+            assert!(
+                matches!(front, Ok(()) | Err(ActionError::WindowRejected)),
+                "{front:?}"
+            );
             assert_eq!(state(me), Some(WindowState::Maximized));
 
             control(me, created, WindowAction::Restore).expect("restore from maximized");
@@ -803,7 +837,11 @@ mod tests {
             control(me, created, WindowAction::Minimize).expect("minimize");
             assert!(wait_until(|| state(me) == Some(WindowState::Minimized)));
 
-            control(me, created, WindowAction::BringToFront).expect("bring minimized to front");
+            let front = control(me, created, WindowAction::BringToFront);
+            assert!(
+                matches!(front, Ok(()) | Err(ActionError::WindowRejected)),
+                "{front:?}"
+            );
             assert!(wait_until(|| state(me) == Some(WindowState::Normal)));
 
             // Close posts WM_CLOSE, destroying the window cleanly.
