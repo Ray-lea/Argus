@@ -190,8 +190,13 @@ impl Inner {
     }
 }
 
-/// The updater's state as `Host` holds it.
-pub struct Updates(pub(crate) Mutex<Inner>);
+/// The updater's state as `Host` holds it, and whether the installer kept
+/// from the last run has been read back (`updater::start`), which checks
+/// wait for.
+pub struct Updates(
+    pub(crate) Mutex<Inner>,
+    pub(crate) tokio::sync::watch::Sender<bool>,
+);
 
 /// Why an update was not installed. `cancelled`: the administrator prompt
 /// was declined, which is no failure.

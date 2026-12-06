@@ -184,17 +184,26 @@ pub fn init_updates(identifier: &str) -> (Updates, bool) {
         portable,
         ..Default::default()
     };
-    (Updates(Mutex::new(Inner::new(status))), disabled.is_none())
+    // Only an installation that checks for updates has a kept installer to
+    // read back first (`start`).
+    let restored = tokio::sync::watch::Sender::new(disabled.is_some() || portable);
+    (
+        Updates(Mutex::new(Inner::new(status)), restored),
+        disabled.is_none(),
+    )
 }
 
 pub fn start(app: &Host) {
     let portable = app.updates().0.lock().unwrap().status.portable;
-    let app = app.clone();
-    let _ = std::thread::Builder::new()
-        .name("argus-updates".into())
-        .spawn(move || {
+    let host = app.clone();
+    spawn_worker(
+        std::thread::Builder::new().name("argus-updates".into()),
+        app.updates(),
+        move || {
+            let app = host;
             if !portable {
                 restore(&app);
+                app.updates().1.send_replace(true);
             }
             std::thread::sleep(FIRST_CHECK);
             loop {
@@ -205,7 +214,21 @@ pub fn start(app: &Host) {
                 }
                 std::thread::sleep(TICK);
             }
-        });
+        },
+    );
+}
+
+/// Runs `work` on a thread from `builder`. Without that thread nothing reads
+/// the installer kept from the last run back (`restore`), so checks must not
+/// wait for it (`restored`).
+fn spawn_worker(
+    builder: std::thread::Builder,
+    updates: &Updates,
+    work: impl FnOnce() + Send + 'static,
+) {
+    if builder.spawn(work).is_err() {
+        updates.1.send_replace(true);
+    }
 }
 
 pub fn status(app: &Host) -> UpdateStatus {
@@ -558,6 +581,7 @@ async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<U
 /// newer one replaces it. What it finds after a reset (another channel) is
 /// dropped, and it looks again; nothing it finds changes a starting install.
 pub async fn check(app: &Host) {
+    restored(app.updates()).await;
     // A quiet check leaves the state as it is, so the state alone cannot keep
     // two checks from running at once. Release builds abort on a panic, so
     // `checking` needs no guard against unwinding.
@@ -572,6 +596,16 @@ pub async fn check(app: &Host) {
             None => break,
         }
     }
+}
+
+/// Waits until the installer kept from the last run has been read back
+/// (`start`). What a check finds decides about that installer: a check
+/// before it would not see it, so could not withdraw it, and `restore`,
+/// finding that check under way, would leave it on disk to be offered at
+/// the next start.
+async fn restored(updates: &Updates) {
+    // The sender lives as long as `updates`.
+    let _ = updates.1.subscribe().wait_for(|done| *done).await;
 }
 
 async fn check_once(app: &Host, generation: u64) {
@@ -661,41 +695,32 @@ async fn check_once(app: &Host, generation: u64) {
     let signed = signed_notes(&update.raw_json);
     let releases = notes_for(signed.as_ref(), &TrustedKeys::embedded(), &update.version);
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
-    let mut already = false;
-    let mut portable = false;
-    // The offer a failed download of a newer release falls back to.
-    let mut previous = None;
-    let applies = update_found(app, generation, |inner| {
+    let found = UpdateStatus {
+        version: Some(update.version.clone()),
+        releases: releases.clone(),
+        date,
+        checked_at: Some(now),
+        source: Some(source),
+        ..Default::default()
+    };
+    let mut taken = None;
+    update_found(app, generation, |inner| {
         inner.next_check = now + CHECK_EVERY_MS;
-        portable = inner.status.portable;
-        already = inner
-            .ready
-            .as_ref()
-            .is_some_and(|r| r.version == update.version && r.signature == update.signature);
-        if inner.ready.is_some() && !already && inner.status.state == UpdatePhase::Ready {
-            previous = Some(inner.status.clone());
-        }
-        let size = if already { inner.status.total } else { None };
-        inner.status = UpdateStatus {
-            state: if already {
-                UpdatePhase::Ready
-            } else if inner.status.portable {
-                UpdatePhase::Available
-            } else {
-                UpdatePhase::Downloading
-            },
-            version: Some(update.version.clone()),
-            releases: releases.clone(),
-            date,
-            received: size.unwrap_or_default(),
-            total: size,
-            checked_at: Some(now),
-            source: Some(source),
-            portable: inner.status.portable,
-            ..Default::default()
-        };
+        taken = Some(take_up(inner, found, &update.signature));
     });
-    if !applies || already || portable {
+    let Some(TakenUp {
+        download,
+        previous,
+        withdrawn,
+    }) = taken
+    else {
+        return;
+    };
+    // Gone before the download, so that a restart cannot offer it again.
+    if withdrawn {
+        discard(app);
+    }
+    if !download {
         return;
     }
 
@@ -796,16 +821,75 @@ async fn check_once(app: &Host, generation: u64) {
         }
     }
     log::warn!("update download failed: {}", causes.join("; "));
+    let error = tr!("updater.downloadFailed", error = join(&failures));
     update_found(app, generation, |inner| {
         inner.next_check = now + RETRY_AFTER_MS;
-        match previous.take().filter(|_| inner.ready.is_some()) {
-            Some(offer) => inner.status = offer,
-            None => {
-                inner.status.state = UpdatePhase::Error;
-                inner.status.error = Some(tr!("updater.downloadFailed", error = join(&failures)));
-            }
-        }
+        download_failed(inner, previous, error);
     });
+}
+
+/// What offering a release a check found leaves to do.
+struct TakenUp {
+    /// Download its installer: not the one kept already, and this is an
+    /// installation.
+    download: bool,
+    /// The offer a failed download falls back to: the installer kept for an
+    /// older release.
+    previous: Option<UpdateStatus>,
+    /// The installer kept was of a newer release, withdrawn since: it is no
+    /// longer offered, and its files go.
+    withdrawn: bool,
+}
+
+/// Offers the release a check found: `found` has its version, notes and
+/// source, `signature` is its installer's.
+fn take_up(inner: &mut Inner, found: UpdateStatus, signature: &str) -> TakenUp {
+    let withdrawn = inner.ready.as_ref().is_some_and(|r| {
+        found
+            .version
+            .as_deref()
+            .is_some_and(|version| ranks_above(&r.version, version))
+    });
+    if withdrawn {
+        inner.ready = None;
+    }
+    let kept = inner.ready.as_ref().is_some_and(|r| {
+        found.version.as_deref() == Some(r.version.as_str()) && r.signature == signature
+    });
+    let previous = (inner.ready.is_some() && !kept && inner.status.state == UpdatePhase::Ready)
+        .then(|| inner.status.clone());
+    let size = if kept { inner.status.total } else { None };
+    let portable = inner.status.portable;
+    inner.status = UpdateStatus {
+        state: if kept {
+            UpdatePhase::Ready
+        } else if portable {
+            UpdatePhase::Available
+        } else {
+            UpdatePhase::Downloading
+        },
+        received: size.unwrap_or_default(),
+        total: size,
+        portable,
+        ..found
+    };
+    TakenUp {
+        download: !kept && !portable,
+        previous,
+        withdrawn,
+    }
+}
+
+/// The found release's installer did not download: the installer kept for an
+/// older release stays offered, or the check failed with `error`.
+fn download_failed(inner: &mut Inner, previous: Option<UpdateStatus>, error: String) {
+    match previous.filter(|_| inner.ready.is_some()) {
+        Some(offer) => inner.status = offer,
+        None => {
+            inner.status.state = UpdatePhase::Error;
+            inner.status.error = Some(error);
+        }
+    }
 }
 
 fn updates_dir(app: &Host) -> Option<PathBuf> {
@@ -904,6 +988,19 @@ fn newer(version: &str, than: &str) -> bool {
     }
 }
 
+/// Whether release `version` ranks above `than` by SemVer precedence, which
+/// leaves build metadata out: of two builds of one release, neither was
+/// withdrawn for the other.
+fn ranks_above(version: &str, than: &str) -> bool {
+    match (
+        semver::Version::parse(version),
+        semver::Version::parse(than),
+    ) {
+        (Ok(a), Ok(b)) => a.cmp_precedence(&b).is_gt(),
+        _ => false,
+    }
+}
+
 /// Offers an installer kept from an earlier run after checking it again, or
 /// removes it once its version is installed or no longer belongs to the
 /// chosen channel.
@@ -951,8 +1048,8 @@ fn restore(app: &Host) {
     };
     let releases = notes_for(pending.signed_notes.as_ref(), &keys, &pending.version);
     update_status(app, |inner| {
-        // A check that already got further wins, and a reset (another
-        // channel) meanwhile removed the installer.
+        // No check runs before this (`restored`); a reset (another channel)
+        // meanwhile removed the installer.
         if inner.status.state != UpdatePhase::Idle || inner.generation != generation {
             return;
         }
@@ -1790,6 +1887,99 @@ mod tests {
         inner.install_failed(true, Some("changed".into()));
         assert_eq!(inner.status.state, UpdatePhase::Error);
         assert!(inner.ready.is_none());
+    }
+
+    /// A check that finds an older release than the installer kept, still
+    /// newer than this copy (the manifest went back: the kept release was
+    /// withdrawn), offers the kept one no more, even when the older release
+    /// then fails to download. A newer release's failed download leaves the
+    /// kept one offered.
+    #[test]
+    fn a_withdrawn_release_is_not_offered_again() {
+        let found = |version: &str| UpdateStatus {
+            version: Some(version.into()),
+            ..Default::default()
+        };
+        let mut inner = ready("0.9.0");
+        let taken = take_up(&mut inner, found("0.8.0"), "");
+        assert!(taken.download);
+        assert!(taken.withdrawn, "its files go too");
+        download_failed(&mut inner, taken.previous, "failed".into());
+        assert_eq!(
+            (inner.status.state, inner.status.version.as_deref()),
+            (UpdatePhase::Error, Some("0.8.0"))
+        );
+        assert!(inner.ready.is_none());
+        assert!(inner.start_install().is_none());
+
+        let mut inner = ready("0.8.0");
+        let taken = take_up(&mut inner, found("0.9.0"), "");
+        assert!(taken.download);
+        assert!(!taken.withdrawn);
+        download_failed(&mut inner, taken.previous, "failed".into());
+        assert_eq!(
+            (inner.status.state, inner.status.version.as_deref()),
+            (UpdatePhase::Ready, Some("0.8.0"))
+        );
+        assert_eq!(inner.start_install().unwrap().version, "0.8.0");
+
+        // The kept release found again: nothing to download.
+        let mut inner = ready("0.8.0");
+        let taken = take_up(&mut inner, found("0.8.0"), "");
+        assert!(!taken.download && !taken.withdrawn);
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
+
+        // Another build of the kept release, which ranks the same: not a
+        // withdrawal, so the kept one stays offered should it fail.
+        let mut inner = ready("0.9.0+2");
+        let taken = take_up(&mut inner, found("0.9.0+1"), "");
+        assert!(taken.download);
+        assert!(!taken.withdrawn);
+        download_failed(&mut inner, taken.previous, "failed".into());
+        assert_eq!(
+            (inner.status.state, inner.status.version.as_deref()),
+            (UpdatePhase::Ready, Some("0.9.0+2"))
+        );
+    }
+
+    /// A check waits until the installer kept from the last run is read
+    /// back (`start`), so that it can withdraw that installer as well.
+    #[test]
+    fn checks_wait_for_the_kept_installer() {
+        use futures_util::FutureExt;
+        let updates = Updates(
+            Mutex::new(Inner::new(UpdateStatus::default())),
+            tokio::sync::watch::Sender::new(false),
+        );
+        let mut waiting = Box::pin(restored(&updates));
+        assert!(waiting.as_mut().now_or_never().is_none());
+        *updates.0.lock().unwrap() = ready("0.9.0");
+        updates.1.send_replace(true);
+        assert!(waiting.now_or_never().is_some());
+        let mut inner = updates.0.lock().unwrap();
+        let found = UpdateStatus {
+            version: Some("0.8.0".into()),
+            ..Default::default()
+        };
+        assert!(take_up(&mut inner, found, "").withdrawn);
+        drop(inner);
+        // Later checks do not wait.
+        assert!(Box::pin(restored(&updates)).now_or_never().is_some());
+    }
+
+    /// Without the updater's thread (none could be made), nothing reads the
+    /// kept installer back, so checks do not wait for it.
+    #[test]
+    fn checks_do_not_wait_without_the_updater_thread() {
+        use futures_util::FutureExt;
+        let updates = Updates(
+            Mutex::new(Inner::new(UpdateStatus::default())),
+            tokio::sync::watch::Sender::new(false),
+        );
+        // No thread can reserve a stack this large.
+        let builder = std::thread::Builder::new().stack_size(1 << 62);
+        spawn_worker(builder, &updates, || {});
+        assert!(Box::pin(restored(&updates)).now_or_never().is_some());
     }
 
     #[test]
