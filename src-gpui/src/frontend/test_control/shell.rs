@@ -96,6 +96,13 @@ impl Desktop {
             let length = length.as_i64().map(|length| length.clamp(200, 4000) as i32);
             crate::shell::set_test_taskbar_length(length);
         }
+        // How tall the work area is that the taskbar monitor's cards open
+        // in, logical pixels (null for their display's): whether a card
+        // fits then does not depend on the display the test runs on.
+        if let Some(height) = control.get("taskbarWork") {
+            let height = height.as_i64().map(|height| height.clamp(200, 4000) as i32);
+            crate::shell::set_test_taskbar_work(height);
+        }
         // A card of the taskbar monitor, as the pointer resting there opens
         // it: on a reading (its key as saved, "cpu" or "disk@…") or on the
         // mark counting the readings with no room (true); false sends it
@@ -139,6 +146,15 @@ impl Desktop {
             ),
             Some(other) => panic!("no desktop card {other}"),
             None => {}
+        }
+        // Mouse-wheel lines over the middle of the list of the card of
+        // readings left out, as the pointer there turns the wheel; less than
+        // zero scrolls down.
+        if let Some(lines) = control["taskbarCardWheel"].as_f64() {
+            assert!(
+                self.wheel_in_cut_card(lines as f32, cx),
+                "no card of readings left out"
+            );
         }
         // The menu of an application in a reading's card, by its place in
         // the list, as its "⋯" opens it; null closes it.

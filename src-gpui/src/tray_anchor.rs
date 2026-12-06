@@ -66,6 +66,13 @@ impl Anchor {
         self.overflow.map_or(self.icon, |overflow| overflow.rect)
     }
 
+    /// The tallest a flyout fits in the work area, `gap` pixels inside it
+    /// above and below: `place` keeps one no taller wholly inside.
+    pub fn tallest(&self, gap: i32) -> i32 {
+        let [_, top, _, bottom] = self.work;
+        (bottom - top - 2 * gap).max(0)
+    }
+
     /// The top-left corner of a flyout `width` × `height` pixels: `gap`
     /// pixels off the taskbar (or the hidden icons flyout, when the icon is
     /// in it), centred on the icon along the taskbar, and at least `gap`
@@ -177,6 +184,33 @@ mod tests {
     fn a_flyout_larger_than_the_room_keeps_its_top_left_inside() {
         let a = anchor([1700, 1040, 1724, 1072], [0, 0, 1920, 1032]);
         assert_eq!(a.place(400, 2000, 12), (1508, 12));
+    }
+
+    #[test]
+    fn a_flyout_as_tall_as_the_work_area_allows_lies_wholly_inside_it() {
+        let inside = |a: Anchor, width: i32| {
+            let height = a.tallest(12);
+            let (x, y) = a.place(width, height, 12);
+            let [left, top, right, bottom] = a.work;
+            x >= left + 12 && y >= top + 12 && x + width <= right - 12 && y + height <= bottom - 12
+        };
+        let bottom = anchor([1700, 1040, 1724, 1072], [0, 0, 1920, 1032]);
+        assert_eq!(bottom.tallest(12), 1008);
+        assert!(inside(bottom, 252));
+        // Over the hidden icons flyout, it may cover the flyout instead.
+        let overflow = Anchor {
+            overflow: Some(Overflow {
+                rect: [1600, 876, 1756, 1032],
+                window: 1,
+            }),
+            ..anchor([1700, 980, 1724, 1004], [0, 0, 1920, 1032])
+        };
+        assert!(inside(overflow, 252));
+        // Beside a taskbar on the left, and under one at the top.
+        assert!(inside(anchor([8, 900, 40, 924], [48, 0, 1920, 1080]), 252));
+        let top = anchor([1700, 8, 1724, 40], [0, 48, 1920, 1080]);
+        assert_eq!(top.tallest(12), 1008);
+        assert!(inside(top, 252));
     }
 
     #[test]

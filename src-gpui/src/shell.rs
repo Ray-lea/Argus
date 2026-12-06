@@ -515,12 +515,40 @@ pub fn taskbar_hovered() -> Option<(TaskbarTarget, Anchor)> {
 /// taskbar monitor shows it, as if the pointer rested there: for tests,
 /// whose instances do not receive the system's pointer (`taskbarCard`).
 pub fn rest_on_test_taskbar(target: TaskbarTarget) -> Option<(TaskbarTarget, Anchor)> {
-    let spot = taskbar::spot(&target)
+    let (target, anchor) = taskbar::spot(&target)
         .map(|(block, rect)| (block, anchor_of(rect)))
         .or_else(|| taskbar_monitor_anchor().map(|anchor| (target, anchor)))?;
     // Synthetic rests bypass the native Rest message that arms the close event.
     RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
-    Some(spot)
+    Some((target, test_work(anchor, *TEST_WORK.lock().unwrap())))
+}
+
+/// How tall the work area is that a test's cards of the taskbar monitor
+/// open in, logical pixels; none for their display's (`taskbarWork`).
+static TEST_WORK: Mutex<Option<i32>> = Mutex::new(None);
+
+/// Has a test's cards of the taskbar monitor open in a work area `height`
+/// logical pixels tall, or in their display's for none: what fits in a
+/// card then does not depend on the display the test runs on.
+pub fn set_test_taskbar_work(height: Option<i32>) {
+    *TEST_WORK.lock().unwrap() = height;
+}
+
+/// `anchor` with a work area `height` logical pixels tall, or as it is for
+/// none: its edge by the taskbar kept (the top for a taskbar at the top,
+/// the bottom otherwise), and no taller than the display's.
+fn test_work(mut anchor: Anchor, height: Option<i32>) -> Anchor {
+    let Some(height) = height else {
+        return anchor;
+    };
+    let height = (height as f32 * anchor.scale).round() as i32;
+    let [left, top, right, bottom] = anchor.work;
+    anchor.work = if anchor.edge() == tray_anchor::Edge::Top {
+        [left, top, right, bottom.min(top + height)]
+    } else {
+        [left, top.max(bottom - height), right, bottom]
+    };
+    anchor
 }
 
 /// A test's pointer on `target` of the taskbar monitor, or off the monitor

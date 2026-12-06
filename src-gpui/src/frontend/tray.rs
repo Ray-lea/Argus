@@ -279,6 +279,9 @@ pub(in crate::frontend) struct Flyout {
     /// Each kind's height as last laid out: a flyout opens at it, so it
     /// usually needs no second placement.
     heights: [Option<f32>; 5],
+    /// The list of the card of readings left out, where it is taller than
+    /// the card has room for (`cut_card`); from the top each time it opens.
+    cut_scroll: ScrollHandle,
     /// A card gliding to the reading the pointer moved to, and when a card
     /// of another device began to fade its content in.
     glide: Option<Glide>,
@@ -357,6 +360,7 @@ impl Flyout {
             measured: Rc::new(Cell::new(0.)),
             placed: 0.,
             heights: [None; 5],
+            cut_scroll: ScrollHandle::new(),
             glide: None,
             refill: None,
             detail_menu: None,
@@ -408,6 +412,7 @@ impl Flyout {
         self.readings = readings;
         self.requested = requested;
         self.priming = false;
+        self.cut_scroll = ScrollHandle::new();
         self.detail_menu = None;
         self.detail_rows.borrow_mut().clear();
         self.passive = kind.card() || anchor.overflow.is_some();
@@ -444,6 +449,9 @@ impl Flyout {
                 != readings.detail.as_ref().map(|d| &d.reading)
         {
             self.detail_menu = None;
+        }
+        if self.kind != kind {
+            self.cut_scroll = ScrollHandle::new();
         }
         let card = |kind: Kind, readings: &Readings| {
             (kind, readings.detail.as_ref().map(detail::Detail::card))
@@ -981,8 +989,12 @@ impl Flyout {
 
     /// The readings the taskbar monitor has no room for, while the pointer
     /// rests on it: how many, each in its device's colour with its values
-    /// as the monitor writes them, and where room is made.
-    fn cut_card(&self, p: Palette) -> Div {
+    /// as the monitor writes them, and where room is made. No taller than
+    /// the work area has room for (`Anchor::tallest`): a longer list
+    /// scrolls between the title and the hint.
+    fn cut_card(&self, p: Palette, window: &Window) -> Div {
+        let scale = window.scale_factor();
+        let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         let cut = &self.readings.cut;
         let rows = cut.iter().map(|row| {
             div()
@@ -1005,6 +1017,7 @@ impl Flyout {
                 )
         });
         div()
+            .max_h(px(tallest))
             .px(px(12.))
             .pt(px(9.))
             .pb(px(10.))
@@ -1018,12 +1031,23 @@ impl Flyout {
                     .child(cut_title(cut.len())),
             )
             .child(
+                // Its scrollbar goes in the card's right padding, clear of
+                // the values.
                 div()
+                    .id("tray-cut-list")
+                    .relative()
+                    .min_h_0()
                     .mt(px(6.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .children(rows),
+                    .mr(px(-12.))
+                    .pr(px(12.))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.cut_scroll)
+                    .child(scrollbar::scrollbar(
+                        "tray-cut-scrollbar",
+                        &self.cut_scroll,
+                        p.dark,
+                    ))
+                    .child(div().flex().flex_col().gap(px(3.)).children(rows)),
             )
             .child(
                 div()
@@ -1361,7 +1385,7 @@ impl Render for Flyout {
             Kind::Card => self.card(p, window, cx),
             Kind::Panel => self.panel(p, cx),
             Kind::Monitor => self.monitor_panel(p, window, cx),
-            Kind::Cut => self.cut_card(p),
+            Kind::Cut => self.cut_card(p, window),
             Kind::Detail => self.detail_card(p, cx),
         };
         let content = match self.refilled() {
@@ -1437,13 +1461,32 @@ impl Desktop {
             })
         });
         let Some(open) = &self.tray.open else {
-            return json!({"visible":false,"panel":false,"samplingShown":sampling_shown});
+            return json!({"visible":false,"panel":false,"samplingShown":sampling_shown,"cutScrolls":false,"cutEnd":false});
         };
         let flyout = open.flyout.read(cx);
         let detail = flyout
             .showing(Some(Kind::Detail))
             .then(|| flyout.readings.detail.as_ref().map(detail::Detail::inspect))
             .flatten();
+        let rect = crate::shell::flyout::rect(flyout.hwnd);
+        let [left, top, right, bottom] = flyout.anchor.work;
+        let in_work = rect[0] >= left && rect[1] >= top && rect[2] <= right && rect[3] <= bottom;
+        let cut_scrolls =
+            flyout.showing(Some(Kind::Cut)) && f32::from(flyout.cut_scroll.max_offset().y) >= 0.5;
+        // That list scrolled to its end: the column of its rows, after its
+        // scrollbar, ends at the list's bottom, inside the window.
+        let cut_end = flyout.showing(Some(Kind::Cut)) && {
+            let list = &flyout.cut_scroll;
+            let bottom = f32::from(list.bounds().bottom());
+            let offset = f32::from(list.offset().y);
+            let rows = list.children_count().checked_sub(1);
+            rows.and_then(|rows| list.bounds_for_item(rows))
+                .is_some_and(|rows| {
+                    offset <= 0.5 - f32::from(list.max_offset().y)
+                        && f32::from(rows.bottom()) + offset <= bottom + 0.5
+                        && bottom <= flyout.placed + 0.5
+                })
+        };
         json!({
             "visible": crate::shell::flyout::visible(flyout.hwnd),
             "panel":flyout.showing(Some(Kind::Panel)),
@@ -1456,7 +1499,13 @@ impl Desktop {
             // A card on its way from one reading to another, and its
             // place on screen now (physical pixels).
             "gliding":flyout.glide.is_some(),
-            "rect":crate::shell::flyout::rect(flyout.hwnd),
+            "rect":rect,
+            // Wholly inside its display's work area, and whether the card
+            // of the readings left out scrolls its list there, and has it
+            // scrolled to its last reading.
+            "inWork":in_work,
+            "cutScrolls":cut_scrolls,
+            "cutEnd":cut_end,
             "samplingShown":sampling_shown,
         })
     }
@@ -1926,6 +1975,33 @@ impl Desktop {
                 for input in inputs {
                     window.dispatch_event(input, cx);
                 }
+            });
+            window.refresh();
+        });
+        true
+    }
+
+    /// A test's mouse wheel turned `lines` over the middle of the list of
+    /// the card of readings left out (`taskbarCardWheel`), less than zero
+    /// down. False when that card does not show.
+    pub(in crate::frontend) fn wheel_in_cut_card(&mut self, lines: f32, cx: &mut App) -> bool {
+        let Some(open) = self.tray.open.clone() else {
+            return false;
+        };
+        let flyout = open.flyout.read(cx);
+        if !flyout.showing(Some(Kind::Cut)) {
+            return false;
+        }
+        let event = ScrollEvent {
+            position: flyout.cut_scroll.bounds().center(),
+            delta: ScrollDelta::Lines(point(0., lines)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        };
+        let _ = open.window.update(cx, move |_, window, cx| {
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
             });
             window.refresh();
         });
