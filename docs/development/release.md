@@ -588,7 +588,13 @@ ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。
 
 发布工作流在上传 Release 之前运行 `node scripts/update-acceptance.mjs`（`accept` 任务，x64 与 ARM64 各一次）。脚本先运行新构建的 `argus.exe --argus-verify-update <清单> <文件夹>`，按程序内置的公钥核对清单中的每个安装包与更新内容。列有后量子公钥时，这项检查要求 ML-DSA 签名通过，与客户端是否只记录结果无关。
 
-随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，按该版本的 `SHA256SUMS.txt` 核对后，用它们做同样的检查。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
+随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，用它们做同样的检查。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
+
+`SHA256SUMS.txt` 与 EXE 来自同一个 Release，能替换 EXE 的人也能替换它。因此运行已发布的 EXE 之前，脚本还要求以下各项全部成立，否则该版本记为失败，不运行它：
+
+- 同一版本的安装包按 `resources/app.json` 中的公钥通过 `release.mjs check-signature`，签名取自通道清单，绑定版本号。
+- 用 7-Zip 从安装包中取出的 `$PLUGINSDIR\argus-installer.exe` 与 EXE 逐字节相同。
+- EXE 的 PE 机器类型与架构相符。
 
 ## 更新通道
 
