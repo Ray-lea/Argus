@@ -1745,7 +1745,9 @@ impl Desktop {
                     ),
                 )
             })
-            .child(if recording_off {
+            .child(if self.held.settings.unread {
+                div().child(label("app.settingsUnread")).into_any_element()
+            } else if recording_off {
                 let text = label("history.off");
                 let (before, rest) = text.split_once("<link>").unwrap_or((&text, ""));
                 let (link, after) = rest.split_once("</link>").unwrap_or((rest, ""));

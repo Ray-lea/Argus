@@ -17,6 +17,15 @@ impl Desktop {
     /// The show/hide hotkey: the combination and a switch on top; below,
     /// while recording, confirming or refusing, what is going on.
     pub(super) fn hotkey_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.held.settings.unread {
+            return self.setting_text(
+                "hotkey",
+                "KeyboardIcon",
+                "settings.hotkey.title",
+                "app.settingsUnread",
+                vec![],
+            );
+        }
         let p = self.nav.palette;
         let card = &self.overlay.hotkey;
         let mode = card.mode;
@@ -378,7 +387,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overlay.hotkey.mode != HotkeyMode::Idle {
+        if self.held.settings.unread || self.overlay.hotkey.mode != HotkeyMode::Idle {
             return;
         }
         self.overlay.hotkey.session += 1;

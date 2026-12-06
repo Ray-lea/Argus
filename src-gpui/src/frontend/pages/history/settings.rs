@@ -78,6 +78,16 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.held.settings.unread {
+            cards.push(self.setting_text(
+                "history",
+                "HistoryIcon",
+                "settings.data.history.title",
+                "app.settingsUnread",
+                vec![],
+            ));
+            return;
+        }
         let usage = self.held.history_usage.get();
         cards.push(self.history_recording_card(window, cx));
         cards.push(self.history_record_card(usage, cx));

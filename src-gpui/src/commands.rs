@@ -831,7 +831,20 @@ mod tests {
             .open(&file)
             .unwrap();
         let unread = host(SettingsStore::load_waiting(file.clone(), Duration::ZERO));
-        assert!(unwrap_settings(execute(&unread, AppCommand::GetSettings).unwrap()).unread);
+        let view = unwrap_settings(execute(&unread, AppCommand::GetSettings).unwrap());
+        assert!(view.unread);
+        assert!(
+            !view.history,
+            "the settings page reports that history is recording"
+        );
+        assert!(
+            !view.hotkey_enabled,
+            "the settings page reports an active global hotkey"
+        );
+        assert!(
+            !view.update_check,
+            "the settings page reports automatic checks are enabled"
+        );
         assert!(matches!(
             watch(&unread, WatchAction::Status),
             Ok(AppReply::WatchProcess(None))
