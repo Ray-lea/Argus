@@ -2155,6 +2155,9 @@ impl Desktop {
             "page": h.source.as_str(),
             "follow": h.follow,
             "picker": h.picker.is_some(),
+            "pickerState": h.picker.as_ref().map(|picker| {
+                picker.inspect(self.prefs.get::<bool>("history.overview", false))
+            }),
             "chooser": self.history_chooser_state(cx),
             "ranges": self.history_ranges_active(),
             "axesMoving": h.axes_moving,

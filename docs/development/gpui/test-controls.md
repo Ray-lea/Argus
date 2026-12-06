@@ -29,7 +29,7 @@
 | `dismiss` | `true`：关闭最上层的菜单或对话框 |
 | `settingsSection` | 切到设置页并定位到该分组 |
 | `componentsSection` | 切到组件页并定位到该分组（`tray`、`desktop`、`taskbar`、`thresholds`、`planned`），窗口过窄、不显示左侧列表时同样有效 |
-| `reveal` | 把设置页或组件页中已记录的元素（测试锚点）滚到页面中部，受滚动范围限制，不随分组的顺序变化；左侧列表的标记随之跟随 |
+| `reveal` | 把设置页或组件页中已记录的元素（测试锚点）滚到页面中部，受滚动范围限制，不随分组的顺序变化；左侧列表的标记随之跟随；有对话框时滚动其正文 |
 | `locate` | 如通知中的按钮那样打开设置页，并标出该卡片 |
 | `preference` | 经正常的偏好路径设置任意偏好 |
 | `navPosition` 等偏好名 | `preference` 的简写，见下文 |
@@ -52,6 +52,7 @@
 - `cpuMode`：`overall`、`logical` 为 CPU 概览的整体与多核视图，`details` 为 CPU 详情页。
 - `details`：`"auto"` 为自动，`"closed"` 或 `false` 为关闭，其他值为打开。`detailsWidth` 设置其宽度，如同拖动边缘。
 - `dialog`：种类如 `end`、`priority`、`columns`、`visibility`、`shortcuts`、`historyRange`、`onboarding`、`whatsnew`。完整列表见 `frontend/dialogs.rs` 的 `open_dialog`，`args` 为其参数。
+- `reveal`：锚点名称，锚点在绘制后才有。有对话框打开时改为滚动该对话框的正文，使元素位于正文中部；正文放得下时不滚动。历史页自定义范围对话框的锚点：第一条事件 `history-event-first`、日历最右一列可选的最后一天 `history-day-right`、今天 `history-day-today` 与概览开关 `history-picker-overview`。
 - `locate`：`{ "section", "item" }`，`section` 为 `components` 时打开的是组件页。
 - `preference`：`{ "键": 值 }`，设置已保存的偏好，并将 `filter.<页面>`、`dialog.<字段>`、列宽与排序重置、进程观察及规则开关等界面操作键转发给 `FrontendAction`。
 - 偏好的简写：键名即偏好名，有 `navPosition`、`navExpanded`、`coreFilter`、`diskPage`、`historyPage` 和 `uiMotion`。另有 `windowMotion`、`historyRange`、`netUnit`、`fontSize` 和 `uiScale`。
@@ -293,7 +294,7 @@
 | `performanceScrollY` | 性能页详情卡片的纵向滚动范围，为 0 时内容无需滚动 |
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |
 | `cpuTemperatureHistory` | CPU 温度曲线最近 60 个样本的个数、其中缺测的个数与最新读数 |
-| `history` | 历史页的时间范围、视图区间、选区、曲线、数据点与悬停位置 |
+| `history` | 历史页的时间范围、视图区间、选区、曲线、数据点与悬停位置，以及自定义范围对话框的状态（`pickerState`） |
 | `watch` | 进程观察的 PID、状态、运行次数、数据点与缺测数，以及历史页上的曲线 |
 | `watchAction` | 仅模拟快照：最近一次发出的进程观察操作 |
 | `sections` | 设置页与组件页左侧列表中标出的分组，以及两页卡片的左侧位置与宽度 |
@@ -347,3 +348,7 @@
 `tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。
 
 `tray.inWork` 表示浮层整个位于所在显示器的工作区内（`taskbarWork` 设定时为设定的工作区）。`tray.cutScrolls` 表示列出未显示读数的卡片中，读数列表因卡片的高度限在工作区内而可以滚动；`tray.cutEnd` 表示该列表已滚到末尾，最后一项读数完整显示在列表与浮层之内。卡片未显示时 `tray.cutScrolls` 与 `tray.cutEnd` 均为 `false`。
+
+### 历史页的字段
+
+`history.pickerState` 为自定义范围对话框的状态，对话框未打开时为 `null`。`range` 为待应用的范围（毫秒时间戳，起、止），`column` 为范围首日在日历中的列（0 为周一），`picking` 表示已单击首日、等待单击末日，`overview` 表示是否显示 30 天概览与事件。
