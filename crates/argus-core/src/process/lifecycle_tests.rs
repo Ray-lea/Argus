@@ -1,13 +1,14 @@
-use super::handles::query_handle;
+use super::handles::{Unopened, open_instance, query_handle};
 use super::query::ProcessQuery;
 use super::rates::process_cycles;
 use super::*;
 use crate::identity::NtBirthTicks;
 use crate::meta::MetaStore;
 use crate::nt::query_system_information;
-use crate::util::filetime_ticks;
+use crate::util::{OwnedHandle, filetime_ticks};
 use std::os::windows::{io::AsRawHandle, process::CommandExt};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::Wdk::System::SystemInformation::SystemProcessInformation as SPI_CLASS;
 use windows::Win32::Foundation::{FILETIME, HANDLE};
@@ -107,6 +108,110 @@ fn zero_thread_snapshot(tracker: &mut ProcessTracker, key: (u32, NtBirthTicks), 
     );
 }
 
+/// Like `zero_thread_snapshot`, but each query lists the record `listed`
+/// holds at the time.
+fn listing(
+    tracker: &mut ProcessTracker,
+    first: (u32, NtBirthTicks),
+) -> Arc<Mutex<(u32, NtBirthTicks)>> {
+    let listed = Arc::new(Mutex::new(first));
+    let record = listed.clone();
+    tracker.query = Some(
+        ProcessQuery::spawn(move |buffer| {
+            let key = *record.lock().unwrap();
+            let mut info: crate::nt::SystemProcessInformation = unsafe { std::mem::zeroed() };
+            info.unique_process_id = HANDLE(key.0 as usize as *mut _);
+            info.create_time = key.1.0;
+            unsafe {
+                buffer
+                    .as_mut_ptr()
+                    .cast::<crate::nt::SystemProcessInformation>()
+                    .write(info)
+            };
+            Ok(size_of::<crate::nt::SystemProcessInformation>())
+        })
+        .unwrap(),
+    );
+    listed
+}
+
+/// Denies everyone, this account included, opening `child` even for limited
+/// queries, as Windows does for protected processes and some of other
+/// accounts. Reading its path by PID needs no access.
+fn deny_opening(child: &ChildProcess) {
+    use windows::Win32::Foundation::{HLOCAL, LocalFree};
+    use windows::Win32::Security::Authorization::{
+        ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+    };
+    use windows::Win32::Security::{
+        DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, SetKernelObjectSecurity,
+    };
+    let sddl: Vec<u16> = "D:P(D;;0x1000;;;WD)".encode_utf16().chain([0]).collect();
+    let mut sd = PSECURITY_DESCRIPTOR::default();
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            windows::core::PCWSTR(sddl.as_ptr()),
+            SDDL_REVISION_1,
+            &mut sd,
+            None,
+        )
+    }
+    .unwrap();
+    let set = unsafe {
+        SetKernelObjectSecurity(
+            HANDLE(child.0.as_raw_handle()),
+            DACL_SECURITY_INFORMATION,
+            sd,
+        )
+    };
+    let _ = unsafe { LocalFree(Some(HLOCAL(sd.0))) };
+    set.unwrap();
+}
+
+/// Runs `f` with this thread's access checks made without privileges: CI may
+/// enable SeDebugPrivilege, which opens a process whatever its DACL says.
+fn without_privileges<T>(f: impl FnOnce() -> T) -> T {
+    use windows::Win32::Security::{
+        CreateRestrictedToken, DISABLE_MAX_PRIVILEGE, ImpersonateLoggedOnUser, RevertToSelf,
+        TOKEN_DUPLICATE, TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    struct Revert;
+    impl Drop for Revert {
+        fn drop(&mut self) {
+            if unsafe { RevertToSelf() }.is_err() {
+                std::process::abort();
+            }
+        }
+    }
+    let mut token = HANDLE::default();
+    unsafe {
+        OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_QUERY | TOKEN_DUPLICATE,
+            &mut token,
+        )
+    }
+    .unwrap();
+    let token = OwnedHandle(token);
+    let mut restricted = HANDLE::default();
+    unsafe {
+        CreateRestrictedToken(
+            token.0,
+            DISABLE_MAX_PRIVILEGE,
+            None,
+            None,
+            None,
+            &mut restricted,
+        )
+    }
+    .unwrap();
+    let restricted = OwnedHandle(restricted);
+    unsafe { ImpersonateLoggedOnUser(restricted.0) }.unwrap();
+    let _revert = Revert;
+    f()
+}
+
 #[test]
 fn exited_process_releases_its_cached_handle_and_keeps_final_cycles() {
     let mut child = ChildProcess::start(false);
@@ -155,6 +260,70 @@ fn zero_thread_snapshot_never_gets_a_cached_handle() {
         tracker.tracked.get(&key).unwrap().handle.is_none(),
         "a process first observed after exit acquired a cached handle"
     );
+}
+
+#[test]
+fn a_record_never_takes_the_path_of_the_process_now_holding_its_pid() {
+    let child = ChildProcess::start(false);
+    let key = child.key();
+    let path_of = |record: (u32, NtBirthTicks)| {
+        let mut tracker = ProcessTracker::new(MetaStore::new());
+        zero_thread_snapshot(&mut tracker, record, 0);
+        let rows = fresh_counters(&mut tracker, Instant::now());
+        rows.into_iter()
+            .find(|row| row.pid == record.0)
+            .expect("record was sampled")
+            .path
+    };
+    // The snapshot names an earlier instance that has exited since; its PID
+    // now belongs to the child.
+    let earlier = (key.0, NtBirthTicks(key.1.0 - 10_000_000));
+    assert_eq!(path_of(earlier), None);
+    let own = path_of(key);
+    assert!(
+        own.as_deref()
+            .is_some_and(|path| path.to_ascii_lowercase().ends_with(r"\ping.exe")),
+        "{own:?}"
+    );
+}
+
+#[test]
+fn a_path_read_without_a_handle_waits_for_a_later_snapshot_to_settle_whose_it_is() {
+    let child = ChildProcess::start(false);
+    let key = child.key();
+    deny_opening(&child);
+    let ping = |path: &Option<Arc<str>>| {
+        path.as_deref()
+            .is_some_and(|path| path.to_ascii_lowercase().ends_with(r"\ping.exe"))
+    };
+    without_privileges(|| {
+        assert_eq!(
+            open_instance(key.0, key.1).err(),
+            Some(Unopened::Unchecked),
+            "the fixture must refuse the open"
+        );
+        let path_now = |tracker: &mut ProcessTracker| {
+            fresh_counters(tracker, Instant::now())
+                .into_iter()
+                .find(|row| row.pid == key.0)
+                .expect("record was sampled")
+                .path
+        };
+        // The snapshot names an earlier instance whose PID the child holds
+        // now, which no check can tell without a handle. The path read by
+        // PID is the child's: the next snapshot lists the child instead, so
+        // it never becomes the earlier instance's.
+        let mut tracker = ProcessTracker::new(MetaStore::new());
+        let listed = listing(&mut tracker, (key.0, NtBirthTicks(key.1.0 - 10_000_000)));
+        assert_eq!(path_now(&mut tracker), None);
+        *listed.lock().unwrap() = key;
+        assert_eq!(path_now(&mut tracker), None);
+        // Listed again by a snapshot started after the read, the child held
+        // its PID throughout: the path is its own.
+        let own = path_now(&mut tracker);
+        assert!(ping(&own), "{own:?}");
+        assert!(tracker.path_candidates.is_empty());
+    });
 }
 
 #[test]
