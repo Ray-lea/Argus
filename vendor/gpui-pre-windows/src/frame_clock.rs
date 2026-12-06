@@ -41,6 +41,16 @@ use windows::Win32::{
 #[cfg(test)]
 mod tests;
 
+pub(crate) fn device_needs_recovery(
+    invalidated: &AtomicBool,
+    is_lost: impl FnOnce() -> bool,
+) -> bool {
+    // A resize and the health check can report the same loss. Consume the
+    // pending signal first so later notifications survive for the next tick.
+    let was_invalidated = invalidated.swap(false, Ordering::Acquire);
+    is_lost() || was_invalidated
+}
+
 /// Wakes an idle frame clock: a frame request, a paint, a window opened or
 /// shown, shutdown. An epoch preserves a wake delivered between checking the
 /// windows and entering the wait.

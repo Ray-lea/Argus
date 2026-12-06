@@ -2057,6 +2057,42 @@ mod tests {
                         .is_none(),
                     "overlapping static ink bypassed chart rebaking"
                 );
+                // A disjoint color change can be patched until the chart tile
+                // itself is replaced. Keep the earlier rescale pixel checks on
+                // their original translucent raster.
+                scene.quads[2].bounds.origin.x = ScaledPixels(20.);
+                let patched_color = scene.quads[2].background;
+                scene.quads[2].background = gpui::rgba(0x30708060).into();
+                let background = WindowBackgroundAppearance::Transparent;
+                assert!(renderer.plan_chart_backdrop(&scene, background).is_some());
+
+                let image_key = |id| {
+                    AtlasKey::Image(RenderImageParams {
+                        image_id: ImageId(id),
+                        frame_index: 0,
+                    })
+                };
+                renderer.atlas.finish_page_updates(true);
+                renderer.atlas.remove(&image_key(938_121));
+                let replacement_bytes = vec![255u8; 80 * 80 * 4];
+                let replacement = renderer
+                    .atlas
+                    .get_or_insert_with(image_key(938_122), &mut || {
+                        Ok(Some((
+                            size(DevicePixels(80), DevicePixels(80)),
+                            std::borrow::Cow::Borrowed(&replacement_bytes),
+                        )))
+                    })?
+                    .context("replacement chart tile")?;
+                assert_eq!(replacement, tile);
+                renderer.fresh.extend(renderer.atlas.take_fresh_tiles());
+                let reused_backdrop = renderer.plan_chart_backdrop(&scene, background).is_some();
+                scene.quads[2].background = patched_color;
+                scene.paint_revision += 1;
+                let reused_tree = renderer.update_chart_tree(&scene, background)?;
+                assert_eq!((reused_tree, reused_backdrop), (false, false));
+
+                scene.quads[2].bounds.origin.x = ScaledPixels(125.);
                 scene.scroll_regions.push(ScrollRegion {
                     id: 1,
                     clip: mask.bounds,

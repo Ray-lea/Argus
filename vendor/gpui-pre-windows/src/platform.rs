@@ -485,8 +485,9 @@ impl WindowsPlatform {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
-                    let lost = check_device_lost(&directx_device.device)
-                        || invalidate_devices.fetch_and(false, Ordering::Acquire);
+                    let lost = frame_clock::device_needs_recovery(&invalidate_devices, || {
+                        check_device_lost(&directx_device.device)
+                    });
                     // The application asked for another graphics adapter or
                     // software rendering (`gpui::set_windows_graphics_request`):
                     // the windows move to a new device as they do after a loss.

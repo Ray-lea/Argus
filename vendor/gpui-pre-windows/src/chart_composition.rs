@@ -740,15 +740,21 @@ fn row_phase(top: f32) -> f32 {
 }
 
 impl Layer {
-    fn compatible(&self, scene: &Scene) -> bool {
+    fn compatible(&self, scene: &Scene, fresh: &scene_cache::FreshTiles) -> bool {
+        // Reusing an atlas slot keeps its identity and geometry, but the
+        // composition surface still holds the pixels from its previous upload.
+        let reusable_sprite = |index: usize| {
+            scene
+                .polychrome_sprites
+                .get(index)
+                .filter(|s| !fresh.contains(&(s.tile.texture_id, s.tile.tile_id.0)))
+        };
         match self.content {
-            LayerContent::Dynamic(ref layer) => {
-                scene.polychrome_sprites.get(layer.index).is_some_and(|s| {
-                    let mut value = *s;
-                    value.bounds = layer.template.bounds;
-                    value == layer.template && dynamic_image_supported(s)
-                })
-            }
+            LayerContent::Dynamic(ref layer) => reusable_sprite(layer.index).is_some_and(|s| {
+                let mut value = *s;
+                value.bounds = layer.template.bounds;
+                value == layer.template && dynamic_image_supported(s)
+            }),
             LayerContent::Image {
                 index,
                 size,
@@ -756,7 +762,7 @@ impl Layer {
                 y_phase,
                 ref strips,
                 ..
-            } => scene.polychrome_sprites.get(index).is_some_and(|s| {
+            } => reusable_sprite(index).is_some_and(|s| {
                 let mut value = *s;
                 value.bounds.origin = template.bounds.origin;
                 value == template
@@ -1492,7 +1498,10 @@ impl DirectXRenderer {
             || comp.charts.standard_sdr != Some(true)
             || tree.bar_count != scene.retained_bars.len()
             || comp.charts.output.is_none()
-            || !tree.layers.iter().all(|layer| layer.compatible(scene))
+            || !tree
+                .layers
+                .iter()
+                .all(|layer| layer.compatible(scene, &self.fresh))
         {
             return None;
         }
@@ -1903,7 +1912,11 @@ impl DirectXRenderer {
             comp.charts.skipped = None;
             return Ok(false);
         }
-        if !tree.layers.iter().all(|layer| layer.compatible(scene)) {
+        if !tree
+            .layers
+            .iter()
+            .all(|layer| layer.compatible(scene, &self.fresh))
+        {
             return Ok(false);
         }
         if tree.key != next_key {

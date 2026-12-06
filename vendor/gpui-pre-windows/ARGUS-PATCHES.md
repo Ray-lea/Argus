@@ -28,6 +28,24 @@ Stationary viewports resume chart composition at their settled offset.
 When the optional scroll texture runs out of memory, the completed frame is
 presented and a later scroll retries the allocation.
 
+Both tree replay and background repair in `src/chart_composition.rs` reject
+image and dynamic layers whose atlas slot has been uploaded again. The full
+paint then picks up the new pixels even when the replacement has the same size.
+
+When a hidden window becomes visible with a forced redraw pending, the
+deferred visibility report requests the next vblank for that window
+(`src/events.rs` and `src/paint_messages.rs`). The paint callback consumes
+the flag and restores any dialog or chart visuals detached while hidden.
+
+Closing the last composed dialog commits the swap-chain root while the old
+overlay is still held. `src/composition_overlay.rs` then drops the overlay
+and commits the surface releases before the window can idle on ordinary flips.
+
+The frame clock takes pending resize invalidations before checking the device
+removal reason (`src/platform.rs` and `src/frame_clock.rs`). Both signals can
+trigger one recovery together. A resize reported during the check stays
+pending for the next tick.
+
 When a BGRA flip buffer reaches 16 MiB (4,194,304 pixels), both kinds of flip chain
 use two buffers. Smaller clients use three. Damage history follows the same physical
 rotation after creation and resize.

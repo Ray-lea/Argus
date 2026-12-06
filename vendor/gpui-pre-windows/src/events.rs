@@ -1432,10 +1432,14 @@ impl WindowsWindowInner {
         self.executor
             .spawn(async move {
                 let visibility = this.visibility();
-                if this.state.last_visibility.get() == Some(visibility) {
+                if !paint_messages::update_visibility(
+                    &this.state.last_visibility,
+                    visibility,
+                    this.state.force_render_pending.get(),
+                    &this.state.frame_demand,
+                ) {
                     return;
                 }
-                this.state.last_visibility.set(Some(visibility));
                 if visibility == WindowVisibility::Hidden {
                     if this
                         .state
