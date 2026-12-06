@@ -33,14 +33,17 @@ const INDENT: f32 = 16.;
 /// The dot of a reading's colour before its name.
 const DOT: f32 = 8.;
 
-/// A row's reading and its value now, `name` wide at least (every row's
-/// the same, see `threshold_table`). Its limits ([`limits_part`]) go on a
-/// line of their own where the row has no room for both.
+/// A row's reading and its value now, with `name_width` for the name (every
+/// row's the same, see `threshold_table`). Its limits ([`limits_part`]) go
+/// on a line of their own where the row has no room for both. Alone on a
+/// line narrower than that (a long name in the smallest window), the name is
+/// cut short rather than the value now being pushed past the table's edge,
+/// where it would be cut off.
 fn reading_part(name: impl IntoElement, now: impl IntoElement, name_width: f32) -> Div {
     div()
         .flex_1()
         .flex_basis(px(name_width + GAP + NOW))
-        .min_w(px(name_width + GAP + NOW))
+        .min_w_0()
         .flex()
         .items_center()
         .gap(px(GAP))
@@ -633,9 +636,9 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// A metric's row: its name (`name_width` at least), its value now, its
-    /// limits, its hold, and a button to put back its built-in limits once
-    /// any is set.
+    /// A metric's row: its name (`name_width` where it has room), its value
+    /// now, its limits, its hold, and a button to put back its built-in
+    /// limits once any is set.
     fn threshold_row(
         &mut self,
         metric: Metric,
