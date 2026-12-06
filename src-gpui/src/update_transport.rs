@@ -2,10 +2,13 @@
 //! signatures. Application lifecycle and installation stay in updater.rs.
 use crate::update_signature::{Signatures, TrustedKeys, verify_update};
 use argus_update_signature::{Arch, Artifact};
-use futures_util::StreamExt;
+use futures_util::{Stream, StreamExt};
 use serde_json::Value;
 use std::{fmt, time::Duration};
 use url::Url;
+
+// Both x64 and ARM64 release installers fit comfortably below 512 MiB.
+const MAX_INSTALLER_BYTES: usize = 512 * 1024 * 1024;
 
 #[derive(Debug)]
 pub enum Error {
@@ -134,10 +137,35 @@ fn parse_release(raw: Value, keys: &TrustedKeys) -> Result<Option<Update>, Error
         keys: keys.clone(),
     }))
 }
+async fn read_installer<B: AsRef<[u8]>>(
+    total: Option<u64>,
+    mut stream: impl Stream<Item = Result<B, reqwest::Error>> + Unpin,
+    limit: usize,
+    mut progress: impl FnMut(usize, Option<u64>),
+) -> Result<Vec<u8>, Error> {
+    if total.is_some_and(|length| length > limit as u64) {
+        return Err(Error::ReleaseNotFound);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        let chunk = chunk.as_ref();
+        if chunk.len() > limit - bytes.len() {
+            return Err(Error::ReleaseNotFound);
+        }
+        bytes
+            .try_reserve(chunk.len())
+            .map_err(|_| Error::ReleaseNotFound)?;
+        bytes.extend_from_slice(chunk);
+        progress(chunk.len(), total);
+    }
+    Ok(bytes)
+}
+
 impl Update {
     pub async fn download(
         &self,
-        mut progress: impl FnMut(usize, Option<u64>),
+        progress: impl FnMut(usize, Option<u64>),
         finished: impl FnOnce(),
     ) -> Result<Vec<u8>, Error> {
         let response = client(self.timeout.unwrap_or(Duration::from_secs(300)))?
@@ -146,13 +174,13 @@ impl Update {
             .await?
             .error_for_status()?;
         let total = response.content_length();
-        let mut stream = response.bytes_stream();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
-            bytes.extend_from_slice(&chunk);
-            progress(chunk.len(), total);
-        }
+        let bytes = read_installer(
+            total,
+            response.bytes_stream(),
+            MAX_INSTALLER_BYTES,
+            progress,
+        )
+        .await?;
         let signatures = Signatures {
             minisign: &self.signature,
             pq: self.pq_signature.as_deref(),
@@ -168,6 +196,40 @@ impl Update {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_installer_length_is_rejected_before_reading_the_body() {
+        let mut polled = false;
+        let stream = futures_util::stream::iter([Ok([1u8])]).inspect(|_| polled = true);
+        let result = smol::block_on(read_installer(
+            Some(MAX_INSTALLER_BYTES as u64 + 1),
+            stream,
+            MAX_INSTALLER_BYTES,
+            |_, _| {},
+        ));
+        assert!(matches!(result, Err(Error::ReleaseNotFound)));
+        assert!(!polled);
+    }
+
+    #[test]
+    fn streamed_installer_enforces_the_limit_before_reporting_a_chunk() {
+        for total in [None, Some(2)] {
+            let chunks = [Ok([1, 2]), Ok([3, 4]), Ok([5, 6])];
+            let mut progress = Vec::new();
+            let result = smol::block_on(read_installer(
+                total,
+                futures_util::stream::iter(chunks),
+                4,
+                |size, advertised| progress.push((size, advertised)),
+            ));
+            assert!(matches!(result, Err(Error::ReleaseNotFound)));
+            assert_eq!(progress, [(2, total), (2, total)]);
+        }
+        let chunks = futures_util::stream::iter([Ok([1, 2]), Ok([3, 4])]);
+        let bytes = smol::block_on(read_installer(Some(4), chunks, 4, |_, _| {})).unwrap();
+        assert_eq!(bytes, [1, 2, 3, 4]);
+    }
+
     #[test]
     fn a_manifest_without_a_signed_artifact_cannot_be_offered() {
         // This machine's own platform: on ARM64 an x86_64 entry is no release at all.
