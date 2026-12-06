@@ -170,7 +170,10 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
             "abc مستكشف def",
             vec![0, 1, 2, 3, 14, 12, 10, 8, 6, 4, 16, 17, 18, 19],
         ),
-        ("مستكشف.exe", vec![10, 8, 6, 4, 2, 0, 12, 13, 14, 15]),
+        // A line whose first strong character is right-to-left is a
+        // right-to-left paragraph: the name comes first, from the right.
+        ("مستكشف.exe", vec![13, 14, 15, 12, 10, 8, 6, 4, 2, 0]),
+        ("3 תהליכים", vec![14, 12, 10, 8, 6, 4, 2, 1, 0]),
         ("مستكشف 2", vec![13, 12, 10, 8, 6, 4, 2, 0]),
         ("אבג 123 דה", vec![13, 11, 10, 7, 8, 9, 6, 4, 2, 0]),
         ("a\tאב\tb", vec![0, 1, 4, 2, 6, 7]),
@@ -240,6 +243,80 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn right_to_left_paragraphs_wrap_in_reading_order() -> Result<()> {
+    let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
+    let font = Font {
+        family: "Segoe UI".into(),
+        ..Default::default()
+    };
+    platform_text_system.font_id(&font)?;
+    let text_system =
+        WindowTextSystem::new(Arc::new(TextSystem::new(platform_text_system.clone())));
+    let text = "יש לבחור אפליקציה או תהליך כדי להציג את פרטיהם 2 Chrome.exe";
+    let runs = [TextRun {
+        len: text.len(),
+        font: font.clone(),
+        ..Default::default()
+    }];
+    let wrap_width = px(120.0);
+    let lines = text_system.shape_text(text.into(), px(14.0), &runs, Some(wrap_width), None)?;
+    let layout = &lines[0];
+    assert!(
+        layout.wrap_boundaries().len() >= 2,
+        "{:?}",
+        layout.wrap_boundaries()
+    );
+    // Each line holds the text after the one above it, and fits.
+    let mut line_starts = vec![(0, 0)];
+    line_starts.extend(
+        layout
+            .wrap_boundaries()
+            .iter()
+            .map(|boundary| (boundary.run_ix, boundary.glyph_ix)),
+    );
+    let runs = &layout.unwrapped_layout.runs;
+    let glyphs = runs
+        .iter()
+        .enumerate()
+        .flat_map(|(run_ix, run)| {
+            run.glyphs
+                .iter()
+                .enumerate()
+                .map(move |(glyph_ix, glyph)| ((run_ix, glyph_ix), glyph))
+        })
+        .collect::<Vec<_>>();
+    let mut previous_max = None;
+    for (line_ix, start) in line_starts.iter().enumerate() {
+        let end = line_starts.get(line_ix + 1).copied();
+        let line = glyphs
+            .iter()
+            .filter(|(at, _)| at >= start && end.is_none_or(|end| *at < end))
+            .collect::<Vec<_>>();
+        let min = line.iter().map(|(_, glyph)| glyph.index).min().unwrap();
+        let max = line.iter().map(|(_, glyph)| glyph.index).max().unwrap();
+        if line_ix == 0 {
+            assert_eq!(min, 0);
+        }
+        if let Some(previous_max) = previous_max {
+            assert!(
+                min > previous_max,
+                "line {line_ix} starts before the line above ends"
+            );
+        }
+        previous_max = Some(max);
+        let left = line.first().unwrap().1.position.x;
+        let right = end
+            .and_then(|end| glyphs.iter().find(|(at, _)| *at == end))
+            .map_or(layout.unwrapped_layout.width, |(_, glyph)| glyph.position.x);
+        assert!(
+            right - left <= wrap_width + px(1.0),
+            "line {line_ix} overflows"
+        );
+    }
+    Ok(())
+}
+
 fn native_layout(
     system: &DirectWriteTextSystem,
     font_id: gpui::FontId,
@@ -248,6 +325,7 @@ fn native_layout(
 ) -> Result<IDWriteTextLayout> {
     let state = system.state.read();
     let font = &state.fonts[font_id.0];
+    let right_to_left = gpui::is_right_to_left_paragraph(text);
     let text = text.encode_utf16().collect::<Vec<_>>();
     unsafe {
         let format = system.components.factory.CreateTextFormat(
@@ -273,6 +351,9 @@ fn native_layout(
                 length: text.len() as u32,
             },
         )?;
+        if right_to_left {
+            super::make_right_to_left(&layout)?;
+        }
         Ok(layout)
     }
 }
