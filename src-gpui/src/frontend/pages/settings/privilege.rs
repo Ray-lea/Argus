@@ -344,23 +344,50 @@ impl Desktop {
 
     /// Says once per run that the privileged service stopped while Argus used
     /// it, with a way to its card: the kernel sensors went from readings to
-    /// "service unavailable" (`before`, then the sample just taken), and not
-    /// through a service action of this window's. Otherwise only readings
-    /// that end show it, as when security software stops the service or
-    /// refuses to start it again.
+    /// "service unavailable" (`before`, then the sample just taken), not
+    /// through a service action of this window's, and the service manager
+    /// confirms the stop. A request that outlived its time while the service
+    /// kept running loses the readings just as well; the service manager's
+    /// answer comes off this thread and is taken up at a later sample, while
+    /// the sensors still find no service.
     pub(in crate::frontend) fn notice_service_stop(&mut self, before: Option<&str>) {
+        use futures_util::FutureExt;
+        let now = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str()));
+        let at = self.snapshot.as_ref().map_or(0, |s| s.timestamp);
         let acted = self.overlay.privilege_acted_at;
-        if !service_stopped(
-            before,
-            self.snapshot
-                .as_ref()
-                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
-            acted,
-            self.snapshot.as_ref().map_or(0, |s| s.timestamp),
-        ) || self.overlay.busy.contains("privilege")
+        if now != Some("serviceUnavailable")
+            || before.is_none()
+            || self.overlay.busy.contains("privilege")
             || self.overlay.busy.contains("taskmgr")
             || self.overlay.privilege_stop_noticed
+            || !away_from_service_action(acted, at)
         {
+            self.overlay.privilege_stop_check = None;
+            return;
+        }
+        let lost = stop_transition(before, now);
+        let confirmed = if lost && self.options.fixture.is_some() {
+            // A fixture's service state stands for the service manager's.
+            stopped(self.held.privilege.get().map(|s| s.state))
+        } else {
+            if lost {
+                self.overlay.privilege_stop_check = Some(smol::unblock(|| {
+                    stopped(argus_service::status().ok().map(|status| status.state))
+                }));
+            }
+            let Some(check) = self.overlay.privilege_stop_check.as_mut() else {
+                return;
+            };
+            let Some(confirmed) = check.now_or_never() else {
+                return;
+            };
+            self.overlay.privilege_stop_check = None;
+            confirmed
+        };
+        if !confirmed {
             return;
         }
         self.overlay.privilege_stop_noticed = true;
@@ -796,22 +823,55 @@ impl Desktop {
 /// a second, and a removal stops the service before it finishes.
 const SERVICE_ACTION_GRACE_MS: i64 = 10_000;
 
-/// Whether the sample at `at` says the privileged service stopped under
-/// Argus: the kernel sensors gave readings (`before`) and now find no service
-/// (`now`), and no service action of this window's ended (`acted`) shortly
-/// before. Sensors turned off have no state, and are not a stop.
-fn service_stopped(before: Option<&str>, now: Option<&str>, acted: Option<i64>, at: i64) -> bool {
-    before == Some("ready")
-        && now == Some("serviceUnavailable")
-        && acted.is_none_or(|acted| at - acted > SERVICE_ACTION_GRACE_MS)
+/// Whether the sample at `at` is away from a service action of this
+/// window's that ended at `acted`.
+fn away_from_service_action(acted: Option<i64>, at: i64) -> bool {
+    acted.is_none_or(|acted| at - acted > SERVICE_ACTION_GRACE_MS)
+}
+
+/// Whether the kernel sensors went from readings (`before`) to finding no
+/// service (`now`). Sensors turned off have no state, and are not a stop.
+fn stop_transition(before: Option<&str>, now: Option<&str>) -> bool {
+    before == Some("ready") && now == Some("serviceUnavailable")
+}
+
+/// Whether the service manager tells of a stopped service: stopped,
+/// stopping or removed. Running, starting or no answer is no stop.
+fn stopped(scm: Option<ServiceState>) -> bool {
+    matches!(
+        scm,
+        Some(ServiceState::Stopped | ServiceState::StopPending | ServiceState::NotInstalled)
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AdministratorView, administrator_view, service_stopped};
+    use super::{AdministratorView, administrator_view, stopped};
+
+    #[test]
+    fn only_the_service_manager_confirms_a_stop() {
+        use argus_service::ServiceState::*;
+        // A request that outlived its time while the service kept running.
+        for state in [
+            Some(Running),
+            Some(StartPending),
+            Some(Unavailable),
+            Some(Broken),
+            Some(DeletePending),
+            None,
+        ] {
+            assert!(!stopped(state));
+        }
+        for state in [Stopped, StopPending, NotInstalled] {
+            assert!(stopped(Some(state)));
+        }
+    }
 
     #[test]
     fn a_service_stop_is_one_from_readings_to_none_away_from_own_actions() {
+        let service_stopped = |before, now, acted: Option<i64>, at| {
+            super::stop_transition(before, now) && super::away_from_service_action(acted, at)
+        };
         let ready = Some("ready");
         let gone = Some("serviceUnavailable");
         assert!(service_stopped(ready, gone, None, 50_000));

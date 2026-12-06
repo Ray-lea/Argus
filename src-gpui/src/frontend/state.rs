@@ -319,6 +319,9 @@ pub(in crate::frontend) struct OverlayModalState {
     pub privilege_damage_noticed: bool,
     /// Whether an unexpected service stop warning toast was already shown this run.
     pub privilege_stop_noticed: bool,
+    /// The service manager's answer, still to come, on whether the service
+    /// stopped once the kernel sensors lost it (`Desktop::notice_service_stop`).
+    pub privilege_stop_check: Option<smol::Task<bool>>,
     /// Sample timestamp when the last privileged service action finished.
     pub privilege_acted_at: Option<i64>,
     /// The installed families the font dialog lists.
