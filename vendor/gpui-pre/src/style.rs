@@ -678,6 +678,17 @@ impl Style {
         bounds: Bounds<Pixels>,
         rem_size: Pixels,
     ) -> Option<ContentMask<Pixels>> {
+        self.overflow_mask_sides(bounds, rem_size, false)
+    }
+
+    /// Argus patch: `overflow_mask` for a box whose sides are `mirrored` (see
+    /// `argus_mirror`).
+    pub(crate) fn overflow_mask_sides(
+        &self,
+        bounds: Bounds<Pixels>,
+        rem_size: Pixels,
+        mirrored: bool,
+    ) -> Option<ContentMask<Pixels>> {
         match self.overflow {
             Point {
                 x: Overflow::Visible,
@@ -691,10 +702,12 @@ impl Style {
                     .border_color
                     .is_some_and(|color| !color.is_transparent())
                 {
-                    min.x += self.border_widths.left.to_pixels(rem_size);
-                    max.x -= self.border_widths.right.to_pixels(rem_size);
-                    min.y += self.border_widths.top.to_pixels(rem_size);
-                    max.y -= self.border_widths.bottom.to_pixels(rem_size);
+                    let border =
+                        argus_mirror::edges(self.border_widths.to_pixels(rem_size), mirrored);
+                    min.x += border.left;
+                    max.x -= border.right;
+                    min.y += border.top;
+                    max.y -= border.bottom;
                 }
 
                 let bounds = match (
@@ -730,6 +743,20 @@ impl Style {
         cx: &mut App,
         continuation: impl FnOnce(&mut Window, &mut App),
     ) {
+        let mirrored = crate::is_right_to_left_interface();
+        self.paint_sides(bounds, mirrored, window, cx, continuation);
+    }
+
+    /// Argus patch: `paint` for a box whose sides are `mirrored` (see
+    /// `argus_mirror`).
+    pub(crate) fn paint_sides(
+        &self,
+        bounds: Bounds<Pixels>,
+        mirrored: bool,
+        window: &mut Window,
+        cx: &mut App,
+        continuation: impl FnOnce(&mut Window, &mut App),
+    ) {
         // Argus patch: an element whose hover style only fills it left its
         // two fills here; its background is then a quad that takes the hover
         // fill in place (see `Window::paint_hover_background`).
@@ -751,6 +778,7 @@ impl Style {
             self.corner_radii
                 .to_pixels(rem_size)
                 .clamp_radii_for_quad_size(bounds.size),
+            mirrored,
         );
 
         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
@@ -789,7 +817,8 @@ impl Style {
         continuation(window, cx);
 
         if self.is_border_visible() {
-            let border_widths = argus_mirror::edges(self.border_widths.to_pixels(rem_size));
+            let border_widths =
+                argus_mirror::edges(self.border_widths.to_pixels(rem_size), mirrored);
             let mut background = self.border_color.unwrap_or_default();
             background.a = 0.;
             window.paint_quad(quad(

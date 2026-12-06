@@ -954,6 +954,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Right to left, submenus open to the left.
+        let key = mirror::logical_key(key);
         let Some(popup) = &mut self.overlay.popup else {
             return;
         };

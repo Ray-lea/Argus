@@ -209,13 +209,13 @@ impl Element for Text {
         _inspector_id: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         request_layout: &mut Self::RequestLayoutState,
-        _window: &mut Window,
+        window: &mut Window,
         _cx: &mut App,
     ) -> Self::PrepaintState {
         // Argus patch: not `SharedString`'s prepaint, which reports the text
         // (`Window::report_a11y_text`): with an id, this element is the
         // text's node, and without one it is inaccessible on purpose.
-        request_layout.prepaint(bounds, self.text.as_ref())
+        request_layout.prepaint(bounds, self.text.as_ref(), window)
     }
 
     fn paint(
@@ -274,7 +274,7 @@ impl Element for &'static str {
         window: &mut Window,
         _cx: &mut App,
     ) {
-        text_layout.prepaint(bounds, self);
+        text_layout.prepaint(bounds, self, window);
         // Argus patch: plain strings have no id to report themselves with.
         window.report_a11y_text(self, bounds);
     }
@@ -342,7 +342,7 @@ impl Element for SharedString {
         window: &mut Window,
         _cx: &mut App,
     ) {
-        text_layout.prepaint(bounds, self.as_ref());
+        text_layout.prepaint(bounds, self.as_ref(), window);
         // Argus patch: plain strings have no id to report themselves with.
         window.report_a11y_text(self, bounds);
     }
@@ -562,7 +562,7 @@ impl Element for StyledText {
         window: &mut Window,
         _cx: &mut App,
     ) {
-        self.layout.prepaint(bounds, &self.text);
+        self.layout.prepaint(bounds, &self.text, window);
         // Argus patch: styled text has no id to report itself with.
         window.report_a11y_text(&self.text, bounds);
     }
@@ -602,6 +602,9 @@ pub(super) struct TextLayoutInner {
     /// How far the first line's baseline lies below the top.
     pub(super) baseline: Option<Pixels>,
     pub(super) bounds: Option<Bounds<Pixels>>,
+    /// Argus patch: the alignment the lines are painted with, as prepaint
+    /// found it (`row_offset`).
+    pub(super) align: crate::TextAlign,
 }
 
 /// What a text element's size depends on, and where its measurement is stored for
@@ -797,6 +800,7 @@ impl TextMeasure {
                 size: Some(size),
                 baseline,
                 bounds: None,
+                align: crate::TextAlign::Left,
             });
         }
         (size, baseline)
@@ -822,6 +826,7 @@ impl TextLayoutInner {
             size: self.size,
             baseline: self.baseline,
             bounds: None,
+            align: crate::TextAlign::Left,
         }
     }
 }
@@ -868,13 +873,14 @@ impl TextLayout {
         }
     }
 
-    fn prepaint(&self, bounds: Bounds<Pixels>, text: &str) {
+    fn prepaint(&self, bounds: Bounds<Pixels>, text: &str, window: &Window) {
         let mut element_state = self.0.borrow_mut();
         let element_state = element_state
             .as_mut()
             .with_context(|| format!("measurement has not been performed on {text}"))
             .unwrap();
         element_state.bounds = Some(bounds);
+        element_state.align = crate::painted_align(&window.text_align());
     }
 
     fn paint(&self, text: &str, window: &mut Window, cx: &mut App) {
@@ -963,7 +969,11 @@ impl TextLayout {
                 line_origin.y = line_bottom;
                 line_start_ix += line.len() + 1;
             } else {
-                let position_within_line = position - line_origin;
+                let mut position_within_line = position - line_origin;
+                // Argus patch: each row is painted where its alignment puts it.
+                let row = (position_within_line.y / line_height).max(0.) as usize;
+                position_within_line.x -=
+                    crate::row_offset(&line.layout, row, bounds.size.width, element_state.align);
                 match line.index_for_position(position_within_line, line_height) {
                     Ok(index_within_line) => return Ok(line_start_ix + index_within_line),
                     Err(index_within_line) => return Err(line_start_ix + index_within_line),
@@ -998,7 +1008,12 @@ impl TextLayout {
                 continue;
             } else {
                 let ix_within_line = index - line_start_ix;
-                return Some(line_origin + line.position_for_index(ix_within_line, line_height)?);
+                let mut position = line.position_for_index(ix_within_line, line_height)?;
+                // Argus patch: see `index_for_position`.
+                let row = (position.y / line_height).round() as usize;
+                position.x +=
+                    crate::row_offset(&line.layout, row, bounds.size.width, element_state.align);
+                return Some(line_origin + position);
             }
         }
 
@@ -1406,6 +1421,7 @@ mod tests {
             size: Some(crate::size(crate::px(80.), crate::px(16.))),
             baseline: None,
             bounds: None,
+            align: crate::TextAlign::Left,
         }
     }
 

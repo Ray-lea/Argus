@@ -13,21 +13,8 @@
 //! over it, which follow its time axis, or an element placed where something
 //! was measured or drawn.
 use super::LayoutId;
-use crate::{Pixels, Point, is_right_to_left_interface};
+use crate::is_right_to_left_interface;
 use collections::{FxHashMap, FxHashSet};
-
-
-/// The offset a scrolled container moves its content by. A mirrored container
-/// overflows to the left, so the same scroll position moves its content the
-/// other way: the start of the content is at the right edge, and scrolling
-/// on brings in what lies to the left.
-pub fn mirrored_scroll_offset(offset: Point<Pixels>) -> Point<Pixels> {
-    if is_right_to_left_interface() {
-        Point::new(-offset.x, offset.y)
-    } else {
-        offset
-    }
-}
 
 /// The nodes whose content keeps the physical direction, for one frame.
 #[derive(Default)]
@@ -36,6 +23,8 @@ pub(super) struct Mirror {
     /// Whether a node or one of its ancestors is marked, as worked out while
     /// placing it.
     physical: FxHashMap<LayoutId, bool>,
+    /// The nodes their parent placed as they are, inside a physical part.
+    kept: FxHashSet<LayoutId>,
 }
 
 impl Mirror {
@@ -44,7 +33,7 @@ impl Mirror {
     }
 
     /// Whether the children of `parent`, placed already, are mirrored.
-    fn mirrors_children(&self, parent: LayoutId) -> bool {
+    pub(super) fn mirrors_children(&self, parent: LayoutId) -> bool {
         !self.physical.get(&parent).copied().unwrap_or(false) && !self.marked.contains(&parent)
     }
 
@@ -61,14 +50,22 @@ impl Mirror {
         parent_width: f32,
     ) -> f32 {
         let mirrored = self.mirrors_children(parent);
+        if !mirrored {
+            self.kept.insert(id);
+        }
         self.physical
             .insert(id, !mirrored || self.marked.contains(&id));
-        if mirrored { parent_width - x - width } else { x }
+        if mirrored {
+            parent_width - x - width
+        } else {
+            x
+        }
     }
 
     pub(super) fn clear(&mut self) {
         self.marked.clear();
         self.physical.clear();
+        self.kept.clear();
     }
 }
 
@@ -76,5 +73,19 @@ impl super::TaffyLayoutEngine {
     /// Keeps what node `id` holds in the physical direction (see the module).
     pub fn keep_physical(&mut self, id: LayoutId) {
         self.mirror.mark(id);
+    }
+
+    /// Whether the children of node `id`, placed already, are mirrored: a
+    /// scrolled container overflows to the left then, and scrolling brings in
+    /// what lies there.
+    pub fn mirrors_children(&self, id: LayoutId) -> bool {
+        is_right_to_left_interface() && self.mirror.mirrors_children(id)
+    }
+
+    /// Whether node `id`, placed already, is itself mirrored, as a box: a
+    /// root or a node placed by a mirrored parent, its own content laid out
+    /// left to right or not. Its left and right borders swap then.
+    pub fn mirrors_box(&self, id: LayoutId) -> bool {
+        is_right_to_left_interface() && !self.mirror.kept.contains(&id)
     }
 }

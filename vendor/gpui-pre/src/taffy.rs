@@ -13,7 +13,6 @@ use std::{any::Any, fmt::Debug, ops::Range};
 
 #[path = "taffy/argus_mirror.rs"]
 mod argus_mirror;
-pub use argus_mirror::mirrored_scroll_offset;
 use taffy::{
     TaffyTree, TraversePartialTree as _,
     geometry::{Point as TaffyPoint, Rect as TaffyRect, Size as TaffySize},

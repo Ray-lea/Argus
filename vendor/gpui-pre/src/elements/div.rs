@@ -1970,6 +1970,8 @@ impl Div {
 /// bounds of the children after the layout phase is complete.
 pub struct DivFrameState {
     child_layout_ids: SmallVec<[LayoutId; 2]>,
+    // Argus patch: whether the children are mirrored (`Window::mirrors_children`).
+    layout_id: LayoutId,
 }
 
 /// Interactivity state displayed an manipulated in the inspector.
@@ -2075,7 +2077,11 @@ impl Element for Div {
             )
         });
 
-        (layout_id, DivFrameState { child_layout_ids })
+        let state = DivFrameState {
+            child_layout_ids,
+            layout_id,
+        };
+        (layout_id, state)
     }
 
     #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
@@ -2130,8 +2136,18 @@ impl Element for Div {
             (child_max - child_min).into()
         };
 
-        self.interactivity.content_end = (!request_layout.child_layout_ids.is_empty())
-            .then(|| point(child_max.x - bounds.origin.x, child_max.y - bounds.origin.y));
+        // Argus patch: mirrored children overflow to the left, so their far
+        // edge is the leftmost one, measured from the right.
+        let mirrored = window.mirrors_children(request_layout.layout_id);
+        self.interactivity.physical_sides = !window.mirrors_box(request_layout.layout_id);
+        self.interactivity.content_end = (!request_layout.child_layout_ids.is_empty()).then(|| {
+            let end_x = if mirrored {
+                bounds.right() - child_min.x
+            } else {
+                child_max.x - bounds.origin.x
+            };
+            point(end_x, child_max.y - bounds.origin.y)
+        });
 
         self.interactivity.prepaint(
             global_id,
@@ -2149,7 +2165,11 @@ impl Element for Div {
                 window.with_image_cache(image_cache, |window| {
                     // Argus patch: content overflows to the left of a mirrored
                     // interface, and scrolling brings it in from there.
-                    let scroll_offset = crate::mirrored_scroll_offset(scroll_offset);
+                    let scroll_offset = if mirrored {
+                        point(-scroll_offset.x, scroll_offset.y)
+                    } else {
+                        scroll_offset
+                    };
                     window.with_element_offset(scroll_offset, |window| {
                         if let Some(order_fn) = &self.prepaint_order_fn {
                             let order = order_fn(window, cx);
@@ -2257,6 +2277,10 @@ pub struct Interactivity {
     /// so a child placed before the content origin (an absolutely positioned
     /// overlay at the padding box) does not add to it.
     pub(crate) content_end: Option<Point<Pixels>>,
+    /// Argus patch: whether the element keeps its painted sides in a
+    /// right-to-left interface, as it does inside a part laid out left to
+    /// right (see `crate::style`'s `argus_mirror`). Set by `Div`.
+    pub(crate) physical_sides: bool,
     pub(crate) key_context: Option<KeyContext>,
     pub(crate) focusable: bool,
     pub(crate) tracked_focus_handle: Option<FocusHandle>,
@@ -2436,6 +2460,7 @@ impl Interactivity {
         f: impl FnOnce(&Style, Point<Pixels>, Option<Hitbox>, &mut Window, &mut App) -> R,
     ) -> R {
         self.content_size = content_size;
+        let sides = crate::is_right_to_left_interface() && !self.physical_sides;
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         window.with_inspector_state(
@@ -2511,7 +2536,7 @@ impl Interactivity {
 
                 window.with_text_style(style.text_style().cloned(), |window| {
                     window.with_content_mask(
-                        style.overflow_mask(bounds, window.rem_size()),
+                        style.overflow_mask_sides(bounds, window.rem_size(), sides),
                         |window| {
                             let hitbox = if self.should_insert_hitbox(&style, window, cx) {
                                 Some(window.insert_hitbox(bounds, self.hitbox_behavior))
@@ -2675,6 +2700,7 @@ impl Interactivity {
         f: impl FnOnce(&Style, &mut Window, &mut App),
     ) {
         self.hovered = hitbox.map(|hitbox| hitbox.is_hovered(window));
+        let sides = crate::is_right_to_left_interface() && !self.physical_sides;
         let fills_in_place = self.hover_fills_in_place;
         if fills_in_place {
             window.hover_fills_in_place += 1;
@@ -2730,10 +2756,10 @@ impl Interactivity {
 
                 window.with_element_opacity(style.opacity, |window| {
                     window.pending_hover_background = hover_background;
-                    style.paint(bounds, window, cx, |window: &mut Window, cx: &mut App| {
+                    style.paint_sides(bounds, sides, window, cx, |window, cx| {
                         window.with_text_style(style.text_style().cloned(), |window| {
                             window.with_content_mask(
-                                style.overflow_mask(bounds, window.rem_size()),
+                                style.overflow_mask_sides(bounds, window.rem_size(), sides),
                                 |window| {
                                     window.with_tab_group(tab_group, |window| {
                                         // Register the container's own focus handle *inside* its

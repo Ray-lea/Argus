@@ -2,12 +2,14 @@
 //!
 //! Layout mirrors the interface there (`crate::taffy`'s `argus_mirror`): the
 //! room a box keeps for its left border or padding ends up on its right. Its
-//! borders and rounded corners are painted on the side its room went to.
-use crate::{Corners, Edges, Pixels, is_right_to_left_interface};
+//! borders, rounded corners and the clip inside its border go on the side its
+//! room went to. A box in a part laid out left to right
+//! (`Window::keep_physical_layout`) keeps its sides.
+use crate::{Corners, Edges, Pixels};
 
-/// `corners` with left and right swapped in a right-to-left interface.
-pub(super) fn corners(corners: Corners<Pixels>) -> Corners<Pixels> {
-    if !is_right_to_left_interface() {
+/// `corners` with left and right swapped when the box is `mirrored`.
+pub(super) fn corners(corners: Corners<Pixels>, mirrored: bool) -> Corners<Pixels> {
+    if !mirrored {
         return corners;
     }
     Corners {
@@ -18,9 +20,9 @@ pub(super) fn corners(corners: Corners<Pixels>) -> Corners<Pixels> {
     }
 }
 
-/// `edges` with left and right swapped in a right-to-left interface.
-pub(super) fn edges(edges: Edges<Pixels>) -> Edges<Pixels> {
-    if !is_right_to_left_interface() {
+/// `edges` with left and right swapped when the box is `mirrored`.
+pub(super) fn edges(edges: Edges<Pixels>, mirrored: bool) -> Edges<Pixels> {
+    if !mirrored {
         return edges;
     }
     Edges {

@@ -10,6 +10,7 @@ use std::{ops::Range, sync::Arc};
 #[path = "line/argus_bidi_color.rs"]
 mod argus_bidi_color;
 pub use argus_bidi_color::paint_physical;
+pub(crate) use argus_bidi_color::{mirrored as painted_align, row_offset};
 
 /// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
 ///
@@ -633,6 +634,8 @@ fn paint_line(
                         layout,
                         wraps.peek(),
                     );
+                    // Argus patch: the last line ends where its own start puts it.
+                    first_glyph_x = glyph_origin.x;
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
@@ -835,6 +838,9 @@ fn paint_line_background(
             ),
             origin.y,
         );
+        // Argus patch: where the current line starts, aligned, for the end of
+        // the last one.
+        let mut line_start_x = glyph_origin.x;
         let mut prev_glyph_position = Point::default();
         let mut max_glyph_size = size(px(0.), px(0.));
         for (run_ix, run) in layout.runs.iter().enumerate() {
@@ -873,6 +879,7 @@ fn paint_line_background(
                         layout,
                         wraps.peek(),
                     );
+                    line_start_x = glyph_origin.x;
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
@@ -925,7 +932,7 @@ fn paint_line_background(
             }
         }
 
-        let mut last_line_end_x = origin.x + layout.width;
+        let mut last_line_end_x = line_start_x + layout.width;
         if let Some(boundary) = wrap_boundaries.last() {
             let run = &layout.runs[boundary.run_ix];
             let glyph = &run.glyphs[boundary.glyph_ix];

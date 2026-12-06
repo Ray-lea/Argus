@@ -220,7 +220,7 @@ impl Desktop {
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.nav.nav_width - NAV_KEY_STEP,
                     "right" => this.nav.nav_width + NAV_KEY_STEP,
                     "home" => NAV_MIN_WIDTH,
@@ -361,7 +361,13 @@ impl Desktop {
                     let before = widths[..selected]
                         .iter()
                         .fold(px(0.), |left, width| left + *width + px(2.));
-                    return before + widths[selected] / 2. - marker_width / 2.;
+                    let x = before + widths[selected] / 2. - marker_width / 2.;
+                    // Right to left, the row starts at the right.
+                    return if gpui_kit::gpui::is_right_to_left_interface() {
+                        regions[0].size.width - x - marker_width
+                    } else {
+                        x
+                    };
                 }
                 let chosen = regions[selected + 1];
                 let (id, target) = if top {
@@ -893,9 +899,13 @@ impl Desktop {
             );
         if self.has_search() {
             let regions = *self.nav.toolbar_regions.borrow();
-            let left = regions[0].right() + px(8.);
-            // The row's 4 px inset before the caption buttons, and 8 px more.
-            let right = regions[2].right() - px(12.);
+            // The row's 4 px inset before the caption buttons, and 8 px more;
+            // right to left, the brand is on the right and they on the left.
+            let (left, right) = if gpui_kit::gpui::is_right_to_left_interface() {
+                (regions[2].left() + px(12.), regions[0].left() - px(8.))
+            } else {
+                (regions[0].right() + px(8.), regions[2].right() - px(12.))
+            };
             if right <= left {
                 // No room for the box: forget where it was drawn last.
                 self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
@@ -1547,7 +1557,7 @@ impl Desktop {
             && regions[0].size.width > px(0.)
             && regions[1].size.width > px(0.)
         {
-            let overflow = regions[0].right() - (regions[1].right() - px(BAR_INSET));
+            let overflow = trailing_overflow(regions[0], regions[1]);
             if overflow > px(0.5) && state.level < OWN_ROW {
                 let need = room + overflow;
                 let mut level = state.level;
@@ -2126,17 +2136,17 @@ impl Desktop {
         if let Some((kind, origin, start)) = &self.nav.drag {
             if kind == "details" {
                 self.process.details_width = Self::clamp_details_width(
-                    *start - f32::from(event.position.x - origin.x),
+                    *start - mirror::logical_x(event.position.x - origin.x),
                     window,
                 );
                 cx.notify();
             } else if kind == "perf-sidebar" {
                 self.perf.sidebar_width =
-                    (*start + f32::from(event.position.x - origin.x)).clamp(200., 440.);
+                    (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
                 cx.notify();
             } else if kind == "nav" {
                 self.nav.nav_width =
-                    Self::clamp_nav_width(*start + f32::from(event.position.x - origin.x));
+                    Self::clamp_nav_width(*start + mirror::logical_x(event.position.x - origin.x));
                 cx.notify();
             }
         }
@@ -2349,6 +2359,17 @@ fn track_title(
     }
 }
 
+/// How far the page bar's end controls `trailing` reach past the bar's end
+/// inset: past its right edge, or its left edge in a right-to-left
+/// interface, where they end the row on the left.
+fn trailing_overflow(trailing: Bounds<Pixels>, bar: Bounds<Pixels>) -> Pixels {
+    if gpui_kit::gpui::is_right_to_left_interface() {
+        bar.left() + px(BAR_INSET) - trailing.left()
+    } else {
+        trailing.right() - (bar.right() - px(BAR_INSET))
+    }
+}
+
 /// Measures the page bar's end controls and the bar (`fit_toolbar`), and its
 /// drag stretch for tests. Another page's controls move them on its first
 /// frame: the bar steps to another level (and the desktop draws again) only
@@ -2375,7 +2396,7 @@ fn track_bar(
             let [trailing, bar, _] = *regions.borrow();
             if trailing.size.width > px(0.)
                 && bar.size.width > px(0.)
-                && trailing.right() - (bar.right() - px(BAR_INSET)) > px(0.5)
+                && trailing_overflow(trailing, bar) > px(0.5)
             {
                 window.defer_presentation_until_layout();
             }

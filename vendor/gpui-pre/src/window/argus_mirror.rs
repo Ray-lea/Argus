@@ -15,6 +15,22 @@ impl Window {
             engine.keep_physical(layout_id);
         }
     }
+
+    /// Whether the children of the node `layout_id`, whose bounds were
+    /// fetched this frame, are mirrored.
+    pub(crate) fn mirrors_children(&self, layout_id: LayoutId) -> bool {
+        self.layout_engine
+            .as_ref()
+            .is_some_and(|engine| engine.mirrors_children(layout_id))
+    }
+
+    /// Whether the node `layout_id`, whose bounds were fetched this frame, is
+    /// mirrored as a box.
+    pub(crate) fn mirrors_box(&self, layout_id: LayoutId) -> bool {
+        self.layout_engine
+            .as_ref()
+            .is_some_and(|engine| engine.mirrors_box(layout_id))
+    }
 }
 
 thread_local! {

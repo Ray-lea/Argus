@@ -278,60 +278,14 @@ impl InlineText {
                 }
             }
         };
-        let at_x = at.x + aligned_offset(layout, range.start, window.text_align());
         let middle = if right_to_left {
-            at_x + room / 2.
+            at.x + room / 2.
         } else {
-            at_x - room / 2.
+            at.x - room / 2.
         };
         let left = middle - size.width / 2.;
         part.element
             .prepaint_at(window.pixel_snap_point(point(left, top)), window, cx);
-    }
-}
-
-/// How far right of the text's left edge painting draws the row holding
-/// byte `index`: it aligns each row in the text's box (mirrored in a
-/// right-to-left interface, where text starts on the right), while
-/// `position_for_index` measures from the row's start.
-fn aligned_offset(layout: &TextLayout, index: usize, align: TextAlign) -> Pixels {
-    let align = match align {
-        TextAlign::Left if gpui::is_right_to_left_interface() => TextAlign::Right,
-        TextAlign::Right if gpui::is_right_to_left_interface() => TextAlign::Left,
-        other => other,
-    };
-    if matches!(align, TextAlign::Left) {
-        return px(0.);
-    }
-    // The paragraph holding `index`, and the row of it.
-    let mut start = 0;
-    let Some(line) = layout.line_layouts().into_iter().find(|line| {
-        let found = index <= start + line.len();
-        if !found {
-            start += line.len() + 1;
-        }
-        found
-    }) else {
-        return px(0.);
-    };
-    let row = line
-        .position_for_index(index - start, px(1.))
-        .map_or(0, |at| f32::from(at.y).round() as usize);
-    let edge = |row: usize| {
-        row.checked_sub(1)
-            .and_then(|boundary| line.wrap_boundaries.get(boundary))
-            .map(|boundary| {
-                line.unwrapped_layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix]
-                    .position
-                    .x
-            })
-    };
-    let row_width =
-        edge(row + 1).unwrap_or(line.unwrapped_layout.width) - edge(row).unwrap_or_default();
-    let room = layout.bounds().size.width - row_width;
-    match align {
-        TextAlign::Center => room / 2.,
-        _ => room,
     }
 }
 

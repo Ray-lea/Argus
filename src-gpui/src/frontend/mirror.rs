@@ -75,7 +75,7 @@ impl Element for Physical {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        self.child.prepaint(window, cx);
+        gpui_kit::gpui::paint_physical(|| self.child.prepaint(window, cx));
     }
 
     fn paint(
@@ -89,5 +89,27 @@ impl Element for Physical {
         cx: &mut App,
     ) {
         gpui_kit::gpui::paint_physical(|| self.child.paint(window, cx));
+    }
+}
+
+/// Arrow key `key` as it would move in a left-to-right interface: right to
+/// left, where the interface is its mirror image, "left" goes forward
+/// (toward a submenu, a wider pane on the right) and "right" back.
+pub(in crate::frontend) fn logical_key(key: &str) -> &str {
+    match key {
+        "left" if gpui_kit::gpui::is_right_to_left_interface() => "right",
+        "right" if gpui_kit::gpui::is_right_to_left_interface() => "left",
+        other => other,
+    }
+}
+
+/// `x`, a pointer's x or how far it moved to the right, measured the way a
+/// left-to-right interface runs: right to left, negated, so that a move
+/// toward the end of the line grows it there too.
+pub(in crate::frontend) fn logical_x(x: Pixels) -> f32 {
+    if gpui_kit::gpui::is_right_to_left_interface() {
+        -f32::from(x)
+    } else {
+        f32::from(x)
     }
 }
