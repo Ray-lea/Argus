@@ -1612,12 +1612,17 @@ impl Desktop {
         }
     }
     /// What can be done to the selected service, after the services filter.
+    /// The service is looked up among the rows the list shows: a selected
+    /// service that the filter or the search hides stays selected, but, as
+    /// on the process page (`open_selected_action`), nothing acts on a row
+    /// that does not show.
     fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let services = self.net_lists.services.as_ref();
         let selected = self.process.selected.get(&Page::Services).and_then(|name| {
-            services?
+            self.process
+                .rows
                 .iter()
-                .find(|service| service.name == *name)
+                .find(|row| row.key == *name)
+                .and_then(|row| row.service_info())
                 .map(|service| &**service)
         });
         let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
