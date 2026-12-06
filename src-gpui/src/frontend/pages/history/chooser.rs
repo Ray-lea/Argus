@@ -640,7 +640,7 @@ impl Desktop {
         let panel = div()
             .id("history-chooser")
             .absolute()
-            .left(left)
+            .physical_left(left)
             .when(below, |d| d.top(anchor.bottom() + px(4.)))
             .when(!below, |d| {
                 d.bottom(viewport.height - anchor.top() + px(4.))

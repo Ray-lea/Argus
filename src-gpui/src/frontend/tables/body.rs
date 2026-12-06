@@ -611,25 +611,44 @@ impl Element for Cells {
         let name_width = snapped(frame.name).min(row_width);
         let rest = snapped(px(ROW_INSET * 2.));
         let list_right = (row_width - rest).max(name_width);
+        // A right-to-left row is its left-to-right layout mirrored in the
+        // row's box: the name cell on the right, the columns after it going
+        // leftward, the empty column at the left end.
+        let mirrored = gpui_kit::gpui::right_to_left();
+        let mirror = |from_left: Pixels, width: Pixels| {
+            if mirrored {
+                px(row_width / scale) - from_left - width
+            } else {
+                from_left
+            }
+        };
         let after_name = point(px(name_width / scale), px(0.)) + bounds.origin;
         // The bounds of TableRowCells in the component: the viewport the
         // columns scroll in. Its cells take their height and place from these
         // bounds as they are; the virtual list before it went through its
         // corners, whose float error can tip a centred element's half pixel.
+        let list_size = size(
+            px((list_right - name_width) / scale),
+            px(row_height / scale),
+        );
         let list = Bounds::new(
-            after_name,
-            size(
-                px((list_right - name_width) / scale),
-                px(row_height / scale),
+            point(
+                bounds.origin.x + mirror(px(name_width / scale), list_size.width),
+                after_name.y,
             ),
+            list_size,
         );
         let lane = frame.lane(bounds);
         // What the cells are clipped to: the component's list does not clip
         // them, the box around it and the empty column after it does, so the
         // column the list ends in shows on into that column's space.
+        let clip_size = size(px((row_width - name_width) / scale), px(row_height / scale));
         let clip = Bounds::new(
-            after_name,
-            size(px((row_width - name_width) / scale), px(row_height / scale)),
+            point(
+                bounds.origin.x + mirror(px(name_width / scale), clip_size.width),
+                after_name.y,
+            ),
+            clip_size,
         );
 
         let table = frame.table.clone();
@@ -658,7 +677,11 @@ impl Element for Cells {
                 window,
                 cx,
             );
-            name.prepaint_at(bounds.origin, window, cx);
+            name.prepaint_at(
+                bounds.origin + point(mirror(px(0.), px(name_width / scale)), px(0.)),
+                window,
+                cx,
+            );
         }
 
         // Each cell is a layout root of its own in the component: its place
@@ -671,7 +694,16 @@ impl Element for Cells {
         let cells = window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
             let mut drawn = Vec::with_capacity(cells.len());
             for (scrolled, cell) in cells {
-                let origin = list.origin + point(frame.origins[scrolled] + lane.offset.x, px(0.));
+                // From the list's left edge, as laid out left to right.
+                let from_left = frame.origins[scrolled] + lane.offset.x;
+                let origin = point(
+                    if mirrored {
+                        list.origin.x + list.size.width - from_left - frame.widths[scrolled]
+                    } else {
+                        list.origin.x + from_left
+                    },
+                    list.origin.y,
+                );
                 match cell {
                     Content::Text(mut cell) => {
                         let bounds = Bounds::new(

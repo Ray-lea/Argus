@@ -953,7 +953,7 @@ fn aligned_origin_x(
 
     let line_width = end_of_line - last_glyph_x;
 
-    match align {
+    match crate::argus_direction::text_align(*align) {
         TextAlign::Left => origin.x,
         TextAlign::Center => (origin.x * 2.0 + align_width - line_width) / 2.0,
         TextAlign::Right => origin.x + align_width - line_width,

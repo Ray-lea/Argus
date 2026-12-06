@@ -51,6 +51,32 @@ pub(super) fn design_advances(
         .collect())
 }
 
+/// Sets a right-to-left paragraph on `layout` when `text` has right-to-left
+/// letters in a right-to-left interface, and returns whether it did. DirectWrite
+/// lays such a paragraph out from the right edge of its box, so the box is
+/// the line's own width, measured as it is, with no wrapping: the line then
+/// starts at its right edge and its runs take the places a right-to-left
+/// paragraph gives them.
+pub(super) fn set_paragraph_direction(
+    layout: &IDWriteTextLayout,
+    text: &[u16],
+) -> windows::core::Result<bool> {
+    let has_right_to_left_letters = text
+        .iter()
+        .any(|unit| matches!(*unit, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF));
+    if !has_right_to_left_letters || !gpui::text_right_to_left() {
+        return Ok(false);
+    }
+    unsafe {
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        layout.GetMetrics(&mut metrics)?;
+        layout.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)?;
+        layout.SetMaxWidth(metrics.widthIncludingTrailingWhitespace)?;
+    }
+    Ok(true)
+}
+
 /// The Latin digit glyph and its advance for an ASCII digit `unit` that
 /// DirectWrite shaped as `shaped`, when that is another glyph. In Arabic
 /// text DirectWrite substitutes the Arabic-Indic digits for the digits of

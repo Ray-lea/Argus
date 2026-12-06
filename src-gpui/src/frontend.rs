@@ -10,6 +10,7 @@ mod columns;
 mod command_backend;
 mod diagnostic_summary;
 mod dialogs;
+mod direction;
 mod fixture;
 mod flip;
 mod gpu_usage;
@@ -57,6 +58,7 @@ pub(in crate::frontend) use argus_view_logic::page::Page;
 pub(in crate::frontend) use argus_view_logic::views::{
     ConnectionView, CpuMode, DevicePage, ProcessView,
 };
+use direction::PhysicalEdge as _;
 use gpui_kit::base::Button;
 use gpui_kit::component::{
     ThemeMode, TitleBar,

@@ -55,6 +55,12 @@ impl Locale {
         Self::ArSa,
     ];
 
+    /// Whether the language is written from right to left, which mirrors the
+    /// layout of the interface.
+    pub fn is_right_to_left(self) -> bool {
+        matches!(self, Locale::ArSa)
+    }
+
     pub fn tag(self) -> &'static str {
         match self {
             Locale::ZhCn => "zh-CN",
@@ -473,6 +479,13 @@ mod tests {
         for locale in Locale::ALL {
             let catalog = locale.catalog();
             assert_eq!(keys(catalog), keys(source), "{}", locale.tag());
+        }
+    }
+
+    #[test]
+    fn only_arabic_mirrors_the_layout() {
+        for locale in Locale::ALL {
+            assert_eq!(locale.is_right_to_left(), locale == Locale::ArSa);
         }
     }
 

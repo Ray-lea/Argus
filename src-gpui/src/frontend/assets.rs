@@ -46,6 +46,10 @@ product_icons! {
     "LockIcon" => Lock,
     "PanelIcon" => PanelRight,
     "PanelAutoIcon" => PanelRightDashed,
+    // The mirrors of the directional icons, drawn in a right-to-left layout.
+    "PanelLeftIcon" => PanelLeft,
+    "PanelAutoLeftIcon" => PanelLeftDashed,
+    "ArrowLeftIcon" => ArrowLeft,
     "RunTaskIcon" => SquareTerminal,
     "BotIcon" => Bot,
     "ChevronDown" => ChevronDown,
@@ -160,12 +164,31 @@ const FILLED: &str = "argus/filled/";
 /// The asset path of a product icon in the interface's stroke. A name ending
 /// in `FilledIcon` fills the outline too.
 pub fn icon_path(name: &str) -> SharedString {
+    let name = if gpui_kit::gpui::right_to_left() {
+        mirrored(name)
+    } else {
+        name
+    };
     let prefix = if name.ends_with("FilledIcon") {
         FILLED
     } else {
         STROKED
     };
     format!("{prefix}{}", icon_name(name).path()).into()
+}
+
+/// The icon that stands for `name` in a right-to-left layout: the arrows and
+/// chevrons that point along the reading direction, and the side panel that
+/// sits at the end of it, face the other way.
+fn mirrored(name: &str) -> &str {
+    match name {
+        "ChevronRight" => "ChevronLeft",
+        "ChevronLeft" => "ChevronRight",
+        "GoToIcon" | "ArrowRightIcon" => "ArrowLeftIcon",
+        "PanelIcon" => "PanelLeftIcon",
+        "PanelAutoIcon" => "PanelAutoLeftIcon",
+        _ => name,
+    }
 }
 
 /// A catalog icon in the interface's stroke, its outline filled if asked.

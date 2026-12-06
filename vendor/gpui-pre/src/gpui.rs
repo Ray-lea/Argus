@@ -28,6 +28,8 @@ pub mod profiler;
 mod action;
 mod app;
 mod arena;
+#[path = "argus_direction.rs"]
+mod argus_direction;
 mod asset_cache;
 mod assets;
 mod bounds_tree;
@@ -117,6 +119,9 @@ pub use accesskit::{Action as AccessibleAction, Orientation, Role, Toggled};
 pub use action::*;
 pub use anyhow::Result;
 pub use app::*;
+pub use argus_direction::{
+    right_to_left, set_right_to_left, text_right_to_left, with_left_to_right,
+};
 pub use asset_cache::*;
 pub use assets::*;
 pub use color::*;

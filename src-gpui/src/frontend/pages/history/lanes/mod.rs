@@ -183,8 +183,8 @@ impl Desktop {
             // the compositor only over an opaque backdrop, and draws those
             // over the window material again in every frame.
             .bg(p.chart_surface)
-            .child(lanes)
-            .child(navigator)
+            .child(direction::left_to_right(lanes))
+            .child(direction::left_to_right(navigator))
             .into_any_element()
     }
 

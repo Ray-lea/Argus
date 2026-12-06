@@ -165,7 +165,12 @@ impl Scrollbar {
         let track = match self.axis {
             Axis::Vertical => Bounds::new(
                 point(
-                    viewport.right() - border - px(SIZE),
+                    // On the left edge in a right-to-left layout.
+                    if gpui_kit::gpui::right_to_left() {
+                        viewport.left() + border
+                    } else {
+                        viewport.right() - border - px(SIZE)
+                    },
                     viewport.top() + border + self.margin.0,
                 ),
                 size(px(SIZE), visible - self.margin.0 - self.margin.1),

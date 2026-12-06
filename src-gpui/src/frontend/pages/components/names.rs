@@ -371,7 +371,7 @@ impl Desktop {
         let panel = div()
             .id("taskbar-name")
             .absolute()
-            .left(left)
+            .physical_left(left)
             .when_some(top, |d, top| d.top(top))
             .when_some(bottom, |d, bottom| d.bottom(bottom))
             .w(width)

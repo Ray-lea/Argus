@@ -646,7 +646,7 @@ impl Desktop {
                                     - px(2.)
                                     - theme::dimension("navigationIndicatorHeight"),
                             )
-                            .left(marker_x)
+                            .physical_left(marker_x)
                             .w(marker_width)
                             .h(theme::dimension("navigationIndicatorHeight"))
                             .rounded(px(2.))
@@ -893,9 +893,14 @@ impl Desktop {
             );
         if self.has_search() {
             let regions = *self.nav.toolbar_regions.borrow();
-            let left = regions[0].right() + px(8.);
-            // The row's 4 px inset before the caption buttons, and 8 px more.
-            let right = regions[2].right() - px(12.);
+            // The room between the title and the caption buttons, which a
+            // right-to-left layout turns around.
+            let (left, right) = if gpui_kit::gpui::right_to_left() {
+                (regions[2].left() + px(12.), regions[0].left() - px(8.))
+            } else {
+                // The row's 4 px inset before the caption buttons, and 8 px more.
+                (regions[0].right() + px(8.), regions[2].right() - px(12.))
+            };
             if right <= left {
                 // No room for the box: forget where it was drawn last.
                 self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
@@ -1019,7 +1024,7 @@ impl Desktop {
                         .inset_0(),
                     )
                     .absolute()
-                    .left(centered.max(left).min(right - width))
+                    .physical_left(centered.max(left).min(right - width))
                     .top((height - px(32.)) / 2.)
                     .w(width);
                 toolbar = toolbar.child(search);

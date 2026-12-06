@@ -663,6 +663,10 @@ impl DirectWriteState {
                 break_ligatures = !break_ligatures;
             }
 
+            // Argus patch: a line with right-to-left letters in a right-to-left
+            // interface reads in a right-to-left paragraph, which decides where
+            // its neutral characters and its left-to-right runs go.
+            let paragraph_right_to_left = direct_write_rtl::set_paragraph_direction(&text_layout, text_wide)?;
             let mut runs = Vec::new();
             let mut renderer_context = RendererContext {
                 text_system: self,
@@ -673,6 +677,7 @@ impl DirectWriteState {
                 run_widths: SmallVec::new(),
                 bidirectional: false,
                 retimed: false,
+                paragraph_right_to_left,
                 layout: &text_layout,
                 width: 0.0,
             };
@@ -1317,6 +1322,9 @@ struct RendererContext<'t, 'a, 'b> {
     /// Whether a glyph took an advance other than DirectWrite's, which moves
     /// the runs after it from where DirectWrite put them.
     retimed: bool,
+    /// Whether the line is laid out in a right-to-left paragraph, where a run
+    /// at level zero has its place too and does not follow the one before it.
+    paragraph_right_to_left: bool,
     layout: &'b IDWriteTextLayout,
     width: f32,
 }
@@ -1583,7 +1591,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             } else {
                 SmallVec::new()
             };
-            let start = if glyphrun.bidiLevel == 0 {
+            let start = if glyphrun.bidiLevel == 0 && !context.paragraph_right_to_left {
                 context.width
             } else {
                 baselineoriginx

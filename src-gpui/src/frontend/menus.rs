@@ -1260,7 +1260,7 @@ impl Desktop {
             })
             .role(Role::Menu)
             .absolute()
-            .left(origin.x)
+            .physical_left(origin.x)
             .top(origin.y)
             .w(layout.size.width)
             .flex()

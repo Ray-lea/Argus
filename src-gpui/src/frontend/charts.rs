@@ -1603,7 +1603,8 @@ impl Desktop {
             );
         }
         drop(plot);
-        frame.into_any_element()
+        // Time runs rightward in a chart, in every interface direction.
+        direction::left_to_right(frame).into_any_element()
     }
     /// Lines under a chart naming its series, each with its stroke.
     pub(in crate::frontend) fn legend(&self, entries: Vec<(String, Hsla, bool)>) -> AnyElement {
