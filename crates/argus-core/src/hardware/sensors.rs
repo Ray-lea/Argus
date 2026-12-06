@@ -386,6 +386,10 @@ pub(crate) struct Sensors {
     energy_pdh: Option<BoundedWorker<(), CpuPower>>,
     nominal_mhz: OnceCell<Vec<Option<u32>>>,
     cpu: Arc<CpuInfo>,
+    /// The performance percentages the last sample was given, for the live
+    /// test to check its clocks against the same collection.
+    #[cfg(test)]
+    last_perf: Vec<(String, f64)>,
 }
 
 #[cfg(windows)]
@@ -412,6 +416,8 @@ impl Sensors {
             energy_pdh,
             nominal_mhz: OnceCell::new(),
             cpu,
+            #[cfg(test)]
+            last_perf: Vec::new(),
         }
     }
 
@@ -435,6 +441,10 @@ impl Sensors {
             .cpu_pdh
             .as_mut()
             .and_then(|worker| worker.finish_poll(poll_started, || req));
+        #[cfg(test)]
+        {
+            self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
+        }
         let measured = raw_measured.unwrap_or_else(|| {
             cpu_reading
                 .and_then(|reading| reading.direct_clocks.clone())
@@ -931,9 +941,6 @@ mod tests {
         let named = named_query
             .as_ref()
             .and_then(|q| q.add(w!(r"\Processor Information(*)\Actual Frequency")));
-        let perf_counter = named_query
-            .as_ref()
-            .and_then(|q| q.add(w!(r"\Processor Information(*)\% Processor Performance")));
         let mut buf = AlignedBuf::with_capacity(16 * 1024);
         if let Some(q) = &named_query {
             q.collect();
@@ -981,9 +988,11 @@ mod tests {
                 let mhz = ((delta + base / 2) / base) as u32;
                 println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
                 assert_eq!(sample.cpu_mhz, Some(mhz));
-            } else if let Some(perf) = perf_counter {
-                for (name, percent) in pdh::array_uncapped(perf, &mut buf) {
-                    if let Some(index) = cpu.counter_index(&name)
+            } else {
+                // The percentages of the collection the sample used: another
+                // query collected at another time averages another interval.
+                for (name, percent) in &sensors.last_perf {
+                    if let Some(index) = cpu.counter_index(name)
                         && let Some(base) = sensors.nominal_mhz.get().and_then(|refs| refs[index])
                     {
                         assert_eq!(
