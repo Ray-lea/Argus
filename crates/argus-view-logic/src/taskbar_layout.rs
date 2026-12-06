@@ -148,28 +148,28 @@ impl Group {
 /// Arranges the groups in columns of `rows` cells, each cell with the group
 /// it is of: a group's cells stay together, and single cells share a column
 /// in order.
-fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, &Group)>> {
-    let mut columns: Vec<Vec<(&Cell, &Group)>> = Vec::new();
+fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
+    let mut columns: Vec<Vec<(&Cell, usize)>> = Vec::new();
     // The column a single cell opened, which the next single cell fills.
     let mut open: Option<usize> = None;
-    for group in groups {
+    for (place, group) in groups.iter().enumerate() {
         if rows < 2 {
-            columns.extend(group.cells.iter().map(|cell| vec![(cell, group)]));
+            columns.extend(group.cells.iter().map(|cell| vec![(cell, place)]));
             continue;
         }
         match group.cells.as_slice() {
             [] => {}
             [cell] => match open.take() {
-                Some(index) => columns[index].push((cell, group)),
+                Some(index) => columns[index].push((cell, place)),
                 None => {
                     open = Some(columns.len());
-                    columns.push(vec![(cell, group)]);
+                    columns.push(vec![(cell, place)]);
                 }
             },
             cells => columns.extend(
                 cells
                     .chunks(rows)
-                    .map(|chunk| chunk.iter().map(|cell| (cell, group)).collect()),
+                    .map(|chunk| chunk.iter().map(|cell| (cell, place)).collect()),
             ),
         }
     }
@@ -851,9 +851,8 @@ pub fn lay_out(
 }
 
 /// Lays out `groups` as `lay_out` does, showing only the first readings
-/// that fit in `room` pixels along the taskbar: whole columns of labels,
-/// whole readings in the other styles. None fitting leaves the layout empty
-/// (no width).
+/// that fit in `room` pixels along the taskbar, each whole, and a mark
+/// counting the rest. None fitting leaves the layout empty (no width).
 pub fn lay_out_within(
     groups: &[Group],
     height: i32,
@@ -867,32 +866,41 @@ pub fn lay_out_within(
     let style = if low { Style::Labels } else { look.style };
     let bar_scale = scale;
     let scale = size_scale(height, scale) * look.size.factor();
-    let mut layout = Layout {
-        height,
-        font: font_size(scale),
-        opacity: look.opacity.clamp(60, 100),
-        ..Layout::default()
+    // Lays out `laid`, noting where each reading (each column of labels)
+    // ends.
+    let mut pass = |laid: &[Group]| {
+        let mut layout = Layout {
+            height,
+            font: font_size(scale),
+            opacity: look.opacity.clamp(60, 100),
+            ..Layout::default()
+        };
+        if let Some((reserve, now)) = reserve.as_mut() {
+            reserve.start(layout.font, *now);
+        }
+        let reserve = reserve
+            .as_mut()
+            .map(|(reserve, now)| (&mut **reserve, *now));
+        let mut ends = Ends::default();
+        layout.width = match style {
+            Style::Labels => labels(
+                &mut layout,
+                &mut ends,
+                laid,
+                scale,
+                bar_scale,
+                low,
+                look,
+                fonts,
+                reserve,
+            ),
+            Style::Curves => curves(&mut layout, &mut ends, laid, scale, fonts),
+            Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, fonts, reserve),
+            Style::Figures => figures(&mut layout, &mut ends, laid, scale, fonts, reserve),
+        };
+        (layout, ends)
     };
-    if let Some((reserve, now)) = reserve.as_mut() {
-        reserve.start(layout.font, *now);
-    }
-    let mut ends = Ends::default();
-    layout.width = match style {
-        Style::Labels => labels(
-            &mut layout,
-            &mut ends,
-            groups,
-            scale,
-            bar_scale,
-            low,
-            look,
-            fonts,
-            reserve,
-        ),
-        Style::Curves => curves(&mut layout, &mut ends, groups, scale, fonts),
-        Style::Capsules => capsules(&mut layout, &mut ends, groups, scale, fonts, reserve),
-        Style::Figures => figures(&mut layout, &mut ends, groups, scale, fonts, reserve),
-    };
+    let (mut layout, ends) = pass(groups);
     // The padding after the last reading, as after any.
     let Some(last) = ends.list.last() else {
         return layout;
@@ -903,11 +911,56 @@ pub fn lay_out_within(
         layout.light_shown(groups);
         return layout;
     }
-    // The most readings that fit with the mark after them; where the mark
-    // leaves room for none, those that fit without it.
+    // The first readings shown, in their order: the most that fit with the
+    // mark after them counting the rest; where the mark leaves room for
+    // none, the most that fit without it.
     let mark = Mark::at(scale, height);
+    let cut_after = |layout, ends: &Ends, laid: &[Group], index, cut, more| {
+        CutShort {
+            layout,
+            ends,
+            laid,
+            groups,
+            index,
+            cut,
+            more,
+            mark,
+        }
+        .lay_out(fonts)
+    };
+    if style == Style::Labels && !low && look.rows >= 2 {
+        let mut width = 2 * pad;
+        let mut plain = None;
+        let mut marked = None;
+        for (i, growth) in ends.label_growth.iter().enumerate() {
+            width += growth;
+            if width > room {
+                break;
+            }
+            if plain.is_none() && groups[i].cells.is_empty() {
+                continue;
+            }
+            let shown = i + 1;
+            plain = Some((shown, None));
+            let more = mark.measure(fonts, groups.len() - shown);
+            if width + ends.gap + more.1 <= room {
+                marked = Some((shown, Some(more)));
+            }
+        }
+        let Some((shown, more)) = marked.or(plain) else {
+            return nothing_fits(layout, groups);
+        };
+        let laid = &groups[..shown];
+        let (layout, ends) = pass(laid);
+        return cut_after(layout, &ends, laid, ends.list.len() - 1, Vec::new(), more);
+    }
+    // Elsewhere a reading ends where it ends among all of them: the ends of
+    // the whole layout say where each prefix would.
     let marked = ends.list.iter().enumerate().rev().find_map(|(index, end)| {
-        let cut = left_out(groups, &end.laid).filter(|cut| !cut.is_empty())?;
+        let cut = left_out(groups, &end.laid)?;
+        if cut.is_empty() {
+            return None;
+        }
         let (text, width) = mark.measure(fonts, cut.len());
         (end.x + ends.gap + width + pad <= room).then_some((index, cut, Some((text, width))))
     });
@@ -917,34 +970,73 @@ pub fn lay_out_within(
             (end.x + pad <= room).then_some((index, cut, None))
         })
     });
-    let Some((index, cut, more)) = fit else {
-        layout.runs.clear();
-        layout.tiles.clear();
-        layout.pills.clear();
-        layout.lit.clear();
-        layout.width = 0;
-        layout.cut = keys(groups, 0..groups.len());
-        return layout;
-    };
-    let end = &ends.list[index];
-    layout.runs.truncate(end.runs);
-    layout.tiles.truncate(end.tiles);
-    layout.pills.truncate(end.pills);
-    layout.cut = keys(groups, cut);
-    layout.width = end.x + pad;
-    if let Some((text, width)) = more {
-        let x = end.x + ends.gap;
-        layout.more = Some(mark.place(fonts, text, [x, (height - mark.tall) / 2], width));
-        layout.width = x + width + pad;
+    match fit {
+        Some((index, cut, more)) => cut_after(layout, &ends, groups, index, cut, more),
+        None => nothing_fits(layout, groups),
     }
-    layout.spots = spots_along(
-        groups,
-        &ends.list[..=index],
-        ends.gap,
-        [layout.width, height],
-        layout.more.is_some(),
-    );
-    layout.light_shown(groups);
+}
+
+/// The layout of `laid` (the first of `groups`) cut short after the reading
+/// or column of labels that ends at `index`: those it leaves out (`cut`, by
+/// their places) and the readings after `laid` go, counted by the mark
+/// (`more`: its text and width) where there is one.
+struct CutShort<'a> {
+    layout: Layout,
+    ends: &'a Ends,
+    laid: &'a [Group],
+    groups: &'a [Group],
+    index: usize,
+    cut: Vec<usize>,
+    more: Option<(String, i32)>,
+    mark: Mark,
+}
+
+impl CutShort<'_> {
+    fn lay_out(self, fonts: &impl Fonts) -> Layout {
+        let Self {
+            mut layout,
+            ends,
+            laid,
+            groups,
+            index,
+            cut,
+            more,
+            mark,
+        } = self;
+        let height = layout.height;
+        // The padding after the last reading, as after any.
+        let pad = layout.width - ends.list.last().map_or(0, |last| last.x);
+        let end = &ends.list[index];
+        layout.runs.truncate(end.runs);
+        layout.tiles.truncate(end.tiles);
+        layout.pills.truncate(end.pills);
+        layout.cut = keys(groups, cut.into_iter().chain(laid.len()..groups.len()));
+        layout.width = end.x + pad;
+        if let Some((text, width)) = more {
+            let x = end.x + ends.gap;
+            layout.more = Some(mark.place(fonts, text, [x, (height - mark.tall) / 2], width));
+            layout.width = x + width + pad;
+        }
+        layout.spots = spots_along(
+            laid,
+            &ends.list[..=index],
+            ends.gap,
+            [layout.width, height],
+            layout.more.is_some(),
+        );
+        layout.light_shown(laid);
+        layout
+    }
+}
+
+/// No reading fits: an empty layout (no width), all of them left out.
+fn nothing_fits(mut layout: Layout, groups: &[Group]) -> Layout {
+    layout.runs.clear();
+    layout.tiles.clear();
+    layout.pills.clear();
+    layout.lit.clear();
+    layout.width = 0;
+    layout.cut = keys(groups, 0..groups.len());
     layout
 }
 
@@ -952,6 +1044,8 @@ pub fn lay_out_within(
 /// along the taskbar as they are laid out, and the space between two.
 #[derive(Default)]
 struct Ends {
+    /// Extra width contributed by each group in a two-row label layout.
+    label_growth: Vec<i32>,
     list: Vec<End>,
     /// How many cells of each group (by its place) were laid out so far.
     laid: Vec<usize>,
@@ -1097,6 +1191,9 @@ fn labels(
     ends.gap = gap;
     let mut x = pad;
     let columns = columns(groups, rows);
+    if rows == 2 {
+        ends.label_growth.resize(groups.len(), 0);
+    }
     for (index, column) in columns.iter().enumerate() {
         if index > 0 {
             x += gap;
@@ -1124,31 +1221,36 @@ fn labels(
             .iter()
             .map(|(cell, _)| fonts.width(&cell.value, font, true))
             .collect::<Vec<_>>();
-        let width = column
-            .iter()
-            .zip(&names)
-            .zip(&values)
-            .enumerate()
-            .map(|(row, (((cell, _), name), value))| {
-                let room = held(
-                    &mut reserve,
-                    cell.kept("labels"),
-                    *value,
-                    fonts.width(&cell.widest, font, true),
-                );
-                if tags[row].is_empty() {
-                    room
-                } else {
-                    name + inner + room
+        let mut width = 0;
+        for (row, (((cell, place), name), value)) in
+            column.iter().zip(&names).zip(&values).enumerate()
+        {
+            let room = held(
+                &mut reserve,
+                cell.kept("labels"),
+                *value,
+                fonts.width(&cell.widest, font, true),
+            );
+            let row_width = if tags[row].is_empty() {
+                room
+            } else {
+                name + inner + room
+            };
+            if rows == 2 {
+                // The second row can widen an earlier column without opening a new one.
+                ends.label_growth[*place] += (row_width - width).max(0);
+                if row == 0 && index > 0 {
+                    ends.label_growth[*place] += gap;
                 }
-            })
-            .max()
-            .unwrap_or(0);
+            }
+            width = width.max(row_width);
+        }
         // A lone cell sits in the middle of the column's height.
         let top = (height - column.len() as i32 * line) / 2;
-        for (row, (((cell, group), tag), value)) in
+        for (row, (((cell, place), tag), value)) in
             column.iter().zip(&tags).zip(&values).enumerate()
         {
+            let group = &groups[*place];
             // Under the pointer, the row's line lights up across the
             // column and a little beyond it.
             if let Some(first) = group.cells.first() {
@@ -1188,9 +1290,7 @@ fn labels(
         }
         x += width;
         // The places of the column's groups, one per cell.
-        let places = column
-            .iter()
-            .filter_map(|(_, group)| groups.iter().position(|other| std::ptr::eq(other, *group)));
+        let places = column.iter().map(|(_, place)| *place);
         ends.ended(x, layout, places);
     }
     if columns.is_empty() { 0 } else { x + pad }
@@ -1544,8 +1644,8 @@ fn figures(
 #[cfg(test)]
 mod tests {
     use super::{
-        Cell, Fonts, Group, Level, Look, Paint, Run, Shade, Tone, columns, font_size, lay_out,
-        lay_out_within, size_scale, split,
+        Cell, Fonts, Group, Layout, Level, Look, Paint, Run, Shade, Tone, columns, font_size,
+        lay_out, lay_out_within, size_scale, split,
     };
     use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
 
@@ -1619,7 +1719,7 @@ mod tests {
         }
     }
 
-    fn names(columns: &[Vec<(&Cell, &Group)>]) -> Vec<Vec<String>> {
+    fn names(columns: &[Vec<(&Cell, usize)>]) -> Vec<Vec<String>> {
         columns
             .iter()
             .map(|column| column.iter().map(|(cell, _)| cell.label.clone()).collect())
@@ -1728,6 +1828,83 @@ mod tests {
         assert_eq!(first.cut, ["network", "gpu"]);
         let none = lay_out_within(&groups, 48, 1., labels, &Even, None, 20);
         assert_eq!(none.cut, ["cpu", "memory", "network", "gpu"]);
+    }
+
+    #[test]
+    fn overflow_keeps_the_configured_prefix_when_a_pair_separates_two_singles() {
+        let groups = [
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("MEM", "3%"), "memory"),
+        ];
+        // In full, MEM shares the CPU's column ahead of the rates; cut short,
+        // it does not show while the rates before it are left out.
+        let whole = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        assert!(whole.runs.iter().any(|run| run.text == "MEM"));
+        let layout = lay_out_within(&groups, 48, 1., look(Style::Labels), &Even, None, 150);
+        assert_eq!(layout.cut, ["network", "memory"]);
+        assert_eq!(
+            layout.more.as_ref().map(|more| more.run.text.as_str()),
+            Some("+2")
+        );
+        assert!(layout.runs.iter().any(|run| run.text == "CPU"));
+        assert!(layout.runs.iter().all(|run| run.text != "MEM"));
+        assert!(layout.width <= 150);
+    }
+
+    #[test]
+    fn a_narrow_taskbar_does_not_remeasure_every_hidden_prefix() {
+        struct Count(std::cell::Cell<usize>);
+        impl Fonts for Count {
+            fn width(&self, text: &str, size: i32, value: bool) -> i32 {
+                self.0.set(self.0.get() + 1);
+                Even.width(text, size, value)
+            }
+            fn cap(&self, size: i32) -> f32 {
+                Even.cap(size)
+            }
+        }
+        let fonts = Count(std::cell::Cell::new(0));
+        let groups: Vec<_> = (0..98)
+            .map(|i| keyed(single("CPU", "5%"), &i.to_string()))
+            .collect();
+        let layout = lay_out_within(&groups, 48, 1., look(Style::Labels), &fonts, None, 250);
+        assert_eq!(layout.cut.len(), 94);
+        assert_eq!(layout.more.unwrap().run.text, "+94");
+        assert!(
+            fonts.0.get() < 10 * groups.len(),
+            "{} measurements",
+            fonts.0.get()
+        );
+    }
+
+    /// A later single may widen an earlier column. Leaving it out gives
+    /// the preceding readings the space they would have on their own.
+    #[test]
+    fn overflow_measures_each_prefix_on_its_own() {
+        let groups = [
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("MemoryLong", "3%"), "memory"),
+        ];
+        let labels = look(Style::Labels);
+        let shown = |layout: &Layout, text: &str| layout.runs.iter().any(|run| run.text == text);
+        let mark = |layout: &Layout| layout.more.as_ref().map(|more| more.run.text.clone());
+        // The CPU and the rates with "+1" fit in 270, all three do not.
+        assert!(lay_out(&groups, 48, 1., labels, &Even, None).width > 270);
+        let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 270);
+        assert_eq!(layout.cut, ["memory"]);
+        assert_eq!(mark(&layout).as_deref(), Some("+1"));
+        assert!(shown(&layout, "CPU") && shown(&layout, "1 KB/s"));
+        assert!(!shown(&layout, "MemoryLong"));
+        assert!(layout.width <= 270);
+        // In 150 the CPU's column with the long name in it does not fit,
+        // the CPU's alone does, with "+2".
+        let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 150);
+        assert_eq!(layout.cut, ["network", "memory"]);
+        assert_eq!(mark(&layout).as_deref(), Some("+2"));
+        assert!(shown(&layout, "CPU") && !shown(&layout, "MemoryLong"));
+        assert!(layout.width <= 150);
     }
 
     #[test]
