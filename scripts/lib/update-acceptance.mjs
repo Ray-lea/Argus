@@ -29,12 +29,20 @@ async function noStableRelease(listUrl, request) {
   }
 }
 
-export async function readPublishedChannels(releases, listUrl, request) {
+// scripts/publish-beta.mjs renames beta.json away and the new one into place
+// within moments: a manifest counts as missing after three reads 2 s apart.
+export async function readPublishedChannels(releases, listUrl, request, { pause = (ms) => new Promise((resume) => setTimeout(resume, ms)) } = {}) {
   const manifests = [];
   const missing = [];
   for (const channel of CHANNELS) {
     try {
-      const response = await request(`${releases}/latest/download/${channel}`);
+      let response;
+      for (let read = 1; ; read++) {
+        response = await request(`${releases}/latest/download/${channel}`);
+        if (response.status !== 404 || read === 3) break;
+        await response.body?.cancel();
+        await pause(2000);
+      }
       if (response.status === 404) {
         missing.push(channel);
       } else {

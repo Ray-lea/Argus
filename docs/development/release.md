@@ -600,7 +600,7 @@ ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。
 
 GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.json`（稳定版）与同目录的 `beta.json`（测试版）。官网在 `update.argustask.com` 提供对应清单，发布流程校验版本与签名。
 
-发布稳定版时，两份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 改为指向它，覆盖上传到当前最新的稳定版 Release。
+发布稳定版时，两份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 改为指向它，替换当前最新的稳定版 Release 上的 `beta.json`，见[测试版清单的写入](#测试版清单的写入)。
 
 选择稳定版通道的客户端不接受预发布版本：某条线路的 `latest.json` 给出带预发布后缀的版本时（例如误送了测试版清单），无论该版本高于、等于还是低于已安装版本，都视为该线路检查失败，不按“已是最新版本”处理。**下载线路**为**自动**时继续尝试其他线路；已下载的更新不因误送而撤下。启动时也不恢复稳定版通道下缓存的预发布版本。
 
@@ -612,7 +612,15 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 该组设为 `queue: max`，等待中的发布任务不会被后到的任务取消。按 GitHub 文档 [Control the concurrency of workflows and jobs](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) 的说明，这种队列最多保留 100 个等待的任务，超出的任务会被取消。
 
-测试版发布前，工作流从 GitHub asset API 读取当前清单并按 SemVer 比较，仅当版本高于最新稳定版和当前测试版时才覆盖。旧标签晚完成或重跑时，已发布的新版本仍然保留。当前清单缺失、无效或读取失败时，中止发布。
+测试版发布前，工作流从 GitHub asset API 读取当前清单并按 SemVer 比较，仅当版本高于最新稳定版和当前测试版时才覆盖。旧标签晚完成或重跑时，已发布的新版本仍然保留。当前清单无效、读取失败，或缺失且无法如下文恢复时，中止发布。
+
+`scripts/publish-beta.mjs` 不先删除 `beta.json`：新清单先以 `beta.json.next` 为名上传，再把原清单改名为 `beta.json.previous`、新清单改名为 `beta.json`，最后删除原清单。`beta.json` 只在两次改名之间短暂缺失。其他标签的接受检查恰在此时读到 404 时，每隔 2 秒重读，最多读三次。
+
+上传失败时原清单不受影响。改名失败或没有收到响应时，脚本按资源 id 重新读取两份清单的名称：新清单已名为 `beta.json` 即按写入成功处理；否则原清单恢复原名，发布步骤失败，测试版通道仍提供原来的版本。遇到名称冲突时不再重试；无法确认结果时，错误信息给出两份清单的资源 id。
+
+运行在两次改名之间中断时，`beta.json` 缺失。下次运行在读取当前清单前先恢复它：`beta.json.previous` 的内容可解析且版本不低于最新稳定版时，把它改回 `beta.json`。没有 `beta.json.previous` 时，确认 `beta.json.next` 是高于最新稳定版的预发布清单，再把它改名为 `beta.json`。所选的清单不符合要求时中止，并给出资源 id。此后照常写入，上次留下的 `beta.json.next` 与 `beta.json.previous` 在写入前删除。
+
+写入失败时预发布已经公开，重跑工作流会因 Release 已存在而失败。补写清单时，取该次运行的 `release-publication` 制品中的 `manifest.json`，制品保留一天。设置 `GH_TOKEN` 与 `GITHUB_REPOSITORY` 后，运行 `node scripts/publish-beta.mjs manifest.json`。
 
 查询最新稳定版明确返回 404 时，工作流给出警告，测试版通道收不到更新。网络、权限或 GitHub API 错误会使发布步骤失败，不会当作缺少稳定版而跳过。
 
@@ -695,16 +703,21 @@ gh release delete-asset vX.Y.Z Argus_X.Y.Z_x64-setup.exe
    gh release download vX.Y.W --pattern latest.json --dir rollback   # 最新稳定版
    ```
 
-2. 把文件改名为 `beta.json`：
+2. 把文件改名为 `beta.json.next`，以这个临时名称传回最新稳定版，再下载下来与本地文件比对：
 
    ```bash
-   mv rollback/latest.json rollback/beta.json
+   mv rollback/latest.json rollback/beta.json.next
+   gh release upload vX.Y.W rollback/beta.json.next
+   gh release download vX.Y.W --pattern beta.json.next --output - | cmp - rollback/beta.json.next   # 无输出即相同
    ```
 
-3. 传回最新稳定版，覆盖其中的 `beta.json`：
+3. 查出各资源的 id，按 id 把原有的 `beta.json` 改名为 `beta.json.previous`、把 `beta.json.next` 改名为 `beta.json`，再删除 `beta.json.previous`。不使用 `--clobber`：它先删除原有的 `beta.json` 再上传，上传失败时通道就没有清单。
 
    ```bash
-   gh release upload vX.Y.W rollback/beta.json --clobber
+   gh api repos/Ray-lea/Argus/releases/tags/vX.Y.W --jq '.assets[] | "\(.id) \(.name)"'
+   gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json 的 id> -f name=beta.json.previous
+   gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next 的 id> -f name=beta.json
+   gh release delete-asset vX.Y.W beta.json.previous --yes
    ```
 
 4. 确认测试版通道的清单已回到该稳定版：

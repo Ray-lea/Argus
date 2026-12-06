@@ -41,6 +41,8 @@ const releases = "https://github.com/example/argus/releases";
 const list = "https://api.github.com/repos/example/argus/releases";
 const missing = () => new Response(null, { status: 404 });
 const stable = () => Response.json({ version: "0.7.0" });
+// A 404 is read again after a pause; these tests do not wait.
+const quick = { pause: async () => {} };
 
 test("channel read errors identify the failed feed even when the other feed is valid", async () => {
   const failures = [
@@ -52,14 +54,30 @@ test("channel read errors identify the failed feed even when the other feed is v
   for (const name of ["latest.json", "beta.json"]) {
     for (const [failure, reason] of failures) {
       const request = url => url.endsWith(name) ? failure() : stable();
-      await assert.rejects(readPublishedChannels(releases, list, request),
+      await assert.rejects(readPublishedChannels(releases, list, request, quick),
         error => error.message.includes(name) && error.message.includes(reason));
     }
   }
 });
 
+test("a manifest missing for a moment, as while beta.json is replaced, is read again", async () => {
+  const pauses = [];
+  const options = { pause: async ms => pauses.push(ms) };
+  let reads = 0;
+  // beta.json is back on the third read.
+  const back = url => (url.endsWith("beta.json") && ++reads < 3 ? missing() : stable());
+  assert.deepEqual(await readPublishedChannels(releases, null, back, options), [{ version: "0.7.0" }, { version: "0.7.0" }]);
+  assert.equal(reads, 3);
+  assert.deepEqual(pauses, [2000, 2000]);
+  // Three 404s in a row: the manifest is missing.
+  reads = 0;
+  const gone = url => (url.endsWith("beta.json") ? (reads++, missing()) : stable());
+  await assert.rejects(readPublishedChannels(releases, null, gone, options), /beta\.json/);
+  assert.equal(reads, 3);
+});
+
 test("two missing manifests require a successful list of releases with no published stable build", async () => {
-  const read = response => readPublishedChannels(releases, list, url => url.startsWith(list) ? response() : missing());
+  const read = response => readPublishedChannels(releases, list, url => url.startsWith(list) ? response() : missing(), quick);
   assert.deepEqual(await read(() => Response.json([])), []);
   assert.deepEqual(await read(() => Response.json([{ draft: true }, { prerelease: true }])), []);
   for (const response of [
@@ -72,7 +90,7 @@ test("two missing manifests require a successful list of releases with no publis
   ]) {
     await assert.rejects(read(response), error => error.message.includes("latest.json") && error.message.includes("beta.json"));
   }
-  await assert.rejects(readPublishedChannels(releases, null, missing));
+  await assert.rejects(readPublishedChannels(releases, null, missing, quick));
 });
 
 test("a stable build on a later release-list page still requires both manifests", async () => {
@@ -82,7 +100,7 @@ test("a stable build on a later release-list page still requires both manifests"
     pages.push(new URL(url).searchParams.get("page"));
     if (pages.length === 1) return Response.json([{ prerelease: true }], { headers: { Link: `<${list}?page=2>; rel="next"` } });
     return Response.json([{ draft: false, prerelease: false }]);
-  });
+  }, quick);
   await assert.rejects(read, /404/);
   assert.deepEqual(pages, ["1", "2"]);
 });
