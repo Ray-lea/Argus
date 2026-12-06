@@ -13,7 +13,7 @@
       "permissionDenied": "يمنع الوصول",
       "invalidData": "البيانات غير صالحة",
       "unexpectedEof": "البيانات غير كاملة",
-      "timedOut": "لقد انتهت العملية"
+      "timedOut": "انتهت مهلة العملية."
     }
   },
   "installer": {

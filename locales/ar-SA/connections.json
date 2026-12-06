@@ -23,7 +23,7 @@
     "synReceived": "SYN تلقت",
     "finWait1": "الإغلاق",
     "finWait2": "الإغلاق",
-    "closeWait": "انتظروا بقوة",
+    "closeWait": "بانتظار الإغلاق (CLOSE_WAIT)",
     "closing": "الإغلاق",
     "lastAck": "الإغلاق",
     "timeWait": "وقت الانتظار",
@@ -44,15 +44,15 @@
     "process": "العملية",
     "protocol": "البروتوكول",
     "localAddress": "العنوان المحلي",
-    "localPort": "الميناء المحلي",
-    "remoteAddress": "عنوان بعيد",
-    "remotePort": "الميناء عن بعد"
+    "localPort": "المنفذ المحلي",
+    "remoteAddress": "العنوان البعيد",
+    "remotePort": "المنفذ البعيد"
   },
   "exited": "انتهت",
   "unowned": "لا يوجد عملية ملكية",
   "loading": "قراءة الاتصالات...",
   "noMatch": "لا توجد اتصالات متطابقة",
-  "noMatchPort": "لا توجد اتصالات متطابقة: لا يوجد برنامج يستخدم ميناء {port}",
+  "noMatchPort": "لا توجد اتصالات مطابقة. لا يستخدم أي برنامج المنفذ {port}.",
   "clearFilter": "مرشحات واضحة",
   "note": "انقر مرتين على الاتصال للذهاب إلى العملية.",
   "close": {

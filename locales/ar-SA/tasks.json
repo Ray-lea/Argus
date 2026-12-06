@@ -50,7 +50,7 @@
     "administrator": "المستخدم الحالي (المدير)",
     "otherUser": "المستخدم الآخر...",
     "system": "SYSTEM",
-    "trustedInstaller": "الثقة"
+    "trustedInstaller": "TrustedInstaller"
   },
   "allPrivileges": "تمكين جميع الامتيازات",
   "allPrivilegesHint": "تمكين جميع الامتيازات الموجودة في رمز الهدف (إزالة التشغيل والنسخة الاحتياطية واسترداد الملكية وغيرها).",
