@@ -4,7 +4,9 @@
 
 ## 进程快照
 
-进程模块分为无平台依赖的模型（`process/model.rs`）与 Windows 采集实现（`process/{rates,query,roster,handles,facts,on_demand}.rs`）。`ProcessTracker` 经一次 `SystemProcessInformation` 取得全部进程与线程，计算 CPU 占用（见 [CPU 占用](#cpu-占用)）和 I/O 速率，并通过 `last_rows.clone_from` 原地复用行缓冲。按需查询复用 `nt.rs` 的线程局部对齐缓冲。
+进程模块分为无平台依赖的模型（`process/model.rs`）与 Windows 采集实现（`process/{rates,query,roster,handles,facts,on_demand}.rs`）。`ProcessTracker` 经一次 `SystemProcessInformation` 取得全部进程与线程，计算 CPU 占用（见 [CPU 占用](#cpu-占用)）和 I/O 速率，并通过 `last_rows.clone_from` 原地复用行缓冲。
+
+按需查询复用 `nt.rs` 的线程局部对齐缓冲。缓冲不超过 2 MiB 时留给该线程的下一次查询，与采样缓冲不回缩的下限相同；进程突增时扩大到 2 MiB 以上的缓冲在查询结束后缩回 512 KiB，线程此后不再查询也不会一直占用。暂停或恢复进程时，预查与确认状态的轮询接连读取进程表：`nt::ProcessQueries` 让这些查询沿用同一块缓冲，操作结束才按上述规则缩回，进程表常态较大时不必每次轮询都重新扩大。
 
 `collector.rs` 通过 `CollectorWith<S, P, G, H>` 泛化系统、进程、每进程 GPU 与硬件四类数据源端口。每轮采样在读取系统计数后立即调用 `ProcessSource::prefetch`，使后台线程上的内核进程查询与采样线程上的 GPU、硬件查询并行执行。随后将活跃 GPU 的 LUID 整理为 `BusyGpuSet` 传给硬件采样，附上任务栏窗口标记与泄漏检测结果，最后经 `SnapshotBuilder::seal` 在外部内核传感器补充完成后合并单插槽核显读数。
 
