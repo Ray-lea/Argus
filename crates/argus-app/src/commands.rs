@@ -1300,8 +1300,8 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::KoKr => "/ko",
         Locale::FrFr => "/fr",
         Locale::RuRu => "/ru",
-        // The website has no Turkish or Portuguese pages yet; English is the closest.
-        Locale::TrTr | Locale::PtBr => "/en",
+        // The website has no Turkish, Portuguese or Hebrew pages yet; English is the closest.
+        Locale::TrTr | Locale::PtBr | Locale::HeIl => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }

@@ -497,6 +497,8 @@ fn fallbacks(kind: Kind) -> FontFallbacks {
         argus_core::i18n::Locale::JaJp => "japanese",
         argus_core::i18n::Locale::KoKr => "korean",
         argus_core::i18n::Locale::ZhTw => "traditionalChinese",
+        // Segoe UI Variable has no Hebrew; Segoe UI does.
+        argus_core::i18n::Locale::HeIl => "hebrew",
         _ => "fallback",
     };
     let fallbacks = FontFallbacks::from_fonts(argus_view_logic::fonts::fallbacks(
