@@ -123,6 +123,7 @@ pub(crate) struct DirectXRenderer {
     scroll_seen: std::collections::HashMap<usize, (ScrollRegion, u64)>,
     scroll_seq: u64,
     scroll_blocks_charts: bool,
+    scroll_blocks_until: Option<std::time::Instant>,
 }
 
 /// The objects of a replaced device that still works, released in this
@@ -346,6 +347,7 @@ impl DirectXRenderer {
             scroll_seen: Default::default(),
             scroll_seq: 0,
             scroll_blocks_charts: false,
+            scroll_blocks_until: None,
         })
     }
 
@@ -407,6 +409,8 @@ impl DirectXRenderer {
         }
         self.width = width;
         self.height = height;
+        self.scroll_blocks_charts = false;
+        self.scroll_blocks_until = None;
 
         // Clear the render target before resizing
         let devices = self.devices.as_ref().context("devices missing")?;

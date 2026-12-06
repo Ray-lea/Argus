@@ -12,6 +12,11 @@ use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 /// How long after a list last scrolled the last frame is still kept.
 pub(super) const KEEP_AFTER_SCROLL: std::time::Duration = std::time::Duration::from_secs(1);
+/// How long after a list last moved compositor chart promotion stays deferred,
+/// bridging sibling chart ticks that replay the scroller's cached view and
+/// brief turnaround pauses during wheel direction reversals.
+pub(super) const BLOCK_CHARTS_AFTER_SCROLL: std::time::Duration =
+    std::time::Duration::from_millis(180);
 /// More separate rectangles than this are joined: each is a scissored pass.
 const MAX_PASSES: usize = 8;
 /// More separate rectangles than this, once the overlapping ones are
@@ -46,11 +51,29 @@ impl ScrollCopy {
 /// What the scroll containers of a scene did since they were last seen.
 #[derive(Default)]
 pub(super) struct ScrollNote {
-    /// The largest container that moved by whole device pixels, inside
-    /// whole pixels of its clip, and the move.
+    /// The largest container that moved by whole device pixels with at least a
+    /// quarter of its clip reusable, inside whole pixels of its clip, and the move.
     candidate: Option<(RECT, (i32, i32))>,
     /// Whether any container scrolled.
     pub(super) moved: bool,
+    /// Whether every whole-pixel move jumped past the reusable clip fraction.
+    overshot: bool,
+}
+
+pub(super) fn scroll_blocks_charts_at(
+    moved: bool,
+    until: &mut Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    if moved {
+        *until = Some(now + BLOCK_CHARTS_AFTER_SCROLL);
+        true
+    } else if until.is_some_and(|deadline| now < deadline) {
+        true
+    } else {
+        *until = None;
+        false
+    }
 }
 
 fn scroll_offset_changed(region: &ScrollRegion, old: Option<&ScrollRegion>) -> bool {
@@ -197,12 +220,26 @@ impl DirectXRenderer {
                 right: (c.right().0.floor() as i32).min(self.width as i32),
                 bottom: (c.bottom().0.floor() as i32).min(self.height as i32),
             };
-            if by.0.abs() < clip.right - clip.left
-                && by.1.abs() < clip.bottom - clip.top
-                && area(&clip) > best
+            let copied_probe = RECT {
+                left: clip.left.max(clip.left + by.0),
+                top: clip.top.max(clip.top + by.1),
+                right: clip.right.min(clip.right + by.0),
+                bottom: clip.bottom.min(clip.bottom + by.1),
+            };
+            // Rapid scrolling that leaves less than a quarter of `clip` reusable
+            // already exceeds the 3/4 redraw threshold on the newly exposed strip
+            // alone; flag it before snapshotting or copying full-window textures.
+            if copied_probe.left < copied_probe.right
+                && copied_probe.top < copied_probe.bottom
+                && area(&copied_probe) * 4 >= area(&clip)
             {
-                best = area(&clip);
-                note.candidate = Some((clip, by));
+                if area(&clip) > best {
+                    best = area(&clip);
+                    note.candidate = Some((clip, by));
+                    note.overshot = false;
+                }
+            } else if note.candidate.is_none() && area(&clip) > 0 {
+                note.overshot = true;
             }
         }
         if self.scroll_seen.len() > 256 {
@@ -232,21 +269,6 @@ impl DirectXRenderer {
         let Some((clip, by)) = note.candidate else {
             return Ok(false);
         };
-        let copied_probe = RECT {
-            left: clip.left.max(clip.left + by.0),
-            top: clip.top.max(clip.top + by.1),
-            right: clip.right.min(clip.right + by.0),
-            bottom: clip.bottom.min(clip.bottom + by.1),
-        };
-        // Rapid scrolling that leaves less than a quarter of `clip` reusable
-        // already exceeds the 3/4 redraw threshold on the newly exposed strip
-        // alone; bail before snapshotting or matching the scene.
-        if copied_probe.left >= copied_probe.right
-            || copied_probe.top >= copied_probe.bottom
-            || area(&copied_probe) * 4 < area(&clip)
-        {
-            return Ok(false);
-        }
         let (width, height) = (self.width, self.height);
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         let r = self.resources.as_mut().context("resources missing")?;
@@ -441,6 +463,16 @@ impl DirectXRenderer {
         }
         r.scroll_copy_retry_at = None;
         let previous = r.scroll_copy.take();
+        if note.moved && note.overshot && only.is_none() {
+            if let Some(mut copy) = previous {
+                let old_ink = std::mem::take(&mut copy.ink);
+                r.recycle(Some(old_ink));
+                copy.frame = 0;
+                copy.active = now;
+                r.scroll_copy = Some(copy);
+            }
+            return Ok(());
+        }
         // Keep an active copy through `KEEP_AFTER_SCROLL` even when a sibling
         // view redraws while the scroll container's cached view replays
         // (`scene.scroll_regions` is empty on replayed frames).
@@ -563,8 +595,8 @@ fn arm_scroll_copy_timer(hwnd: HWND, delay: std::time::Duration) {
 #[cfg(test)]
 mod tests {
     use super::{
-        E_OUTOFMEMORY, JOIN_LIMIT, MAX_PASSES, RECT, add_joined, canvas_allocated, contains,
-        damage_passes, scroll_offset_changed,
+        BLOCK_CHARTS_AFTER_SCROLL, E_OUTOFMEMORY, JOIN_LIMIT, MAX_PASSES, RECT, add_joined,
+        canvas_allocated, contains, damage_passes, scroll_blocks_charts_at, scroll_offset_changed,
     };
     use gpui::{Bounds, ScaledPixels, ScrollRegion, point, size};
 
@@ -655,5 +687,26 @@ mod tests {
         assert!(scroll_offset_changed(&shifted, Some(&sidebar)));
         assert!(scroll_offset_changed(&shifted, None));
         assert!(!scroll_offset_changed(&shifted, Some(&shifted)));
+
+        let start = std::time::Instant::now();
+        let mut until = None;
+        assert!(!scroll_blocks_charts_at(false, &mut until, start));
+        assert!(scroll_blocks_charts_at(true, &mut until, start));
+        // Replayed sibling frames and brief reversal pauses stay blocked until the settle window ends.
+        let mid = start + BLOCK_CHARTS_AFTER_SCROLL / 2;
+        assert!(scroll_blocks_charts_at(false, &mut until, mid));
+        // Another scroll frame extends the deadline from `mid`.
+        assert!(scroll_blocks_charts_at(true, &mut until, mid));
+        assert!(scroll_blocks_charts_at(
+            false,
+            &mut until,
+            start + BLOCK_CHARTS_AFTER_SCROLL
+        ));
+        assert!(!scroll_blocks_charts_at(
+            false,
+            &mut until,
+            mid + BLOCK_CHARTS_AFTER_SCROLL
+        ));
+        assert!(until.is_none());
     }
 }

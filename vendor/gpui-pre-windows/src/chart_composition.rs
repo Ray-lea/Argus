@@ -1813,6 +1813,8 @@ impl DirectXRenderer {
         self.local_batches = Vec::new();
         self.scroll_seen = Default::default();
         self.scroll_seq = 0;
+        self.scroll_blocks_charts = false;
+        self.scroll_blocks_until = None;
         self.fresh = Default::default();
         self.globals.batch_params.release_idle();
         if let Some(devices) = &self.devices {

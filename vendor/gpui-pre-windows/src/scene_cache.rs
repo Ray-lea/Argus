@@ -3382,4 +3382,111 @@ mod tests {
         assert_eq!(rendered.get_pixel(48, 32).0, [0x24, 0x68, 0xac, 0xff]);
         Ok(())
     }
+
+    #[::core::prelude::v1::test]
+    fn overshot_scroll_skips_full_window_copy_while_retaining_pooled_canvas() -> Result<()> {
+        let devices = DirectXDevices::new().context("DirectX unavailable")?;
+        let mut tested = hidden_renderer(&devices, 200, 160)?;
+        let clip_bounds = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(20.)),
+            size(ScaledPixels(200.), ScaledPixels(120.)),
+        );
+        let full_mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(200.), ScaledPixels(160.)),
+            ),
+        };
+        let make_scene = |rev: u64, scroll_y: f32| {
+            let mut s = Scene::default();
+            s.paint_revision = rev;
+            s.scroll_regions.push(ScrollRegion {
+                id: 7,
+                clip: clip_bounds,
+                offset: point(ScaledPixels(0.), ScaledPixels(scroll_y)),
+            });
+            s.quads.push(Quad {
+                order: 1,
+                bounds: full_mask.bounds,
+                content_mask: full_mask,
+                background: gpui::rgb(0x16181e).into(),
+                ..Default::default()
+            });
+            for row in 0..20 {
+                s.quads.push(Quad {
+                    order: 2,
+                    bounds: Bounds::new(
+                        point(ScaledPixels(8.), ScaledPixels(20. + scroll_y + row as f32 * 12.)),
+                        size(ScaledPixels(184.), ScaledPixels(8.)),
+                    ),
+                    content_mask: ContentMask {
+                        bounds: clip_bounds,
+                    },
+                    background: hsla(row as f32 / 20., 0.5, 0.5, 1.).into(),
+                    ..Default::default()
+                });
+            }
+            s
+        };
+
+        // Frame 1 & 2: small scroll allocates and populates `scroll_copy`.
+        tested.renderer.render(
+            &make_scene(1, 0.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        tested.renderer.render(
+            &make_scene(2, -12.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some()
+        );
+
+        // Frame 3: hyper-speed jump (`-100` in a `120 px` clip leaves `< 1/4` reusable)
+        // must skip full-window `CopyResource` while keeping the texture pooled.
+        tested.renderer.render(
+            &make_scene(3, -112.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert_eq!(tested.renderer.work.copies, 0);
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some(),
+            "pooled scroll_copy texture should stay allocated across overshot frames"
+        );
+
+        // Frame 4 & 5: slowing back into range refreshes `scroll_copy` and resumes row copies.
+        tested.renderer.render(
+            &make_scene(4, -124.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert_eq!(tested.renderer.work.copies, 1);
+        tested.renderer.render(
+            &make_scene(5, -136.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert!(tested.renderer.work.copies >= 2);
+        Ok(())
+    }
 }

@@ -399,6 +399,8 @@ impl DirectXRenderer {
         let force = scene.force_full_redraw.replace(false) || self.fresh.len() > 4096;
         if force {
             self.fresh.clear();
+            self.scroll_blocks_charts = false;
+            self.scroll_blocks_until = None;
             if let Some(r) = &mut self.resources {
                 r.forget();
             }
@@ -410,7 +412,8 @@ impl DirectXRenderer {
             .direct_composition
             .as_ref()
             .is_some_and(|c| c.charts.moving_tree());
-        let prefer_scroll_copy = tree_was_moving && self.scroll_moved(scene);
+        let prefer_scroll_copy =
+            tree_was_moving && (self.scroll_blocks_charts || self.scroll_moved(scene));
         let mut frame_stationary = None;
         let updated = if force || prefer_scroll_copy {
             Ok(false)
@@ -637,7 +640,11 @@ impl DirectXRenderer {
         };
         // A list that only scrolled is copied from the last frame.
         let scroll = self.note_scroll(scene);
-        self.scroll_blocks_charts = scroll.moved;
+        self.scroll_blocks_charts = scroll_copy::scroll_blocks_charts_at(
+            scroll.moved,
+            &mut self.scroll_blocks_until,
+            std::time::Instant::now(),
+        );
         let copied = if cache && partial && only.is_none() && scene.surfaces.is_empty() {
             self.render_scrolled(scene, &batches, background_appearance, &scroll, &mut report)
         } else {
@@ -655,7 +662,7 @@ impl DirectXRenderer {
                     background_appearance,
                     partial,
                     only,
-                    self.scroll_blocks_charts,
+                    scroll.moved,
                     verified_prefix,
                     &mut report,
                 ),
