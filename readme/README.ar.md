@@ -195,6 +195,8 @@
 
 توقيع الشيفرة المجاني مقدَّم من [SignPath.io](https://about.signpath.io/)، والشهادة من [SignPath Foundation](https://signpath.org/).
 
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
 التوقيع التجريبي مدمج؛ وتصدر الإصدارات الرسمية حاليًا دون توقيعات Windows Authenticode. وعند تفعيل التوقيع الإنتاجي سيشمل تطبيق Argus ومساعدات مدير المهام وبرنامج إلغاء التثبيت وبرنامج التثبيت المبنية من مصدر هذا المستودع عبر GitHub Actions. أما البرامج الخارجية المضمّنة فتحتفظ بتواقيعها الأصلية.
 
 - **المُودِعون والمراجعون**: [@Ray-lea](https://github.com/Ray-lea)، المسؤول عن صيانة الشيفرة ومراجعة المساهمات الخارجية.
