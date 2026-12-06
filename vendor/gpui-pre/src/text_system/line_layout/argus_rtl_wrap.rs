@@ -1,0 +1,159 @@
+//! Argus patch: a right-to-left paragraph wrapped in reading order.
+//!
+//! Upstream wraps a shaped line by slicing its glyphs from the left, in visual
+//! order. A right-to-left paragraph reads from the right, so its first visual
+//! slice is the end of the text and its lines came out bottom to top. Here the
+//! paragraph is broken in logical order, each line is laid out on its own, and
+//! the lines are joined left to right in reading order: the wrap boundaries
+//! fall between them and painting draws each one as a line of its own.
+use super::*;
+
+static RIGHT_TO_LEFT_INTERFACE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Sets whether the interface is written in a right-to-left language. Its
+/// sentences may start with a Latin name ("Argus …"); while it is, any text
+/// holding a right-to-left letter is a right-to-left paragraph.
+pub fn set_right_to_left_interface(right_to_left: bool) {
+    RIGHT_TO_LEFT_INTERFACE.store(right_to_left, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether `c` is a Hebrew or Arabic letter.
+/// ponytail: block ranges stand in for the bidi classes; the rarer
+/// right-to-left scripts are left to right here.
+fn right_to_left_letter(c: char) -> bool {
+    matches!(c as u32, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
+}
+
+/// Whether `text` is a right-to-left paragraph: its first strong character is
+/// Hebrew or Arabic (rules P2 and P3 of the Unicode bidi algorithm), or, in a
+/// right-to-left interface, it holds such a letter at all. The platform text
+/// system lays such a line out right to left.
+pub fn is_right_to_left_paragraph(text: &str) -> bool {
+    if RIGHT_TO_LEFT_INTERFACE.load(std::sync::atomic::Ordering::Relaxed) {
+        return text.chars().any(right_to_left_letter);
+    }
+    text.chars()
+        .find_map(|c| {
+            if right_to_left_letter(c) {
+                Some(true)
+            } else {
+                c.is_alphabetic().then_some(false)
+            }
+        })
+        .unwrap_or(false)
+}
+
+/// The font runs of `runs` that cover `range` of their text.
+fn runs_in(runs: &[FontRun], range: Range<usize>) -> SmallVec<[FontRun; 4]> {
+    let mut out = SmallVec::new();
+    let mut start = 0;
+    for run in runs {
+        let end = start + run.len;
+        let len = end.min(range.end).saturating_sub(start.max(range.start));
+        if len > 0 {
+            out.push(FontRun {
+                len,
+                font_id: run.font_id,
+            });
+        }
+        start = end;
+    }
+    out
+}
+
+/// The end of `text[..end]` without its trailing whitespace, which a line
+/// break leaves at the end of a line and which would push a right-to-left line
+/// off its edge.
+fn trimmed_end(text: &str, end: usize) -> usize {
+    text[..end].trim_end().len()
+}
+
+impl LineLayoutCache {
+    /// `text` wrapped at `wrap_width` in reading order, when it is a
+    /// right-to-left paragraph of a single line that needs more than one line.
+    pub(super) fn wrap_right_to_left(
+        &self,
+        text: &str,
+        font_size: Pixels,
+        runs: &[FontRun],
+        wrap_width: Pixels,
+        max_lines: Option<usize>,
+    ) -> Option<(Arc<LineLayout>, SmallVec<[WrapBoundary; 1]>)> {
+        if !is_right_to_left_paragraph(text) || text.contains(['\n', '\r']) {
+            return None;
+        }
+        let layout = |range: Range<usize>| {
+            self.layout_line::<String>(
+                text[range.clone()].to_owned(),
+                font_size,
+                &runs_in(runs, range),
+                None,
+            )
+        };
+        // Greedy breaks: each line takes the words that fit. A word wider than
+        // the line stays whole on its own line.
+        // ponytail: shapes each candidate line, cached per frame; fine for
+        // interface text, a width table per break if long paragraphs show up.
+        let mut starts = vec![0];
+        let mut candidate = None;
+        for end in LineWrapper::break_indices(text).filter(|end| *end > 0 && *end < text.len()) {
+            let start = *starts.last().unwrap();
+            if layout(start..trimmed_end(text, end)).width > wrap_width
+                && let Some(previous) = candidate.take()
+            {
+                starts.push(previous);
+            }
+            candidate = Some(end);
+        }
+        let start = *starts.last().unwrap();
+        if layout(start..text.len()).width > wrap_width
+            && let Some(previous) = candidate.filter(|previous| *previous > start)
+        {
+            starts.push(previous);
+        }
+        if let Some(max_lines) = max_lines {
+            starts.truncate(max_lines.max(1));
+        }
+        if starts.len() < 2 {
+            return None;
+        }
+
+        let mut joined = LineLayout {
+            font_size,
+            len: text.len(),
+            ..Default::default()
+        };
+        let mut boundaries = SmallVec::new();
+        for (line_ix, start) in starts.iter().copied().enumerate() {
+            let end = starts
+                .get(line_ix + 1)
+                .map_or(text.len(), |next| trimmed_end(text, *next));
+            let line = layout(start..end);
+            if line_ix > 0 {
+                boundaries.push(WrapBoundary {
+                    run_ix: joined.runs.len(),
+                    glyph_ix: 0,
+                });
+            }
+            for run in line.runs.iter().filter(|run| !run.glyphs.is_empty()) {
+                joined.runs.push(ShapedRun {
+                    font_id: run.font_id,
+                    glyphs: run
+                        .glyphs
+                        .iter()
+                        .map(|glyph| ShapedGlyph {
+                            position: point(glyph.position.x + joined.width, glyph.position.y),
+                            index: glyph.index + start,
+                            ..glyph.clone()
+                        })
+                        .collect(),
+                });
+            }
+            joined.width += line.width;
+            joined.ascent = joined.ascent.max(line.ascent);
+            joined.descent = joined.descent.max(line.descent);
+        }
+        Some((Arc::new(joined), boundaries))
+    }
+}

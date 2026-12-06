@@ -7,6 +7,9 @@ use derive_more::{Deref, DerefMut};
 use smallvec::SmallVec;
 use std::{ops::Range, sync::Arc};
 
+#[path = "line/argus_bidi_color.rs"]
+mod argus_bidi_color;
+
 /// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
 ///
 /// This is produced by `ShapedLine::compute_glyph_raster_data` during prepaint
@@ -547,6 +550,9 @@ fn paint_line(
         let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
         let baseline_offset = point(px(0.), padding_top + layout.ascent);
         let underline_y_offset = underline_y_offset(line_height, layout.ascent, layout.descent);
+        // Argus patch: see `argus_bidi_color`.
+        let all_runs = decoration_runs;
+        let backward = layout.goes_backward();
         let mut decoration_runs = decoration_runs.iter();
         let mut wraps = wrap_boundaries.iter().peekable();
         let mut run_end = 0;
@@ -692,6 +698,11 @@ fn paint_line(
                         finished_underline = current_underline.take();
                         finished_strikethrough = current_strikethrough.take();
                     }
+                }
+                if backward
+                    && let Some(run_color) = argus_bidi_color::color_at(all_runs, glyph.index)
+                {
+                    color = run_color;
                 }
 
                 if let Some((mut underline_origin, underline_style, underline_range)) =

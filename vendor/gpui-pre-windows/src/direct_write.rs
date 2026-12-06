@@ -29,7 +29,7 @@ mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
 #[path = "direct_write_rtl.rs"]
 mod direct_write_rtl;
-use direct_write_rtl::{clusters_in_visual_order, design_advances, place_glyph};
+use direct_write_rtl::{clusters_in_visual_order, design_advances, make_right_to_left, place_glyph};
 
 #[derive(Debug)]
 struct FontInfo {
@@ -660,6 +660,10 @@ impl DirectWriteState {
                 text_layout.SetTypography(&font_info.features, text_range)?;
 
                 break_ligatures = !break_ligatures;
+            }
+            // Argus patch: see `gpui::is_right_to_left_paragraph`.
+            if is_right_to_left_paragraph(text) {
+                make_right_to_left(&text_layout)?;
             }
 
             let mut runs = Vec::new();
