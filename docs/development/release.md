@@ -614,7 +614,7 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 `argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。更新对话框只读这两项。
 
-`resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。旧版客户端忽略这个字段。
+`resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。旧版客户端忽略这个字段；这个字段不是字符串时，客户端按缺少后量子签名处理，不影响同一项的其他内容。
 
 ## 发布后发现严重问题时
 

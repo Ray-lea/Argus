@@ -511,10 +511,36 @@ fn signature_error(e: &Error) -> bool {
     matches!(e, Error::Minisign | Error::MissingSignedVersion)
 }
 
-/// The signed release notes a manifest carries, if any.
+/// The signed release notes a manifest carries, if any. A post-quantum
+/// signature that is not text counts as none, as an installer's does
+/// (`PlatformEntry::read`): the keys decide whether the notes may show
+/// without one.
 pub(crate) fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
-    raw.get("argus")
-        .and_then(|value| serde_json::from_value(value.clone()).ok())
+    let mut notes = raw.get("argus")?.clone();
+    if let Some(fields) = notes.as_object_mut()
+        && let Some(kind) = fields.get("pqSignature").and_then(not_text)
+    {
+        fields.remove("pqSignature");
+        // Each check of the same manifest finds it again.
+        argus_core::diagnostics::warn(
+            "update release notes",
+            format_args!("pqSignature is {kind}; taken as none"),
+        );
+    }
+    serde_json::from_value(notes).ok()
+}
+
+/// What a JSON value that should be text is instead, for the log; `None`
+/// for text and null.
+fn not_text(value: &serde_json::Value) -> Option<&'static str> {
+    use serde_json::Value;
+    match value {
+        Value::Bool(_) => Some("a boolean"),
+        Value::Number(_) => Some("a number"),
+        Value::Array(_) => Some("an array"),
+        Value::Object(_) => Some("an object"),
+        Value::String(_) | Value::Null => None,
+    }
 }
 
 /// The changelog entries in signed notes, once they pass the signatures. The
@@ -1748,6 +1774,40 @@ mod tests {
         assert!(open_notes(&notes(NOTES, None), &required, "1.2.3").is_err());
         // Until they are required, notes without one still show.
         assert!(open_notes(&notes(NOTES, None), &keys(Some(&pq), false), "1.2.3").is_ok());
+    }
+
+    /// A post-quantum signature that is not text counts as none, as an
+    /// installer's does: the notes still show while such signatures are
+    /// optional, and not once they are required. The notes and their
+    /// minisign signature must still be text.
+    #[test]
+    fn a_malformed_optional_post_quantum_signature_leaves_the_notes() {
+        use serde_json::json;
+        let pq = pq_key();
+        for wrong in [json!(true), json!(1), json!(["x"]), json!({}), json!(null)] {
+            let manifest = json!({
+                "version": "1.2.3",
+                "argus": { "releaseNotes": NOTES, "signature": NOTES_SIG, "pqSignature": wrong },
+            });
+            let found = signed_notes(&manifest);
+            assert!(
+                found
+                    .as_ref()
+                    .is_some_and(|notes| notes.pq_signature.is_none()),
+                "{wrong}"
+            );
+            assert!(notes_for(found.as_ref(), &keys(Some(&pq), false), "1.2.3").is_some());
+            assert!(notes_for(found.as_ref(), &keys(Some(&pq), true), "1.2.3").is_none());
+        }
+        for argus in [
+            json!({ "releaseNotes": 1, "signature": NOTES_SIG }),
+            json!({ "releaseNotes": NOTES, "signature": true }),
+            json!({ "releaseNotes": NOTES }),
+            json!("notes"),
+        ] {
+            let manifest = json!({ "version": "1.2.3", "argus": argus });
+            assert!(signed_notes(&manifest).is_none(), "{argus}");
+        }
     }
 
     #[test]
