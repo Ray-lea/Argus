@@ -596,7 +596,7 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 发布稳定版时，两份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 改为指向它，覆盖上传到当前最新的稳定版 Release。
 
-**下载线路**为**自动**时，依次尝试 GitHub、Argus 官方镜像和加速代理。代理使用加前缀的 GitHub 地址，官方镜像使用版本化下载地址。见[设置 → 更新](../guide/settings/updates.md)。
+**下载线路**为**自动**时，依次尝试 GitHub、Argus 官方镜像和加速代理。代理使用加前缀的 GitHub 地址，官方镜像使用版本化下载地址。直接连接 GitHub 时只请求 GitHub 上的地址：清单给出官方镜像的地址时换成同一版本的 GitHub 地址，给出其他主机的地址时视为该线路下载失败。见[设置 → 更新](../guide/settings/updates.md)。
 
 ### 测试版清单的写入
 

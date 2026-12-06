@@ -305,12 +305,22 @@ impl ReleaseSource {
             original.as_str()
         };
         match self {
-            Self::GitHub => via(github_url, None),
+            // Direct requests go to GitHub alone: another host a manifest
+            // names would learn this computer's address. A proxy's own host
+            // stays the one asked.
+            Self::GitHub => via(github_url, None)
+                .ok()
+                .filter(on_github)
+                .ok_or_else(|| tr!("updater.addressInvalid")),
             Self::Proxy(prefix) => via(github_url, Some(prefix)),
             Self::Official if github_url == upstream => via(&mirror, None),
             Self::Official => Err(tr!("updater.notFound")),
         }
     }
+}
+
+fn on_github(url: &Url) -> bool {
+    Url::parse(REPO).is_ok_and(|repo| repo.origin() == url.origin())
 }
 
 fn sources(route: UpdateRoute, proxy: &str) -> Vec<ReleaseSource> {
@@ -455,7 +465,8 @@ impl Failed {
         }
     }
 
-    /// A source address that does not parse (a proxy written into the settings by hand).
+    /// A source address that does not parse (a proxy written into the settings
+    /// by hand), or a download address the source does not fetch.
     fn address(shown: String) -> Self {
         Self {
             shown,
@@ -1492,6 +1503,48 @@ mod tests {
                 ReleaseSource::GitHub.manifest(channel).unwrap().as_str(),
                 format!("{REPO}/releases/latest/download/{file}")
             );
+        }
+    }
+
+    /// The direct route connects to GitHub alone. A manifest that names
+    /// another host (one a proxy answered with, say) fails on it, before any
+    /// request; proxies keep their own host.
+    #[test]
+    fn a_direct_download_goes_to_github_only() {
+        let (version, arch) = ("1.2.3", "x64");
+        let file = format!("Argus_{version}_{arch}-setup.exe");
+        let upstream = Url::parse(&format!("{REPO}/releases/download/v{version}/{file}")).unwrap();
+        let mirror = Url::parse(&format!("{OFFICIAL_DOWNLOADS}/v{version}/{file}")).unwrap();
+        for original in [&upstream, &mirror] {
+            assert_eq!(
+                ReleaseSource::GitHub
+                    .artifact_for(original, version, arch)
+                    .unwrap(),
+                upstream
+            );
+        }
+        let foreign = [
+            format!("https://downloads.example.net/v{version}/{file}"),
+            format!("https://github.com.example.net/v{version}/{file}"),
+            // The mirror, but not this release's entry there.
+            format!("{OFFICIAL_DOWNLOADS}/v1.2.2/{file}"),
+        ];
+        for original in foreign.map(|url| Url::parse(&url).unwrap()) {
+            assert!(
+                ReleaseSource::GitHub
+                    .artifact_for(&original, version, arch)
+                    .is_err(),
+                "{original}"
+            );
+            assert!(
+                ReleaseSource::Official
+                    .artifact_for(&original, version, arch)
+                    .is_err()
+            );
+            let proxied = ReleaseSource::Proxy("https://example.org/".into())
+                .artifact_for(&original, version, arch)
+                .unwrap();
+            assert_eq!(proxied.host_str(), Some("example.org"));
         }
     }
 
