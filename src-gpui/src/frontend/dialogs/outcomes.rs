@@ -75,9 +75,15 @@ pub(in crate::frontend::dialogs) fn valid_task(command: &str) -> bool {
 }
 
 pub(in crate::frontend::dialogs) fn hex_code(code: &Value) -> Option<String> {
-    code.as_i64()
-        .filter(|code| *code != 0)
-        .map(|code| tr!("tasks.code", code = format!("0x{:08X}", code as u32)))
+    code.as_i64().filter(|code| *code != 0).map(|code| {
+        let code = code as u32;
+        let hresult = if code <= u32::from(u16::MAX) {
+            argus_core::os_message::win32_to_hresult(code)
+        } else {
+            code
+        };
+        tr!("tasks.code", code = format!("0x{hresult:08X}"))
+    })
 }
 
 /// The executable name as the processes report it, else as given.
@@ -359,6 +365,23 @@ impl Desktop {
 #[cfg(test)]
 mod delete_tests {
     use super::runs_from_windows;
+
+    #[test]
+    fn task_codes_normalize_win32_and_preserve_hresult() {
+        use super::hex_code;
+        use serde_json::json;
+        crate::catalog::register();
+        let hresult = |bits: u32| {
+            Some(argus_core::tr!(
+                "tasks.code",
+                code = format!("0x{bits:08X}")
+            ))
+        };
+        assert_eq!(hex_code(&json!(2)), hresult(0x8007_0002));
+        assert_eq!(hex_code(&json!(0x8000_4005u32)), hresult(0x8000_4005));
+        assert_eq!(hex_code(&json!(-2147467259i32)), hresult(0x8000_4005));
+        assert_eq!(hex_code(&json!(0)), None);
+    }
 
     #[test]
     fn services_of_windows_are_told_by_their_program() {
