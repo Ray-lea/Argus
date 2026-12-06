@@ -210,14 +210,21 @@ test("anchors as GitHub and the website make them", () => {
       "## 🛠️ 构建",
       "## 使用 `pnpm docs:lint` 检查",
       "## [链接](x.md) 与 **加粗**",
+      "## 1 < 2 > 0 与 <em>强调</em>",
+      "## a<b+1>c",
       '<a id="custom"></a> <a name="legacy"></a>',
       "```markdown",
       "## 代码里的标题",
       "```",
     ].join("\n\n"),
   );
-  for (const anchor of ["文档规范", "系统兼容范围", "设置默认", "重复", "重复-1", "-快速开始", "️-构建", "使用-pnpm-docslint-检查", "链接-与-加粗", "custom", "legacy"]) assert(anchors.has(anchor), anchor);
+  for (const anchor of ["文档规范", "系统兼容范围", "设置默认", "重复", "重复-1", "-快速开始", "️-构建", "使用-pnpm-docslint-检查", "链接-与-加粗", "1--2--0-与-强调", "ab1c", "custom", "legacy"]) assert(anchors.has(anchor), anchor);
   assert(!anchors.has("代码里的标题"));
+  // A comparison is text; only `<` that starts a tag, comment or declaration is markup.
+  assert.equal(headingText("1 < 2 > 0 and <em>text</em>"), "1 < 2 > 0 and text");
+  assert.equal(headingText("a </ b> c <!-- note --> d"), "a </ b> c  d");
+  // A tag name ends at a space, `/` or `>`: `<b+1>` is text.
+  assert.equal(headingText("a<b+1>c and <br/>d"), "a<b+1>c and d");
   assert.equal(headingText("C++ 与 `a  b` \\*"), "C++ 与 a  b *");
   assert.deepEqual(headings("标题\n===\n\n正文\n").map((heading) => heading.level), [1]);
   assert.equal(decodeFragment("%E7%B3%BB%E7%BB%9F"), "系统");
