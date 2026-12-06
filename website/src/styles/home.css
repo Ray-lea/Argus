@@ -289,8 +289,11 @@
   inset: 0;
   z-index: 50;
 }
-/* Unopened while it waits for the demo to come alive (windowWait.ts). */
-:root[data-window-wait] .window {
+/* Unopened while it waits for the demo to come alive (windowWait.ts). What it
+   holds is hidden rather than the window itself: Chrome gives a hidden element
+   none of the layers its opening animates, and then plays the opening on the
+   main thread even once it shows, where long tasks hold it. */
+:root[data-window-wait] .window > * {
   visibility: hidden;
 }
 /* Resize borders: 8 px wide, mostly outside the frame, corners on top. */
@@ -1037,16 +1040,51 @@
     visibility 0s;
 }
 
-/* Entrance: the copy rises, the window opens the way Windows 11 opens one.
-   The stage rises without the copy's blur: a filter animation plays on the
-   main thread, where hydration holds it mid-rise until it jumps the window up,
-   while opacity and transform play on the compositor. */
+/* Entrance: the copy rises out of a blur, the window opens the way Windows 11
+   opens one. All of it plays on the compositor, which the main thread's long
+   tasks while the page hydrates cannot hold up: a filter animation plays on
+   the main thread, where the copy and its blur stopped mid-rise and then
+   jumped. So each part of the copy only moves, and over it two layers fade out
+   on the part's own delay: the page's colour, for its fade-in, and a backdrop
+   blur of what is under it. The part itself stays opaque: one that is not is
+   its own backdrop root, and a blur inside it would see only its text, on
+   nothing, and leave it sharp under a glow. The veil can be the page's colour
+   because the copy stands on the plain page. */
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 span,
   .lead,
   .hero .button-row,
   .hero-replace {
+    position: relative;
     animation: hero-rise 800ms var(--ease) both;
+  }
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before,
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+    animation: hero-clear 800ms var(--ease) backwards;
+    animation-delay: inherit;
+  }
+  /* Over the part's ink: the title's descenders reach below its 1.12 lines. */
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before {
+    inset: 0 -0.06em -0.1em;
+    background: var(--bg);
+  }
+  /* Over most of the blur's spread around the part. A blurred and a sharp
+     image cross-faded read sharper than one blur of the same weight, so the
+     blur clears over a little longer than the part takes to rise. */
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+    inset: -12px;
+    backdrop-filter: blur(6px);
+    animation-duration: 1000ms;
+  }
+  /* Small text loses its shape to the blur sooner and regains it later than
+     the title: its blur holds longer, then clears as fast. */
+  :is(.lead, .hero .button-row, .hero-replace)::after {
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
   }
   .hero h1 span:nth-child(2) {
     animation-delay: 70ms;
@@ -1079,9 +1117,12 @@
 }
 @keyframes hero-rise {
   from {
-    opacity: 0;
     transform: translateY(24px);
-    filter: blur(6px);
+  }
+}
+@keyframes hero-clear {
+  from {
+    opacity: 1;
   }
 }
 @keyframes stage-rise {

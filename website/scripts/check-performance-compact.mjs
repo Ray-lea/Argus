@@ -8,7 +8,7 @@ export const demoOpen = () => {
   return (
     !!app &&
     Object.keys(app).some((key) => key.startsWith("__reactFiber")) &&
-    getComputedStyle(app.closest(".window") ?? app).visibility === "visible"
+    getComputedStyle(app).visibility === "visible"
   );
 };
 
