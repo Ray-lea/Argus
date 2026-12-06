@@ -74,6 +74,27 @@ Argus 以管理员身份运行时，回答包含 Argus 以该身份读取到的�
 
 路径中当前用户的文件夹以环境变量代替，例如 `%LOCALAPPDATA%\Microsoft\OneDrive\OneDrive.exe`。其他账户的用户文件夹写作 `<user>`，网络共享路径中的服务器名称或地址写作 `<host>`。进程、服务与启动项的名称和路径仍可反映已安装的软件。AI 客户端可能把查询结果发送给其使用的模型服务，开启前请确认该客户端的隐私规则。
 
+## 通过 HTTP 读取概览
+
+普通程序可以通过 `GET /api/v1/metrics` 读取 JSON，无需 AI 客户端或 MCP 会话。此接口复用上面的访问开关和现有采样，默认不启动。先开启**允许 AI 客户端访问**并保持 Argus 运行，再以相同 Windows 用户启动：
+
+```powershell
+$env:ARGUS_HTTP_TOKEN = [guid]::NewGuid().ToString('N')
+$env:ARGUS_HTTP_TOKEN
+& .\argus.exe --metrics-http
+```
+
+保存生成的令牌，在另一个终端中请求：
+
+```powershell
+$token = Read-Host '输入启动接口时生成的令牌'
+Invoke-RestMethod http://127.0.0.1:17831/api/v1/metrics -Headers @{ Authorization = "Bearer $token" }
+```
+
+响应的 `schemaVersion` 为 `1`，`metrics` 是与 `get_overview` 相同的概览，包含 CPU、内存、磁盘、网络和 GPU 数据。未测得的温度保持 `null`，不会补成零。没有有效令牌返回 `401`；Argus 未运行、访问开关关闭或暂时无法回答时返回 `503`，不返回伪造的数据。
+
+`ARGUS_HTTP_TOKEN` 必须至少包含 32 个 ASCII 字母或数字。`ARGUS_HTTP_BIND` 默认是 `127.0.0.1:17831`，只接受固定端口的回环地址；请求的 `Host` 必须与绑定地址一致。接口拒绝带 `Origin` 的浏览器请求，不提供写操作。结束桥接进程即停止 HTTP 监听。局域网和远程设备不能直接连接此地址；远程接入需另行配置具有身份验证和 TLS 的网关，不应把令牌放入 URL。
+
 ## 无法查询时的提示
 
 `argus.exe --mcp` 无法从 Argus 取得回答时，以英文告诉 AI 客户端原因：

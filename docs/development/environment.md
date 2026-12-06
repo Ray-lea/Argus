@@ -10,6 +10,15 @@
 
 程序与脚本自行设置的变量不在本页列出，例如测试为自己的子进程设置的 `ARGUS_HANDLE_FIXTURE`，以及 `src-gpui/build.rs` 在编译时设置的 `ARGUS_VERSION`。
 
+## HTTP 概览接口
+
+以下变量仅供 `argus.exe --metrics-http` 使用，接口不会随主窗口自动启动。调用步骤见 [AI 访问中的 HTTP 概览接口](../guide/settings/ai-access.md#通过-http-读取概览)。
+
+| 变量 | 取值 | 作用 |
+| --- | --- | --- |
+| `ARGUS_HTTP_TOKEN` | 至少 32 个 ASCII 字母或数字 | 必填，客户端以 Bearer 令牌提供；不要写入 URL 或日志 |
+| `ARGUS_HTTP_BIND` | 固定端口的回环地址 | 默认 `127.0.0.1:17831`，拒绝非回环地址及端口 `0` |
+
 ## 渲染与帧诊断
 
 本节的变量输出渲染器的诊断，或切换渲染路径。用法与各事件的字段见[帧跟踪与资源计数](performance/frame-trace.md)。
