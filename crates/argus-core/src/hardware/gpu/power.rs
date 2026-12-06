@@ -147,9 +147,12 @@ impl Gate {
     }
 
     /// Decides for this sample. `worked`: the engine counters show work in
-    /// this interval, so the adapter is on. `busy`: its driver reported work
-    /// when last asked. The power state is read with every sample in which an
-    /// adapter that powers down shows no work.
+    /// this interval. `busy`: its driver reported work when last asked. The
+    /// power state of an adapter that powers down is read with every sample,
+    /// before its driver may be asked: work in the interval only shows it was
+    /// on at some point, and it may have powered down since, however short
+    /// the interval. Other adapters count work as being on, and have their
+    /// state looked at every `STATE_EVERY`.
     pub fn sample(
         &mut self,
         device: Option<&Device>,
@@ -157,15 +160,26 @@ impl Gate {
         busy: bool,
         now: Instant,
     ) -> Access {
+        self.sample_with(|| device.and_then(Device::working), worked, busy, now)
+    }
+
+    /// `sample`, with the power state read by `read_state`.
+    fn sample_with(
+        &mut self,
+        read_state: impl FnOnce() -> Option<bool>,
+        worked: bool,
+        busy: bool,
+        now: Instant,
+    ) -> Access {
         let working = match self.looked {
-            _ if worked => Some(true),
+            _ if worked && !self.powers_down => Some(true),
             Some((at, state))
                 if !self.powers_down && now.saturating_duration_since(at) < STATE_EVERY =>
             {
                 state
             }
             _ => {
-                let state = device.and_then(Device::working);
+                let state = read_state();
                 self.looked = Some((now, state));
                 state
             }
@@ -186,7 +200,9 @@ impl Gate {
             self.asleep = true;
             return Access::Asleep;
         }
-        if self.asleep && working.is_none() && !active {
+        // Asleep, and the state unknown now: work earlier in the interval
+        // does not show it is still on, so only a read state of D0 wakes it.
+        if self.asleep && working.is_none() {
             return Access::Asleep;
         }
         let woke = std::mem::replace(&mut self.asleep, false);
@@ -284,6 +300,70 @@ mod tests {
     }
 
     #[test]
+    fn work_earlier_in_the_interval_does_not_show_the_adapter_is_still_on() {
+        // The shown window's cadence, a late one, background and tray.
+        for interval in [1, 2, 5, 30] {
+            let start = Instant::now();
+            let next = |n: u64| at(start, n * interval);
+            let mut gate = Gate::new(true);
+            assert_eq!(
+                gate.sample_with(|| Some(true), true, false, start),
+                Access::Read
+            );
+            // The adapter worked after the last sample and has powered down
+            // since. Asking it now would wake it.
+            let mut looked = false;
+            let access = gate.sample_with(
+                || {
+                    looked = true;
+                    Some(false)
+                },
+                true,
+                true,
+                next(1),
+            );
+            assert!(looked, "state read after {interval} s");
+            assert_eq!(access, Access::Asleep, "after {interval} s");
+            // Asleep and the state unknown: the work counted before is no
+            // reason to ask either.
+            assert_eq!(
+                gate.sample_with(|| None, true, true, next(2)),
+                Access::Asleep
+            );
+            // Back in D0 and working: asked with every sample, the state
+            // read before each.
+            for n in 3..6 {
+                let mut looked = false;
+                let access = gate.sample_with(
+                    || {
+                        looked = true;
+                        Some(true)
+                    },
+                    true,
+                    false,
+                    next(n),
+                );
+                assert!(looked);
+                assert_eq!(access, Access::Read);
+            }
+        }
+    }
+
+    #[test]
+    fn a_working_adapter_not_known_to_power_down_costs_no_state_reads() {
+        let start = Instant::now();
+        let mut gate = Gate::new(false);
+        assert_eq!(
+            gate.sample_with(|| Some(true), false, false, start),
+            Access::Read
+        );
+        for second in 1..30 {
+            let access = gate.sample_with(|| panic!("state read"), true, false, at(start, second));
+            assert_eq!(access, Access::Read);
+        }
+    }
+
+    #[test]
     fn an_adapter_seen_powered_down_is_treated_as_one_that_powers_down() {
         let start = Instant::now();
         let mut gate = Gate::new(false);
@@ -293,8 +373,10 @@ mod tests {
             gate.decide(Some(false), false, at(start, 2)),
             Access::Asleep
         );
-        // An unknown state while asleep neither wakes it nor drops low-power.
+        // An unknown state while asleep neither wakes it nor drops low-power,
+        // work counted in the interval included.
         assert_eq!(gate.decide(None, false, at(start, 3)), Access::Asleep);
+        assert_eq!(gate.decide(None, true, at(start, 3)), Access::Asleep);
         // Once confirmed back in D0, it reads once and then holds off while idle.
         assert_eq!(gate.decide(Some(true), false, at(start, 4)), Access::Read);
         assert_eq!(gate.decide(Some(true), false, at(start, 5)), Access::Keep);
