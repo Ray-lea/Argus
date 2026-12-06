@@ -112,21 +112,57 @@ pub fn status(host: &Host) -> AccessStatus {
     }
 }
 
-/// What an AI client is to start: this program, or the one an administrator
-/// copy was made from (the copy is replaced on updates), with `--mcp`, and
-/// the identifier where it is not the program's own.
+/// What an AI client is to start: `program` for the running image, with
+/// `--mcp`, and the identifier where it is not the program's own.
 fn command(identifier: &str) -> (PathBuf, Vec<String>) {
     let exe = std::env::current_exe().unwrap_or_default();
-    let program = if argus_service::admin::is_copy(&exe, identifier) {
-        argus_service::admin::source(identifier).unwrap_or(exe)
+    let running = if argus_service::admin::is_copy(&exe, identifier) {
+        Running::AdminCopy
+    } else if argus_service::taskmgr::is_interface_copy(&exe) {
+        Running::InterfaceCopy
     } else {
-        exe
+        Running::Program
     };
+    let program = program(
+        exe,
+        running,
+        || argus_service::admin::source(identifier),
+        || crate::autostart::installed(argus_app::config::product_name()),
+    );
     let mut args = vec!["--mcp".to_owned()];
     if identifier != crate::default_identifier() {
         args.extend(["--identifier".to_owned(), identifier.to_owned()]);
     }
     (program, args)
+}
+
+/// What the running image is.
+#[derive(Clone, Copy)]
+enum Running {
+    Program,
+    /// An administrator copy, which updates replace.
+    AdminCopy,
+    /// The Task Manager replacement's interface copy, which is removed once
+    /// the replacement is restored.
+    InterfaceCopy,
+}
+
+/// The program an AI client is to start for the running image `exe`: a
+/// copy's original, which lasts (an administrator copy's `source`, the
+/// `installed` argus.exe for an interface copy), or `exe` itself, as well
+/// where the original is not known.
+fn program(
+    exe: PathBuf,
+    running: Running,
+    source: impl FnOnce() -> Option<PathBuf>,
+    installed: impl FnOnce() -> Option<PathBuf>,
+) -> PathBuf {
+    match running {
+        Running::Program => None,
+        Running::AdminCopy => source(),
+        Running::InterfaceCopy => installed(),
+    }
+    .unwrap_or(exe)
 }
 
 fn start(host: &Host) -> Result<Server, u32> {
@@ -360,9 +396,61 @@ fn unreachable_reason(identifier: &str, code: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{bridge_failure, cached_client};
+    use super::{Running, bridge_failure, cached_client, program};
     use argus_core::process::ProcessRow;
     use argus_core::{ProcessBirthMs, Snapshot};
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_copy_names_the_program_it_was_made_from() {
+        let installed = PathBuf::from(r"C:\Program Files\Argus\argus.exe");
+        let portable = PathBuf::from(r"D:\Contoso\Argus\argus.exe");
+        let interface = PathBuf::from(r"C:\Program Files\Argus Privileged\argus-taskmgr-ui.exe");
+        let admin = PathBuf::from(r"D:\Contoso\Copies\argus-admin.exe");
+        let found = |path: &PathBuf| {
+            let path = path.clone();
+            move || Some(path)
+        };
+        // The copy the Task Manager replacement starts is removed once the
+        // replacement is restored; an administrator copy is replaced on updates.
+        assert_eq!(
+            program(
+                interface.clone(),
+                Running::InterfaceCopy,
+                || None,
+                found(&installed)
+            ),
+            installed
+        );
+        assert_eq!(
+            program(admin.clone(), Running::AdminCopy, found(&portable), || None),
+            portable
+        );
+        // Where the original is not known, the copy itself.
+        assert_eq!(
+            program(interface.clone(), Running::InterfaceCopy, || None, || None),
+            interface
+        );
+        assert_eq!(
+            program(
+                admin.clone(),
+                Running::AdminCopy,
+                || None,
+                found(&installed)
+            ),
+            admin
+        );
+        // A program, installed or portable, names itself.
+        assert_eq!(
+            program(
+                portable.clone(),
+                Running::Program,
+                found(&installed),
+                found(&installed)
+            ),
+            portable
+        );
+    }
 
     #[test]
     fn client_cache_distinguishes_bridge_instances() {
