@@ -516,6 +516,17 @@ pub(crate) mod tests {
         protocol: u32,
         clients: usize,
     ) -> std::thread::JoinHandle<Vec<String>> {
+        losing_server(name, protocol, clients, 0)
+    }
+
+    /// Like `dropping_server`, but the first `lost` Pings go unanswered too,
+    /// as one whose answer is lost to a broken pipe or a timeout.
+    pub(crate) fn losing_server(
+        name: &str,
+        protocol: u32,
+        clients: usize,
+        mut lost: usize,
+    ) -> std::thread::JoinHandle<Vec<String>> {
         let name = name.to_string();
         let (ready, listening) = std::sync::mpsc::channel();
         let server = std::thread::spawn(move || {
@@ -534,6 +545,10 @@ pub(crate) mod tests {
                 let op = format!("{:?}", request.operation);
                 seen.push(op.split([' ', '{']).next().unwrap().to_string());
                 if matches!(request.operation, Operation::Ping) {
+                    if lost > 0 {
+                        lost -= 1;
+                        continue;
+                    }
                     let pong = Reply::Pong {
                         version: "0.0.0".into(),
                         protocol,

@@ -225,12 +225,18 @@ pub(crate) fn probed(operation: &Operation) -> bool {
 
 /// Whether the service behind `process` answers a Ping in the version-one
 /// envelope with another protocol than this build's: such a service runs
-/// nothing but Ping for it.
-pub(crate) fn speaks_another_protocol(name: &str, process: &Handle, expected_pid: u32) -> bool {
-    matches!(
-        exchange(name, process, expected_pid, Operation::Ping, PROBE_TIMEOUT),
-        Err(INCOMPATIBLE)
-    )
+/// nothing but Ping for it. None when the Ping brings no answer, as when it
+/// times out or the pipe breaks.
+pub(crate) fn speaks_another_protocol(
+    name: &str,
+    process: &Handle,
+    expected_pid: u32,
+) -> Option<bool> {
+    match exchange(name, process, expected_pid, Operation::Ping, PROBE_TIMEOUT) {
+        Ok(Reply::Pong { .. }) => Some(false),
+        Err(INCOMPATIBLE) => Some(true),
+        _ => None,
+    }
 }
 
 pub(crate) fn call_pinned<O: RpcOperation>(
