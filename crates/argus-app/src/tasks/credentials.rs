@@ -100,10 +100,12 @@ pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), Ta
     let account_w = wide(account);
     let domain_w = domain.map(wide);
     let password_w = WideSecret::new(&options.password);
-    let mut desktop = wide(r"WinSta0\Default");
+    // No desktop named: Secondary Logon then grants the account access to the
+    // window station and desktop inherited from this process. It grants none
+    // for a named one, even `WinSta0\Default`, and the program then fails to
+    // start (0xC0000142).
     let startup = STARTUPINFOW {
         cb: size_of::<STARTUPINFOW>() as u32,
-        lpDesktop: PWSTR(desktop.as_mut_ptr()),
         dwFlags: STARTF_USESHOWWINDOW,
         wShowWindow: SW_SHOWNORMAL.0 as u16,
         ..Default::default()
@@ -235,8 +237,8 @@ pub(super) fn launch_other_user_elevated(
     if let Some(scope) = &mut sys_guard {
         scope.revert_now();
     }
-    // Secondary Logon sets up interactive WindowStation/Desktop ACEs for the
-    // other account's logon SID automatically.
+    // Secondary Logon grants the other account's logon SID access to the
+    // inherited window station and desktop (`spawn_with_primary_token`).
     spawn_with_primary_token(primary.0, session_id, &options.command, true, None)
 }
 

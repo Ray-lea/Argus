@@ -607,6 +607,14 @@ pub(super) fn spawn_with_primary_token(
     if let Some(scope) = impersonation {
         scope.revert_now();
     }
+    // No desktop named: Secondary Logon then grants the token's account access
+    // to the window station and desktop inherited from this process (another
+    // account's program fails to start without it, 0xC0000142). It grants
+    // none for a named one, even `WinSta0\Default`.
+    let startup = STARTUPINFOW {
+        lpDesktop: PWSTR::null(),
+        ..startup
+    };
     let mut line_w = wide(&line);
     unsafe {
         CreateProcessWithTokenW(
