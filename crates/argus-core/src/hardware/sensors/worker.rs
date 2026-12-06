@@ -40,9 +40,31 @@ enum WorkerReply<Val> {
     Value {
         value: Option<Val>,
         elapsed: Duration,
+        /// When the worker took the reading. A reply can wait in the queue
+        /// for a whole sampling interval before it is picked up, so its age
+        /// counts from here, not from its delivery.
+        observed: Instant,
         stop: bool,
     },
     Stopped,
+}
+
+/// A reading `finish_poll` hands out.
+pub(super) struct Reading<'a, Val> {
+    pub(super) value: &'a Val,
+    /// True only in the poll that first hands this reading out. While a
+    /// provider is slow the last reading stays in place for up to
+    /// `stale_after` so the view does not blink; the polls that repeat it
+    /// bring no new observation.
+    pub(super) new: bool,
+}
+
+struct Latest<Val> {
+    /// When the worker took the reading.
+    observed: Instant,
+    value: Val,
+    /// Whether a poll has handed it out yet.
+    delivered: bool,
 }
 
 enum WorkerState {
@@ -63,7 +85,7 @@ pub(super) struct BoundedWorker<Req, Val> {
     requests: SyncSender<Req>,
     replies: Receiver<WorkerReply<Val>>,
     state: WorkerState,
-    latest: Option<(Instant, Val)>,
+    latest: Option<Latest<Val>>,
 }
 
 impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
@@ -116,12 +138,14 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
                 while let Ok(req) = request_rx.recv() {
                     let started = Instant::now();
                     let outcome = sample(&mut state, req);
-                    let elapsed = started.elapsed();
+                    let observed = Instant::now();
+                    let elapsed = observed.saturating_duration_since(started);
                     let stop = outcome.stop;
                     if reply_tx
                         .send(WorkerReply::Value {
                             value: outcome.value,
                             elapsed,
+                            observed,
                             stop,
                         })
                         .is_err()
@@ -148,7 +172,6 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
     /// after any overlapping work (such as PCW clocks) to collect the reply
     /// within the bounded wait budget.
     pub(super) fn start_poll(&mut self, req: Req) {
-        let now = Instant::now();
         match self.state {
             WorkerState::Stopped | WorkerState::InFlight => {}
             WorkerState::InitInFlight => match self.replies.try_recv() {
@@ -182,9 +205,10 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
                 Ok(WorkerReply::Value {
                     value,
                     elapsed,
+                    observed,
                     stop,
                 }) => {
-                    self.accept(now, value, elapsed, stop);
+                    self.accept(observed, value, elapsed, stop);
                     if !stop {
                         // A slow provider starts the next asynchronous read
                         // immediately so the next tick does not burn
@@ -207,12 +231,13 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
     }
 
     /// Waits at most `wait_budget` from `poll_started` for an in-flight read
-    /// and returns the freshest value within `stale_after`.
+    /// and returns the freshest value taken within `stale_after`, new only
+    /// the first time it is handed out.
     pub(super) fn finish_poll(
         &mut self,
         poll_started: Instant,
         req_if_ready: impl FnOnce() -> Req,
-    ) -> Option<&Val> {
+    ) -> Option<Reading<'_, Val>> {
         let mut req_if_ready = Some(req_if_ready);
         let mut collect_started = poll_started;
         loop {
@@ -260,9 +285,10 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
                         Ok(WorkerReply::Value {
                             value,
                             elapsed,
+                            observed,
                             stop,
                         }) => {
-                            self.accept(Instant::now(), value, elapsed, stop);
+                            self.accept(observed, value, elapsed, stop);
                             if !stop {
                                 self.state = WorkerState::Idle;
                             }
@@ -303,16 +329,20 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
         }
     }
 
-    fn accept(&mut self, now: Instant, value: Option<Val>, elapsed: Duration, stop: bool) {
+    fn accept(&mut self, observed: Instant, value: Option<Val>, elapsed: Duration, stop: bool) {
         self.log_slow("collect", elapsed);
         if stop {
             self.stop();
             return;
         }
-        match value {
-            Some(val) => self.latest = Some((now, val)),
-            None => self.latest = None,
-        }
+        // Replies arrive in the order they were taken (one request in flight
+        // at a time), so a reply is never older than the one before it; it
+        // may still be too old to stand for this sample (`fresh_value`).
+        self.latest = value.map(|value| Latest {
+            observed,
+            value,
+            delivered: false,
+        });
     }
 
     fn stop(&mut self) {
@@ -335,18 +365,20 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
         }
     }
 
-    fn fresh_value(&mut self, now: Instant) -> Option<&Val> {
+    fn fresh_value(&mut self, now: Instant) -> Option<Reading<'_, Val>> {
         if self.is_stopped() {
             return None;
         }
-        let expired = self
-            .latest
-            .as_ref()
-            .is_some_and(|(at, _)| now.saturating_duration_since(*at) > self.stale_after);
+        let expired = self.latest.as_ref().is_some_and(|latest| {
+            now.saturating_duration_since(latest.observed) > self.stale_after
+        });
         if expired {
             self.latest = None;
         }
-        self.latest.as_ref().map(|(_, val)| val)
+        self.latest.as_mut().map(|latest| Reading {
+            new: !std::mem::replace(&mut latest.delivered, true),
+            value: &latest.value,
+        })
     }
 }
 
@@ -408,7 +440,9 @@ mod tests {
                 3
             };
             worker.start_poll(add);
-            let value = worker.finish_poll(started, || add).copied();
+            let value = worker
+                .finish_poll(started, || add)
+                .map(|reading| *reading.value);
             assert_eq!(value, Some(expected));
             assert!(started.elapsed() < Duration::from_millis(100));
         }
@@ -444,14 +478,14 @@ mod tests {
         // First poll exceeds the 30 ms budget while init is blocked.
         let started = Instant::now();
         worker.start_poll(());
-        assert_eq!(worker.finish_poll(started, || ()), None);
+        assert!(worker.finish_poll(started, || ()).is_none());
         assert!(started.elapsed() < Duration::from_millis(150));
 
         // Subsequent polls during blocked init return immediately without waiting.
         let started = Instant::now();
         for _ in 0..10 {
             worker.start_poll(());
-            assert_eq!(worker.finish_poll(started, || ()), None);
+            assert!(worker.finish_poll(started, || ()).is_none());
         }
         assert!(started.elapsed() < Duration::from_millis(50));
 
@@ -474,10 +508,47 @@ mod tests {
             assert!(Instant::now() < deadline);
             let started = Instant::now();
             worker.start_poll(());
-            seen = worker.finish_poll(started, || ()).copied();
+            seen = worker
+                .finish_poll(started, || ())
+                .map(|reading| *reading.value);
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(seen, Some(1));
+    }
+
+    #[test]
+    fn an_answer_that_waited_in_the_queue_expires_before_delivery() {
+        let timeout = Duration::from_secs(2);
+        let stale = Duration::from_millis(40);
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-queued-age",
+            "queued-age",
+            timeout,
+            Duration::from_millis(10),
+            stale,
+            || Some(()),
+            |_, ()| SampleOutcome::keep(Some(7)),
+        )
+        .unwrap();
+        assert!(matches!(
+            worker.replies.recv_timeout(timeout),
+            Ok(super::WorkerReply::Ready { .. })
+        ));
+        worker.dispatch((), super::WorkerState::Delayed);
+        let reply = worker.replies.recv_timeout(timeout).unwrap();
+        // Forward the exact completed reply, with its original observation time.
+        let (forward, held) = mpsc::sync_channel(1);
+        assert!(forward.send(reply).is_ok());
+        worker.replies = held;
+        std::thread::sleep(stale + Duration::from_millis(30));
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(
+            worker
+                .finish_poll(started, || ())
+                .map(|reading| *reading.value),
+            None
+        );
     }
 
     #[test]
@@ -504,18 +575,23 @@ mod tests {
 
         let started = Instant::now();
         worker.start_poll(());
-        assert_eq!(worker.finish_poll(started, || ()).copied(), Some(1));
+        assert_eq!(
+            worker
+                .finish_poll(started, || ())
+                .map(|reading| *reading.value),
+            Some(1)
+        );
         assert!(!worker.is_stopped());
 
         let started = Instant::now();
         worker.start_poll(());
-        assert_eq!(worker.finish_poll(started, || ()), None);
+        assert!(worker.finish_poll(started, || ()).is_none());
         assert!(worker.is_stopped());
 
         for _ in 0..5 {
             let started = Instant::now();
             worker.start_poll(());
-            assert_eq!(worker.finish_poll(started, || ()), None);
+            assert!(worker.finish_poll(started, || ()).is_none());
         }
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
@@ -542,22 +618,80 @@ mod tests {
 
         let started = Instant::now();
         worker.start_poll(());
-        assert_eq!(worker.finish_poll(started, || ()).copied(), Some(1));
+        assert_eq!(
+            worker
+                .finish_poll(started, || ())
+                .map(|reading| *reading.value),
+            Some(1)
+        );
 
         // Second call blocks; first value is still retained within stale_after.
         let started = Instant::now();
         worker.start_poll(());
-        assert_eq!(worker.finish_poll(started, || ()).copied(), Some(1));
+        assert_eq!(
+            worker
+                .finish_poll(started, || ())
+                .map(|reading| *reading.value),
+            Some(1)
+        );
 
         std::thread::sleep(Duration::from_millis(100));
         let started = Instant::now();
         worker.start_poll(());
-        assert_eq!(worker.finish_poll(started, || ()), None);
+        assert!(worker.finish_poll(started, || ()).is_none());
 
         // Dropping while the worker is blocked returns immediately.
         let drop_started = Instant::now();
         drop(worker);
         assert!(drop_started.elapsed() < Duration::from_millis(100));
+        let _ = release.send(());
+    }
+
+    /// A reply that misses its poll's budget is taken by a later poll, which
+    /// can fall in the next history frame. It is new in that poll only; the
+    /// polls that keep showing it after that are repeats.
+    #[test]
+    fn a_late_reply_is_new_once_in_the_poll_that_takes_it() {
+        let (release, gate) = mpsc::channel::<()>();
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-late",
+            "late",
+            Duration::from_secs(2),
+            Duration::from_millis(10),
+            Duration::from_secs(5),
+            || Some(0u32),
+            move |calls, ()| {
+                *calls += 1;
+                // Every read waits until the test lets it finish.
+                let _ = gate.recv_timeout(Duration::from_secs(3));
+                SampleOutcome::keep(Some(*calls))
+            },
+        )
+        .unwrap();
+        let poll = |worker: &mut BoundedWorker<(), u32>| {
+            let started = Instant::now();
+            worker.start_poll(());
+            worker
+                .finish_poll(started, || ())
+                .map(|reading| (*reading.value, reading.new))
+        };
+        // The first read misses the budget: nothing to show yet.
+        assert_eq!(poll(&mut worker), None);
+        // It finishes between polls; the next poll that finds it shows it
+        // as new, and the one after that, with the next read blocked, shows
+        // it again as a repeat.
+        release.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut taken = poll(&mut worker);
+        while taken.is_none() {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+            taken = poll(&mut worker);
+        }
+        assert_eq!(taken, Some((1, true)));
+        assert_eq!(poll(&mut worker), Some((1, false)));
+        assert_eq!(poll(&mut worker), Some((1, false)));
+        drop(worker);
         let _ = release.send(());
     }
 }

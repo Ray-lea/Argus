@@ -45,6 +45,32 @@ pub struct CpuPower {
     pub memory: Option<f32>,
 }
 
+/// Power domains supplied by the meter, and the request time on first
+/// delivery. History omits these domains on subsequent deliveries and when
+/// the original request belongs to a different frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MeterPowerOrigin {
+    pub first_request_ms: Option<i64>,
+    pub package: bool,
+    pub cores: bool,
+    pub graphics: bool,
+    pub memory: bool,
+}
+
+#[cfg(windows)]
+impl MeterPowerOrigin {
+    /// Every reading in `power`.
+    fn of(power: &CpuPower, first_request_ms: Option<i64>) -> Self {
+        Self {
+            first_request_ms,
+            package: power.package.is_some(),
+            cores: power.cores.is_some(),
+            graphics: power.graphics.is_some(),
+            memory: power.memory.is_some(),
+        }
+    }
+}
+
 /// Where `CpuPower` came from, for the diagnostics log.
 #[cfg(any(windows, test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -207,6 +233,7 @@ pub struct SensorSample {
     /// Dense logical-processor order, matching CpuInfo::threads; 0 if unknown.
     pub core_mhz: Vec<u32>,
     pub power: CpuPower,
+    pub meter_power_origin: MeterPowerOrigin,
     pub idle: Vec<CpuIdle>,
 }
 
@@ -383,7 +410,7 @@ impl EnergyPdhState {
 pub(crate) struct Sensors {
     raw_clocks: Option<clock::Query>,
     cpu_pdh: Option<BoundedWorker<CpuPdhRequest, CpuPdhReading>>,
-    energy_pdh: Option<BoundedWorker<(), CpuPower>>,
+    energy_pdh: Option<BoundedWorker<i64, (i64, CpuPower)>>,
     nominal_mhz: OnceCell<Vec<Option<u32>>>,
     cpu: Arc<CpuInfo>,
     /// The performance percentages the last sample was given, for the live
@@ -408,7 +435,13 @@ impl Sensors {
             "argus-energy-pdh",
             "energy-meter",
             EnergyPdhState::open,
-            |state, ()| state.sample(),
+            |state, request_ms| {
+                let reply = state.sample();
+                SampleOutcome {
+                    value: reply.value.map(|power| (request_ms, power)),
+                    stop: reply.stop,
+                }
+            },
         );
         Self {
             raw_clocks,
@@ -434,13 +467,14 @@ impl Sensors {
             worker.start_poll(req);
         }
         if let Some(worker) = &mut self.energy_pdh {
-            worker.start_poll(());
+            worker.start_poll(meter_request_ms());
         }
 
         let cpu_reading = self
             .cpu_pdh
             .as_mut()
-            .and_then(|worker| worker.finish_poll(poll_started, || req));
+            .and_then(|worker| worker.finish_poll(poll_started, || req))
+            .map(|reading| reading.value);
         #[cfg(test)]
         {
             self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
@@ -474,13 +508,11 @@ impl Sensors {
         if let Some(reading) = cpu_reading {
             out.idle = reading.idle.clone();
         }
-        if let Some(power) = self
-            .energy_pdh
-            .as_mut()
-            .and_then(|worker| worker.finish_poll(poll_started, || ()))
-        {
-            out.power = power.clone();
-        }
+        (out.power, out.meter_power_origin) = meter_power(
+            self.energy_pdh
+                .as_mut()
+                .and_then(|worker| worker.finish_poll(poll_started, meter_request_ms)),
+        );
         if self
             .energy_pdh
             .as_ref()
@@ -490,6 +522,28 @@ impl Sensors {
         }
         out
     }
+}
+
+#[cfg(windows)]
+fn meter_request_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// The display values and the origin of each meter-supplied domain.
+#[cfg(windows)]
+fn meter_power(
+    reading: Option<worker::Reading<'_, (i64, CpuPower)>>,
+) -> (CpuPower, MeterPowerOrigin) {
+    let Some(reading) = reading else {
+        return Default::default();
+    };
+    let (request_ms, power) = reading.value;
+    (
+        power.clone(),
+        MeterPowerOrigin::of(power, reading.new.then_some(*request_ms)),
+    )
 }
 
 #[cfg(any(windows, test))]
@@ -1142,5 +1196,174 @@ mod tests {
         for value in ["_Total", "0,_Total", "0,64", "9999,1", "0,-1"] {
             assert_eq!(cpu.counter_index(value), None);
         }
+    }
+
+    /// An Energy Meter whose reads report 40 W, then 10 W. The second read
+    /// waits for `release`, any third for `hold` (or for either to drop).
+    #[cfg(windows)]
+    fn gated_meter(
+        release: std::sync::mpsc::Receiver<()>,
+        hold: std::sync::mpsc::Receiver<()>,
+    ) -> worker::BoundedWorker<i64, (i64, CpuPower)> {
+        use std::time::Duration;
+        worker::BoundedWorker::spawn_with_limits(
+            "test-energy-history",
+            "energy-history",
+            Duration::from_secs(2),
+            Duration::from_millis(200),
+            Duration::from_secs(10),
+            || Some(0u32),
+            move |reads, request_ms| {
+                *reads += 1;
+                let gate = match *reads {
+                    2 => Some(&release),
+                    3 => Some(&hold),
+                    _ => None,
+                };
+                if let Some(gate) = gate {
+                    let _ = gate.recv_timeout(Duration::from_secs(10));
+                }
+                let package = Some(if *reads == 1 { 40.0 } else { 10.0 });
+                worker::SampleOutcome::keep(Some((
+                    request_ms,
+                    CpuPower {
+                        package,
+                        ..Default::default()
+                    },
+                )))
+            },
+        )
+        .unwrap()
+    }
+
+    /// Polls the meter as a sample at `timestamp` does and records the
+    /// sample in history; returns the package power the view shows.
+    #[cfg(windows)]
+    fn record_meter_sample(
+        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
+        history: &mut crate::history::HistoryRecorder,
+        timestamp: i64,
+    ) -> Option<f32> {
+        let started = Instant::now();
+        meter.start_poll(timestamp);
+        let (power, meter_power_origin) = meter_power(meter.finish_poll(started, || timestamp));
+        let mut snapshot = crate::collector::Snapshot {
+            timestamp,
+            ..Default::default()
+        };
+        snapshot.hardware.power = power;
+        snapshot.hardware.meter_power_origin = meter_power_origin;
+        history.record(&snapshot);
+        snapshot.hardware.power.package
+    }
+
+    #[cfg(windows)]
+    fn meter_history_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("argus-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
+        dir
+    }
+
+    /// Samples from `from`, `step` apart, until the view shows the 10 W
+    /// reading.
+    #[cfg(windows)]
+    fn record_until_recovered(
+        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
+        history: &mut crate::history::HistoryRecorder,
+        from: i64,
+        step: i64,
+    ) -> Vec<Option<f32>> {
+        let mut shown = Vec::new();
+        while shown.last() != Some(&Some(10.0)) {
+            assert!(shown.len() < 20, "the provider never recovered: {shown:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let at = from + shown.len() as i64 * step;
+            shown.push(record_meter_sample(meter, history, at));
+        }
+        shown
+    }
+
+    /// A fast Energy Meter reading, then a provider that blocks for a few
+    /// samples, then a new reading: the view shows the first reading all
+    /// along, and history counts each reading once.
+    #[cfg(windows)]
+    #[test]
+    fn one_meter_reading_counts_once_in_history_while_the_provider_blocks() {
+        use crate::history::{FRAME_MS, HistoryRecorder};
+        let (release, gate) = std::sync::mpsc::channel();
+        let (_hold, held) = std::sync::mpsc::channel();
+        let mut meter = gated_meter(gate, held);
+        let dir = meter_history_dir("meter-history");
+        let mut history = HistoryRecorder::new(dir.clone());
+        // Samples 200 ms apart from the start of a history frame.
+        let start = 20_737 * 86_400_000;
+        let mut shown: Vec<_> = (0..4)
+            .map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200))
+            .collect();
+        release.send(()).unwrap();
+        shown.extend(record_until_recovered(
+            &mut meter,
+            &mut history,
+            start + 800,
+            200,
+        ));
+        // A sample in the next frame closes this one.
+        record_meter_sample(&mut meter, &mut history, start + FRAME_MS);
+        drop(history);
+        assert_eq!(shown[..4], [Some(40.0); 4]);
+        assert!(shown[4..shown.len() - 1].iter().all(|w| *w == Some(40.0)));
+        let frame = crate::history::frame(&dir, start).unwrap();
+        // The mean of the two readings, however long the first one stayed.
+        assert_eq!(frame.system["cpuPower"], Some(25.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// At the background cadence a reply that misses its sample is picked
+    /// up in the next history frame. It is visible, but does not contribute
+    /// to the frame it missed or to any later frame.
+    #[cfg(windows)]
+    #[test]
+    fn a_meter_reply_picked_up_a_frame_late_is_only_shown() {
+        use crate::history::{FRAME_MS, HistoryRecorder};
+        let (release, gate) = std::sync::mpsc::channel();
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let mut meter = gated_meter(gate, held);
+        let dir = meter_history_dir("meter-late-history");
+        let mut history = HistoryRecorder::new(dir.clone());
+        let start = 20_737 * 86_400_000;
+        let mut shown = vec![
+            record_meter_sample(&mut meter, &mut history, start),
+            // The second read blocks past this sample.
+            record_meter_sample(&mut meter, &mut history, start + FRAME_MS),
+        ];
+        release.send(()).unwrap();
+        shown.extend(record_until_recovered(
+            &mut meter,
+            &mut history,
+            start + 2 * FRAME_MS,
+            200,
+        ));
+        // The third read blocks: the next frames only repeat the second.
+        for frame in 3..5 {
+            shown.push(record_meter_sample(
+                &mut meter,
+                &mut history,
+                start + frame * FRAME_MS,
+            ));
+        }
+        drop(history);
+        drop(hold);
+        assert_eq!(shown[..2], [Some(40.0); 2]);
+        assert_eq!(shown[shown.len() - 3..], [Some(10.0); 3]);
+        let recorded = |frame: i64| {
+            let frame = crate::history::frame(&dir, start + frame * FRAME_MS).unwrap();
+            frame.system.get("cpuPower").copied().flatten()
+        };
+        assert_eq!(
+            (0..4).map(recorded).collect::<Vec<_>>(),
+            [Some(40.0), None, None, None]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
