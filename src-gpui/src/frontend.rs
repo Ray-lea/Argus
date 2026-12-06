@@ -227,6 +227,8 @@ impl DetailsMode {
         match value {
             Value::String(mode) if mode == "auto" => Self::Auto,
             Value::String(mode) if mode == "closed" => Self::Closed,
+            // Versions 0.5 through 0.7 preserved an older boolean when saving other preferences.
+            Value::Bool(false) => Self::Closed,
             _ => Self::Open,
         }
     }
@@ -997,7 +999,8 @@ mod tests {
     #[test]
     fn the_details_mode_keeps_an_earlier_choice_and_cycles_through_three() {
         assert_eq!(DetailsMode::parse(&Value::Null), DetailsMode::Open);
-        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Open);
+        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Closed);
+        assert_eq!(DetailsMode::parse(&json!(true)), DetailsMode::Open);
         for mode in [DetailsMode::Open, DetailsMode::Auto, DetailsMode::Closed] {
             assert_eq!(DetailsMode::parse(&json!(mode.key())), mode);
         }
