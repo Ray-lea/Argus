@@ -65,6 +65,14 @@ struct Session {
     overlay: Overlay,
 }
 
+fn with_taken_session(slot: &RefCell<Option<Session>>, finish: impl FnOnce(Session)) {
+    // Releasing capture or destroying the overlay can call the window procedure again.
+    let taken = slot.take();
+    if let Some(session) = taken {
+        finish(session);
+    }
+}
+
 fn state(hwnd: HWND) -> Option<*const PickerState> {
     crate::subclass::data(hwnd, Some(procedure), SUBCLASS).map(|value| value as *const PickerState)
 }
@@ -240,18 +248,18 @@ unsafe extern "system" fn procedure(
                 SetCapture(hwnd);
             }
             set_crosshair_cursor();
-            *picker.session.borrow_mut() = Some(Session {
+            picker.session.replace(Some(Session {
                 origin: cursor(),
                 keep_topmost,
                 lowered: false,
                 dragged: false,
                 target: None,
                 overlay: Overlay::default(),
-            });
+            }));
             return LRESULT(0);
         }
         WM_PICKER_CANCEL => {
-            if let Some(session) = picker.session.borrow_mut().take() {
+            with_taken_session(&picker.session, |session| {
                 let active = unsafe { GetForegroundWindow() } == hwnd;
                 finish_session(
                     hwnd,
@@ -261,7 +269,7 @@ unsafe extern "system" fn procedure(
                     true,
                     active,
                 );
-            }
+            });
             return LRESULT(0);
         }
         WM_SETCURSOR if picker.session.borrow().is_some() => {
@@ -269,7 +277,7 @@ unsafe extern "system" fn procedure(
             return LRESULT(1);
         }
         WM_MOUSEMOVE if picker.session.borrow().is_some() => {
-            let Some(mut session) = picker.session.borrow_mut().take() else {
+            let Some(mut session) = picker.session.take() else {
                 return LRESULT(0);
             };
             set_crosshair_cursor();
@@ -306,14 +314,14 @@ unsafe extern "system" fn procedure(
                 }
             }
             if unsafe { GetCapture() } == hwnd && picker.session.borrow().is_none() {
-                *picker.session.borrow_mut() = Some(session);
+                picker.session.replace(Some(session));
             } else {
                 session.overlay.destroy();
             }
             return LRESULT(0);
         }
         WM_LBUTTONUP if picker.session.borrow().is_some() => {
-            let Some(mut session) = picker.session.borrow_mut().take() else {
+            let Some(mut session) = picker.session.take() else {
                 return LRESULT(0);
             };
             let outcome = if !session.dragged {
@@ -334,24 +342,24 @@ unsafe extern "system" fn procedure(
             return LRESULT(0);
         }
         WM_RBUTTONDOWN | WM_RBUTTONUP | WM_LBUTTONDBLCLK if picker.session.borrow().is_some() => {
-            if message == WM_RBUTTONDOWN
-                && let Some(session) = picker.session.borrow_mut().take()
-            {
-                finish_session(
-                    hwnd,
-                    picker,
-                    session,
-                    WindowPickOutcome::Cancelled,
-                    true,
-                    true,
-                );
+            if message == WM_RBUTTONDOWN {
+                with_taken_session(&picker.session, |session| {
+                    finish_session(
+                        hwnd,
+                        picker,
+                        session,
+                        WindowPickOutcome::Cancelled,
+                        true,
+                        true,
+                    );
+                });
             }
             return LRESULT(0);
         }
         WM_KEYDOWN | WM_SYSKEYDOWN
             if w.0 == VK_ESCAPE.0 as usize && picker.session.borrow().is_some() =>
         {
-            if let Some(session) = picker.session.borrow_mut().take() {
+            with_taken_session(&picker.session, |session| {
                 finish_session(
                     hwnd,
                     picker,
@@ -360,11 +368,11 @@ unsafe extern "system" fn procedure(
                     true,
                     true,
                 );
-            }
+            });
             return LRESULT(0);
         }
         WM_CAPTURECHANGED | WM_KILLFOCUS if picker.session.borrow().is_some() => {
-            if let Some(session) = picker.session.borrow_mut().take() {
+            with_taken_session(&picker.session, |session| {
                 let active = unsafe { GetForegroundWindow() } == hwnd;
                 finish_session(
                     hwnd,
@@ -374,12 +382,12 @@ unsafe extern "system" fn procedure(
                     message == WM_KILLFOCUS,
                     active,
                 );
-            }
+            });
         }
         WM_NCDESTROY => unsafe {
-            if let Some(mut session) = picker.session.borrow_mut().take() {
+            with_taken_session(&picker.session, |mut session| {
                 session.overlay.destroy();
-            }
+            });
             let _ = RemoveWindowSubclass(hwnd, Some(procedure), id);
             let result = DefSubclassProc(hwnd, message, w, l);
             drop(Box::from_raw(data as *mut PickerState));
@@ -688,7 +696,10 @@ fn update_layered_frame(
 
 #[cfg(test)]
 mod tests {
-    use super::{ACCENT_BORDER, INNER_TINT, OUTER_STROKE, Overlay, paint_frame};
+    use super::{
+        ACCENT_BORDER, INNER_TINT, OUTER_STROKE, Overlay, Session, paint_frame, with_taken_session,
+    };
+    use std::cell::RefCell;
     use windows::Win32::System::StationsAndDesktops::{
         CreateDesktopW, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_READOBJECTS,
         DESKTOP_WRITEOBJECTS, SetThreadDesktop,
@@ -696,6 +707,25 @@ mod tests {
     use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     use windows::core::PCWSTR;
+
+    #[test]
+    fn finishing_picker_allows_synchronous_capture_change() {
+        let slot = RefCell::new(Some(Session {
+            origin: Default::default(),
+            keep_topmost: false,
+            lowered: false,
+            dragged: true,
+            target: None,
+            overlay: Overlay::default(),
+        }));
+        let mut finished = 0;
+        with_taken_session(&slot, |_| {
+            finished += 1;
+            assert!(slot.borrow().is_none());
+            with_taken_session(&slot, |_| finished += 1);
+        });
+        assert_eq!(finished, 1);
+    }
 
     #[test]
     fn highlight_frame_draws_outer_ring_accent_border_and_translucent_interior() {
