@@ -523,6 +523,7 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 `tasks/tokens.rs`、`tasks/credentials.rs` 与 `tasks/uac_pipe.rs` 处理**运行新任务**的多身份选项与**启用全部特权**：
 
 - **其他用户（标准权限）**：通过 `CreateProcessWithLogonW` 在交互桌面直接启动，工作目录固定为系统目录，密码缓冲区由 `WideSecret` 在释放时清零。
+  打开文档或链接时，工作线程以已验证的目标账户身份读取用户环境，随后恢复调用者身份并启动关联程序。尚未加载账户配置时的环境差异见[已知问题](../known-issues.md)。
 - **SYSTEM 与 TrustedInstaller**：在管理员工作线程中复制 `winlogon.exe` 的 SYSTEM 令牌并用 `ImpersonationScope` RAII 守卫管理临时模拟（离开作用域自动 `RevertToSelf`）。选择 TrustedInstaller 时按需启动该服务并校验固定服务 SID，复制主令牌后设置交互会话 ID 与对应环境块。
 - **其他用户（管理员）与启用全部特权**：通过 `LogonUserW` 与 `TokenLinkedToken` 取得提升令牌，由 Secondary Logon 配置窗口站与桌面访问控制。勾选**启用全部特权**时，通过 `AdjustTokenPrivileges` 启用目标主令牌中的全部特权。
 - **一次性 UAC 助手**：常驻特权服务 `ArgusPrivileged` 不开放任意程序启动接口。标准权限下需要管理员能力时，宿主创建单实例本机命名管道，以 `runas` 拉起 `argus.exe --argus-run-task-elevated` 并核对子进程 PID。命令行与诊断日志均不写入命令、用户名或密码，由 `tasks/command_line.rs` 负责环境展开与命令行构造。
