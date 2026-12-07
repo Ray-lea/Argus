@@ -2140,6 +2140,7 @@ impl Element for Div {
         // edge is the leftmost one, measured from the right.
         let mirrored = window.mirrors_children(request_layout.layout_id);
         self.interactivity.physical_sides = !window.mirrors_box(request_layout.layout_id);
+        self.interactivity.scroll_mirrored = mirrored;
         self.interactivity.content_end = (!request_layout.child_layout_ids.is_empty()).then(|| {
             let end_x = if mirrored {
                 bounds.right() - child_min.x
@@ -2281,6 +2282,9 @@ pub struct Interactivity {
     /// right-to-left interface, as it does inside a part laid out left to
     /// right (see `crate::style`'s `argus_mirror`). Set by `Div`.
     pub(crate) physical_sides: bool,
+    /// Argus patch: whether the children are mirrored, so that scrolling
+    /// moves them the other way (`ScrollHandle::is_mirrored`). Set by `Div`.
+    pub(crate) scroll_mirrored: bool,
     pub(crate) key_context: Option<KeyContext>,
     pub(crate) focusable: bool,
     pub(crate) tracked_focus_handle: Option<FocusHandle>,
@@ -2608,6 +2612,8 @@ impl Interactivity {
                 {
                     let mut scroll_handle_state = scroll_handle.0.borrow_mut();
                     scroll_handle_state.overflow = style.overflow;
+                    // Argus patch: see `ScrollHandle::is_mirrored`.
+                    scroll_handle_state.mirrored = self.scroll_mirrored;
                     // Scrolling to an item needs this frame's bounds and overflow.
                     // What the handle remembers is from the last frame, and is
                     // empty the first time the element is drawn.
@@ -2673,7 +2679,13 @@ impl Interactivity {
 
             // Argus: where the content shows and how far it is scrolled, for
             // the renderer to copy what only moved (`ScrollRegion`).
-            window.report_moving_region(key, bounds, *scroll_offset);
+            // Argus patch: mirrored content moves the other way (`Div::prepaint`).
+            let moved = if self.scroll_mirrored {
+                point(-scroll_offset.x, scroll_offset.y)
+            } else {
+                *scroll_offset
+            };
+            window.report_moving_region(key, bounds, moved);
 
             *scroll_offset
         } else {
@@ -4534,7 +4546,12 @@ impl ScrollAnchor {
         window.on_next_frame(move |_, _| {
             let viewport_bounds = this.handle.bounds();
             let self_bounds = *this.last_origin.borrow();
-            this.handle.set_offset(viewport_bounds.origin - self_bounds);
+            let mut offset = viewport_bounds.origin - self_bounds;
+            // Argus patch: see `ScrollHandle::is_mirrored`.
+            if this.handle.is_mirrored() {
+                offset.x = -offset.x;
+            }
+            this.handle.set_offset(offset);
         });
     }
 }
@@ -4549,6 +4566,8 @@ struct ScrollHandleState {
     scroll_to_bottom: bool,
     overflow: Point<Overflow>,
     active_item: Option<ScrollActiveItem>,
+    /// Argus patch: see `ScrollHandle::is_mirrored`.
+    mirrored: bool,
 }
 
 #[derive(Default, Debug, Clone, Copy)]
@@ -4669,7 +4688,17 @@ impl ScrollHandle {
             return;
         };
 
-        let active_item = match state.child_bounds.get(active_item.index) {
+        // Argus patch: a mirrored child sits where its reflection across the
+        // viewport would in a left-to-right container (see `is_mirrored`).
+        let mirrored = state.mirrored;
+        let viewport = state.bounds;
+        let active_item = match state.child_bounds.get(active_item.index).map(|bounds| {
+            let mut bounds = *bounds;
+            if mirrored {
+                bounds.origin.x = viewport.left() + viewport.right() - bounds.right();
+            }
+            bounds
+        }) {
             Some(bounds) => {
                 let mut scroll_offset = state.offset.borrow_mut();
 

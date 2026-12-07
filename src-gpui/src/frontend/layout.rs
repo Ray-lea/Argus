@@ -85,7 +85,12 @@ impl TopTabScroll {
         if self.last_layout.replace(layout) == layout {
             return;
         }
-        let left = tab.left() + self.handle.offset().x;
+        // Mirrored, the offset moves the tabs the other way.
+        let left = if self.handle.is_mirrored() {
+            tab.left() - self.handle.offset().x
+        } else {
+            tab.left() + self.handle.offset().x
+        };
         let last_left = viewport.right() - tab.size.width.min(viewport.size.width);
         if left < viewport.left() || left > last_left {
             self.handle.scroll_to_item(selected);
@@ -417,11 +422,11 @@ impl Desktop {
         let container_scroll = entry_scroll.cloned();
         let track_container = track_region(0, self.nav.navigation_regions.clone(), owner.clone());
         let measure_container = move |bounds, window: &mut Window, cx: &mut App| {
-            let offset = container_scroll
-                .as_ref()
-                .map(ScrollHandle::offset)
-                .unwrap_or_default();
-            track_container(navigation_content_bounds(bounds, offset), window, cx);
+            track_container(
+                navigation_content_bounds(bounds, container_scroll.as_ref()),
+                window,
+                cx,
+            );
         };
         let entry = |index: usize, page: Page, glyph: &'static str| {
             let name = &names[index];
@@ -469,13 +474,7 @@ impl Desktop {
                         if let Some((anchors, key)) = &test_anchor {
                             anchors.borrow_mut().insert(key.clone(), bounds);
                         }
-                        let bounds = navigation_content_bounds(
-                            bounds,
-                            scroll
-                                .as_ref()
-                                .map(ScrollHandle::offset)
-                                .unwrap_or_default(),
-                        );
+                        let bounds = navigation_content_bounds(bounds, scroll.as_ref());
                         if morphing {
                             regions.borrow_mut()[index + 1] = bounds;
                         } else {
@@ -2290,9 +2289,24 @@ impl Render for Desktop {
     }
 }
 
-fn navigation_content_bounds(mut entry: Bounds<Pixels>, scroll: Point<Pixels>) -> Bounds<Pixels> {
-    entry.origin.x -= scroll.x;
-    entry.origin.y -= scroll.y;
+fn navigation_content_bounds(
+    entry: Bounds<Pixels>,
+    scroll: Option<&ScrollHandle>,
+) -> Bounds<Pixels> {
+    scroll.map_or(entry, |scroll| {
+        unscrolled(entry, scroll.offset(), scroll.is_mirrored())
+    })
+}
+
+/// `entry` where it lies unscrolled, painted at `offset` by a scroller whose
+/// children are `mirrored`: they move the other way then.
+fn unscrolled(mut entry: Bounds<Pixels>, offset: Point<Pixels>, mirrored: bool) -> Bounds<Pixels> {
+    if mirrored {
+        entry.origin.x += offset.x;
+    } else {
+        entry.origin.x -= offset.x;
+    }
+    entry.origin.y -= offset.y;
     entry
 }
 
@@ -2442,7 +2456,7 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
 
 #[cfg(test)]
 mod navigation_marker_tests {
-    use super::navigation_content_bounds;
+    use super::unscrolled;
     use gpui_kit::gpui::{Bounds, point, px, size};
 
     #[test]
@@ -2461,9 +2475,15 @@ mod navigation_marker_tests {
             point(px(-45.), px(0.)),
         ] {
             let painted = Bounds::new(fixed.origin + offset, fixed.size);
-            let content = navigation_content_bounds(painted, offset);
+            let content = unscrolled(painted, offset, false);
             assert_eq!(content, fixed);
             assert_eq!(content.center() + offset, painted.center());
+            // Mirrored, the same offset moved it the other way.
+            let painted = Bounds::new(
+                point(fixed.left() - offset.x, fixed.top() + offset.y),
+                fixed.size,
+            );
+            assert_eq!(unscrolled(painted, offset, true), fixed);
         }
     }
 }

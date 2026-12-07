@@ -634,8 +634,15 @@ fn paint_line(
                         layout,
                         wraps.peek(),
                     );
-                    // Argus patch: the last line ends where its own start puts it.
+                    // Argus patch: the last line ends where its own start puts it,
+                    // and a decoration going on starts where the next row does.
                     first_glyph_x = glyph_origin.x;
+                    if let Some((underline_origin, _, _)) = current_underline.as_mut() {
+                        underline_origin.x = glyph_origin.x;
+                    }
+                    if let Some((strikethrough_origin, _)) = current_strikethrough.as_mut() {
+                        strikethrough_origin.x = glyph_origin.x;
+                    }
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
@@ -880,6 +887,11 @@ fn paint_line_background(
                         wraps.peek(),
                     );
                     line_start_x = glyph_origin.x;
+                    // Argus patch: a background going on starts where the next
+                    // row does.
+                    if let Some((background_origin, _)) = current_background.as_mut() {
+                        background_origin.x = glyph_origin.x;
+                    }
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
