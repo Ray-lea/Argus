@@ -9,6 +9,7 @@ mod disk;
 pub mod driver;
 pub mod folder;
 mod handles;
+mod holders;
 mod install;
 mod layout;
 mod network;

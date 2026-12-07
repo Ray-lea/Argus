@@ -12,9 +12,9 @@
 
 `argus-service::admin` 管理受保护目录中的 `Program Files\Argus Privileged\runtime\<应用标识>\<账户 SID>`，见[特权服务的受保护目录](privileged-service.md#受保护目录)。目录中有稳定的 `argus-launcher.exe`、界面程序 `argus-admin.exe`、普通启动记录 `launch.json` 和管理员授权记录 `grant.json`，普通账户不能替换这些文件。
 
-界面程序的文件名固定，计划任务的动作因此不随更新改变。更新时界面程序若正在运行，原文件以 `argus-admin.old.exe` 让位，退出后由下一次维护删除。
+界面程序的文件名固定，计划任务的动作因此不随更新改变。更新时界面程序若正在运行，原文件以 `argus-admin.old.exe` 让位，退出后由下一次维护删除。启动器同理，正在运行时原文件以 `argus-launcher.old.exe` 让位。
 
-启动器、图标与两份记录先写成临时文件，再改名到位。改名遇到访问被拒或共享冲突时在一秒内重试，与特权服务[运行中程序的替换](privileged-service.md#运行中程序的替换)相同。
+界面程序、启动器、图标与两份记录先写成临时文件，再改名到位。安全软件可能在数秒内持续检查刚写入 Program Files、体积达数十 MB 的程序，因此改名遇到访问被拒或共享冲突时最多重试十秒，长于特权服务[运行中程序的替换](privileged-service.md#运行中程序的替换)的一秒。仍被拒绝时，诊断日志记录失败的步骤与文件，并通过 Restart Manager 列出占用该文件的进程映像名，以及目标文件的属性。安全软件的文件系统过滤驱动不会出现在该列表中。
 
 ### 计划任务
 
