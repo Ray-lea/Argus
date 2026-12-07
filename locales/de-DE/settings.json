@@ -743,5 +743,9 @@
   "unread": {
     "title": "Einstellungsdatei konnte nicht gelesen werden",
     "notice": "Diese Sitzung verwendet die Standardeinstellungen und speichert keine Änderungen; Verlauf, Tastenkombination und Updatesuche sind angehalten. Schließen Sie das Programm, das die Datei verwendet, und starten Sie Argus neu, um Ihre Einstellungen wiederherzustellen."
+  },
+  "search": {
+    "placeholder": "Einstellungen suchen",
+    "noMatch": "Keine passenden Einstellungen"
   }
 }

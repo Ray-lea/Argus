@@ -3,6 +3,7 @@
 use argus_core::actions::Priority;
 use argus_core::rules::{ProcessRule, RuleStats};
 
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::backend::settings_edit;
 use crate::frontend::widgets::{ButtonExt, Field, Tone};
@@ -79,7 +80,7 @@ impl Desktop {
 
     pub(super) fn rule_cards(
         &mut self,
-        cards: &mut Vec<AnyElement>,
+        cards: &mut Vec<SectionCard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -111,13 +112,20 @@ impl Desktop {
                     .on_click(cx.listener(|this, _, window, cx| this.add_rule(window, cx))),
             )
             .into_any_element();
-        cards.push(self.setting(
-            "rules",
-            self.glyph("BoltIcon"),
-            label("settings.rules.title"),
-            Some(label("settings.rules.desc").into_any_element()),
-            self.overlay.errors.get("ruleDraft").cloned(),
-            vec![add],
+        cards.push(SectionCard::new(
+            self.setting(
+                "rules",
+                self.glyph("BoltIcon"),
+                label("settings.rules.title"),
+                Some(label("settings.rules.desc").into_any_element()),
+                self.overlay.errors.get("ruleDraft").cloned(),
+                vec![add],
+            ),
+            [
+                label("settings.rules.title"),
+                label("settings.rules.desc"),
+                label("settings.rules.placeholder"),
+            ],
         ));
         let stats = self.held.rule_stats.get();
         for rule in &self.held.settings.rules {
@@ -260,11 +268,11 @@ impl Desktop {
                 div()
                     .font_weight(theme::LABEL_WEIGHT)
                     .child(name.to_owned()),
-                Some(summary.into_any_element()),
+                Some(summary.clone().into_any_element()),
                 None,
                 vec![priority, efficiency, toggle, delete],
             );
-            cards.push(if focused {
+            let element = if focused {
                 div()
                     .rounded(px(6.))
                     .border_1()
@@ -273,7 +281,8 @@ impl Desktop {
                     .into_any_element()
             } else {
                 card
-            });
+            };
+            cards.push(SectionCard::new(element, [name.to_owned(), summary]));
         }
     }
 }

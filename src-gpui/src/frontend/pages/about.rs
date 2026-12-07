@@ -241,36 +241,42 @@ impl Desktop {
                 ),
         );
         let mut cards = Vec::new();
-        cards.push(self.setting_text(
-            "diagnostics",
-            "DocumentIcon",
-            "settings.about.diagnostics.title",
-            "settings.about.diagnostics.desc",
-            vec![
-                self.btn(
-                    "copy-diagnostics",
-                    label("settings.about.diagnostics.copy"),
-                    Some("CopyIcon"),
-                    Tone::Plain,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    let summary = this.diagnostic_summary(window, cx);
-                    if this.options.fixture.is_some() {
-                        // Fixture input must not overwrite the user's clipboard.
-                        this.trace.diagnostic_copy = Some(summary);
-                    } else {
-                        cx.write_to_clipboard(ClipboardItem::new_string(summary));
-                    }
-                    this.notify_toast_for(
-                        ToastKind::Success,
-                        tr!("actions.copied", what = label("settings.about.diagnostics.title")),
-                        1800,
-                    );
-                    cx.notify();
-                }))
-                .into_any_element(),
-            ],
-        ));
+        cards.push(
+            self.setting_text(
+                "diagnostics",
+                "DocumentIcon",
+                "settings.about.diagnostics.title",
+                "settings.about.diagnostics.desc",
+                vec![
+                    self.btn(
+                        "copy-diagnostics",
+                        label("settings.about.diagnostics.copy"),
+                        Some("CopyIcon"),
+                        Tone::Plain,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let summary = this.diagnostic_summary(window, cx);
+                        if this.options.fixture.is_some() {
+                            // Fixture input must not overwrite the user's clipboard.
+                            this.trace.diagnostic_copy = Some(summary);
+                        } else {
+                            cx.write_to_clipboard(ClipboardItem::new_string(summary));
+                        }
+                        this.notify_toast_for(
+                            ToastKind::Success,
+                            tr!(
+                                "actions.copied",
+                                what = label("settings.about.diagnostics.title")
+                            ),
+                            1800,
+                        );
+                        cx.notify();
+                    }))
+                    .into_any_element(),
+                ],
+            )
+            .element,
+        );
         let copy_group = group.clone();
         cards.push(self.setting(
             "community",
@@ -358,61 +364,70 @@ impl Desktop {
                 .into_any_element(),
             ],
         ));
-        cards.push(self.setting_text(
-            "onboarding",
-            "SparkleIcon",
-            "settings.about.onboarding.title",
-            "settings.about.onboarding.desc",
-            vec![
-                self.btn(
-                    "onboarding",
-                    label("settings.about.onboarding.open"),
-                    None,
-                    Tone::Plain,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.open_dialog("onboarding", json!({"step":0}), window, cx)
-                }))
-                .into_any_element(),
-            ],
-        ));
+        cards.push(
+            self.setting_text(
+                "onboarding",
+                "SparkleIcon",
+                "settings.about.onboarding.title",
+                "settings.about.onboarding.desc",
+                vec![
+                    self.btn(
+                        "onboarding",
+                        label("settings.about.onboarding.open"),
+                        None,
+                        Tone::Plain,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_dialog("onboarding", json!({"step":0}), window, cx)
+                    }))
+                    .into_any_element(),
+                ],
+            )
+            .element,
+        );
         for (id, key) in [
             ("license", "settings.about.license.view"),
             ("notices", "settings.about.notices.view"),
         ] {
-            cards.push(self.setting_text(
-                id,
-                "DocumentIcon",
-                &format!("settings.about.{id}.title"),
-                &format!("settings.about.{id}.desc"),
+            cards.push(
+                self.setting_text(
+                    id,
+                    "DocumentIcon",
+                    &format!("settings.about.{id}.title"),
+                    &format!("settings.about.{id}.desc"),
+                    vec![
+                        self.btn(id, label(key), None, Tone::Plain)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_dialog(id, json!({}), window, cx)
+                            }))
+                            .into_any_element(),
+                    ],
+                )
+                .element,
+            );
+        }
+        cards.push(
+            self.setting_text(
+                "log",
+                "StorageIcon",
+                "settings.about.log.title",
+                "settings.about.log.desc",
                 vec![
-                    self.btn(id, label(key), None, Tone::Plain)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_dialog(id, json!({}), window, cx)
+                    self.btn("log", label("settings.about.log.open"), None, Tone::Plain)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.request(
+                                crate::app_command::AppCommand::OpenLogDir,
+                                None,
+                                crate::app_command::RequestMeta::default(),
+                                window,
+                                cx,
+                            )
                         }))
                         .into_any_element(),
                 ],
-            ));
-        }
-        cards.push(self.setting_text(
-            "log",
-            "StorageIcon",
-            "settings.about.log.title",
-            "settings.about.log.desc",
-            vec![
-                self.btn("log", label("settings.about.log.open"), None, Tone::Plain)
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.request(
-                            crate::app_command::AppCommand::OpenLogDir,
-                            None,
-                            crate::app_command::RequestMeta::default(),
-                            window,
-                            cx,
-                        )
-                    }))
-                    .into_any_element(),
-            ],
-        ));
+            )
+            .element,
+        );
         div()
             .flex()
             .flex_col()

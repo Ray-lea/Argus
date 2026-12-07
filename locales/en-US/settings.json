@@ -743,5 +743,9 @@
   "unread": {
     "title": "Couldn't read the settings file",
     "notice": "This session uses the default settings and won't save changes; history, the keyboard shortcut and update checks are paused. Close the program that is using the file and restart Argus to restore your settings."
+  },
+  "search": {
+    "placeholder": "Search settings",
+    "noMatch": "No matching settings"
   }
 }

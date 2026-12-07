@@ -1,6 +1,7 @@
 //! Updates: the state of the offered release and what can be done with it,
 //! the check schedule, channel, route and proxy, and the version and kind of
 //! this build, which the About page and the tray show as well.
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::backend::settings_edit::{UpdateChange, typed_proxy, update_settings};
 use crate::frontend::widgets::{ButtonExt, Field, Tone};
@@ -41,7 +42,7 @@ impl Desktop {
 
     pub(super) fn update_cards(
         &mut self,
-        cards: &mut Vec<AnyElement>,
+        cards: &mut Vec<SectionCard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -218,24 +219,25 @@ impl Desktop {
             .filter(|status| matches!(status.state, UpdatePhase::Error | UpdatePhase::Ready))
             .and_then(|status| status.error.clone())
             .or_else(|| self.overlay.errors.get("install").cloned());
-        cards.push(
+        cards.push(SectionCard::new(
             self.setting(
                 "update",
                 self.glyph("UpdateIcon"),
-                title,
+                title.clone(),
                 Some(
                     div()
                         .flex()
                         .flex_col()
-                        .child(current)
-                        .when(!detail.is_empty(), |d| d.child(detail))
+                        .child(current.clone())
+                        .when(!detail.is_empty(), |d| d.child(detail.clone()))
                         .children(progress)
                         .into_any_element(),
                 ),
                 error,
                 controls,
             ),
-        );
+            [title, current, detail, label("settings.update.check")],
+        ));
         if !self.held.settings.unread {
             self.update_preferences(cards, window, cx);
         }
@@ -261,7 +263,7 @@ impl Desktop {
     /// above is independent and is kept in preferences.json.
     fn update_preferences(
         &mut self,
-        cards: &mut Vec<AnyElement>,
+        cards: &mut Vec<SectionCard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

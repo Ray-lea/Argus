@@ -750,5 +750,9 @@
   "unread": {
     "title": "No se pudo leer el archivo de configuración",
     "notice": "Esta sesión usa la configuración predeterminada y no guardará los cambios; el historial, el atajo de teclado y la búsqueda de actualizaciones están en pausa. Cierre el programa que está usando el archivo y reinicie Argus para recuperar la configuración."
+  },
+  "search": {
+    "placeholder": "Buscar configuración",
+    "noMatch": "No hay opciones coincidentes"
   }
 }

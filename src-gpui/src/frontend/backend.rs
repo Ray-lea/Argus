@@ -1530,6 +1530,7 @@ impl Desktop {
             .read(cx)
             .focus_handle(cx)
             .is_focused(window);
+        let section_searching = self.section_searching(window, cx);
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);
@@ -1538,6 +1539,12 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
+            } else if let Some(page) = self.section_search_page()
+                && (section_searching || !self.section_search_query(page, cx).is_empty())
+            {
+                self.clear_section_search(page, window, cx);
+                self.nav.focus.focus(window, cx);
+                cx.notify();
             } else if searching || !self.process.query.is_empty() {
                 // Esc in the search box clears it and gives the keyboard back to the list.
                 self.process
@@ -1581,16 +1588,21 @@ impl Desktop {
                 return;
             }
             if key == "f" {
-                self.focus_process_search(window, cx);
+                if !self.focus_section_search(window, cx) {
+                    self.focus_process_search(window, cx);
+                }
                 cx.stop_propagation();
                 return;
             }
             // "Run new task" from the page bar's "More", but not while typing.
-            if key == "n" && !searching {
+            if key == "n" && !searching && !section_searching {
                 self.act(FrontendAction::Dialog("task".into(), json!({})), window, cx);
                 cx.stop_propagation();
                 return;
             }
+        }
+        if section_searching {
+            return;
         }
         if searching {
             // ↓ leaves the search box for the list, selecting the first row if none is.

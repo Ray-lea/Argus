@@ -3,6 +3,7 @@
 use argus_service::taskmgr::TaskmgrState;
 use argus_service::{ManageServiceAction, RepairAction, ServiceState};
 
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::widgets::{ButtonExt, ToastKind, Tone, service_connected, service_state};
 
@@ -85,7 +86,7 @@ pub(in crate::frontend) fn administrator_view(
 impl Desktop {
     // ---- Privileges -----------------------------------------------------------
 
-    pub(super) fn service_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn service_card(&self, cx: &mut Context<Self>) -> SectionCard {
         // Nothing once the status could not be read: the card waits no longer.
         let status = self.held.privilege.get();
         let busy = self.overlay.busy.contains("privilege");
@@ -438,7 +439,7 @@ impl Desktop {
         );
     }
 
-    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> SectionCard {
         let p = self.nav.palette;
         let enabled = self.held.settings.kernel_sensors;
         let busy = self.overlay.busy.contains("sensors");
@@ -482,7 +483,7 @@ impl Desktop {
             window,
             cx,
         );
-        self.setting(
+        let element = self.setting(
             "kernelSensors",
             self.glyph("BoltIcon"),
             label("settings.sensors.title"),
@@ -491,11 +492,20 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .child(label("settings.sensors.desc"))
-                    .child(div().text_color(p.muted).child(status))
+                    .child(div().text_color(p.muted).child(status.clone()))
                     .into_any_element(),
             ),
             self.overlay.errors.get("sensors").cloned(),
             vec![driver, switch],
+        );
+        SectionCard::new(
+            element,
+            [
+                label("settings.sensors.title"),
+                label("settings.sensors.desc"),
+                status,
+                "PawnIO".to_owned(),
+            ],
         )
     }
 
@@ -519,7 +529,7 @@ impl Desktop {
         );
     }
 
-    pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let status = self.held.taskmgr.get();
         let busy = self.overlay.busy.contains("taskmgr");
         let opening = self.overlay.busy.contains("nativeTaskmgr");
@@ -724,7 +734,7 @@ impl Desktop {
         onboarding: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let status = self.held.administrator.get();
         let busy = self.overlay.busy.contains("administrator");
         let loading = (!self.held.administrator.came()

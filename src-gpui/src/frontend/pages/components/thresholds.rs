@@ -236,18 +236,28 @@ impl Desktop {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    ) -> Vec<super::super::section_rail::SectionCard> {
         if self.monitors.threshold_rate_scale != Some(rate_scale(self.bits()).0) {
             self.refill_limit_boxes(window, cx);
         }
         let body = self.threshold_table(window, cx);
-        vec![self.setting_with_body(
-            "thresholds",
-            "WarningIcon",
-            "components.thresholds.title",
-            "components.thresholds.desc",
-            body,
-        )]
+        let metric_terms = Metric::LIMITED.iter().flat_map(|&metric| {
+            let (device, option) = reading_names(metric);
+            [
+                label(&format!("components.metric.{}.name", metric_key(metric))),
+                format!("{device} {option}"),
+            ]
+        });
+        vec![
+            self.setting_with_body(
+                "thresholds",
+                "WarningIcon",
+                "components.thresholds.title",
+                "components.thresholds.desc",
+                body,
+            )
+            .with_terms(metric_terms),
+        ]
     }
 
     /// A metric's limits as set: the default (the built-in ones) when none.

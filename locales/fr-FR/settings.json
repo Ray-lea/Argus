@@ -750,5 +750,9 @@
   "unread": {
     "title": "Impossible de lire le fichier de paramètres",
     "notice": "Cette session utilise les paramètres par défaut et n’enregistre pas les modifications ; l’historique, le raccourci clavier et la recherche de mises à jour sont suspendus. Fermez le programme qui utilise le fichier, puis redémarrez Argus pour retrouver vos paramètres."
+  },
+  "search": {
+    "placeholder": "Rechercher un paramètre",
+    "noMatch": "Aucun paramètre correspondant"
   }
 }

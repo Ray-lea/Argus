@@ -1,11 +1,12 @@
 //! Startup and background: the page a start opens on, and the page the
 //! window opens on from the tray (shown on the Components page).
+use super::super::section_rail::SectionCard;
 use super::*;
 
 impl Desktop {
     /// The page a start opens on (`startPage`): any page but Settings, named
     /// as in the navigation; the card wears the chosen page's icon.
-    pub(super) fn start_page_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn start_page_setting(&self, cx: &mut Context<Self>) -> SectionCard {
         let current = start_page(&self.prefs.get("startPage", Value::Null));
         let pages = start_pages().collect::<Vec<_>>();
         let glyph = pages
@@ -35,7 +36,7 @@ impl Desktop {
         )
     }
 
-    pub(in crate::frontend) fn tray_page_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::frontend) fn tray_page_setting(&self, cx: &mut Context<Self>) -> SectionCard {
         let modes = ["current", "default"];
         let current = self.prefs.get::<String>("trayPage", "current".into());
         let select = self.select(

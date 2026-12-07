@@ -11,7 +11,7 @@ mod value_format;
 
 pub(in crate::frontend) use names::NAME_BOX;
 
-use super::section_rail::RailEntry;
+use super::section_rail::{RailEntry, RailSection, SectionCard};
 use super::*;
 use crate::frontend::monitors::{
     Kind, Monitor, PagePreviews, absent_name, arrange, arranged, device_kind, devices,
@@ -176,73 +176,54 @@ impl Desktop {
         if self.nav.located.is_some() {
             window.request_animation_frame();
         }
-        let p = self.nav.palette;
         let tray = self.tray_cards(window, cx);
         let desktop = self.desktop_cards(window, cx);
-        let taskbar = self.taskbar_cards(window, cx);
+        let (taskbar, taskbar_overlays) = self.taskbar_cards(window, cx);
         let thresholds = self.threshold_cards(window, cx);
         let planned = COMPONENTS
             .iter()
             .filter(|component| !component.available)
             .map(|component| {
-                self.setting(
+                let title = label(&format!("components.planned.{}.title", component.key));
+                let desc = label(&format!("components.planned.{}.desc", component.key));
+                let element = self.setting(
                     component.key,
                     self.glyph(component.glyph),
-                    label(&format!("components.planned.{}.title", component.key)),
-                    Some(
-                        label(&format!("components.planned.{}.desc", component.key))
-                            .into_any_element(),
-                    ),
+                    title.clone(),
+                    Some(desc.clone().into_any_element()),
                     None,
                     vec![self.state_pill(label("components.planned.state"), "off")],
-                )
+                );
+                SectionCard::new(element, [title, desc])
             })
             .collect::<Vec<_>>();
-        let section = |key: &str, cards: Vec<AnyElement>| {
-            div()
-                .id(SharedString::from(format!("components-{key}")))
-                .w_full()
-                .flex()
-                .flex_col()
-                .flex_shrink_0()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .mt(px(if key == SECTIONS[0] { 6. } else { 28. }))
-                        .mb(px(6.))
-                        .text_size(theme::font(14.))
-                        .font_weight(theme::LABEL_WEIGHT)
-                        .text_color(p.ink)
-                        .child(label(&format!("components.sections.{key}"))),
-                )
-                .children(cards)
-                .into_any_element()
-        };
-        let sections = vec![
-            section("tray", tray),
-            section("desktop", desktop),
-            section("taskbar", taskbar),
-            section("thresholds", thresholds),
-            section("planned", planned),
-        ];
-        let entries = SECTIONS
-            .map(|key| RailEntry {
-                key,
-                name: label(&format!("components.sections.{key}")),
-                icon: match key {
-                    "thresholds" => THRESHOLDS_GLYPH,
-                    key => COMPONENTS
-                        .iter()
-                        .find(|component| component.key == key)
-                        .map_or("ComponentsIcon", |component| component.glyph),
+        let section =
+            |key: &'static str, cards: Vec<SectionCard>, overlays: Vec<AnyElement>| RailSection {
+                entry: RailEntry {
+                    key,
+                    name: label(&format!("components.sections.{key}")),
+                    icon: match key {
+                        "thresholds" => THRESHOLDS_GLYPH,
+                        key => COMPONENTS
+                            .iter()
+                            .find(|component| component.key == key)
+                            .map_or("ComponentsIcon", |component| component.glyph),
+                    },
+                    dot: None,
                 },
-                dot: None,
-            })
-            .into();
+                cards,
+                overlays,
+            };
+        let sections = vec![
+            section("tray", tray, Vec::new()),
+            section("desktop", desktop, Vec::new()),
+            section("taskbar", taskbar, taskbar_overlays),
+            section("thresholds", thresholds, Vec::new()),
+            section("planned", planned, Vec::new()),
+        ];
         self.section_page(
             "components",
             |this| &mut this.nav.components_rail,
-            entries,
             sections,
             window,
             cx,
@@ -257,6 +238,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.clear_section_search("components", window, cx);
         if let Some(index) = SECTIONS.iter().position(|key| *key == section) {
             self.nav.components_rail.open_at(index);
         }
@@ -268,7 +250,7 @@ impl Desktop {
 
     /// The tray's look, its hover card, what a right click opens, and how
     /// Argus stays in the tray.
-    fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
         let (look, menu, card, close) = (
             settings.tray_icon,
@@ -347,6 +329,9 @@ impl Desktop {
             cx,
         );
         let interval = self.background_card("components", "trayInterval", "TimerIcon", "tray", cx);
+        let icon_terms = looks
+            .iter()
+            .map(|(name, _)| label(&format!("components.tray.icon.{name}")));
         vec![
             self.setting_text(
                 "trayIcon",
@@ -354,7 +339,8 @@ impl Desktop {
                 "components.tray.icon.title",
                 "components.tray.icon.desc",
                 vec![icon],
-            ),
+            )
+            .with_terms(icon_terms),
             self.setting_text(
                 "trayCard",
                 "PointerIcon",
@@ -689,7 +675,7 @@ impl Desktop {
         order: &[Metric],
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let p = self.nav.palette;
         let reorder = &self.perf.readings_order;
         let now = Instant::now();
@@ -1141,7 +1127,7 @@ impl Desktop {
 
     /// The desktop monitor: on or off, its metrics, how it sits among the
     /// other windows and how it answers the pointer.
-    fn desktop_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn desktop_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         use crate::settings::DesktopMonitorPatch;
         let monitor = self.held.settings.desktop_monitor.clone();
         let command = "set_desktop_monitor";
@@ -1304,22 +1290,34 @@ impl Desktop {
         cards.extend(style);
         cards.extend(grouping);
         cards.extend([
-            self.setting(
-                "desktopTopmost",
-                self.glyph("PinIcon"),
-                label("components.desktop.topmost.title"),
-                None,
-                None,
-                vec![topmost],
-            ),
-            self.setting(
-                "desktopLocked",
-                self.glyph("LockIcon"),
-                label("components.desktop.locked.title"),
-                None,
-                None,
-                vec![locked],
-            ),
+            {
+                let title = label("components.desktop.topmost.title");
+                SectionCard::new(
+                    self.setting(
+                        "desktopTopmost",
+                        self.glyph("PinIcon"),
+                        title.clone(),
+                        None,
+                        None,
+                        vec![topmost],
+                    ),
+                    [title],
+                )
+            },
+            {
+                let title = label("components.desktop.locked.title");
+                SectionCard::new(
+                    self.setting(
+                        "desktopLocked",
+                        self.glyph("LockIcon"),
+                        title.clone(),
+                        None,
+                        None,
+                        vec![locked],
+                    ),
+                    [title],
+                )
+            },
             self.setting_text(
                 "desktopClickThrough",
                 "PointerIcon",
@@ -1327,14 +1325,20 @@ impl Desktop {
                 "components.desktop.clickThrough.desc",
                 vec![through],
             ),
-            self.setting(
-                "desktopOpacity",
-                self.glyph("EyeIcon"),
-                label("components.desktop.opacity.title"),
-                None,
-                None,
-                vec![opacity],
-            ),
+            {
+                let title = label("components.desktop.opacity.title");
+                SectionCard::new(
+                    self.setting(
+                        "desktopOpacity",
+                        self.glyph("EyeIcon"),
+                        title.clone(),
+                        None,
+                        None,
+                        vec![opacity],
+                    ),
+                    [title],
+                )
+            },
         ]);
         cards
     }
@@ -1347,7 +1351,7 @@ impl Desktop {
         chosen: DeskStyle,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let p = self.nav.palette;
         let (test, anchors) = (self.options.test, self.nav.anchors.clone());
         let cards = [DeskStyle::List, DeskStyle::Curves, DeskStyle::Gauges]
@@ -1419,15 +1423,23 @@ impl Desktop {
             .gap(px(STYLE_GAP))
             .children(cards)
             .into_any_element();
-        self.setting_card(
+        let title = label("components.desktop.style.title");
+        let mut terms = vec![title.clone()];
+        terms.extend(
+            [DeskStyle::List, DeskStyle::Curves, DeskStyle::Gauges]
+                .into_iter()
+                .map(|style| label(&format!("components.desktop.style.{}", String::from(style)))),
+        );
+        let element = self.setting_card(
             "desktopStyle",
             self.glyph("ThemeIcon"),
-            label("components.desktop.style.title"),
+            title,
             None,
             None,
             Vec::new(),
             Some(body),
-        )
+        );
+        SectionCard::new(element, terms)
     }
 
     /// A change to the desktop monitor's look: shown at once, on this page
@@ -1446,7 +1458,11 @@ impl Desktop {
     }
 
     /// The taskbar monitor: on or off, its metrics and where it sits.
-    fn taskbar_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn taskbar_cards(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<SectionCard>, Vec<AnyElement>) {
         use crate::settings::{TaskbarMonitorPatch, TaskbarPlace, TaskbarSize};
         let monitor = self.held.settings.taskbar_monitor.clone();
         let command = "set_taskbar_monitor";
@@ -1613,7 +1629,7 @@ impl Desktop {
             style,
         ];
         // The box asking a reading's name, over the page: it takes no room.
-        cards.extend(self.naming_layer(window, cx));
+        let overlays: Vec<AnyElement> = self.naming_layer(window, cx).into_iter().collect();
         // One row or two on a horizontal taskbar, and device-coloured values,
         // belong to the labels style alone.
         if labels {
@@ -1664,7 +1680,7 @@ impl Desktop {
                 vec![display],
             ),
         ]);
-        cards
+        (cards, overlays)
     }
 
     /// The taskbar monitor's styles as its panel offers them: a card each
@@ -1677,7 +1693,7 @@ impl Desktop {
         chosen: TaskbarStyle,
         previews: &PagePreviews,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let mut cards = TASKBAR_STYLES
             .iter()
             .enumerate()
@@ -1725,6 +1741,11 @@ impl Desktop {
             "components.taskbar.style.title",
             "components.taskbar.style.desc",
             body,
+        )
+        .with_terms(
+            TASKBAR_STYLES
+                .iter()
+                .map(|key| label(&format!("components.taskbar.style.{key}"))),
         )
     }
 
@@ -1796,7 +1817,7 @@ impl Desktop {
     }
 
     /// Where Settings points to the tray's settings on this page.
-    pub(in crate::frontend) fn components_link(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::frontend) fn components_link(&self, cx: &mut Context<Self>) -> SectionCard {
         let open = self
             .btn(
                 "open-components",

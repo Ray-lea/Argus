@@ -149,12 +149,19 @@ fn taskbar_chosen(name: &str) -> Chosen {
 
 impl Desktop {
     /// The card of `role`'s family in Language and appearance.
-    pub(super) fn font_setting(&self, role: FontRole, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn font_setting(
+        &self,
+        role: FontRole,
+        cx: &mut Context<Self>,
+    ) -> super::super::section_rail::SectionCard {
         self.font_card(FontTarget::Theme(role), cx)
     }
 
     /// The card of the taskbar monitor's family on the components page.
-    pub(in crate::frontend) fn taskbar_font_setting(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::frontend) fn taskbar_font_setting(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> super::super::section_rail::SectionCard {
         self.font_card(FontTarget::Taskbar, cx)
     }
 
@@ -208,7 +215,11 @@ impl Desktop {
     /// The card of `target`'s family: the family in use, on a button that
     /// opens the dialog, and a button back to the default. A family chosen
     /// that is not in use says why.
-    fn font_card(&self, target: FontTarget, cx: &mut Context<Self>) -> AnyElement {
+    fn font_card(
+        &self,
+        target: FontTarget,
+        cx: &mut Context<Self>,
+    ) -> super::super::section_rail::SectionCard {
         let p = self.nav.palette;
         let (key, title, desc, glyph) = match target {
             FontTarget::Theme(FontRole::Interface) => (
@@ -285,14 +296,17 @@ impl Desktop {
                 this.save_font(target, None, window, cx);
             }))
             .into_any_element();
-        self.setting(
+        let title_text = label(title);
+        let desc_text = label(desc);
+        let element = self.setting(
             key,
             self.glyph(glyph),
-            label(title),
-            Some(label(desc).into_any_element()),
+            title_text.clone(),
+            Some(desc_text.clone().into_any_element()),
             error,
             vec![choose, reset],
-        )
+        );
+        super::super::section_rail::SectionCard::new(element, [title_text, desc_text])
     }
 
     /// A family's name in the interface language, once the dialog has read
