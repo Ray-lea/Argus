@@ -23,6 +23,8 @@
     "done": "{name} başlangıç uygulaması silindi.",
     "error": {
       "accessDenied": "Erişim reddedildi: {name} başlangıç uygulaması silinemedi. Tüm kullanıcılara ait öğeler için Argus'un yönetici olarak çalışması gerekir; diğer öğeler dosya veya kayıt defteri izinleriyle korunuyor olabilir.",
+      "taskAccessDenied": "Erişim reddedildi: {name} zamanlanmış görevi silinemedi. Argus'u yönetici olarak çalıştırıp yeniden deneyin.",
+      "taskAccessDeniedElevated": "Erişim reddedildi: {name} zamanlanmış görevi, Argus yönetici olarak çalışırken de silinemedi.",
       "notFound": "{name} başlangıç öğesi bulunamadı.",
       "refused": "{name} başlangıç uygulaması silinemez. Uygulama paketlerinin başlangıç görevleri yalnızca devre dışı bırakılabilir.",
       "generic": "{name} başlangıç uygulaması silinemedi: {error}"
@@ -46,6 +48,8 @@
     "disable": "{name} öğesini devre dışı bırak",
     "error": {
       "accessDenied": "Erişim reddedildi: {name} başlangıç öğesi değiştirilemedi. Tüm kullanıcılara, diğer hesaplara veya SYSTEM'e ait öğeler ve zamanlanmış görevler için Argus'un yönetici olarak çalıştırılması gerekir.",
+      "taskAccessDenied": "Erişim reddedildi: {name} zamanlanmış görevi değiştirilemedi. Argus'u yönetici olarak çalıştırıp yeniden deneyin.",
+      "taskAccessDeniedElevated": "Erişim reddedildi: {name} zamanlanmış görevi, Argus yönetici olarak çalışırken de değiştirilemedi.",
       "notFound": "{name} başlangıç öğesi bulunamadı.",
       "refused": "{name} başlangıç öğesi değiştirilemez."
     }

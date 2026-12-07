@@ -443,7 +443,7 @@
   },
   "vitals": {
     "open": "{device} cihazını Performans'ta görüntüle",
-    "diskActive": "Etkin %{value}",
+    "diskActive": "Etkin {value}%",
     "netTitle": "A: alınan, G: gönderilen",
     "netRates": "A: {received} G: {sent}"
   },

@@ -282,7 +282,7 @@
     }
   },
   "memory": {
-    "sub": "{used} / {total} {unit} (%{percent})",
+    "sub": "{used} / {total} {unit} ({percent}%)",
     "usage": "Bellek kullanımı",
     "legendInUse": "Kullanımda {value}",
     "legendCompressed": "Sıkıştırılmış {value}",
@@ -352,11 +352,11 @@
       "bad": "Kötü",
       "unknown": "Bilinmiyor"
     },
-    "lifeLeft": "%{percent} ömür kaldı",
+    "lifeLeft": "{percent}% ömür kaldı",
     "warningAt": "Uyarı {value} °C",
     "criticalAt": "Kritik {value} °C",
     "spare": "Kullanılabilir yedek alan",
-    "spareThreshold": "Eşik %{percent}",
+    "spareThreshold": "Eşik {percent}%",
     "totalRead": "Toplam okunan",
     "totalWritten": "Toplam yazılan",
     "powerOnHours": "Açık kalma süresi",
@@ -377,7 +377,7 @@
       "reallocated": "Yeniden ayrılmış sektörler var",
       "pending": "Bekleyen sektörler var",
       "offlineUncorrectable": "Çevrim dışı düzeltilemeyen sektörler var",
-      "worn": "%10 veya daha az ömür kaldı"
+      "worn": "10% veya daha az ömür kaldı"
     },
     "noWarnings": "Yok",
     "healthMissing": {
@@ -654,6 +654,6 @@
     "model": "Model",
     "serial": "Seri numarası",
     "manufactured": "Üretim tarihi",
-    "wornNote": "Tam şarj kapasitesi, tasarım kapasitesinin %{percent} düzeyine düştü."
+    "wornNote": "Tam şarj kapasitesi, tasarım kapasitesinin {percent}% düzeyine düştü."
   }
 }

@@ -221,6 +221,9 @@
     "uninstall": {
       "title": "Ayrıcalıklı hizmet kaldırılsın mı?",
       "body": "Önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "bodyNative": "Arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "bodyOther": "Arka plan hizmeti durdurulup kaldırılır. Başka bir programın Görev Yöneticisi giriş noktaları için yaptığı yapılandırma değişmeden kalır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "bodyUnknown": "Argus, Görev Yöneticisi'nin yerine geçtiyse önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
       "confirm": "Hizmeti kaldır",
       "action": "Kaldır"
     },
@@ -496,7 +499,7 @@
       "upToDate": "Argus güncel",
       "available": "Yeni sürüm kullanılabilir: {version}",
       "downloading": "{version} indiriliyor",
-      "downloadingPercent": "{version} indiriliyor · %{percent}",
+      "downloadingPercent": "{version} indiriliyor · {percent}%",
       "ready": "Argus {version} hazır",
       "installing": "{version} yükleyicisi başlatılıyor…",
       "error": "Güncelleme başarısız"
@@ -666,7 +669,7 @@
   },
   "appearance": {
     "scaleTitle": "Arayüz ölçeği",
-    "scaleDesc": "Metinleri, simgeleri ve denetimleri %80 ile %150 arasında yeniden boyutlandırın.",
+    "scaleDesc": "Metinleri, simgeleri ve denetimleri 80% ile 150% arasında yeniden boyutlandırın.",
     "fontTitle": "Yazı tipi boyutu",
     "fontDesc": "Temel yazı tipi boyutu: 11–20 px. Başlıklar ve ikincil metin orantılı olarak ölçeklenir.",
     "familyTitle": "Arayüz yazı tipi",
@@ -736,5 +739,13 @@
     "proportionalDigits": "Bu yazı tipinin rakamlarının genişliği farklı olduğundan değişen değerler yana kayabilir.",
     "notMonospaced": "Bu yazı tipi eş aralıklı olmadığından yolların ve adreslerin karakterleri sütunlar halinde hizalanmaz.",
     "apply": "Uygula"
+  },
+  "unread": {
+    "title": "Ayarlar dosyası okunamadı",
+    "notice": "Bu oturumda varsayılan ayarlar kullanılıyor ve değişiklikler kaydedilmiyor; geçmiş, klavye kısayolu ve güncelleme denetimi duraklatıldı. Ayarlarınızı geri yüklemek için dosyayı kullanan programı kapatıp Argus'u yeniden başlatın."
+  },
+  "search": {
+    "placeholder": "Ayarlarda ara",
+    "noMatch": "Eşleşen ayar yok"
   }
 }

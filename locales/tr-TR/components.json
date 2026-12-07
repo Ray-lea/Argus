@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Sistem tepsisi simgesi",
-      "desc": "Eğilim, son CPU örneklerini sütunlar olarak gösterir; Pay, geçerli kullanım için bir nokta ızgarasını yakar; Sayı ise yüzdeyi gösterir. Üçü de CPU kullanımı eşiklerinde (varsayılan olarak %80'den itibaren) kehribar veya kırmızıya döner. Koşucu, kediyi CPU kullanımına göre belirlenen bir hızda koşturur ve bellek kullanımına göre renklendirir: %70'ten itibaren kehribar, %90'dan itibaren kırmızı.",
+      "desc": "Eğilim, son CPU örneklerini sütunlar olarak gösterir; Pay, geçerli kullanım için bir nokta ızgarasını yakar; Sayı ise yüzdeyi gösterir. Üçü de CPU kullanımı eşiklerinde (varsayılan olarak 80% ve üzerinde) kehribar veya kırmızıya döner. Koşucu, kediyi CPU kullanımına göre belirlenen bir hızda koşturur ve bellek kullanımına göre renklendirir: 70% ve üzerinde kehribar, 90% ve üzerinde kırmızı.",
       "logo": "Uygulama simgesi",
       "load": "Eğilim",
       "share": "Pay",

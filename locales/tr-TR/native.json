@@ -8,6 +8,7 @@
     "sentences": "{first} {second}",
     "unexplained": "Nedeni bilinmiyor.",
     "failed": "İşlem tamamlanamadı; nedeni bilinmiyor.",
+    "settingsUnread": "Ayarlar dosyası okunamadı; bu özellik Argus yeniden başlatılana kadar duraklatıldı.",
     "io": {
       "notFound": "Dosya veya klasör bulunamadı.",
       "permissionDenied": "Erişim reddedildi.",
@@ -50,7 +51,7 @@
     "show": "Argus'u göster",
     "quit": "Çık",
     "update": "{version} sürümüne güncelle…",
-    "tooltip": "CPU %{cpu}  Bellek %{memory}"
+    "tooltip": "CPU {cpu}%  Bellek {memory}%"
   },
   "startup": {
     "managed": "Bu uygulama, bu başlangıç görevinde elle değişiklik yapılmasına izin vermiyor.",
