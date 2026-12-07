@@ -3608,6 +3608,7 @@ impl Interactivity {
             let overflow = style.overflow;
             let allow_concurrent_scroll = style.allow_concurrent_scroll;
             let restrict_scroll_to_axis = style.restrict_scroll_to_axis;
+            let mirrored = self.scroll_mirrored;
             let line_height = window.line_height();
             let scroll_max = self.scroll_max.get();
             let hitbox = hitbox.clone();
@@ -3645,7 +3646,10 @@ impl Interactivity {
                             .filter(&mut delta, event.touch_phase);
                     }
 
+                    // Argus patch: a sideways wheel or swipe moves the content
+                    // physically; mirrored children scroll by a mirrored offset.
                     let mut delta_x = match overflow.x {
+                        Overflow::Scroll if !delta.x.is_zero() && mirrored => -delta.x,
                         Overflow::Scroll if !delta.x.is_zero() => delta.x,
                         Overflow::Scroll
                             if !restrict_scroll_to_axis && overflow.y != Overflow::Scroll =>

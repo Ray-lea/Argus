@@ -1,18 +1,94 @@
-//! Argus patch: the colour of glyphs in right-to-left text.
+//! Argus patch: the style of glyphs in right-to-left text.
 //!
 //! Painting walks the style runs alongside the glyphs, which works while byte
 //! indices only grow. Glyphs of right-to-left text come in visual order, their
-//! indices going down, so a run (a faded placeholder, a highlight) coloured the
-//! wrong glyphs. In such a line each glyph takes its run's colour by index.
+//! indices going down, so a run (a faded placeholder, a highlight, an
+//! underline) styled the wrong glyphs. In such a line each glyph takes its run
+//! by index (`StyleRuns`).
 use super::*;
 
-/// The colour of the style run holding byte `index`, if any run does.
-pub(super) fn color_at(runs: &[DecorationRun], index: usize) -> Option<Hsla> {
-    let mut end = 0;
-    runs.iter().find_map(|run| {
-        end += run.len as usize;
-        (index < end).then_some(run.color)
-    })
+/// What the next glyph's style run is next to the last glyph's.
+pub(super) enum StyleStep<'a> {
+    /// The same run.
+    Same,
+    /// Another run, starting at the byte given.
+    Run(usize, &'a DecorationRun),
+    /// Past the last run.
+    Past,
+}
+
+/// The style runs of a line, met glyph by glyph in visual order.
+pub(super) struct StyleRuns<'a> {
+    runs: &'a [DecorationRun],
+    next: std::slice::Iter<'a, DecorationRun>,
+    backward: bool,
+    len: usize,
+    current: Option<usize>,
+    start: usize,
+    end: usize,
+}
+
+impl<'a> StyleRuns<'a> {
+    pub(super) fn new(runs: &'a [DecorationRun], layout: &LineLayout) -> Self {
+        Self {
+            runs,
+            next: runs.iter(),
+            backward: layout.goes_backward(),
+            len: layout.len,
+            current: None,
+            start: 0,
+            end: 0,
+        }
+    }
+
+    /// The run of the glyph for byte `index`.
+    pub(super) fn step(&mut self, index: usize) -> StyleStep<'a> {
+        if !self.backward {
+            // Upstream's walk: runs ending inside a glyph are skipped.
+            if index < self.end {
+                return StyleStep::Same;
+            }
+            while let Some(run) = self.next.next() {
+                self.start = self.end;
+                self.end += run.len as usize;
+                if index < self.end {
+                    return StyleStep::Run(self.start, run);
+                }
+            }
+            self.start = self.end;
+            self.end = self.len;
+            return StyleStep::Past;
+        }
+        let mut end = 0;
+        let found = self.runs.iter().enumerate().find_map(|(ix, run)| {
+            let start = end;
+            end += run.len as usize;
+            (index < end).then_some((ix, start, run))
+        });
+        let ix = found.map_or(usize::MAX, |(ix, _, _)| ix);
+        if self.current == Some(ix) {
+            return StyleStep::Same;
+        }
+        self.current = Some(ix);
+        match found {
+            Some((_, start, run)) => {
+                self.start = start;
+                self.end = start + run.len as usize;
+                StyleStep::Run(start, run)
+            }
+            None => {
+                self.start = end;
+                self.end = self.len;
+                StyleStep::Past
+            }
+        }
+    }
+
+    /// Whether byte `index` is in the last glyph's run, so a decoration goes
+    /// on past a wrap.
+    pub(super) fn holds(&self, index: usize) -> bool {
+        self.start <= index && index < self.end
+    }
 }
 
 /// `align` in the interface's direction: a right-to-left interface lays out
