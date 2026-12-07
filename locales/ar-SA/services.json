@@ -1,6 +1,6 @@
 {
   "state": {
-    "running": "الجري",
+    "running": "قيد التشغيل",
     "stopped": "توقف",
     "startPending": "البدء",
     "stopPending": "التوقف",
@@ -11,15 +11,15 @@
   "startType": {
     "auto": "تلقائي",
     "autoDelayed": "تلقائي (تأخير البدء)",
-    "manual": "المذكرة",
-    "disabled": "المعاقين",
-    "boot": "الحذاء",
+    "manual": "يدوي",
+    "disabled": "معطّل",
+    "boot": "عند الإقلاع",
     "system": "النظام",
     "pending": "{type} بعد إعادة تشغيل"
   },
   "filter": {
     "all": "جميعهم",
-    "running": "الجري",
+    "running": "قيد التشغيل",
     "stopped": "توقف"
   },
   "search": "اسم البحث، وصف أو PID",
