@@ -439,8 +439,10 @@ struct Worker {
     classic: ClassicSpace,
     /// How wide the capsules' values have been lately.
     reserve: WidthReserve,
-    /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`.
+    /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`
+    /// and registry notifications from `Explorer\Advanced`.
     shell_flags: Option<(bool, bool)>,
+    explorer_watch: Option<ExplorerWatch>,
     /// State revision and geometry of the last full layout pass.
     applied_revision: Option<u64>,
     distinct_revisions: u64,
@@ -552,13 +554,10 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         return;
     };
     unsafe {
-        // An elevated Argus still hears the shell restart.
-        let _ = ChangeWindowMessageFilterEx(
-            control,
-            super::taskbar_created_message(),
-            MSGFLT_ALLOW,
-            None,
-        );
+        // An elevated Argus still hears shell restarts and setting changes.
+        for message in [super::taskbar_created_message(), WM_SETTINGCHANGE] {
+            let _ = ChangeWindowMessageFilterEx(control, message, MSGFLT_ALLOW, None);
+        }
         SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
     }
     shared.control.store(control.0 as isize, Ordering::Release);
@@ -774,6 +773,7 @@ impl Worker {
             classic: ClassicSpace::default(),
             reserve: WidthReserve::default(),
             shell_flags: None,
+            explorer_watch: (!test).then(ExplorerWatch::open).flatten(),
             applied_revision: None,
             distinct_revisions: 0,
             reserve_dirty_until: None,
@@ -1171,6 +1171,15 @@ impl Worker {
     }
 
     fn shell_flags(&mut self) -> (bool, bool) {
+        if let Some(watch) = &self.explorer_watch {
+            let (changed, armed) = watch.poll();
+            if changed {
+                self.shell_flags = None;
+            }
+            if !armed {
+                self.explorer_watch = None;
+            }
+        }
         *self.shell_flags.get_or_insert_with(|| {
             (
                 explorer_flag(w!("TaskbarAl")).unwrap_or(true),
@@ -1812,7 +1821,7 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
         return vec![Room {
             start: start.map_or(0, |(_, end)| end + gap),
             end: tray - widgets,
-            at_end: true,
+            at_end: !(geometry.classic_buttons.is_some() && place == TaskbarPlace::Start),
         }];
     }
     let before = Room {
@@ -1916,11 +1925,81 @@ fn registry_dword(
     Some(value)
 }
 
+const EXPLORER_ADVANCED: PCWSTR =
+    w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
+
+/// Watches `Explorer\Advanced` for taskbar alignment (`TaskbarAl`) and widgets
+/// (`TaskbarDa`) changes without polling the registry on every tick.
+struct ExplorerWatch {
+    key: windows::Win32::System::Registry::HKEY,
+    event: HANDLE,
+}
+
+impl ExplorerWatch {
+    fn open() -> Option<Self> {
+        use windows::Win32::System::Registry::*;
+        use windows::Win32::System::Threading::CreateEventW;
+        let mut key = HKEY::default();
+        let opened = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                EXPLORER_ADVANCED,
+                None,
+                KEY_NOTIFY,
+                &mut key,
+            )
+        };
+        opened.ok().ok()?;
+        let event = unsafe { CreateEventW(None, false, false, PCWSTR::null()) };
+        let Ok(event) = event else {
+            unsafe {
+                let _ = RegCloseKey(key);
+            }
+            return None;
+        };
+        let watch = Self { key, event };
+        watch.arm().then_some(watch)
+    }
+
+    fn arm(&self) -> bool {
+        use windows::Win32::System::Registry::*;
+        let status = unsafe {
+            RegNotifyChangeKeyValue(
+                self.key,
+                false,
+                REG_NOTIFY_CHANGE_LAST_SET,
+                Some(self.event),
+                true,
+            )
+        };
+        status.is_ok()
+    }
+
+    /// Returns `(changed, still_armed)`. Re-arms before returning `true` so
+    /// writes made while the caller reads the new values are not missed.
+    fn poll(&self) -> (bool, bool) {
+        use windows::Win32::System::Threading::WaitForSingleObject;
+        if unsafe { WaitForSingleObject(self.event, 0) } != WAIT_OBJECT_0 {
+            return (false, true);
+        }
+        (true, self.arm())
+    }
+}
+
+impl Drop for ExplorerWatch {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.event);
+            let _ = windows::Win32::System::Registry::RegCloseKey(self.key);
+        }
+    }
+}
+
 /// A DWORD of the shell's taskbar settings, as a flag; none when unset.
 fn explorer_flag(name: PCWSTR) -> Option<bool> {
     registry_dword(
         windows::Win32::System::Registry::HKEY_CURRENT_USER,
-        w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"),
+        EXPLORER_ADVANCED,
         name,
     )
     .map(|value| value != 0)
@@ -1969,6 +2048,7 @@ fn widgets_shown() -> bool {
 mod tests {
     use super::{Geometry, Room, rooms, widgets_allowed};
     use crate::settings::TaskbarPlace;
+    use windows::Win32::Foundation::HWND;
 
     #[test]
     fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
@@ -2157,14 +2237,38 @@ mod tests {
             place(&left, 200, TaskbarPlace::Start),
             Some(2047 - 4 - 160 - 200)
         );
-        // Windows 10 always puts it beside the tray.
-        let ten = Geometry {
+        // Without classic task buttons (e.g. Windows 11 left-aligned or no
+        // classic band found), Start falls back to beside the tray.
+        let ten_no_buttons = Geometry {
             windows11: false,
             centred: false,
             widgets: false,
             ..g
         };
-        assert_eq!(place(&ten, 200, TaskbarPlace::Start), Some(1843));
+        assert_eq!(place(&ten_no_buttons, 200, TaskbarPlace::Start), Some(1843));
+        // A classic taskbar with task buttons puts Start at the start and Tray
+        // beside the tray.
+        let classic = Geometry {
+            classic_buttons: Some((HWND::default(), HWND::default())),
+            start: Some([0, 1392, 48, 1440]),
+            ..ten_no_buttons
+        };
+        assert_eq!(
+            rooms(&classic, TaskbarPlace::Start),
+            [Room {
+                start: 52,
+                end: 2043,
+                at_end: false,
+            }]
+        );
+        assert_eq!(
+            rooms(&classic, TaskbarPlace::Tray),
+            [Room {
+                start: 52,
+                end: 2043,
+                at_end: true,
+            }]
+        );
     }
 
     #[test]

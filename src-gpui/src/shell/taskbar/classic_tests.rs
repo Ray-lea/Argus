@@ -133,6 +133,15 @@ impl Fixture {
         let r = rect_of(self.buttons).unwrap();
         r[self.axis + 2] - r[self.axis]
     }
+
+    fn button_start(&self) -> i32 {
+        let strip = unsafe { GetParent(self.buttons) }.unwrap();
+        rect_of(self.buttons).unwrap()[self.axis] - rect_of(strip).unwrap()[self.axis]
+    }
+
+    fn set_place(&mut self, place: TaskbarPlace) {
+        self.worker.shared.state.lock().unwrap().place = place;
+    }
 }
 
 impl Drop for Fixture {
@@ -270,4 +279,67 @@ fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
     bar.refresh();
     bar.worker.detach();
     assert_eq!(rect_of(bar.buttons).unwrap()[2], rect_of(strip).unwrap()[2]);
+}
+
+#[test]
+fn classic_bar_places_at_start_and_restores_on_either_axis() {
+    for vertical in [false, true] {
+        let mut bar = Fixture::new(vertical);
+        let original_start = bar.button_start();
+        bar.set_place(TaskbarPlace::Start);
+        bar.refresh();
+        let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+        let buttons = rect_of(bar.buttons).unwrap();
+        assert!(monitor[bar.axis + 2] < buttons[bar.axis]);
+        assert!((1..6).contains(&bar.worker.layout.tiles.len()));
+        let shifted_start = bar.button_start();
+        let narrowed = bar.button_length();
+        assert!(shifted_start > original_start);
+        assert!((1..196).contains(&narrowed));
+
+        unsafe {
+            SetWindowPos(
+                bar.host,
+                None,
+                30,
+                30,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        bar.refresh();
+        assert_eq!(bar.button_start(), shifted_start);
+        assert_eq!(bar.button_length(), narrowed);
+
+        // Switching live between Start and Tray keeps the original span.
+        bar.set_place(TaskbarPlace::Tray);
+        bar.refresh();
+        let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+        let buttons = rect_of(bar.buttons).unwrap();
+        assert!(buttons[bar.axis + 2] < monitor[bar.axis]);
+        assert_eq!(bar.button_start(), original_start);
+
+        bar.worker.detach();
+        assert_eq!(bar.button_start(), original_start);
+        assert_eq!(bar.button_length(), 196);
+    }
+}
+
+#[test]
+fn classic_bar_start_remembers_minimum_and_restores_when_hidden() {
+    let mut bar = Fixture::new(false);
+    let original_start = bar.button_start();
+    bar.set_place(TaskbarPlace::Start);
+    unsafe { SetWindowLongPtrW(bar.buttons, GWLP_USERDATA, 160) };
+    bar.refresh();
+    assert!(bar.worker.window.is_none());
+    assert_eq!(bar.button_start(), original_start);
+    assert_eq!(bar.button_length(), 196);
+    let attempts = RESIZES.get();
+    for _ in 0..3 {
+        bar.refresh();
+    }
+    assert_eq!(RESIZES.get(), attempts);
 }
