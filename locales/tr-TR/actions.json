@@ -1,0 +1,277 @@
+{
+  "endAll": "Tümünü sonlandır",
+  "end": {
+    "title": "{name} sonlandırılsın mı?",
+    "body": "PID {pid}. Kaydedilmemiş veriler kaybolacak.",
+    "done": "{name} sonlandırıldı.",
+    "failed": "{name} sonlandırılamadı. {error}",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler yine de sonlanmayabilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "notFound": "İşlem zaten sonlanmış.",
+      "critical": "Bu, kritik bir sistem işlemi. Sonlandırılması Windows'un çökmesine yol açacağından eylem engellendi.",
+      "refused": "Argus bu işlemin sonlandırılmasına izin vermiyor.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+      "criticalityUnknown": "Argus bunun kritik bir sistem işlemi olup olmadığını denetleyemediği için eylem engellendi."
+    }
+  },
+  "endGroup": {
+    "body": {
+      "one": "{name} uygulamasının {count} işlemi sonlandırılacak. Kaydedilmemiş veriler kaybolacak.",
+      "other": "{name} uygulamasının {count} işleminin tümü sonlandırılacak. Kaydedilmemiş veriler kaybolacak."
+    },
+    "done": {
+      "one": "{name} uygulamasının {count} işlemi sonlandırıldı.",
+      "other": "{name} uygulamasının {count} işlemi sonlandırıldı."
+    },
+    "partial": "{error} ({count} tanesi sonlandırılmadı)"
+  },
+  "endTree": {
+    "title": "{name} işlem ağacı sonlandırılsın mı?",
+    "body": {
+      "one": "PID {pid} ve {count} alt işlemi sonlandırılacak. Kaydedilmemiş veriler kaybolacak.",
+      "other": "PID {pid} ve {count} alt işlemi sonlandırılacak. Kaydedilmemiş veriler kaybolacak."
+    },
+    "bodyAlone": "PID {pid} işleminin alt işlemi yok. Yalnızca bu işlem sonlandırılacak.",
+    "done": {
+      "one": "{count} işlem sonlandırıldı.",
+      "other": "{count} işlem sonlandırıldı."
+    },
+    "partial": {
+      "one": "{count} işlem sonlandırıldı; {failed} tanesi sonlandırılamadı (erişim reddedildi veya zaten sonlanmış).",
+      "other": "{count} işlem sonlandırıldı; {failed} tanesi sonlandırılamadı (erişim reddedildi veya zaten sonlanmış)."
+    },
+    "unchecked": "{count} işlem sonlandırıldı; {failed} tanesi sonlandırılmadı, bunların {unchecked} tanesinin kritik olup olmadığı denetlenemedi.",
+    "failed": "{name} işlem ağacı sonlandırılamadı. {error}"
+  },
+  "priority": {
+    "confirmTitle": "{name} için Gerçek zamanlı öncelik ayarlansın mı?",
+    "confirmBody": "Gerçek zamanlı işlemler sistem görevlerinden önce çalışır. Bunlardan biri işlemci süresinin tamamını kullanırsa fare ve klavye yanıt vermeyi durdurabilir.",
+    "confirm": "Gerçek zamanlı olarak ayarla",
+    "failed": "{name} işleminin önceliği değiştirilemedi. {error}",
+    "downgraded": "Gerçek zamanlı öncelik yönetici hakları gerektirdiğinden bunun yerine Yüksek ayarlandı.",
+    "partial": {
+      "one": "{count} işlemin önceliği değiştirildi; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış).",
+      "other": "{count} işlemin önceliği değiştirildi; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış)."
+    },
+    "done": "{name} işleminin önceliği “{priority}” olarak ayarlandı.",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler önceliklerinin değiştirilmesini yine de engelleyebilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin."
+    }
+  },
+  "ioPriority": {
+    "failed": "{name} işleminin I/O önceliği değiştirilemedi. {error}",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler I/O önceliklerinin değiştirilmesini yine de engelleyebilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+      "notFound": "{name} zaten sonlanmış."
+    },
+    "partial": {
+      "one": "{count} işlemin I/O önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}",
+      "other": "{count} işlemin I/O önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}"
+    },
+    "done": "{name} işleminin I/O önceliği “{priority}” olarak ayarlandı."
+  },
+  "memoryPriority": {
+    "failed": "{name} işleminin bellek önceliği değiştirilemedi. {error}",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın; korumalı işlemlere yine de erişilemeyebilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+      "notFound": "{name} zaten sonlanmış."
+    },
+    "partial": {
+      "one": "{count} işlemin bellek önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}",
+      "other": "{count} işlemin bellek önceliği değiştirildi; {failed} tanesi değiştirilemedi: {error}"
+    },
+    "done": "{name} işleminin bellek önceliği “{priority}” olarak ayarlandı."
+  },
+  "efficiency": {
+    "on": {
+      "failed": "{name} için Verimlilik modu açılamadı. {error}",
+      "partial": {
+        "one": "{count} işlem için Verimlilik modu açıldı; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış).",
+        "other": "{count} işlem için Verimlilik modu açıldı; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış)."
+      },
+      "done": "{name} için Verimlilik modu açıldı."
+    },
+    "off": {
+      "failed": "{name} için Verimlilik modu kapatılamadı. {error}",
+      "partial": {
+        "one": "{count} işlem için Verimlilik modu kapatıldı; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış).",
+        "other": "{count} işlem için Verimlilik modu kapatıldı; {failed} tanesi değiştirilemedi (erişim reddedildi veya zaten sonlanmış)."
+      },
+      "done": "{name} için Verimlilik modu kapatıldı."
+    },
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın. Korumalı işlemler Verimlilik modlarının değiştirilmesini yine de engelleyebilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin."
+    }
+  },
+  "suspend": {
+    "title": "{name} askıya alınsın mı?",
+    "body": "PID {pid} işleminin tüm iş parçacıkları sürdürülene kadar duracak. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir.",
+    "bodyGroup": {
+      "one": "{name} uygulamasının {count} işlemi sürdürülene kadar duracak. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir.",
+      "other": "{name} uygulamasının {count} işleminin tümü sürdürülene kadar duracak. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir."
+    },
+    "confirm": "Askıya al",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın; korumalı işlemlere yine de erişilemeyebilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "refused": "Bu bir sistem işlemi, Windows tarafından dondurulmuş bir işlem ya da askıya alınması ekranın veya Argus'un yanıt vermemesine yol açacak bir işlem.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+      "critical": "{name} kritik bir sistem işlemi. Askıya alınması Windows'un yanıt vermemesine yol açacağından eylem engellendi.",
+      "stillSuspended": "{name} hâlâ askıda olabilir: bazı iş parçacıkları sürdürülemedi ya da durumları okunamadı. Tekrar deneyin."
+    },
+    "on": {
+      "failed": "{name} askıya alınamadı. {error}",
+      "partial": {
+        "one": "{count} işlem askıya alındı; {failed} tanesi askıya alınamadı: {error}",
+        "other": "{count} işlem askıya alındı; {failed} tanesi askıya alınamadı: {error}"
+      },
+      "done": "{name} askıya alındı."
+    },
+    "off": {
+      "failed": "{name} sürdürülemedi. {error}",
+      "partial": {
+        "one": "{count} işlem sürdürüldü; {failed} tanesi sürdürülemedi: {error}",
+        "other": "{count} işlem sürdürüldü; {failed} tanesi sürdürülemedi: {error}"
+      },
+      "done": "{name} sürdürüldü."
+    }
+  },
+  "ruleScope": {
+    "title": "Bu ada sahip tüm işlemler için kural eklensin mi?",
+    "body": "Kurallar {name} yürütülebilir dosya adıyla eşleşir. Kural, ana makine ve yükleme yolundan bağımsız olarak bu ada sahip tüm işlemlere uygulanacak.",
+    "confirm": "Kural ayarlarına devam et"
+  },
+  "copied": "{what} kopyalandı.",
+  "staleProcess": "İşlem örneği bilgileri güncel değil. Yenileyip tekrar deneyin.",
+  "copyWhat": {
+    "path": "Yol",
+    "name": "Ad",
+    "imageName": "Görüntü adı",
+    "commandLine": "Komut satırı",
+    "details": "Ayrıntılar",
+    "version": "Sürüm numarası"
+  },
+  "dump": {
+    "writing": "{name} için bellek dökümü dosyası oluşturuluyor…",
+    "done": "{name} için bellek dökümü dosyası oluşturuldu",
+    "failed": "{name} için bellek dökümü dosyası oluşturulamadı. {error}",
+    "error": {
+      "accessDenied": "{name} için erişim reddedildi. Bellek dökümü dosyasını oluşturmak için Argus'u yönetici olarak çalıştırın; korumalı işlemlerin dökümü alınamaz.",
+      "accessDeniedPrivileged": "{name} Windows tarafından korunduğu için bellek dökümü dosyası oluşturulamıyor.",
+      "notFound": "{name} zaten sonlanmış.",
+      "refused": "{name} için bellek dökümü dosyası oluşturulamaz."
+    }
+  },
+  "debug": {
+    "title": "{name} hata ayıklansın mı?",
+    "body": "{debugger}, PID {pid} işlemine bağlanacak. İşlem hata ayıklanırken duraklayabilir ve hata ayıklama bittiğinde sonlanabilir; kaydedilmemiş veriler kaybolacak.",
+    "started": "{name} için {debugger} başlatıldı.",
+    "failed": "{name} hata ayıklanamadı. {error}",
+    "error": {
+      "accessDenied": "{name} için erişim reddedildi. Hata ayıklamak için Argus'u yönetici olarak çalıştırın; korumalı işlemlerde hata ayıklanamaz.",
+      "accessDeniedPrivileged": "{name} Windows tarafından korunuyor ve hata ayıklanamaz.",
+      "notFound": "{name} zaten sonlanmış.",
+      "refused": "{name} hata ayıklanamaz: duraklatıldığında ekran veya Argus yanıt vermeyi durdurur.",
+      "critical": "{name} kritik bir sistem işlemi. Hata ayıklama bittiğinde sonlanırsa Windows çöker; bu yüzden eylem engellendi.",
+      "criticalityUnknown": "{name} işleminin kritik bir sistem işlemi olup olmadığı denetlenemedi. Hata ayıklama engellendi."
+    }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "Seçili {count} işlem sonlandırılsın mı?",
+        "other": "Seçili {count} işlem sonlandırılsın mı?"
+      },
+      "body": "{names} dahil. Kaydedilmemiş veriler kaybolacak.",
+      "done": {
+        "one": "{count} işlem sonlandırıldı.",
+        "other": "{count} işlem sonlandırıldı."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "Seçili {count} işlem askıya alınsın mı?",
+        "other": "Seçili {count} işlem askıya alınsın mı?"
+      },
+      "body": "{names} dahil. Sürdürülene kadar duracaklar. Pencereleri yanıt vermeyi durdurur ve ağ bağlantıları zaman aşımına uğrayabilir; bazı programlar (oyunlar, hile önleme veya kendini koruma özelliği olan uygulamalar) bozulabilir.",
+      "on": {
+        "failed": "Seçili işlemler askıya alınamadı. {error}",
+        "done": {
+          "one": "{count} işlem askıya alındı.",
+          "other": "{count} işlem askıya alındı."
+        }
+      },
+      "off": {
+        "failed": "Seçili işlemler sürdürülemedi. {error}",
+        "done": {
+          "one": "{count} işlem sürdürüldü.",
+          "other": "{count} işlem sürdürüldü."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Seçili {count} işlem için Gerçek zamanlı öncelik ayarlansın mı?",
+        "other": "Seçili {count} işlem için Gerçek zamanlı öncelik ayarlansın mı?"
+      },
+      "failed": "Seçili işlemlerin önceliği değiştirilemedi. {error}",
+      "done": {
+        "one": "{count} işlemin önceliği “{priority}” olarak ayarlandı.",
+        "other": "{count} işlemin önceliği “{priority}” olarak ayarlandı."
+      }
+    },
+    "ioPriority": {
+      "failed": "Seçili işlemlerin I/O önceliği değiştirilemedi. {error}",
+      "done": {
+        "one": "{count} işlemin I/O önceliği “{priority}” olarak ayarlandı.",
+        "other": "{count} işlemin I/O önceliği “{priority}” olarak ayarlandı."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Seçili işlemlerin bellek önceliği değiştirilemedi. {error}",
+      "done": {
+        "one": "{count} işlemin bellek önceliği “{priority}” olarak ayarlandı.",
+        "other": "{count} işlemin bellek önceliği “{priority}” olarak ayarlandı."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Seçili işlemler için Verimlilik modu açılamadı. {error}",
+        "done": {
+          "one": "{count} işlem için Verimlilik modu açıldı.",
+          "other": "{count} işlem için Verimlilik modu açıldı."
+        }
+      },
+      "off": {
+        "failed": "Seçili işlemler için Verimlilik modu kapatılamadı. {error}",
+        "done": {
+          "one": "{count} işlem için Verimlilik modu kapatıldı.",
+          "other": "{count} işlem için Verimlilik modu kapatıldı."
+        }
+      }
+    }
+  },
+  "window": {
+    "failed": "{name} penceresi denetlenemedi. {error}",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Argus'u yönetici olarak çalıştırıp tekrar deneyin.",
+      "accessDeniedPrivileged": "Pencere, yönetici haklarıyla bile işlemi reddetti.",
+      "windowRejected": "Pencere işlemi reddetti.",
+      "notFound": "Pencere kapandı veya işlem sonlandı.",
+      "refused": "Argus bu pencerenin denetlenmesine izin vermiyor."
+    }
+  }
+}

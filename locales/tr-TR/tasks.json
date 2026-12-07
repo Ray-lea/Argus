@@ -1,0 +1,79 @@
+{
+  "title": "Yeni görev çalıştır",
+  "description": "Bir uygulama, klasör veya belge açın. Başlangıç bağımsız değişkenleri desteklenir.",
+  "command": "Aç",
+  "placeholder": "explorer.exe veya bir uygulama yolu",
+  "browse": "Gözat…",
+  "administrator": "Yönetici olarak çalıştır",
+  "administratorHint": "Başlatmadan önce Windows yetkilendirmesi gerekir.",
+  "standardHint": "Yeni görev standart izinlerle çalışacak.",
+  "run": "Çalıştır",
+  "running": "Başlatılıyor…",
+  "waiting": "Windows'un görevi başlatmayı bitirmesi veya yetki istemesi bekleniyor.",
+  "started": "Yeni görev gönderildi.",
+  "code": "Hata kodu: {code}",
+  "explorer": {
+    "title": "Windows Gezgini'ni yeniden başlat",
+    "restart": "Yeniden başlat",
+    "confirm": "Masaüstü ve görev çubuğu kısa süreliğine kaybolacak. Gezgin pencereleri ve devam eden dosya işlemleri etkilenebilir.",
+    "restarting": "Windows Gezgini yeniden başlatılıyor…",
+    "done": "Windows Gezgini yeniden başlatıldı. Masaüstü ve görev çubuğu hazır.",
+    "recover": "Windows Gezgini'ni çalıştır",
+    "errorCode": "{error} ({code})",
+    "error": {
+      "stale": "Windows Gezgini kapandı veya değişti. Listeyi yenileyip tekrar deneyin.",
+      "unsupported": "Bu Gezgin örneği güvenli yeniden başlatmayı desteklemiyor. Kapatılmadı.",
+      "permission": "Geçerli masaüstünün Gezgin'ine erişilemedi. Kapatılmadı.",
+      "prepare": "Gezgin'in yeniden başlatma ortamı hazırlanamadı. Kapatılmadı.",
+      "shutdown": "Windows Gezgini yeniden başlatmayı tamamlamadı. Biraz sonra tekrar deneyin.",
+      "restore": "Windows Gezgini düzelmedi. Yeniden açmak için Windows Gezgini'ni çalıştır'ı seçin.",
+      "busy": "Windows Gezgini zaten yeniden başlatılıyor. Biraz sonra tekrar deneyin."
+    }
+  },
+  "error": {
+    "invalid": "En fazla 8192 karakterden oluşan geçerli bir uygulama adı, yol veya komut girin.",
+    "emptyUser": "Geçerli bir hedef kullanıcı adı girin (ör. ETKİALANI\\Kullanıcı veya yerel bir hesap).",
+    "cancelled": "Windows yetkilendirmesi iptal edildi. Görev başlatılmadı.",
+    "notFound": "Uygulama veya yol bulunamadı. Girdiyi denetleyin ya da Gözat'ı seçin.",
+    "accessDenied": "Windows başlatmayı reddetti. Erişim izinlerini denetleyin.",
+    "logonFailed": "Kullanıcı adı veya parola yanlış ya da hesap etkileşimli olarak oturum açamıyor.",
+    "identityUnavailable": "Seçilen sistem kimliği için belirteç alınamadı. İlgili Windows hizmetinin devre dışı olmadığından emin olun.",
+    "standardUnavailable": "Standart izinli başlatma ortamı hazırlanamadı.",
+    "elevationRequired": "Bu uygulama yönetici izinleri gerektiriyor. Yönetici olarak çalıştır'ı seçip yeniden deneyin.",
+    "noAssociation": "Bu öğeyle ilişkilendirilmiş bir uygulama yok.",
+    "busy": "Başka bir başlatma isteği hâlâ sürüyor. Biraz sonra tekrar deneyin.",
+    "os": "Windows bu görevi başlatamadı."
+  },
+  "identity": {
+    "label": "Şu kimlikle çalıştır",
+    "standard": "Geçerli kullanıcı (standart)",
+    "administrator": "Geçerli kullanıcı (yönetici)",
+    "otherUser": "Diğer kullanıcı…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Tüm ayrıcalıkları etkinleştir",
+  "allPrivilegesHint": "Hedef belirteçte bulunan tüm ayrıcalıkları etkinleştirir (hata ayıklama, yedekleme, geri yükleme, sahipliği alma ve diğerleri).",
+  "administratorReadyHint": "Geçerli yönetici ayrıcalıklarıyla doğrudan başlar.",
+  "otherUser": {
+    "user": "Kullanıcı adı",
+    "userPlaceholder": "ETKİALANI\\Kullanıcı veya yerel hesap",
+    "pickSession": "Oturum açmış hesabı seç",
+    "password": "Parola",
+    "passwordPlaceholder": "Hesap parolası (yoksa boş bırakın)",
+    "showPassword": "Parolayı göster",
+    "hidePassword": "Parolayı gizle",
+    "hint": "Verilen kimlik bilgileriyle geçerli masaüstünde başlar.",
+    "elevatedHint": "Hedef hesabın yönetici belirteciyle başlar; standart haklarla çalışırken önce Windows'tan izin ister."
+  },
+  "danger": {
+    "hint": "Yüksek riskli sistem ayrıcalıkları; çalıştırmadan önce onay istenir.",
+    "title": "Yüksek ayrıcalık uyarısı",
+    "intro": "Bu görev seçilen kimlik ve ayrıcalıklarla çalışacak. Korumalı sistem kaynaklarını değiştirebilir. Hatalı bir komut Windows'a zarar verebilir veya veri kaybına yol açabilir. Klasik kuralları aklınızda tutun:",
+    "rule1": "Başkalarının gizliliğine saygı gösterin.",
+    "rule2": "Çalıştırmadan önce düşünün; komutu ve bağımsız değişkenleri doğrulayın.",
+    "rule3": "Büyük güç, büyük sorumluluk getirir.",
+    "identityWithPrivileges": "{identity} · Tüm ayrıcalıklar",
+    "confirm": "Yine de çalıştır"
+  }
+}

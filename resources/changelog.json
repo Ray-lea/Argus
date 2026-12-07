@@ -8,7 +8,8 @@
     { "locale": "ja-JP", "name": "日本語", "title": "更新履歴" },
     { "locale": "ko-KR", "name": "한국어", "title": "업데이트 기록" },
     { "locale": "fr-FR", "name": "Français", "title": "Journal des modifications" },
-    { "locale": "ru-RU", "name": "Русский", "title": "История изменений" }
+    { "locale": "ru-RU", "name": "Русский", "title": "История изменений" },
+    { "locale": "tr-TR", "name": "Türkçe", "title": "Değişiklik günlüğü" }
   ],
   "sections": {
     "breaking": {
@@ -20,7 +21,8 @@
       "ja-JP": ["互換性のない変更"],
       "ko-KR": ["호환성이 깨지는 변경"],
       "fr-FR": ["Changements incompatibles"],
-      "ru-RU": ["Несовместимые изменения"]
+      "ru-RU": ["Несовместимые изменения"],
+      "tr-TR": ["Uyumsuz değişiklikler"]
     },
     "feature": {
       "zh-CN": ["新功能", "功能"],
@@ -31,7 +33,8 @@
       "ja-JP": ["新機能"],
       "ko-KR": ["새 기능"],
       "fr-FR": ["Nouvelles fonctionnalités"],
-      "ru-RU": ["Новые возможности"]
+      "ru-RU": ["Новые возможности"],
+      "tr-TR": ["Yeni özellikler"]
     },
     "fix": {
       "zh-CN": ["修复"],
@@ -42,7 +45,8 @@
       "ja-JP": ["修正"],
       "ko-KR": ["수정"],
       "fr-FR": ["Corrections"],
-      "ru-RU": ["Исправления"]
+      "ru-RU": ["Исправления"],
+      "tr-TR": ["Düzeltmeler"]
     },
     "performance": {
       "zh-CN": ["性能"],
@@ -53,7 +57,8 @@
       "ja-JP": ["パフォーマンス"],
       "ko-KR": ["성능"],
       "fr-FR": ["Performances"],
-      "ru-RU": ["Производительность"]
+      "ru-RU": ["Производительность"],
+      "tr-TR": ["Performans"]
     },
     "upgrade": {
       "zh-CN": ["升级提示"],
@@ -64,7 +69,8 @@
       "ja-JP": ["アップデート時の注意"],
       "ko-KR": ["업데이트 안내"],
       "fr-FR": ["Remarques sur la mise à jour"],
-      "ru-RU": ["Примечания к обновлению"]
+      "ru-RU": ["Примечания к обновлению"],
+      "tr-TR": ["Yükseltme notları"]
     },
     "known": {
       "zh-CN": ["已知限制", "已知问题"],
@@ -75,7 +81,8 @@
       "ja-JP": ["既知の制限", "既知の問題"],
       "ko-KR": ["알려진 제한 사항", "알려진 문제"],
       "fr-FR": ["Limitations connues", "Problèmes connus"],
-      "ru-RU": ["Известные ограничения", "Известные проблемы"]
+      "ru-RU": ["Известные ограничения", "Известные проблемы"],
+      "tr-TR": ["Bilinen sınırlamalar", "Bilinen sorunlar"]
     },
     "revert": {
       "zh-CN": ["回退"],
@@ -86,7 +93,8 @@
       "ja-JP": ["取り消し"],
       "ko-KR": ["되돌린 변경"],
       "fr-FR": ["Annulations"],
-      "ru-RU": ["Отмены"]
+      "ru-RU": ["Отмены"],
+      "tr-TR": ["Geri alınan değişiklikler"]
     },
     "other": {
       "zh-CN": ["其他", "包含的更新"],
@@ -97,7 +105,8 @@
       "ja-JP": ["その他", "含まれる変更"],
       "ko-KR": ["기타", "포함된 변경 사항"],
       "fr-FR": ["Autres changements", "Changements inclus"],
-      "ru-RU": ["Прочее", "Включённые изменения"]
+      "ru-RU": ["Прочее", "Включённые изменения"],
+      "tr-TR": ["Diğer", "Dahil edilen değişiklikler"]
     }
   }
 }
