@@ -440,6 +440,8 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 每次工具调用新建一次管道连接。管道不存在时，按 `<标识>-sic`、`<标识>-siw` 窗口是否存在区分 Argus 未运行与 AI 访问已关闭。设置页显示的最近一次访问取自桥接进程的父进程，跳过 cmd、PowerShell 等启动器。
 
+管道服务在连接期间读取桥接进程的创建时间。宿主按本次连接的 PID 和创建时间查找客户端名称缓存。缓存未命中时，宿主在最近一次采样中核对这两项，再查找并缓存客户端名称。无法取得创建时间或确认进程身份时，设置页显示通用名称。
+
 ## 磁盘详情
 
 `disk_details` 按物理磁盘编号读取身份、PCIe 链路及可用的健康字段。NVMe 和通用存储属性在本地读取，ATA／SAT／SCSI 的扩展身份与健康查询由已运行的特权服务补充。
@@ -524,6 +526,12 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 - **SYSTEM 与 TrustedInstaller**：在管理员工作线程中复制 `winlogon.exe` 的 SYSTEM 令牌并用 `ImpersonationScope` RAII 守卫管理临时模拟（离开作用域自动 `RevertToSelf`）。选择 TrustedInstaller 时按需启动该服务并校验固定服务 SID，复制主令牌后设置交互会话 ID 与对应环境块。
 - **其他用户（管理员）与启用全部特权**：通过 `LogonUserW` 与 `TokenLinkedToken` 取得提升令牌，由 Secondary Logon 配置窗口站与桌面访问控制。勾选**启用全部特权**时，通过 `AdjustTokenPrivileges` 启用目标主令牌中的全部特权。
 - **一次性 UAC 助手**：常驻特权服务 `ArgusPrivileged` 不开放任意程序启动接口。标准权限下需要管理员能力时，宿主创建单实例本机命名管道，以 `runas` 拉起 `argus.exe --argus-run-task-elevated` 并核对子进程 PID。命令行与诊断日志均不写入命令、用户名或密码，由 `tasks/command_line.rs` 负责环境展开与命令行构造。
+
+### 按运行身份打开文档与链接
+
+`tasks/command_line.rs` 将管理控制台文件（`.msc`）交给 `mmc.exe`，控制面板项（`.cpl`）交给 `control.exe`，文件夹交给 `explorer.exe`。在需要按目标身份解析文件关联的启动路径中，文档与链接由该身份下隐藏的 `cmd.exe` 通过 `start` 打开。
+
+目标与参数分别存入进程环境变量 `ARGUS_OPEN_TARGET` 和 `ARGUS_OPEN_ARGS`。没有参数时只设置前者。cmd 在解析命令后展开变量，打开的程序继承本次设置的变量。传给 `start` 的内容超过 8191 个 UTF-16 代码单元时，宿主在启动前报告参数错误。启动后，宿主最多等待 cmd 10 秒，退出码非零时报告启动失败。
 
 ## 打开文件位置
 
