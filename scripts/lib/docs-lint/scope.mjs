@@ -10,8 +10,8 @@ export const PAGES = ["docs/**/*.md"];
 export const PUBLIC = ["README*.md", "readme/README*.md", "PRIVACY.md", ".github/**/*.md"];
 /** Checked by neither markdownlint nor AutoCorrect; their references to docs/ still are. */
 export const EXCLUDED = ["**/AGENTS.md", "changelog/**", "vendor/**", "**/node_modules/**", "target/**", "website/content/**"];
-/** AutoCorrect: the Chinese documents (the other README translations and the changelog are left out for now). */
-export const AUTOCORRECT = ["docs/**/*.md", "README.md", "readme/README.zh-TW.md", "PRIVACY.md", ".github/**/*.md"];
+/** AutoCorrect: the Chinese documents (the other README and CONTRIBUTING translations and the changelog are left out for now). */
+export const AUTOCORRECT = ["docs/**/*.md", "README.md", "readme/README.zh-TW.md", "PRIVACY.md", ".github/*.md", ".github/contributing/CONTRIBUTING.zh-TW.md"];
 /**
  * Not searched for references to docs/: vendored code, lock files, the
  * generated notices, images, and the script tests, whose fixtures name pages

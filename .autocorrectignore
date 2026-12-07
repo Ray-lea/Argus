@@ -13,6 +13,9 @@
 !/.github/
 /.github/*
 !/.github/*.md
+!/.github/contributing/
+/.github/contributing/*
+!/.github/contributing/CONTRIBUTING.zh-TW.md
 /docs/**/*.*
 !/docs/**/*.md
 **/AGENTS.md

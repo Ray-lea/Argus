@@ -192,7 +192,7 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 ## 🤝 參與貢獻
 
-歡迎提交問題與提取要求，參與前請先閱讀[貢獻指南](../.github/CONTRIBUTING.md)（簡體中文）。安全漏洞請依[安全政策](../.github/SECURITY.md)（簡體中文）私下回報。
+歡迎提交問題與提取要求，參與前請先閱讀[貢獻指南](../.github/contributing/CONTRIBUTING.zh-TW.md)。安全漏洞請依[安全政策](../.github/SECURITY.md)（簡體中文）私下回報。
 
 ## 🧭 路線圖
 

@@ -198,7 +198,7 @@ Le groupe QQ, de langue chinoise, permet de signaler des problèmes, de proposer
 
 ## 🤝 Contribuer
 
-Les signalements de problèmes et les pull requests sont les bienvenus. Consulter d’abord le [guide de contribution](../.github/CONTRIBUTING.md), en chinois. Les vulnérabilités doivent être signalées en privé selon la [politique de sécurité](../.github/SECURITY.md), également en chinois.
+Les signalements de problèmes et les pull requests sont les bienvenus. Consulter d’abord le [guide de contribution](../.github/contributing/CONTRIBUTING.fr.md). Les vulnérabilités doivent être signalées en privé selon la [politique de sécurité](../.github/SECURITY.md), en chinois.
 
 <a id="roadmap"></a>
 

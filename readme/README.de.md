@@ -198,7 +198,7 @@ In der chinesischsprachigen QQ-Gruppe können Probleme gemeldet, Funktionen vorg
 
 ## 🤝 Mitwirken
 
-Fehlermeldungen und Pull Requests sind willkommen. Vor einer Mitarbeit bitte die [Beitragsrichtlinien](../.github/CONTRIBUTING.md) auf Chinesisch lesen. Sicherheitslücken werden vertraulich nach der ebenfalls chinesischsprachigen [Sicherheitsrichtlinie](../.github/SECURITY.md) gemeldet.
+Fehlermeldungen und Pull Requests sind willkommen. Vor einer Mitarbeit bitte die [Beitragsrichtlinien](../.github/contributing/CONTRIBUTING.de.md) lesen. Sicherheitslücken werden vertraulich nach der chinesischsprachigen [Sicherheitsrichtlinie](../.github/SECURITY.md) gemeldet.
 
 <a id="roadmap"></a>
 

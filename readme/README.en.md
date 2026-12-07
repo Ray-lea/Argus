@@ -178,7 +178,7 @@ Join the Chinese-speaking QQ group to report problems, suggest features, or shar
 
 ## 🤝 Contributing
 
-Issues and pull requests are welcome; please read the [contributing guide](../.github/CONTRIBUTING.md) (in Chinese) first. Report security vulnerabilities privately as described in the [security policy](../.github/SECURITY.md) (in Chinese).
+Issues and pull requests are welcome; please read the [contributing guide](../.github/contributing/CONTRIBUTING.en.md) first. Report security vulnerabilities privately as described in the [security policy](../.github/SECURITY.md) (in Chinese).
 
 ## 🧭 Roadmap
 

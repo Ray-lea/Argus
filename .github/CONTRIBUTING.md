@@ -1,5 +1,7 @@
 # 参与贡献
 
+**简体中文** · [繁體中文](contributing/CONTRIBUTING.zh-TW.md) · [English](contributing/CONTRIBUTING.en.md) · [Español](contributing/CONTRIBUTING.es.md) · [Deutsch](contributing/CONTRIBUTING.de.md) · [日本語](contributing/CONTRIBUTING.ja.md) · [한국어](contributing/CONTRIBUTING.ko.md) · [Français](contributing/CONTRIBUTING.fr.md) · [Русский](contributing/CONTRIBUTING.ru.md)
+
 感谢关注 Argus。提交问题和拉取请求之前，请先阅读本页。
 
 ## 报告问题

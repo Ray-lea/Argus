@@ -198,7 +198,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 ## 🤝 貢献
 
-Issue や Pull Request を歓迎します。[貢献ガイド](../.github/CONTRIBUTING.md)（中国語）を確認してから参加してください。セキュリティ上の問題は、[セキュリティ ポリシー](../.github/SECURITY.md)（中国語）に従って非公開で報告してください。
+Issue や Pull Request を歓迎します。[貢献ガイド](../.github/contributing/CONTRIBUTING.ja.md)を確認してから参加してください。セキュリティ上の問題は、[セキュリティ ポリシー](../.github/SECURITY.md)（中国語）に従って非公開で報告してください。
 
 <a id="roadmap"></a>
 

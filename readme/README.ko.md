@@ -198,7 +198,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 
 ## 🤝 기여하기
 
-이슈 제보와 Pull Request를 환영합니다. 참여하기 전에 [기여 가이드](../.github/CONTRIBUTING.md)(중국어)를 먼저 읽어 주세요. 보안 취약점은 [보안 정책](../.github/SECURITY.md)(중국어)에 따라 비공개로 제보해 주세요.
+이슈 제보와 Pull Request를 환영합니다. 참여하기 전에 [기여 가이드](../.github/contributing/CONTRIBUTING.ko.md)를 먼저 읽어 주세요. 보안 취약점은 [보안 정책](../.github/SECURITY.md)(중국어)에 따라 비공개로 제보해 주세요.
 
 <a id="roadmap"></a>
 

@@ -198,7 +198,7 @@ El grupo de QQ, de habla china, permite comunicar problemas, proponer funciones 
 
 ## 🤝 Contribuir
 
-Se agradecen los informes de problemas y las solicitudes de cambios. Antes de contribuir, consulte la [guía de contribución](../.github/CONTRIBUTING.md), en chino. Las vulnerabilidades deben comunicarse de forma privada según la [política de seguridad](../.github/SECURITY.md), también en chino.
+Se agradecen los informes de problemas y las solicitudes de cambios. Antes de contribuir, consulte la [guía de contribución](../.github/contributing/CONTRIBUTING.es.md). Las vulnerabilidades deben comunicarse de forma privada según la [política de seguridad](../.github/SECURITY.md), en chino.
 
 <a id="roadmap"></a>
 
