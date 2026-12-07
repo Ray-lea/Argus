@@ -83,7 +83,7 @@
   "session": "Oturum",
   "privateWs": "Özel çalışma kümesi",
   "workingSet": "Çalışma kümesi",
-  "commit": "Yürütme boyutu",
+  "commit": "Kaydetme boyutu",
   "peak": " (en yüksek {value})",
   "contextSwitches": "Bağlam geçişleri",
   "pageFaults": "Sayfa hataları",

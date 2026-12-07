@@ -184,12 +184,12 @@
       "title": "Tek bir işlemin başlangıçtan bu yana en yüksek çalışma kümesi. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
     },
     "commit": {
-      "label": "Yürütme boyutu",
-      "title": "İşlemin özel yürütülen belleği."
+      "label": "Kaydetme boyutu",
+      "title": "İşlemin özel kaydedilen belleği."
     },
     "virtualSize": {
       "label": "Sanal adres alanı",
-      "title": "Tek bir işlemin ayrılmış ve yürütülmüş adres aralıkları. Yürütme boyutu, yürütülen özel belleği gösterir."
+      "title": "Tek bir işlemin ayrılmış ve kaydedilmiş adres aralıkları. Kaydetme boyutu, kaydedilen özel belleği gösterir."
     },
     "pageFaults": {
       "label": "Sayfa hataları",
@@ -280,12 +280,12 @@
       "title": "Çalışma kümesinin diğer işlemlerin paylaşabildiği kısmı: çalışma kümesi eksi özel çalışma kümesi. Gruplar üyelerini toplar."
     },
     "peakCommit": {
-      "label": "En yüksek yürütme boyutu",
-      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek özel yürütülen belleği. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "label": "En yüksek kaydetme boyutu",
+      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek özel kaydedilen belleği. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
     },
     "peakVirtualSize": {
       "label": "En yüksek sanal adres alanı",
-      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek ayrılmış ve yürütülmüş adres aralıkları. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek ayrılmış ve kaydedilmiş adres aralıkları. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
     },
     "pagedPool": {
       "label": "Disk belleğine alınan havuz",

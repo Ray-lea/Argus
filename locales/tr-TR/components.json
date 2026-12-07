@@ -340,7 +340,7 @@
         "power": "Güç",
         "used": "Kullanımda",
         "available": "Kullanılabilir",
-        "committed": "Yürütülen",
+        "committed": "Kaydedilen",
         "memory": "Bellek",
         "read": "Okuma",
         "write": "Yazma",

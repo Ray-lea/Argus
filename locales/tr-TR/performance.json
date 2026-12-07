@@ -298,7 +298,7 @@
     "inUse": "Kullanımda",
     "inUseCompressed": "Kullanımda (Sıkıştırılmış)",
     "available": "Kullanılabilir",
-    "committed": "Yürütülen",
+    "committed": "Kaydedilen",
     "cached": "Önbellekte",
     "pagedPool": "Disk belleğine alınan havuz",
     "nonPagedPool": "Disk belleğine alınmayan havuz",

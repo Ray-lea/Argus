@@ -20,7 +20,7 @@
     "note": "Aynı yoldan yapılan her başlatma ayrı kaydedilir. Veriler en fazla 7 gün tutulur. Depolama dolarsa eski veriler daha erken temizlenir. Durdurmak verileri korur. Silmek gözlemi sonlandırır ve kaydı siler. Argus'u yeniden başlattıktan sonra gözlemi yeniden başlatın.",
     "metric": {
       "memory": "Özel çalışma kümesi",
-      "commit": "Özel yürütme"
+      "commit": "Özel kaydetme"
     },
     "state": {
       "recording": "Kaydediliyor",
@@ -117,7 +117,7 @@
       "cpuPower": "CPU paket gücü",
       "cpuTemp": "CPU sıcaklığı",
       "cpuVoltage": "CPU çekirdek voltajı",
-      "commitUsed": "Yürütülen bellek",
+      "commitUsed": "Kaydedilen bellek",
       "memCached": "Önbellekteki bellek",
       "memCompressed": "Sıkıştırılmış bellek",
       "pagedPool": "Disk belleğine alınan havuz",
@@ -135,7 +135,7 @@
       "cpuPower": "CPU gücü",
       "cpuTemp": "CPU sıc.",
       "cpuVoltage": "CPU voltajı",
-      "commitUsed": "Yürütülen",
+      "commitUsed": "Kaydedilen",
       "memCached": "Önbellekte",
       "memCompressed": "Sıkıştırılmış",
       "pagedPool": "Disk bel. havuz",
