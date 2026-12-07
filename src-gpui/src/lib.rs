@@ -245,6 +245,15 @@ pub fn run() -> anyhow::Result<()> {
     );
     let elevated = argus_core::privilege::is_elevated();
     diagnostics::log_environment(elevated);
+    if let Err(session) = platform::require_interactive_desktop() {
+        log::error!(
+            "cannot start desktop interface: window station is not interactive; session={}; station_flags={}",
+            session.session_label(),
+            session.station_flags_label(),
+        );
+        log::logger().flush();
+        return Err(anyhow::anyhow!("{session}"));
+    }
     if !options.test {
         diagnostics::log_privileged_state();
     }
