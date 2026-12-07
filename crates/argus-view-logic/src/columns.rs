@@ -1111,7 +1111,7 @@ pub fn rank_levels(key: &str) -> Option<&'static [&'static str]> {
 pub fn matching(category: &str, query: &str) -> Vec<&'static Definition> {
     let terms = query
         .split_whitespace()
-        .map(str::to_lowercase)
+        .map(crate::search_fold::fold)
         .collect::<Vec<_>>();
     DEFINITIONS
         .iter()
@@ -1119,7 +1119,7 @@ pub fn matching(category: &str, query: &str) -> Vec<&'static Definition> {
             if terms.is_empty() {
                 return category == "all" || column.category == category;
             }
-            let text = format!(
+            let text = crate::search_fold::fold(&format!(
                 "{} {} {} {}",
                 column.key,
                 label(&format!("processes.column.{}.label", column.key)),
@@ -1129,8 +1129,7 @@ pub fn matching(category: &str, query: &str) -> Vec<&'static Definition> {
                 } else {
                     String::new()
                 }
-            )
-            .to_lowercase();
+            ));
             let compact = text
                 .chars()
                 .filter(|c| !c.is_whitespace())

@@ -60,10 +60,9 @@ impl Desktop {
             util.map(|v| v.to_string()).unwrap_or_else(missing),
             util.map(|_| "%".into()),
             None,
-            cx,
         )];
         vec![
-            self.perf_head(device.title.clone(), Some(device.model.clone()), None, cx),
+            self.perf_head(device.title.clone(), Some(device.model.clone()), None),
             self.chart_view(
                 "npu-utilization",
                 &[Line::new(
@@ -116,7 +115,6 @@ impl Desktop {
                 format!("{}", f64::from(battery.percent).round()),
                 Some("%".into()),
                 None,
-                cx,
             ),
             self.stat_element(
                 label("common.status"),
@@ -126,7 +124,6 @@ impl Desktop {
                     .child(battery_state(state))
                     .into_any_element(),
                 None,
-                cx,
             ),
         ];
         if let Some(rate) = battery.rate.map(f64::from) {
@@ -135,7 +132,6 @@ impl Desktop {
                 charts::watts(rate.abs() / 1000.),
                 Some("W".into()),
                 None,
-                cx,
             ));
         }
         if let Some(voltage) = battery.voltage.map(f64::from).filter(|v| *v > 0.) {
@@ -144,7 +140,6 @@ impl Desktop {
                 crate::regional::number!("{:.2}", voltage / 1000.),
                 Some("V".into()),
                 None,
-                cx,
             ));
         }
         if let Some(remaining) = battery.remaining.map(f64::from).filter(|v| *v > 0.) {
@@ -153,7 +148,6 @@ impl Desktop {
                 duration(remaining),
                 None,
                 None,
-                cx,
             ));
         }
         if let Some(health) = health {
@@ -162,7 +156,6 @@ impl Desktop {
                 format!("{}", health.round()),
                 Some("%".into()),
                 None,
-                cx,
             ));
         }
         if let Some(cycles) = info.cycle_count.filter(|v| *v > 0) {
@@ -171,7 +164,6 @@ impl Desktop {
                 format!("{cycles}"),
                 None,
                 None,
-                cx,
             ));
         }
         if let Some(celsius) = battery.temperature.map(f64::from).filter(|v| *v != 0.) {
@@ -180,7 +172,6 @@ impl Desktop {
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-                cx,
             ));
         }
         let plain = |value: String| div().child(value).into_any_element();
@@ -226,7 +217,7 @@ impl Desktop {
             .collect::<Vec<_>>()
             .join(" ");
         let mut out = vec![
-            self.perf_head(label("performance.battery.title"), Some(model), None, cx),
+            self.perf_head(label("performance.battery.title"), Some(model), None),
             self.chart_view(
                 "battery-level",
                 &[Line::new(format!("{prefix}.percent"), p.battery)],

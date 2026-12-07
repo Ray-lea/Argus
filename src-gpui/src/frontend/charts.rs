@@ -612,6 +612,23 @@ pub(super) struct DeviceSlide {
 }
 pub(super) type Placements = Rc<RefCell<HashMap<String, Placement>>>;
 
+const DEVICE_PREVIEW: &str = "device-preview-";
+
+/// The chart of device `id`'s row in the performance page's device list.
+pub(in crate::frontend) fn device_preview(id: &str) -> String {
+    format!("{DEVICE_PREVIEW}{id}")
+}
+
+/// Keeps of `charts` (by chart id) all but the previews of devices missing
+/// from `present`.
+fn retain_present_previews<V>(charts: &mut HashMap<String, V>, present: &HashSet<&str>) {
+    charts.retain(|chart, _| {
+        chart
+            .strip_prefix(DEVICE_PREVIEW)
+            .is_none_or(|device| present.contains(device))
+    });
+}
+
 /// A live transform the page draws a chart inside (`shift::live`), and the
 /// point it is anchored at: in window coordinates, written when the page
 /// prepaints, so that the chart layer, which paints later, reads this
@@ -1457,6 +1474,19 @@ pub(in crate::frontend) fn swatch(color: Hsla, dashed: bool, width: Pixels) -> A
         .into_any_element()
 }
 impl Desktop {
+    /// Drops the device-list charts of devices the machine no longer has
+    /// (`present`, listed or hidden): each removed drive, adapter or battery
+    /// otherwise kept its chart state and placement for the rest of the
+    /// session. A device that comes back builds its chart afresh.
+    pub(in crate::frontend) fn forget_gone_previews<'a>(
+        &self,
+        present: impl IntoIterator<Item = &'a str>,
+    ) {
+        let present = present.into_iter().collect::<HashSet<_>>();
+        retain_present_previews(&mut self.charts.entries.borrow_mut(), &present);
+        retain_present_previews(&mut self.charts.placements.borrow_mut(), &present);
+    }
+
     /// How many series chart `id` draws, layers included (test control `inspectLayout`).
     pub(in crate::frontend) fn chart_series(&self, id: &str) -> Option<usize> {
         self.charts
@@ -2252,11 +2282,15 @@ pub(in crate::frontend) fn nice_max(value: f64) -> f64 {
 }
 #[cfg(test)]
 mod tests {
-    use super::{MetricFormat, READOUT_EVERY, Series, TimePlot, nice_max, segments, smooth_run};
+    use super::{
+        MetricFormat, READOUT_EVERY, Series, TimePlot, device_preview, nice_max,
+        retain_present_previews, segments, smooth_run,
+    };
     use crate::frontend::motion;
     use gpui_kit::gpui::{px, rgb};
     use std::{
         cell::{Cell, RefCell},
+        collections::{HashMap, HashSet},
         rc::Rc,
     };
     fn live_plot(clock: Rc<RefCell<motion::Clock>>) -> TimePlot {
@@ -2333,6 +2367,32 @@ mod tests {
         assert_eq!(runs.len(), 2);
         assert_eq!(runs[0].len(), 1);
         assert_eq!(runs[1].len(), 1);
+    }
+    #[test]
+    fn previews_of_devices_gone_from_the_machine_leave_the_chart_maps() {
+        // Network adapters come and go, each under an id of its own (its
+        // LUID). After every pass of the device list the maps hold the
+        // other charts and the previews of the devices present, no more.
+        let mut charts = HashMap::<String, Rc<()>>::new();
+        let others = ["cpu-overall-plot", "cpu-0", "vital-network", "details-cpu"];
+        for id in others {
+            charts.insert(id.into(), Rc::default());
+        }
+        let disk = Rc::new(());
+        charts.insert(device_preview("disk:0"), disk.clone());
+        for luid in 0..32 {
+            let nic = format!("nic:{luid}");
+            let present = ["cpu", "memory", "disk:0", nic.as_str()];
+            retain_present_previews(&mut charts, &present.into_iter().collect::<HashSet<_>>());
+            for device in present {
+                charts.entry(device_preview(device)).or_default();
+            }
+            assert_eq!(charts.len(), others.len() + present.len(), "after {nic}");
+        }
+        // A device still present keeps its own state; one plugged in again
+        // starts afresh.
+        assert!(Rc::ptr_eq(&charts[&device_preview("disk:0")], &disk));
+        assert!(!charts.contains_key(&device_preview("nic:0")));
     }
     #[test]
     pub(in crate::frontend) fn scale_never_clips_the_observed_peak() {

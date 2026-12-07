@@ -652,22 +652,25 @@ pub fn debug_process(elevated: bool, pid: u32, create_time: i64) -> Result<(), A
     }
 }
 
+/// Performs `action` on the window `window` names (the one the menu showed),
+/// or without one on the process's front-most taskbar window.
 pub fn control_process_window(
     elevated: bool,
     sampler: &Sampler,
     shell: &dyn ShellPort,
     pid: u32,
     create_time: i64,
+    window: Option<isize>,
     action: WindowAction,
 ) -> Result<(), AppActionError> {
     if shell.windows_system_pointer_ignored() {
         return Err(AppActionError::Action(ActionError::Refused));
     }
     #[cfg(windows)]
-    let raw = app_windows::control(pid, ProcessBirthMs::from_raw(create_time), action);
+    let raw = app_windows::control(pid, ProcessBirthMs::from_raw(create_time), window, action);
     #[cfg(not(windows))]
     let raw = {
-        let _ = (pid, create_time);
+        let _ = (pid, create_time, window);
         unsupported()
     };
     let result = action_result(
@@ -955,6 +958,9 @@ pub enum HistoryCommandError {
     Move,
     Open,
     Clear,
+    /// The saved settings could not be read at start
+    /// (`SettingsStore::unread`): the folder they name is unknown.
+    SettingsUnread,
 }
 
 pub fn watch_process(
@@ -1041,6 +1047,11 @@ pub fn history_move(
     dir: String,
     move_records: bool,
 ) -> Result<(), HistoryCommandError> {
+    // The folder in use stands in for the one the unread settings name:
+    // nothing moves from it.
+    if store.unread() {
+        return Err(HistoryCommandError::SettingsUnread);
+    }
     let mut current = location.write();
     let saved = store.get();
     let requested = (!dir.is_empty()).then(|| PathBuf::from(dir));
@@ -1147,6 +1158,11 @@ pub fn clear_history(
     sampler: &Sampler,
     location: &HistoryLocation<'_>,
 ) -> Result<(), HistoryCommandError> {
+    // The folder in use stands in for the one the unread settings name:
+    // what it holds is not this history to clear.
+    if store.unread() {
+        return Err(HistoryCommandError::SettingsUnread);
+    }
     let path = location.write();
     let saved = store.get();
     StorageController::clear_history(

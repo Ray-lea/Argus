@@ -356,6 +356,9 @@
         "other": "{count} weitere Prozesse"
       },
       "idle": "Kein Prozess nutzt es gerade",
+      "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
+      "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
+      "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
       "more": "Weitere Aktionen",
       "performance": "In Leistung öffnen",
       "history": "Verlauf anzeigen"
@@ -363,6 +366,11 @@
     "swap": {
       "label": "Reihenfolge tauschen",
       "undo": "Standardreihenfolge wiederherstellen"
+    },
+    "font": {
+      "title": "Schriftart",
+      "desc": "Schriftart der Taskleistenanzeige, unabhängig von der Schriftart der Oberfläche, für alle vier Stile. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
+      "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
     }
   },
   "planned": {
@@ -400,7 +408,7 @@
     "seconds": "{seconds} s",
     "reported": "Auto",
     "reset": "Standardwerte wiederherstellen",
-    "resetAll": "Alle Standardwerte wiederherstellen",
+    "resetAll": "Alle zurücksetzen",
     "note": "Die Datenträgertemperatur folgt der vom Datenträger gemeldeten Warntemperatur, ohne Meldung 70 °C; die Akkuladung zählt nur im Akkubetrieb; Netzwerkraten haben keinen Schwellenwert, sofern keiner festgelegt ist."
   }
 }

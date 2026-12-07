@@ -133,7 +133,7 @@ pub fn lay_out_column(
         [width, layout.height],
         layout.more.is_some(),
     );
-    layout.light_shown();
+    layout.light_shown(groups);
     layout.runs = column.runs;
     layout
 }
@@ -160,6 +160,7 @@ fn spots_down(
         if let Some(cell) = groups.get(place).and_then(|group| group.cells.first()) {
             spots.push(Spot {
                 target: Target::Reading(cell.key.clone()),
+                reading: Target::Reading(cell.key.clone()),
                 rect: [0, top, width, bottom],
             });
         }
@@ -168,6 +169,7 @@ fn spots_down(
     if more {
         spots.push(Spot {
             target: Target::More,
+            reading: Target::More,
             rect: [0, top, width, height],
         });
     }
@@ -901,7 +903,7 @@ mod tests {
             for key in ["CPU", "network"] {
                 let lit = whole.lit(&reading(key)).unwrap();
                 let [_, top, _, bottom] = whole.span(&reading(key)).unwrap();
-                let [_, lit_top, _, lit_bottom] = lit.rect;
+                let [lit_left, lit_top, lit_right, lit_bottom] = lit.bounds();
                 assert!(top <= lit_top && lit_bottom <= bottom, "{style:?} {key}");
                 match style {
                     Style::Curves => assert_eq!(lit.shape, Shape::Tile),
@@ -909,7 +911,7 @@ mod tests {
                     // Across the whole width: the drawing keeps it clear of
                     // the taskbar's edges.
                     _ => assert_eq!(
-                        (lit.shape, lit.rect[0], lit.rect[2]),
+                        (lit.shape, lit_left, lit_right),
                         (Shape::Button, 0, 48),
                         "{style:?}"
                     ),
@@ -922,14 +924,52 @@ mod tests {
             let short = lay_out_in(&groups, 48, 1., look(style), &Scaled, None, room);
             assert_eq!(short.lit(&reading("network")), None, "{style:?}");
             let mark = short.lit(&Target::More).unwrap();
-            assert_eq!(mark.rect, short.more.as_ref().unwrap().rect, "{style:?}");
+            assert_eq!(mark.rects, [short.more.as_ref().unwrap().rect], "{style:?}");
         }
         let curves = lay_out_column(&groups, 48, 1., Style::Curves, &Scaled, None);
         let tile = curves.lit(&reading("CPU")).unwrap();
-        assert_eq!(tile.rect, curves.tiles[0].rect);
+        assert_eq!(tile.rects, [curves.tiles[0].rect]);
         let capsules = lay_out_column(&groups, 48, 1., Style::Capsules, &Scaled, None);
         let pill = capsules.lit(&reading("network")).unwrap();
-        assert_eq!(pill.rect, capsules.pills[2].rect);
+        assert_eq!(pill.rects, [capsules.pills[2].rect]);
+    }
+
+    #[test]
+    fn readings_of_one_device_down_the_column_light_up_as_one() {
+        use super::{Shape, Target};
+        let reading = |key: &str| Target::Reading(key.into());
+        let keyed = |label: &str, key: &str, tone: Tone| {
+            let mut group = single(label, "41%", "100%", tone);
+            group.cells[0].key = key.into();
+            group
+        };
+        let groups = vec![
+            keyed("CPU", "cpu", Tone::Cpu),
+            keyed("Temp", "cpuTemperature", Tone::Cpu),
+            keyed("RAM", "memory", Tone::Memory),
+        ];
+        let labels = lay_out_column(&groups, 48, 1., Style::Labels, &Scaled, None);
+        let cpu = labels.span(&reading("cpu")).unwrap();
+        assert_eq!(labels.span(&reading("cpuTemperature")), Some(cpu));
+        assert_eq!(labels.at(24, cpu[3] - 1), Some(&reading("cpu")));
+        assert_eq!(labels.at(24, cpu[3]), Some(&reading("memory")));
+        // The two readings' lines and the gap between them: one shape.
+        let lit = labels.lit(&reading("cpuTemperature")).unwrap();
+        assert_eq!(
+            (lit.target.clone(), lit.shape),
+            (reading("cpu"), Shape::Button)
+        );
+        assert_eq!(lit.rects.len(), 3);
+        let [first, second, gap] = [lit.rects[0], lit.rects[1], lit.rects[2]];
+        assert_eq!((gap[1], gap[3]), (first[3], second[1]));
+        assert_eq!((gap[0], gap[2]), (0, 48));
+        // Capsules keep apart, lit together.
+        let capsules = lay_out_column(&groups, 48, 1., Style::Capsules, &Scaled, None);
+        let pills = capsules.lit(&reading("cpu")).unwrap();
+        assert_eq!(
+            pills.rects,
+            [capsules.pills[0].rect, capsules.pills[1].rect]
+        );
     }
 
     /// Every character `size` × 0.6 wide; capitals 0.7 of the size high.

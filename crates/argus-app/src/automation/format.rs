@@ -1,6 +1,9 @@
 //! How answers write times, quantities and paths: in a form a language model
 //! reads without converting, and without the user's own folder names.
 
+use std::borrow::Cow;
+use std::path::Path;
+
 const MIB: f64 = 1024. * 1024.;
 
 /// One decimal place: what a reading is worth to a model, at a third of the
@@ -114,21 +117,48 @@ pub fn parse_time(text: &str, now: i64, offset_at: impl Fn(i64) -> i32) -> Optio
     }
 }
 
+/// Compare extended drive and UNC paths in the same spelling as known folders.
+fn dos_spelling(path: &str) -> Cow<'_, str> {
+    if let Some(rest) = path.strip_prefix(r"\\?\") {
+        if let Some((prefix, share)) = rest.split_at_checked(4)
+            && prefix.eq_ignore_ascii_case(r"UNC\")
+        {
+            return Cow::Owned(format!(r"\\{share}"));
+        }
+        if rest.as_bytes().get(1) == Some(&b':') {
+            return Cow::Borrowed(rest);
+        }
+    }
+    Cow::Borrowed(path)
+}
+
 /// A path with a known folder at its start written as its environment
 /// variable (`%USERPROFILE%\…`): the folder names the user's account.
 /// `folders` pairs each folder with its variable, longest folder first.
 pub fn path(path: &str, folders: &[(String, &'static str)]) -> String {
+    let path = dos_spelling(path);
     for (folder, variable) in folders {
+        let folder = dos_spelling(folder);
         let folder = folder.trim_end_matches('\\');
-        if folder.is_empty() || path.len() < folder.len() {
+        let Some((head, tail)) = path.split_at_checked(folder.len()) else {
             continue;
-        }
-        let (head, tail) = path.split_at(folder.len());
-        if head.eq_ignore_ascii_case(folder) && (tail.is_empty() || tail.starts_with('\\')) {
+        };
+        if !folder.is_empty()
+            && head.eq_ignore_ascii_case(folder)
+            && (tail.is_empty() || tail.starts_with('\\'))
+        {
             return format!("%{variable}%{tail}");
         }
     }
-    path.to_owned()
+    let redacted = argus_core::diagnostics::without_account(Path::new(path.as_ref()), None);
+    let text = redacted.to_string_lossy();
+    if let Some(unc) = text.strip_prefix(r"\\").or_else(|| text.strip_prefix("//"))
+        && let Some((server, tail)) = unc.split_once(['\\', '/'])
+        && !matches!(server, "?" | ".")
+    {
+        return format!(r"\\<host>\{tail}");
+    }
+    text.into_owned()
 }
 
 #[cfg(test)]
@@ -166,6 +196,19 @@ mod tests {
     }
 
     #[test]
+    fn known_folders_match_only_at_character_boundaries() {
+        let folders = [(r"C:\Users\张三".to_owned(), "USERPROFILE")];
+        assert_eq!(
+            path(r"C:\Users\张三\工具.exe", &folders),
+            r"%USERPROFILE%\工具.exe"
+        );
+        let outside = r"C:\软件\工具\a.exe";
+        assert_eq!(path(outside, &folders), outside);
+        let ascii = [(r"C:\Users\ABC".to_owned(), "USERPROFILE")];
+        assert_eq!(path(outside, &ascii), outside);
+    }
+
+    #[test]
     fn known_folders_hide_the_account_in_paths() {
         let folders = vec![
             (r"C:\Users\Contoso\AppData\Local".to_owned(), "LOCALAPPDATA"),
@@ -179,15 +222,47 @@ mod tests {
             path(r"C:\Users\Contoso\Desktop\tool.exe", &folders),
             r"%USERPROFILE%\Desktop\tool.exe"
         );
-        // Only whole folder names.
         assert_eq!(
             path(r"C:\Users\Contoso2\tool.exe", &folders),
-            r"C:\Users\Contoso2\tool.exe"
+            r"C:\Users\<user>\tool.exe"
+        );
+        // Only whole folder names qualify for an environment variable.
+        assert_eq!(
+            path(
+                r"D:\Data\Contoso2\x",
+                &[(r"D:\Data\Contoso".into(), "LOCALAPPDATA")]
+            ),
+            r"D:\Data\Contoso2\x"
+        );
+        assert_eq!(
+            path(r"\\?\C:\Users\Contoso\tool.exe", &folders),
+            r"%USERPROFILE%\tool.exe"
         );
         assert_eq!(
             path(r"C:\Windows\explorer.exe", &folders),
             r"C:\Windows\explorer.exe"
         );
+    }
+
+    #[test]
+    fn shared_paths_keep_the_share_and_hide_private_profile_names() {
+        for (input, expected) in [
+            (r"\\192.0.2.10\Apps\tool.exe", r"\\<host>\Apps\tool.exe"),
+            (
+                r"\\?\UNC\Contoso\Apps\Users\Contoso2\tool.exe",
+                r"\\<host>\Apps\Users\<user>\tool.exe",
+            ),
+            (
+                r"\\Contoso\Apps\Users\Public\tool.exe",
+                r"\\<host>\Apps\Users\Public\tool.exe",
+            ),
+            (
+                r"\\?\D:\Users\Contoso2\tool.exe",
+                r"D:\Users\<user>\tool.exe",
+            ),
+        ] {
+            assert_eq!(path(input, &[]), expected);
+        }
     }
 
     #[test]

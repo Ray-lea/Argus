@@ -295,8 +295,9 @@ export function HistoryTable({
     [open, setOpen] = useState<string[]>([]),
     [folded, setFolded] = useState<string[]>([]);
   const all = mode === "range" ? RANGE : MOMENT;
-  const keys = shownKeys[mode] ?? all.filter((c) => c.shown).map((c) => c.key);
-  const shown = all.filter((c) => keys.includes(c.key));
+  const activeKeys = shownKeys[mode];
+  const keys = useMemo(() => activeKeys ?? all.filter((c) => c.shown).map((c) => c.key), [all, activeKeys]);
+  const shown = useMemo(() => all.filter((c) => keys.includes(c.key)), [all, keys]);
   const labels = mode === "range" ? rangeLabels : momentLabels;
   const sortKey = sort === "name" || shown.some((c) => c.key === sort) ? sort : "cpu";
   const [start, end] = span;
@@ -360,26 +361,28 @@ export function HistoryTable({
       });
     return out;
   }, [mode, mode === "range" ? start : at, mode === "range" ? end : at, view[0], view[1], live_, alive, trend]);
-  const additive = (c: Column) => c.additive;
   const aggregate = (list: Row[]) =>
     Object.fromEntries(
-      shown.map((c) => [c.key, additive(c) ? list.reduce((s, r) => s + r.values[c.key], 0) : Math.max(...list.map((r) => r.values[c.key]))]),
+      shown.map((c) => [c.key, c.additive ? list.reduce((s, r) => s + r.values[c.key], 0) : Math.max(...list.map((r) => r.values[c.key]))]),
     );
-  const groupsByName = new Map<string, Row[]>();
-  for (const row of rows) {
-    if (!row.p.exe.toLowerCase().includes(query.trim().toLowerCase())) continue;
-    const g = groupsByName.get(row.p.exe);
-    if (g) g.push(row);
-    else groupsByName.set(row.p.exe, [row]);
-  }
-  const sorted = [...groupsByName]
-    .map(([name, list]) => ({
-      name,
-      rows: list,
-      trend: list[0].trend.map((_, i) => list.reduce((n, r) => n + (Number.isFinite(r.trend[i]) ? r.trend[i] : 0), 0)),
-      values: aggregate(list),
-    }))
-    .sort((a, b) => (sortKey === "name" ? a.name.localeCompare(b.name) : a.values[sortKey] - b.values[sortKey]) * (desc ? -1 : 1));
+  const sorted = useMemo(() => {
+    const groupsByName = new Map<string, Row[]>();
+    const needle = query.trim().toLowerCase();
+    for (const row of rows) {
+      if (needle && !row.p.exe.toLowerCase().includes(needle)) continue;
+      const g = groupsByName.get(row.p.exe);
+      if (g) g.push(row);
+      else groupsByName.set(row.p.exe, [row]);
+    }
+    return [...groupsByName]
+      .map(([name, list]) => ({
+        name,
+        rows: list,
+        trend: list[0].trend.map((_, i) => list.reduce((n, r) => n + (Number.isFinite(r.trend[i]) ? r.trend[i] : 0), 0)),
+        values: aggregate(list),
+      }))
+      .sort((a, b) => (sortKey === "name" ? a.name.localeCompare(b.name) : a.values[sortKey] - b.values[sortKey]) * (desc ? -1 : 1));
+  }, [rows, query, shown, sortKey, desc]);
   const changeSort = (key: string) => {
     setDesc(key === sortKey ? !desc : key !== "name");
     setSort(key);

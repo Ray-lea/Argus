@@ -620,10 +620,13 @@ pub(in crate::frontend) fn wheel_glide(
                 {
                     return;
                 }
-                let ScrollDelta::Lines(lines) = event.delta else {
-                    return;
+                // A wheel set to scroll one screen at a time sends pages.
+                let (amount, pages) = match event.delta {
+                    ScrollDelta::Lines(lines) => (lines, false),
+                    ScrollDelta::Pages(pages) => (pages, true),
+                    ScrollDelta::Pixels(_) => return,
                 };
-                let (axis, lines) = wheel_axis(lines, event.modifiers.shift);
+                let (axis, amount) = wheel_axis(amount, event.modifiers.shift);
                 let body = vertical.bounds();
                 let header = horizontal.bounds();
                 let rail = Bounds::new(
@@ -641,10 +644,15 @@ pub(in crate::frontend) fn wheel_glide(
                 } else {
                     &vertical
                 };
-                if lines.x == 0. && lines.y == 0. {
+                if amount.x == 0. && amount.y == 0. {
                     return;
                 }
-                if handle.scroll_by_lines(lines) {
+                let moved = if pages {
+                    handle.scroll_by_pages(amount, window.scale_factor())
+                } else {
+                    handle.scroll_by_lines(amount)
+                };
+                if moved {
                     cx.notify(view);
                     cx.stop_propagation();
                 } else if handle.wheel_target() != handle.offset() {
@@ -661,15 +669,16 @@ pub(in crate::frontend) fn wheel_glide(
     .size_full()
 }
 
-fn wheel_axis(lines: Point<f32>, shift: bool) -> (Axis, Point<f32>) {
+/// The axis a notch of `amount` (lines or pages) scrolls along, and the amount on it.
+fn wheel_axis(amount: Point<f32>, shift: bool) -> (Axis, Point<f32>) {
     // Windows already maps Shift+wheel to x. Synthetic and other platform events
     // can retain y, so only map it when x is empty.
-    if shift && lines.x == 0. {
-        (Axis::Horizontal, point(lines.y, 0.))
-    } else if lines.x.abs() > lines.y.abs() {
-        (Axis::Horizontal, point(lines.x, 0.))
+    if shift && amount.x == 0. {
+        (Axis::Horizontal, point(amount.y, 0.))
+    } else if amount.x.abs() > amount.y.abs() {
+        (Axis::Horizontal, point(amount.x, 0.))
     } else {
-        (Axis::Vertical, point(0., lines.y))
+        (Axis::Vertical, point(0., amount.y))
     }
 }
 

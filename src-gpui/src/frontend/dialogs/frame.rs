@@ -42,6 +42,7 @@ pub(in crate::frontend) enum ModalKind {
     HistoryRange,
     Onboarding,
     WhatsNew,
+    Fonts,
 }
 
 impl ModalKind {
@@ -72,6 +73,7 @@ impl ModalKind {
             "historyRange" => Some(Self::HistoryRange),
             "onboarding" => Some(Self::Onboarding),
             "whatsnew" => Some(Self::WhatsNew),
+            "fonts" => Some(Self::Fonts),
             _ => None,
         }
     }
@@ -103,6 +105,7 @@ impl ModalKind {
             Self::HistoryRange => "historyRange",
             Self::Onboarding => "onboarding",
             Self::WhatsNew => "whatsnew",
+            Self::Fonts => "fonts",
         }
     }
 
@@ -549,6 +552,36 @@ impl Desktop {
             })
     }
 
+    /// Scrolls a dialog's body to its end on the next frame, when the body
+    /// scrolls, so that a message the dialog shows last is in view. A body
+    /// that fits, or that is still easing to a new height, is left as it is.
+    pub(super) fn scroll_dialog_to_end(&self, id: u64) {
+        if let Some(frame) = self.overlay.dialog_frames.borrow().get(&id)
+            && frame.clip.is_none()
+        {
+            frame.scroll.scroll_to_bottom();
+        }
+    }
+
+    /// Scrolls a dialog's body at once so that `bounds`, where an element of
+    /// it was last drawn, is in its middle as far as it scrolls (test only,
+    /// `reveal`). A body that fits is left as it is; false for a dialog with
+    /// no body drawn.
+    pub(in crate::frontend) fn reveal_in_dialog(&self, id: u64, bounds: Bounds<Pixels>) -> bool {
+        let frames = self.overlay.dialog_frames.borrow();
+        let Some(frame) = frames.get(&id) else {
+            return false;
+        };
+        if frame.clip.is_none() {
+            let handle = &frame.scroll;
+            let target = (handle.offset().y - (bounds.center().y - handle.bounds().center().y))
+                .max(-handle.max_offset().y)
+                .min(px(0.));
+            handle.set_offset(point(handle.offset().x, target));
+        }
+        true
+    }
+
     /// Drops what was kept for a dialog that closed.
     pub(super) fn forget_dialog(&self, id: u64) {
         // A card the pointer was on as it closed is not lit when it reopens.
@@ -581,7 +614,13 @@ impl Desktop {
         };
         let frames = self.overlay.dialog_frames.borrow();
         let frame = frames.get(&modal.id);
-        json!({"kind":modal.kind,"title":modal.title,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
+        // How far the onboarding's current step scrolls: it should fit.
+        let step_scroll = (modal.kind == ModalKind::Onboarding).then(|| {
+            let step = modal.args["step"].as_u64().unwrap_or(0);
+            let scroll = scrollbar::fresh_handle("onboarding-step", (modal.id << 8) | step);
+            f32::from(scroll.max_offset().y)
+        });
+        json!({"kind":modal.kind,"title":modal.title,"step":modal.args.get("step"),"stepScrollY":step_scroll,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
             "hasError":modal.error.is_some(),
             "identity":modal.args.get("identity"),
             "allPrivileges":modal.args.get("allPrivileges"),
@@ -791,7 +830,7 @@ impl Desktop {
     /// A dialog's title in the display face (`.dialog-title`).
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
-            .font_family(theme::DISPLAY_FONT)
+            .font_family(theme::display_font())
             .text_size(theme::font(20.))
             .font_weight(theme::LABEL_WEIGHT)
             .text_color(self.nav.palette.ink)
@@ -898,6 +937,10 @@ impl Desktop {
             ModalKind::Visibility => {
                 let dialog = self.surface(dialog, id, 580., 16., window, cx);
                 self.visibility_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::Fonts => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.font_dialog(dialog, &modal, window, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

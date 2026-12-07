@@ -1,5 +1,6 @@
 //! The show/hide hotkey card: recording a combination, confirming or refusing
 //! it, saving it or switching it off, and the timers of the recording.
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::recorder::{self, Effect, Mods, Verdict};
 use crate::frontend::recorder::{hotkey_error_text, hotkey_failure_text, issue_text};
@@ -16,7 +17,16 @@ impl Desktop {
 
     /// The show/hide hotkey: the combination and a switch on top; below,
     /// while recording, confirming or refusing, what is going on.
-    pub(super) fn hotkey_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn hotkey_card(&self, window: &mut Window, cx: &mut Context<Self>) -> SectionCard {
+        if self.held.settings.unread {
+            return self.setting_text(
+                "hotkey",
+                "KeyboardIcon",
+                "settings.hotkey.title",
+                "app.settingsUnread",
+                vec![],
+            );
+        }
         let p = self.nav.palette;
         let card = &self.overlay.hotkey;
         let mode = card.mode;
@@ -361,7 +371,7 @@ impl Desktop {
                 }))
             });
         // The card clips its drawer, so its ring sits on a wrapper.
-        match self.located_ring(tint) {
+        let element = match self.located_ring(tint) {
             Some(ring) => div()
                 .relative()
                 .flex()
@@ -370,7 +380,14 @@ impl Desktop {
                 .child(ring)
                 .into_any_element(),
             None => card.into_any_element(),
-        }
+        };
+        SectionCard::new(
+            element,
+            [
+                label("settings.hotkey.title"),
+                label("settings.hotkey.desc"),
+            ],
+        )
     }
 
     pub(in crate::frontend) fn begin_hotkey(
@@ -378,7 +395,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.overlay.hotkey.mode != HotkeyMode::Idle {
+        if self.held.settings.unread || self.overlay.hotkey.mode != HotkeyMode::Idle {
             return;
         }
         self.overlay.hotkey.session += 1;

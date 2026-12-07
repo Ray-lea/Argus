@@ -1,11 +1,9 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { landOn } from "./HashLanding";
 
 // The changelog's version index: it follows the release being read, the last
-// one whose top has passed the upper third of the window (the first one above
-// them all). A dot slides along the line to it and the line fills up to there.
-// A version chosen here is scrolled to smoothly, the index going straight to
-// it rather than through the releases on the way, and its heading lights up.
+// one whose top has passed the upper third of the window.
 export function VersionNav({
   label,
   versions,
@@ -14,21 +12,30 @@ export function VersionNav({
   versions: { id: string; version: string; date: string; note?: string; kinds: string }[];
 }) {
   const [current, setCurrent] = useState(versions[0]?.id);
+  const currentRef = useRef(current);
+  currentRef.current = current;
   const list = useRef<HTMLOListElement>(null);
   const [mark, setMark] = useState<{ y: number; line: number } | null>(null);
   const going = useRef<string | null>(null);
+  const cleanupGoing = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     let frame = 0;
+    const nodes: [string, HTMLElement][] = [];
+    for (const v of versions) {
+      const el = document.getElementById(v.id);
+      if (el) nodes.push([v.id, el]);
+    }
     const update = () => {
       frame = 0;
       if (going.current) return;
       const line = innerHeight / 3;
       let reading: string | undefined;
-      for (const v of versions) {
-        const el = document.getElementById(v.id);
-        if (!el || el.hidden) continue;
-        reading ??= v.id;
-        if (el.getBoundingClientRect().top <= line) reading = v.id;
+      for (const [id, el] of nodes) {
+        if (el.hidden) continue;
+        reading ??= id;
+        if (el.getBoundingClientRect().top <= line) reading = id;
+        else break;
       }
       if (reading) setCurrent(reading);
     };
@@ -37,52 +44,64 @@ export function VersionNav({
     };
     update();
     addEventListener("scroll", schedule, { passive: true });
-    addEventListener("resize", schedule);
+    addEventListener("resize", schedule, { passive: true });
     addEventListener("changelog-filter", schedule);
     return () => {
       cancelAnimationFrame(frame);
       removeEventListener("scroll", schedule);
       removeEventListener("resize", schedule);
       removeEventListener("changelog-filter", schedule);
+      cleanupGoing.current?.();
     };
   }, [versions]);
-  // The dot and the filled line follow the current entry; entries hidden by
-  // the filter move the others, so the index is measured again as it resizes.
-  useLayoutEffect(() => {
+
+  // Keep one persistent ResizeObserver rather than recreating it on every current change.
+  const measure = useRef(() => {});
+  measure.current = () => {
     const ol = list.current;
     if (!ol) return;
-    const measure = () => {
-      const link = ol.querySelector<HTMLElement>(`a[href="#${current}"]`);
-      if (!link || !link.offsetParent) return setMark(null);
-      const y = link.offsetTop + 14;
-      setMark((m) => (m && m.y === y && m.line === ol.offsetHeight ? m : { y, line: ol.offsetHeight }));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
+    const link = ol.querySelector<HTMLElement>(`a[href="#${currentRef.current}"]`);
+    if (!link || !link.offsetParent) return setMark(null);
+    const y = link.offsetTop + 14;
+    const line = ol.offsetHeight;
+    setMark((m) => (m && m.y === y && m.line === line ? m : { y, line }));
+  };
+  useEffect(() => {
+    const ol = list.current;
+    if (!ol) return;
+    const observer = new ResizeObserver(() => measure.current());
     observer.observe(ol);
     return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    measure.current();
   }, [current]);
+
   const go = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
     const target = document.getElementById(id);
     if (!target || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     history.pushState(history.state, "", "#" + id);
+    cleanupGoing.current?.();
     setCurrent(id);
     going.current = id;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
     target.classList.remove("is-arrived");
     void target.offsetWidth;
     target.classList.add("is-arrived");
-    // The index follows the reading again once the scroll has come to rest.
-    let timer = 0;
+    // Older releases render only as they come into view (content-visibility in
+    // pages.css), so the target moves while the page scrolls to it: landOn keeps
+    // aiming until it rests in place. The index holds the chosen release until then.
     const done = () => {
-      clearTimeout(timer);
-      removeEventListener("scrollend", done);
+      if (cleanupGoing.current === cancel) cleanupGoing.current = null;
       if (going.current === id) going.current = null;
     };
-    addEventListener("scrollend", done);
-    timer = window.setTimeout(done, 1500);
+    const stop = landOn(target, still ? "auto" : "smooth", done);
+    const cancel = () => {
+      stop();
+      done();
+    };
+    cleanupGoing.current = cancel;
   };
   const at = versions.findIndex((v) => v.id === current);
   return (

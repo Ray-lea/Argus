@@ -1,6 +1,7 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import {
+  memo,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -11,6 +12,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -26,7 +28,7 @@ import {
   visibleColumns,
   type ColumnPrefs,
 } from "./Columns";
-import { advanceClock, freezeClock, sampleClock, type Motion } from "./Curve";
+import { advanceClock, freezeClock, sampleClock, setPaneVisible, type Motion } from "./Curve";
 import { registerDictionary, setLanguage, translate, type Dictionary, type Language } from "./i18n";
 import { watchCover } from "./sight";
 import FileLock, { inspect, type LockResult } from "./FileLock";
@@ -86,15 +88,37 @@ import { Button, revealMenuRow, scaleOf, Segments, slideIn, useIsoLayoutEffect }
 // first paint's path. React.lazy would hold a page that loads late behind a
 // fallback for another 300 ms, so the modules are kept in state instead:
 // loaded when the browser is idle, or at once when their page opens first.
+const IS_PROD = process.env.NODE_ENV === "production";
 const loadPages = () => import("./Pages");
 const loadHistory = () => import("./History");
 const loadComponents = () => import("./Components");
 const loadPerformance = () => import("./Performance");
+const preloadPage = (id: Page) => {
+  if (id === "performance") void loadPerformance();
+  else if (id === "history") void loadHistory();
+  else if (id === "components") void loadComponents();
+  else if (id !== "processes") void loadPages();
+};
+const EMPTY_READINGS = new Map<number, Reading>();
+const EMPTY_ROWS: Row[] = [];
+// Freeze heavy kept-alive tabs (Processes, Performance) while hidden so ticks
+// on another tab trigger zero reconciliation and hidden tables never clear rows
+// (the processes page is handed empty rows while hidden). A tab that needs to
+// see itself become inactive (`seesHiding`, given real props while hidden)
+// still gets the render that hides it, and only that one.
+const FreezeWhenHidden = memo(
+  function FreezeWhenHidden({ children }: { active: boolean; seesHiding?: boolean; children: ReactNode }) {
+    return <>{children}</>;
+  },
+  (previous, next) => !next.active && !(next.seesHiding && previous.active),
+);
 function useLater<T>(load: () => Promise<T>, needed: boolean, prefetch = true): T | null {
   const [loaded, setLoaded] = useState<T | null>(null);
   useEffect(() => {
     if (loaded) return;
     let live = true;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    let idleId: number | undefined;
     const get = () => void load().then((m) => live && setLoaded(() => m));
     if (needed) {
       get();
@@ -103,17 +127,22 @@ function useLater<T>(load: () => Promise<T>, needed: boolean, prefetch = true): 
       };
     }
     if (!prefetch) return;
-    if (typeof requestIdleCallback === "function") {
-      const id = requestIdleCallback(get, { timeout: 4000 });
-      return () => {
-        live = false;
-        cancelIdleCallback(id);
-      };
-    }
-    const id = setTimeout(get, 1500);
+    const schedule = () => {
+      if (!live) return;
+      // Wait until page load and hydration have settled before warming secondary chunks.
+      timerId = setTimeout(() => {
+        if (!live) return;
+        if (typeof requestIdleCallback === "function") idleId = requestIdleCallback(get, { timeout: 3000 });
+        else get();
+      }, 1200);
+    };
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
     return () => {
       live = false;
-      clearTimeout(id);
+      window.removeEventListener("load", schedule);
+      if (timerId !== undefined) clearTimeout(timerId);
+      if (idleId !== undefined && typeof cancelIdleCallback === "function") cancelIdleCallback(idleId);
     };
   }, [load, needed, loaded, prefetch]);
   return loaded;
@@ -211,6 +240,8 @@ export default function Replica({
   const search = useRef<HTMLInputElement>(null);
   const shared = useShared();
   const [page, setPage] = useState<Page>(initialPage);
+  const [visitedProcesses, setVisitedProcesses] = useState(initialPage === "processes");
+  const [visitedPerformance, setVisitedPerformance] = useState(initialPage === "performance");
   const [dir, setDir] = useState(0);
   const [device, setDevice] = useState<Device>("cpu");
   // The page shown within the CPU and the disk (Performance.tsx).
@@ -347,17 +378,23 @@ export default function Replica({
     loadPages,
     (page !== "processes" && page !== "performance") ||
       ["shortcuts", "welcome", "whatsnew", "visibility"].includes(dialog?.kind ?? ""),
+    IS_PROD,
   );
   const { Services, Startup, Connections, Settings, About, VisibilityDialog, Shortcuts, Welcome, WhatsNew } = later ?? {};
   const History = useLater(loadHistory, page === "history", false)?.default;
   const Components = useLater(loadComponents, page === "components", false)?.default;
-  const Performance = useLater(loadPerformance, page === "performance")?.default;
+  const Performance = useLater(loadPerformance, page === "performance", IS_PROD)?.default;
   const sampled = page === "processes" || page === "performance";
+  // The clock runs on every page, as the app samples on every page: the About
+  // page's logo and the welcome dialog draw from it. Hidden kept-alive pages are
+  // frozen (FreezeWhenHidden), so a tick elsewhere costs them nothing.
   const running = !paused && !(ctrlHeld && sampled) && onScreen && !tray;
 
   useEffect(() => {
     const el = root.current;
     if (!el) return;
+    // A background tab shows nothing; an unfocused window may still be in view,
+    // and the app keeps sampling when it loses focus.
     let seen = true,
       shown = document.visibilityState === "visible",
       covered = false;
@@ -448,6 +485,8 @@ export default function Replica({
       setMenu(null);
       setHold(false);
       setPaneEnters(false);
+      if (next === "processes") setVisitedProcesses(true);
+      else if (next === "performance") setVisitedPerformance(true);
       setPage((current) => {
         if (current !== next) {
           const a = pages.findIndex((p) => p[0] === current);
@@ -458,6 +497,15 @@ export default function Replica({
       });
     },
     [],
+  );
+  // A device opened from the processes page's overview cards, which keep
+  // their render when the callback stays the same.
+  const openDevice = useCallback(
+    (d: Device) => {
+      setDevice(d);
+      go("performance");
+    },
+    [go],
   );
   // Another section of the page can ask the window to show one of its
   // places. What was left open or typed there must not hide it: a dialog or
@@ -540,7 +588,7 @@ export default function Replica({
   useEffect(() => {
     if (focused.current && (document.activeElement === document.body || !document.activeElement))
       root.current?.focus({ preventScroll: true });
-  });
+  }, [page, dialog, menu]);
   // A dialog takes the keyboard as it opens (its own field, if it has one, keeps it).
   const focusDialog = useCallback((el: HTMLElement | null) => {
     const dialog = el?.querySelector<HTMLElement>(".a-dialog");
@@ -557,8 +605,10 @@ export default function Replica({
     [ended, suspension],
   );
   const byPid = useMemo(() => new Map(alive.map((p) => [p.pid, p])), [alive]);
-  const now = useMemo(() => readings(tick, alive), [tick, alive]);
-  const needsProcessHistory = page === "processes" && selected !== null && detailsMode !== "closed";
+  const isProcesses = page === "processes";
+  const isPerformance = page === "performance";
+  const now = useMemo(() => (isProcesses ? readings(tick, alive) : EMPTY_READINGS), [isProcesses, tick, alive]);
+  const needsProcessHistory = isProcesses && selected !== null && detailsMode !== "closed";
   const past = useMemo(() => {
     const out: Map<number, Reading>[] = [];
     if (!needsProcessHistory) return out;
@@ -579,39 +629,69 @@ export default function Replica({
     () => new Set(shared.leakHints && !shared.ignoreLeak && byPid.has(LEAK_PID) ? [LEAK_PID] : []),
     [shared.leakHints, shared.ignoreLeak, byPid],
   );
-  const cellContext = { byPid, tick, efficiency, priority, resource: resourcePriority, leaks };
-  const sheetContext: SheetContext = { ...cellContext, list: alive, now };
-  // Hidden processes leave the lists only: totals and details keep counting them.
   const hides = useCallback((p: Process) => hidesProcess(visibility, p), [visibility]);
   const listed = useMemo(
     () => (hideSystem.processes ? alive.filter((p) => !hides(p)) : alive),
     [alive, hideSystem.processes, hides],
   );
-  // The order holds while the pointer is on the list, and while a menu or dialog is open (tables.rs `holds_order`).
-  const holding = hold || (page === "processes" && (!!menu || !!dialog));
-  if (!holding || !sortSnapshot.current) sortSnapshot.current = now;
-  const rowOptions = {
-    view,
-    sort,
-    descending,
-    query,
-    list: listed,
-    now,
-    open,
-    closed,
-    treeOpen,
-    sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
-    users: userGroups === "on",
-  };
-  const rows = buildRows({ ...rowOptions, sortReadings: holding ? sortSnapshot.current : undefined });
-  // Held rows out of the order a fresh sort gives: the header and the status bar say so.
-  const heldOrder =
-    holding && rows.map((r) => r.key).join() !== buildRows(rowOptions).map((r) => r.key).join();
+  const holding = hold || (isProcesses && (!!menu || !!dialog));
+  if (isProcesses && (!holding || !sortSnapshot.current)) sortSnapshot.current = now;
+  const cellContext = useMemo(
+    () => ({ byPid, tick, efficiency, priority, resource: resourcePriority, leaks }),
+    [byPid, tick, efficiency, priority, resourcePriority, leaks],
+  );
+  const sheetContext = useMemo<SheetContext>(() => ({ ...cellContext, list: alive, now }), [cellContext, alive, now]);
+  const { rows, heldOrder } = useMemo(() => {
+    if (!isProcesses) return { rows: EMPTY_ROWS, heldOrder: false };
+    const opts = {
+      view,
+      sort,
+      descending,
+      query,
+      list: listed,
+      now,
+      open,
+      closed,
+      treeOpen,
+      sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
+      users: userGroups === "on",
+    };
+    const currentRows = buildRows({ ...opts, sortReadings: holding ? (sortSnapshot.current ?? undefined) : undefined });
+    if (!holding) return { rows: currentRows, heldOrder: false };
+    const freshRows = buildRows(opts);
+    let diff = currentRows.length !== freshRows.length;
+    if (!diff) {
+      for (let i = 0; i < currentRows.length; i++) {
+        if (currentRows[i].key !== freshRows[i].key) {
+          diff = true;
+          break;
+        }
+      }
+    }
+    return { rows: currentRows, heldOrder: diff };
+  }, [isProcesses, view, sort, descending, query, listed, now, open, closed, treeOpen, cellContext, userGroups, holding]);
   // What the column widths measure: the list with every group open and nothing searched.
+  // Keep cached across tab switches so returning to Processes never rebuilds 184 rows synchronously.
   const measuredRows = useMemo(
-    () => buildRows({ ...rowOptions, query: "", openAll: true }),
+    () =>
+      visitedProcesses
+        ? buildRows({
+            view,
+            sort,
+            descending,
+            query: "",
+            list: listed,
+            now,
+            open,
+            closed,
+            treeOpen,
+            sortValue: (row: Row) => columnSortValue(sort, row, cellContext),
+            users: userGroups === "on",
+            openAll: true,
+          })
+        : EMPTY_ROWS,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, listed, userGroups, efficiency, priority, resourcePriority, leaks],
+    [visitedProcesses, view, listed, userGroups, efficiency, priority, resourcePriority, leaks],
   );
   const selectedRow = rows.find((r) => r.key === selected) ?? null;
   const detailsOpen = detailsMode === "open" || (detailsMode === "auto" && selectedRow !== null);
@@ -626,34 +706,81 @@ export default function Replica({
   // header (the app's vitals.rs): ten in Automatic, and down to the first
   // process even when always shown. It folds over 250 ms.
   const processPage = useRef<HTMLDivElement>(null);
+  const performancePane = useRef<HTMLDivElement>(null);
   const rowsThroughFirstProcess = Math.max(1, rows.findIndex((row) => row.kind === "unit") + 1);
   const [bandFits, setBandFits] = useState(true);
+  // The value last set. Set again unchanged right after a sort, the state
+  // still ran this whole component once more: React cannot drop an update
+  // ahead of the render while the previous one is that recent.
+  const bandFitsSet = useRef(true);
+  const lastProcessVars = useRef({ min: "", max: "", bodyH: 0, barH: 0, headerH: 0 });
+  const isProcessesRef = useRef(isProcesses);
+  isProcessesRef.current = isProcesses;
+  const rowsThroughRef = useRef(rowsThroughFirstProcess);
+  if (isProcesses) rowsThroughRef.current = rowsThroughFirstProcess;
+  const stableRowsThrough = rowsThroughRef.current;
+  const vitalsModeRef = useRef(vitalsMode);
+  vitalsModeRef.current = vitalsMode;
+  const measureProcessBand = useRef<() => void>(() => {});
   useIsoLayoutEffect(() => {
+    setPaneVisible(processPage.current, isProcesses);
+    if (isProcesses) {
+      const body = processPage.current?.closest<HTMLElement>(".a-body");
+      if (body && body.clientHeight !== lastProcessVars.current.bodyH) measureProcessBand.current();
+    }
+  }, [isProcesses]);
+  useIsoLayoutEffect(() => {
+    setPaneVisible(performancePane.current, isPerformance);
+  }, [isPerformance]);
+  useIsoLayoutEffect(() => {
+    if (!visitedProcesses) return;
     const el = processPage.current;
-    const body = el?.closest<HTMLElement>(".a-body");
+    const area = el?.closest<HTMLElement>(".a-content");
+    const body = area?.closest<HTMLElement>(".a-body");
     const bar = body?.querySelector<HTMLElement>(".a-page-bar");
     const status = body?.querySelector<HTMLElement>(".a-status");
     const header = el?.querySelector<HTMLElement>(".a-thead");
-    if (!el || !body || !bar || !status || !header) return;
+    if (!el || !area || !body || !bar || !status || !header) return;
     const measure = () => {
+      if (!isProcessesRef.current || !el.offsetHeight) return;
+      // Read all layout metrics before mutating CSS variables to avoid double forced reflows.
       const rowHeight = el.querySelector<HTMLElement>(".a-tr[data-row]")?.offsetHeight || 30;
-      const tableChrome = header.offsetHeight + 10 + 2;
-      const tableMinimum = tableChrome + rowsThroughFirstProcess * rowHeight;
-      body.style.setProperty("--a-process-table-min", tableMinimum + "px");
-      body.style.setProperty("--a-process-bar-max", Math.max(38, body.clientHeight - status.offsetHeight - tableMinimum) + "px");
-      const pageHeight = body.clientHeight - bar.offsetHeight - status.offsetHeight;
-      const requiredRows = vitalsMode === "auto" ? Math.max(10, rowsThroughFirstProcess) : rowsThroughFirstProcess;
-      setBandFits(pageHeight >= 138 + tableChrome + requiredRows * rowHeight);
+      const headerHeight = header.offsetHeight;
+      const bodyHeight = body.clientHeight;
+      const statusHeight = status.offsetHeight;
+      const barHeight = bar.offsetHeight;
+      lastProcessVars.current.bodyH = bodyHeight;
+      lastProcessVars.current.barH = barHeight;
+      lastProcessVars.current.headerH = headerHeight;
+      const tableChrome = headerHeight + 10 + 2;
+      const tableMinimum = tableChrome + rowsThroughRef.current * rowHeight;
+      const barMax = Math.max(38, bodyHeight - statusHeight - tableMinimum);
+      const minVar = tableMinimum + "px";
+      const maxVar = barMax + "px";
+      if (lastProcessVars.current.min !== minVar) {
+        lastProcessVars.current.min = minVar;
+        area.style.setProperty("--a-process-table-min", minVar);
+      }
+      if (lastProcessVars.current.max !== maxVar) {
+        lastProcessVars.current.max = maxVar;
+        bar.style.setProperty("--a-process-bar-max", maxVar);
+      }
+      const pageHeight = bodyHeight - Math.min(barHeight, barMax) - statusHeight;
+      const requiredRows = vitalsModeRef.current === "auto" ? Math.max(10, rowsThroughRef.current) : rowsThroughRef.current;
+      const fits = pageHeight >= 138 + tableChrome + requiredRows * rowHeight;
+      if (fits !== bandFitsSet.current) {
+        bandFitsSet.current = fits;
+        setBandFits(fits);
+      }
     };
+    measureProcessBand.current = measure;
     measure();
     const observer = new ResizeObserver(measure);
     for (const element of [body, bar, status, header]) observer.observe(element);
     return () => {
       observer.disconnect();
-      body.style.removeProperty("--a-process-table-min");
-      body.style.removeProperty("--a-process-bar-max");
     };
-  }, [page, rowsThroughFirstProcess, vitalsMode]);
+  }, [visitedProcesses, stableRowsThrough, vitalsMode]);
   const bandShown = vitalsMode !== "hide" && bandFits;
   // Clipped only while it folds or opens; the curves keep their usual path at rest.
   const [bandMoving, setBandMoving] = useState(false);
@@ -1178,7 +1305,8 @@ export default function Replica({
       !typing &&
       !getSelection()?.toString()
     ) {
-      const row = content.current?.querySelector<HTMLElement>(".a-tbody > .a-tr.is-selected");
+      const pane = content.current?.querySelector<HTMLElement>(":scope > :not([data-pane-hidden])") ?? content.current;
+      const row = pane?.querySelector<HTMLElement>(".a-tbody > .a-tr.is-selected");
       if (row) {
         event.preventDefault();
         const { name, details } = rowCopy(row);
@@ -1218,8 +1346,13 @@ export default function Replica({
     }
   };
   const s = sampleAt(tick);
-  const threads = alive.reduce((a, p) => a + p.threads, 1180);
-  const handles = alive.reduce((a, p) => a + p.handles, 52400);
+  const { threads, handles } = useMemo(
+    () => ({
+      threads: alive.reduce((a, p) => a + p.threads, 1180),
+      handles: alive.reduce((a, p) => a + p.handles, 52400),
+    }),
+    [alive],
+  );
   const accent = shared.accent
     ? ({ "--a-accent-l": shared.accent.light, "--a-accent-d": shared.accent.dark } as Record<string, string>)
     : undefined;
@@ -1436,6 +1569,7 @@ export default function Replica({
       onClickCapture={()=>setForeground(true)}
       data-window={tray ?? (maximized ? "maximized" : "normal")}
       data-mode={mode}
+      data-pinned={pinned || undefined}
       tabIndex={-1}
       onFocus={()=>{focused.current=true;setForeground(true)}}
       onBlur={(event) => {
@@ -1574,7 +1708,8 @@ export default function Replica({
                                 const views = { apps: "按应用", tree: "进程树", list: "列表" };
                                 // The process table puts every row in the page for the export to read.
                                 flushSync(() => setExporting(true));
-                                exportTable(content.current!, pages[pageIndex][1], page === "processes" ? views[view] : undefined);
+                                const pane = content.current?.querySelector<HTMLElement>(":scope > :not([data-pane-hidden])") ?? content.current!;
+                                exportTable(pane, pages[pageIndex][1], page === "processes" ? views[view] : undefined);
                                 setExporting(false);
                                 say("已导出 CSV 文件。");
                               },
@@ -1613,123 +1748,139 @@ export default function Replica({
               </button>
             </div>
             <main
-              key={page}
               ref={content}
               className="a-content"
               aria-label={pages[pageIndex][1]}
             >
-              {page === "processes" && (
-                <div className="a-processes" ref={processPage}>
-                  <div
-                    className={"a-vitals-band" + (bandShown ? "" : " is-folded") + (bandMoving ? " is-moving" : "")}
-                    inert={bandShown ? undefined : true}
-                  >
-                    {(bandShown || bandMoving) && (
-                      <Vitals
-                        tick={tick}
-                        interval={interval}
-                        running={running && bandShown}
-                        motion={motion}
-                        onOpen={(d) => {
-                          setDevice(d);
-                          go("performance");
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className={"a-work" + (query.trim() ? " is-filtered" : "")}>
-                    <div className="a-work-clip">
-                      <ProcessTable
-                        tick={tick}
-                        rows={rows}
-                        whole={exporting}
-                        measured={measuredRows}
-                        total={alive.length}
-                        leaks={leaks}
-                        onLeak={openLeakMenu}
-                        resource={resourcePriority}
-                        query={query}
-                        onClearSearch={() => setQueries((q) => ({ ...q, processes: "" }))}
-                        heldOrder={heldOrder}
-                        hiddenCount={hideSystem.processes ? alive.length - listed.length : 0}
-                        columns={shownColumns}
-                        sizing={columnPrefs}
-                        onWidth={(key, width) => setColumnPrefs((p) => setWidth(p, key, width))}
-                        text={fontSize / 13}
-                        list={alive}
-                        priority={priority}
-                        sort={sort}
-                        descending={descending}
-                        selected={selected}
-                        filtered={!!query.trim()}
-                        hiding={hideSystem.processes ? { run: () => showAll("processes") } : undefined}
-                        efficiency={efficiency}
-                        onSort={sortBy}
-                        onToggle={toggleRow}
-                        onSelect={setSelected}
-                        onMenu={openRowMenu}
-                        onHeadingMenu={headingMenu}
-                        onEnd={end}
-                        onDetails={revealDetails}
-                        onHold={setHold}
-                        onHeaderMenu={openHeaderMenu}
-                        onMoveColumn={(key, before) => setColumnPrefs((p) => moveBefore(p, key, before))}
-                      />
-                      {detailsOpen && (
-                        <Details
-                          entering={paneEnters}
-                          row={selectedRow}
-                          list={alive}
+              {/* A kept-alive page while another one shows: inert, so Tab, the
+                  accessibility tree and find-in-page pass over it. */}
+              {visitedProcesses && (
+                <div
+                  className="a-processes"
+                  ref={processPage}
+                  data-pane-hidden={isProcesses ? undefined : ""}
+                  inert={isProcesses ? undefined : true}
+                >
+                  <FreezeWhenHidden active={isProcesses}>
+                    <div
+                      className={"a-vitals-band" + (bandShown ? "" : " is-folded") + (bandMoving ? " is-moving" : "")}
+                      inert={bandShown ? undefined : true}
+                    >
+                      {(bandShown || bandMoving) && (
+                        <Vitals
                           tick={tick}
                           interval={interval}
-                          running={running}
+                          running={running && bandShown}
                           motion={motion}
-                          history={history}
-                          efficiency={efficiency}
-                          priority={priority}
-                          resourcePriority={resourcePriority}
-                          now={now}
-                          leaks={leaks}
-                          onIgnoreLeak={ignoreLeak}
-                          onDeselect={() => setSelected(null)}
-                          onEnd={end}
-                          onSelectPid={showPid}
-                          onDevice={(d) => {
-                            setDevice(d);
-                            go("performance");
-                          }}
-                          onService={(name) => {
-                            setService(name);
-                            go("services");
-                          }}
-                          onCopy={copy}
+                          onOpen={openDevice}
                         />
                       )}
                     </div>
-                  </div>
+                    <div className={"a-work" + (query.trim() ? " is-filtered" : "")}>
+                      <div className="a-work-clip">
+                        <ProcessTable
+                          tick={tick}
+                          rows={rows}
+                          whole={exporting}
+                          measured={measuredRows}
+                          total={alive.length}
+                          leaks={leaks}
+                          onLeak={openLeakMenu}
+                          resource={resourcePriority}
+                          query={query}
+                          onClearSearch={() => setQueries((q) => ({ ...q, processes: "" }))}
+                          heldOrder={heldOrder}
+                          hiddenCount={hideSystem.processes ? alive.length - listed.length : 0}
+                          columns={shownColumns}
+                          sizing={columnPrefs}
+                          onWidth={(key, width) => setColumnPrefs((p) => setWidth(p, key, width))}
+                          text={fontSize / 13}
+                          list={alive}
+                          priority={priority}
+                          sort={sort}
+                          descending={descending}
+                          selected={selected}
+                          filtered={!!query.trim()}
+                          hiding={hideSystem.processes ? { run: () => showAll("processes") } : undefined}
+                          efficiency={efficiency}
+                          onSort={sortBy}
+                          onToggle={toggleRow}
+                          onSelect={setSelected}
+                          onMenu={openRowMenu}
+                          onHeadingMenu={headingMenu}
+                          onEnd={end}
+                          onDetails={revealDetails}
+                          onHold={setHold}
+                          onHeaderMenu={openHeaderMenu}
+                          onMoveColumn={(key, before) => setColumnPrefs((p) => moveBefore(p, key, before))}
+                        />
+                        {detailsOpen && (
+                          <Details
+                            entering={paneEnters}
+                            row={selectedRow}
+                            list={alive}
+                            tick={tick}
+                            interval={interval}
+                            running={running}
+                            motion={motion}
+                            history={history}
+                            efficiency={efficiency}
+                            priority={priority}
+                            resourcePriority={resourcePriority}
+                            now={now}
+                            leaks={leaks}
+                            onIgnoreLeak={ignoreLeak}
+                            onDeselect={() => setSelected(null)}
+                            onEnd={end}
+                            onSelectPid={showPid}
+                            onDevice={(d) => {
+                              setDevice(d);
+                              go("performance");
+                            }}
+                            onService={(name) => {
+                              setService(name);
+                              go("services");
+                            }}
+                            onCopy={copy}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </FreezeWhenHidden>
                 </div>
               )}
-              <>
-                {page === "performance" && Performance && (
-                  <Performance
-                    tick={tick}
-                    interval={interval}
-                    running={running}
-                    motion={motion}
-                    device={device}
-                    pages={performancePages}
-                    onPages={(pages) => setPerformancePages((now) => ({ ...now, ...pages }))}
-                    processCount={alive.length}
-                    threads={threads}
-                    handles={handles}
-                    onDevice={setDevice}
-                    onCompactChange={setCompactPerformance}
-                    onCompactDeviceMenu={publishPerformanceDeviceMenu}
-                    onAnchorMenu={filterMenu}
-                    onMenu={(event, items) => showMenu({ x: event.clientX, y: event.clientY }, items)}
-                  />
-                )}
-                {page === "services" && Services && (
+              {visitedPerformance && Performance && (
+                <div
+                  className="a-page-pane"
+                  ref={performancePane}
+                  data-pane-hidden={isPerformance ? undefined : ""}
+                  inert={isPerformance ? undefined : true}
+                >
+                  <FreezeWhenHidden active={isPerformance} seesHiding>
+                    <Performance
+                      active={isPerformance}
+                      tick={tick}
+                      interval={interval}
+                      running={running}
+                      motion={motion}
+                      device={device}
+                      pages={performancePages}
+                      onPages={(pages) => setPerformancePages((now) => ({ ...now, ...pages }))}
+                      processCount={alive.length}
+                      threads={threads}
+                      handles={handles}
+                      onDevice={setDevice}
+                      onCompactChange={setCompactPerformance}
+                      onCompactDeviceMenu={publishPerformanceDeviceMenu}
+                      onAnchorMenu={filterMenu}
+                      onMenu={(event, items) => showMenu({ x: event.clientX, y: event.clientY }, items)}
+                    />
+                  </FreezeWhenHidden>
+                </div>
+              )}
+              {!isProcesses && !isPerformance && (
+                <div key={page} className="a-page-pane">
+                  {page === "services" && Services && (
                   <Services
                     list={services}
                     states={serviceStates}
@@ -1840,18 +1991,19 @@ export default function Replica({
                     onCopy={copy}
                   />
                 )}
-                {page === "about" && About && (
-                  <About
-                    tick={tick}
-                    interval={interval}
-                    onCopy={copy}
-                    onQuit={() => setTray("exited")}
-                    onSay={(text) => say(text, "info")}
-                    onWelcome={() => setDialog({ kind: "welcome" })}
-                    onWhatsNew={() => setDialog({ kind: "whatsnew" })}
-                  />
-                )}
-              </>
+                  {page === "about" && About && (
+                    <About
+                      tick={tick}
+                      interval={interval}
+                      onCopy={copy}
+                      onQuit={() => setTray("exited")}
+                      onSay={(text) => say(text, "info")}
+                      onWelcome={() => setDialog({ kind: "welcome" })}
+                      onWhatsNew={() => setDialog({ kind: "whatsnew" })}
+                    />
+                  )}
+                </div>
+              )}
             </main>
             <footer className="a-status">
               {/* This version's notes; a right click copies the version (layout.rs `version_badge`). */}
@@ -1973,6 +2125,8 @@ export default function Replica({
                 navLeft={navLeft}
                 onNav={setNavLeft}
                 onInterval={setIntervalMs}
+                theme={theme}
+                onTheme={setTheme}
                 motion={motion}
                 onMotion={setMotion}
                 uiMotion={uiMotion}
@@ -2330,7 +2484,7 @@ export default function Replica({
 }
 
 // Tabs under the toolbar, or a rail of icons at the side; the accent mark glides to the chosen page.
-function Navigation({
+const Navigation = memo(function Navigation({
   page,
   side,
   open,
@@ -2391,6 +2545,9 @@ function Navigation({
               title={`${label}（Ctrl+${i + 1}）`}
               data-tour={"nav-" + id}
               data-i18n="nav"
+              onPointerEnter={IS_PROD ? () => preloadPage(id) : undefined}
+              onPointerDown={() => preloadPage(id)}
+              onFocus={IS_PROD ? () => preloadPage(id) : undefined}
               onClick={() => onPage(id)}
             >
               <Icon name={icon} className="a-nav-icon" />
@@ -2410,7 +2567,7 @@ function Navigation({
       </nav>
     </div>
   );
-}
+});
 
 // The page bar as the app lays it out (layout.rs): when the navigation's tabs,
 // the page's controls and "More actions" do not fit in one row, the tabs first

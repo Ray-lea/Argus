@@ -571,8 +571,8 @@ pub struct Gauge {
     /// holds it as its limits say.
     pub level: Level,
     /// What its limits are measured against: the percent or the degrees
-    /// shown, a battery's charge on its own power, the faster of a pair's
-    /// rates; none while unknown.
+    /// as the limits are written (`measured`), a battery's charge on its
+    /// own power, the faster of a pair's rates; none while unknown.
     pub value: Option<f64>,
     /// Its limits; none for a reading without any (a clock, a power).
     pub bounds: Option<Bounds>,
@@ -602,12 +602,35 @@ pub fn main_gpu_key(snapshot: Option<&argus_core::Snapshot>, gpus: &[Device]) ->
         .map(|gpu| gpu.key.clone())
 }
 
+/// `value` as its limits are written: whole, or to tenths once one of them
+/// has a tenth, so that 80.3 % is high at 80.2 % and 79.8 % is not at
+/// 79.9 %. Whole limits measure the whole percents and degrees every
+/// monitor shows by default (79.6 % shows as 80 %, high at 80 %). Tenths
+/// are rounded as a value written with one decimal is
+/// (`value_format::tenths`): 80.25 % shows as 80.3 % and is high at 80.3 %.
+/// A rate is measured as it is.
+pub fn measured(value: f64, bounds: &Bounds) -> f64 {
+    if bounds.rate {
+        return value;
+    }
+    let tenths = [bounds.high, bounds.critical]
+        .into_iter()
+        .flatten()
+        .any(|limit| limit.fract() != 0.);
+    if tenths {
+        value_format::tenths(value)
+    } else {
+        value.round()
+    }
+}
+
 /// What a reading shows, before its names.
 struct Shown {
     parts: Vec<Part>,
     fraction: Option<f64>,
     bar: bool,
-    /// What its limits are measured against (`Gauge::value`).
+    /// What its limits are measured against, as read (`measured` writes it
+    /// as they are written for `Gauge::value`).
     value: Option<f64>,
     /// Its high limit when none is set: 80, a disk's warning temperature,
     /// a low battery's charge; none for a rate.
@@ -660,7 +683,6 @@ pub fn gauges(
         shown.parts[0].figure = value.map(|value| Figure { unit, value });
         shown
     };
-    // Measured as shown: whole percents and degrees.
     let percent = |value: Option<f64>| {
         let value = finite(value);
         figured(
@@ -669,7 +691,7 @@ pub fn gauges(
                 widest(Unit::Percent),
                 value.map(|v| v / 100.),
                 true,
-                value.map(f64::round),
+                value,
                 Some(HIGH),
             ),
             Unit::Percent,
@@ -684,7 +706,7 @@ pub fn gauges(
                 widest(Unit::Celsius),
                 value.map(|v| v / 100.),
                 true,
-                value.map(f64::round),
+                value,
                 Some(high),
             ),
             Unit::Celsius,
@@ -862,7 +884,7 @@ pub fn gauges(
                         used.map(|used| used / total),
                         true,
                         // Measured as its share, which it follows.
-                        used.map(|used| (used / total * 100.).round()),
+                        used.map(|used| used / total * 100.),
                         Some(HIGH),
                     )
                 }
@@ -951,7 +973,7 @@ pub fn gauges(
                             widest(Unit::Percent),
                             charge.map(|v| v / 100.),
                             true,
-                            charge.filter(|_| !plugged).map(f64::round),
+                            charge.filter(|_| !plugged),
                             Some(LOW_BATTERY),
                         ),
                         Unit::Percent,
@@ -971,8 +993,11 @@ pub fn gauges(
                 ),
             };
             let bounds = Bounds::of(metric, thresholds, shown.built_in);
+            let value = shown
+                .value
+                .map(|value| bounds.map_or(value, |bounds| measured(value, &bounds)));
             let level = bounds
-                .zip(shown.value)
+                .zip(value)
                 .map_or(Level::Normal, |(bounds, value)| bounds.level(value));
             // Where the timeline keeps the reading's recent values.
             use model::SeriesKey;
@@ -1120,7 +1145,7 @@ pub fn gauges(
                 fraction: shown.fraction,
                 bar: shown.bar,
                 level,
-                value: shown.value,
+                value,
                 bounds,
                 trend,
                 pair,
@@ -1606,7 +1631,7 @@ mod tests {
         BatteryStats, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuInfo, GpuStats, Hardware,
         NicInfo, NicStats,
     };
-    use argus_core::monitors::Limit;
+    use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
     use serde_json::json;
     use std::sync::Arc;
@@ -1907,6 +1932,115 @@ mod tests {
                 .all(|gauge| gauge.parts.iter().all(|part| part.text == missing))
         );
         assert!(main_gpu(&Hardware::default()).is_none());
+    }
+
+    #[test]
+    fn a_limit_with_a_tenth_measures_the_value_to_tenths() {
+        let mut snap = snapshot();
+        let reading = [Reading::from(Metric::Cpu)];
+        let level = |snap: &Snapshot, high: f64| {
+            let limit = Limit {
+                high: Some(high),
+                ..Default::default()
+            };
+            let thresholds = Thresholds([("cpu".to_owned(), limit)].into());
+            super::gauges(Some(snap), &reading, false, &thresholds)[0].level
+        };
+        for (cpu, high, expected) in [
+            (80.3_f32, 80.2, Level::High),
+            (79.8, 79.9, Level::Normal),
+            (80.4, 80.5, Level::Normal),
+            (80.5, 80.5, Level::High),
+            (80.6, 80.5, Level::High),
+            // Whole limits measure whole percents, as the value shows.
+            (79.6, 80., Level::High),
+            (79.4, 80., Level::Normal),
+        ] {
+            snap.system.cpu = cpu;
+            assert_eq!(level(&snap, high), expected, "{cpu} against {high}");
+        }
+    }
+
+    /// Written with one decimal and not smoothed, 80.25 % shows as 80.3 %
+    /// and is high at 80.3 %: the writing and the measure round its tenths
+    /// alike.
+    #[test]
+    fn a_value_with_one_decimal_is_shown_as_it_is_measured() {
+        let mut snap = snapshot();
+        snap.system.cpu = 80.25;
+        let limit = Limit {
+            high: Some(80.3),
+            ..Default::default()
+        };
+        let thresholds = Thresholds([("cpu".to_owned(), limit)].into());
+        let reading = [Reading::from(Metric::Cpu)];
+        let mut shown = super::gauges(Some(&snap), &reading, false, &thresholds);
+        let tenth = ValueFormat {
+            decimals: Decimals::One,
+            average: 1,
+            ..ValueFormat::default()
+        };
+        write_values(&mut shown, &tenth, &mut Recent::default(), Some(1));
+        assert_eq!(texts(&shown[0]), ["80.3%"]);
+        assert_eq!(shown[0].level, Level::High);
+    }
+
+    #[test]
+    fn whole_degrees_agree_with_the_integer_temperature_limit() {
+        let mut snap = snapshot();
+        snap.hardware.gpus[1].temperature = Some(70.5);
+        let limit = Limit {
+            high: Some(71.),
+            ..Default::default()
+        };
+        let thresholds = Thresholds([("gpuTemperature".to_owned(), limit)].into());
+        for decimals in [Decimals::Auto, Decimals::None] {
+            let mut shown = super::gauges(
+                Some(&snap),
+                &[Reading::from(Metric::GpuTemperature)],
+                false,
+                &thresholds,
+            );
+            write_values(
+                &mut shown,
+                &ValueFormat {
+                    decimals,
+                    ..Default::default()
+                },
+                &mut Recent::default(),
+                Some(1),
+            );
+            assert_eq!(shown[0].level, Level::High);
+            assert_eq!(texts(&shown[0]), ["71 °C"]);
+        }
+    }
+
+    #[test]
+    fn values_are_measured_to_the_precision_of_their_limits() {
+        let bounds = |high: f64, critical: Option<f64>, rate: bool| Bounds {
+            high: Some(high),
+            critical,
+            hold: 0,
+            falling: false,
+            rate,
+        };
+        let tenths = bounds(80.5, None, false);
+        for (value, expected) in [
+            (80.4, Level::Normal),
+            (80.44, Level::Normal),
+            // A CPU sample of 80.45 (an `f32`) is 80.449997: 80.4.
+            (f64::from(80.45_f32), Level::Normal),
+            (80.46, Level::High),
+            (80.5, Level::High),
+            (80.6, Level::High),
+        ] {
+            let measured = measured(value, &tenths);
+            assert_eq!(tenths.level(measured), expected, "{value} as {measured}");
+        }
+        // One limit with a tenth measures both to tenths.
+        assert_eq!(measured(79.96, &bounds(80., Some(90.5), false)), 80.);
+        assert_eq!(measured(79.6, &bounds(80., Some(90.), false)), 80.);
+        assert_eq!(measured(1234.56, &bounds(1000.5, None, true)), 1234.56);
     }
 
     #[test]

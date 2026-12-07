@@ -8,6 +8,7 @@
     "sentences": "{first}{second}",
     "unexplained": "原因は不明です。",
     "failed": "操作を完了できませんでした。原因は不明です。",
+    "settingsUnread": "設定ファイルを読み込めなかったため、Argus を再起動するまでこの機能は一時停止しています。",
     "io": {
       "notFound": "ファイルまたはフォルダーが見つかりません。",
       "permissionDenied": "アクセスが拒否されました。",

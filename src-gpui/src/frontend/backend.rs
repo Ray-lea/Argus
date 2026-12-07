@@ -7,9 +7,37 @@ use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
 mod admission;
 mod failure_texts;
+pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
 
 use admission::Admission;
+use settings_edit::{Quit, SettingsEdit};
+
+fn navigation_row<'a>(
+    rows: &'a [Row],
+    key: &str,
+    selected: Option<usize>,
+    page: impl FnOnce() -> usize,
+) -> Option<&'a Row> {
+    let last = rows.len().checked_sub(1)?;
+    let index = match (key, selected) {
+        ("up", Some(i)) => i.saturating_sub(1),
+        ("down", Some(i)) => (i + 1).min(last),
+        ("pageup", Some(i)) => i.saturating_sub(page()),
+        ("pagedown", Some(i)) => (i + page()).min(last),
+        ("end", _) => last,
+        _ => 0,
+    };
+    // Step past category headings in the direction of travel.
+    let index = if matches!(key, "down" | "pagedown" | "home") {
+        (index..rows.len()).find(|&i| rows[i].section.is_none())
+    } else {
+        (0..=index).rev().find(|&i| rows[i].section.is_none())
+    }
+    .or_else(|| rows.iter().position(|row| row.section.is_none()))
+    .unwrap_or(index);
+    rows.get(index)
+}
 
 /// The name a service's notices give it: the display name the menu passed
 /// along, else the key name.
@@ -66,7 +94,7 @@ impl Desktop {
         match admission::admit(cache.as_ref(), awaited, command.is_main_thread()) {
             Admission::Send => {}
             Admission::Queue => {
-                self.settings_queue.push_back((command, meta));
+                self.settings_queue.push(command, meta);
                 return;
             }
             Admission::Skip => return,
@@ -135,10 +163,85 @@ impl Desktop {
     /// fixture does not carry out) lets the next go straight away.
     fn send_queued_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         while !self.awaits(&Answer::Settings) {
-            let Some((command, meta)) = self.settings_queue.pop_front() else {
-                return;
-            };
-            self.request(command, Some(Answer::Settings), meta, window, cx);
+            match self.settings_queue.next(&self.held.settings.settings) {
+                None => return,
+                Some(Ok((command, meta))) => {
+                    self.request(command, Some(Answer::Settings), meta, window, cx);
+                }
+                Some(Err(held)) => self.already_held(held, window, cx),
+            }
+        }
+    }
+
+    /// A change to a group of settings found them holding it already as it
+    /// was sent (`settings_edit::Held`): a rule for the program asked for is
+    /// shown in place of a new one. A rule asked for while a command was in
+    /// flight is opened now, from the rules held.
+    fn already_held(
+        &mut self,
+        held: settings_edit::Held,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match held {
+            settings_edit::Held::Same => {}
+            settings_edit::Held::Rule(id) => {
+                self.nav.focus_rule = Some((id, Instant::now()));
+                cx.notify();
+            }
+            settings_edit::Held::Open(name) => self.add_rule_for(&name, window, cx),
+        }
+    }
+
+    /// Saves a change to a group of settings that one command saves as a
+    /// whole (`settings_edit`): the command is made from the settings held
+    /// as it is sent, so that a change to the group still waiting before it
+    /// stays made.
+    pub(in crate::frontend) fn edit_settings(
+        &mut self,
+        edit: SettingsEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let in_flight = self.awaits(&Answer::Settings);
+        match self
+            .settings_queue
+            .ask(edit, &self.held.settings.settings, in_flight)
+        {
+            Some(Ok(command)) => self.request(
+                command,
+                Some(Answer::Settings),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
+            Some(Err(held)) => self.already_held(held, window, cx),
+            None => {}
+        }
+    }
+
+    /// Quits, as the host asked, once the settings changes made before are
+    /// saved: the command in flight has answered, and so have those that
+    /// waited their turn, each sent as the one before answered. Asked again
+    /// until then (`notifications` and the tick), for `QUIT_WAIT` at most.
+    pub(in crate::frontend) fn quit_when_settled(&mut self, cx: &mut Context<Self>) {
+        let asked = *self.quit_asked.get_or_insert_with(Instant::now);
+        let in_flight = self.awaits(&Answer::Settings);
+        let waiting = self.settings_queue.waiting();
+        match settings_edit::quit(in_flight, waiting, asked.elapsed()) {
+            Quit::Wait => {}
+            Quit::Now => cx.quit(),
+            Quit::Leave => {
+                // Monitor changes wait on their own, merged.
+                let monitors = self.monitor_changes_waiting();
+                argus_core::diagnostics::warn(
+                    "quit before settings were saved",
+                    format!(
+                        "in_flight={in_flight}; waiting={waiting}; monitor_changes_waiting={monitors}"
+                    ),
+                );
+                cx.quit();
+            }
         }
     }
 
@@ -152,6 +255,11 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::Lockers)
+            && !self.accept_locker_reply(pending.meta.generation, window, cx)
+        {
+            return;
+        }
         if matches!(pending.command, PendingCommand::WatchProcess { .. })
             && pending.meta.generation.unwrap_or(0) != self.perf.watch_generation.unwrap_or(0)
         {
@@ -368,7 +476,7 @@ impl Desktop {
             super::trace_work(trace_name, what.as_deref(), started);
         }
         if self.host.exit_code().is_some() {
-            cx.quit();
+            self.quit_when_settled(cx);
             return;
         }
         if self.options.fixture.is_none() {
@@ -878,7 +986,12 @@ impl Desktop {
         if let Some(texts) = deleting {
             let name = super::dialogs::deleted_name(command, meta);
             let kind = error.kind();
-            let key = format!("{texts}.error.{kind}");
+            let told = if command == "delete_startup_item" {
+                startup_failure_kind(meta.scheduled_task, self.held.info.elevated, kind)
+            } else {
+                kind
+            };
+            let key = format!("{texts}.error.{told}");
             let message = argus_core::i18n::format(&key, &[("name", &name)]);
             if message != key {
                 return message;
@@ -966,7 +1079,12 @@ impl Desktop {
         // Services are changed, not ended.
         let name = if service { service_name(meta) } else { name };
         if let Some(group) = group {
-            let key = format!("{group}.{kind}");
+            let told = if command == "set_startup_enabled" {
+                startup_failure_kind(meta.scheduled_task, self.held.info.elevated, kind)
+            } else {
+                kind
+            };
+            let key = format!("{group}.{told}");
             let result = argus_core::i18n::format(&key, &[("name", &name)]);
             if result != key {
                 return result;
@@ -1033,6 +1151,7 @@ impl Desktop {
                         (page.index() as f32 - self.nav.page.index() as f32).signum();
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
+                    self.overlay.drop_select();
                 }
                 self.process
                     .queries
@@ -1348,11 +1467,12 @@ impl Desktop {
             }
             FrontendAction::Copy(value, what) => self.copy_text(value, label(what), cx),
             FrontendAction::CopyAs(value, what) => self.copy_text(value, what, cx),
-            FrontendAction::CopyDetails(key) => {
-                if let Some(details) = self.details_text(&key) {
-                    self.copy_text(details, label("actions.copyWhat.details"), cx);
-                }
-            }
+            FrontendAction::CopyDetails(key) => match self.details_text(&key) {
+                Some(details) => self.copy_text(details, label("actions.copyWhat.details"), cx),
+                // The process exited since its menu or pane offered this: the
+                // clipboard keeps what it holds.
+                None => self.notify_toast(widgets::ToastKind::Error, label("actions.staleProcess")),
+            },
             FrontendAction::CopyPicked(details) => self.copy_picked(details, window, cx),
             FrontendAction::SelectedDialog(kind) => self.open_selected_action(kind, window, cx),
             FrontendAction::ExportTableCsv => self.export_table_csv(window, cx),
@@ -1410,6 +1530,7 @@ impl Desktop {
             .read(cx)
             .focus_handle(cx)
             .is_focused(window);
+        let section_searching = self.section_searching(window, cx);
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);
@@ -1418,6 +1539,12 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
+            } else if let Some(page) = self.section_search_page()
+                && (section_searching || !self.section_search_query(page, cx).is_empty())
+            {
+                self.clear_section_search(page, window, cx);
+                self.nav.focus.focus(window, cx);
+                cx.notify();
             } else if searching || !self.process.query.is_empty() {
                 // Esc in the search box clears it and gives the keyboard back to the list.
                 self.process
@@ -1461,16 +1588,21 @@ impl Desktop {
                 return;
             }
             if key == "f" {
-                self.focus_process_search(window, cx);
+                if !self.focus_section_search(window, cx) {
+                    self.focus_process_search(window, cx);
+                }
                 cx.stop_propagation();
                 return;
             }
             // "Run new task" from the page bar's "More", but not while typing.
-            if key == "n" && !searching {
+            if key == "n" && !searching && !section_searching {
                 self.act(FrontendAction::Dialog("task".into(), json!({})), window, cx);
                 cx.stop_propagation();
                 return;
             }
+        }
+        if section_searching {
+            return;
         }
         if searching {
             // ↓ leaves the search box for the list, selecting the first row if none is.
@@ -1496,51 +1628,28 @@ impl Desktop {
             .get(&self.nav.page)
             .and_then(|key| self.process.rows.iter().position(|r| &r.key == key));
         if list_page && matches!(key, "up" | "down" | "home" | "end" | "pageup" | "pagedown") {
-            let last = self.process.rows.len().saturating_sub(1);
             // A page is the rows that fit, less one.
-            let page = self
-                .table_chrome
-                .table
-                .as_ref()
-                .map(|table| {
-                    let height = table
-                        .read(cx)
-                        .vertical_scroll_handle
-                        .0
-                        .borrow()
-                        .base_handle
-                        .bounds()
-                        .size
-                        .height;
-                    ((f32::from(height) / 30.).floor() as usize).saturating_sub(1)
-                })
-                .unwrap_or(10)
-                .max(1);
-            let index = match (key, selected) {
-                ("up", Some(i)) => i.saturating_sub(1),
-                ("down", Some(i)) => (i + 1).min(last),
-                ("pageup", Some(i)) => i.saturating_sub(page),
-                ("pagedown", Some(i)) => (i + page).min(last),
-                ("end", _) => last,
-                _ => 0,
+            let page = || {
+                self.table_chrome
+                    .table
+                    .as_ref()
+                    .map(|table| {
+                        let height = table
+                            .read(cx)
+                            .vertical_scroll_handle
+                            .0
+                            .borrow()
+                            .base_handle
+                            .bounds()
+                            .size
+                            .height;
+                        ((f32::from(height) / 30.).floor() as usize).saturating_sub(1)
+                    })
+                    .unwrap_or(10)
+                    .max(1)
             };
-            // Category headings are not selectable: step past them in the move's direction.
-            let forward = matches!(key, "down" | "pagedown" | "home");
-            let index = if forward {
-                (index..self.process.rows.len()).find(|i| self.process.rows[*i].section.is_none())
-            } else {
-                (0..=index.min(last))
-                    .rev()
-                    .find(|i| self.process.rows[*i].section.is_none())
-            }
-            .or_else(|| {
-                self.process
-                    .rows
-                    .iter()
-                    .position(|row| row.section.is_none())
-            })
-            .unwrap_or(index);
-            if let Some(key) = self.process.rows.get(index).map(|row| row.key.clone()) {
+            if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
+                let key = row.key.clone();
                 // Keyboard moves select; they never toggle the selection off.
                 // With Shift they take the rows from the anchor on the process
                 // list, with Ctrl too besides those picked.
@@ -1887,5 +1996,85 @@ impl Desktop {
             WindowPickOutcome::Cancelled => {}
         }
         cx.notify();
+    }
+}
+
+/// The text a startup entry's `kind` of failure is told with. Task Scheduler
+/// refuses a scheduled task by the task's own security settings, not a file's
+/// or a registry key's. Those may refuse administrators too, so the text
+/// suggests running as administrator only while Argus does not
+/// (`scheduled_task`: the request's ID named a task).
+fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str) -> &'static str {
+    match kind {
+        "accessDenied" if scheduled_task && elevated => "taskAccessDeniedElevated",
+        "accessDenied" if scheduled_task => "taskAccessDenied",
+        _ => kind,
+    }
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::navigation_row;
+
+    #[test]
+    fn all_six_navigation_keys_leave_an_empty_list_unselected() {
+        for key in ["up", "pageup", "end", "down", "pagedown", "home"] {
+            assert!(navigation_row(&[], key, None, || 10).is_none(), "{key}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod startup_failure_tests {
+    use super::startup_failure_kind;
+    use crate::app_command::RequestMeta;
+    use argus_core::i18n::{Locale, text_in};
+
+    #[test]
+    fn a_scheduled_task_refused_is_told_by_its_own_permissions() {
+        // Not elevated, Argus may suggest running as administrator; elevated,
+        // the refusal stands whatever the rights.
+        assert_eq!(
+            startup_failure_kind(true, false, "accessDenied"),
+            "taskAccessDenied"
+        );
+        assert_eq!(
+            startup_failure_kind(true, true, "accessDenied"),
+            "taskAccessDeniedElevated"
+        );
+        // Other causes, and entries that are no tasks, keep their texts.
+        for elevated in [false, true] {
+            assert_eq!(startup_failure_kind(true, elevated, "notFound"), "notFound");
+            assert_eq!(
+                startup_failure_kind(false, elevated, "accessDenied"),
+                "accessDenied"
+            );
+        }
+        crate::catalog::register();
+        for locale in Locale::ALL {
+            for group in ["startup.delete.error", "startup.toggle.error"] {
+                for told in ["taskAccessDenied", "taskAccessDeniedElevated"] {
+                    let key = format!("{group}.{told}");
+                    assert_ne!(text_in(locale, &key), key, "{locale:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_told_by_the_entry_the_request_named_whatever_is_listed_now() {
+        // A Run key entry and a scheduled task of one name: each request
+        // carries its own entry's kind from when it was sent, so neither the
+        // other entry nor a list refreshed while it waited changes the text.
+        let run = RequestMeta::startup("hkcuRun|Updater", Some("Updater".into()));
+        let task = RequestMeta::startup(r"userTask|\Updater", Some("Updater".into()));
+        assert_eq!(
+            startup_failure_kind(run.scheduled_task, false, "accessDenied"),
+            "accessDenied"
+        );
+        assert_eq!(
+            startup_failure_kind(task.scheduled_task, false, "accessDenied"),
+            "taskAccessDenied"
+        );
     }
 }

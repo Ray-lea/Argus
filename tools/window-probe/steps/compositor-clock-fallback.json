@@ -1,0 +1,24 @@
+{
+  "about": "以 `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK=1`（仅开发构建的测试实例）模拟合成器时钟持续等待超时（issue 269），核对帧时钟在两次超时后切换至 `DwmFlush`（`gpu-frame-clock` 输出 `compositor-timeout`），且设置、服务、历史和关于页的滚轮平滑滑动均能按帧推进并停在目标位置。读取 `scrollTrace` 的 `scroll` 事件、`inspect columns` 的 `state.scroll.y`、`inspectLayout.sections.settings` 与 `aboutScroll.offset`。",
+  "window": [1120, 740],
+  "run": {
+    "env": {
+      "ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK": "1",
+      "ARGUS_GPUI_DIAGNOSTICS": "1"
+    }
+  },
+  "steps": [
+    {"control": {"page": "settings", "pointerOutside": true, "contentZoom": 1.25}},
+    {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 300, "lines": -30}},
+      "inspect": "layout", "label": "settings-glided", "expectNot": {"sections.settings": "language"}},
+    {"control": {"page": "services", "pointerOutside": true, "contentZoom": 1.25}},
+    {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 300, "lines": -6}, "passive": true}, "wait": 350,
+      "inspect": "columns", "label": "services-glided", "expectNot": {"state.scroll.y": 0}},
+    {"control": {"page": "history", "pointerOutside": true, "contentZoom": 1.25}},
+    {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 535, "lines": -6}, "passive": true}, "wait": 350,
+      "capture": "history-glided"},
+    {"control": {"page": "about", "pointerOutside": true, "contentZoom": 1.25}},
+    {"control": {"scrollTrace": 500, "wheel": {"x": 400, "y": 300, "lines": -6}},
+      "inspect": "layout", "label": "about-glided", "expectNot": {"aboutScroll.offset": 0}}
+  ]
+}

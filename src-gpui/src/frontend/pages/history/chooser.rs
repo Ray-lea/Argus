@@ -61,8 +61,8 @@ impl Line {
     }
 }
 
-/// Whether `reading` answers a search for `query` (lower case): its names,
-/// its device's, or its group's.
+/// Whether `reading` answers a search for `query` (folded with
+/// `search_fold::fold`): its names, its device's, or its group's.
 fn found(reading: &Reading, query: &str) -> bool {
     let group = reading.group.label();
     [
@@ -74,7 +74,7 @@ fn found(reading: &Reading, query: &str) -> bool {
     ]
     .into_iter()
     .flatten()
-    .any(|text| text.to_lowercase().contains(query))
+    .any(|text| argus_view_logic::search_fold::contains(text, query))
 }
 
 impl Desktop {
@@ -149,7 +149,7 @@ impl Desktop {
         self.overlay
             .inputs
             .get(SEARCH)
-            .map(|input| input.read(cx).value().trim().to_lowercase())
+            .map(|input| argus_view_logic::search_fold::fold(input.read(cx).value().trim()))
             .unwrap_or_default()
     }
 

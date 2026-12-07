@@ -19,4 +19,4 @@
 
 ## 依赖维护
 
-- [ ] **迁移停维护的间接依赖**：后续处理 `instant`、`paste`、`rustybuzz`、`ttf-parser`，保留现有 GPUI 行为，并复核字体、图标、交互与性能。当前引入路径和候选方案见[依赖与安全维护](development/security.md#停维护依赖的后续迁移)。
+- [ ] **迁移停维护的间接依赖**：后续处理 `instant`、`paste`、`chrono`、`ttf-parser`，保留现有 GPUI 行为，并复核字体、图标、交互与性能。当前引入路径和候选方案见[依赖与安全维护](development/security.md#停维护依赖的后续迁移)。

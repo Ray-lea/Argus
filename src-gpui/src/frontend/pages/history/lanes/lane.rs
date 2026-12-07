@@ -823,6 +823,21 @@ impl Desktop {
                 .as_ref()
                 .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
         )
+        .or_else(|| {
+            if !self.kernel_sensors_supported() || !self.held.settings.kernel_sensors {
+                return None;
+            }
+            let sensors = self.snapshot.as_ref()?.hardware.cpu_sensors.as_ref()?;
+            if sensors.state != argus_core::hardware::SensorState::Ready {
+                return None;
+            }
+            let available = match key.as_str() {
+                "cpuTemp" => sensors.history_celsius().is_some(),
+                "cpuVoltage" => sensors.history_voltage().is_some(),
+                _ => true,
+            };
+            (!available).then_some(SensorsDown::ReadingUnavailable)
+        })
     }
 
     /// A kernel sensor reading with nothing in the window while the sensors
@@ -833,12 +848,22 @@ impl Desktop {
         down: SensorsDown,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if down == SensorsDown::ReadingUnavailable {
+            return self.history_notice(
+                false,
+                tr!("history.unrecorded.title", name = reading.long.clone()),
+                label("history.unrecorded.hint"),
+                None,
+                cx,
+            );
+        }
         let detail = match down {
             SensorsDown::Off => label("history.unrecorded.sensorsOff"),
             SensorsDown::State(state) => tr!(
                 "history.unrecorded.sensorsState",
                 state = label(&format!("performance.cpu.sensorState.{state}"))
             ),
+            SensorsDown::ReadingUnavailable => unreachable!(),
         };
         self.history_notice(
             true,

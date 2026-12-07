@@ -29,7 +29,10 @@ export function headingText(markdown) {
     .replace(/!\[[^\]]*\]\[[^\]]*\]/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\[[^\]]*\]/g, "$1")
-    .replace(/<[^>]*>/g, "")
+    // Markup is a tag name (letters, digits, `-`) ended by a space, `/` or `>`,
+    // the same after `/`, or `!` or `?`; any other `<` is text, as in
+    // `1 < 2 > 0` and `a<b+1>c`.
+    .replace(/<(?:\/?[A-Za-z][A-Za-z0-9-]*(?=[\s/>])|[!?])[^>]*>/g, "")
     .replace(/\\([!-/:-@[-`{-~])/g, "$1");
   text = decodeEntities(text).replace(/\u0000(\d+)\u0000/g, (whole, index) => code[Number(index)]);
   return text.trim();

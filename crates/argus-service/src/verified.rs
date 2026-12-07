@@ -14,6 +14,10 @@ use crate::util::{Handle, INCOMPATIBLE, Result, win};
 /// How long a verified service stays pinned before it is verified again.
 pub(crate) const TTL: Duration = Duration::from_secs(5);
 
+/// How long, from sending a Ping that brought no answer, the same service
+/// process is sent no other to ask for its protocol.
+const PROBE_COOLDOWN: Duration = Duration::from_secs(10);
+
 fn alive(process: &Handle) -> bool {
     unsafe { WaitForSingleObject(process.0, 0) == WAIT_TIMEOUT }
 }
@@ -31,12 +35,16 @@ impl PinnedService {
     }
 }
 
-/// What a Ping told about the protocol of one service process. The handle
-/// keeps the answer from passing to another process that reuses the PID.
+/// What a Ping told about the protocol of one service process, or that one
+/// was sent and brought no answer. The handle keeps either from passing to
+/// another process that reuses the PID.
 struct Probed {
     pid: u32,
     process: Arc<Handle>,
-    another_protocol: bool,
+    /// Whether it speaks another protocol; None while no Ping has answered.
+    another_protocol: Option<bool>,
+    /// When the last Ping was sent.
+    asked: Instant,
 }
 
 pub(crate) struct VerifiedService {
@@ -47,6 +55,7 @@ pub(crate) struct VerifiedService {
     /// read would verify it again.
     probed: Mutex<Option<Probed>>,
     ttl: Duration,
+    cooldown: Duration,
     resolve_pid: fn() -> Result<Option<u32>>,
 }
 
@@ -58,6 +67,7 @@ impl VerifiedService {
             cached: Mutex::new(None),
             probed: Mutex::new(None),
             ttl,
+            cooldown: PROBE_COOLDOWN,
             resolve_pid,
         }
     }
@@ -69,14 +79,36 @@ impl VerifiedService {
         *self.probed.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 
-    /// Whether the service process `pid` has been asked for its protocol,
-    /// and whether it is another than this build's.
+    /// Whether the service process `pid` has answered for its protocol, and
+    /// whether it is another than this build's.
     fn protocol_of(&self, pid: u32) -> Option<bool> {
         let guard = self.probed.lock().unwrap_or_else(|p| p.into_inner());
         guard
             .as_ref()
             .filter(|known| known.pid == pid && alive(&known.process))
-            .map(|known| known.another_protocol)
+            .and_then(|known| known.another_protocol)
+    }
+
+    /// Takes the one chance to ask the service process `pid` for its
+    /// protocol: none once it has answered, nor within the cooldown of a Ping
+    /// that brought no answer. Reads failing together take it once.
+    fn may_ask(&self, pid: u32, process: &Arc<Handle>) -> bool {
+        let mut guard = self.probed.lock().unwrap_or_else(|p| p.into_inner());
+        let known = guard
+            .as_ref()
+            .filter(|known| known.pid == pid && alive(&known.process));
+        if known.is_some_and(|known| {
+            known.another_protocol.is_some() || known.asked.elapsed() < self.cooldown
+        }) {
+            return false;
+        }
+        *guard = Some(Probed {
+            pid,
+            process: process.clone(),
+            another_protocol: None,
+            asked: Instant::now(),
+        });
+        true
     }
 
     /// Whether the running service `pid` is known to speak another protocol.
@@ -90,11 +122,21 @@ impl VerifiedService {
         self.remember(pid, process, true);
     }
 
+    /// Ends the cooldown of the last Ping as if it had run its course.
+    #[cfg(test)]
+    fn end_cooldown(&self) {
+        let mut guard = self.probed.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(known) = guard.as_mut() {
+            known.asked = known.asked.checked_sub(self.cooldown).unwrap();
+        }
+    }
+
     fn remember(&self, pid: u32, process: &Arc<Handle>, another_protocol: bool) {
         *self.probed.lock().unwrap_or_else(|p| p.into_inner()) = Some(Probed {
             pid,
             process: process.clone(),
-            another_protocol,
+            another_protocol: Some(another_protocol),
+            asked: Instant::now(),
         });
     }
 
@@ -149,17 +191,24 @@ impl VerifiedService {
         }
         // The pipe follows most requests left without a reply with the Ping
         // that tells an old service from a failed one, but not the periodic
-        // reads. For those the service is asked here, once for as long as it
-        // runs.
+        // reads. For those the service is asked here, until it answers: when
+        // the pipe is closed on the read (as an old service does), not when
+        // the read merely times out.
         let unprobed = !ping && !crate::pipe::probed(&operation);
         let code = match crate::pipe::request_with_timeout_pinned(
             pipe_name, &process, pid, operation, timeout,
         ) {
             Ok(reply) => return Ok(Some((pid, reply))),
-            Err(code @ (109 | 232 | 233)) if unprobed && self.protocol_of(pid).is_none() => {
-                let another = crate::pipe::speaks_another_protocol(pipe_name, &process, pid);
-                self.remember(pid, &process, another);
-                if another { INCOMPATIBLE } else { code }
+            Err(code @ (109 | 232 | 233)) if unprobed && self.may_ask(pid, &process) => {
+                // Only an answer is remembered: without one, the next read cut
+                // off this way asks again once the cooldown is over.
+                match crate::pipe::speaks_another_protocol(pipe_name, &process, pid) {
+                    Some(another) => {
+                        self.remember(pid, &process, another);
+                        if another { INCOMPATIBLE } else { code }
+                    }
+                    None => code,
+                }
             }
             Err(code) => code,
         };
@@ -353,6 +402,71 @@ mod tests {
             ["NetworkSnapshot", "Ping", "DiskSnapshot"]
         );
         assert_eq!(FAILED_READ_RESOLVES.load(Ordering::SeqCst), 2);
+    }
+
+    fn resolve_for_lost_answer() -> Result<Option<u32>> {
+        Ok(Some(std::process::id()))
+    }
+
+    /// A Ping that brings no answer tells nothing of the protocol. Reads
+    /// dropped within its cooldown send the process no other; the first
+    /// after it asks again, and an old service is known by its answer.
+    #[test]
+    fn a_ping_left_without_an_answer_is_asked_again_after_a_cooldown() {
+        use crate::protocol::{DiskSnapshotOp, NetworkSnapshotOp, SensorSnapshotOp};
+        let verified = VerifiedService::new(Duration::from_secs(60), resolve_for_lost_answer);
+        let service = std::process::id();
+        let pipe = crate::pipe_server::tests::name();
+        let server = crate::pipe_server::tests::losing_server(&pipe, crate::PROTOCOL - 1, 5, 1);
+
+        assert!(matches!(
+            verified.call(&pipe, NetworkSnapshotOp, READ_TIMEOUT),
+            Err(109 | 232 | 233)
+        ));
+        assert!(matches!(
+            verified.call(&pipe, DiskSnapshotOp, READ_TIMEOUT),
+            Err(109 | 232 | 233)
+        ));
+        assert!(!verified.outdated(service));
+        verified.end_cooldown();
+        assert!(matches!(
+            verified.call(&pipe, SensorSnapshotOp, READ_TIMEOUT),
+            Err(INCOMPATIBLE)
+        ));
+        assert!(verified.outdated(service));
+        assert_eq!(
+            server.join().unwrap(),
+            [
+                "NetworkSnapshot",
+                "Ping",
+                "DiskSnapshot",
+                "SensorSnapshot",
+                "Ping"
+            ]
+        );
+    }
+
+    /// Of the reads that fail together, one asks; the others leave the
+    /// service to its answer.
+    #[test]
+    fn only_one_read_takes_the_chance_to_ask() {
+        let verified = VerifiedService::new(Duration::from_secs(60), resolve_for_lost_answer);
+        let (pid, process) = verified.pinned().unwrap().unwrap();
+        let asked = std::thread::scope(|scope| {
+            let attempts: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| verified.may_ask(pid, &process)))
+                .collect();
+            attempts
+                .into_iter()
+                .map(|attempt| attempt.join().unwrap())
+                .filter(|asked| *asked)
+                .count()
+        });
+        assert_eq!(asked, 1);
+        // An answer ends the asking, the cooldown or not.
+        verified.remember(pid, &process, false);
+        verified.end_cooldown();
+        assert!(!verified.may_ask(pid, &process));
     }
 
     #[test]

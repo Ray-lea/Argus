@@ -218,29 +218,103 @@ pub fn process_handles(
     Err(NTSTATUS(STATUS_INFO_LENGTH_MISMATCH))
 }
 
+/// The size a thread's buffer for `with_system_processes` starts at.
+const SPI_INITIAL: usize = 512 * 1024;
+
+/// The largest buffer a thread keeps between its queries: the size below
+/// which the sampler never shrinks its own process buffer (`process/query.rs`).
+/// A burst of processes can need more; that buffer goes back to `SPI_INITIAL`
+/// once the query is done, or the operation holding `ProcessQueries`, since
+/// an on-demand query may be the thread's last for a long time.
+const SPI_KEEP: usize = 2 * 1024 * 1024;
+
+thread_local! {
+    static SPI_BUF: std::cell::RefCell<AlignedBuf> =
+        std::cell::RefCell::new(AlignedBuf::with_capacity(SPI_INITIAL));
+    /// The `ProcessQueries` alive on this thread.
+    static SPI_HOLDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Keeps this thread's `with_system_processes` buffer at the size its queries
+/// grew it to while alive, for an operation that reads the process list
+/// several times in a row (a suspension's check and the polls confirming it):
+/// a large table is then sized once per operation, not once per query. The
+/// last one dropped gives a buffer grown past `SPI_KEEP` back.
+pub(crate) struct ProcessQueries {
+    // The count is per thread: dropped where it was made.
+    _thread: std::marker::PhantomData<*const ()>,
+}
+
+impl ProcessQueries {
+    pub(crate) fn hold() -> Self {
+        SPI_HOLDS.with(|holds| holds.set(holds.get() + 1));
+        Self {
+            _thread: std::marker::PhantomData,
+        }
+    }
+}
+
+impl Drop for ProcessQueries {
+    fn drop(&mut self) {
+        let left = SPI_HOLDS.with(|holds| {
+            holds.set(holds.get().saturating_sub(1));
+            holds.get()
+        });
+        if left == 0 {
+            // Borrowed only by a query running on this thread right now,
+            // which gives the buffer back itself.
+            SPI_BUF.with(|cell| {
+                if let Ok(mut buf) = cell.try_borrow_mut() {
+                    give_back(&mut buf);
+                }
+            });
+        }
+    }
+}
+
+/// Shrinks a buffer a burst grew past `SPI_KEEP` back to `SPI_INITIAL`.
+fn give_back(buf: &mut AlignedBuf) {
+    if buf.len() > SPI_KEEP {
+        buf.reset_to(SPI_INITIAL);
+    }
+}
+
 /// Queries `SystemProcessInformation` using a thread-local reusable aligned
 /// buffer so periodic checks avoid repeated 512 KiB–2 MiB heap allocations.
 pub(crate) fn with_system_processes<T>(f: impl FnOnce(ProcessIter<'_>) -> T) -> Result<T, i32> {
-    thread_local! {
-        static SPI_BUF: std::cell::RefCell<AlignedBuf> =
-            std::cell::RefCell::new(AlignedBuf::with_capacity(512 * 1024));
-    }
+    with_query_buffer(
+        |buf| {
+            query_system_information(
+                windows::Wdk::System::SystemInformation::SystemProcessInformation,
+                buf,
+            )
+            .map(|_| ())
+        },
+        |buf| f(ProcessIter::new(buf)),
+    )
+}
+
+/// Runs `query` into this thread's process list buffer and `read` on what it
+/// wrote, then gives a grown buffer back unless `ProcessQueries` holds it.
+fn with_query_buffer<T>(
+    query: impl FnOnce(&mut AlignedBuf) -> Result<(), NTSTATUS>,
+    read: impl FnOnce(&AlignedBuf) -> T,
+) -> Result<T, i32> {
     SPI_BUF.with(|cell| {
         let mut guard = cell.try_borrow_mut();
         let mut fallback;
         let buf = match guard {
             Ok(ref mut b) => &mut **b,
             Err(_) => {
-                fallback = AlignedBuf::with_capacity(512 * 1024);
+                fallback = AlignedBuf::with_capacity(SPI_INITIAL);
                 &mut fallback
             }
         };
-        query_system_information(
-            windows::Wdk::System::SystemInformation::SystemProcessInformation,
-            buf,
-        )
-        .map_err(|s| s.0)?;
-        Ok(f(ProcessIter::new(buf)))
+        let result = query(buf).map(|()| read(buf));
+        if SPI_HOLDS.with(std::cell::Cell::get) == 0 {
+            give_back(buf);
+        }
+        result.map_err(|s| s.0)
     })
 }
 
@@ -431,6 +505,74 @@ impl<'a> Iterator for ProcessIter<'a> {
             n => Some(offset + n as usize),
         };
         Some(ProcessEntry { info, threads })
+    }
+}
+
+#[cfg(test)]
+mod process_query_tests {
+    use super::{
+        ProcessQueries, SPI_BUF, SPI_INITIAL, give_back, with_query_buffer, with_system_processes,
+    };
+    use crate::util::AlignedBuf;
+
+    /// A query of a table that needs `bytes`, sized the way the NT query
+    /// sizes the buffer; returns the size the read saw.
+    fn query_needing(bytes: usize) -> usize {
+        with_query_buffer(
+            |buf| {
+                buf.grow_to(bytes);
+                Ok(())
+            },
+            AlignedBuf::len,
+        )
+        .unwrap()
+    }
+
+    fn kept() -> usize {
+        SPI_BUF.with(|cell| cell.borrow().len())
+    }
+
+    fn start_fresh() {
+        SPI_BUF.with(|cell| cell.borrow_mut().reset_to(SPI_INITIAL));
+    }
+
+    #[test]
+    fn a_buffer_grown_for_a_burst_is_given_back() {
+        let mut burst = AlignedBuf::with_capacity(8 << 20);
+        give_back(&mut burst);
+        assert_eq!(burst.len(), 512 << 10);
+        // Up to the size the sampler keeps for the same table, it is reused.
+        let mut usual = AlignedBuf::with_capacity(2 << 20);
+        give_back(&mut usual);
+        assert_eq!(usual.len(), 2 << 20);
+
+        start_fresh();
+        assert_eq!(query_needing(8 << 20), 8 << 20);
+        assert_eq!(kept(), 512 << 10);
+        query_needing(2 << 20);
+        assert_eq!(kept(), 2 << 20);
+    }
+
+    #[test]
+    fn the_queries_of_one_operation_reuse_the_grown_buffer() {
+        start_fresh();
+        let operation = ProcessQueries::hold();
+        query_needing(8 << 20);
+        // The next query of the operation starts at the size the table needed.
+        assert_eq!(query_needing(0), 8 << 20);
+        // A hold inside the operation ending does not end the operation.
+        drop(ProcessQueries::hold());
+        assert_eq!(kept(), 8 << 20);
+        drop(operation);
+        assert_eq!(kept(), 512 << 10);
+        // Without a hold, each query gives it back again.
+        query_needing(8 << 20);
+        assert_eq!(query_needing(0), 512 << 10);
+    }
+
+    #[test]
+    fn the_process_list_is_read_into_the_thread_buffer() {
+        assert!(with_system_processes(|mut processes| processes.next().is_some()).unwrap());
     }
 }
 

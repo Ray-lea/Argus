@@ -640,6 +640,13 @@ pub struct TaskbarMonitor {
     pub style: TaskbarStyle,
     /// The text's size, for every style.
     pub size: TaskbarSize,
+    /// The family its text is set in, by the name the system lists it
+    /// under in English (`font_family`); empty for the default, Segoe UI
+    /// Variable. While the system lacks the family, or it cannot show the
+    /// readings (a symbol font), the default stands in and this stays. A
+    /// value that does not read (a hand edit) is the default too.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub font: String,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
@@ -694,6 +701,21 @@ pub fn taskbar_name(typed: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
+/// Font family names longer than this are no family's: DirectWrite has no
+/// limit, but installed families keep to a few dozen characters.
+const LONGEST_FAMILY: usize = 256;
+
+/// A font family's name as saved: without spaces around it; none for
+/// anything but a name of printable characters (empty, typed by hand or
+/// written by another version), which stands for the default family.
+pub fn font_family(typed: &str) -> Option<String> {
+    let name = typed.trim();
+    (!name.is_empty()
+        && name.chars().count() <= LONGEST_FAMILY
+        && !name.chars().any(char::is_control))
+    .then(|| name.to_owned())
+}
+
 /// Readings' own names as kept: each by its reading as saved
 /// (`Reading::text`), cut as `taskbar_name` cuts it; a name for no reading
 /// this version knows, or with nothing left, goes.
@@ -727,6 +749,7 @@ impl Default for TaskbarMonitor {
             place: TaskbarPlace::default(),
             style: TaskbarStyle::default(),
             size: TaskbarSize::default(),
+            font: String::new(),
             rows: 2,
             colored: false,
             opacity: 100,
@@ -752,9 +775,30 @@ where
 mod tests {
     use super::{
         Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        taskbar_name, taskbar_names, taskbar_swapped,
+        font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn a_font_is_kept_by_name_and_one_that_does_not_read_is_the_default() {
+        let read = |font: serde_json::Value| -> TaskbarMonitor {
+            serde_json::from_value(serde_json::json!({ "style": "curves", "font": font })).unwrap()
+        };
+        assert_eq!(read(serde_json::json!("Contoso Sans")).font, "Contoso Sans");
+        let edited = read(serde_json::json!(12));
+        assert_eq!(edited.font, "");
+        assert_eq!(edited.style, TaskbarStyle::Curves);
+        assert_eq!(TaskbarMonitor::default().font, "");
+
+        assert_eq!(
+            font_family("  Contoso Sans "),
+            Some("Contoso Sans".to_owned())
+        );
+        assert_eq!(font_family("   "), None);
+        assert_eq!(font_family("Contoso\u{7}Sans"), None);
+        assert_eq!(font_family(&"x".repeat(256)).map(|n| n.len()), Some(256));
+        assert_eq!(font_family(&"x".repeat(257)), None);
+    }
 
     #[test]
     fn a_format_that_does_not_read_is_the_default_and_keeps_the_rest() {

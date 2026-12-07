@@ -1,5 +1,6 @@
 //! Fixtures shared by the history tests, and the tests that exercise
 //! several parts together.
+mod adapters;
 mod damage;
 mod events;
 mod retention;

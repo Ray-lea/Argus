@@ -13,6 +13,10 @@
 //! fitted to its content beside the icon (`shell::Anchor`) if that changed,
 //! and then faded in by its window's opacity; it fades out the same way and
 //! is hidden. Without window motion it appears and goes at once.
+//!
+//! A card that follows the pointer along a monitor glides from beside one
+//! reading to beside the next (`Glide`), and a card of another device fades
+//! its content in on the way; without window motion it moves at once.
 mod detail;
 mod monitor;
 
@@ -117,6 +121,21 @@ const WARM_DELAY: Duration = Duration::from_millis(1500);
 const GAP: f32 = 12.;
 const FADE_IN: f32 = 0.167;
 const FADE_OUT: f32 = 0.12;
+/// How long a card takes to glide from one reading to another, seconds,
+/// and how long a card of another device takes to fade its content in.
+const GLIDE: f32 = 0.2;
+const REFILL: f32 = 0.15;
+
+/// A card on its way from beside one reading of a monitor to beside
+/// another (`Flyout::switch`): it sets out from the place it had beside
+/// `from` (as that place would be at the size it has now, which may change
+/// on the way), `offset` from it when it was gliding already.
+#[derive(Clone, Copy)]
+struct Glide {
+    from: Anchor,
+    offset: [i32; 2],
+    start: Instant,
+}
 /// The samples a curve shows.
 const HISTORY: usize = 60;
 
@@ -260,6 +279,13 @@ pub(in crate::frontend) struct Flyout {
     /// Each kind's height as last laid out: a flyout opens at it, so it
     /// usually needs no second placement.
     heights: [Option<f32>; 5],
+    /// The list of the card of readings left out, where it is taller than
+    /// the card has room for (`cut_card`); from the top each time it opens.
+    cut_scroll: ScrollHandle,
+    /// A card gliding to the reading the pointer moved to, and when a card
+    /// of another device began to fade its content in.
+    glide: Option<Glide>,
+    refill: Option<Instant>,
     /// The application of a reading's card whose menu is open, by its
     /// processes' key; and where each application's row lies, for its menu.
     detail_menu: Option<String>,
@@ -334,6 +360,9 @@ impl Flyout {
             measured: Rc::new(Cell::new(0.)),
             placed: 0.,
             heights: [None; 5],
+            cut_scroll: ScrollHandle::new(),
+            glide: None,
+            refill: None,
             detail_menu: None,
             detail_rows: Rc::default(),
             priming: false,
@@ -383,6 +412,7 @@ impl Flyout {
         self.readings = readings;
         self.requested = requested;
         self.priming = false;
+        self.cut_scroll = ScrollHandle::new();
         self.detail_menu = None;
         self.detail_rows.borrow_mut().clear();
         self.passive = kind.card() || anchor.overflow.is_some();
@@ -391,14 +421,18 @@ impl Flyout {
         self.frames = 0;
         self.fade = crate::window_motion::enabled() && crate::shell::animations_enabled();
         self.phase = Phase::Placing;
+        self.glide = None;
+        self.refill = None;
         crate::shell::flyout::set_alpha(self.hwnd, Some(0));
         let height = self.heights[kind.index()].unwrap_or(kind.guess());
         self.place(height, window, cx);
         cx.notify();
     }
 
-    /// Shows `kind` in place of the taskbar monitor's card that shows,
-    /// beside what the pointer rests on now: at once, without a fade.
+    /// Shows `kind` in place of the monitor's card that shows, beside what
+    /// the pointer rests on now. With window motion the card glides there
+    /// from where it is (`Glide`), and a card of another device fades its
+    /// content in on the way; without, it moves at once.
     fn switch(
         &mut self,
         kind: Kind,
@@ -416,6 +450,20 @@ impl Flyout {
         {
             self.detail_menu = None;
         }
+        if self.kind != kind {
+            self.cut_scroll = ScrollHandle::new();
+        }
+        let card = |kind: Kind, readings: &Readings| {
+            (kind, readings.detail.as_ref().map(detail::Detail::card))
+        };
+        let other = card(self.kind, &self.readings) != card(kind, &readings);
+        let seen = self.fade && matches!(self.phase, Phase::Entering(_) | Phase::Shown);
+        if seen && self.anchor != anchor {
+            self.glide = Some(self.setting_out(window));
+        }
+        if seen && other {
+            self.refill = Some(Instant::now());
+        }
         self.kind = kind;
         self.anchor = anchor;
         self.readings = readings;
@@ -424,7 +472,38 @@ impl Flyout {
         cx.notify();
     }
 
-    /// Gives the window `height` logical pixels beside the icon, and shows it.
+    /// Where the card sets out from as it leaves the place beside its
+    /// anchor for another: that place, and how far off it the card is now
+    /// (on its way there still, or not yet settled).
+    fn setting_out(&self, window: &Window) -> Glide {
+        let [x, y, right, bottom] = crate::shell::flyout::rect(self.hwnd);
+        let gap = (GAP * window.scale_factor()).round() as i32;
+        let (rest_x, rest_y) = self.anchor.place(right - x, bottom - y, gap);
+        Glide {
+            from: self.anchor,
+            offset: [x - rest_x, y - rest_y],
+            start: Instant::now(),
+        }
+    }
+
+    /// Where the card, `width` × `tall` physical pixels, goes now: beside
+    /// its anchor, or on its way there (`glide`); and whether it is there.
+    fn position(&self, width: i32, tall: i32, gap: i32) -> ((i32, i32), bool) {
+        let rest = self.anchor.place(width, tall, gap);
+        let Some(glide) = &self.glide else {
+            return (rest, true);
+        };
+        let t = (glide.start.elapsed().as_secs_f32() / GLIDE).min(1.);
+        let (x, y) = glide.from.place(width, tall, gap);
+        let from = (x + glide.offset[0], y + glide.offset[1]);
+        let eased = theme::ease_move(t);
+        let between = |a: i32, b: i32| a + ((b - a) as f32 * eased).round() as i32;
+        let at = (between(from.0, rest.0), between(from.1, rest.1));
+        (at, t >= 1.)
+    }
+
+    /// Gives the window `height` logical pixels beside the icon, or where
+    /// it has glided to on its way there, and shows it.
     fn place(&mut self, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
         let width = (self.kind.width() * scale).round() as i32;
@@ -432,13 +511,38 @@ impl Flyout {
         let (x, y) = if self.priming {
             (-32000, -32000)
         } else {
-            self.anchor.place(width, tall, (GAP * scale).round() as i32)
+            self.position(width, tall, (GAP * scale).round() as i32).0
         };
         crate::shell::flyout::place(self.hwnd, x, y, width, tall);
         self.placed = height;
         // Moving it reported the new size while the window was busy here.
         window.bounds_changed(cx);
         window.refresh();
+    }
+
+    /// Moves a gliding card on a step; true while it is on its way.
+    fn step_glide(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.glide.is_none() {
+            return false;
+        }
+        let scale = window.scale_factor();
+        let width = (self.kind.width() * scale).round() as i32;
+        let tall = (self.placed * scale).round() as i32;
+        let ((x, y), there) = self.position(width, tall, (GAP * scale).round() as i32);
+        crate::shell::flyout::move_to(self.hwnd, x, y);
+        if there {
+            self.glide = None;
+            // Its moves were reported while the window was busy drawing.
+            window.defer(cx, |window, cx| window.bounds_changed(cx));
+        }
+        !there
+    }
+
+    /// How much of a card's content shows while a card of another device
+    /// fades it in (`switch`): 0–1, none once it shows in full.
+    fn refilled(&self) -> Option<f32> {
+        let t = self.refill?.elapsed().as_secs_f32() / REFILL;
+        (t < 1.).then(|| theme::ease_out(t))
     }
 
     /// The content was laid out: fit the window to it, then fade in.
@@ -513,6 +617,8 @@ impl Flyout {
     /// Takes the window off screen, transparent for the next flyout.
     fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.phase = Phase::Hidden;
+        self.glide = None;
+        self.refill = None;
         crate::shell::set_card_open(false);
         crate::shell::flyout::dismiss_on_foreground(None);
         crate::shell::flyout::set_alpha(self.hwnd, Some(0));
@@ -558,8 +664,22 @@ impl Flyout {
         });
     }
 
-    /// Steps the fade; true while it runs.
+    /// Steps the fade, a card's glide and its content fading in; true while
+    /// any runs.
     fn step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let fading = self.step_fade(window, cx);
+        if self.phase == Phase::Hidden {
+            return false;
+        }
+        let gliding = self.step_glide(window, cx);
+        if self.refilled().is_none() {
+            self.refill = None;
+        }
+        fading || gliding || self.refill.is_some()
+    }
+
+    /// Steps the fade in or out; true while it runs.
+    fn step_fade(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match self.phase {
             Phase::Entering(start) => {
                 self.frames += 1;
@@ -869,8 +989,12 @@ impl Flyout {
 
     /// The readings the taskbar monitor has no room for, while the pointer
     /// rests on it: how many, each in its device's colour with its values
-    /// as the monitor writes them, and where room is made.
-    fn cut_card(&self, p: Palette) -> Div {
+    /// as the monitor writes them, and where room is made. No taller than
+    /// the work area has room for (`Anchor::tallest`): a longer list
+    /// scrolls between the title and the hint.
+    fn cut_card(&self, p: Palette, window: &Window) -> Div {
+        let scale = window.scale_factor();
+        let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         let cut = &self.readings.cut;
         let rows = cut.iter().map(|row| {
             div()
@@ -893,6 +1017,7 @@ impl Flyout {
                 )
         });
         div()
+            .max_h(px(tallest))
             .px(px(12.))
             .pt(px(9.))
             .pb(px(10.))
@@ -906,12 +1031,23 @@ impl Flyout {
                     .child(cut_title(cut.len())),
             )
             .child(
+                // Its scrollbar goes in the card's right padding, clear of
+                // the values.
                 div()
+                    .id("tray-cut-list")
+                    .relative()
+                    .min_h_0()
                     .mt(px(6.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(3.))
-                    .children(rows),
+                    .mr(px(-12.))
+                    .pr(px(12.))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.cut_scroll)
+                    .child(scrollbar::scrollbar(
+                        "tray-cut-scrollbar",
+                        &self.cut_scroll,
+                        p.dark,
+                    ))
+                    .child(div().flex().flex_col().gap(px(3.)).children(rows)),
             )
             .child(
                 div()
@@ -1249,8 +1385,12 @@ impl Render for Flyout {
             Kind::Card => self.card(p, window, cx),
             Kind::Panel => self.panel(p, cx),
             Kind::Monitor => self.monitor_panel(p, window, cx),
-            Kind::Cut => self.cut_card(p),
+            Kind::Cut => self.cut_card(p, window),
             Kind::Detail => self.detail_card(p, cx),
+        };
+        let content = match self.refilled() {
+            Some(shown) => content.opacity(shown),
+            None => content,
         };
         let name = match self.kind {
             Kind::Monitor => label("components.taskbar.title"),
@@ -1321,13 +1461,32 @@ impl Desktop {
             })
         });
         let Some(open) = &self.tray.open else {
-            return json!({"visible":false,"panel":false,"samplingShown":sampling_shown});
+            return json!({"visible":false,"panel":false,"samplingShown":sampling_shown,"cutScrolls":false,"cutEnd":false});
         };
         let flyout = open.flyout.read(cx);
         let detail = flyout
             .showing(Some(Kind::Detail))
             .then(|| flyout.readings.detail.as_ref().map(detail::Detail::inspect))
             .flatten();
+        let rect = crate::shell::flyout::rect(flyout.hwnd);
+        let [left, top, right, bottom] = flyout.anchor.work;
+        let in_work = rect[0] >= left && rect[1] >= top && rect[2] <= right && rect[3] <= bottom;
+        let cut_scrolls =
+            flyout.showing(Some(Kind::Cut)) && f32::from(flyout.cut_scroll.max_offset().y) >= 0.5;
+        // That list scrolled to its end: the column of its rows, after its
+        // scrollbar, ends at the list's bottom, inside the window.
+        let cut_end = flyout.showing(Some(Kind::Cut)) && {
+            let list = &flyout.cut_scroll;
+            let bottom = f32::from(list.bounds().bottom());
+            let offset = f32::from(list.offset().y);
+            let rows = list.children_count().checked_sub(1);
+            rows.and_then(|rows| list.bounds_for_item(rows))
+                .is_some_and(|rows| {
+                    offset <= 0.5 - f32::from(list.max_offset().y)
+                        && f32::from(rows.bottom()) + offset <= bottom + 0.5
+                        && bottom <= flyout.placed + 0.5
+                })
+        };
         json!({
             "visible": crate::shell::flyout::visible(flyout.hwnd),
             "panel":flyout.showing(Some(Kind::Panel)),
@@ -1337,6 +1496,16 @@ impl Desktop {
             "detail":detail,
             "detailMenu":flyout.detail_menu.is_some(),
             "animated":flyout.fade,
+            // A card on its way from one reading to another, and its
+            // place on screen now (physical pixels).
+            "gliding":flyout.glide.is_some(),
+            "rect":rect,
+            // Wholly inside its display's work area, and whether the card
+            // of the readings left out scrolls its list there, and has it
+            // scrolled to its last reading.
+            "inWork":in_work,
+            "cutScrolls":cut_scrolls,
+            "cutEnd":cut_end,
             "samplingShown":sampling_shown,
         })
     }
@@ -1812,6 +1981,33 @@ impl Desktop {
         true
     }
 
+    /// A test's mouse wheel turned `lines` over the middle of the list of
+    /// the card of readings left out (`taskbarCardWheel`), less than zero
+    /// down. False when that card does not show.
+    pub(in crate::frontend) fn wheel_in_cut_card(&mut self, lines: f32, cx: &mut App) -> bool {
+        let Some(open) = self.tray.open.clone() else {
+            return false;
+        };
+        let flyout = open.flyout.read(cx);
+        if !flyout.showing(Some(Kind::Cut)) {
+            return false;
+        }
+        let event = ScrollEvent {
+            position: flyout.cut_scroll.bounds().center(),
+            delta: ScrollDelta::Lines(point(0., lines)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        };
+        let _ = open.window.update(cx, move |_, window, cx| {
+            window.defer(cx, move |window, cx| {
+                window.dispatch_event(PlatformInput::Scroll(event), cx);
+            });
+            window.refresh();
+        });
+        true
+    }
+
     /// A new sample, an update or a pause: a flyout that shows follows.
     pub(in crate::frontend) fn refresh_tray(&mut self, cx: &mut Context<Self>) {
         let Some(open) = self.tray.open.clone() else {
@@ -1882,8 +2078,15 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if !open {
-            self.close_tray(Some(Kind::Cut), cx);
-            self.close_tray(Some(Kind::Detail), cx);
+            if self
+                .tray
+                .open
+                .as_ref()
+                .is_some_and(|open| open.flyout.read(cx).anchor.aside.is_none())
+            {
+                self.close_tray(Some(Kind::Cut), cx);
+                self.close_tray(Some(Kind::Detail), cx);
+            }
             return;
         }
         if let Some((target, anchor)) = crate::shell::taskbar_hovered() {
@@ -1892,17 +2095,15 @@ impl Desktop {
     }
 
     /// A test's pointer resting on `target` of the taskbar monitor
-    /// (`taskbarCard`): its card opens beside it, or beside the monitor
-    /// when the mark has no room.
+    /// (`taskbarCard`): the card of its block opens beside the block, or
+    /// beside the monitor when it has no room.
     pub(in crate::frontend) fn rest_on_taskbar(
         &mut self,
         target: crate::shell::TaskbarTarget,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(anchor) =
-            crate::shell::taskbar_spot(&target).or_else(crate::shell::taskbar_monitor_anchor)
-        {
+        if let Some((target, anchor)) = crate::shell::rest_on_test_taskbar(target) {
             self.open_monitor_card(target, anchor, window, cx);
         }
     }

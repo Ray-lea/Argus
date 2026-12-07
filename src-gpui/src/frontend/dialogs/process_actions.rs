@@ -3,6 +3,36 @@
 //! and restarting Explorer.
 use super::*;
 
+fn priority_warning(
+    results: &[crate::app_command::BatchItemResult],
+    wanted: Option<argus_core::actions::Priority>,
+    first_error: &str,
+) -> Option<String> {
+    use crate::app_command::BatchItemValue;
+    let (mut applied, mut downgraded, mut failed) = (0, 0, 0);
+    for item in results {
+        match (&item.result, wanted) {
+            (Err(_), _) => failed += 1,
+            (Ok(BatchItemValue::Priority(got)), Some(want)) if *got != want => downgraded += 1,
+            (Ok(_), _) => applied += 1,
+        }
+    }
+    let mut lines = Vec::new();
+    if failed > 0 {
+        // The partial notice counts all changes, including an applied lower priority.
+        lines.push(tr!(
+            "actions.priority.partial",
+            count = applied + downgraded,
+            failed = failed
+        ));
+        lines.push(first_error.to_owned());
+    }
+    if downgraded > 0 {
+        lines.push(label("actions.priority.downgraded"));
+    }
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
 impl Desktop {
     /// The number of processes started under `root`, as the process tree counts them.
     pub(super) fn descendants(&self, pid: u32, create_time: i64) -> usize {
@@ -253,26 +283,9 @@ impl Desktop {
                         ),
                         5000,
                     )
-                } else if results.iter().any(|r| {
-                    matches!(
-                        (&r.result, wanted_typed),
-                        (
-                            Ok(crate::app_command::BatchItemValue::Priority(got)),
-                            Some(want)
-                        ) if *got != want
-                    )
-                }) {
-                    (ToastKind::Error, label("actions.priority.downgraded"), 5000)
-                } else if !failed.is_empty() {
-                    (
-                        ToastKind::Error,
-                        tr!(
-                            "actions.priority.partial",
-                            count = total - failed.len(),
-                            failed = failed.len()
-                        ),
-                        5000,
-                    )
+                } else if let Some(warning) = priority_warning(results, wanted_typed, &first_error)
+                {
+                    (ToastKind::Error, warning, 5000)
                 } else {
                     (
                         ToastKind::Success,
@@ -397,16 +410,30 @@ impl Desktop {
     }
 
     /// Opens Settings on the rule for `name`, creating one first.
-    pub(super) fn add_rule_for(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn add_rule_for(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if name.is_empty() {
             return;
         }
-        let rule = self
-            .held
-            .settings
-            .rules
-            .iter()
-            .find(|rule| model::same_executable_name(&rule.name, name));
+        // While a settings command is in flight the rules are about to change
+        // (the program's rule removed, say): its rule is looked for once the
+        // commands before have answered, and only a program that has none
+        // then is asked about (`settings_edit::open_rule`).
+        if self.awaits(&Answer::Settings) {
+            self.edit_settings(
+                crate::frontend::backend::settings_edit::open_rule(name),
+                window,
+                cx,
+            );
+            self.set_settings_section("rules", window, cx);
+            return;
+        }
+        let rule =
+            crate::frontend::backend::settings_edit::rule_for(&self.held.settings.rules, name);
         if let Some(id) = rule.map(|rule| rule.id.clone()) {
             self.nav.focus_rule = Some((id, Instant::now()));
             self.set_settings_section("rules", window, cx);
@@ -438,13 +465,12 @@ impl Desktop {
                     .unwrap_or_default()
                     .as_nanos()
             );
-            let mut rules = this.held.settings.rules.clone();
             let priority = process
                 .as_ref()
                 .and_then(model::priority_class)
                 .filter(|p| *p != "normal" && PRIORITIES.contains(p))
                 .and_then(|p| serde_json::from_value(json!(p)).ok());
-            rules.push(argus_core::rules::ProcessRule {
+            let rule = argus_core::rules::ProcessRule {
                 id: id.clone(),
                 name: name.clone(),
                 enabled: true,
@@ -454,15 +480,15 @@ impl Desktop {
                 } else {
                     None
                 },
-            });
-            this.request(
-                crate::app_command::AppCommand::SetRules { rules },
-                Some(Answer::Settings),
-                crate::app_command::RequestMeta::default(),
+            };
+            // Shown once saved; a rule the program has by then is shown
+            // instead.
+            this.nav.focus_rule = Some((id, Instant::now()));
+            this.edit_settings(
+                crate::frontend::backend::settings_edit::add_rule(rule),
                 window,
                 cx,
             );
-            this.nav.focus_rule = Some((id, Instant::now()));
             this.set_settings_section("rules", window, cx);
         };
         if broad {
@@ -713,6 +739,41 @@ mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::breakable_path;
     use gpui_kit::gpui::LineWrapper;
+
+    #[test]
+    fn priority_warning_includes_partial_failure_cause_and_downgrade() {
+        use super::{label, priority_warning};
+        use crate::app_command::{BatchItemResult, BatchItemValue, HostActionError};
+        use argus_core::actions::Priority::{High, Realtime};
+        crate::catalog::register();
+        let reason = "case-42";
+        let results = [
+            BatchItemResult {
+                pid: 1,
+                result: Ok(BatchItemValue::Priority(Realtime)),
+            },
+            BatchItemResult {
+                pid: 2,
+                result: Ok(BatchItemValue::Priority(High)),
+            },
+            BatchItemResult {
+                pid: 3,
+                result: Err(HostActionError::Message(reason.into())),
+            },
+        ];
+        let partial = argus_core::tr!("actions.priority.partial", count = 2, failed = 1);
+        let downgraded = label("actions.priority.downgraded");
+        let mixed = priority_warning(&results, Some(Realtime), reason).unwrap();
+        assert_eq!(
+            mixed.lines().collect::<Vec<_>>(),
+            [partial.as_str(), reason, &downgraded]
+        );
+        assert_eq!(
+            priority_warning(&results[..2], Some(Realtime), ""),
+            Some(downgraded)
+        );
+        assert_eq!(priority_warning(&results[..1], Some(Realtime), ""), None);
+    }
 
     #[test]
     fn a_dump_path_wraps_after_its_folders() {

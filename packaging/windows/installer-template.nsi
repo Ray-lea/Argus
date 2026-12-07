@@ -477,6 +477,8 @@ Section Uninstall
 
   ; Delete the app directory and its content from disk
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; Argus: a new program the installer helper was still writing when it stopped.
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe.partial"
 
   ; Delete uninstaller
   Delete "$INSTDIR\uninstall.exe"

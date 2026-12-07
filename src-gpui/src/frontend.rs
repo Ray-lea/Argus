@@ -227,6 +227,8 @@ impl DetailsMode {
         match value {
             Value::String(mode) if mode == "auto" => Self::Auto,
             Value::String(mode) if mode == "closed" => Self::Closed,
+            // Versions 0.5 through 0.7 preserved an older boolean when saving other preferences.
+            Value::Bool(false) => Self::Closed,
             _ => Self::Open,
         }
     }
@@ -342,10 +344,13 @@ struct Desktop {
     pending: HashMap<u64, Pending>,
     /// Settings commands waiting for the one in flight to answer, in the
     /// order they were made (`backend::admission`).
-    settings_queue: std::collections::VecDeque<(
-        crate::app_command::AppCommand,
-        crate::app_command::RequestMeta,
-    )>,
+    settings_queue: backend::settings_edit::SettingsQueue,
+    /// When the host asked to quit, if the settings changes made before
+    /// were still being saved (`quit_when_settled`).
+    quit_asked: Option<Instant>,
+    /// The graphics adapters listed again in the background as Settings and
+    /// its rendering GPU list open (`read_graphics_adapters`).
+    adapter_listing: pages::AdapterListing,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -478,6 +483,8 @@ impl Desktop {
             trace: Default::default(),
             pending: HashMap::new(),
             settings_queue: Default::default(),
+            quit_asked: None,
+            adapter_listing: Default::default(),
             next_request: 0,
             interval,
             paused: false,
@@ -749,7 +756,7 @@ impl Desktop {
                 if this
                     .update_in(cx, |this, window, cx| {
                         if this.host.exit_code().is_some() {
-                            cx.quit();
+                            this.quit_when_settled(cx);
                             return;
                         }
                         this.tick_ui(window, cx);
@@ -810,6 +817,9 @@ impl Desktop {
     }
 }
 pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
+    let open_error: Arc<std::sync::Mutex<Option<anyhow::Error>>> =
+        Arc::new(std::sync::Mutex::new(None));
+    let run_open_error = open_error.clone();
     gpui_kit::application()
         .with_assets(assets::Assets)
         .run(move |cx| {
@@ -853,7 +863,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 ..TitleBar::window_options()
             };
             let owner = host.clone();
-            gpui_kit::open_window(opts, cx, move |window, cx| {
+            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(&argus_app::config::app_title());
                 let mut prefs = prefs::Prefs::load(
                     host.path()
@@ -865,6 +875,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 // Before the theme and the first layout: text sizes and the
                 // viewport depend on them.
                 appearance::apply_font_size(appearance::FONT_SIZE.load(&prefs));
+                appearance::apply_font_families(&prefs);
                 appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
                 units::ByteUnit::load(&prefs).apply();
                 let saved = host.settings().get();
@@ -916,14 +927,16 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     hundred,
                     scrim,
                 })
-            })
-            .inspect_err(|error| {
+            }) {
                 argus_core::diagnostics::warn(
                     "native window creation",
                     argus_core::diagnostics::error_chain(error.as_ref()),
                 );
-            })
-            .expect("create native window");
+                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                owner.exit(1);
+                cx.quit();
+                return;
+            }
             cx.on_app_quit(move |_| {
                 owner.exit(0);
                 // A quit and the end of the Windows session both come here.
@@ -937,6 +950,9 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
             })
             .detach();
         });
+    if let Some(error) = open_error.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        return Err(error.context("create native window"));
+    }
     Ok(())
 }
 /// Writes the interface preferences still queued (they are saved in the
@@ -996,7 +1012,8 @@ mod tests {
     #[test]
     fn the_details_mode_keeps_an_earlier_choice_and_cycles_through_three() {
         assert_eq!(DetailsMode::parse(&Value::Null), DetailsMode::Open);
-        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Open);
+        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Closed);
+        assert_eq!(DetailsMode::parse(&json!(true)), DetailsMode::Open);
         for mode in [DetailsMode::Open, DetailsMode::Auto, DetailsMode::Closed] {
             assert_eq!(DetailsMode::parse(&json!(mode.key())), mode);
         }

@@ -1,7 +1,25 @@
 //! Argus patch: `WM_PAINT` for a hidden window, and the new client size
 //! painted on `WM_NCCALCSIZE` before the system applies it.
 use super::*;
+use crate::frame_clock::FrameDemand;
 use std::sync::OnceLock;
+
+pub(super) fn update_visibility(
+    last: &Cell<Option<WindowVisibility>>,
+    visibility: WindowVisibility,
+    force_render_pending: bool,
+    demand: &FrameDemand,
+) -> bool {
+    if last.replace(Some(visibility)) == Some(visibility) {
+        return false;
+    }
+    // Hiding can detach the displayed visuals. An idle window needs its own
+    // frame request on return; the draw callback consumes the force flag.
+    if visibility == WindowVisibility::Visible && force_render_pending {
+        demand.request();
+    }
+    true
+}
 
 /// Takes the update region of a hidden window; false for a visible one, which
 /// is drawn as usual. `ValidateRect` succeeds on a hidden window and leaves

@@ -51,9 +51,10 @@ test("the configuration lists the files scope.mjs checks and configures every ru
 
 test("each tool's files: docs pages for everything, public Markdown for structure, AGENTS.md and the changelog for neither", () => {
   assert(isMarkdownlintTarget("docs/guide/settings.md"));
-  assert(isMarkdownlintTarget("readme/README.ja.md") && isMarkdownlintTarget(".github/CONTRIBUTING.md"));
+  assert(isMarkdownlintTarget("readme/README.ja.md") && isMarkdownlintTarget(".github/CONTRIBUTING.md") && isMarkdownlintTarget(".github/contributing/CONTRIBUTING.ja.md"));
   assert(!isMarkdownlintTarget("docs/AGENTS.md") && !isMarkdownlintTarget("changelog/zh-CN.md") && !isMarkdownlintTarget("crates/argus-core/README.md"));
   assert(isAutocorrectTarget("readme/README.zh-TW.md") && !isAutocorrectTarget("readme/README.ja.md") && !isAutocorrectTarget(".github/AGENTS.md"));
+  assert(isAutocorrectTarget(".github/contributing/CONTRIBUTING.zh-TW.md") && !isAutocorrectTarget(".github/contributing/CONTRIBUTING.ja.md"));
   assert(AUTOCORRECT.every((glob) => !globToRegExp(glob).test("changelog/zh-CN.md")));
   assert(globToRegExp("docs/**/*.md").test("docs/x.md") && globToRegExp("docs/**/*.md").test("docs/a/b/x.md") && !globToRegExp("README*.md").test("docs/README.md"));
   const all = ["docs/a.md", "docs/AGENTS.md", "README.md", "readme/README.en.md", "src/x.rs"];
@@ -210,14 +211,21 @@ test("anchors as GitHub and the website make them", () => {
       "## 🛠️ 构建",
       "## 使用 `pnpm docs:lint` 检查",
       "## [链接](x.md) 与 **加粗**",
+      "## 1 < 2 > 0 与 <em>强调</em>",
+      "## a<b+1>c",
       '<a id="custom"></a> <a name="legacy"></a>',
       "```markdown",
       "## 代码里的标题",
       "```",
     ].join("\n\n"),
   );
-  for (const anchor of ["文档规范", "系统兼容范围", "设置默认", "重复", "重复-1", "-快速开始", "️-构建", "使用-pnpm-docslint-检查", "链接-与-加粗", "custom", "legacy"]) assert(anchors.has(anchor), anchor);
+  for (const anchor of ["文档规范", "系统兼容范围", "设置默认", "重复", "重复-1", "-快速开始", "️-构建", "使用-pnpm-docslint-检查", "链接-与-加粗", "1--2--0-与-强调", "ab1c", "custom", "legacy"]) assert(anchors.has(anchor), anchor);
   assert(!anchors.has("代码里的标题"));
+  // A comparison is text; only `<` that starts a tag, comment or declaration is markup.
+  assert.equal(headingText("1 < 2 > 0 and <em>text</em>"), "1 < 2 > 0 and text");
+  assert.equal(headingText("a </ b> c <!-- note --> d"), "a </ b> c  d");
+  // A tag name ends at a space, `/` or `>`: `<b+1>` is text.
+  assert.equal(headingText("a<b+1>c and <br/>d"), "a<b+1>c and d");
   assert.equal(headingText("C++ 与 `a  b` \\*"), "C++ 与 a  b *");
   assert.deepEqual(headings("标题\n===\n\n正文\n").map((heading) => heading.level), [1]);
   assert.equal(decodeFragment("%E7%B3%BB%E7%BB%9F"), "系统");

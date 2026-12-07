@@ -428,7 +428,7 @@ pub fn attributes(health: &NvmeHealth, hex: bool) -> Vec<(&'static str, Vec<Attr
     } else if bits & RESERVED_WARNINGS != 0 {
         argus_core::i18n::text("performance.disk.reason.other")
     } else {
-        argus_core::i18n::text("performance.disk.health.noWarnings")
+        argus_core::i18n::text("performance.disk.noWarnings")
     };
     let warning_raw = if hex {
         format!("0x{:02X}", health.critical_warning)
@@ -490,32 +490,32 @@ pub fn attributes(health: &NvmeHealth, hex: bool) -> Vec<(&'static str, Vec<Attr
         ),
         attribute(
             "hostReadCommands",
-            raw(health.host_read_commands),
+            grouped(health.host_read_commands.0),
             raw(health.host_read_commands),
         ),
         attribute(
             "hostWriteCommands",
-            raw(health.host_write_commands),
+            grouped(health.host_write_commands.0),
             raw(health.host_write_commands),
         ),
         attribute(
             "controllerBusyTime",
-            with_unit(raw(health.controller_busy_minutes), "minutes"),
+            with_unit(grouped(health.controller_busy_minutes.0), "minutes"),
             raw(health.controller_busy_minutes),
         ),
         attribute(
             "powerCycles",
-            raw(health.power_cycles),
+            grouped(health.power_cycles.0),
             raw(health.power_cycles),
         ),
         attribute(
             "powerOnHours",
-            with_unit(raw(health.power_on_hours), "hours"),
+            with_unit(grouped(health.power_on_hours.0), "hours"),
             raw(health.power_on_hours),
         ),
         attribute(
             "unsafeShutdowns",
-            raw(health.unsafe_shutdowns),
+            grouped(health.unsafe_shutdowns.0),
             raw(health.unsafe_shutdowns),
         ),
     ];
@@ -544,7 +544,7 @@ pub fn attributes(health: &NvmeHealth, hex: bool) -> Vec<(&'static str, Vec<Attr
     ] {
         temperature.push(attribute(
             key,
-            with_unit(raw_number(minutes, hex), "minutes"),
+            with_unit(grouped(minutes), "minutes"),
             raw_number(minutes, hex),
         ));
     }
@@ -972,17 +972,56 @@ mod tests {
 
     #[test]
     fn raw_values_read_in_either_radix_exactly() {
+        crate::catalog::register();
         let mut health = healthy();
         health.temperature = reading(316, 42.85);
+        health.temperature_sensors[0] = reading(318, 44.85);
         health.data_units_read = DiskCounter(u128::MAX);
-        let raw = |hex: bool| {
+        health.host_read_commands = DiskCounter(4_682_608_950);
+        health.host_write_commands = DiskCounter(7_587_070_865);
+        health.controller_busy_minutes = DiskCounter(16_494);
+        health.power_cycles = DiskCounter(1_080);
+        health.power_on_hours = DiskCounter(38_505);
+        health.unsafe_shutdowns = DiskCounter(234);
+        health.warning_temperature_minutes = 12;
+        health.critical_temperature_minutes = 3;
+        health.thermal_management =
+            Some(argus_core::hardware::disk_details::NvmeThermalManagement {
+                threshold1_transitions: 5,
+                threshold2_transitions: 0,
+                threshold1_seconds: 580,
+                threshold2_seconds: 0,
+            });
+        let flatten = |hex: bool| {
             attributes(&health, hex)
                 .into_iter()
                 .flat_map(|(_, rows)| rows)
-                .map(|row| row.raw)
                 .collect::<Vec<_>>()
         };
-        let (decimal, hexadecimal) = (raw(false), raw(true));
+        let (decimal_rows, hexadecimal_rows) = (flatten(false), flatten(true));
+        // Every label and formatted value must resolve from the catalog and stay
+        // unchanged when switching raw radix between decimal and hexadecimal.
+        for (dec, hex) in decimal_rows.iter().zip(&hexadecimal_rows) {
+            assert!(
+                !dec.name.contains("performance.") && !dec.value.contains("performance."),
+                "unresolved catalog key in row {:?} -> {:?}",
+                dec.name,
+                dec.value
+            );
+            assert_eq!(
+                dec.value, hex.value,
+                "changing raw radix altered value column for {:?}: {:?} vs {:?}",
+                dec.name, dec.value, hex.value
+            );
+        }
+        let decimal = decimal_rows
+            .into_iter()
+            .map(|row| row.raw)
+            .collect::<Vec<_>>();
+        let hexadecimal = hexadecimal_rows
+            .into_iter()
+            .map(|row| row.raw)
+            .collect::<Vec<_>>();
         // The critical warning bits keep both digits in hexadecimal.
         assert_eq!(
             (decimal[0].as_str(), hexadecimal[0].as_str()),

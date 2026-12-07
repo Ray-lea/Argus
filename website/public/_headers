@@ -31,9 +31,9 @@
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 /assets/*
-  Cache-Control: public, max-age=300
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /docs-search/*
-  Cache-Control: public, max-age=300
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 /llms-full.txt

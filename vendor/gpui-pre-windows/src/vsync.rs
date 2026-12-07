@@ -1,13 +1,10 @@
-use std::{
-    sync::LazyLock,
-    time::{Duration, Instant},
-};
+use std::{sync::LazyLock, time::Duration};
 
 use anyhow::{Context, Result};
 use gpui::FrameRequestSource;
 use gpui_util::ResultExt;
 use windows::Win32::{
-    Foundation::{HANDLE, HWND},
+    Foundation::{HANDLE, HWND, WAIT_TIMEOUT},
     Graphics::Dwm::{DWM_TIMING_INFO, DwmFlush, DwmGetCompositionTimingInfo},
     System::{
         LibraryLoader::{GetModuleHandleW, GetProcAddress},
@@ -15,6 +12,8 @@ use windows::Win32::{
     },
 };
 use windows::core::{s, w};
+
+use crate::frame_clock::{ClockDriver, ClockTick, stalled_compositor_clock_injected};
 
 type CompositorClock = unsafe extern "system" fn(u32, *const HANDLE, u32) -> u32;
 
@@ -48,9 +47,7 @@ const VSYNC_INTERVAL_THRESHOLD: Duration = Duration::from_millis(1);
 const DEFAULT_VSYNC_INTERVAL: Duration = Duration::from_micros(16_666); // ~60Hz
 
 pub(crate) struct VSyncProvider {
-    interval: Duration,
-    f: Box<dyn Fn() -> bool>,
-    compositor_clock: bool,
+    driver: ClockDriver,
 }
 
 impl VSyncProvider {
@@ -59,48 +56,37 @@ impl VSyncProvider {
             .context("Failed to get DWM interval")
             .log_err()
             .unwrap_or(DEFAULT_VSYNC_INTERVAL);
-        let clock = std::env::var_os("ARGUS_GPUI_USE_DWM_FLUSH")
-            .is_none()
-            .then(compositor_clock)
-            .flatten();
-        let f: Box<dyn Fn() -> bool> = if let Some(wait) = clock {
-            Box::new(move || unsafe { wait(0, std::ptr::null(), 1000) == 0 })
+        let use_compositor = std::env::var_os("ARGUS_GPUI_USE_DWM_FLUSH").is_none();
+        let compositor_wait: Option<Box<dyn Fn(u32) -> u32>> = if use_compositor
+            && stalled_compositor_clock_injected()
+        {
+            Some(Box::new(|timeout_ms| {
+                std::thread::sleep(Duration::from_millis(u64::from(timeout_ms)));
+                WAIT_TIMEOUT.0
+            }))
+        } else if use_compositor {
+            compositor_clock().map(|wait| {
+                Box::new(move |timeout_ms| unsafe { wait(0, std::ptr::null(), timeout_ms) }) as _
+            })
         } else {
-            Box::new(|| unsafe { DwmFlush().is_ok() })
+            None
         };
-        if std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some() {
-            println!(
-                "{{\"event\":\"gpu-frame-clock\",\"source\":\"{}\"}}",
-                if clock.is_some() {
-                    "compositor"
-                } else {
-                    "dwm-flush"
-                }
-            );
-        }
         Self {
-            interval,
-            f,
-            compositor_clock: clock.is_some(),
+            driver: ClockDriver::new(
+                interval,
+                compositor_wait,
+                Box::new(|| unsafe { DwmFlush().is_ok() }),
+                std::env::var_os("ARGUS_GPUI_DIAGNOSTICS").is_some(),
+            ),
         }
     }
 
     pub(crate) fn wait_for_vsync(&self) -> FrameRequestSource {
-        let vsync_start = Instant::now();
-        let wait_succeeded = (self.f)();
-        let elapsed = vsync_start.elapsed();
-        // A successful compositor-clock wait denotes a tick, even when called
-        // just before it. Occlusion and failures have distinct status codes.
-        // The legacy flush can return early while unavailable, so retain its
-        // duration guard and the bounded local cadence for unavailable waits.
-        let source =
-            if !wait_succeeded || (!self.compositor_clock && elapsed < VSYNC_INTERVAL_THRESHOLD) {
-                log::trace!("VSyncProvider is using the local refresh interval");
-                std::thread::sleep(self.interval);
-                FrameRequestSource::LocalSchedule
-            } else {
-                FrameRequestSource::NativeCallback
-            };
+        let (tick, elapsed) = self.driver.wait(VSYNC_INTERVAL_THRESHOLD);
+        let source = match tick {
+            ClockTick::Native => FrameRequestSource::NativeCallback,
+            ClockTick::LocalSchedule => FrameRequestSource::LocalSchedule,
+        };
         crate::frame_trace::record(
             0,
             elapsed.as_micros() as u64 * 2
@@ -212,17 +198,22 @@ mod timing_tests {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::Foundation::WAIT_OBJECT_0;
+
     use super::*;
 
     #[test]
     fn successful_compositor_wait_reports_native_callback() {
         let provider = VSyncProvider {
-            interval: Duration::ZERO,
-            compositor_clock: false,
-            f: Box::new(|| {
-                std::thread::sleep(VSYNC_INTERVAL_THRESHOLD * 2);
-                true
-            }),
+            driver: ClockDriver::new(
+                Duration::ZERO,
+                None,
+                Box::new(|| {
+                    std::thread::sleep(VSYNC_INTERVAL_THRESHOLD * 2);
+                    true
+                }),
+                false,
+            ),
         };
 
         assert_eq!(
@@ -234,12 +225,15 @@ mod tests {
     #[test]
     fn failed_compositor_wait_reports_local_schedule_even_after_threshold() {
         let provider = VSyncProvider {
-            interval: Duration::ZERO,
-            compositor_clock: false,
-            f: Box::new(|| {
-                std::thread::sleep(VSYNC_INTERVAL_THRESHOLD * 2);
-                false
-            }),
+            driver: ClockDriver::new(
+                Duration::ZERO,
+                None,
+                Box::new(|| {
+                    std::thread::sleep(VSYNC_INTERVAL_THRESHOLD * 2);
+                    false
+                }),
+                false,
+            ),
         };
 
         assert_eq!(provider.wait_for_vsync(), FrameRequestSource::LocalSchedule);
@@ -248,9 +242,12 @@ mod tests {
     #[test]
     fn successful_short_clock_wait_preserves_the_native_tick() {
         let provider = VSyncProvider {
-            interval: Duration::ZERO,
-            compositor_clock: true,
-            f: Box::new(|| true),
+            driver: ClockDriver::new(
+                Duration::ZERO,
+                Some(Box::new(|_| WAIT_OBJECT_0.0)),
+                Box::new(|| unreachable!("compositor clock succeeded")),
+                false,
+            ),
         };
         assert_eq!(
             provider.wait_for_vsync(),
@@ -260,10 +257,14 @@ mod tests {
 
     #[test]
     fn unavailable_clock_uses_local_schedule() {
+        const STATUS_GRAPHICS_PRESENT_OCCLUDED: u32 = 0xC01E_05A6;
         let provider = VSyncProvider {
-            interval: Duration::ZERO,
-            compositor_clock: true,
-            f: Box::new(|| false),
+            driver: ClockDriver::new(
+                Duration::ZERO,
+                Some(Box::new(|_| STATUS_GRAPHICS_PRESENT_OCCLUDED)),
+                Box::new(|| unreachable!("occlusion must not retire compositor clock")),
+                false,
+            ),
         };
         assert_eq!(provider.wait_for_vsync(), FrameRequestSource::LocalSchedule);
     }

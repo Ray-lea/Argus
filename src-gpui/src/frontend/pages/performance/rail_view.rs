@@ -908,6 +908,7 @@ impl Desktop {
         }
         // While a row is dragged, the rows are in the order it arranges.
         let mut devices = self.listed_devices();
+        self.forget_gone_previews(devices.iter().map(|device| device.id.as_str()));
         let dragged = rail.read(cx).drag.clone();
         if let Some(drag) = &dragged {
             devices.sort_by_key(|device| {
@@ -1112,7 +1113,7 @@ impl Desktop {
                 });
                 let (lines, scale) = self.device_lines(device);
                 self.chart_view(
-                    &format!("device-preview-{}", device.id),
+                    &charts::device_preview(&device.id),
                     &lines,
                     Some(scale),
                     px(38.),

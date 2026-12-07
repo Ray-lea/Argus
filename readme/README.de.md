@@ -56,7 +56,7 @@ Wenn Argus im Alltag hilfreich ist, unterstützt ein Stern auf GitHub das Projek
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-de-dark.svg"><img src="../docs/images/features/processes-de-light.svg" width="390" alt="Die Seite Prozesse wechselt von der App-Ansicht zur Prozessstruktur; eine Suche nach code lässt Visual Studio Code und seine untergeordneten Prozesse übrig"></picture><br><b>Prozesse</b>: Ansicht nach App, als Prozessstruktur oder Liste; suchen, sortieren und ganze Strukturen beenden</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-de-dark.svg"><img src="../docs/images/features/processes-de-light.svg" width="390" alt="Die Seite Prozesse wechselt von der App-Ansicht zur Prozessstruktur; eine Suche nach code lässt Visual Studio Code und seine untergeordneten Prozesse übrig"></picture><br><b>Prozesse</b>: Ansicht nach App, als Prozessstruktur oder Liste; suchen, sortieren und ganze Strukturen beenden. Mehrere Prozesse lassen sich gemeinsam beenden oder in ihrer Priorität ändern.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-de-dark.svg"><img src="../docs/images/features/performance-de-light.svg" width="390" alt="Die Seite Leistung zeigt Auslastung, Geschwindigkeit, Temperatur und Leistung der CPU mit einem Diagramm je P- und E-Kern"></picture><br><b>Leistung</b>: CPU-Last je Kern, Takt, Temperatur und Leistungsaufnahme sowie Arbeitsspeicher, Datenträger, Netzwerk und GPU</td>
 </tr>
 <tr>
@@ -74,11 +74,11 @@ Wenn Argus im Alltag hilfreich ist, unterstützt ein Stern auf GitHub das Projek
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>Dienste und Autostart-Apps</b><br>Dienste starten, beenden und löschen, den Starttyp ändern, Autostart-Apps aktivieren, deaktivieren oder löschen</td>
+<td width="50%" valign="top"><b>Dienste und Autostart-Apps</b><br>Dienste starten, beenden und löschen, den Starttyp ändern, Autostart-Apps aktivieren, deaktivieren oder löschen. Der Autostart zeigt auch geplante Aufgaben außerhalb der Systemaufgaben und lässt sich nach Speicherort filtern.</td>
 <td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt die CPU-Auslastung live, Desktop- und Taskleistenanzeige halten Messwerte sichtbar; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Chinesisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu</td>
+<td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Chinesisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu. „Neue Aufgabe ausführen“ bietet unter „Ausführen als“ fünf Optionen.</td>
 <td width="50%" valign="top"><b>Oberfläche und Sprachen</b><br>Mica-Hintergrund, Akzentfarbe sowie helles oder dunkles Design folgen Windows; 9 Oberflächensprachen</td>
 </tr>
 <tr>
@@ -198,13 +198,13 @@ In der chinesischsprachigen QQ-Gruppe können Probleme gemeldet, Funktionen vorg
 
 ## 🤝 Mitwirken
 
-Fehlermeldungen und Pull Requests sind willkommen. Vor einer Mitarbeit bitte die [Beitragsrichtlinien](../.github/CONTRIBUTING.md) auf Chinesisch lesen. Sicherheitslücken werden vertraulich nach der ebenfalls chinesischsprachigen [Sicherheitsrichtlinie](../.github/SECURITY.md) gemeldet.
+Fehlermeldungen und Pull Requests sind willkommen. Vor einer Mitarbeit bitte die [Beitragsrichtlinien](../.github/contributing/CONTRIBUTING.de.md) lesen. Sicherheitslücken werden vertraulich nach der chinesischsprachigen [Sicherheitsrichtlinie](../.github/SECURITY.md) gemeldet.
 
 <a id="roadmap"></a>
 
 ## 🧭 Roadmap
 
-Abgeschlossene Meilensteine und die vollständige Planung stehen in der [Roadmap](../docs/roadmap.md) auf Chinesisch. Zu den laufenden und geplanten Arbeiten gehören:
+Veröffentlichte Änderungen stehen im [Änderungsprotokoll](../changelog/de-DE.md), geplante Arbeiten in der [Roadmap](../docs/roadmap.md) (auf Chinesisch). Zu den aktuellen Vorhaben gehören die folgenden Punkte.
 
 - [ ] **Weitere Hardwaresensoren**: Unterstützung zusätzlicher Consumer-Hardware über den offiziellen PawnIO-Treiber; siehe [Hardwareabdeckung](../docs/guide/hardware-data.md) auf Chinesisch.
 - [ ] **Erweiterte Tastenkombinationen**: linke und rechte Modifikatortasten unterscheiden sowie Kombinationen nur aus Modifikatoren oder aus zwei gewöhnlichen Tasten unterstützen.

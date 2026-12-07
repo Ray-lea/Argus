@@ -118,7 +118,7 @@ function deviceNames(id: string, device: string) {
   return { name: gpuName(g.model), short: "GPU" + (g.index + 1) };
 }
 // A reading's gauge at `tick` (monitors.rs `gauges`): "metric" or "metric@device".
-export function gauge(key: string, tick: number): Gauge {
+export function gauge(key: string, tick: number, needTrend = true): Gauge {
   const [id, device] = key.split("@");
   const m = metric[id],
     get = reader(id, device),
@@ -150,25 +150,31 @@ export function gauge(key: string, tick: number): Gauge {
     case "gpuMem":
     case "diskActive":
     case "battery":
-      return { ...one(Math.round(v) + "%", "100%", v / 100, id !== "battery" && Math.round(v) >= 80), trend: [history(get, (x) => x / 100)] };
+      return { ...one(Math.round(v) + "%", "100%", v / 100, id !== "battery" && Math.round(v) >= 80), trend: needTrend ? [history(get, (x) => x / 100)] : null };
     case "temp":
     case "gpuTemp":
     case "diskTemp":
-      return { ...one(Math.round(v) + " °C", "100 °C", v / 100, Math.round(v) >= (id === "diskTemp" ? 70 : 80)), trend: [history(get, (x) => x / 100)] };
+      return { ...one(Math.round(v) + " °C", "100 °C", v / 100, Math.round(v) >= (id === "diskTemp" ? 70 : 80)), trend: needTrend ? [history(get, (x) => x / 100)] : null };
     case "mem":
-      return { ...one((v / GB).toFixed(1) + " GB", "32.0 GB", v / (32 * GB), v / (32 * GB) >= 0.8), trend: [history(get, (x) => x / (32 * GB))] };
+      return { ...one((v / GB).toFixed(1) + " GB", "32.0 GB", v / (32 * GB), v / (32 * GB) >= 0.8), trend: needTrend ? [history(get, (x) => x / (32 * GB))] : null };
     case "clock":
-    case "gpuClock":
-      return { ...one(v.toFixed(2) + " GHz", "8.88 GHz", null), trend: [history(get, (x) => x / (peak(get) * 1.05))] };
+    case "gpuClock": {
+      const top = needTrend ? peak(get) * 1.05 : 1;
+      return { ...one(v.toFixed(2) + " GHz", "8.88 GHz", null), trend: needTrend ? [history(get, (x) => x / top)] : null };
+    }
     case "power":
-    case "gpuPower":
-      return { ...one(watts(v), "888 W", null), trend: [history(get, (x) => x / peak(get))] };
-    case "gpuFan":
-      return { ...one(Math.round(v) + " RPM", "8888 RPM", null), trend: [history(get, (x) => x / peak(get))] };
+    case "gpuPower": {
+      const top = needTrend ? peak(get) : 1;
+      return { ...one(watts(v), "888 W", null), trend: needTrend ? [history(get, (x) => x / top)] : null };
+    }
+    case "gpuFan": {
+      const top = needTrend ? peak(get) : 1;
+      return { ...one(Math.round(v) + " RPM", "8888 RPM", null), trend: needTrend ? [history(get, (x) => x / top)] : null };
+    }
     case "disk":
     case "net": {
       const other = second(id, device),
-        top = Math.max(peak(get), peak(other));
+        top = needTrend ? Math.max(peak(get), peak(other)) : 1;
       const marks = id === "disk" ? ["读", "写"] : ["↓", "↑"];
       return {
         ...base,
@@ -179,7 +185,7 @@ export function gauge(key: string, tick: number): Gauge {
         fraction: null,
         bar: false,
         high: false,
-        trend: [history(get, (x) => x / top), history(other, (x) => x / top)],
+        trend: needTrend ? [history(get, (x) => x / top), history(other, (x) => x / top)] : null,
       };
     }
     default:
@@ -647,7 +653,8 @@ export function MonitorFace({
   let ids = cfg.order.filter((id) => cfg.keys.includes(id) && metric[id]);
   // The taskbar's previews show its first two readings (monitors.rs `taskbar_previews`).
   if (preview && kind === "taskbar") ids = ids.length ? ids.slice(0, 2) : ["cpu", "memoryPercent"];
-  const list = ids.map((id) => gauge(id, tick));
+  const needTrend = style === "曲线";
+  const list = ids.map((id) => gauge(id, tick, needTrend));
   const groups = groupsOf(list);
   const grouping = { 卡片: "cards", 色条: "stripes", 分隔线: "rules" }[widgets.desktop.grouping] ?? "cards";
   const taskbarFactor = { 小: 0.85, 中: 1, 大: 1.1 }[widgets.taskbar.size] ?? 1;

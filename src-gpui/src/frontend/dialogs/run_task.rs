@@ -130,6 +130,18 @@ impl Desktop {
             .find(|m| m.kind == ModalKind::Task)
     }
 
+    /// Shows a failure at the end of the "Run new task" form and scrolls it
+    /// into view: another user's credentials can make the form taller than
+    /// the window.
+    pub(super) fn show_task_failure(&mut self, failure: Value) {
+        let Some(modal) = self.task_modal_mut() else {
+            return;
+        };
+        modal.args["failure"] = failure;
+        let id = modal.id;
+        self.scroll_dialog_to_end(id);
+    }
+
     /// Validates the "Run new task" form; opens the stacked red danger modal
     /// first when `SYSTEM`, `TrustedInstaller`, or `Enable all privileges` is
     /// selected, otherwise launches immediately.
@@ -177,9 +189,7 @@ impl Desktop {
                 .map(|v| v.read(cx).value().to_string())
                 .unwrap_or_default();
             if user.trim().is_empty() || user.contains(['\0', '\r', '\n']) {
-                if let Some(modal) = self.task_modal_mut() {
-                    modal.args["failure"] = json!({"kind": "emptyUser"});
-                }
+                self.show_task_failure(json!({"kind": "emptyUser"}));
                 if let Some(input) = self.overlay.forms.get("taskUser") {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }
@@ -546,7 +556,7 @@ impl Desktop {
                                                             self.text_field(
                                                                 input,
                                                                 widgets::input(input)
-                                                                    .font_family(theme::MONO_FONT)
+                                                                    .font_family(theme::mono_font())
                                                                     .readonly(pending),
                                                                 Field::Boxed,
                                                                 label("tasks.placeholder").into(),
@@ -1105,7 +1115,7 @@ impl Desktop {
                                     div()
                                         .flex_1()
                                         .min_w_0()
-                                        .font_family(theme::DISPLAY_FONT)
+                                        .font_family(theme::display_font())
                                         .text_size(theme::font(19.))
                                         .font_weight(theme::LABEL_WEIGHT)
                                         .text_color(p.danger)
@@ -1146,7 +1156,7 @@ impl Desktop {
                                                 .line_height(relative(1.5))
                                                 .child(
                                                     div()
-                                                        .font_family(theme::MONO_FONT)
+                                                        .font_family(theme::mono_font())
                                                         .font_weight(theme::LABEL_WEIGHT)
                                                         .text_color(p.danger)
                                                         .flex_shrink_0()
@@ -1210,7 +1220,7 @@ impl Desktop {
                                                         .flex_1()
                                                         .min_w_0()
                                                         .truncate()
-                                                        .font_family(theme::MONO_FONT)
+                                                        .font_family(theme::mono_font())
                                                         .text_color(p.ink)
                                                         .child(command_summary),
                                                 ),
@@ -1230,6 +1240,10 @@ impl Desktop {
                                 Tone::Plain,
                             )
                             .min_w(px(96.))
+                            // The warning opens with Cancel focused: a held
+                            // Enter that opened it repeats into the focused
+                            // button, and must not confirm the warning too.
+                            .track_focus(&self.primary_focus(id, cx))
                             .child(layout::anchor_probe(
                                 "task-danger-cancel",
                                 self.nav.anchors.clone(),
@@ -1246,7 +1260,6 @@ impl Desktop {
                                 Tone::Danger,
                             )
                             .min_w(px(124.))
-                            .track_focus(&self.primary_focus(id, cx))
                             .child(layout::anchor_probe(
                                 "task-danger-confirm",
                                 self.nav.anchors.clone(),

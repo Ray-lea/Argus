@@ -31,7 +31,7 @@ Rust 的依赖版本见 [Cargo.lock](../../Cargo.lock)，脚本依赖见 [pnpm-l
 
 ## 应用内更新
 
-reqwest 使用系统 TLS 下载清单和程序包。客户端用内置公钥校验 Minisign 签名及对应的版本。
+reqwest 使用系统 TLS 下载清单和程序包。客户端用内置公钥校验 Minisign 签名及对应的版本，并校验 ML-DSA-65 后量子签名。后量子签名的启用阶段见[后量子签名](../development/release.md#后量子签名)。
 
 ## 构建与发布
 

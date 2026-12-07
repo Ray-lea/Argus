@@ -352,6 +352,8 @@ impl DirectXRenderer {
         // texture. A scrolling pane can reuse both its snapshot and damage.
         let (snapshot, locality) = if let Some((now, rect)) = verified_prefix {
             (Some(now), Some(scene_cache::Repair::Region(rect)))
+        } else if scroll_moving && only.is_none() && r.prefix_key.is_none() && r.streak {
+            (None, None)
         } else {
             let snapshot = (!same_prefix)
                 .then(|| r.snapshot(scene, &batches[..prefix_end]))

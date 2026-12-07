@@ -4,7 +4,7 @@
 
 use std::path::{Component, Path, PathBuf, Prefix};
 
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{ERROR_PATH_NOT_FOUND, HANDLE};
 use windows::Win32::Security::Authorization::{SE_FILE_OBJECT, SetSecurityInfo};
 use windows::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, GetSecurityDescriptorOwner,
@@ -14,7 +14,7 @@ use windows::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_REPARSE_POINT,
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
     GetDriveTypeW, GetFileInformationByHandle, GetVolumeInformationW, MOVE_FILE_FLAGS, MoveFileExW,
-    OPEN_EXISTING, QueryDosDeviceW, READ_CONTROL, RemoveDirectoryW, WRITE_DAC, WRITE_OWNER,
+    OPEN_EXISTING, QueryDosDeviceW, READ_CONTROL, WRITE_DAC, WRITE_OWNER,
 };
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::SystemServices::FILE_PERSISTENT_ACLS;
@@ -22,12 +22,14 @@ use windows::Win32::System::WindowsProgramming::DRIVE_FIXED;
 use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 use windows::core::{GUID, PCWSTR};
 
+use crate::cleanup::Directory;
 use crate::security::{self, Hold, PathError, PathInspection};
 use crate::util::{Handle, UNSAFE_PATH, wide, win};
 
 /// What an installation keeps in its folder. A folder that holds only these,
-/// or nothing, can be replaced by a new one.
-const OURS: [&str; 2] = ["argus.exe", "uninstall.exe"];
+/// or nothing, can be replaced by a new one. In place, remove the main
+/// program last so it stays available if removing the uninstaller fails.
+const OURS: [&str; 2] = ["uninstall.exe", "argus.exe"];
 
 /// More entries than an installation folder ever holds: not looked through.
 const MAX_ENTRIES: usize = 256;
@@ -307,8 +309,10 @@ fn contents(dir: &Path) -> (Contents, Option<String>) {
 /// Before the installer writes to `dir`: creates it as only administrators
 /// may change it, or replaces it when it holds only Argus's files. A folder
 /// where permissions cannot protect it is created as
-/// before, a folder with other files is left as it is. Fails only when the
-/// folder cannot be made at all; what cannot be protected is in `log`.
+/// before, a folder with other files is left as it is. Fails when the folder
+/// cannot be made at all, or when an old folder given the new permissions in
+/// place keeps old files it could not delete (see `in_place`); what cannot be
+/// protected is in `log`.
 pub fn prepare(
     dir: &Path,
     log: &mut dyn FnMut(String),
@@ -377,7 +381,7 @@ fn create(dir: &Path, checked: bool) -> std::result::Result<(), Failure> {
 /// handles opened on the old folder or its files keep no hold on the new;
 /// then deletes the old files, which the installer writes anew. When the old
 /// folder cannot be moved (a program has it open), sets the new permissions
-/// on it instead.
+/// on it instead (see `in_place`).
 fn replace(dir: &Path, log: &mut dyn FnMut(String)) -> std::result::Result<(), Failure> {
     let name = dir.file_name().ok_or(Failure {
         stage: "install folder path",
@@ -401,8 +405,7 @@ fn replace(dir: &Path, log: &mut dyn FnMut(String)) -> std::result::Result<(), F
             "install folder not moved aside; {}; setting permissions in place",
             argus_core::diagnostics::code(win(error))
         ));
-        in_place(dir, log);
-        return Ok(());
+        return in_place(dir, log, set_protected);
     }
     if let Err(code) = create_protected(dir) {
         let back = unsafe {
@@ -422,36 +425,64 @@ fn replace(dir: &Path, log: &mut dyn FnMut(String)) -> std::result::Result<(), F
             code,
         });
     }
-    remove_ours(&aside, log);
-    if let Err(error) = unsafe { RemoveDirectoryW(PCWSTR(to.as_ptr())) } {
-        log(format!(
-            "previous folder kept; {}; path={}",
-            argus_core::diagnostics::code(win(error)),
-            argus_core::diagnostics::path(&aside)
-        ));
+    // The new folder is in place: what stays aside is only logged. The
+    // folder goes last, looked up in its pinned parent: a junction put in its
+    // place goes itself.
+    if let Ok(Some(pinned)) = pin(&aside, log) {
+        remove_ours(&pinned, &aside, log);
+        let removed = pinned.remove_empty();
+        if removed.is_err() || std::fs::symlink_metadata(&aside).is_ok() {
+            log(format!(
+                "previous folder kept; {}; path={}",
+                removed.map_or_else(argus_core::diagnostics::code, |()| "not empty".into()),
+                argus_core::diagnostics::path(&aside)
+            ));
+        }
     }
     Ok(())
 }
 
-fn remove_ours(dir: &Path, log: &mut dyn FnMut(String)) {
+/// Pins `dir`, an old folder others could change, for `remove_ours`; `None`
+/// when it is gone. A failure is logged.
+fn pin(dir: &Path, log: &mut dyn FnMut(String)) -> std::result::Result<Option<Directory>, u32> {
+    Directory::open(dir).inspect_err(|&code| {
+        log(format!(
+            "previous files kept; {}; path={}",
+            argus_core::diagnostics::code(code),
+            argus_core::diagnostics::path(dir)
+        ))
+    })
+}
+
+/// Deletes `OURS` from the folder `pinned` holds at `dir`. Each is looked up
+/// in that pinned folder, never along the path again (see `cleanup`): once
+/// emptied and made a junction, the folder leads nowhere else. A file
+/// already gone counts as deleted; each failure is logged.
+fn remove_ours(pinned: &Directory, dir: &Path, log: &mut dyn FnMut(String)) {
     for name in OURS {
-        let path = dir.join(name);
-        match std::fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => log(format!(
+        if let Err(code) = pinned.remove_file(name) {
+            log(format!(
                 "previous file kept; {}; path={}",
-                argus_core::diagnostics::io(&error),
-                argus_core::diagnostics::path(&path)
-            )),
+                argus_core::diagnostics::code(code),
+                argus_core::diagnostics::path(&dir.join(name))
+            ));
         }
     }
 }
 
-/// Gives `dir` the owner and protected DACL `create_protected` would, then
-/// deletes the old files so the installer creates them under it. What fails
-/// is logged; the installation goes on as before this check existed.
-fn in_place(dir: &Path, log: &mut dyn FnMut(String)) {
+/// Gives `dir`, through `protect`, the owner and protected DACL
+/// `create_protected` would, then deletes the old files so the installer
+/// creates them under it. When the permissions cannot be set, that is logged
+/// and the installation goes on as before this check existed. Once they are
+/// set, an old file left in place would keep its own permissions and the
+/// installer would write into it: failing to pin the folder or to delete
+/// either file fails the preparation, which the installer reports as one to
+/// retry.
+fn in_place(
+    dir: &Path,
+    log: &mut dyn FnMut(String),
+    protect: impl FnOnce(HANDLE) -> std::result::Result<(), u32>,
+) -> std::result::Result<(), Failure> {
     let result = (|| {
         let path = wide(&dir.to_string_lossy());
         let handle = Handle(
@@ -474,15 +505,32 @@ fn in_place(dir: &Path, log: &mut dyn FnMut(String)) {
         if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
             return Err(("install folder is a link", UNSAFE_PATH));
         }
-        set_protected(handle.0).map_err(|code| ("SetSecurityInfo", code))
+        protect(handle.0).map_err(|code| ("SetSecurityInfo", code))
     })();
-    match result {
-        Ok(()) => remove_ours(dir, log),
-        Err((stage, code)) => log(format!(
+    if let Err((stage, code)) = result {
+        log(format!(
             "install folder permissions unchanged; stage={stage}; {}",
             argus_core::diagnostics::code(code)
-        )),
+        ));
+        return Ok(());
     }
+    // The new permissions leave handles opened before them their rights.
+    match pin(dir, log) {
+        Ok(Some(pinned)) => pinned.remove_install_files(&OURS).map_err(|(name, code)| {
+            log(format!(
+                "previous file kept; {}; path={}",
+                argus_core::diagnostics::code(code),
+                argus_core::diagnostics::path(&dir.join(name))
+            ));
+            code
+        }),
+        Ok(None) => Err(ERROR_PATH_NOT_FOUND.0),
+        Err(code) => Err(code),
+    }
+    .map_err(|code| Failure {
+        stage: "previous files kept",
+        code,
+    })
 }
 
 fn set_protected(handle: HANDLE) -> std::result::Result<(), u32> {
@@ -577,6 +625,118 @@ mod tests {
         assert_eq!(contents(&dir).0, Contents::Shared);
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(contents(&dir).0, Contents::Missing);
+    }
+
+    #[test]
+    fn old_files_go_only_from_the_pinned_folder_never_through_a_junction() {
+        let root = scratch();
+        let old = root.join("Argus.old-0123abcd");
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir(&elsewhere).unwrap();
+        for name in OURS {
+            std::fs::write(elsewhere.join(name), b"keep").unwrap();
+        }
+        let fill = || {
+            std::fs::create_dir(&old).unwrap();
+            for name in OURS {
+                std::fs::write(old.join(name), b"old").unwrap();
+            }
+        };
+        let mut log = |_: String| {};
+
+        fill();
+        let pinned = pin(&old, &mut log).unwrap().unwrap();
+        remove_ours(&pinned, &old, &mut log);
+        pinned.remove_empty().unwrap();
+        let plain_gone = std::fs::symlink_metadata(&old).is_err();
+
+        // Its owner empties the pinned folder and makes it a junction to
+        // another program's folder that holds the same names.
+        fill();
+        let pinned = pin(&old, &mut log).unwrap().unwrap();
+        for name in OURS {
+            std::fs::remove_file(old.join(name)).unwrap();
+        }
+        crate::cleanup::tests::junction(&old, &elsewhere);
+        // Whether each name is refused or found missing, nothing is deleted
+        // where the junction leads.
+        remove_ours(&pinned, &old, &mut log);
+        // The junction itself goes; what it points to stays.
+        pinned.remove_empty().unwrap();
+        let junction_gone = std::fs::symlink_metadata(&old).is_err();
+
+        // A junction there before: not pinned, nothing deleted.
+        if junction_gone {
+            std::fs::create_dir(&old).unwrap();
+            crate::cleanup::tests::junction(&old, &elsewhere);
+        }
+        let mut refusal = Vec::new();
+        let refused = pin(&old, &mut |line| refusal.push(line)).is_err();
+        let kept = OURS.map(|name| std::fs::read(elsewhere.join(name)).ok());
+        std::fs::remove_dir(&old).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(kept, OURS.map(|_| Some(b"keep".to_vec())));
+        assert!(plain_gone && junction_gone && refused);
+        assert_eq!(refusal.len(), 1, "{refusal:?}");
+    }
+
+    #[test]
+    fn a_folder_protected_in_place_fails_while_its_old_files_stay() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::DELETE;
+
+        let root = scratch();
+        let dir = root.join("Argus");
+        let fill = || {
+            std::fs::create_dir_all(&dir).unwrap();
+            for name in OURS {
+                std::fs::write(dir.join(name), b"old").unwrap();
+            }
+        };
+        let left = || OURS.map(|name| std::fs::read(dir.join(name)).ok());
+        // Setting an administrators-owned DACL needs an administrator: the
+        // folder keeps its permissions here, the rest runs as installing.
+        let unprotected = |_: HANDLE| Ok::<(), u32>(());
+        let mut log = |_: String| {};
+
+        fill();
+        let plain = in_place(&dir, &mut log, unprotected);
+        let plain_left = left();
+
+        // A program holds the folder with delete access: the pin, which
+        // shares only reading, is refused.
+        fill();
+        let holder = std::fs::OpenOptions::new()
+            .access_mode(DELETE.0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+            .open(&dir)
+            .unwrap();
+        let unpinned = in_place(&dir, &mut log, unprotected);
+        drop(holder);
+        let unpinned_left = left();
+
+        // Either file may be held while the user cancels the upgrade.
+        let blocked = OURS.map(|name| {
+            fill();
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ.0)
+                .open(dir.join(name))
+                .unwrap();
+            let result = in_place(&dir, &mut log, unprotected);
+            drop(file);
+            (result.map_err(|failure| failure.code), left())
+        });
+
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(plain, Ok(()));
+        assert_eq!(plain_left, [None, None]);
+        assert_eq!(unpinned.map_err(|failure| failure.code), Err(32));
+        assert_eq!(unpinned_left, OURS.map(|_| Some(b"old".to_vec())));
+        for (result, files) in blocked {
+            assert_eq!(result, Err(32));
+            assert_eq!(files, OURS.map(|_| Some(b"old".to_vec())));
+        }
     }
 
     #[test]

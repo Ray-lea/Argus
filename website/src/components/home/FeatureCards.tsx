@@ -37,8 +37,8 @@ export default function FeatureCards({ demos, children }: { demos: FeatureDemo[]
       <ul className="fc-track" ref={track}>
         {demos.map((demo, index) => (
           <li className="fc-card" key={demo.light} data-index={index}>
-            <img className="fc-light" src={demo.light} alt={demo.alt} width={440} height={260} loading="lazy" decoding="async" />
-            <img className="fc-dark" src={demo.dark} alt={demo.alt} width={440} height={260} loading="lazy" decoding="async" />
+            <img className="fc-light" src={demo.light} alt={demo.alt} width={440} height={260} loading="lazy" decoding="async" fetchPriority={index === 0 ? "high" : undefined} />
+            <img className="fc-dark" src={demo.dark} alt={demo.alt} width={440} height={260} loading="lazy" decoding="async" fetchPriority={index === 0 ? "high" : undefined} />
             <p>
               <b>{demo.title}</b>
               {demo.separator}

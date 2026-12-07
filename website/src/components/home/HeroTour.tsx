@@ -7,7 +7,8 @@ import { store, useShared } from "../replica/store";
 
 // A guided demo of the window above it, in chapters the visitor can pick: a
 // cursor walks through each page, its menus and dialogs, then the tray, until
-// the visitor moves the mouse over the window, clicks or presses a key.
+// the visitor clicks in the window or presses a key there. A pointer resting
+// or moving over it, or the page scrolled under it, leaves the tour playing.
 type Find = (app: HTMLElement, stage: HTMLElement) => Element | null | undefined;
 interface Step {
   label: string;
@@ -240,6 +241,8 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
   const [full, setFull] = useState(false);
   // The note on what the demo is: shown under the pointer or focus, and on a tap.
   const [note, setNote] = useState(false);
+  // How to take the window, beside the visitor's pointer as it moves onto it.
+  const tip = useRef<HTMLDivElement>(null);
   const { request } = useShared();
   // A comparison row asked the window to show a page: the visitor has taken over.
   useEffect(() => {
@@ -254,6 +257,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     const stage = self.current?.closest<HTMLElement>(".stage");
     if (!stage) return;
     stage.classList.toggle("is-full", full);
+    document.documentElement.classList.toggle("is-stage-full", full);
     if (full && stage.requestFullscreen && !document.fullscreenElement) stage.requestFullscreen().catch(() => {});
     if (!full && document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
     const exit = () => document.fullscreenElement !== stage && setFull(false);
@@ -261,6 +265,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     document.addEventListener("fullscreenchange", exit);
     if (full) document.addEventListener("keydown", key);
     return () => {
+      document.documentElement.classList.remove("is-stage-full");
       document.removeEventListener("fullscreenchange", exit);
       document.removeEventListener("keydown", key);
     };
@@ -270,7 +275,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
   useEffect(() => {
     const stage = self.current?.closest(".stage") as HTMLElement | null;
     if (!stage) return;
-    // Covered on a phone held upright, the tour is hidden and does not play.
+    // Covered on a phone held upright, the tour is hidden and does not play. A
+    // background tab or an unfocused window does not count: turning visible again
+    // starts the chapter over, so leaving for the address bar or another window
+    // would replay it (background tabs throttle the tour's timers anyway).
     let inView = false,
       covered = false;
     const update = () => setVisible(inView && !covered);
@@ -285,24 +293,144 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       covered = on;
       update();
     });
+    const win = stage.querySelector<HTMLElement>(".window");
+    const give = () => {
+      touched.current = true;
+      unhint();
+      stage.removeAttribute("data-touring");
+      setMode((m) => (m === "playing" || m === "waiting" ? "paused" : m));
+    };
     const take = (event: Event) => {
       if (!event.isTrusted) return;
       if (event.target instanceof Element && event.target.closest(".tour-bar")) return;
-      touched.current = true;
-      setMode((m) => (m === "playing" || m === "waiting" ? "paused" : m));
+      give();
     };
-    // Anything in the window takes over, and so does a click on the taskbar.
+    // While the tour has the window, a clear sheet lies over it (home.css,
+    // [data-touring]): the pointer rests on the sheet, and the wheel scrolls
+    // the page past it instead of a list in the window. A press on the sheet
+    // hands the window over and goes on to what is under it, as if the sheet
+    // were not there; a touch only once it proves a tap, since a swipe
+    // scrolls the page. Seen at the window before the page's own listeners,
+    // which would otherwise take the sheet for a press outside the window.
+    let tap = -1,
+      pass = false;
+    const onSheet = (event: Event) => event.isTrusted && event.target === win && stage.hasAttribute("data-touring");
+    const under = (event: MouseEvent) => {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      return el && el !== win && win?.contains(el) ? el : null;
+    };
+    const down = (event: PointerEvent) => {
+      if (event.isTrusted) pass = false;
+      if (!onSheet(event)) return;
+      event.stopImmediatePropagation();
+      if (event.pointerType !== "mouse") {
+        tap = event.pointerId;
+        return;
+      }
+      give();
+      pass = true;
+      under(event)?.dispatchEvent(new PointerEvent("pointerdown", event));
+    };
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== tap) return;
+      tap = -1;
+      if (event.type !== "pointerup") return;
+      give();
+      pass = true;
+    };
+    // The mouse press that follows the pointer's, and the click, still land
+    // on the window itself: the press on what is under it, which takes the
+    // focus as a press would, and the click there too.
+    const mouse = (event: MouseEvent) => {
+      if (!pass || !event.isTrusted || event.target !== win) return;
+      event.stopImmediatePropagation();
+      if (event.type === "click") pass = false;
+      else event.preventDefault();
+      const to = under(event);
+      to?.dispatchEvent(new MouseEvent(event.type, event));
+      if (event.type !== "mousedown") return;
+      // Only move keyboard focus on mouse takeover for text/form controls (and
+      // table bodies): calling programmatic `.focus()` on a `<button>` causes
+      // Chromium to match `:focus-visible`, painting a keyboard focus ring on a
+      // plain mouse click.
+      const focus = to?.closest<HTMLElement>("input, select, textarea, [contenteditable], .a-tbody");
+      if (focus && win?.contains(focus)) focus.focus({ preventScroll: true });
+      else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    };
+    // A file dragged onto the window is meant for it, and so is the wheel in
+    // full screen, where there is no page to scroll.
+    const drag = (event: Event) => {
+      if (onSheet(event)) give();
+    };
+    const wheel = (event: Event) => {
+      if (onSheet(event) && stage.classList.contains("is-full")) give();
+    };
+    // A mouse moving on the sheet: beside it, a tip says a click takes the
+    // window, following it for a few seconds and not again within ten. A
+    // pointer the page has scrolled the window under has not moved, and the
+    // tip goes as the page scrolls or the pointer leaves the window.
+    const aside = tip.current;
+    let hinted = -Infinity,
+      timer = 0,
+      cachedBox: DOMRect | null = null,
+      cachedAsideW = 0;
+    const place = (event: PointerEvent, fresh = false) => {
+      if (!aside) return;
+      if (fresh || !cachedBox) {
+        cachedBox = stage.getBoundingClientRect();
+        cachedAsideW = aside.offsetWidth;
+      }
+      let x = event.clientX - cachedBox.left + 14;
+      if (x + cachedAsideW > cachedBox.width - 8) x = event.clientX - cachedBox.left - cachedAsideW - 10;
+      aside.style.transform = `translate(${Math.round(x)}px, ${Math.round(event.clientY - cachedBox.top + 22)}px)`;
+    };
+    function unhint() {
+      clearTimeout(timer);
+      cachedBox = null;
+      aside?.classList.remove("is-on");
+    }
+    const hint = (event: PointerEvent) => {
+      if (!aside || !event.isTrusted || event.pointerType !== "mouse") return;
+      if (aside.classList.contains("is-on")) return place(event);
+      if (!(event.movementX || event.movementY) || !onSheet(event) || event.timeStamp - hinted < 10000) return;
+      hinted = event.timeStamp;
+      place(event, true);
+      aside.classList.add("is-on");
+      timer = window.setTimeout(unhint, 2500);
+    };
+    const sheet: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
+      [window, "pointerdown", down as EventListener, { capture: true }],
+      [window, "pointerup", up as EventListener, { capture: true }],
+      [window, "pointercancel", up as EventListener, { capture: true }],
+      [window, "mousedown", mouse as EventListener, { capture: true }],
+      [window, "click", mouse as EventListener, { capture: true }],
+      [stage, "dragenter", drag, { capture: true }],
+      [stage, "wheel", wheel, { capture: true, passive: true }],
+      [win ?? stage, "pointermove", hint as EventListener, {}],
+      [win ?? stage, "pointerleave", unhint, {}],
+      [window, "scroll", unhint, { passive: true }],
+    ];
+    for (const [target, type, listener, options] of sheet) target.addEventListener(type, listener, options);
+    // A press or key on what the sheet leaves open (the window's resize
+    // borders, the window once focused) takes over, and so do the taskbar's.
     const parts: [Element, string[]][] = [
-      [stage.querySelector(".window") ?? stage, ["pointerdown", "wheel", "keydown", "dragenter", "pointermove"]],
+      [win ?? stage, ["pointerdown", "keydown"]],
       [stage.querySelector(".taskbar") ?? stage, ["pointerdown", "keydown"]],
     ];
     for (const [el, types] of parts) for (const type of types) el.addEventListener(type, take, true);
     return () => {
       io.disconnect();
       uncover();
+      unhint();
+      for (const [target, type, listener, options] of sheet) target.removeEventListener(type, listener, options);
       for (const [el, types] of parts) for (const type of types) el.removeEventListener(type, take, true);
     };
   }, []);
+
+  // The sheet over the window lies there while the tour has it.
+  useEffect(() => {
+    self.current?.closest(".stage")?.toggleAttribute("data-touring", mode !== "paused");
+  }, [mode]);
 
   // Start on its own once the window has hydrated and is in view, unless motion is reduced.
   useEffect(() => {
@@ -322,6 +450,7 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
     if (mode !== "playing" || !visible) return;
     const stage = self.current?.closest(".stage") as HTMLElement | null;
     const app = stage?.querySelector<HTMLElement>(".argus-app");
+    const win = stage?.querySelector(".window");
     const pointer = cursor.current;
     if (!stage || !app || !pointer) return;
     const control = new AbortController();
@@ -370,9 +499,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
       move(x, y);
       await wait(760, signal);
       if (step.sweep) {
-        // The pointer glides along the curve and the readout follows it on
-        // every frame, as it follows a real pointer.
         const [from, to] = step.sweep;
+        // The pointer glides along the curve and the readout follows it on
+        // every frame, as it follows a real pointer; read the curve's place on
+        // every frame too, so a page scrolled meanwhile does not leave it behind.
         pointer.style.transition = "opacity 300ms ease";
         await glide(1700, signal, (progress) => {
           const at = pointIn(target, from + (to - from) * progress);
@@ -408,9 +538,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
         target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y }));
       else if (step.at !== undefined) target.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y }));
       else if(!step.sort || target.getAttribute("aria-sort")!==step.sort) target.click();
-      // Resting where a menu over a list has just closed, the pointer is on the list.
+      // Resting where a menu over a list has just closed, the pointer is on
+      // the list: what is there under the sheet over the window.
       await wait(120, signal);
-      hover(document.elementFromPoint(x, y));
+      hover(document.elementsFromPoint(x, y).find((el) => el !== win) ?? null);
       await wait((step.hold ?? (step.type ? 1700 : 1500)) - 120, signal);
     };
     (async () => {
@@ -452,6 +583,10 @@ export default function HeroTour({ lang = "zh" }: { lang?: Language }) {
   const playing = mode === "playing";
   return (
     <div className="tour" ref={self}>
+      <div className="tour-tip" ref={tip} aria-hidden="true">
+        <i />
+        单击窗口即可操作
+      </div>
       <div className="tour-cursor" ref={cursor} aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 22 22">
           <path d="M4 2.5 17.5 11l-6.2 1.4 3.6 6.6-2.6 1.4-3.6-6.6L4 18.2z" />

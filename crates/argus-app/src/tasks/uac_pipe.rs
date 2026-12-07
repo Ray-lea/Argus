@@ -23,7 +23,7 @@ use windows::Win32::Storage::FileSystem::{
     FlushFileBuffers, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_ANONYMOUS,
     SECURITY_SQOS_PRESENT, WriteFile,
 };
-use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
+use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
     PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_WAIT,
@@ -206,6 +206,7 @@ fn exchange_over_pipe(
             let handles = [event.0, helper_process];
             let waited = unsafe { WaitForMultipleObjects(&handles, false, 15_000) };
             if waited != WAIT_OBJECT_0 {
+                drain_pending(pipe, &overlapped);
                 let mut exit_code = 0u32;
                 let _ = unsafe { GetExitCodeProcess(helper_process, &mut exit_code) };
                 return Err(TaskError::code(
@@ -249,7 +250,8 @@ fn exchange_over_pipe(
     let write_res = write_message_overlapped(pipe, &payload, 10_000);
     payload.zeroize();
     write_res?;
-    let _ = unsafe { FlushFileBuffers(pipe) };
+    // No FlushFileBuffers here: it waits without a deadline for the helper to
+    // read, and the reply below already confirms that it did.
 
     let reply_bytes = read_message_overlapped(pipe, helper_process, 30_000)?;
     let _ = unsafe { DisconnectNamedPipe(pipe) };
@@ -263,6 +265,17 @@ fn exchange_over_pipe(
             mapped.kind = kind;
         }
         Err(mapped)
+    }
+}
+
+/// Cancels the operation `overlapped` describes and waits until the system no
+/// longer uses it: an operation left pending would later write its result into
+/// `overlapped`, and its data into the buffer, after both were dropped.
+fn drain_pending(pipe: HANDLE, overlapped: &OVERLAPPED) {
+    unsafe {
+        let _ = CancelIoEx(pipe, Some(overlapped));
+        let mut transferred = 0u32;
+        let _ = GetOverlappedResult(pipe, overlapped, &mut transferred, true);
     }
 }
 
@@ -282,6 +295,7 @@ fn write_message_overlapped(pipe: HANDLE, bytes: &[u8], timeout_ms: u32) -> Resu
             return Err(TaskError::win("WriteFile(pipe)", err));
         }
         if unsafe { WaitForSingleObject(event.0, timeout_ms) } != WAIT_OBJECT_0 {
+            drain_pending(pipe, &overlapped);
             return Err(TaskError::code("WriteFile(pipe) timeout", 1460));
         }
         unsafe { GetOverlappedResult(pipe, &overlapped, &mut written, false) }
@@ -316,6 +330,7 @@ fn read_message_overlapped(
         let handles = [event.0, helper_process];
         let waited = unsafe { WaitForMultipleObjects(&handles, false, timeout_ms) };
         if waited != WAIT_OBJECT_0 {
+            drain_pending(pipe, &overlapped);
             let mut exit_code = 0u32;
             let _ = unsafe { GetExitCodeProcess(helper_process, &mut exit_code) };
             return Err(TaskError::code(

@@ -2,6 +2,7 @@
 //! (the tray's is on the Components page), freeing memory while the window
 //! is hidden, the byte and network units and clearing the history. The
 //! history's own cards are in `history::settings`.
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
 use crate::settings::Settings;
@@ -21,7 +22,7 @@ impl Desktop {
 
     pub(super) fn data_cards(
         &mut self,
-        cards: &mut Vec<AnyElement>,
+        cards: &mut Vec<SectionCard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -211,24 +212,14 @@ impl Desktop {
             superseded,
             move |this, index, window, cx| {
                 let ms = choices[index];
-                let save = move |this: &mut Desktop,
-                                 window: &mut Window,
-                                 cx: &mut Context<Desktop>| {
-                    let mut minimized = this.held.settings.minimized_interval;
-                    let mut tray = this.held.settings.tray_interval;
-                    if away == "minimized" {
-                        minimized = ms;
-                    } else {
-                        tray = ms;
-                    }
-                    this.request(
-                        crate::app_command::AppCommand::SetBackgroundIntervals { minimized, tray },
-                        Some(Answer::Settings),
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    );
-                };
+                let save =
+                    move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                        this.edit_settings(
+                            crate::frontend::backend::settings_edit::background_intervals(away, ms),
+                            window,
+                            cx,
+                        );
+                    };
                 if ms >= 5000 {
                     save(this, window, cx);
                 } else {
@@ -262,19 +253,24 @@ impl Desktop {
         glyph: &str,
         away: &'static str,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let superseded = self.background_superseded(away);
         let select = self.background_select(place, away, superseded.is_some(), cx);
+        let title = label(&format!("settings.data.{away}.title"));
+        let desc_text = label(&format!("settings.data.{away}.desc"));
         let desc = div()
-            .child(label(&format!("settings.data.{away}.desc")))
+            .child(desc_text.clone())
             .children(superseded.map(|monitors| self.background_pace_note(monitors)));
-        self.setting(
-            id,
-            self.glyph(glyph),
-            label(&format!("settings.data.{away}.title")),
-            Some(desc.into_any_element()),
-            None,
-            vec![select],
+        SectionCard::new(
+            self.setting(
+                id,
+                self.glyph(glyph),
+                title.clone(),
+                Some(desc.into_any_element()),
+                None,
+                vec![select],
+            ),
+            [title, desc_text],
         )
     }
 

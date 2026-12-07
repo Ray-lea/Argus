@@ -90,16 +90,7 @@ pub enum ProcessSort {
     Gpu,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HistorySort {
-    Cpu,
-    CpuPeak,
-    Memory,
-    Disk,
-    Network,
-    Gpu,
-}
+pub use argus_core::history::TableSort as HistorySort;
 
 /// The instance's reply: the answer, or why there is none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

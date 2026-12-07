@@ -255,6 +255,7 @@ pub fn control_process_window(
     state: &AppState,
     pid: u32,
     create_time: i64,
+    window: Option<isize>,
     action: WindowAction,
 ) -> Result<(), crate::app_command::HostActionError> {
     app_commands::control_process_window(
@@ -263,6 +264,7 @@ pub fn control_process_window(
         &HostShellPort(None),
         pid,
         create_time,
+        window,
         action,
     )
     .map_err(Into::into)

@@ -63,9 +63,17 @@ pub struct ProcessGpuEngine {
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuEngineUsage {
+    /// `<adapter LUID>:<physical adapter>:<node>` (`CollectorWith::attach_gpu_usage`).
     pub id: Arc<str>,
     pub name: Arc<str>,
     pub util: f32,
+}
+
+impl GpuEngineUsage {
+    /// The adapter the engine belongs to: its LUID, as in `GpuInfo::id`.
+    pub fn adapter(&self) -> Option<u64> {
+        self.id.split(':').next()?.parse().ok()
+    }
 }
 
 /// `VideoDecode` -> `Video Decode`; numbered duplicates like `Copy_1` stay distinct.

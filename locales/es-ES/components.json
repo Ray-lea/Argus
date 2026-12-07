@@ -359,6 +359,9 @@
         "other": "{count} procesos más"
       },
       "idle": "Ningún proceso lo está usando",
+      "allDiskRates": "Las tasas por aplicación son la suma de todos los discos.",
+      "allNetworkRates": "Las tasas por aplicación son la suma de todos los adaptadores de red.",
+      "networkUnavailable": "Los datos de tráfico de red por proceso no están disponibles.",
       "more": "Más acciones",
       "performance": "Abrir en Rendimiento",
       "history": "Ver historial"
@@ -366,6 +369,11 @@
     "swap": {
       "label": "Intercambiar el orden",
       "undo": "Restablecer el orden predeterminado"
+    },
+    "font": {
+      "title": "Fuente",
+      "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
+      "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
     }
   },
   "planned": {

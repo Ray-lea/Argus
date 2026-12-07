@@ -173,8 +173,8 @@ impl From<TrayMenu> for String {
 pub use argus_core::monitors::{
     Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
     MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, lenient_metrics, lenient_monitor,
-    lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
+    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
+    lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -451,6 +451,7 @@ impl Settings {
         self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        self.taskbar_monitor.font = font_family(&self.taskbar_monitor.font).unwrap_or_default();
         // A hand edit to a limit: values that cannot be used, holds on offer
         // nowhere.
         self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
@@ -803,6 +804,7 @@ mod tests {
                 },
                 names: std::collections::BTreeMap::from([("gpuTemperature".into(), "显卡".into())]),
                 swapped: std::collections::BTreeSet::from(["disk".into()]),
+                font: "Contoso Sans".into(),
             },
             ..Settings::default()
         };
@@ -1069,6 +1071,37 @@ mod tests {
         }
         .apply(&mut tb_state);
         assert_eq!(tb_state.swapped, ["network".to_owned()].into());
+        // Changed one by one: a reading renamed, another given back its
+        // usual name, a pair turned back and another the other way up.
+        tb_state.names.insert("memory".into(), "RAM".into());
+        let mut one_by_one = TaskbarMonitorPatch {
+            rename: Some([("cpu".to_owned(), Some(" CPU ".to_owned()))].into()),
+            swap: Some([("network".to_owned(), false)].into()),
+            ..Default::default()
+        };
+        one_by_one.merge(TaskbarMonitorPatch {
+            rename: Some([("memory".to_owned(), None)].into()),
+            swap: Some([("disk".to_owned(), true), ("cpu".to_owned(), true)].into()),
+            ..Default::default()
+        });
+        one_by_one.apply(&mut tb_state);
+        assert_eq!(
+            tb_state.names,
+            [("cpu".to_owned(), "CPU".to_owned())].into()
+        );
+        assert_eq!(tb_state.swapped, ["disk".to_owned()].into());
+        // A font by its trimmed name; an empty one is the default again.
+        let font = |name: &str, state: &mut TaskbarMonitor| {
+            TaskbarMonitorPatch {
+                font: Some(name.to_owned()),
+                ..Default::default()
+            }
+            .apply(state)
+        };
+        font(" Contoso Sans ", &mut tb_state);
+        assert_eq!(tb_state.font, "Contoso Sans");
+        font("", &mut tb_state);
+        assert_eq!(tb_state.font, "");
     }
 
     #[test]

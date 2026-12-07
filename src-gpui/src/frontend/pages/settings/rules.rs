@@ -3,7 +3,9 @@
 use argus_core::actions::Priority;
 use argus_core::rules::{ProcessRule, RuleStats};
 
+use super::super::section_rail::SectionCard;
 use super::*;
+use crate::frontend::backend::settings_edit;
 use crate::frontend::widgets::{ButtonExt, Field, Tone};
 
 /// The priorities a rule can give, highest first, each with the text that
@@ -20,16 +22,6 @@ const RULE_PRIORITIES: [(Priority, &str); 6] = [
 impl Desktop {
     // ---- Rules ------------------------------------------------------------------
 
-    fn save_rules(&mut self, rules: Vec<ProcessRule>, window: &mut Window, cx: &mut Context<Self>) {
-        self.request(
-            crate::app_command::AppCommand::SetRules { rules },
-            Some(Answer::Settings),
-            crate::app_command::RequestMeta::default(),
-            window,
-            cx,
-        );
-    }
-
     fn add_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(input) = self.overlay.inputs.get("ruleDraft").cloned() else {
             return;
@@ -38,11 +30,8 @@ impl Desktop {
         if name.is_empty() {
             return;
         }
-        let rules = &self.held.settings.rules;
-        if rules
-            .iter()
-            .any(|rule| model::same_executable_name(&rule.name, &name))
-        {
+        let in_flight = self.awaits(&Answer::Settings);
+        if settings_edit::rule_shown_now(&self.held.settings.rules, &name, in_flight).is_some() {
             self.overlay.errors.insert(
                 "ruleDraft".into(),
                 tr!("settings.rules.exists", name = name),
@@ -57,18 +46,18 @@ impl Desktop {
                 .unwrap_or_default()
                 .as_nanos()
         );
-        let mut rules = rules.clone();
-        rules.push(ProcessRule {
+        let rule = ProcessRule {
             id: id.clone(),
             name,
             enabled: true,
             priority: None,
             efficiency: Some(true),
-        });
-        self.save_rules(rules, window, cx);
+        };
+        // Shown once saved; a rule the program has already is shown instead.
+        self.nav.focus_rule = Some((id, Instant::now()));
+        self.edit_settings(settings_edit::add_rule(rule), window, cx);
         input.update(cx, |state, cx| state.set_value("", window, cx));
         self.overlay.errors.remove("ruleDraft");
-        self.nav.focus_rule = Some((id, Instant::now()));
         cx.notify();
     }
 
@@ -76,20 +65,22 @@ impl Desktop {
     fn update_rule(
         &mut self,
         id: &str,
-        change: impl Fn(&mut ProcessRule),
+        change: impl Fn(&mut ProcessRule) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut rules = self.held.settings.rules.clone();
-        for rule in rules.iter_mut().filter(|rule| rule.id == id) {
-            change(rule);
-        }
-        self.save_rules(rules, window, cx);
+        let id = id.to_owned();
+        let edit = settings_edit::rules(move |rules| {
+            for rule in rules.iter_mut().filter(|rule| rule.id == id) {
+                change(rule);
+            }
+        });
+        self.edit_settings(edit, window, cx);
     }
 
     pub(super) fn rule_cards(
         &mut self,
-        cards: &mut Vec<AnyElement>,
+        cards: &mut Vec<SectionCard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -121,13 +112,20 @@ impl Desktop {
                     .on_click(cx.listener(|this, _, window, cx| this.add_rule(window, cx))),
             )
             .into_any_element();
-        cards.push(self.setting(
-            "rules",
-            self.glyph("BoltIcon"),
-            label("settings.rules.title"),
-            Some(label("settings.rules.desc").into_any_element()),
-            self.overlay.errors.get("ruleDraft").cloned(),
-            vec![add],
+        cards.push(SectionCard::new(
+            self.setting(
+                "rules",
+                self.glyph("BoltIcon"),
+                label("settings.rules.title"),
+                Some(label("settings.rules.desc").into_any_element()),
+                self.overlay.errors.get("ruleDraft").cloned(),
+                vec![add],
+            ),
+            [
+                label("settings.rules.title"),
+                label("settings.rules.desc"),
+                label("settings.rules.placeholder"),
+            ],
         ));
         let stats = self.held.rule_stats.get();
         for rule in &self.held.settings.rules {
@@ -194,7 +192,7 @@ impl Desktop {
                     false,
                     move |this, index, window, cx| {
                         let priority = index.checked_sub(1).map(|index| RULE_PRIORITIES[index].0);
-                        this.update_rule(&id, |rule| rule.priority = priority, window, cx);
+                        this.update_rule(&id, move |rule| rule.priority = priority, window, cx);
                     },
                     cx,
                 )
@@ -222,7 +220,7 @@ impl Desktop {
                             2 => Some(false),
                             _ => None,
                         };
-                        this.update_rule(&id, |rule| rule.efficiency = efficiency, window, cx);
+                        this.update_rule(&id, move |rule| rule.efficiency = efficiency, window, cx);
                     },
                     cx,
                 )
@@ -235,7 +233,7 @@ impl Desktop {
                     enabled,
                     false,
                     move |this, on, window, cx| {
-                        this.update_rule(&id, |rule| rule.enabled = on, window, cx)
+                        this.update_rule(&id, move |rule| rule.enabled = on, window, cx)
                     },
                     window,
                     cx,
@@ -252,9 +250,10 @@ impl Desktop {
                 .accessibility_label(tr!("settings.rules.deleteLabel", name = name))
                 .tooltip(|window, cx| widgets::tooltip(label("settings.rules.delete"), window, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    let mut rules = this.held.settings.rules.clone();
-                    rules.retain(|rule| rule.id != id);
-                    this.save_rules(rules, window, cx);
+                    let id = id.clone();
+                    let edit =
+                        settings_edit::rules(move |rules| rules.retain(|rule| rule.id != id));
+                    this.edit_settings(edit, window, cx);
                 }))
                 .into_any_element()
             };
@@ -269,11 +268,11 @@ impl Desktop {
                 div()
                     .font_weight(theme::LABEL_WEIGHT)
                     .child(name.to_owned()),
-                Some(summary.into_any_element()),
+                Some(summary.clone().into_any_element()),
                 None,
                 vec![priority, efficiency, toggle, delete],
             );
-            cards.push(if focused {
+            let element = if focused {
                 div()
                     .rounded(px(6.))
                     .border_1()
@@ -282,7 +281,8 @@ impl Desktop {
                     .into_any_element()
             } else {
                 card
-            });
+            };
+            cards.push(SectionCard::new(element, [name.to_owned(), summary]));
         }
     }
 }

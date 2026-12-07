@@ -3,6 +3,7 @@
 use argus_service::taskmgr::TaskmgrState;
 use argus_service::{ManageServiceAction, RepairAction, ServiceState};
 
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::widgets::{ButtonExt, ToastKind, Tone, service_connected, service_state};
 
@@ -85,7 +86,7 @@ pub(in crate::frontend) fn administrator_view(
 impl Desktop {
     // ---- Privileges -----------------------------------------------------------
 
-    pub(super) fn service_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn service_card(&self, cx: &mut Context<Self>) -> SectionCard {
         // Nothing once the status could not be read: the card waits no longer.
         let status = self.held.privilege.get();
         let busy = self.overlay.busy.contains("privilege");
@@ -291,7 +292,9 @@ impl Desktop {
             ),
             argus_service::ManageServiceAction::Uninstall => (
                 label("settings.privilege.uninstall.title"),
-                label("settings.privilege.uninstall.body"),
+                label(uninstall_body(
+                    self.held.taskmgr.get().map(|status| status.state),
+                )),
                 "settings.privilege.uninstall.confirm",
             ),
             argus_service::ManageServiceAction::Update
@@ -344,23 +347,50 @@ impl Desktop {
 
     /// Says once per run that the privileged service stopped while Argus used
     /// it, with a way to its card: the kernel sensors went from readings to
-    /// "service unavailable" (`before`, then the sample just taken), and not
-    /// through a service action of this window's. Otherwise only readings
-    /// that end show it, as when security software stops the service or
-    /// refuses to start it again.
+    /// "service unavailable" (`before`, then the sample just taken), not
+    /// through a service action of this window's, and the service manager
+    /// confirms the stop. A request that outlived its time while the service
+    /// kept running loses the readings just as well; the service manager's
+    /// answer comes off this thread and is taken up at a later sample, while
+    /// the sensors still find no service.
     pub(in crate::frontend) fn notice_service_stop(&mut self, before: Option<&str>) {
+        use futures_util::FutureExt;
+        let now = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str()));
+        let at = self.snapshot.as_ref().map_or(0, |s| s.timestamp);
         let acted = self.overlay.privilege_acted_at;
-        if !service_stopped(
-            before,
-            self.snapshot
-                .as_ref()
-                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
-            acted,
-            self.snapshot.as_ref().map_or(0, |s| s.timestamp),
-        ) || self.overlay.busy.contains("privilege")
+        if now != Some("serviceUnavailable")
+            || before.is_none()
+            || self.overlay.busy.contains("privilege")
             || self.overlay.busy.contains("taskmgr")
             || self.overlay.privilege_stop_noticed
+            || !away_from_service_action(acted, at)
         {
+            self.overlay.privilege_stop_check = None;
+            return;
+        }
+        let lost = stop_transition(before, now);
+        let confirmed = if lost && self.options.fixture.is_some() {
+            // A fixture's service state stands for the service manager's.
+            stopped(self.held.privilege.get().map(|s| s.state))
+        } else {
+            if lost {
+                self.overlay.privilege_stop_check = Some(smol::unblock(|| {
+                    stopped(argus_service::status().ok().map(|status| status.state))
+                }));
+            }
+            let Some(check) = self.overlay.privilege_stop_check.as_mut() else {
+                return;
+            };
+            let Some(confirmed) = check.now_or_never() else {
+                return;
+            };
+            self.overlay.privilege_stop_check = None;
+            confirmed
+        };
+        if !confirmed {
             return;
         }
         self.overlay.privilege_stop_noticed = true;
@@ -409,7 +439,7 @@ impl Desktop {
         );
     }
 
-    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> SectionCard {
         let p = self.nav.palette;
         let enabled = self.held.settings.kernel_sensors;
         let busy = self.overlay.busy.contains("sensors");
@@ -453,7 +483,7 @@ impl Desktop {
             window,
             cx,
         );
-        self.setting(
+        let element = self.setting(
             "kernelSensors",
             self.glyph("BoltIcon"),
             label("settings.sensors.title"),
@@ -462,11 +492,20 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .child(label("settings.sensors.desc"))
-                    .child(div().text_color(p.muted).child(status))
+                    .child(div().text_color(p.muted).child(status.clone()))
                     .into_any_element(),
             ),
             self.overlay.errors.get("sensors").cloned(),
             vec![driver, switch],
+        );
+        SectionCard::new(
+            element,
+            [
+                label("settings.sensors.title"),
+                label("settings.sensors.desc"),
+                status,
+                "PawnIO".to_owned(),
+            ],
         )
     }
 
@@ -490,7 +529,7 @@ impl Desktop {
         );
     }
 
-    pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let status = self.held.taskmgr.get();
         let busy = self.overlay.busy.contains("taskmgr");
         let opening = self.overlay.busy.contains("nativeTaskmgr");
@@ -695,7 +734,7 @@ impl Desktop {
         onboarding: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let status = self.held.administrator.get();
         let busy = self.overlay.busy.contains("administrator");
         let loading = (!self.held.administrator.came()
@@ -791,27 +830,106 @@ impl Desktop {
     }
 }
 
+/// What the removal's confirmation says about the task manager entry, by the
+/// state the card shows: the removal restores Windows Task Manager only where
+/// Argus's value is in the entry, and keeps another program's configuration
+/// as it is. Unread, it says what is done in either case.
+fn uninstall_body(replacement: Option<TaskmgrState>) -> &'static str {
+    match replacement {
+        Some(TaskmgrState::Enabled | TaskmgrState::RecoveryNeeded) => {
+            "settings.privilege.uninstall.body"
+        }
+        Some(TaskmgrState::Disabled | TaskmgrState::Revoked) => {
+            "settings.privilege.uninstall.bodyNative"
+        }
+        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.bodyOther",
+        None => "settings.privilege.uninstall.bodyUnknown",
+    }
+}
+
 /// How long after a service action of this window's ends the sensors may
 /// still go down because of it: the sensor client asks the service about once
 /// a second, and a removal stops the service before it finishes.
 const SERVICE_ACTION_GRACE_MS: i64 = 10_000;
 
-/// Whether the sample at `at` says the privileged service stopped under
-/// Argus: the kernel sensors gave readings (`before`) and now find no service
-/// (`now`), and no service action of this window's ended (`acted`) shortly
-/// before. Sensors turned off have no state, and are not a stop.
-fn service_stopped(before: Option<&str>, now: Option<&str>, acted: Option<i64>, at: i64) -> bool {
-    before == Some("ready")
-        && now == Some("serviceUnavailable")
-        && acted.is_none_or(|acted| at - acted > SERVICE_ACTION_GRACE_MS)
+/// Whether the sample at `at` is away from a service action of this
+/// window's that ended at `acted`.
+fn away_from_service_action(acted: Option<i64>, at: i64) -> bool {
+    acted.is_none_or(|acted| at - acted > SERVICE_ACTION_GRACE_MS)
+}
+
+/// Whether the kernel sensors went from readings (`before`) to finding no
+/// service (`now`). Sensors turned off have no state, and are not a stop.
+fn stop_transition(before: Option<&str>, now: Option<&str>) -> bool {
+    before == Some("ready") && now == Some("serviceUnavailable")
+}
+
+/// Whether the service manager tells of a stopped service: stopped,
+/// stopping or removed. Running, starting or no answer is no stop.
+fn stopped(scm: Option<ServiceState>) -> bool {
+    matches!(
+        scm,
+        Some(ServiceState::Stopped | ServiceState::StopPending | ServiceState::NotInstalled)
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{AdministratorView, administrator_view, service_stopped};
+    use super::{AdministratorView, administrator_view, stopped, uninstall_body};
+
+    #[test]
+    fn the_removal_says_what_becomes_of_the_task_manager_entry() {
+        use argus_service::taskmgr::TaskmgrState::*;
+        // Argus's value is in the entry: the removal restores it first.
+        for state in [Enabled, RecoveryNeeded] {
+            assert_eq!(
+                uninstall_body(Some(state)),
+                "settings.privilege.uninstall.body"
+            );
+        }
+        // Windows Task Manager opens already: nothing to restore.
+        for state in [Disabled, Revoked] {
+            assert_eq!(
+                uninstall_body(Some(state)),
+                "settings.privilege.uninstall.bodyNative"
+            );
+        }
+        // Another program's configuration, which the removal keeps.
+        assert_eq!(
+            uninstall_body(Some(Conflict)),
+            "settings.privilege.uninstall.bodyOther"
+        );
+        // Not read: what is done in either case.
+        assert_eq!(
+            uninstall_body(None),
+            "settings.privilege.uninstall.bodyUnknown"
+        );
+    }
+
+    #[test]
+    fn only_the_service_manager_confirms_a_stop() {
+        use argus_service::ServiceState::*;
+        // A request that outlived its time while the service kept running.
+        for state in [
+            Some(Running),
+            Some(StartPending),
+            Some(Unavailable),
+            Some(Broken),
+            Some(DeletePending),
+            None,
+        ] {
+            assert!(!stopped(state));
+        }
+        for state in [Stopped, StopPending, NotInstalled] {
+            assert!(stopped(Some(state)));
+        }
+    }
 
     #[test]
     fn a_service_stop_is_one_from_readings_to_none_away_from_own_actions() {
+        let service_stopped = |before, now, acted: Option<i64>, at| {
+            super::stop_transition(before, now) && super::away_from_service_action(acted, at)
+        };
         let ready = Some("ready");
         let gone = Some("serviceUnavailable");
         assert!(service_stopped(ready, gone, None, 50_000));

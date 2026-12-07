@@ -20,6 +20,8 @@ pub(super) struct ProcAcc {
     pub(super) mem: u64,
     pub(super) io: f64,
     pub(super) gpu: f64,
+    /// `gpu` by adapter (the recorder's channel numbers), summed like it.
+    pub(super) gpu_shares: GpuShares,
     pub(super) net: f64,
 }
 
@@ -92,9 +94,62 @@ pub struct HistoryRecorder {
     recording: Recording,
     pending_recording: Option<Recording>,
     measurement: Measurement,
+    /// The adapters the sample's process GPU use is told by: each one's LUID
+    /// and the catalog index of its `gpu.<id>.util` channel. Empty while the
+    /// day records fewer than two adapters (`tell_adapters`).
+    gpu_adapters: Vec<(u64, u16)>,
+}
+
+/// Adds a sample's GPU use of one process to its sums by adapter: the
+/// busiest of its engines on each adapter. Engines on an adapter with no
+/// channel are left out.
+fn add_adapter_use(
+    shares: &mut GpuShares,
+    adapters: &[(u64, u16)],
+    engines: &[crate::gpu_process::GpuEngineUsage],
+) {
+    for &(luid, channel) in adapters {
+        let busiest = engines
+            .iter()
+            .filter(|e| e.adapter() == Some(luid))
+            .map(|e| e.util)
+            .fold(0f32, f32::max);
+        if busiest > 0. {
+            shares.add(channel, f64::from(busiest));
+        }
+    }
 }
 
 impl HistoryRecorder {
+    /// Which adapters this sample's process GPU use is told by: all with a
+    /// channel, once the day records two or more adapters (with one, the use
+    /// over all adapters is that adapter's).
+    fn tell_adapters(&mut self, s: &Snapshot) {
+        self.gpu_adapters.clear();
+        let recorded = self
+            .catalog
+            .rows
+            .iter()
+            .filter(|c| c.key.starts_with("gpu.") && c.key.ends_with(".util"))
+            .count();
+        if recorded < 2 {
+            return;
+        }
+        for g in &s.hardware.gpus {
+            let (Ok(luid), Some(id)) = (g.info.id.parse::<u64>(), gpu_id(&s.hardware, g)) else {
+                continue;
+            };
+            let Ok(id) = std::str::from_utf8(&id) else {
+                continue;
+            };
+            if let Some(&i) = self.catalog.by_key.get(&format!("gpu.{id}.util"))
+                && let Ok(i) = u16::try_from(i)
+            {
+                self.gpu_adapters.push((luid, i));
+            }
+        }
+    }
+
     pub fn active_day(&self) -> Option<i64> {
         self.file.as_ref().map(|f| f.day)
     }
@@ -121,6 +176,7 @@ impl HistoryRecorder {
             recording: Recording::default(),
             pending_recording: None,
             measurement: Measurement::default(),
+            gpu_adapters: Vec::new(),
             dir,
             file: None,
             window: Window::default(),
@@ -205,6 +261,7 @@ impl HistoryRecorder {
             self.catalog = Catalog::default();
         }
         let values = readings(&mut self.catalog, s, self.recording.groups);
+        self.tell_adapters(s);
         let interval = self
             .live
             .samples
@@ -358,6 +415,13 @@ impl HistoryRecorder {
             acc.mem = acc.mem.max(p.private_ws);
             acc.io += p.io_read as f64 + p.io_write as f64 + p.io_other as f64;
             acc.gpu += p.gpu as f64;
+            if p.gpu > 0. {
+                if self.gpu_adapters.is_empty() {
+                    acc.gpu_shares.untold += f64::from(p.gpu);
+                } else {
+                    add_adapter_use(&mut acc.gpu_shares, &self.gpu_adapters, &p.gpu_engines);
+                }
+            }
             if self.recording.groups.process_network {
                 acc.net += p.net_sent as f64 + p.net_received as f64;
             }

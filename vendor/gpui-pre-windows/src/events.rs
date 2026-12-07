@@ -47,6 +47,8 @@ use paint_messages::acknowledge_hidden_paint;
 #[path = "pointer_messages.rs"]
 mod pointer_messages;
 use pointer_messages::ignored_pointer_result;
+#[path = "wheel_pages.rs"]
+mod wheel_pages;
 
 /// Coordinates window draws on the UI thread. Owned by the platform and
 /// shared with every window (like `WindowsPlatformState::cursor_visible`),
@@ -640,8 +642,7 @@ impl WindowsWindowInner {
                 .get(),
         };
 
-        let wheel_distance =
-            (wparam.signed_hiword() as f32 / WHEEL_DELTA as f32) * wheel_scroll_amount as f32;
+        let notches = wparam.signed_hiword() as f32 / WHEEL_DELTA as f32;
         let mut cursor_point = POINT {
             x: lparam.signed_loword().into(),
             y: lparam.signed_hiword().into(),
@@ -649,16 +650,8 @@ impl WindowsWindowInner {
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
         let input = PlatformInput::Scroll(ScrollEvent {
             position: logical_point(cursor_point.x as f32, cursor_point.y as f32, scale_factor),
-            delta: ScrollDelta::Lines(match modifiers.shift {
-                true => Point {
-                    x: wheel_distance,
-                    y: 0.0,
-                },
-                false => Point {
-                    y: wheel_distance,
-                    x: 0.0,
-                },
-            }),
+            // Argus patch: lines, or pages under "one screen at a time".
+            delta: wheel_pages::wheel_delta(notches, wheel_scroll_amount, modifiers.shift),
             modifiers,
             touch_phase: TouchPhase::Moved,
             source: ScrollSource::Pointer,
@@ -1432,10 +1425,14 @@ impl WindowsWindowInner {
         self.executor
             .spawn(async move {
                 let visibility = this.visibility();
-                if this.state.last_visibility.get() == Some(visibility) {
+                if !paint_messages::update_visibility(
+                    &this.state.last_visibility,
+                    visibility,
+                    this.state.force_render_pending.get(),
+                    &this.state.frame_demand,
+                ) {
                     return;
                 }
-                this.state.last_visibility.set(Some(visibility));
                 if visibility == WindowVisibility::Hidden {
                     if this
                         .state
@@ -1495,6 +1492,7 @@ impl WindowsWindowInner {
             .borrow_mut()
             .handle_device_lost(&devices)
         {
+            crate::device_fallback::log_renderer_failure("device recovery", &err, devices);
             panic!("Device lost: {err}");
         }
         // Make sure the first `draw_window` after recovery (whether it comes

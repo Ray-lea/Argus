@@ -56,7 +56,7 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応。複数のプロセスを選択して、一括で終了したり優先度を変更したりできます。</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力に加え、メモリ、ディスク、ネットワーク、GPU</td>
 </tr>
 <tr>
@@ -74,11 +74,11 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>サービスとスタートアップ</b><br>サービスの開始・停止・削除とスタートアップの種類の変更、スタートアップ アプリの有効化・無効化・削除</td>
+<td width="50%" valign="top"><b>サービスとスタートアップ</b><br>サービスの開始・停止・削除とスタートアップの種類の変更、スタートアップ アプリの有効化・無効化・削除。スタートアップにはシステム以外のスケジュールされたタスクも表示され、場所で絞り込めます。</td>
 <td width="50%" valign="top"><b>通知領域とモニター</b><br>通知領域のアイコンに CPU 使用率をリアルタイム表示。デスクトップ モニターとタスク バー モニターで読み取り値を常時表示。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> でいつでも表示・非表示</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は中国語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応</td>
+<td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は中国語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応。「新しいタスクの実行」では「実行する資格情報」を 5 種類から選べます。</td>
 <td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。9 言語に対応</td>
 </tr>
 <tr>
@@ -198,13 +198,13 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 ## 🤝 貢献
 
-Issue や Pull Request を歓迎します。[貢献ガイド](../.github/CONTRIBUTING.md)（中国語）を確認してから参加してください。セキュリティ上の問題は、[セキュリティ ポリシー](../.github/SECURITY.md)（中国語）に従って非公開で報告してください。
+Issue や Pull Request を歓迎します。[貢献ガイド](../.github/contributing/CONTRIBUTING.ja.md)を確認してから参加してください。セキュリティ上の問題は、[セキュリティ ポリシー](../.github/SECURITY.md)（中国語）に従って非公開で報告してください。
 
 <a id="roadmap"></a>
 
 ## 🧭 ロードマップ
 
-完了した項目と全体計画は、[ロードマップ](../docs/roadmap.md)（中国語）にまとめています。現在進行中、または予定している主な項目は次のとおりです。
+公開済みの変更は[更新履歴](../changelog/ja-JP.md)、今後の計画は[ロードマップ](../docs/roadmap.md)（中国語）に掲載しています。現在の主な項目は次のとおりです。
 
 - [ ] **ハードウェア センサーの拡充**：公式 PawnIO ドライバーを利用して、コンシューマー向けハードウェアの対応範囲を拡大。[現在の対応範囲](../docs/guide/hardware-data.md)（中国語）を参照。
 - [ ] **ショートカットの拡張**：左右の修飾キーの区別、修飾キーのみの組み合わせ、通常キー 2 つの組み合わせに対応。

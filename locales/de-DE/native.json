@@ -8,6 +8,7 @@
     "sentences": "{first} {second}",
     "unexplained": "Die Ursache ist unbekannt.",
     "failed": "Der Vorgang konnte nicht abgeschlossen werden; die Ursache ist unbekannt.",
+    "settingsUnread": "Die Einstellungsdatei konnte nicht gelesen werden. Diese Funktion ist daher bis zum Neustart von Argus angehalten.",
     "io": {
       "notFound": "Die Datei oder der Ordner wurde nicht gefunden.",
       "permissionDenied": "Zugriff verweigert.",

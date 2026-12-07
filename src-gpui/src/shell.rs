@@ -31,7 +31,7 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds},
+    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat},
 };
 
 use crate::tray_anchor;
@@ -44,6 +44,7 @@ pub(crate) use foreground::{ignored_pointer, ignores_pointer};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
+pub(crate) use taskbar_draw::default_family as taskbar_default_family;
 pub(crate) use tray_anchor::Anchor;
 
 use foreground::unhook_foreground;
@@ -350,8 +351,10 @@ pub fn apply_language(app: &Host) {
     app.emit(HostEvent::LanguageChanged);
 }
 
-pub fn tray_tooltip(usage: &str) -> String {
-    format!("{}\n{usage}", app_title())
+fn tray_usage(load: u8, memory: f64) -> (String, u8) {
+    let memory = memory.round().clamp(0., 100.) as u8;
+    let usage = argus_core::tr!("tray.tooltip", cpu = load, memory = memory);
+    (format!("{}\n{usage}", app_title()), memory)
 }
 
 pub fn build_tray(app: &Host) -> anyhow::Result<()> {
@@ -418,14 +421,26 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     }
     let look = TaskbarLook::from(monitor);
     if let Some(running) = running.as_ref() {
-        running.place(monitor.place, look, monitor.display.clone());
+        running.place(
+            monitor.place,
+            look,
+            monitor.display.clone(),
+            monitor.font.clone(),
+        );
         return;
     }
     let Some(main) = app.get_window("main").and_then(|window| window.hwnd().ok()) else {
         return;
     };
     let test = std::env::args().any(|arg| arg == "--test");
-    match taskbar::Monitor::spawn(main, monitor.place, look, monitor.display.clone(), test) {
+    match taskbar::Monitor::spawn(
+        main,
+        monitor.place,
+        look,
+        monitor.display.clone(),
+        monitor.font.clone(),
+        test,
+    ) {
         Ok(started) => *running = Some(started),
         Err(error) => argus_core::diagnostics::warn(
             "taskbar monitor creation",
@@ -471,9 +486,9 @@ pub fn taskbar_cut() -> Vec<String> {
 }
 
 /// New readings for the taskbar monitor, one group per metric it shows.
-pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>) {
+pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>, format: ValueFormat) {
     if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
-        monitor.readings(groups);
+        monitor.readings(groups, format);
     }
 }
 
@@ -489,19 +504,53 @@ pub fn taskbar_monitor_rect() -> Option<[i32; 4]> {
     taskbar::shown_rect()
 }
 
-/// What the pointer rests on in the taskbar monitor (a reading or the mark
-/// counting those cut), and where the card about it opens: beside it, as a
-/// tray flyout beside the tray icon.
+/// What the pointer rests on in the taskbar monitor (a block of readings
+/// of one device, by its first, or the mark counting those cut), and where
+/// the card about it opens: beside it, as a tray flyout beside the tray
+/// icon.
 pub fn taskbar_hovered() -> Option<(TaskbarTarget, Anchor)> {
     let hovered = taskbar::hovered()?;
     Some((hovered.target, anchor_of(hovered.rect)))
 }
 
-/// Where the card about `target` opens while the taskbar monitor shows
-/// it, as if the pointer rested there: for tests, whose instances do not
-/// receive the system's pointer (`taskbarCard`).
-pub fn taskbar_spot(target: &TaskbarTarget) -> Option<Anchor> {
-    taskbar::spot(target).map(anchor_of)
+/// The block `target` is in and where the card about it opens while the
+/// taskbar monitor shows it, as if the pointer rested there: for tests,
+/// whose instances do not receive the system's pointer (`taskbarCard`).
+pub fn rest_on_test_taskbar(target: TaskbarTarget) -> Option<(TaskbarTarget, Anchor)> {
+    let (target, anchor) = taskbar::spot(&target)
+        .map(|(block, rect)| (block, anchor_of(rect)))
+        .or_else(|| taskbar_monitor_anchor().map(|anchor| (target, anchor)))?;
+    // Synthetic rests bypass the native Rest message that arms the close event.
+    RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
+    Some((target, test_work(anchor, *TEST_WORK.lock().unwrap())))
+}
+
+/// How tall the work area is that a test's cards of the taskbar monitor
+/// open in, logical pixels; none for their display's (`taskbarWork`).
+static TEST_WORK: Mutex<Option<i32>> = Mutex::new(None);
+
+/// Has a test's cards of the taskbar monitor open in a work area `height`
+/// logical pixels tall, or in their display's for none: what fits in a
+/// card then does not depend on the display the test runs on.
+pub fn set_test_taskbar_work(height: Option<i32>) {
+    *TEST_WORK.lock().unwrap() = height;
+}
+
+/// `anchor` with a work area `height` logical pixels tall, or as it is for
+/// none: its edge by the taskbar kept (the top for a taskbar at the top,
+/// the bottom otherwise), and no taller than the display's.
+fn test_work(mut anchor: Anchor, height: Option<i32>) -> Anchor {
+    let Some(height) = height else {
+        return anchor;
+    };
+    let height = (height as f32 * anchor.scale).round() as i32;
+    let [left, top, right, bottom] = anchor.work;
+    anchor.work = if anchor.edge() == tray_anchor::Edge::Top {
+        [left, top, right, bottom.min(top + height)]
+    } else {
+        [left, top.max(bottom - height), right, bottom]
+    };
+    anchor
 }
 
 /// A test's pointer on `target` of the taskbar monitor, or off the monitor
@@ -513,10 +562,12 @@ pub fn set_test_taskbar_hover(target: Option<TaskbarTarget>) {
     }
 }
 
-/// What lit up under the pointer as the taskbar monitor was last drawn,
-/// and where in its window, physical pixels (left, top, right, bottom).
-pub fn taskbar_lit() -> Option<(TaskbarTarget, [i32; 4])> {
-    taskbar::lit().map(|lit| (lit.target, lit.rect))
+/// What lit up under the pointer as the taskbar monitor was last drawn
+/// (a block of readings, by its first, or the mark), and where in its
+/// window, physical pixels (left, top, right, bottom): all of it, and each
+/// part (`Glow::rects`).
+pub fn taskbar_lit() -> Option<(TaskbarTarget, [i32; 4], Vec<[i32; 4]>)> {
+    taskbar::lit().map(|lit| (lit.target.clone(), lit.bounds(), lit.rects))
 }
 
 fn anchor_of(rect: [i32; 4]) -> Anchor {
@@ -625,30 +676,40 @@ pub fn apply_thresholds(thresholds: &Thresholds) {
     *TRAY_LIMITS.lock().unwrap() = thresholds.clone();
 }
 
-/// How the tray's CPU `load` stands against the CPU's limits, held as they
-/// say: 0 normal, 1 high, 2 critical.
-fn tray_level(load: f64) -> u8 {
+/// What the tray shows of a sample's CPU load at `now`: its whole percent,
+/// and how it stands against the CPU's `limits`, held in `heat` as they say
+/// (0 normal, 1 high, 2 critical). The load is measured as the monitors
+/// measure the CPU's, to the precision of its limits.
+fn tray_cpu(
+    cpu: f64,
+    limits: &Thresholds,
+    heat: &mut argus_view_logic::heat::Heat,
+    now: Instant,
+) -> (u8, u8) {
     use argus_view_logic::heat::{Bounds, HIGH, Level};
-    let bounds = Bounds::of(Metric::Cpu, &TRAY_LIMITS.lock().unwrap(), Some(HIGH));
-    let Some(bounds) = bounds else {
-        return 0;
-    };
-    match TRAY_HEAT
-        .lock()
-        .unwrap()
-        .settle("cpu", Some(load), &bounds, Instant::now())
-    {
-        Level::Normal => 0,
-        Level::High => 1,
-        Level::Critical => 2,
-    }
+    use argus_view_logic::monitor_projection::measured;
+    let load = cpu.clamp(0., 100.);
+    let level = Bounds::of(Metric::Cpu, limits, Some(HIGH)).map_or(0, |bounds| {
+        match heat.settle("cpu", Some(measured(load, &bounds)), &bounds, now) {
+            Level::Normal => 0,
+            Level::High => 1,
+            Level::Critical => 2,
+        }
+    });
+    (load.round() as u8, level)
 }
 
 /// A new sample for the tray: its tooltip, CPU load and memory use.
-pub fn set_tray_reading(_app: &Host, text: &str, cpu: f64, memory: u8) {
+pub fn set_tray_reading(cpu: f64, memory: f64) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        let load = cpu.round().clamp(0., 100.);
-        worker.reading(text, load as u8, tray_level(load), memory);
+        let (load, level) = tray_cpu(
+            cpu,
+            &TRAY_LIMITS.lock().unwrap(),
+            &mut TRAY_HEAT.lock().unwrap(),
+            Instant::now(),
+        );
+        let (text, memory) = tray_usage(load, memory);
+        worker.reading(&text, load, level, memory);
     }
 }
 
@@ -700,6 +761,60 @@ pub fn set_tray_update(_app: &Host, version: Option<&str>) {
     *RUNTIME.update.lock().unwrap() = version.map(str::to_owned);
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
         worker.badge(version.is_some());
+    }
+}
+
+#[cfg(test)]
+mod tray_level_tests {
+    use super::tray_cpu;
+    use crate::settings::Thresholds;
+    use argus_core::monitors::Limit;
+    use argus_view_logic::heat::Heat;
+    use std::time::Instant;
+
+    #[test]
+    fn tooltip_percentages_match_the_icon_at_half_values() {
+        let (load, _) = tray_cpu(
+            80.5,
+            &Thresholds::default(),
+            &mut Heat::default(),
+            Instant::now(),
+        );
+        let expected = argus_core::tr!("tray.tooltip", cpu = "81", memory = "63");
+        let (text, memory) = super::tray_usage(load, 62.5);
+        assert_eq!((load, memory), (81, 63));
+        assert!(text.ends_with(&expected));
+    }
+
+    /// CPU samples are widened from f32 before threshold comparison.
+    #[test]
+    fn the_tray_measures_the_load_as_the_monitors_do() {
+        let shown = |high: f64, load: f32| {
+            let limit = Limit {
+                high: Some(high),
+                ..Default::default()
+            };
+            let thresholds = Thresholds([("cpu".to_owned(), limit)].into());
+            tray_cpu(
+                f64::from(load),
+                &thresholds,
+                &mut Heat::default(),
+                Instant::now(),
+            )
+        };
+        for (high, load, expected) in [
+            (80.2, 80.3, (80, 1)),
+            (79.9, 79.8, (80, 0)),
+            (80.5, 80.4, (80, 0)),
+            // 80.449997: 80.4.
+            (80.5, 80.45, (80, 0)),
+            (80.5, 80.46, (80, 1)),
+            (80.5, 80.6, (81, 1)),
+            (80., 79.6, (80, 1)),
+            (80., 79.4, (79, 0)),
+        ] {
+            assert_eq!(shown(high, load), expected, "{load} against {high}");
+        }
     }
 }
 

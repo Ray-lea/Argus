@@ -1,0 +1,15 @@
+/* Documentation styles: Tailwind utilities scanned for docs + Fumadocs Spacious layout only
+   (omitting unused flux, docs, home, and notebook layout CSS). */
+@import "tailwindcss" source(none);
+@source "../app/(zh)/docs";
+@source "../components/docs-blockquote.tsx";
+@source "../components/search-dialog.tsx";
+
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/lib/base.css";
+@import "fumadocs-ui/css/lib/shiki.css";
+@import "fumadocs-ui/css/generated/spacious.css";
+@import "fumadocs-ui/css/generated/shared.css";
+@plugin "../../node_modules/fumadocs-ui/dist/tailwind/typography.js";
+
+@import "./docs.css";

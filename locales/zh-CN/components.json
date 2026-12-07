@@ -347,6 +347,9 @@
       "busiestDisk": "最繁忙：{disk}",
       "rest": "其余 {count} 个进程",
       "idle": "暂无进程占用",
+      "allDiskRates": "应用速率按全部磁盘合计。",
+      "allNetworkRates": "应用速率按全部网卡合计。",
+      "networkUnavailable": "暂无逐进程网络流量数据。",
       "more": "更多操作",
       "performance": "在性能页打开",
       "history": "查看历史"
@@ -354,6 +357,11 @@
     "swap": {
       "label": "交换上下位置",
       "undo": "恢复默认位置"
+    },
+    "font": {
+      "title": "字体",
+      "desc": "任务栏监控文字的字体，与界面字体分开设置，作用于全部四种样式；字体缺少的字符改用系统字体显示。",
+      "unsuitable": "字体“{name}”无法显示读数，正在使用默认字体。"
     }
   },
   "planned": {

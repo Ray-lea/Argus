@@ -3,6 +3,9 @@ use gpui_kit::component::{ActiveTheme, Icon, Theme, ThemeMode};
 use gpui_kit::*;
 
 use super::units::{ByteUnit, ByteUnitExt};
+use argus_view_logic::fonts::FontRole;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
 /// Emphasis for names, headings and navigation. Segoe UI Variable supplies
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
@@ -219,7 +222,8 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
                 .expect("theme color"),
         )
     };
-    let sans = installed_font("sans", cx);
+    resolve_families(cx);
+    let sans = family(Kind::Sans);
     let theme = Theme::global_mut(cx);
     let mut tokens = theme.semantic_tokens();
     tokens.colors.background = color("window-bg");
@@ -308,12 +312,12 @@ impl gpui_kit::base::RootPlugin for ProductSurface {
     fn prepare(&mut self, window: &mut Window, _: &mut Context<Self>) {
         window.set_rem_size(dimension("unit"));
     }
-    fn style(&self, surface: &mut Stateful<Div>, _: &mut Window, cx: &mut App) {
+    fn style(&self, surface: &mut Stateful<Div>, _: &mut Window, _: &mut App) {
         // Characters the interface family lacks (Chinese above all) take the
         // rest of the theme's list, as the interface's CSS font stack did. Left
         // to DirectWrite, an English system locale renders Chinese in the
         // Japanese Yu Gothic UI.
-        surface.text_style().font_fallbacks = Some(font_fallbacks(cx));
+        surface.text_style().font_fallbacks = Some(font_fallbacks());
         // Keep changing readings stable across pages, dialogs and notices.
         surface.text_style().font_features = Some(tabular());
         // The page, dialogs and notices inherit the shared body line height.
@@ -332,98 +336,250 @@ pub fn design() -> &'static serde_json::Value {
         serde_json::from_str(include_str!("../../../resources/theme.json")).expect("product theme")
     })
 }
-/// Large figures and titles use the display optical size where the system has it.
-pub fn display_font(cx: &App) -> SharedString {
-    installed_font("display", cx)
+/// Large figures and titles use the display optical size where the system
+/// has it, or the interface family the user chose.
+pub fn display_font() -> SharedString {
+    family(Kind::Display)
 }
 /// Addresses, ports, commands and code use the monospaced family.
-pub fn mono_font(cx: &App) -> SharedString {
-    installed_font("mono", cx)
+pub fn mono_font() -> SharedString {
+    family(Kind::Mono)
 }
 /// Hover hints: the family of the system's tooltips, which the interface's
-/// native `title` tooltips used, and the families for characters it lacks.
-pub fn tooltip_font(cx: &App) -> (SharedString, FontFallbacks) {
-    (installed_font("tooltip", cx), fallbacks("tooltip", cx))
+/// native `title` tooltips used (or the interface family the user chose),
+/// and the families for characters it lacks.
+pub fn tooltip_font() -> (SharedString, FontFallbacks) {
+    (family(Kind::Tooltip), fallbacks(Kind::Tooltip))
 }
 /// The interface families after the one in use, for characters it lacks.
-fn font_fallbacks(cx: &App) -> FontFallbacks {
-    fallbacks("sans", cx)
+fn font_fallbacks() -> FontFallbacks {
+    fallbacks(Kind::Sans)
 }
-/// The families of a theme font list after the one in use.
-fn fallbacks(kind: &str, cx: &App) -> FontFallbacks {
-    const LOCALES: usize = argus_core::i18n::Locale::ALL.len();
-    static SANS: [std::sync::OnceLock<FontFallbacks>; LOCALES] =
-        [const { std::sync::OnceLock::new() }; LOCALES];
-    static TOOLTIP: [std::sync::OnceLock<FontFallbacks>; LOCALES] =
-        [const { std::sync::OnceLock::new() }; LOCALES];
-    let locale = argus_core::i18n::locale();
-    let cell = &(if kind == "tooltip" { &TOOLTIP } else { &SANS })[locale as usize];
-    cell.get_or_init(|| {
-        let family = installed_font(kind, cx);
-        let cjk = match locale {
-            argus_core::i18n::Locale::JaJp => "japanese",
-            argus_core::i18n::Locale::KoKr => "korean",
-            argus_core::i18n::Locale::ZhTw => "traditionalChinese",
-            _ => "fallback",
-        };
-        FontFallbacks::from_fonts(
-            design()["fonts"][kind]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(serde_json::Value::as_str)
-                .skip_while(|name| *name != family.as_ref())
-                .skip(1)
-                .filter(|name| *name != "Microsoft YaHei UI")
-                .chain(
-                    design()["fonts"][cjk]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(serde_json::Value::as_str),
-                )
-                .map(str::to_owned)
-                .collect(),
-        )
+
+/// A family's part in the interface: a list in `resources/theme.json`'s
+/// `fonts`, and the role whose chosen family takes its place.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Sans,
+    Display,
+    Mono,
+    Tooltip,
+}
+
+impl Kind {
+    const ALL: [Kind; 4] = [Kind::Sans, Kind::Display, Kind::Mono, Kind::Tooltip];
+
+    fn key(self) -> &'static str {
+        match self {
+            Kind::Sans => "sans",
+            Kind::Display => "display",
+            Kind::Mono => "mono",
+            Kind::Tooltip => "tooltip",
+        }
+    }
+
+    fn role(self) -> FontRole {
+        match self {
+            Kind::Mono => FontRole::Mono,
+            Kind::Sans | Kind::Display | Kind::Tooltip => FontRole::Interface,
+        }
+    }
+}
+
+/// What became of the family the user chose for a role, as last applied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Chosen {
+    /// None: the theme's families.
+    Default,
+    /// The family chosen is in use.
+    Applied(SharedString),
+    /// The system has no family by the name saved (uninstalled since, or the
+    /// preferences came from another computer); the theme's are in use until
+    /// it is installed again.
+    Missing(SharedString),
+    /// A symbol or icon font, or one without Latin letters, which cannot show
+    /// the interface; the theme's are in use.
+    Unsuitable(SharedString),
+}
+
+/// The families in use: the theme's first installed ones, with those the
+/// user chose in their place.
+struct Families {
+    choice: [Option<SharedString>; 2],
+    chosen: [Chosen; 2],
+    kinds: [SharedString; 4],
+}
+
+thread_local! {
+    /// The families the user chose, by `FontRole::index`; `apply` takes them up.
+    static CHOICE: RefCell<[Option<SharedString>; 2]> = RefCell::default();
+    /// The theme's own families, found once: what a choice falls back to.
+    static THEME_FAMILIES: RefCell<Option<[SharedString; 4]>> = const { RefCell::new(None) };
+    static FAMILIES: RefCell<Option<Families>> = const { RefCell::new(None) };
+    /// The fallback lists by kind and interface language.
+    static FALLBACKS: RefCell<HashMap<(u8, u8), FontFallbacks>> = RefCell::default();
+    /// Changes with the families in use (`font_epoch`).
+    static FONT_EPOCH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Sets the family the user chose for `role`, or none for the theme's; the
+/// caller applies the theme again (`apply`), which takes it up, and redraws.
+pub fn choose_font(role: FontRole, family: Option<String>) {
+    CHOICE.with(|choice| choice.borrow_mut()[role.index()] = family.map(SharedString::from));
+}
+
+/// What became of the family chosen for `role` when the theme was last applied.
+pub fn chosen_font(role: FontRole) -> Chosen {
+    FAMILIES.with(|families| {
+        families
+            .borrow()
+            .as_ref()
+            .map_or(Chosen::Default, |families| {
+                families.chosen[role.index()].clone()
+            })
     })
-    .clone()
 }
-/// The first family of a theme font list that the system has; a missing
-/// family would otherwise fall back to a proportional default.
-fn installed_font(kind: &str, cx: &App) -> SharedString {
-    static SANS: std::sync::OnceLock<SharedString> = std::sync::OnceLock::new();
-    static DISPLAY: std::sync::OnceLock<SharedString> = std::sync::OnceLock::new();
-    static MONO: std::sync::OnceLock<SharedString> = std::sync::OnceLock::new();
-    static TOOLTIP: std::sync::OnceLock<SharedString> = std::sync::OnceLock::new();
-    let cell = match kind {
-        "sans" => &SANS,
-        "mono" => &MONO,
-        "tooltip" => &TOOLTIP,
-        _ => &DISPLAY,
+
+/// The theme's own family for `role`: what is in use without a choice.
+pub fn theme_font(role: FontRole) -> SharedString {
+    let kind = match role {
+        FontRole::Interface => Kind::Sans,
+        FontRole::Mono => Kind::Mono,
     };
-    cell.get_or_init(|| {
-        let system = cx.text_system();
-        design()["fonts"][kind]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .find(|name| {
-                let id = system.resolve_font(&gpui_kit::font(name.to_string()));
-                system
-                    .get_font_for_id(id)
-                    .is_some_and(|resolved| resolved.family.as_ref() == *name)
+    THEME_FAMILIES
+        .with(|families| families.borrow().as_ref().map(|f| f[kind as usize].clone()))
+        .unwrap_or_else(|| listed(kind))
+}
+
+/// A number that changes whenever the families in use do: measurements
+/// kept across frames (column widths, toolbar levels) compare it, as they
+/// compare the font size.
+pub fn font_epoch() -> u32 {
+    FONT_EPOCH.get()
+}
+
+/// The family in use for `kind`; before the theme is applied (in tests), the
+/// first of its theme list.
+fn family(kind: Kind) -> SharedString {
+    FAMILIES
+        .with(|families| {
+            families
+                .borrow()
+                .as_ref()
+                .map(|families| families.kinds[kind as usize].clone())
+        })
+        .unwrap_or_else(|| listed(kind))
+}
+
+fn listed(kind: Kind) -> SharedString {
+    SharedString::new_static(theme_list(kind.key()).first().copied().unwrap_or_default())
+}
+
+/// The names of a `fonts` list of the theme.
+fn theme_list(key: &str) -> Vec<&'static str> {
+    design()["fonts"][key]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect()
+}
+
+/// The families of a kind's theme list after the one in use, then the
+/// interface language's CJK families, for the characters it lacks.
+fn fallbacks(kind: Kind) -> FontFallbacks {
+    let locale = argus_core::i18n::locale();
+    let key = (kind as u8, locale as u8);
+    if let Some(cached) = FALLBACKS.with(|cache| cache.borrow().get(&key).cloned()) {
+        return cached;
+    }
+    let script = match locale {
+        argus_core::i18n::Locale::JaJp => "japanese",
+        argus_core::i18n::Locale::KoKr => "korean",
+        argus_core::i18n::Locale::ZhTw => "traditionalChinese",
+        _ => "fallback",
+    };
+    let fallbacks = FontFallbacks::from_fonts(argus_view_logic::fonts::fallbacks(
+        &family(kind),
+        &theme_list(kind.key()),
+        &theme_list(script),
+    ));
+    FALLBACKS.with(|cache| cache.borrow_mut().insert(key, fallbacks.clone()));
+    fallbacks
+}
+
+/// Finds the families in use when the choices changed since: the first of
+/// each theme list that the system has (a missing family would otherwise
+/// fall back to a proportional default), or the family chosen where it is
+/// installed and can show the interface.
+///
+/// A family found missing stays so until Argus restarts: the text system
+/// keeps the fallback it resolved to. One installed since, never asked for
+/// before, is found (the text system reads the fonts again for it).
+fn resolve_families(cx: &App) {
+    let choice = CHOICE.with(|choice| choice.borrow().clone());
+    if FAMILIES.with(|families| {
+        families
+            .borrow()
+            .as_ref()
+            .is_some_and(|families| families.choice == choice)
+    }) {
+        return;
+    }
+    let system = cx.text_system();
+    // Resolved to itself and not to a fallback: the family is installed.
+    let installed = |name: &str| {
+        let id = system.resolve_font(&gpui_kit::font(name.to_string()));
+        system
+            .get_font_for_id(id)
+            .is_some_and(|resolved| resolved.family.as_ref() == name)
+    };
+    let theme = THEME_FAMILIES.with(|families| {
+        families
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                Kind::ALL.map(|kind| {
+                    theme_list(kind.key())
+                        .into_iter()
+                        .find(|name| installed(name))
+                        .map(SharedString::new_static)
+                        .unwrap_or_else(|| {
+                            if kind == Kind::Mono {
+                                cx.theme().mono_font_family.clone()
+                            } else {
+                                cx.theme().font_family.clone()
+                            }
+                        })
+                })
             })
-            .map(|name| SharedString::from(name.to_owned()))
-            .unwrap_or_else(|| {
-                if kind == "mono" {
-                    cx.theme().mono_font_family.clone()
-                } else {
-                    cx.theme().font_family.clone()
-                }
-            })
-    })
-    .clone()
+            .clone()
+    });
+    let chosen = choice.clone().map(|name| match name {
+        None => Chosen::Default,
+        Some(name) if !installed(&name) => Chosen::Missing(name),
+        Some(name) if crate::system_fonts::family_usable(&name) == Some(false) => {
+            Chosen::Unsuitable(name)
+        }
+        Some(name) => Chosen::Applied(name),
+    });
+    let kinds = Kind::ALL.map(|kind| match &chosen[kind.role().index()] {
+        Chosen::Applied(name) => name.clone(),
+        _ => theme[kind as usize].clone(),
+    });
+    let changed = FAMILIES.with(|families| {
+        let mut families = families.borrow_mut();
+        let changed = families.as_ref().is_none_or(|old| old.kinds != kinds);
+        *families = Some(Families {
+            choice,
+            chosen,
+            kinds,
+        });
+        changed
+    });
+    if changed {
+        FALLBACKS.with(|cache| cache.borrow_mut().clear());
+        FONT_EPOCH.set(FONT_EPOCH.get().wrapping_add(1));
+    }
 }
 pub fn dimension(key: &str) -> Pixels {
     px(design()["layout"][key].as_f64().expect("layout token") as f32)
@@ -460,7 +616,7 @@ pub fn font_dimension(key: &str) -> Pixels {
 /// Use the same family and fallbacks as the text drawn by the product surface.
 pub fn text_run(text: &str, weight: FontWeight, cx: &App) -> TextRun {
     let mut font = gpui_kit::font(cx.theme().font_family.clone());
-    font.fallbacks = Some(font_fallbacks(cx));
+    font.fallbacks = Some(font_fallbacks());
     font.features = tabular();
     font.weight = weight;
     TextRun {
@@ -597,10 +753,6 @@ pub fn ease_move(t: f32) -> f32 {
 pub fn fluent(ms: u64, curve: fn(f32) -> f32) -> gpui_kit::base::motion::Transition {
     gpui_kit::base::motion::Transition::new(std::time::Duration::from_millis(ms)).ease(curve)
 }
-/// The display face for dialog titles and the About name.
-pub const DISPLAY_FONT: &str = "Segoe UI Variable Display";
-/// Monospaced text: commands, paths, licences.
-pub const MONO_FONT: &str = "Cascadia Mono";
 pub fn motion_duration() -> std::time::Duration {
     let milliseconds = design()["light"]["t-med"]
         .as_str()

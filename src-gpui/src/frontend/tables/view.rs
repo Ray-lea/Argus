@@ -546,6 +546,7 @@ impl Desktop {
                 || (page == Page::Processes && delegate.process_columns != column_preferences)
                 || delegate.list_widths != list_widths
                 || delegate.font_size != theme::font(12.)
+                || delegate.font_epoch != theme::font_epoch()
                 || delegate.bits != bits
                 || delegate.locale != argus_core::i18n::locale()
                 || delegate.byte_unit != ByteUnit::current()

@@ -22,7 +22,8 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, ImpersonateNamedPipeClient};
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentThread, OpenProcessToken, OpenThreadToken,
+    GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, OpenThreadToken,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -219,7 +220,39 @@ fn integrity(token: HANDLE) -> Result<u32> {
 /// Whether a token is the owner's, not sandboxed, at medium integrity or
 /// above: a process the owner's own pipes deal with, on either end.
 pub(crate) fn owners_peer(token: HANDLE, owner: &str) -> Result<bool> {
-    Ok(token_user(token)? == owner && !sandboxed(token)? && integrity(token)? >= 0x2000)
+    Ok(token_user(token)? == owner && unconfined(token)?)
+}
+
+/// What `owners_peer` asks beyond the account: not sandboxed, at medium
+/// integrity or above.
+fn unconfined(token: HANDLE) -> Result<bool> {
+    Ok(!sandboxed(token)? && integrity(token)? >= 0x2000)
+}
+
+/// Whether to take the connection at the client end of `pipe` to a worker: no
+/// when the client process's own token, read as the connection arrives, is
+/// sandboxed or below medium integrity. Such a process may open the pipe for
+/// reading, though never for writing a request, and would hold a worker until
+/// the read timed out. What cannot be read (the client gone, or its process or
+/// token kept from the service) is taken: `authenticate` still decides, by the
+/// token the request comes with, as before this check.
+///
+/// This is not that decision. The process's token is not always the one its
+/// connecting thread impersonates: a confined process holding an unconfined
+/// token could connect as it and pass `authenticate`, and is turned away here.
+/// Argus's own clients connect as their process.
+pub(crate) fn may_connect(pipe: HANDLE) -> bool {
+    let confined = || -> Result<bool> {
+        let mut pid = 0;
+        unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.map_err(win)?;
+        let process = Handle(
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(win)?,
+        );
+        let mut token = HANDLE::default();
+        unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
+        Ok(!unconfined(Handle(token).0)?)
+    };
+    !confined().unwrap_or(false)
 }
 
 /// Identification-only impersonation is enough to read the token. Always
@@ -633,8 +666,69 @@ fn trusted(sid: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A copy of this process's token at low integrity, as a browser sandbox
+    /// or another low-integrity program of the account runs with. Starting a
+    /// process with it needs no privilege.
+    pub(crate) fn low_integrity_token() -> Handle {
+        use windows::Win32::Security::{
+            DuplicateTokenEx, GetLengthSid, SID_AND_ATTRIBUTES, SecurityImpersonation,
+            SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
+            TokenPrimary,
+        };
+        use windows::Win32::System::SystemServices::SE_GROUP_INTEGRITY;
+        let access = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT;
+        let mut own = HANDLE::default();
+        unsafe { OpenProcessToken(GetCurrentProcess(), access, &mut own) }.unwrap();
+        let own = Handle(own);
+        let mut low = HANDLE::default();
+        unsafe {
+            DuplicateTokenEx(
+                own.0,
+                access,
+                None,
+                SecurityImpersonation,
+                TokenPrimary,
+                &mut low,
+            )
+        }
+        .unwrap();
+        let low = Handle(low);
+        let mut sid = PSID::default();
+        unsafe { ConvertStringSidToSidW(PCWSTR(wide("S-1-16-4096").as_ptr()), &mut sid) }.unwrap();
+        let label = TOKEN_MANDATORY_LABEL {
+            Label: SID_AND_ATTRIBUTES {
+                Sid: sid,
+                Attributes: SE_GROUP_INTEGRITY as u32,
+            },
+        };
+        let lowered = unsafe {
+            SetTokenInformation(
+                low.0,
+                TokenIntegrityLevel,
+                (&raw const label).cast(),
+                size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(sid),
+            )
+        };
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(sid.0)));
+        }
+        lowered.unwrap();
+        low
+    }
+
+    #[test]
+    fn only_clients_known_to_be_confined_are_turned_away() {
+        let mut own = HANDLE::default();
+        unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut own) }.unwrap();
+        let own = Handle(own);
+        assert!(unconfined(own.0).unwrap());
+        assert!(!unconfined(low_integrity_token().0).unwrap());
+        // A client that cannot be asked about is left to `authenticate`.
+        assert!(may_connect(HANDLE::default()));
+    }
 
     fn inspect_acl(sddl: &str) -> std::result::Result<(), PathError> {
         inspect_acl_mask(sddl, 0x520d_0156)
@@ -973,6 +1067,7 @@ mod tests {
         .unwrap();
         let restricted = Handle(restricted);
         assert!(sandboxed(restricted.0).unwrap());
+        assert!(!unconfined(restricted.0).unwrap());
     }
     #[test]
     fn refuses_user_writable_service_directory() {

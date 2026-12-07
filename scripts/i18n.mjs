@@ -196,9 +196,15 @@ for (const file of rustFiles) {
   }
 }
 
-// Native view adapters also look up labels without placeholders.
-for (const file of rustFiles.filter(views)) {
+// Native view adapters and shared view logic also look up labels without placeholders.
+for (const file of rustFiles.filter(desktop)) {
   const text = readFileSync(file, "utf8");
+  for (const match of text.matchAll(/\bi18n::text\(\s*"([\w.]+)"\s*\)/g)) {
+    const key = match[1];
+    if (!native.has(key) && !application.has(key)) error(rel(file), `unknown i18n::text key: ${key}`);
+    else if (placeholders(native.get(key) ?? application.get(key)).size) error(rel(file), `i18n::text needs formatted arguments: ${key}`);
+  }
+  if (!views(file)) continue;
   for (const match of text.matchAll(/\b(?:counted|quantity)\(\s*"([\w.]+)"/g)) {
     const template = application.get(match[1]) ?? native.get(match[1]);
     if (template === undefined || !placeholders(template).has("count")) error(rel(file), `counted needs a catalog key with {count}: ${match[1]}`);

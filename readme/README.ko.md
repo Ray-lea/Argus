@@ -56,7 +56,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리 또는 목록으로 보기, 검색·정렬 및 프로세스 트리 전체 끝내기 지원</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리 또는 목록으로 보기, 검색·정렬 및 프로세스 트리 전체 끝내기 지원. 여러 프로세스를 선택해 한꺼번에 끝내거나 우선 순위를 변경할 수 있습니다.</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ko-dark.svg"><img src="../docs/images/features/performance-ko-light.svg" width="390" alt="성능 페이지에서 CPU 사용률, 속도, 온도, 소비 전력과 각 P 코어 및 E 코어별 그래프를 표시합니다"></picture><br><b>성능</b>: CPU 코어별 부하, 클럭, 온도, 소비 전력과 메모리, 디스크, 네트워크, GPU 모니터링</td>
 </tr>
 <tr>
@@ -74,11 +74,11 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 <table>
 <tr>
-<td width="50%" valign="top"><b>서비스 및 시작 프로그램</b><br>서비스 시작·중지·삭제 및 시작 유형 변경, 시작 프로그램 사용·사용 안 함·삭제</td>
+<td width="50%" valign="top"><b>서비스 및 시작 프로그램</b><br>서비스 시작·중지·삭제 및 시작 유형 변경, 시작 프로그램 사용·사용 안 함·삭제. 시작 프로그램에는 시스템 작업을 제외한 예약 작업도 표시되며 위치별로 필터링할 수 있습니다.</td>
 <td width="50%" valign="top"><b>시스템 트레이 및 모니터</b><br>트레이 아이콘에 실시간 CPU 사용률을 표시하고 데스크톱·작업 표시줄 모니터에 측정값을 상시 표시. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>로 언제든 창 표시·숨기기</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 중국어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작</td>
+<td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 중국어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>
 <td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 9개 인터페이스 언어 지원</td>
 </tr>
 <tr>
@@ -198,13 +198,13 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 
 ## 🤝 기여하기
 
-이슈 제보와 Pull Request를 환영합니다. 참여하기 전에 [기여 가이드](../.github/CONTRIBUTING.md)(중국어)를 먼저 읽어 주세요. 보안 취약점은 [보안 정책](../.github/SECURITY.md)(중국어)에 따라 비공개로 제보해 주세요.
+이슈 제보와 Pull Request를 환영합니다. 참여하기 전에 [기여 가이드](../.github/contributing/CONTRIBUTING.ko.md)를 먼저 읽어 주세요. 보안 취약점은 [보안 정책](../.github/SECURITY.md)(중국어)에 따라 비공개로 제보해 주세요.
 
 <a id="roadmap"></a>
 
 ## 🧭 로드맵
 
-완료된 마일스톤과 전체 계획은 [로드맵](../docs/roadmap.md)(중국어)에 정리되어 있습니다. 현재 진행 중이거나 계획된 주요 작업은 다음과 같습니다.
+출시된 변경 사항은 [업데이트 기록](../changelog/ko-KR.md)에서, 향후 계획은 [로드맵](../docs/roadmap.md)(중국어)에서 확인할 수 있습니다. 현재 주요 계획은 다음과 같습니다.
 
 - [ ] **하드웨어 센서 확장**: 공식 PawnIO 드라이버를 바탕으로 일반 소비자용 하드웨어의 센서 지원 범위 확대([현재 지원 범위](../docs/guide/hardware-data.md)(중국어) 참고)
 - [ ] **바로 가기 키 확장**: 왼쪽·오른쪽 보조 키 구분, 보조 키만으로 이루어진 조합 또는 일반 키 두 개 조합 지원

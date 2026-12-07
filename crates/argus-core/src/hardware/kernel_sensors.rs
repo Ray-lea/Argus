@@ -459,4 +459,27 @@ impl CpuSensors {
             .find(|m| m.kind == kind)
             .map(|m| m.value)
     }
+
+    /// Package temperature for history: package sensor first, else the hottest core.
+    pub fn history_celsius(&self) -> Option<f32> {
+        self.package_celsius.filter(|v| v.is_finite()).or_else(|| {
+            self.core_temperatures
+                .iter()
+                .map(|c| c.celsius)
+                .filter(|v| v.is_finite())
+                .reduce(f32::max)
+        })
+    }
+
+    /// Core voltage for history: measured SVI2/SVI3 rail voltage, else average
+    /// SMU core voltage, else requested core VID.
+    pub fn history_voltage(&self) -> Option<f32> {
+        self.core_voltage
+            .filter(|v| v.is_finite())
+            .or_else(|| {
+                self.value(CpuMetricKind::CoreSmuVoltage)
+                    .filter(|v| v.is_finite())
+            })
+            .or_else(|| self.core_vid.filter(|v| v.is_finite()))
+    }
 }

@@ -221,6 +221,9 @@
     "uninstall": {
       "title": "¿Desinstalar el servicio privilegiado?",
       "body": "Primero se restaura el Administrador de tareas de Windows y después se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyNative": "Se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyOther": "Se detiene y elimina el servicio en segundo plano. La configuración de los accesos al Administrador de tareas que estableció otro programa se mantiene sin cambios. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyUnknown": "Si Argus ha sustituido el Administrador de tareas, primero se restaura el Administrador de tareas de Windows y después se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
       "confirm": "Desinstalar servicio",
       "action": "Desinstalar"
     },
@@ -675,6 +678,13 @@
     "scaleDesc": "Cambiar el tamaño del texto, los iconos y los controles del 80 % al 150 %.",
     "fontTitle": "Tamaño de fuente",
     "fontDesc": "Tamaño de fuente base: 11–20 px. Los títulos y el texto secundario escalan proporcionalmente.",
+    "familyTitle": "Fuente de la interfaz",
+    "familyDesc": "Se usa en todo el texto de la interfaz. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
+    "monoTitle": "Fuente monoespaciada",
+    "monoDesc": "Se usa en rutas, líneas de comandos, direcciones de red y puertos.",
+    "fontDefault": "Predeterminada ({name})",
+    "fontMissing": "La fuente {name} no está instalada. Se usa la fuente predeterminada.",
+    "fontUnsuitable": "La fuente {name} no puede mostrar el texto de la interfaz. Se usa la fuente predeterminada.",
     "reset": "Restablecer",
     "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración."
   },
@@ -722,5 +732,27 @@
       "what": "instrucción",
       "text": "Añada Argus como servidor MCP local (nombre argus, transporte stdio, comando `{program}`, argumentos `{args}`) a la configuración de MCP de este cliente de IA y explique cómo recargarla para que el cambio surta efecto."
     }
+  },
+  "fonts": {
+    "interfaceDesc": "Elija la fuente del texto de la interfaz. Se aplica al hacer clic en Aplicar.",
+    "monoDesc": "Elija la fuente de las rutas, las líneas de comandos y las direcciones de red. Solo se muestran fuentes monoespaciadas.",
+    "taskbarDesc": "Elija la fuente del texto del monitor en la barra de tareas. Se aplica al hacer clic en Aplicar.",
+    "search": "Buscar fuentes",
+    "loading": "Leyendo las fuentes instaladas…",
+    "noMatch": "No hay fuentes coincidentes",
+    "sampleTitle": "Procesos y rendimiento",
+    "sample": "Siga en tiempo real los procesos, el rendimiento y el historial, y localice los programas que consumen recursos.",
+    "lacksScript": "A esta fuente le faltan caracteres del idioma de la interfaz. Se muestran con las fuentes del sistema.",
+    "proportionalDigits": "Los dígitos de esta fuente tienen anchos distintos, por lo que las lecturas pueden desplazarse al cambiar.",
+    "notMonospaced": "Esta fuente no es monoespaciada, por lo que los caracteres de rutas y direcciones no se alinean en columnas.",
+    "apply": "Aplicar"
+  },
+  "unread": {
+    "title": "No se pudo leer el archivo de configuración",
+    "notice": "Esta sesión usa la configuración predeterminada y no guardará los cambios; el historial, el atajo de teclado y la búsqueda de actualizaciones están en pausa. Cierre el programa que está usando el archivo y reinicie Argus para recuperar la configuración."
+  },
+  "search": {
+    "placeholder": "Buscar configuración",
+    "noMatch": "No hay opciones coincidentes"
   }
 }

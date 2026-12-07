@@ -688,6 +688,10 @@
   padding: 0 0 clamp(48px, 6vw, 72px);
   scroll-margin-top: calc(var(--header) + 32px);
 }
+.cl-release:nth-child(n + 3) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
 /* A rule between releases; with some hidden by the filter, between the shown ones. */
 .cl-release:not([hidden]) ~ .cl-release {
   padding-top: clamp(40px, 5vw, 56px);

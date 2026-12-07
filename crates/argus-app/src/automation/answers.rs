@@ -12,6 +12,7 @@
 //! Quantities carry their unit in their name (`memoryMiB`, `readKiBps`);
 //! what is not known is null, never 0.
 
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -70,17 +71,29 @@ pub fn client_of(snapshot: &Snapshot, bridge: u32) -> Option<String> {
             .iter()
             .any(|l| l.eq_ignore_ascii_case(&parent.name))
         {
-            let name = parent
+            return parent
                 .description
                 .as_deref()
-                .map(str::trim)
-                .filter(|d| !d.is_empty())
-                .unwrap_or(&parent.name);
-            return Some(name.to_owned());
+                .and_then(client_name)
+                .or_else(|| client_name(&parent.name));
         }
         child = parent;
     }
     None
+}
+
+fn client_name(value: &str) -> Option<String> {
+    let clean: String = value.chars().filter(|c| {
+        !c.is_control() && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    }).collect();
+    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = clean.chars();
+    let mut name: String = chars.by_ref().take(64).collect();
+    if chars.next().is_some() {
+        name.pop();
+        name.push('…');
+    }
+    (!name.is_empty()).then_some(name)
 }
 
 /// The longest range a history query reads, as the history page allows.
@@ -145,7 +158,7 @@ fn range(from: i64, to: i64) -> Result<(), Refused> {
     if from >= to {
         return Err(invalid("`from` must be before `to`."));
     }
-    if to - from > MAX_RANGE_MS {
+    if to.abs_diff(from) > MAX_RANGE_MS as u64 {
         return Err(invalid("A range is at most 400 days."));
     }
     Ok(())
@@ -539,9 +552,10 @@ fn series(
     if !(1..=200).contains(&points) {
         return Err(invalid("`points` is 1 to 200."));
     }
-    // Whole seconds, so that buckets fall on the samples.
-    let span = (to - from) as u64;
-    let bucket = (span.div_ceil(points as u64).div_ceil(1000).max(1) * 1000) as i64;
+    let wanted = to.abs_diff(from).div_ceil(points as u64);
+    let widths = &history::SERIES_BUCKETS_MS;
+    let index = widths.partition_point(|&ms| ms < wanted as i64);
+    let bucket = widths[index.min(widths.len() - 1)];
     let (series, channels) = with_history(sources, |dir| {
         (
             history::series(dir, from, to, bucket, from, keys),
@@ -566,20 +580,48 @@ fn series(
         )));
     }
     let time = Times(sources);
-    let values = |column: &[Option<f64>]| column.iter().map(|v| v.map(round1)).collect::<Vec<_>>();
+    // The reader can return individual samples or cap its width at six hours.
+    // Keep whole source buckets together. The last group includes the endpoint.
+    let merge = series.ts.len() > points;
+    let width = if merge {
+        wanted.div_ceil(bucket as u64) as i64 * bucket
+    } else {
+        bucket
+    };
+    let mut groups: Vec<(i64, Range<usize>)> = Vec::new();
+    for (i, &ts) in series.ts.iter().enumerate() {
+        let at = if merge {
+            let group = ts.max(from).abs_diff(from) / width as u64;
+            from + (group.min(points as u64 - 1) as i64) * width
+        } else {
+            ts
+        };
+        if merge
+            && let Some((last, range)) = groups.last_mut()
+            && *last == at
+        {
+            range.end = i + 1;
+        } else {
+            groups.push((at, i..i + 1));
+        }
+    }
     let mut columns = Map::new();
     for (key, column) in &series.series {
         let Some(channel) = channels.iter().find(|c| &c.key == key) else {
             continue;
         };
+        let (means, peaks): (Vec<_>, Vec<_>) = groups
+            .iter()
+            .map(|(_, range)| mean_and_peak(column, range.clone()))
+            .unzip();
         columns.insert(
             key.clone(),
-            json!({"unit": channel.unit, "mean": values(&column.mean), "max": values(&column.high)}),
+            json!({"unit": channel.unit, "mean": means, "max": peaks}),
         );
     }
     let mut out = json!({
-        "bucketSeconds": series.bucket / 1000,
-        "at": series.ts.iter().map(|&ts| time.at(ts)).collect::<Vec<_>>(),
+        "bucketSeconds": width / 1000,
+        "at": groups.iter().map(|(ts, _)| time.at(*ts)).collect::<Vec<_>>(),
         "series": columns,
         "gaps": series.gaps.iter().map(|g| json!({"from": time.at(g.from), "to": time.at(g.to), "reason": g.reason})).collect::<Vec<_>>(),
     });
@@ -587,6 +629,26 @@ fn series(
         out["notRecorded"] = json!(unknown);
     }
     Ok(out)
+}
+
+fn mean_and_peak(column: &history::Column, range: Range<usize>) -> (Option<f64>, Option<f64>) {
+    let mut sum = 0.;
+    let mut count = 0;
+    let mut peak: Option<f64> = None;
+    for i in range {
+        let mean = column.mean[i];
+        if let Some(value) = mean {
+            sum += value;
+            count += 1;
+        }
+        if let Some(high) = column.high.get(i).copied().flatten().or(mean) {
+            peak = Some(peak.map_or(high, |p| p.max(high)));
+        }
+    }
+    (
+        (count > 0).then(|| round1(sum / f64::from(count))),
+        peak.map(round1),
+    )
 }
 
 fn resource(kind: ResourceKind) -> (&'static str, &'static str) {
@@ -660,16 +722,9 @@ fn history_processes(
     limit: usize,
 ) -> Result<Value, Refused> {
     range(from, to)?;
-    let mut table = with_history(sources, |dir| history::table(dir, from, to, "cpu", 0))?;
-    let key = |p: &history::TableProcess| match sort {
-        HistorySort::Cpu => p.cpu,
-        HistorySort::CpuPeak => p.cpu_max,
-        HistorySort::Memory => p.mem as f64,
-        HistorySort::Disk => (p.disk_read.unwrap_or(0) + p.disk_write.unwrap_or(0)) as f64,
-        HistorySort::Network => p.net.unwrap_or(0) as f64,
-        HistorySort::Gpu => p.gpu,
-    };
-    table.processes.sort_by(|a, b| key(b).total_cmp(&key(a)));
+    let table = with_history(sources, |dir| {
+        history::table_sorted(dir, from, to, "cpu", 0, sort)
+    })?;
     let time = Times(sources);
     let shown: Vec<_> = table
         .processes
@@ -778,7 +833,7 @@ fn startup(sources: &dyn Sources) -> Value {
             "publisher": i.publisher,
             "enabled": i.enabled,
             "location": i.location,
-            "allUsers": i.machine,
+            "needsAdmin": i.machine,
             "programExists": i.exists,
             "program": i.path.as_deref().map(|p| path(p, folders)),
         })).collect::<Vec<_>>(),

@@ -220,6 +220,7 @@
     "every": "Wert alle {seconds} s",
     "frame": "5-Sekunden-Aufzeichnung",
     "average": "Mittelwert",
+    "allGpus": "Nutzung aller GPUs (nicht je GPU erfasst)",
     "hint": "Klicken zum Fixieren · Rechtsklick zu den neuesten · Esc zum Löschen",
     "otherPrograms": {
       "one": "{count} weiteres Programm",

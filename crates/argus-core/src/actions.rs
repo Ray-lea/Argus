@@ -461,6 +461,9 @@ pub fn set_suspended(
     if crate::process::frozen(handle.0) {
         return Err(ActionError::Refused);
     }
+    // The check before suspending and the polls confirming the new state read
+    // the process list one after another: size its buffer once for them.
+    let _queries = crate::nt::ProcessQueries::hold();
     let check = |status: windows::Win32::Foundation::NTSTATUS| {
         if status == STATUS_ACCESS_DENIED {
             return Err(ActionError::AccessDenied);
@@ -808,6 +811,7 @@ mod tests {
                 crate::app_windows::control(
                     std::process::id(),
                     birth,
+                    None,
                     crate::app_windows::WindowAction::Minimize
                 ),
                 Err(super::ActionError::NotFound)

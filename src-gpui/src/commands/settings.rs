@@ -21,12 +21,19 @@ pub(super) fn settings_view(app: &Host) -> SettingsView {
 
 fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
     let store = app.settings();
+    let mut settings = store.get();
+    if store.unread() {
+        settings.history = false;
+        settings.hotkey_enabled = false;
+        settings.update_check = false;
+    }
     SettingsView {
-        settings: store.get(),
+        settings,
         autostart: autostart::enabled(&app.package_info().name),
         hotkey_error: crate::shell::hotkey::error(app),
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
         graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
+        unread: store.unread(),
     }
 }
 

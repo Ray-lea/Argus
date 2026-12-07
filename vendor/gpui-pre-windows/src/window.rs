@@ -165,7 +165,7 @@ impl WindowsWindowState {
         let border_offset = WindowBorderOffset::default();
         let restore_from_minimized = None;
         let renderer = DirectXRenderer::new(hwnd, directx_devices, disable_direct_composition)
-            .context("Creating DirectX renderer")?;
+            .context(crate::device_fallback::CreatingRenderer)?;
         let callbacks = Callbacks::default();
         let input_handler = None;
         let pending_surrogate = None;
@@ -584,21 +584,34 @@ impl WindowsWindow {
             frame_wake,
             parent_hwnd,
         };
-        let creation_result = unsafe {
-            CreateWindowExW(
-                dwexstyle,
-                WINDOW_CLASS_NAME,
-                &window_name,
-                dwstyle,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                CW_USEDEFAULT,
-                parent_hwnd,
-                None,
-                Some(hinstance.into()),
-                Some(&context as *const _ as *const _),
-            )
+        // A renderer that cannot be made on the device moves the window to
+        // another one (`device_fallback`); the failed attempt's window is gone.
+        let mut fallback = crate::device_fallback::Fallback::default();
+        let creation_result = loop {
+            let result = unsafe {
+                CreateWindowExW(
+                    dwexstyle,
+                    WINDOW_CLASS_NAME,
+                    &window_name,
+                    dwstyle,
+                    CW_USEDEFAULT,
+                    CW_USEDEFAULT,
+                    CW_USEDEFAULT,
+                    CW_USEDEFAULT,
+                    parent_hwnd,
+                    None,
+                    Some(hinstance.into()),
+                    Some(&context as *const _ as *const _),
+                )
+            };
+            if let Some(Err(error)) = &context.inner
+                && let Some(devices) = fallback.replacement(&context.directx_devices, error)
+            {
+                context.inner = None;
+                context.directx_devices = devices;
+                continue;
+            }
+            break result;
         };
 
         // Failure to create a `WindowsWindowState` can cause window creation to fail,

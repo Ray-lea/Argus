@@ -52,13 +52,21 @@ const fn preset(brief: bool, average: u8) -> ValueFormat {
     }
 }
 
+/// `value` to a tenth, halves away from zero: how a percent or a degree is
+/// written with one decimal and how it is measured against a limit with a
+/// tenth (`monitor_projection::measured`), so that a value shown as 80.3 %
+/// is high at 80.3 %.
+pub fn tenths(value: f64) -> f64 {
+    (value * 10.).round() / 10.
+}
+
 /// `figure` as `format` writes it; its average aside (`Recent`).
 pub fn write(figure: Figure, format: &ValueFormat, units: ByteUnit) -> String {
     let Figure { unit, value } = figure;
     match unit {
         Unit::Percent => {
             let number = match format.decimals {
-                Decimals::One => number!("{value:.1}"),
+                Decimals::One => number!("{:.1}", tenths(value)),
                 // Halves up, as everywhere.
                 Decimals::Auto | Decimals::None => format!("{}", value.round()),
             };
@@ -69,8 +77,8 @@ pub fn write(figure: Figure, format: &ValueFormat, units: ByteUnit) -> String {
             }
         }
         Unit::Celsius => match format.decimals {
-            Decimals::One => number!("{value:.1} °C"),
-            Decimals::Auto | Decimals::None => number!("{value:.0} °C"),
+            Decimals::One => number!("{:.1} °C", tenths(value)),
+            Decimals::Auto | Decimals::None => number!("{:.0} °C", value.round()),
         },
         Unit::Rate { bits } => rate(value.max(0.), bits, format, units),
     }
@@ -345,6 +353,9 @@ mod tests {
         let bytes = Unit::Rate { bits: false };
         assert_eq!(written(Unit::Percent, 74.44, &one), "74.4%");
         assert_eq!(written(Unit::Celsius, 61.44, &one), "61.4 °C");
+        // A half goes up, as limits with a tenth measure it.
+        assert_eq!(written(Unit::Percent, 80.25, &one), "80.3%");
+        assert_eq!(written(Unit::Celsius, 70.25, &one), "70.3 °C");
         assert_eq!(written(bytes, 88_000., &one), "85.9 KB/s");
         assert_eq!(written(bytes, 1.26 * MIB, &none), "1 MB/s");
         assert_eq!(written(Unit::Rate { bits: true }, 100., &none), "800 b/s");

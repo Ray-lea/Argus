@@ -52,6 +52,48 @@ pub(in crate::frontend) struct OpenSelect {
     /// An option that acts even while it is the selected one (one opening a
     /// dialog).
     pub again: Option<usize>,
+    /// The options are being listed again (`select_relisted`): none is
+    /// picked until they come and take the place of those shown (`relist`).
+    pub listing: bool,
+}
+
+impl OpenSelect {
+    fn activate(&mut self, index: usize) {
+        self.active = index;
+        self.scroll.scroll_to_item(index);
+    }
+
+    /// Takes the options listed again, with what picking each does, in
+    /// place of those shown; `listing` while more are still to come. The
+    /// active option stays where the options read the same.
+    pub(in crate::frontend) fn relist(
+        &mut self,
+        options: Vec<String>,
+        selected: Option<usize>,
+        pick: Pick,
+        listing: bool,
+    ) {
+        let same = options == self.options;
+        self.options = options;
+        self.selected = selected;
+        self.pick = pick;
+        self.listing = listing;
+        if !same {
+            self.activate(selected.unwrap_or(0));
+        }
+    }
+}
+
+impl super::state::OverlayModalState {
+    /// Drops the open drop-down, and one still rolling up, as its page goes
+    /// (`FrontendAction::Page`): its control is not on the page that comes,
+    /// where an option picked from it would make a choice out of view. What
+    /// is still being listed for it (`OpenSelect::listing`) then only
+    /// changes what the list shows the next time it opens.
+    pub(in crate::frontend) fn drop_select(&mut self) {
+        self.select = None;
+        self.select_leaving = None;
+    }
 }
 
 /// The show/hide hotkey card's recording session.
@@ -467,7 +509,7 @@ pub(in crate::frontend) fn tooltip(
     cx: &mut App,
 ) -> AnyView {
     let view =
-        tooltip_text(gpui_kit::component::tooltip::Tooltip::new(text.into()), cx).build(window, cx);
+        tooltip_text(gpui_kit::component::tooltip::Tooltip::new(text.into())).build(window, cx);
     cx.new(|_| Hint(view)).into()
 }
 
@@ -477,9 +519,8 @@ pub(in crate::frontend) fn tooltip(
 /// Japanese Yu Gothic UI.
 fn tooltip_text(
     tooltip: gpui_kit::component::tooltip::Tooltip,
-    cx: &App,
 ) -> gpui_kit::component::tooltip::Tooltip {
-    let (family, fallbacks) = theme::tooltip_font(cx);
+    let (family, fallbacks) = theme::tooltip_font();
     let mut tooltip = tooltip
         // Keep hover surfaces shadow-free: 904bc43 / 77251a2 avoid the
         // screen-only halo reported on NVIDIA composition over Mica.
@@ -502,7 +543,7 @@ pub(in crate::frontend) fn wrapping_tooltip(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyView {
-    let (family, fallbacks) = theme::tooltip_font(cx);
+    let (family, fallbacks) = theme::tooltip_font();
     let mut tooltip_font = font(family);
     tooltip_font.fallbacks = Some(fallbacks);
     tooltip_font.features = theme::tabular();
@@ -524,12 +565,9 @@ pub(in crate::frontend) fn wrapping_tooltip(
                 .width
         })
         .fold(px(0.), Pixels::max);
-    let view = tooltip_text(
-        gpui_kit::component::tooltip::Tooltip::element(move |_, _| {
-            div().when(natural > max, |d| d.w(max)).child(text.clone())
-        }),
-        cx,
-    )
+    let view = tooltip_text(gpui_kit::component::tooltip::Tooltip::element(
+        move |_, _| div().when(natural > max, |d| d.w(max)).child(text.clone()),
+    ))
     .build(window, cx);
     cx.new(|_| Hint(view)).into()
 }
@@ -1193,7 +1231,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, disabled, false, false, pick, cx,
+            id, name, options, selected, disabled, false, false, None, pick, cx,
         )
     }
 
@@ -1213,7 +1251,38 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, false, false, superseded, pick, cx,
+            id, name, options, selected, false, false, superseded, None, pick, cx,
+        )
+    }
+
+    /// `select_superseded` for options that may change while the list is
+    /// closed: `opening` lists them again as it opens and holds it
+    /// (`OpenSelect::listing`) until they take the place of those shown
+    /// (`OpenSelect::relist`).
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn select_relisted(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        options: Vec<String>,
+        selected: Option<usize>,
+        superseded: bool,
+        opening: impl Fn(&mut Desktop, &mut Window, &mut Context<Desktop>) + 'static,
+        pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let opening: Handler = Rc::new(opening);
+        self.select_with(
+            id,
+            name,
+            options,
+            selected,
+            false,
+            false,
+            superseded,
+            Some(opening),
+            pick,
+            cx,
         )
     }
 
@@ -1230,7 +1299,9 @@ impl Desktop {
         pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.select_with(id, name, options, selected, false, true, false, pick, cx)
+        self.select_with(
+            id, name, options, selected, false, true, false, None, pick, cx,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1243,6 +1314,7 @@ impl Desktop {
         disabled: bool,
         compact: bool,
         superseded: bool,
+        opening: Option<Handler>,
         pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1261,6 +1333,9 @@ impl Desktop {
                     this.close_select();
                 } else {
                     this.open_select(id.clone(), options.clone(), selected, None, pick.clone());
+                    if let Some(opening) = &opening {
+                        opening(this, window, cx);
+                    }
                 }
                 window.refresh();
                 cx.notify();
@@ -1274,7 +1349,7 @@ impl Desktop {
             |this: &mut Desktop, delta: isize, window: &mut Window, cx: &mut Context<Desktop>| {
                 if let Some(open) = &mut this.overlay.select {
                     let last = open.options.len().saturating_sub(1) as isize;
-                    open.active = (open.active as isize + delta).clamp(0, last) as usize;
+                    open.activate((open.active as isize + delta).clamp(0, last) as usize);
                     window.refresh();
                     cx.notify();
                 }
@@ -1429,8 +1504,8 @@ impl Desktop {
                     return;
                 };
                 match event.keystroke.key.as_str() {
-                    "home" => open.active = 0,
-                    "end" => open.active = open.options.len().saturating_sub(1),
+                    "home" => open.activate(0),
+                    "end" => open.activate(open.options.len().saturating_sub(1)),
                     "tab" => this.close_select(),
                     _ => return,
                 }
@@ -1459,17 +1534,20 @@ impl Desktop {
             .get(&id)
             .copied()
             .unwrap_or_default();
-        self.overlay.select = Some(OpenSelect {
+        let mut open = OpenSelect {
             id,
             options,
             selected,
-            active: selected.unwrap_or(0),
+            active: 0,
             anchor,
             pick,
             opened: Instant::now(),
             scroll: ScrollHandle::new(),
             again,
-        });
+            listing: false,
+        };
+        open.activate(selected.unwrap_or(0));
+        self.overlay.select = Some(open);
     }
 
     /// The keys of an open drop-down whose control does not hold the focus
@@ -1485,10 +1563,10 @@ impl Desktop {
         };
         let last = open.options.len().saturating_sub(1);
         match key {
-            "up" => open.active = open.active.saturating_sub(1),
-            "down" => open.active = (open.active + 1).min(last),
-            "home" => open.active = 0,
-            "end" => open.active = last,
+            "up" => open.activate(open.active.saturating_sub(1)),
+            "down" => open.activate((open.active + 1).min(last)),
+            "home" => open.activate(0),
+            "end" => open.activate(last),
             "enter" | "space" => {
                 self.pick_select(None, window, cx);
                 return true;
@@ -1518,6 +1596,11 @@ impl Desktop {
         let Some(open) = self.overlay.select.clone() else {
             return;
         };
+        // An option listed before the list opened may name what is gone
+        // since: the list stays open until those listed again take its place.
+        if open.listing {
+            return;
+        }
         self.close_select();
         let index = index.unwrap_or(open.active);
         let focus = self.nav.widget_focus.borrow().get(&open.id).cloned();
@@ -1792,4 +1875,67 @@ pub(in crate::frontend) fn flyout_shadow(dark: bool) -> Vec<BoxShadow> {
             inset: false,
         },
     ]
+}
+
+#[cfg(test)]
+mod select_tests {
+    use super::OpenSelect;
+    use gpui_test::{
+        AppContext, Context, InteractiveElement, IntoElement, ParentElement, Render, ScrollHandle,
+        StatefulInteractiveElement, Styled, TestAppContext, Window, div, px,
+    };
+    use std::{rc::Rc, time::Instant};
+
+    struct Options(ScrollHandle);
+
+    impl Render for Options {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                div()
+                    .id("options")
+                    .w(px(100.))
+                    .h(px(96.))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.0)
+                    .children((0..9).map(|_| div().h(px(32.)))),
+            )
+        }
+    }
+
+    #[test]
+    fn active_option_scrolls_into_view_on_open_and_keyboard_moves() {
+        let mut cx = TestAppContext::single();
+        let mut open = OpenSelect {
+            id: "select".into(),
+            options: (0..9).map(|i| i.to_string()).collect(),
+            selected: Some(8),
+            active: 0,
+            anchor: Default::default(),
+            pick: Rc::new(|_, _, _, _| {}),
+            opened: Instant::now(),
+            scroll: ScrollHandle::new(),
+            again: None,
+            listing: false,
+        };
+        open.activate(8);
+        let window = cx.add_window(|_, _| Options(open.scroll.clone()));
+        let mut check = |open: &OpenSelect| {
+            cx.update_window(window.into(), |_, window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+            let item = open.scroll.bounds_for_item(open.active).unwrap();
+            let view = open.scroll.bounds();
+            let offset = open.scroll.offset().y;
+            assert!(item.top() + offset >= view.top() && item.bottom() + offset <= view.bottom());
+        };
+        check(&open);
+        open.activate(0);
+        check(&open);
+        for i in 1..9 {
+            open.activate(i);
+            check(&open);
+        }
+    }
 }

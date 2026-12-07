@@ -1,5 +1,5 @@
 #[cfg(windows)]
-use windows::Win32::Foundation::{FILETIME, HANDLE};
+use windows::Win32::Foundation::{ERROR_INVALID_PARAMETER, FILETIME, HANDLE};
 #[cfg(windows)]
 use windows::Win32::System::Threading::{
     GetProcessInformation, GetProcessTimes, OpenProcess, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
@@ -14,16 +14,58 @@ use crate::util::{OwnedHandle, filetime_ticks};
 
 #[cfg(windows)]
 pub(super) fn query_handle(pid: u32, create_time: NtBirthTicks) -> Option<OwnedHandle> {
-    let handle =
-        OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
+    open_instance(pid, create_time).ok()
+}
+
+/// Why [`open_instance`] returned no handle.
+#[cfg(windows)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Unopened {
+    /// The instance has exited: no process has the PID, or another one does.
+    Gone,
+    /// Windows refused the open or the query; the PID may still be the
+    /// instance's.
+    Unchecked,
+}
+
+/// Opens the process instance that was born at `create_time`. While the
+/// handle is held, the PID cannot pass to another process.
+#[cfg(windows)]
+pub(super) fn open_instance(pid: u32, create_time: NtBirthTicks) -> Result<OwnedHandle, Unopened> {
+    let handle = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(handle) => OwnedHandle(handle),
+        Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => return Err(Unopened::Gone),
+        Err(_) => return Err(Unopened::Unchecked),
+    };
+    check_instance(handle, create_time)
+}
+
+#[cfg(windows)]
+fn check_instance(handle: OwnedHandle, create_time: NtBirthTicks) -> Result<OwnedHandle, Unopened> {
     let (mut created, mut exited, mut kernel, mut user) = (
         FILETIME::default(),
         FILETIME::default(),
         FILETIME::default(),
         FILETIME::default(),
     );
-    unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }.ok()?;
-    (NtBirthTicks(filetime_ticks(created)) == create_time).then_some(handle)
+    unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }
+        .map_err(|_| Unopened::Unchecked)?;
+    if NtBirthTicks(filetime_ticks(created)) == create_time {
+        Ok(handle)
+    } else {
+        Err(Unopened::Gone)
+    }
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn an_open_handle_without_access_to_process_times_is_unchecked() {
+    use windows::Win32::System::Threading::PROCESS_SYNCHRONIZE;
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, std::process::id()) }.unwrap();
+    assert!(matches!(
+        check_instance(OwnedHandle(handle), NtBirthTicks(1)),
+        Err(Unopened::Unchecked)
+    ));
 }
 
 /// Whether efficiency mode is explicitly on (about 1 µs per process with a

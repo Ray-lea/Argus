@@ -1,12 +1,23 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
 use super::graphics::SelectedAdapter;
 use super::{DEFAULT_HOTKEY, Settings};
+
+/// How long a start without a window (`--hidden`, mostly the start at
+/// sign-in) tries again to read a settings file another program holds. At
+/// sign-in that is mostly a virus scanner, a backup or a sync client going
+/// through the files for a while, and no one waits for the window.
+const READ_PATIENCE_HIDDEN: Duration = Duration::from_secs(30);
+/// The same for a start that shows its window: someone waits for it.
+const READ_PATIENCE_SHOWN: Duration = Duration::from_secs(3);
+/// The pause between two attempts to read the file.
+const READ_RETRY: Duration = Duration::from_millis(100);
 
 fn default_hotkey_str() -> &'static str {
     DEFAULT_HOTKEY
@@ -25,6 +36,9 @@ pub struct SettingsView<E> {
     pub default_hotkey: &'static str,
     /// Usable hardware graphics adapters currently reported by the system.
     pub graphics_adapters: Vec<SelectedAdapter>,
+    /// The saved settings could not be read at start (`SettingsStore::unread`):
+    /// these are the defaults, and no change is saved this run.
+    pub unread: bool,
 }
 
 /// The stored settings read through the view, as its JSON tells them: on the
@@ -45,6 +59,7 @@ impl<E> Default for SettingsView<E> {
             hotkey_error: None,
             default_hotkey: DEFAULT_HOTKEY,
             graphics_adapters: Vec::new(),
+            unread: false,
         }
     }
 }
@@ -63,6 +78,22 @@ pub struct SettingsStore {
     /// written (and, for `update`, the result put in place), so that saves
     /// follow one another; holds the revision the file has reached.
     saving: Mutex<u64>,
+    /// The file that is there could not be read at start (`unread`).
+    unread: Option<Unread>,
+}
+
+/// What kept the start from reading the file. What the file holds is
+/// unknown: this run uses the defaults and writes nothing over it, so that
+/// the next start reads it.
+struct Unread {
+    /// The OS error the last attempt met, or its kind where there is none:
+    /// every save of this run fails with it.
+    code: Option<i32>,
+    kind: std::io::ErrorKind,
+    /// The failure as the log puts it (`start_failure`).
+    failure: String,
+    /// A save refused has been logged: once a run is enough.
+    logged: AtomicBool,
 }
 
 struct Current {
@@ -85,10 +116,52 @@ type Change = Box<dyn Fn(&mut Settings) + Send>;
 pub struct Unsaved(u64);
 
 impl SettingsStore {
+    /// `load_waiting` as long as a start that shows its window waits.
     pub fn load(path: PathBuf) -> Self {
-        let mut current = read(&path).unwrap_or_default();
+        Self::load_waiting(path, READ_PATIENCE_SHOWN)
+    }
+
+    /// How long the start tries again to read a settings file another
+    /// program holds (`load_waiting`); `hidden`: it shows no window.
+    pub fn read_patience(hidden: bool) -> Duration {
+        if hidden {
+            READ_PATIENCE_HIDDEN
+        } else {
+            READ_PATIENCE_SHOWN
+        }
+    }
+
+    /// The saved settings, or the defaults when there are none. A file that
+    /// is there but cannot be read (another program holds it) is tried again
+    /// for up to `patience`; still unread, it leaves the defaults for this
+    /// run, which saves nothing over it (`unread`).
+    pub fn load_waiting(path: PathBuf, patience: Duration) -> Self {
+        let started = Instant::now();
+        let saved = read(
+            &path,
+            patience,
+            || std::fs::read(&path),
+            |pause| {
+                std::thread::sleep(pause);
+                started.elapsed()
+            },
+        );
+        let unread = saved.as_ref().err().map(|error| Unread {
+            code: error.raw_os_error(),
+            kind: error.kind(),
+            failure: format!(
+                "{}; path={}; waited_ms={}",
+                argus_core::diagnostics::io(error),
+                argus_core::diagnostics::path(&path),
+                started.elapsed().as_millis()
+            ),
+            logged: AtomicBool::new(false),
+        });
+        let mut current = saved.ok().flatten().unwrap_or_default();
         current.migrate();
-        Self::holding(path, current)
+        let mut store = Self::holding(path, current);
+        store.unread = unread;
+        store
     }
 
     /// A store of `current` that saves to `path`.
@@ -101,6 +174,7 @@ impl SettingsStore {
                 since_copy: Vec::new(),
             }),
             saving: Mutex::new(0),
+            unread: None,
         }
     }
 
@@ -108,10 +182,41 @@ impl SettingsStore {
         self.current.lock().unwrap().settings.clone()
     }
 
+    /// Whether the file that is there could not be read at start: the
+    /// settings are the defaults, with what this run changed in memory, and
+    /// every save fails, writing nothing. So for the whole run: the next
+    /// start reads the file again.
+    pub fn unread(&self) -> bool {
+        self.unread.is_some()
+    }
+
+    /// Why the start could not read the file (the kind of error, the path
+    /// and the time waited), for the log, which opens after the settings
+    /// load.
+    pub fn start_failure(&self) -> Option<&str> {
+        self.unread.as_ref().map(|unread| unread.failure.as_str())
+    }
+
+    /// Fails while the file is unread (`unread`), with the error the start
+    /// met: a save then writes nothing.
+    fn writable(&self) -> std::io::Result<()> {
+        let Some(unread) = &self.unread else {
+            return Ok(());
+        };
+        if !unread.logged.swap(true, Ordering::Relaxed) {
+            log::warn!("settings: not saved, the file could not be read at start");
+        }
+        Err(match unread.code {
+            Some(code) => std::io::Error::from_raw_os_error(code),
+            None => unread.kind.into(),
+        })
+    }
+
     /// Saves the settings as `f` changes them, and only then lets readers see
     /// the change: a failed save leaves them as they were. Takes as long as
     /// the file takes to reach the disk: not for the interface thread.
     pub fn update(&self, f: impl FnOnce(&mut Settings)) -> std::io::Result<Settings> {
+        self.writable()?;
         let mut written = self.saving.lock().unwrap();
         let (mut next, revision) = self.copy();
         f(&mut next);
@@ -131,7 +236,9 @@ impl SettingsStore {
     pub fn change(&self, f: impl Fn(&mut Settings) + Send + 'static) -> Unsaved {
         let mut current = self.current.lock().unwrap();
         f(&mut current.settings);
-        current.since_copy.push(Box::new(f));
+        if !self.unread() {
+            current.since_copy.push(Box::new(f));
+        }
         current.revision += 1;
         Unsaved(current.revision)
     }
@@ -141,6 +248,7 @@ impl SettingsStore {
     /// latest settings on disk. A failure leaves the change in memory, and
     /// the next save writes it.
     pub fn save(&self, change: &Unsaved) -> std::io::Result<()> {
+        self.writable()?;
         let mut written = self.saving.lock().unwrap();
         if *written >= change.0 {
             return Ok(());
@@ -164,7 +272,9 @@ impl SettingsStore {
     pub fn amend(&self, f: impl Fn(&mut Settings) + Send + 'static) {
         let mut current = self.current.lock().unwrap();
         f(&mut current.settings);
-        current.since_copy.push(Box::new(f));
+        if !self.unread() {
+            current.since_copy.push(Box::new(f));
+        }
     }
 
     /// The settings to write and the revision they hold. Only the holder of
@@ -200,40 +310,39 @@ fn without_defaults(value: &mut serde_json::Value, default: &serde_json::Value) 
     });
 }
 
-/// The saved settings; None means defaults. Whatever stands in the way is
-/// logged by kind, never by content: settings lost across a restart can then
-/// be told apart (no file, an empty or zeroed one, one that does not parse).
-/// A file that does not parse is kept as `settings.json.bad`, since the next
-/// change would overwrite it.
-fn read(path: &Path) -> Option<Settings> {
-    let mut retries = 3;
+/// The saved settings; None means defaults. An error means a file that is
+/// there could not be read within `patience`: what it holds is unknown, and
+/// nothing may be written over it. `attempt` reads the file; `wait` pauses
+/// between two attempts and returns the time passed since the first.
+/// Whatever stands in the way is logged by kind, never by content: settings
+/// lost across a restart can then be told apart (no file, an empty or zeroed
+/// one, one that does not parse). A file that does not parse is kept as
+/// `settings.json.bad`, since the next change would overwrite it.
+fn read(
+    path: &Path,
+    patience: Duration,
+    mut attempt: impl FnMut() -> std::io::Result<Vec<u8>>,
+    mut wait: impl FnMut(Duration) -> Duration,
+) -> std::io::Result<Option<Settings>> {
+    let mut passed = Duration::ZERO;
     let bytes = loop {
-        match std::fs::read(path) {
+        match attempt() {
             Ok(bytes) => break bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 log::info!("settings: none saved, using defaults");
-                return None;
+                return Ok(None);
             }
-            // Another program (a virus scanner, say) may hold it for a moment;
+            // Another program (a virus scanner, say) may hold it for a while;
             // defaults now would overwrite it with the next change.
-            Err(_) if retries > 0 => {
-                retries -= 1;
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => {
-                log::warn!(
-                    "settings: not read ({}), path={}, using defaults",
-                    argus_core::diagnostics::io(&e),
-                    argus_core::diagnostics::path(path)
-                );
-                return None;
-            }
+            Err(_) if passed < patience => passed = wait(READ_RETRY),
+            // Logged once the log is open (`SettingsStore::start_failure`).
+            Err(e) => return Err(e),
         }
     };
     match serde_json::from_slice::<Settings>(&bytes) {
         Ok(settings) => {
             log::info!("settings: loaded (onboarding {})", settings.onboarding);
-            Some(settings)
+            Ok(Some(settings))
         }
         Err(e) => {
             let kind = if bytes.is_empty() {
@@ -262,7 +371,7 @@ fn read(path: &Path) -> Option<Settings> {
                     ),
                 );
             }
-            None
+            Ok(None)
         }
     }
 }

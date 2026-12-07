@@ -11,21 +11,34 @@
 // the repository's releases page on GitHub. A build from before the check
 // existed (LAST_WITHOUT_CHECK and earlier) is skipped: it checks only the
 // minisign signature, which the new build's own check covers with the same
-// key. Every later build must run the check and pass it.
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+// key. Every later build must run the check and pass it, and runs only once
+// its portable executable is shown to be the program in the same release's
+// signed installer (fetchPublished).
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { t } from "./lib/console-language.mjs";
-import { FLAG, LAST_WITHOUT_CHECK, checksumOf, hasCheck, portableName, publishedVersions, readReport } from "./lib/update-acceptance.mjs";
+import {
+  FLAG,
+  INSTALLED_PROGRAM,
+  LAST_WITHOUT_CHECK,
+  fetchPublished,
+  hasCheck,
+  portableName,
+  publishedVersions,
+  readPublishedChannels,
+  readReport,
+} from "./lib/update-acceptance.mjs";
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--releases");
+const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
 const releases =
   at >= 0
     ? args.splice(at, 2)[1]
-    : process.env.GITHUB_REPOSITORY && `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${process.env.GITHUB_REPOSITORY}/releases`;
+    : process.env.GITHUB_REPOSITORY && `${server}/${process.env.GITHUB_REPOSITORY}/releases`;
 const [version, arch, manifest, folder] = args;
 if (!version || !["x64", "arm64"].includes(arch) || !manifest || !folder || !releases) {
   console.error(
@@ -48,26 +61,50 @@ function check(label, exe) {
   }
 }
 
+const request = url => fetch(url, { signal: AbortSignal.timeout(120_000) });
+
 async function fetchBytes(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  const response = await request(url);
   if (!response.ok) throw new Error(`${response.status} ${url}`);
   return Buffer.from(await response.arrayBuffer());
 }
 
+// A published build's installer is checked as the release checked it, with
+// the keys in resources/app.json; its post-quantum signature is required once
+// the updater requires one.
+const { pqRequired } = JSON.parse(readFileSync(new URL("../resources/app.json", import.meta.url), "utf8")).updater ?? {};
+const release = fileURLToPath(new URL("./release.mjs", import.meta.url));
+const checkSignature = (published, setup) =>
+  execFileSync(process.execPath, [release, "check-signature", published, setup, `${setup}.sig`, ...(pqRequired === true ? [] : ["--pq-optional"])], {
+    stdio: "inherit",
+    windowsHide: true,
+  });
+// 7-Zip reads NSIS installers. Where it is missing, the check fails rather
+// than skipping the published build.
+const sevenZip = join(process.env.ProgramFiles ?? "C:\\Program Files", "7-Zip", "7z.exe");
+const extract = (setup, size) =>
+  execFileSync(sevenZip, ["e", "-tNSIS", "-so", setup, INSTALLED_PROGRAM], { windowsHide: true, timeout: 60_000, maxBuffer: size + 1 });
+
 check(t(`新构建 ${version}`, `the new build ${version}`), join(folder, portableName(version, arch)));
 
-const feeds = [];
-for (const channel of ["latest", "beta"]) {
-  try {
-    feeds.push(JSON.parse((await fetchBytes(`${releases}/latest/download/${channel}.json`)).toString("utf8")));
-  } catch (e) {
-    // The first release has no published manifest yet.
-    console.log(t(`[跳过] 读不到已发布的 ${channel}.json：${e.message}`, `[skip] No published ${channel}.json: ${e.message}`));
-  }
+const releasePath = releases.startsWith(`${server}/`) ? releases.slice(server.length) : "";
+const api = process.env.GITHUB_API_URL ?? (server === "https://github.com" ? "https://api.github.com" : null);
+const listUrl = api && /^\/[\w.-]+\/[\w.-]+\/releases\/?$/.test(releasePath)
+  ? `${api}/repos${releasePath.replace(/\/$/, "")}`
+  : null;
+let feeds;
+let versions;
+try {
+  feeds = await readPublishedChannels(releases, listUrl, request);
+  versions = publishedVersions(feeds, version);
+  if (!feeds.length) console.log(t("仓库尚无已发布的稳定版", "The repository has no published stable release yet"));
+} catch (error) {
+  console.error(`${t("[失败]", "[fail]")} ${error.message}`);
+  process.exit(1);
 }
 const scratch = mkdtempSync(join(tmpdir(), "argus-acceptance-"));
 try {
-  for (const published of publishedVersions(feeds, version)) {
+  for (const published of versions) {
     if (!hasCheck(published)) {
       console.log(
         t(
@@ -77,17 +114,20 @@ try {
       );
       continue;
     }
-    const name = portableName(published, arch);
-    const base = `${releases}/download/v${published}`;
-    const image = await fetchBytes(`${base}/${name}`);
-    const expected = checksumOf((await fetchBytes(`${base}/SHA256SUMS.txt`)).toString("utf8"), name);
-    if (createHash("sha256").update(image).digest("hex") !== expected) {
-      console.error(t(`[失败] ${name} 与发布的 SHA256SUMS.txt 不符`, `[fail] ${name} does not match the published SHA256SUMS.txt`));
+    let exe;
+    try {
+      exe = await fetchPublished(published, arch, {
+        manifests: feeds,
+        folder: scratch,
+        download: name => fetchBytes(`${releases}/download/v${published}/${name}`),
+        checkSignature,
+        extract,
+      });
+    } catch (error) {
+      console.error(`${t("[失败]", "[fail]")} ${published}: ${error.message}`);
       process.exitCode = 1;
       continue;
     }
-    const exe = join(scratch, name);
-    writeFileSync(exe, image);
     check(t(`已发布的 ${published}`, `the published ${published}`), exe);
   }
 } finally {

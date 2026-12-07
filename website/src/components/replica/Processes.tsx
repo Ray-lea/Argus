@@ -3,6 +3,7 @@
 import { store, useShared } from "./store";
 import { dateLocale } from "@/lib/languages";
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -36,6 +37,31 @@ import {
   type CellContext,
   type ColumnDef,
 } from "./Columns";
+
+const collatorCache = new Map<string, Intl.Collator>();
+function getCollator(locale: string) {
+  let c = collatorCache.get(locale);
+  if (!c) {
+    c = new Intl.Collator(locale, { numeric: true });
+    collatorCache.set(locale, c);
+  }
+  return c;
+}
+const listSumsCache = new WeakMap<Process[], { threads: number; handles: number }>();
+function listSums(list: Process[]) {
+  let cached = listSumsCache.get(list);
+  if (!cached) {
+    let threads = 1180,
+      handles = 52400;
+    for (let i = 0; i < list.length; i++) {
+      threads += list[i].threads;
+      handles += list[i].handles;
+    }
+    cached = { threads, handles };
+    listSumsCache.set(list, cached);
+  }
+  return cached;
+}
 import Curve, { type Motion } from "./Curve";
 import { language, translate } from "./i18n";
 import { Icon, ProcessIcon, type UiIcon } from "./icons";
@@ -203,8 +229,7 @@ export function buildRows(o: BuildOptions): Row[] {
     return out;
   }
   const byPid = new Map(o.list.map((p) => [p.pid, p]));
-  // Names sort as they read in the page's language.
-  const collator = new Intl.Collator(dateLocale(language()), { numeric: true });
+  const collator = getCollator(dateLocale(language()));
   const name = (row: Row) => translate(row.label);
   const scale: Record<Metric, number> = {
     cpu: 10,
@@ -215,14 +240,25 @@ export function buildRows(o: BuildOptions): Row[] {
     io: 1 / 1024,
     net: 1 / 1024,
   };
+  const sortValuesCache = o.sortReadings ? new WeakMap<Row, Reading>() : null;
+  const readingForSort = (row: Row) => {
+    if (!o.sortReadings || !sortValuesCache) return row.values;
+    let cached = sortValuesCache.get(row);
+    if (!cached) {
+      cached = sum(row.pids, o.sortReadings);
+      sortValuesCache.set(row, cached);
+    }
+    return cached;
+  };
   const compare = (a: Row, b: Row) => {
-    if(o.sortReadings){a={...a,values:sum(a.pids,o.sortReadings)};b={...b,values:sum(b.pids,o.sortReadings)}}
     let c: number;
     if (o.sort === "name") c = collator.compare(name(a), name(b));
     else if (o.sort === "pid") c = (a.count === 1 ? a.pids[0] : 1e9) - (b.count === 1 ? b.pids[0] : 1e9);
     else if (readingOf[o.sort]) {
       const k = readingOf[o.sort];
-      c = Math.round(a.values[k] * scale[k]) - Math.round(b.values[k] * scale[k]);
+      const va = readingForSort(a)[k],
+        vb = readingForSort(b)[k];
+      c = Math.round(va * scale[k]) - Math.round(vb * scale[k]);
       if (c === 0) return collator.compare(name(a), name(b)) || a.key.localeCompare(b.key);
     } else {
       const va = o.sortValue?.(a) ?? 0,
@@ -259,7 +295,9 @@ export function buildRows(o: BuildOptions): Row[] {
     const children = new Map<number, Process[]>();
     for (const proc of o.list) {
       const parent = byPid.has(proc.ppid) && proc.ppid !== proc.pid ? proc.ppid : -1;
-      children.set(parent, [...(children.get(parent) ?? []), proc]);
+      const list = children.get(parent);
+      if (list) list.push(proc);
+      else children.set(parent, [proc]);
     }
     // While searching, the ancestors of matches stay in place.
     const keep = new Set<number>();
@@ -294,7 +332,9 @@ export function buildRows(o: BuildOptions): Row[] {
     const byApp = new Map<string, Process[]>();
     for (const proc of o.list) {
       const key = proc.group + "/" + proc.exe + "/" + (proc.exe === "svchost.exe" ? proc.pid : "");
-      byApp.set(key, [...(byApp.get(key) ?? []), proc]);
+      const list = byApp.get(key);
+      if (list) list.push(proc);
+      else byApp.set(key, [proc]);
     }
     units = [];
     for (const members of byApp.values()) {
@@ -389,7 +429,10 @@ interface VitalProps {
   motion: Motion;
   onOpen: (device: Device) => void;
 }
-export function Vitals({ tick, interval, running, motion, onOpen }: VitalProps) {
+// Rendered again only when its props change: a re-render of the window that
+// leaves the sample alone (a sort, a selection) re-rendered the five curves,
+// each of which measures its box and sends the worker a frame again.
+export const Vitals = memo(function Vitals({ tick, interval, running, motion, onOpen }: VitalProps) {
   const s = sampleAt(tick);
   const h = useSystemHistory(tick);
   const curve = { tick, interval, running, motion };
@@ -532,7 +575,7 @@ export function Vitals({ tick, interval, running, motion, onOpen }: VitalProps) 
       })}
     </div>
   );
-}
+});
 /** The overview curves' area fill at the top of the card, as the app's. */
 const VITAL_FILL = 0.2;
 /**
@@ -555,8 +598,8 @@ const WINDOW_STEP = 16;
  */
 const lastMeasured = {
   room: 0,
-  /** The rows in the page with the list at its top. */
-  span: [0, 3 * WINDOW_STEP] as [number, number],
+  /** The rows rendered in initial SSR / top-of-list view (~20 covers 1600x900 cleanly while cutting 28 offscreen SSR rows). */
+  span: [0, 20] as [number, number],
   frame: { top: 0, height: 0, total: 0, rowH: 30 },
 };
 interface TableProps {
@@ -623,7 +666,7 @@ export function ProcessTable(t: TableProps) {
   const [span, setSpan] = useState<[number, number]>(lastMeasured.span);
   const follow = (scrolled: boolean) => {
     const b = body.current;
-    if (!b) return;
+    if (!b || !b.clientHeight) return;
     const rowH = b.querySelector<HTMLElement>(":scope > .a-tr")?.offsetHeight || 30;
     const first = Math.floor(b.scrollTop / rowH),
       last = Math.ceil((b.scrollTop + b.clientHeight) / rowH);
@@ -637,7 +680,9 @@ export function ProcessTable(t: TableProps) {
     if (scrolled && (first < span[0] || last > span[1])) flushSync(() => setSpan(next));
     else setSpan(next);
   };
-  useIsoLayoutEffect(() => follow(false));
+  const followRef = useRef(follow);
+  followRef.current = follow;
+  useIsoLayoutEffect(() => followRef.current(false), [t.rows.length]);
   const shown: { row: Row; index: number; gap: number }[] = [];
   t.rows.forEach((row, index) => {
     if (t.whole || row.kind !== "unit" || (index >= span[0] && index < span[1]) || row.key === t.selected)
@@ -645,22 +690,26 @@ export function ProcessTable(t: TableProps) {
     else if (shown.at(-1)?.gap) shown[shown.length - 1].gap++;
     else shown.push({ row, index, gap: 1 });
   });
+  const byPid = useMemo(() => new Map(t.list.map((p) => [p.pid, p])), [t.list]);
   const ctx = useMemo<CellContext>(
     () => ({
-      byPid: new Map(t.list.map((p) => [p.pid, p])),
+      byPid,
       tick: t.tick,
       efficiency: t.efficiency,
       priority: t.priority,
       resource: t.resource,
       leaks: t.leaks,
     }),
-    [t.list, t.tick, t.efficiency, t.priority, t.resource, t.leaks],
+    [byPid, t.tick, t.efficiency, t.priority, t.resource, t.leaks],
   );
   const [room, setRoom] = useState(lastMeasured.room);
   useIsoLayoutEffect(() => {
     const b = body.current;
     if (!b) return;
-    const measure = () => setRoom((lastMeasured.room = b.clientWidth));
+    const measure = () => {
+      if (!b.clientWidth) return;
+      setRoom((lastMeasured.room = b.clientWidth));
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(b);
@@ -1138,9 +1187,9 @@ function totalText(column: string, tick: number, list: Process[], total: number,
     case "net":
       return rate(s.rx + s.tx);
     case "threads":
-      return thousands(list.reduce((a, p) => a + p.threads, 1180));
+      return thousands(listSums(list).threads);
     case "handles":
-      return thousands(list.reduce((a, p) => a + p.handles, 52400));
+      return thousands(listSums(list).handles);
     default:
       return "";
   }
@@ -1225,6 +1274,10 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
   const last = useRef<number | null>(null);
   const covering = useRef(new Set<Element>());
   const [frame, setFrame] = useState(lastMeasured.frame);
+  // The frame last asked for. Asked for again unchanged right after a sort,
+  // it still rendered the table once more: React cannot drop an update ahead
+  // of the render while the previous one is that recent.
+  const asked = useRef(frame);
   const rowHeight = (b: HTMLElement) => b.querySelector<HTMLElement>(":scope > .a-tr")?.offsetHeight || 30;
   const place = (scrolled: boolean) => {
     const b = body.current;
@@ -1293,15 +1346,23 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
   // Where the list is, as it lays out anew (rows, folds, the window's size).
   const measure = () => {
     const b = body.current;
-    if (!b) return;
+    if (!b || !b.clientWidth || !b.clientHeight) return;
     const next = { top: b.offsetTop, height: b.clientHeight, total: b.scrollHeight, rowH: rowHeight(b) };
     lastMeasured.frame = next;
-    setFrame((f) => (f.top === next.top && f.height === next.height && f.total === next.total && f.rowH === next.rowH ? f : next));
+    const f = asked.current;
+    const same = f.top === next.top && f.height === next.height && f.total === next.total && f.rowH === next.rowH;
+    // Without headings there is no track, and only the row height is drawn
+    // on: a sort that drops them (a shorter list) renders the table once.
+    // The track measures again when they return.
+    if (!same && (groups.length > 0 || f.rowH !== next.rowH)) {
+      asked.current = next;
+      setFrame(next);
+    }
     place(false);
   };
   const latest = useRef(measure);
   latest.current = measure;
-  useIsoLayoutEffect(() => latest.current());
+  useIsoLayoutEffect(() => latest.current(), [rows.length, groups.length]);
   useIsoLayoutEffect(() => {
     const b = body.current;
     if (!b) return;

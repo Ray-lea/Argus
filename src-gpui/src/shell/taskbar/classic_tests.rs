@@ -91,9 +91,12 @@ impl Fixture {
                     ..Default::default()
                 },
                 display: String::new(),
+                font: String::new(),
                 groups,
+                format: Default::default(),
                 revision: 1,
                 closed: false,
+                seek: false,
             }),
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),

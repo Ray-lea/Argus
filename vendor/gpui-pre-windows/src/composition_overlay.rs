@@ -170,6 +170,17 @@ impl CompositionOverlay {
     }
 }
 
+fn commit_overlay_handoff<T>(
+    overlay: &mut Option<T>,
+    mut commit: impl FnMut() -> windows::core::Result<()>,
+) -> windows::core::Result<()> {
+    commit()?;
+    *overlay = None;
+    // Flat frames may only flip the swap chain. Submit the releases now that
+    // the handoff succeeded and the old visuals no longer own the surfaces.
+    commit()
+}
+
 impl DirectXRenderer {
     pub(crate) fn composition_overlay_visible(&self) -> bool {
         self.direct_composition
@@ -326,9 +337,8 @@ impl DirectXRenderer {
             .context("missing compositor")?;
         unsafe {
             comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
-            comp.comp_device.Commit()?;
+            commit_overlay_handoff(&mut comp.overlay, || comp.comp_device.Commit())?;
         }
-        comp.overlay = None;
         if chart_composition::diagnostics() {
             println!("{{\"event\":\"gpu-composition-overlay\",\"active\":false}}");
         }
@@ -338,9 +348,30 @@ impl DirectXRenderer {
 
 #[cfg(test)]
 mod tests {
-    use super::presentation_fade;
+    use super::{commit_overlay_handoff, presentation_fade};
     use gpui::OverlayFade;
+    use std::rc::Rc;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn overlay_handoff_commits_the_root_before_releasing_and_submitting_surfaces() {
+        let surface = Rc::new(());
+        let reference = Rc::downgrade(&surface);
+        let mut overlay = Some(surface);
+        let rejected = commit_overlay_handoff(&mut overlay, || {
+            Err(windows::Win32::Foundation::E_FAIL.into())
+        });
+        assert!(rejected.is_err());
+        assert!(overlay.is_some());
+
+        let mut held_at_commit = Vec::new();
+        commit_overlay_handoff(&mut overlay, || {
+            held_at_commit.push(reference.strong_count());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(held_at_commit, [1, 0]);
+    }
 
     #[test]
     fn delayed_paints_and_reversals_use_the_visible_dim() {

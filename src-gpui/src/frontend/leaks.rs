@@ -459,7 +459,11 @@ impl Desktop {
     }
 
     /// The setting: whether to point leaks out, and the programs set aside.
-    pub(super) fn leak_setting(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn leak_setting(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> pages::section_rail::SectionCard {
         let enabled = self.prefs.get(ALERTS, true);
         let ignored: BTreeSet<String> = self.prefs.get(IGNORED, BTreeSet::new());
         let mut controls = vec![self.toggle(

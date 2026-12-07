@@ -107,6 +107,7 @@ fn combine_package(
     frame.state = SensorState::Ready;
     frame.package_celsius = package.package_celsius;
     frame.package_watts = package.package_watts;
+    frame.core_vid = frame.core_vid.or(package.core_vid);
     frame.limits = package.limits.clone();
     if frame.core_temperatures.is_empty() {
         frame.core_temperatures = package.core_temperatures.clone();
@@ -755,6 +756,26 @@ mod tests {
             SensorState::Pending
         );
         assert!(started.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn package_combination_keeps_package_vid_until_per_core_detail_arrives() {
+        let package = Arc::new(CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(58.0),
+            core_vid: Some(1.12),
+            ..Default::default()
+        });
+        let initial = combine_package(Some(package.clone()), None);
+        assert_eq!(initial.core_vid, Some(1.12));
+
+        let detail = Arc::new(CpuSensors {
+            state: SensorState::Ready,
+            core_vid: Some(1.28),
+            ..Default::default()
+        });
+        let combined = combine_package(Some(package), Some(detail));
+        assert_eq!(combined.core_vid, Some(1.28));
     }
 
     #[test]

@@ -247,6 +247,9 @@ pub struct RequestMeta {
     /// The local and remote ends of a connection to close (`endpoint`), for
     /// the notice that names it.
     pub connection: Option<(String, String)>,
+    /// The startup entry a `set_startup_enabled` or `delete_startup_item`
+    /// request names is a scheduled task, as its ID said when it was sent.
+    pub scheduled_task: bool,
     pub generation: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
     pub history_part: HistoryPart,
@@ -264,6 +267,18 @@ pub fn endpoint(address: &str, port: u16) -> String {
 }
 
 impl RequestMeta {
+    /// For a request that changes or deletes the startup entry `id`, named
+    /// `name` in its notices. Whether the entry is a scheduled task is read
+    /// from the ID now: by the time a refusal answers, the list may show
+    /// another entry of the name, or none.
+    pub fn startup(id: &str, name: Option<String>) -> Self {
+        Self {
+            target_name: name,
+            scheduled_task: argus_core::startup::is_task_id(id),
+            ..Default::default()
+        }
+    }
+
     pub fn from_json(args: &Value) -> Self {
         let port = |key: &str| {
             args.get(key)
@@ -291,6 +306,8 @@ impl RequestMeta {
                 .unwrap_or(false),
             service_action: None,
             connection: end("localAddress", "localPort").zip(end("remoteAddress", "remotePort")),
+            // Read from a startup request's ID (`startup`), not its arguments.
+            scheduled_task: false,
             generation: args.get("generation").and_then(Value::as_u64),
             history_tip: args
                 .get("tip")
@@ -515,6 +532,10 @@ pub enum AppCommand {
     ControlProcessWindow {
         pid: u32,
         create_time: i64,
+        /// The window to act on (the one the menu showed), as a handle; a
+        /// test control may leave it out to act on the process's front-most
+        /// taskbar window.
+        window: Option<isize>,
         action: WindowAction,
     },
     RevealInExplorer {
@@ -1155,6 +1176,9 @@ pub enum UiCommand {
     ControlProcessWindow {
         pid: u32,
         create_time: i64,
+        /// The handle of the window the menu showed: the action goes to that
+        /// window only, never to another of the process's windows.
+        window: isize,
         action: WindowAction,
         name: Option<String>,
     },
@@ -1208,13 +1232,10 @@ impl UiCommand {
                     ..Default::default()
                 },
             ),
-            Self::SetStartupEnabled { id, enabled, name } => (
-                AppCommand::SetStartupEnabled { id, enabled },
-                RequestMeta {
-                    target_name: name,
-                    ..Default::default()
-                },
-            ),
+            Self::SetStartupEnabled { id, enabled, name } => {
+                let meta = RequestMeta::startup(&id, name);
+                (AppCommand::SetStartupEnabled { id, enabled }, meta)
+            }
             Self::RevealInExplorer { path } => (
                 AppCommand::RevealInExplorer { path },
                 RequestMeta::default(),
@@ -1245,12 +1266,14 @@ impl UiCommand {
             Self::ControlProcessWindow {
                 pid,
                 create_time,
+                window,
                 action,
                 name,
             } => (
                 AppCommand::ControlProcessWindow {
                     pid,
                     create_time,
+                    window: Some(window),
                     action,
                 },
                 RequestMeta {
@@ -1400,6 +1423,7 @@ impl AppCommand {
             Self::ControlProcessWindow {
                 pid,
                 create_time,
+                window,
                 action,
             } => {
                 let mut map = json!({
@@ -1407,6 +1431,9 @@ impl AppCommand {
                     "createTime": create_time,
                     "action": action,
                 });
+                if let Some(window) = window {
+                    map["window"] = json!(window);
+                }
                 if let Some(name) = &meta.target_name {
                     map["name"] = Value::String(name.clone());
                 }
@@ -1574,6 +1601,9 @@ impl AppCommand {
             "control_process_window" => Self::ControlProcessWindow {
                 pid: arg_or_default(args, "pid"),
                 create_time: arg_or_default(args, "createTime"),
+                // Left out: the process's front-most taskbar window. A value
+                // that is not a handle is refused, not read as left out.
+                window: arg(args, "window")?,
                 action: args
                     .get("action")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -1615,6 +1645,12 @@ impl AppCommand {
                 )));
             }
         };
+        let meta = match &cmd {
+            Self::SetStartupEnabled { id, .. } | Self::DeleteStartupItem { id } => {
+                RequestMeta::startup(id, meta.target_name)
+            }
+            _ => meta,
+        };
         Ok((cmd, meta))
     }
 }
@@ -1639,6 +1675,41 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    #[test]
+    fn a_startup_request_tells_a_scheduled_task_by_its_id_not_its_name() {
+        use super::{RequestMeta, UiCommand};
+        // Two entries of one name from different sources.
+        for (id, task) in [
+            (r"userTask|\Contoso\Updater", true),
+            (r"systemTask|\Updater", true),
+            ("hkcuRun|Updater", false),
+            ("userFolder|Updater.lnk", false),
+            ("package|Contoso.Updater_8wekyb3d8bbwe|Updater", false),
+        ] {
+            let (_, toggled) = UiCommand::SetStartupEnabled {
+                id: id.into(),
+                enabled: false,
+                name: Some("Updater".into()),
+            }
+            .into_request();
+            assert_eq!(toggled.scheduled_task, task, "{id}");
+            assert_eq!(toggled.target_name.as_deref(), Some("Updater"));
+            assert_eq!(RequestMeta::startup(id, None).scheduled_task, task, "{id}");
+            for command in ["set_startup_enabled", "delete_startup_item"] {
+                let (_, meta) = AppCommand::from_test_control(
+                    command,
+                    &json!({ "id": id, "name": "Updater", "enabled": false }),
+                )
+                .unwrap();
+                assert_eq!(meta.scheduled_task, task, "{command} {id}");
+            }
+        }
+        // Other requests name no startup entry.
+        let (_, meta) =
+            AppCommand::from_test_control("delete_service", &json!({ "name": "Updater" })).unwrap();
+        assert!(!meta.scheduled_task);
     }
 
     #[test]
@@ -1670,6 +1741,46 @@ mod tests {
         assert!(!found.is_empty());
         // A command nothing holds is refused, not built from defaults.
         assert!(AppCommand::from_test_control("quit", &json!({})).is_err());
+    }
+
+    #[test]
+    fn a_window_action_names_the_window_the_menu_showed() {
+        use super::UiCommand;
+        use argus_core::app_windows::WindowAction;
+        let (command, meta) = UiCommand::ControlProcessWindow {
+            pid: 300,
+            create_time: 50,
+            window: 0x0004_0a2e,
+            action: WindowAction::Close,
+            name: Some("Editor".into()),
+        }
+        .into_request();
+        assert!(matches!(
+            command,
+            AppCommand::ControlProcessWindow {
+                pid: 300,
+                create_time: 50,
+                window: Some(0x0004_0a2e),
+                action: WindowAction::Close,
+            }
+        ));
+        assert_eq!(command.skipped_args(&meta)["window"], json!(0x0004_0a2e));
+        // A test control may leave the window out, to act on the process's
+        // front-most taskbar window; a value that is not a handle is refused.
+        let read = |args: Value| {
+            AppCommand::from_test_control("control_process_window", &args).map(|(command, _)| {
+                match command {
+                    AppCommand::ControlProcessWindow { window, .. } => window,
+                    _ => panic!("a window action"),
+                }
+            })
+        };
+        assert_eq!(read(json!({"pid": 300, "createTime": 50})).ok(), Some(None));
+        assert_eq!(
+            read(json!({"pid": 300, "createTime": 50, "window": 0x0004_0a2e})).ok(),
+            Some(Some(0x0004_0a2e))
+        );
+        assert!(read(json!({"pid": 300, "createTime": 50, "window": "front"})).is_err());
     }
 
     #[test]

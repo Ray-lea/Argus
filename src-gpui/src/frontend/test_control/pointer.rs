@@ -23,13 +23,19 @@ impl Desktop {
             });
         }
         if let Some(wheel) = control.get("wheel") {
-            // A mouse-wheel notch at a point (test only): {"x":…,"y":…,"lines":…}.
-            let event = ScrollEvent {
-                position: point(px(number(wheel, "x") as f32), px(number(wheel, "y") as f32)),
-                delta: ScrollDelta::Lines(point(
+            // A mouse-wheel notch at a point (test only): {"x":…,"y":…,"lines":…},
+            // or {"pages":…} as from a wheel set to scroll one screen at a time.
+            let delta = if wheel.get("pages").is_some() {
+                ScrollDelta::Pages(point(0., number(wheel, "pages") as f32))
+            } else {
+                ScrollDelta::Lines(point(
                     number(wheel, "linesX") as f32,
                     number(wheel, "lines") as f32,
-                )),
+                ))
+            };
+            let event = ScrollEvent {
+                position: point(px(number(wheel, "x") as f32), px(number(wheel, "y") as f32)),
+                delta,
                 modifiers: Modifiers {
                     shift: boolean(wheel, "shift"),
                     ..Default::default()

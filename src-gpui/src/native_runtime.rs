@@ -275,7 +275,7 @@ impl HostServices {
             default,
             recording_allowed,
         };
-        let (updates, _) = crate::updater::init_updates(&identifier);
+        let (updates, _) = crate::updater::init_updates(&identifier, settings.unread());
         Self::new(
             identifier,
             app,

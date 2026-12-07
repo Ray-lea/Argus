@@ -85,7 +85,7 @@ impl Desktop {
         unit: &'static str,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> super::super::section_rail::SectionCard {
         let p = self.nav.palette;
         let value = self.appearance_value(setting);
         let input = self.appearance_input(setting, window, cx);

@@ -112,12 +112,26 @@ impl Steps for Runtime<'_> {
     fn put_image(&mut self) -> Result<()> {
         let pending = self.dir.join(format!("image-{}.exe", guid()?));
         let copied = (|| {
-            let mut input = fs::File::open(&self.current).map_err(io)?;
+            let mut input = util::file_stage(
+                "administrator copy source read",
+                &self.current,
+                fs::File::open(&self.current).map_err(io),
+            )?;
             let mut output = crate::layout::new_protected_file(&pending)?;
-            std::io::copy(&mut input, &mut output).map_err(io)?;
-            output.sync_all().map_err(io)?;
+            util::file_stage(
+                "administrator copy write",
+                &pending,
+                std::io::copy(&mut input, &mut output)
+                    .and_then(|_| output.sync_all())
+                    .map_err(io),
+            )?;
             drop(output);
-            crate::layout::swap_in(&pending, &self.dir.join(IMAGE), STEM)
+            let target = self.dir.join(IMAGE);
+            util::file_stage(
+                "administrator copy replacement",
+                &target,
+                crate::layout::swap_in_within(&pending, &target, STEM, WAIT),
+            )
         })();
         if copied.is_err() {
             let _ = fs::remove_file(&pending);
@@ -138,7 +152,9 @@ impl Steps for Runtime<'_> {
         if let Some(swapped) = self.swapped.take() {
             swapped.release();
         }
-        sweep(&self.dir, Some(IMAGE));
+        if let Ok(Some(dir)) = crate::cleanup::Directory::open(&self.dir) {
+            sweep(&dir, Some(IMAGE));
+        }
     }
 
     fn prepare(&mut self) -> Result<()> {
@@ -197,7 +213,11 @@ impl Steps for Runtime<'_> {
         if self.enable {
             replace(&self.pending, &self.dir.join("grant.json"))
         } else {
-            fs::remove_file(&self.pending).map_err(io)
+            util::file_stage(
+                "administrator pending grant removal",
+                &self.pending,
+                fs::remove_file(&self.pending).map_err(io),
+            )
         }
     }
 

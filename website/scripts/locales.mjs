@@ -85,5 +85,11 @@ export async function prepareReplicaCatalogs({ strict = true } = {}) {
   }
   if (strict && missing.size) throw Error("Missing website demo translations: " + [...missing].slice(0,10).join(" | "));
   await putIfChanged(contentDir, "replica.json", JSON.stringify(all));
+  // Write per-language dictionaries so client bundles load only the page's own
+  // language from an immutable static chunk instead of inlining 125–192 KB into HTML.
+  for (const [id, dictionary] of Object.entries(all))
+    await putIfChanged(contentDir, `replica-${id}.json`, JSON.stringify(dictionary));
+  const appMeta = JSON.parse(await readFile(join(repoRoot, "resources/app.json"), "utf8"));
+  await putIfChanged(contentDir, "app-version.json", JSON.stringify(appMeta.version));
   return { missing: [...missing], dictionaries: all };
 }

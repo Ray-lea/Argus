@@ -19,7 +19,7 @@ use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
 #[cfg(windows)]
 use super::facts::{self, Facts};
 #[cfg(windows)]
-use super::handles::{efficiency_mode, frozen, query_handle};
+use super::handles::{Unopened, efficiency_mode, frozen, open_instance};
 #[cfg(windows)]
 use super::model::{ExtraCounters, ProcessCounters, ProcessExtra, ProcessRow};
 #[cfg(windows)]
@@ -228,6 +228,11 @@ pub struct ProcessTracker {
     kernel_shares: Vec<f32>,
     generation: bool,
     paths: PathResolver,
+    /// Paths read by PID for instances that could not be opened, with when
+    /// they were read. One becomes the instance's own once a snapshot started
+    /// after the read lists the instance again, and is dropped when a
+    /// snapshot no longer lists it.
+    pub(super) path_candidates: HashMap<(u32, NtBirthTicks), (Arc<str>, Instant)>,
     meta: Arc<MetaStore>,
     facts: Option<facts::Reader>,
     last_instant: Option<Instant>,
@@ -259,6 +264,7 @@ impl ProcessTracker {
             kernel_shares: Vec::new(),
             generation: false,
             paths: PathResolver::new(),
+            path_candidates: HashMap::new(),
             meta,
             facts: facts::Reader::new(),
             last_instant: None,
@@ -428,12 +434,36 @@ impl ProcessTracker {
             let (entry, prev) = match self.tracked.entry(key) {
                 Entry::Occupied(slot) => {
                     let t = slot.into_mut();
+                    // Listed before the read and again by a snapshot started
+                    // after it, the instance held its PID throughout.
+                    if t.path.is_none()
+                        && let Entry::Occupied(candidate) = self.path_candidates.entry(key)
+                        && candidate.get().1 <= observed.started
+                    {
+                        t.path = Some(candidate.remove().0);
+                    }
                     let prev = t.totals;
                     (t, Some(prev))
                 }
                 Entry::Vacant(slot) => {
                     let name: Arc<str> = unsafe { p.image_name.to_string_lossy() }.into();
-                    let path = self.paths.image_path(pid).map(Arc::from);
+                    // The path is read by PID. Read while the instance is held
+                    // open, it is the instance's own; none is read once another
+                    // process may hold the PID. Without a handle the PID may
+                    // have passed on already: the path waits in
+                    // `path_candidates` for a later snapshot to settle it.
+                    let opened = open_instance(pid, key.1);
+                    let path = match &opened {
+                        Ok(_) => self.paths.image_path(pid).map(Arc::from),
+                        Err(Unopened::Gone) => None,
+                        Err(Unopened::Unchecked) => {
+                            if let Some(path) = self.paths.image_path(pid) {
+                                self.path_candidates
+                                    .insert(key, (path.into(), Instant::now()));
+                            }
+                            None
+                        }
+                    };
                     let runtime =
                         webview::is_webview(&name).then(|| Box::new(webview::State::default()));
                     self.by_pid.insert(pid, key.1);
@@ -442,9 +472,7 @@ impl ProcessTracker {
                     let prev = started.then(|| totals.started());
                     // Exited objects can remain in native snapshots while
                     // another owner holds a handle. Do not prolong that lifetime.
-                    let handle = (p.number_of_threads != 0)
-                        .then(|| query_handle(pid, key.1))
-                        .flatten();
+                    let handle = opened.ok().filter(|_| p.number_of_threads != 0);
                     let package = handle
                         .as_ref()
                         .and_then(|h| crate::package::identity(h.0))
@@ -659,6 +687,10 @@ impl ProcessTracker {
             }
             false
         });
+        // An instance no longer listed may have left its PID to another
+        // process before its path was read.
+        self.path_candidates
+            .retain(|key, _| self.tracked.contains_key(key));
         // Reuse the steady-state table without retaining a process storm's peak.
         let reserve = self.tracked.len() + 32;
         if self.tracked.capacity() > reserve * 2 {
@@ -666,6 +698,10 @@ impl ProcessTracker {
         }
         if self.by_pid.capacity() > reserve * 2 {
             self.by_pid.shrink_to(reserve);
+        }
+        if self.path_candidates.capacity() > (self.path_candidates.len() + 8) * 2 {
+            self.path_candidates
+                .shrink_to(self.path_candidates.len() + 8);
         }
         // The exited processes have let go of their executables' metadata.
         self.meta.sweep();

@@ -29,7 +29,7 @@
   "ArgusUninstalling": "正在解除安裝 Argus…",
   "ArgusUninstalled": "解除安裝完成",
   "ArgusUninstalledText": "Argus 已從本機移除。",
-  "appRunningOkKill": "{product} 正在執行！\n按一下「確定」以結束執行。",
+  "appRunningOkKill": "{product} 正在執行。\n按一下「確定」以結束程式。",
   "failedToKillApp": "無法結束 {product}。請關閉後重試。",
   "silentDowngrades": "此安裝程式已停用降級，無法執行無訊息安裝，請使用圖形介面。\n",
   "ArgusServiceUpdating": "正在更新 Argus 特殊權限服務…",

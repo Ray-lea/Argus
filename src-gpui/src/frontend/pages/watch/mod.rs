@@ -137,7 +137,7 @@ impl Desktop {
             )
             .child(
                 div()
-                    .font_family(theme::display_font(cx))
+                    .font_family(theme::display_font())
                     .text_size(theme::font(16.))
                     .font_weight(theme::LABEL_WEIGHT)
                     .text_color(p.ink)
@@ -187,7 +187,7 @@ impl Desktop {
                     .child(icon("WarningIcon", p.danger).size(px(18.)))
                     .child(
                         div()
-                            .font_family(theme::display_font(cx))
+                            .font_family(theme::display_font())
                             .text_size(theme::font(15.))
                             .font_weight(theme::LABEL_WEIGHT)
                             .text_color(p.ink)
@@ -336,7 +336,7 @@ impl Desktop {
                     div()
                         .min_w_0()
                         .truncate()
-                        .font_family(theme::mono_font(cx))
+                        .font_family(theme::mono_font())
                         .text_size(theme::font(11.5))
                         .text_color(p.muted)
                         .child(path),

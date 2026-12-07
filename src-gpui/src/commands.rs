@@ -750,4 +750,160 @@ mod tests {
         assert_eq!(page(Locale::ZhCn, "https://example.com"), None);
         assert_eq!(page(Locale::ZhCn, ""), None);
     }
+
+    /// The saved settings cannot be read at start: what they decide is held
+    /// back for the run, and the settings say why (`unread`). Nothing is
+    /// watched, not even asked about of the sampler; the history folder
+    /// standing in neither moves nor is cleared; the hotkey does not change;
+    /// no update is looked for; and the file is left as it was. With
+    /// settings that read, the same requests go through.
+    #[cfg(windows)]
+    #[test]
+    fn settings_unread_at_start_hold_back_what_they_decide() {
+        use crate::settings::SettingsStore;
+        use argus_core::watch::WatchAction;
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-settings-unread-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let history = root.join("history");
+        let moved = root.join("moved");
+        core_history::prepare_directory(&history, None).unwrap();
+        let file = root.join("settings.json");
+        let configured = root.join("configured");
+        core_history::prepare_directory(&history, Some(&configured)).unwrap();
+        let day = "2026-01-01.hist";
+        std::fs::write(history.join(day), b"default").unwrap();
+        std::fs::write(configured.join(day), b"configured").unwrap();
+        let before = serde_json::to_vec(&serde_json::json!({
+            "theme": "light", "hotkeyEnabled": false, "historyDir": configured, "historyKeepDays": 365
+        })).unwrap();
+        std::fs::write(&file, &before).unwrap();
+        let host = |store: SettingsStore| {
+            let unread = store.unread();
+            let active = store.get().history_dir.unwrap_or_else(|| history.clone());
+            let (updates, update_worker) =
+                updater::init_updates("dev.argus.taskmanager.test.settings-unread", unread);
+            if unread {
+                assert!(!update_worker);
+            }
+            Host::new(
+                "dev.argus.taskmanager.test.settings-unread".into(),
+                AppState {
+                    sampler: crate::sampler::Sampler::inactive(),
+                    elevated: false,
+                    task_manager_start: false,
+                    meta: argus_core::meta::MetaStore::inactive(),
+                    services: argus_core::services::ServiceCatalog::default(),
+                    rules: std::sync::Arc::new(argus_service::RuleRunner::inactive()),
+                },
+                store,
+                crate::hotkey::HotkeyState::default(),
+                crate::Latest::default(),
+                crate::HistoryDir {
+                    path: std::sync::RwLock::new(active),
+                    default: history.clone(),
+                    recording_allowed: false,
+                },
+                updates,
+            )
+        };
+        let watch = |host: &Host, action| execute(host, AppCommand::WatchProcess { action });
+        let move_history = |host: &Host| {
+            execute(
+                host,
+                AppCommand::HistoryMove {
+                    dir: moved.display().to_string(),
+                    move_records: true,
+                },
+            )
+        };
+
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+        let unread = host(SettingsStore::load_waiting(file.clone(), Duration::ZERO));
+        let view = unwrap_settings(execute(&unread, AppCommand::GetSettings).unwrap());
+        assert!(view.unread);
+        assert!(
+            !view.history,
+            "the settings page reports that history is recording"
+        );
+        assert!(
+            !view.hotkey_enabled,
+            "the settings page reports an active global hotkey"
+        );
+        assert!(
+            !view.update_check,
+            "the settings page reports automatic checks are enabled"
+        );
+        assert!(matches!(
+            watch(&unread, WatchAction::Status),
+            Ok(AppReply::WatchProcess(None))
+        ));
+        assert!(watch(&unread, WatchAction::Delete).is_err());
+        assert!(move_history(&unread).is_err());
+        assert!(execute(&unread, AppCommand::ClearHistory).is_err());
+        assert!(!moved.exists());
+        assert!(matches!(
+            crate::shell::hotkey::set(&unread, "Ctrl+Alt+KeyK"),
+            Err(crate::hotkey::HotkeyError::SaveFailed)
+        ));
+        crate::async_runtime::block_on(updater::check(&unread));
+        let status = updater::status(&unread);
+        assert!(matches!(status.state, updater::UpdatePhase::Disabled));
+        assert!(status.checked_at.is_none());
+        drop(held);
+        // A confirmation or retention choice made from the defaults may
+        // arrive after the file becomes readable.
+        assert!(execute(&unread, AppCommand::ClearHistory).is_err());
+        let options = serde_json::from_value(serde_json::json!({"keepDays": 90})).unwrap();
+        assert!(execute(&unread, AppCommand::SetHistoryOptions { options }).is_err());
+        assert!(
+            watch(
+                &unread,
+                WatchAction::Start {
+                    pid: 42,
+                    create_time: argus_core::ProcessBirthMs::from_raw(1),
+                    name: "example.exe".into()
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(std::fs::read(history.join(day)).unwrap(), b"default");
+        assert_eq!(std::fs::read(configured.join(day)).unwrap(), b"configured");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+
+        let read = host(SettingsStore::load(file.clone()));
+        let view = unwrap_settings(execute(&read, AppCommand::GetSettings).unwrap());
+        assert!(!view.unread && view.history && !view.hotkey_enabled);
+        assert_eq!(view.history_keep_days, Some(365));
+        assert_eq!(view.history_dir.as_ref(), Some(&configured));
+        // Asked of the sampler, which is not running here.
+        assert!(watch(&read, WatchAction::Status).is_err());
+        move_history(&read).unwrap();
+        assert_eq!(*read.history_dir().read(), moved);
+        assert_eq!(std::fs::read(moved.join(day)).unwrap(), b"configured");
+        execute(&read, AppCommand::ClearHistory).unwrap();
+        assert!(!moved.join(day).exists());
+        assert_eq!(std::fs::read(history.join(day)).unwrap(), b"default");
+        // A regular file as the parent keeps Explorer off the test desktop.
+        use argus_app::commands::HistoryCommandError;
+        for (host, expected) in [
+            (&unread, HistoryCommandError::SettingsUnread),
+            (&read, HistoryCommandError::Open),
+        ] {
+            *host.history_dir().path.write().unwrap() = file.join("history");
+            assert_eq!(history_open_dir(host), Err(expected));
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

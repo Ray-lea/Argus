@@ -1991,7 +1991,12 @@ impl Window {
                 // but calling it would hit the App borrow panic above, and this
                 // branch is unreachable there in practice: only Windows pumps
                 // platform events (and thus requests frames) mid-draw.
-                if draw_in_progress() {
+                //
+                // Argus patch: an App update without a draw (a window shown
+                // from an action handler draws from `WM_SHOWWINDOW`) defers
+                // the same way. Going on would take the next-frame callbacks
+                // and drop them when the window cannot be updated.
+                if draw_in_progress() || Window::app_borrowed(&cx) {
                     log::debug!("deferring re-entrant window draw request");
                     deferred_force_render |= request_frame_options.force_render;
                     // A demand-driven frame source invalidates the window

@@ -37,20 +37,25 @@
     "autostartHint": "Starts silently in the system tray, without a window.",
     "closeToTray": "Keep in the system tray when closed",
     "closeToTrayHint": "When this is off, closing the window exits Argus.",
-    "minimizedInterval": "Refresh rate while minimized",
-    "minimizedIntervalHint": "Default 5 seconds; shorter intervals cost more in the background.",
-    "trayInterval": "Refresh rate in the tray",
-    "trayIntervalHint": "Intervals over 5 seconds make history records less frequent.",
     "hotkey": "Press {hotkey} anytime to show or hide Argus; it can be changed in Settings.",
     "hotkeyOff": "The shortcut for showing or hiding Argus is turned off. It can be turned back on in Settings.",
     "hotkeyTaken": "{shortcut} is in use by Windows or another app (possibly another running Argus). Choose a different combination in Settings.",
     "hotkeyProblem": "{problem} The shortcut can be changed in Settings."
+  },
+  "components": {
+    "title": "Tray and monitors",
+    "body": "See how the system is doing without opening the window: the tray, the taskbar and the desktop can all show live readings.",
+    "trayHint": "Every style but the app icon shows CPU usage live.",
+    "taskbarHint": "Keeps CPU, memory and other readings on the taskbar.",
+    "desktopHint": "Shows readings in a small window on the desktop.",
+    "more": "Choose the readings, styles and thresholds on the Components page."
   },
   "update": {
     "title": "Stay up to date",
     "body": "Argus gets new versions from GitHub Releases. Installers must pass a signature check, and nothing is installed without confirmation.",
     "check": "Check for updates automatically",
     "checkHint": "About a minute after start, then once a day.",
+    "notifyHint": "Uses Windows notifications while Argus is hidden or inactive.",
     "channel": "Update channel",
     "stable": "Stable",
     "beta": "Beta",
@@ -65,18 +70,18 @@
   "privilege": {
     "title": "Privileged service (optional)",
     "body": "By default, Argus runs as a standard user, so it can't read information about some system processes or end or adjust them. The optional privileged service runs in the background as SYSTEM. With it, Argus can:",
+    "bodyElevated": "Argus is running as administrator, so process management does not need the privileged service; kernel sensors and Task Manager replacement still do. The optional privileged service runs in the background as SYSTEM. With it, Argus can:",
     "features": {
       "end": "End, suspend or resume other users' processes (except critical system processes)",
-      "tune": "Set priority and efficiency mode, also automatically through rules",
-      "inspect": "See every process's file locks, network traffic, and disk reads and writes",
-      "control": "Control Windows services and close network connections",
+      "tune": "Set priority and efficiency mode (also through rules), and I/O and memory priority",
+      "inspect": "See file locks, per-process network and disk traffic, and disks' SMART data",
+      "control": "Control and delete Windows services, and close network connections",
       "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
     },
     "risk": "The permission belongs to the current Windows account: any program running under it can use these functions, which amounts to partial administrator rights. Only install it on an account you use yourself.",
     "later": "Installing requires administrator permission. Skip this step to install or uninstall it later in Settings → Permissions.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
-    "manage": "See the details, update or reinstall it in Settings → Permissions.",
-    "elevated": "Argus is running as administrator, so process management does not need the privileged service. Kernel sensors and Task Manager replacement still require it."
+    "manage": "See the details, update or reinstall it in Settings → Permissions."
   },
   "sensors": {
     "title": "Kernel sensors (optional)",
@@ -102,10 +107,12 @@
   "tips": {
     "title": "You're all set",
     "body": "A few ways to get around faster:",
-    "pages": "{keys} switches pages, {search} searches processes",
-    "menu": "Right-click a process to end it, change its priority, turn on efficiency mode or add a rule",
+    "pages": "{keys} or {cycle} switches pages, {search} searches the current page",
+    "menu": "Right-click a process to end it, change its priority, turn on efficiency mode or add a rule; Ctrl + click or Shift + click selects several to act on them at once",
+    "pick": "Drag the crosshair button at the top right onto any window to find its process",
     "drop": "Drop a file or folder onto the window to find the processes using it",
-    "history": "The History page records resource usage and the busiest processes at each moment",
+    "history": "The History page records resource usage and the busiest processes at each moment; Watch process in a process's context menu keeps recording that program's readings",
+    "ai": "Turn on Settings → AI access to let AI clients on this computer read processes, performance and history through MCP",
     "reopen": "This guide can be reopened anytime from the About page."
   },
   "administrator": "Allow Argus to run automatically as administrator to manage other users’ processes and startup items. Off by default; Windows requests authorization when first enabled."

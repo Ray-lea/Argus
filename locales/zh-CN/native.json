@@ -8,6 +8,7 @@
     "sentences": "{first}{second}",
     "unexplained": "原因未知。",
     "failed": "操作未能完成，原因未知。",
+    "settingsUnread": "未能读取设置文件，本次运行暂停此功能，重新启动 Argus 后恢复。",
     "io": {
       "notFound": "找不到文件或文件夹。",
       "permissionDenied": "拒绝访问。",

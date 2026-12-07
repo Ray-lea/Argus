@@ -1,0 +1,32 @@
+{
+  "about": "检查任务栏监控的字体：组件页任务栏分组的字体卡片（默认、自选、未安装、不适用的符号字体），替身任务栏上按所选字体绘制的读数，以及以 `role: taskbar` 打开的字体对话框（说明文字、默认项的名称、以所选字体绘制的任务栏预览、应用与取消）。“Contoso Sans”是不存在的字体名；Georgia、Courier New 与 Wingdings 随 Windows 安装。依赖测试控制 `taskbarMonitor`、`reveal`、`dialog` 与检查字段 `monitors.taskbarFont`。",
+  "window": [1100, 900],
+  "steps": [
+    {"note":"the default family on the card and on the stand-in taskbar"},
+    {"control":{"page":"components"}},
+    {"control":{"taskbarMonitor":{"enabled":true,"metrics":["cpu","memory","network"]}},"wait":1500},
+    {"control":{"reveal":"taskbarFormat-standard","pointerOutside":true},"wait":600,"inspect":"layout","label":"default","expect":{"monitors.taskbarFont":""},"capture":"card-default-dark"},
+    {"captureWindow":{"name":"taskbar-default-dark","class":"ArgusTestTaskbar"}},
+    {"note":"a family of one's own sets the readings in it"},
+    {"control":{"taskbarMonitor":{"font":" Courier New "},"pointerOutside":true},"wait":1200,"inspect":"layout","label":"courier","expect":{"monitors.taskbarFont":"Courier New"},"capture":"card-courier-dark"},
+    {"captureWindow":{"name":"taskbar-courier-dark","class":"ArgusTestTaskbar"}},
+    {"note":"a family the system lacks, and a symbol font: the default stands in, the card says why"},
+    {"control":{"taskbarMonitor":{"font":"Contoso Sans"},"pointerOutside":true},"wait":1200,"inspect":"layout","label":"missing","expect":{"monitors.taskbarFont":"Contoso Sans"},"capture":"card-missing-dark"},
+    {"captureWindow":{"name":"taskbar-missing-dark","class":"ArgusTestTaskbar"}},
+    {"control":{"taskbarMonitor":{"font":"Wingdings"},"pointerOutside":true},"wait":1200,"capture":"card-unsuitable-dark"},
+    {"captureWindow":{"name":"taskbar-unsuitable-dark","class":"ArgusTestTaskbar"}},
+    {"note":"the dialog for the taskbar: its default row, a family picked in its preview, applied with Enter"},
+    {"control":{"taskbarMonitor":{"font":""}},"wait":800},
+    {"control":{"dialog":"fonts","args":{"role":"taskbar"}},"wait":1200,"inspect":"layout","label":"dialog","expect":{"dialog.kind":"fonts"},"capture":"dialog-default-dark"},
+    {"control":{"preference":{"dialog.picked":"Georgia"}},"wait":500,"capture":"dialog-georgia-dark"},
+    {"control":{"keys":["enter"]},"wait":1200,"inspect":"layout","label":"applied","expect":{"dialog":null,"monitors.taskbarFont":"Georgia"},"capture":"card-georgia-dark"},
+    {"captureWindow":{"name":"taskbar-georgia-dark","class":"ArgusTestTaskbar"}},
+    {"note":"light: a pick cancelled leaves the family as it was"},
+    {"control":{"theme":"light","pointerOutside":true},"wait":900},
+    {"control":{"dialog":"fonts","args":{"role":"taskbar"}},"wait":1200},
+    {"control":{"preference":{"dialog.picked":"Courier New"}},"wait":500,"capture":"dialog-courier-light"},
+    {"control":{"keys":["escape"]},"wait":800,"inspect":"layout","label":"cancelled","expect":{"dialog":null,"monitors.taskbarFont":"Georgia"},"capture":"card-georgia-light"},
+    {"captureWindow":{"name":"taskbar-georgia-light","class":"ArgusTestTaskbar"}},
+    {"control":{"taskbarMonitor":{"font":"","enabled":false}},"wait":800}
+  ]
+}

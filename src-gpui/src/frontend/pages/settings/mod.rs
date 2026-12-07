@@ -6,7 +6,7 @@
 //! in a submodule named for its section. `cards` holds the card frames and
 //! controls the sections share (other pages build their cards with them
 //! too), and `results` what the host's answers to settings commands change.
-use super::section_rail::RailEntry;
+use super::section_rail::{RailEntry, RailSection, SectionCard};
 use super::*;
 use crate::frontend::widgets::Tone;
 use crate::updater::UpdatePhase;
@@ -15,6 +15,7 @@ mod ai;
 mod animation;
 mod cards;
 mod data;
+mod fonts;
 mod hotkey;
 mod language;
 mod privilege;
@@ -23,6 +24,9 @@ mod rules;
 mod shortcuts;
 mod startup;
 mod update;
+
+pub(in crate::frontend) use animation::AdapterListing;
+pub(in crate::frontend) use cards::BODY_INDENT;
 
 pub(super) const SECTIONS: [&str; 9] = [
     "language",
@@ -55,7 +59,7 @@ pub(super) fn short_time(ms: i64) -> String {
     let Ok(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)) else {
         return label("format.missing");
     };
-    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
+    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
     let value = value.to_offset(offset);
     format!(
         "{:02}-{:02} {:02}:{:02}",
@@ -112,6 +116,7 @@ impl Desktop {
                 window,
                 cx,
             );
+            self.read_graphics_adapters(cx);
         }
         self.request(
             crate::app_command::AppCommand::RuleStats,
@@ -186,70 +191,77 @@ impl Desktop {
         if self.nav.located.is_some() || self.nav.focus_rule.is_some() {
             window.request_animation_frame();
         }
-        let sections = SECTIONS
-            .into_iter()
-            .enumerate()
-            .map(|(index, section)| self.settings_section_view(index, section, window, cx))
-            .collect();
         let pending_update = self.held.updates.get().is_some_and(|status| {
             matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available)
                 && status.version.is_some()
         });
-        let entries = SECTIONS
-            .map(|section| RailEntry {
-                key: section,
-                name: label(&format!("settings.sections.{section}")),
-                icon: section_icon(section),
-                dot: (section == "update").then_some(pending_update),
+        let sections = SECTIONS
+            .into_iter()
+            .map(|section| RailSection {
+                entry: RailEntry {
+                    key: section,
+                    name: label(&format!("settings.sections.{section}")),
+                    icon: section_icon(section),
+                    dot: (section == "update").then_some(pending_update),
+                },
+                cards: self.settings_section_cards(section, window, cx),
+                overlays: Vec::new(),
             })
-            .into();
+            .collect();
         self.section_page(
             "settings",
             |this| &mut this.nav.settings_rail,
-            entries,
             sections,
             window,
             cx,
         )
     }
 
-    fn settings_section_view(
+    fn settings_section_cards(
         &mut self,
-        index: usize,
         section: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let p = self.nav.palette;
-        let mut cards: Vec<AnyElement> = vec![];
+    ) -> Vec<SectionCard> {
+        let mut cards: Vec<SectionCard> = vec![];
         match section {
             "language" => {
-                cards.push(self.setting(
-                    "language",
-                    self.glyph("GlobeIcon"),
-                    label("settings.language.title"),
-                    None,
-                    None,
-                    vec![self.language_select("settings-language", cx)],
+                let lang_title = label("settings.language.title");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "language",
+                        self.glyph("GlobeIcon"),
+                        lang_title.clone(),
+                        None,
+                        None,
+                        vec![self.language_select("settings-language", cx)],
+                    ),
+                    [lang_title],
                 ));
                 let themes = ["system", "light", "dark"]
                     .map(|value| (value, label(&format!("settings.theme.{value}"))));
                 let theme = String::from(self.held.settings.theme);
-                cards.push(self.setting(
-                    "theme",
-                    self.glyph("ThemeIcon"),
-                    label("settings.theme.title"),
-                    None,
-                    None,
-                    vec![self.setting_choices(
+                let theme_title = label("settings.theme.title");
+                let mut theme_terms = vec![theme_title.clone()];
+                theme_terms.extend(themes.iter().map(|(_, text)| text.clone()));
+                cards.push(SectionCard::new(
+                    self.setting(
                         "theme",
-                        &theme,
-                        &themes,
-                        Some(|theme| crate::app_command::UiCommand::SetTheme {
-                            theme: serde_json::from_value(json!(theme)).unwrap_or_default(),
-                        }),
-                        cx,
-                    )],
+                        self.glyph("ThemeIcon"),
+                        theme_title,
+                        None,
+                        None,
+                        vec![self.setting_choices(
+                            "theme",
+                            &theme,
+                            &themes,
+                            Some(|theme| crate::app_command::UiCommand::SetTheme {
+                                theme: serde_json::from_value(json!(theme)).unwrap_or_default(),
+                            }),
+                            cx,
+                        )],
+                    ),
+                    theme_terms,
                 ));
                 let positions = [("side", "NavSideIcon"), ("top", "NavTopIcon")];
                 cards.push(self.setting_text(
@@ -297,6 +309,8 @@ impl Desktop {
                     window,
                     cx,
                 ));
+                cards.push(self.font_setting(FontRole::Interface, cx));
+                cards.push(self.font_setting(FontRole::Mono, cx));
                 cards.push(self.setting_text(
                     "vitalsMode",
                     "GaugeIcon",
@@ -371,13 +385,21 @@ impl Desktop {
                         this.open_dialog("shortcuts", json!({}), window, cx)
                     }))
                     .into_any_element();
-                cards.push(self.setting(
-                    "shortcuts",
-                    self.glyph("KeyboardIcon"),
-                    label("settings.shortcuts.title"),
-                    None,
-                    None,
-                    vec![view],
+                let shortcuts_title = label("settings.shortcuts.title");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "shortcuts",
+                        self.glyph("KeyboardIcon"),
+                        shortcuts_title.clone(),
+                        None,
+                        None,
+                        vec![view],
+                    ),
+                    [
+                        shortcuts_title,
+                        label("settings.shortcuts.view"),
+                        label("settings.shortcuts.scope"),
+                    ],
                 ));
             }
             "privilege" => {
@@ -468,23 +490,31 @@ impl Desktop {
             "update" => self.update_cards(&mut cards, window, cx),
             _ => {}
         }
-        div()
-            .id(SharedString::from(format!("settings-{section}")))
-            .w_full()
-            .flex()
-            .flex_col()
-            .flex_shrink_0()
-            .gap(px(4.))
-            .child(
-                div()
-                    .mt(px(if index == 0 { 6. } else { 28. }))
-                    .mb(px(6.))
-                    .text_size(theme::font(14.))
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .text_color(p.ink)
-                    .child(label(&format!("settings.sections.{section}"))),
-            )
-            .children(cards)
-            .into_any_element()
+        cards
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_time;
+
+    #[test]
+    fn short_time_uses_each_dates_local_offset() {
+        // January and July exercise both offsets in DST zones.
+        for seconds in [1_768_478_400, 1_784_116_800] {
+            let value = time::OffsetDateTime::from_unix_timestamp(seconds).unwrap();
+            let expected = value
+                .to_offset(time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC));
+            assert_eq!(
+                short_time(seconds * 1000),
+                format!(
+                    "{:02}-{:02} {:02}:{:02}",
+                    u8::from(expected.month()),
+                    expected.day(),
+                    expected.hour(),
+                    expected.minute()
+                )
+            );
+        }
     }
 }

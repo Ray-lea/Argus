@@ -42,20 +42,11 @@ pub fn same_executable_name(left: &str, right: &str) -> bool {
     }
 }
 
-/// Case-insensitive substring match against an already lowercased `needle_lower`,
-/// avoiding heap allocation when both strings are ASCII.
-pub fn contains_folded(haystack: &str, needle_lower: &str) -> bool {
-    if needle_lower.is_empty() {
-        return true;
-    }
-    if haystack.is_ascii() && needle_lower.is_ascii() {
-        return haystack.len() >= needle_lower.len()
-            && haystack
-                .as_bytes()
-                .windows(needle_lower.len())
-                .any(|window| window.eq_ignore_ascii_case(needle_lower.as_bytes()));
-    }
-    haystack.to_lowercase().contains(needle_lower)
+/// Case-insensitive substring match against a `needle` already folded with
+/// [`crate::search_fold::fold`], avoiding heap allocation when both strings
+/// are ASCII.
+pub fn contains_folded(haystack: &str, needle: &str) -> bool {
+    crate::search_fold::contains(haystack, needle)
 }
 
 /// Checks whether decimal `pid` starts with `prefix` without heap allocation.

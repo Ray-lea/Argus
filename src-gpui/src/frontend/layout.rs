@@ -45,6 +45,10 @@ const SEARCH_HINT: &str = "Ctrl+F";
 /// The search box's share of the window's width, between its placeholder's
 /// width and `searchWidth`.
 const SEARCH_SHARE: f32 = 0.3;
+
+fn search_fit_key(placeholder: &str, font_epoch: u32) -> String {
+    format!("{font_epoch}|{placeholder}")
+}
 /// The refresh rates on offer, in milliseconds.
 const INTERVALS: [u64; 4] = [500, 1000, 2000, 5000];
 
@@ -892,7 +896,10 @@ impl Desktop {
             let left = regions[0].right() + px(8.);
             // The row's 4 px inset before the caption buttons, and 8 px more.
             let right = regions[2].right() - px(12.);
-            if right > left {
+            if right <= left {
+                // No room for the box: forget where it was drawn last.
+                self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
+            } else {
                 let filled = !self.process.query.trim().is_empty();
                 let focused = self
                     .process
@@ -1184,7 +1191,7 @@ impl Desktop {
             .items_center()
             .h(px(32.))
             .flex_shrink_0()
-            .font_family(theme::display_font(cx))
+            .font_family(theme::display_font())
             .text_size(theme::font(20.))
             .font_weight(theme::LABEL_WEIGHT)
             .text_color(p.ink)
@@ -1459,19 +1466,20 @@ impl Desktop {
             })
     }
     /// The narrowest the search box gets: its placeholder and the room around
-    /// it (`--fit` in the interface's SearchBox), measured once per text and size.
+    /// it (`--fit` in the interface's SearchBox), measured for the current face and size.
     fn search_fit(&self, window: &Window, cx: &App) -> Pixels {
         let placeholder = label(self.search_placeholder());
         let size = theme::font(13.);
+        let key = search_fit_key(&placeholder, theme::font_epoch());
         if let Some((text, at, fit)) = self.nav.search_fit.borrow().as_ref()
-            && *text == placeholder
+            && *text == key
             && *at == size
         {
             return *fit;
         }
         // The icon and padding on the left, padding on the right, the borders.
         let fit = theme::text_width(&placeholder, size, window, cx).ceil() + px(34. + 12. + 2.);
-        *self.nav.search_fit.borrow_mut() = Some((placeholder, size, fit));
+        *self.nav.search_fit.borrow_mut() = Some((key, size, fit));
         fit
     }
     /// Keeps the page bar inside the window, as the interface's `fitToolbar`:
@@ -1493,9 +1501,10 @@ impl Desktop {
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
         let key = format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.nav.page,
             self.nav.font_size,
+            theme::font_epoch(),
             navigation_at_top,
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
@@ -1603,12 +1612,17 @@ impl Desktop {
         }
     }
     /// What can be done to the selected service, after the services filter.
+    /// The service is looked up among the rows the list shows: a selected
+    /// service that the filter or the search hides stays selected, but, as
+    /// on the process page (`open_selected_action`), nothing acts on a row
+    /// that does not show.
     fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let services = self.net_lists.services.as_ref();
         let selected = self.process.selected.get(&Page::Services).and_then(|name| {
-            services?
+            self.process
+                .rows
                 .iter()
-                .find(|service| service.name == *name)
+                .find(|row| row.key == *name)
+                .and_then(|row| row.service_info())
                 .map(|service| &**service)
         });
         let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
@@ -2409,6 +2423,13 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
 mod navigation_marker_tests {
     use super::navigation_content_bounds;
     use gpui_kit::gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn search_width_expires_when_only_the_font_family_changes() {
+        use super::search_fit_key;
+        assert_ne!(search_fit_key("Search", 10), search_fit_key("Search", 11));
+        assert_ne!(search_fit_key("Search", 11), search_fit_key("Find", 11));
+    }
 
     #[test]
     fn scrolling_an_entry_keeps_the_indicator_at_its_centre() {

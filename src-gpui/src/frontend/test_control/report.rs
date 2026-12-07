@@ -116,13 +116,14 @@ impl Desktop {
                         .count()
                 })
                 .sum::<usize>();
-            // The search box (on pages that have one) and the page bar's end
-            // controls take the pointer; the bar's stretch drags the window.
+            // The search box (on pages that have one, when the title row has
+            // room for it) and the page bar's end controls take the pointer;
+            // the bar's stretch drags the window.
             let bar = *self.nav.bar_regions.borrow();
+            let search = self.nav.toolbar_regions.borrow()[1];
             let actions_are_client = (!self.has_search()
-                || window
-                    .window_control_area_at(self.nav.toolbar_regions.borrow()[1].center())
-                    .is_none())
+                || search.size.width <= px(0.)
+                || window.window_control_area_at(search.center()).is_none())
                 && window.window_control_area_at(bar[0].center()).is_none();
             let stretch_drags =
                 window.window_control_area_at(bar[2].center()) == Some(WindowControlArea::Drag);

@@ -199,7 +199,7 @@
   left: 0;
   width: var(--dw);
   height: calc(var(--dw) * 9 / 16);
-  overflow: hidden;
+  overflow: clip;
   border-radius: calc(15px / var(--k));
   transform: scale(var(--k));
   transform-origin: 0 0;
@@ -227,13 +227,13 @@
   transform: translate(-50%, -50%) scale(var(--k));
   transform-origin: 50% 50%;
 }
-:root:has(.stage.is-full) {
+:root.is-stage-full {
   overflow: hidden;
 }
 .wallpaper {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   background: var(--wall);
   pointer-events: none;
 }
@@ -280,8 +280,20 @@
   width: var(--ww);
   height: var(--wh);
 }
-/* Unopened while it waits for the demo to come alive (windowWait.ts). */
-:root[data-window-wait] .window {
+/* While the tour has the window, a clear sheet over it holds the pointer: no
+   hover inside, and the wheel scrolls the page. A press hands the window over
+   and is passed on to what is under the sheet (HeroTour.tsx). */
+.stage[data-touring] .window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
+/* Unopened while it waits for the demo to come alive (windowWait.ts). What it
+   holds is hidden rather than the window itself: Chrome gives a hidden element
+   none of the layers its opening animates, and then plays the opening on the
+   main thread even once it shows, where long tasks hold it. */
+:root[data-window-wait] .window > * {
   visibility: hidden;
 }
 /* Resize borders: 8 px wide, mostly outside the frame, corners on top. */
@@ -343,10 +355,10 @@
   bottom: -6px;
   cursor: nwse-resize;
 }
-.window:has(.is-max, .is-tray) .win-edge {
+.window:has(> .argus-app.is-max, > .argus-app.is-tray) .win-edge {
   display: none;
 }
-.window:has(.is-max) {
+.window:has(> .argus-app.is-max) {
   top: 0;
   left: 0;
   width: var(--dw);
@@ -492,18 +504,18 @@
     margin 200ms var(--ease-fluent),
     background-color 200ms;
 }
-.stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus {
+.stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus {
   background: rgb(255 255 255 / 0.06);
 }
-:root[data-theme="light"] .stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus {
+:root[data-theme="light"] .stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus {
   background: rgb(0 0 0 / 0.05);
 }
-.stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus::after {
+.stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus::after {
   width: 16px;
   margin-left: -8px;
   background: var(--accent);
 }
-.stage:has([data-window="exited"]) .tb-argus {
+.stage:has(> .desk > .window > .argus-app[data-window="exited"]) .tb-argus {
   display: none;
 }
 .tb-folder,
@@ -808,6 +820,43 @@
   z-index: 5;
   pointer-events: none;
 }
+/* How to take the window: beside the visitor's own pointer for a moment, as
+   it moves on the window while the tour plays (HeroTour.tsx places it). */
+.tour-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-solid) 90%, transparent);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms ease,
+    visibility 0s linear 180ms;
+}
+.tour-tip.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 180ms ease,
+    visibility 0s;
+}
+.tour-tip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .tour-cursor {
   position: absolute;
   left: 0;
@@ -991,16 +1040,51 @@
     visibility 0s;
 }
 
-/* Entrance: the copy rises, the window opens the way Windows 11 opens one.
-   The stage rises without the copy's blur: a filter animation plays on the
-   main thread, where hydration holds it mid-rise until it jumps the window up,
-   while opacity and transform play on the compositor. */
+/* Entrance: the copy rises out of a blur, the window opens the way Windows 11
+   opens one. All of it plays on the compositor, which the main thread's long
+   tasks while the page hydrates cannot hold up: a filter animation plays on
+   the main thread, where the copy and its blur stopped mid-rise and then
+   jumped. So each part of the copy only moves, and over it two layers fade out
+   on the part's own delay: the page's colour, for its fade-in, and a backdrop
+   blur of what is under it. The part itself stays opaque: one that is not is
+   its own backdrop root, and a blur inside it would see only its text, on
+   nothing, and leave it sharp under a glow. The veil can be the page's colour
+   because the copy stands on the plain page. */
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 span,
   .lead,
   .hero .button-row,
   .hero-replace {
+    position: relative;
     animation: hero-rise 800ms var(--ease) both;
+  }
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before,
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+    animation: hero-clear 800ms var(--ease) backwards;
+    animation-delay: inherit;
+  }
+  /* Over the part's ink: the title's descenders reach below its 1.12 lines. */
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before {
+    inset: 0 -0.06em -0.1em;
+    background: var(--bg);
+  }
+  /* Over most of the blur's spread around the part. A blurred and a sharp
+     image cross-faded read sharper than one blur of the same weight, so the
+     blur clears over a little longer than the part takes to rise. */
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+    inset: -12px;
+    backdrop-filter: blur(6px);
+    animation-duration: 1000ms;
+  }
+  /* Small text loses its shape to the blur sooner and regains it later than
+     the title: its blur holds longer, then clears as fast. */
+  :is(.lead, .hero .button-row, .hero-replace)::after {
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
   }
   .hero h1 span:nth-child(2) {
     animation-delay: 70ms;
@@ -1020,8 +1104,9 @@
   .taskbar {
     animation: taskbar-up 600ms var(--ease-fluent) 520ms both;
   }
+  /* Each keyframe interval of breathe steps 24 times: 12 moves a second. */
   .wallpaper {
-    animation: breathe 18s ease-in-out infinite alternate;
+    animation: breathe 18s steps(24, end) infinite alternate;
   }
   @supports (animation-timeline: view()) {
     .wallpaper .petal {
@@ -1033,9 +1118,12 @@
 }
 @keyframes hero-rise {
   from {
-    opacity: 0;
     transform: translateY(24px);
-    filter: blur(6px);
+  }
+}
+@keyframes hero-clear {
+  from {
+    opacity: 1;
   }
 }
 @keyframes stage-rise {
@@ -1055,7 +1143,41 @@
     transform: translateY(100%);
   }
 }
+/* The wallpaper breathes by at most 7 px a second, at the corners of a
+   1920×1080 desk where it shows only its plain colour, and by about half
+   that where the petals are, under their 36 px blur. Moved 12 times a second
+   it looks as smooth as on every frame, while the desk and every backdrop
+   blur over it are composited a fraction as often: moved on every frame, the
+   drift alone kept the compositor and the GPU busy while the demo was in
+   view. The keyframes follow ease-in-out every 2 seconds. */
 @keyframes breathe {
+  from {
+    transform: scale(1) rotate(0deg);
+  }
+  11.111% {
+    transform: scale(1.00147) rotate(0.0367deg);
+  }
+  22.222% {
+    transform: scale(1.00608) rotate(0.1521deg);
+  }
+  33.333% {
+    transform: scale(1.01391) rotate(0.3477deg);
+  }
+  44.444% {
+    transform: scale(1.0243) rotate(0.6074deg);
+  }
+  55.556% {
+    transform: scale(1.0357) rotate(0.8926deg);
+  }
+  66.667% {
+    transform: scale(1.04609) rotate(1.1523deg);
+  }
+  77.778% {
+    transform: scale(1.05392) rotate(1.3479deg);
+  }
+  88.889% {
+    transform: scale(1.05853) rotate(1.4633deg);
+  }
   to {
     transform: scale(1.06) rotate(1.5deg);
   }
@@ -2482,14 +2604,27 @@
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-/* The nickname as script outlines; its box holds the loops and tails. */
+/* The nickname as script outlines, painted through the outline file as a mask
+   (one request instead of the path twice in the HTML and its RSC payload). */
 .thanks-signature {
   display: block;
   max-width: 100%;
   height: auto;
   margin-top: 2px;
   font-size: 3.75rem;
-  fill: currentColor;
+  background: currentColor;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+/* Forced colours would paint the background as Canvas, the page's own colour,
+   and the name would vanish; draw it in the text colour instead. */
+@media (forced-colors: active) {
+  .thanks-signature {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 .thanks-note {
   margin-top: 10px;
@@ -2622,7 +2757,7 @@
   display: grid;
   justify-items: center;
   gap: 14px;
-  overflow: hidden;
+  overflow: clip;
   padding: clamp(48px, 7vw, 96px) 24px;
   border: 1px solid var(--stroke);
   border-radius: 20px;
@@ -2739,7 +2874,7 @@
   height: 10px;
   border-radius: 5px;
   background: var(--surface-2);
-  overflow: hidden;
+  overflow: clip;
 }
 .latency-fill {
   position: absolute;

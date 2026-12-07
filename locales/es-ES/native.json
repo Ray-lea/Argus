@@ -8,6 +8,7 @@
     "sentences": "{first} {second}",
     "unexplained": "Se desconoce la causa.",
     "failed": "No se pudo completar la operación; se desconoce la causa.",
+    "settingsUnread": "No se pudo leer el archivo de configuración, así que esta función queda en pausa hasta que se reinicie Argus.",
     "io": {
       "notFound": "No se encontró el archivo o la carpeta.",
       "permissionDenied": "Acceso denegado.",

@@ -3582,10 +3582,15 @@ impl Interactivity {
                 {
                     let mut scroll_offset = scroll_offset.borrow_mut();
                     let old_scroll_offset = *scroll_offset;
-                    // Wheel notches move by Chromium's line height, whatever the text size.
+                    // Wheel notches move by Chromium's line height, whatever the text size,
+                    // and a page is the part of the scroller in view.
                     let notch = !event.delta.precise() && event.touch_phase == TouchPhase::Moved;
                     let mut delta = if notch {
-                        event.delta.pixel_delta(px(smooth_scroll::PIXELS_PER_LINE))
+                        event.delta.pixel_delta_in(
+                            px(smooth_scroll::PIXELS_PER_LINE),
+                            hitbox.bounds.intersect(&hitbox.content_mask.bounds).size,
+                            window.scale_factor(),
+                        )
                     } else {
                         event.delta.pixel_delta(line_height)
                     };
@@ -3634,8 +3639,10 @@ impl Interactivity {
                     // The innermost scroller that can move takes the event; at
                     // its edge the wheel goes on to the one around it.
                     if notch {
+                        let delta = point(delta_x, delta_y);
                         let target = smooth_scroll::target(key, old_scroll_offset);
-                        let next = clamp(target + point(delta_x, delta_y));
+                        let base = clamp(smooth_scroll::step_from(key, old_scroll_offset, delta));
+                        let next = clamp(base + delta);
                         if next != clamp(target) {
                             smooth_scroll::glide_to(key, old_scroll_offset, next);
                             smooth_scroll::claim();

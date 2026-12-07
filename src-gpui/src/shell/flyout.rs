@@ -109,6 +109,30 @@ pub(crate) fn place(window: super::WindowHandle, x: i32, y: i32, width: i32, hei
     }
 }
 
+/// Moves the flyout's client area to `(x, y)`, physical pixels, keeping its
+/// size and its place in the z-order: a step of a card gliding from one
+/// reading to another.
+pub(crate) fn move_to(window: super::WindowHandle, x: i32, y: i32) {
+    let hwnd = window.0;
+    let (mut frame, mut origin) = (RECT::default(), POINT::default());
+    unsafe {
+        let _ = GetWindowRect(hwnd, &mut frame);
+        let _ = ClientToScreen(hwnd, &mut origin);
+        if (origin.x, origin.y) == (x, y) {
+            return;
+        }
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            x - (origin.x - frame.left),
+            y - (origin.y - frame.top),
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
 /// Brings the flyout window to the foreground.
 pub(crate) fn activate(window: super::WindowHandle) {
     unsafe {

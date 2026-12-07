@@ -5,7 +5,7 @@
 //! lanes, goes to the live process or copies its name and PIDs.
 use super::state::{Section, TableMode};
 use super::*;
-use argus_core::history::{FrameProcess, HistoryFrame, HistoryTable, TableProcess};
+use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
 use widgets::Tone;
 
 /// Points in each process's trend.
@@ -126,6 +126,19 @@ pub(super) trait Recorded {
     /// Its reading by a column's key, as recorded; none where the column is
     /// not recorded for it.
     fn reading(&self, key: &str) -> Option<f64>;
+    /// Its GPU use on one adapter (`gpu.<id>.util`), in percent; none where
+    /// part of its GPU use was recorded without its adapter.
+    fn gpu_on(&self, adapter: &str) -> Option<f64>;
+}
+
+/// The use on `adapter` of the uses recorded by adapter, unless `untold`
+/// use was not.
+fn use_on(uses: &[GpuAdapterUse], untold: f64, adapter: &str) -> Option<f64> {
+    (untold <= 0.).then(|| {
+        uses.iter()
+            .find(|u| u.adapter == adapter)
+            .map_or(0., |u| u.gpu)
+    })
 }
 
 /// A reading that is a number.
@@ -162,6 +175,10 @@ impl Recorded for FrameProcess {
             _ => None,
         }
     }
+
+    fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        use_on(&self.gpu_adapters, f64::from(self.gpu_untold), adapter)
+    }
 }
 
 impl Recorded for TableProcess {
@@ -196,6 +213,10 @@ impl Recorded for TableProcess {
             "handles" => self.handles.map(f64::from),
             _ => None,
         }
+    }
+
+    fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        use_on(&self.gpu_adapters, self.gpu_untold, adapter)
     }
 }
 
@@ -580,10 +601,12 @@ impl Desktop {
             }
             TableMode::Range => {
                 let (from, to) = self.history_table_range();
-                tr!(
-                    "history.table.range",
-                    range = range_label(from, to, to - from < series::HOUR)
-                )
+                // As the tip writes a span: across the change of the offset
+                // each end carries its own, else the start's while the chart
+                // spans such a change.
+                let (range, split) = span_label(from, to, to - from < series::HOUR);
+                let range = with_offset(range, from, self.history_offsets_differ() && !split);
+                tr!("history.table.range", range = range)
             }
         }
     }
@@ -668,7 +691,7 @@ impl Desktop {
             .overlay
             .inputs
             .get("historySearch")
-            .map(|input| input.read(cx).value().trim().to_lowercase())
+            .map(|input| argus_view_logic::search_fold::fold(input.read(cx).value().trim()))
             .unwrap_or_default();
         let searching = !search.is_empty();
         // The order survives restarts (`tableSort.history`).
@@ -1722,7 +1745,9 @@ impl Desktop {
                     ),
                 )
             })
-            .child(if recording_off {
+            .child(if self.held.settings.unread {
+                div().child(label("app.settingsUnread")).into_any_element()
+            } else if recording_off {
                 let text = label("history.off");
                 let (before, rest) = text.split_once("<link>").unwrap_or((&text, ""));
                 let (link, after) = rest.split_once("</link>").unwrap_or((rest, ""));
@@ -1924,7 +1949,52 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{MOMENT, Page, RANGE, tables};
+    use super::{MOMENT, Page, RANGE, local_span, tables};
+    use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    #[test]
+    fn a_range_across_the_fall_back_hour_tells_its_ends_apart() {
+        crate::catalog::register();
+        // The night daylight saving time ends at UTC-07:00: 01:30 comes
+        // twice, an hour apart, the second time at UTC-08:00.
+        let daylight = UtcOffset::from_hms(-7, 0, 0).unwrap();
+        let standard = UtcOffset::from_hms(-8, 0, 0).unwrap();
+        let day = Date::from_calendar_date(2026, Month::November, 1).unwrap();
+        let utc = |hour, minute| {
+            PrimitiveDateTime::new(day, Time::from_hms(hour, minute, 0).unwrap()).assume_utc()
+        };
+        let labels = [daylight, standard].map(crate::regional::offset_label);
+        let (from, to) = (
+            utc(8, 30).to_offset(daylight),
+            utc(9, 30).to_offset(standard),
+        );
+        // By the clock alone, the two ends read the same.
+        assert_eq!((from.hour(), from.minute()), (to.hour(), to.minute()));
+        let (range, split) = local_span(from, to, false);
+        assert!(split, "{range}");
+        // Each end carries its own offset.
+        for offset in &labels {
+            assert_eq!(
+                range.matches(offset.as_str()).count(),
+                1,
+                "{offset} in {range}"
+            );
+        }
+        // Within one offset, on one day or across two, the clock tells the
+        // ends apart and no offset is added.
+        for (start, end) in [
+            (utc(8, 10), utc(8, 40)),
+            (utc(8, 10), utc(8, 40) + time::Duration::DAY),
+        ] {
+            let (range, split) =
+                local_span(start.to_offset(daylight), end.to_offset(daylight), false);
+            assert!(!split, "{range}");
+            assert!(
+                labels.iter().all(|offset| !range.contains(offset.as_str())),
+                "{range}"
+            );
+        }
+    }
 
     #[test]
     fn every_column_header_sorts() {

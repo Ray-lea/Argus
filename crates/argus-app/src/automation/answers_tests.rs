@@ -153,6 +153,32 @@ fn ask(fake: &Fake, query: Query) -> Result<Value, Refused> {
     answer(&query, fake)
 }
 
+fn recorded_answer(
+    tag: &str,
+    query: Query,
+    record: impl FnOnce(&mut history::HistoryRecorder),
+) -> Value {
+    let dir = std::env::temp_dir().join(format!("argus-mcp-{tag}-{}", std::process::id()));
+    history::prepare_directory(&dir, None).unwrap();
+    let mut fake = machine();
+    fake.history = Some(dir.clone());
+    let mut recorder = history::HistoryRecorder::new(dir.clone());
+    record(&mut recorder);
+    let result = ask(&fake, query);
+    drop(recorder);
+    std::fs::remove_dir_all(dir).unwrap();
+    result.unwrap()
+}
+
+fn record_cpu(recorder: &mut history::HistoryRecorder, timestamp: i64, cpu: f32) {
+    let mut sample = Snapshot {
+        timestamp,
+        ..Default::default()
+    };
+    sample.system.cpu = cpu;
+    recorder.record(&sample);
+}
+
 fn keys(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
@@ -250,6 +276,46 @@ fn paths_write_the_users_folders_as_variables() {
 }
 
 #[test]
+fn shared_program_paths_omit_the_file_servers_address() {
+    for (program, private) in [
+        (r"\\192.0.2.44\software\viewer.exe", "192.0.2.44"),
+        (
+            r"\\?\UNC\ContosoServer\software\viewer.exe",
+            "ContosoServer",
+        ),
+        (r"D:\Users\ContosoOther\viewer.exe", "ContosoOther"),
+    ] {
+        let mut fake = machine();
+        fake.startup[0].path = Some(program.into());
+        let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+        let process = snapshot
+            .processes
+            .iter_mut()
+            .find(|p| p.pid == 100)
+            .unwrap();
+        process.path = Some(program.into());
+        for query in [Query::Startup, Query::Process { pid: 100 }] {
+            let reply = ask(&fake, query).unwrap().to_string();
+            assert!(reply.contains("viewer.exe"));
+            assert!(!reply.contains(private));
+        }
+    }
+}
+
+#[test]
+fn startup_reports_administrative_access_for_a_current_user_task() {
+    let mut fake = machine();
+    fake.startup[0].location = "userTask";
+    for needs_admin in [false, true] {
+        fake.startup[0].machine = needs_admin;
+        let reply = ask(&fake, Query::Startup).unwrap();
+        let item = &reply["items"][0];
+        assert_eq!(item["needsAdmin"], needs_admin);
+        assert!(item.get("allUsers").is_none());
+    }
+}
+
+#[test]
 fn processes_are_sorted_limited_and_grouped_by_name() {
     let fake = machine();
     let top = ask(
@@ -311,6 +377,31 @@ fn a_process_names_its_parent_and_children() {
     assert_eq!(browser["startedAt"], "2026-12-04T14:31:05+08:00");
     let gone = ask(&fake, Query::Process { pid: 999 }).unwrap_err();
     assert_eq!(gone.0, Refusal::Unavailable);
+}
+
+#[test]
+fn client_names_strip_controls_fold_whitespace_and_bound_unicode() {
+    let mut snapshot = Snapshot {
+        processes: vec![
+            row(100, 4, "Contoso.exe", 0., 0),
+            row(101, 100, "argus.exe", 0., 0),
+        ],
+        ..Default::default()
+    };
+    let name = |s: &Snapshot| client_of(s, 101);
+    let controls = "\0\u{85}\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
+    let (left, right, wide) = ("程", "序", "界"); // i18n-ignore: synthetic descriptions.
+    snapshot.processes[0].description =
+        Some(format!("  {left}{controls}{right}  \u{2003} Contoso  ").into());
+    assert_eq!(name(&snapshot), Some(format!("{left}{right} Contoso")));
+    snapshot.processes[0].description = Some(wide.repeat(64).into());
+    assert_eq!(name(&snapshot).unwrap(), wide.repeat(64));
+    snapshot.processes[0].description = Some(wide.repeat(65).into());
+    assert_eq!(name(&snapshot).unwrap(), format!("{}…", wide.repeat(63)));
+    snapshot.processes[0].description = Some(controls.into());
+    assert_eq!(name(&snapshot).as_deref(), Some("Contoso.exe"));
+    snapshot.processes[0].name = controls.into();
+    assert_eq!(name(&snapshot), None);
 }
 
 #[test]
@@ -414,7 +505,14 @@ fn what_is_not_there_yet_is_refused_as_unavailable() {
 #[test]
 fn ranges_must_run_forward_and_stay_within_400_days() {
     let fake = machine();
-    for (from, to) in [(NOW, NOW), (NOW, NOW - 1), (NOW - MAX_RANGE_MS - 1, NOW)] {
+    for (from, to) in [
+        (NOW, NOW),
+        (NOW, NOW - 1),
+        (NOW - MAX_RANGE_MS - 1, NOW),
+        (i64::MIN, i64::MAX),
+        (i64::MIN + 1, i64::MAX - 1),
+        (i64::MAX, i64::MIN),
+    ] {
         assert_eq!(
             ask(&fake, Query::HistoryEvents { from, to, limit: 5 })
                 .unwrap_err()
@@ -422,6 +520,140 @@ fn ranges_must_run_forward_and_stay_within_400_days() {
             Refusal::Invalid
         );
     }
+    assert!(range(i64::MIN, i64::MIN + MAX_RANGE_MS).is_ok());
+    assert!(range(i64::MAX - MAX_RANGE_MS, i64::MAX).is_ok());
+}
+
+#[test]
+fn default_series_returns_cpu_values_from_a_recorded_day() {
+    let query = crate::automation::tools::query(
+        "get_history_series",
+        &serde_json::json!({"keys": ["cpu"]}),
+        NOW,
+        &|_| 0,
+    )
+    .unwrap();
+    let result = recorded_answer("day", query, |rec| {
+        for at in [NOW - 20_000, NOW - 15_000, NOW - 10_000] {
+            record_cpu(rec, at, 37.);
+        }
+    });
+    let at = result["at"].as_array().unwrap();
+    let means = result["series"]["cpu"]["mean"].as_array().unwrap();
+    assert!(!at.is_empty() && at.len() <= 60);
+    assert_eq!(means.len(), at.len());
+    assert!(means.iter().any(|v| v.as_f64() == Some(37.)));
+    assert_eq!(result["bucketSeconds"], 1800);
+}
+
+#[test]
+fn long_series_combines_core_buckets_and_keeps_gaps() {
+    let from = NOW - MAX_RANGE_MS;
+    let query = Query::HistorySeries {
+        keys: [
+            "cpu",
+            "cpuPeak",
+            "cpuKernel",
+            "cpuClock",
+            "cpuPower",
+            "cpuTemp",
+            "cpuVoltage",
+            "memUsed",
+        ]
+        .map(String::from)
+        .to_vec(),
+        from,
+        to: NOW,
+        points: 2,
+    };
+    let result = recorded_answer("long", query, |rec| {
+        for (at, cpu) in [
+            (from + 5000, 20.),
+            (from + 86_400_000, 60.),
+            (NOW - 15_000, 80.),
+            (NOW - 10_000, 80.),
+        ] {
+            record_cpu(rec, at, cpu);
+        }
+    });
+    assert_eq!(
+        result["at"],
+        json!([iso(from, 8 * 3600), iso(from + MAX_RANGE_MS / 2, 8 * 3600)])
+    );
+    assert_eq!(result["bucketSeconds"], MAX_RANGE_MS / 2 / 1000);
+    assert_eq!(result["series"]["cpu"]["mean"], json!([40., 80.]));
+    assert_eq!(result["series"]["cpu"]["max"], json!([60., 80.]));
+    assert_eq!(result["series"]["cpuVoltage"]["mean"], json!([null, null]));
+    assert_eq!(result["series"]["cpuVoltage"]["max"], json!([null, null]));
+    assert!(!result["gaps"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn half_second_series_keeps_the_mean_and_peak_within_the_point_limit() {
+    let from = NOW - 4000;
+    for (tag, points) in [("dense", 4), ("raw", 20)] {
+        let query = Query::HistorySeries {
+            keys: vec!["cpu".into(), "cpuClock".into()],
+            from,
+            to: NOW,
+            points,
+        };
+        let result = recorded_answer(tag, query, |rec| {
+            for i in 0..=8 {
+                let mut sample = Snapshot {
+                    timestamp: from + i * 500,
+                    ..Default::default()
+                };
+                sample.system.cpu = if i % 2 == 0 { 20. } else { 80. };
+                sample.hardware.cpu_mhz = (i == 0).then_some(1500);
+                rec.record(&sample);
+            }
+        });
+        let cpu = &result["series"]["cpu"];
+        let n = result["at"].as_array().unwrap().len();
+        assert!(n > 0 && n <= points);
+        assert_eq!(cpu["max"].as_array().unwrap().len(), n);
+        if points == 4 {
+            assert_eq!(cpu["mean"], json!([50., 50., 50., 40.]));
+            assert_eq!(cpu["max"], json!([80., 80., 80., 80.]));
+            let clock = &result["series"]["cpuClock"];
+            assert_eq!(clock["mean"], json!([1500., null, null, null]));
+            assert_eq!(clock["max"], clock["mean"]);
+        } else {
+            assert_eq!(n, 9);
+            assert_eq!(cpu["max"], cpu["mean"]);
+        }
+    }
+}
+
+#[test]
+fn historical_memory_ranking_selects_before_the_500_row_limit() {
+    let from = NOW - 10_000;
+    let query = Query::HistoryProcesses {
+        from,
+        to: NOW,
+        sort: HistorySort::Memory,
+        limit: 1,
+    };
+    let result = recorded_answer("rank", query, |rec| {
+        rec.configure(history::Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        let mut sample = Snapshot {
+            timestamp: from,
+            processes: (1..=500)
+                .map(|pid| row(pid, 0, "worker.exe", 5., 1))
+                .collect(),
+            ..Default::default()
+        };
+        sample.processes.push(row(501, 0, "large.exe", 0., 800));
+        rec.record(&sample);
+        rec.stop(false);
+    });
+    assert_eq!(result["listed"], 500);
+    assert_eq!(result["processes"][0]["pid"], 501);
+    assert_eq!(result["processes"][0]["memoryPeakMiB"], 800.);
 }
 
 #[test]

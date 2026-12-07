@@ -163,7 +163,6 @@ impl Desktop {
                 value,
                 unit,
                 Some(charts::net_rate(bytes, !bits)),
-                cx,
             )
         };
         let stats = vec![
@@ -233,7 +232,7 @@ impl Desktop {
             (label("performance.network.mac"), mac),
         ];
         vec![
-            self.perf_head(device.title.clone(), Some(device.model.clone()), None, cx),
+            self.perf_head(device.title.clone(), Some(device.model.clone()), None),
             self.chart_view(
                 "network-throughput",
                 &[

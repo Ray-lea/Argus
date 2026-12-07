@@ -1,0 +1,11 @@
+{
+  "about": "用 query 清空进程列表，通过 keys 发送导航键。inspectLayout 核对行数和选择，再清空搜索核对原有进程。",
+  "window": [1000,680],
+  "steps": [
+    {"control":{"sample":{"set":{"/processes":[{"pid":10,"name":"Alpha.exe","createTime":10},{"pid":20,"name":"Beta.exe","createTime":20},{"pid":30,"name":"Gamma.exe","createTime":30},{"pid":40,"name":"Delta.exe","createTime":40},{"pid":50,"name":"Epsilon.exe","createTime":50},{"pid":60,"name":"Zeta.exe","createTime":60}],"/system/processCount":6}}},"wait":400},
+    {"control":{"page":"processes","view":"list","details":"closed","pointerOutside":true},"inspect":"layout","label":"rows-before-navigation","expect":{"visibility.pids":[10,20,30,40,50,60]}},
+    {"control":{"query":"e1-no-such-process","pointerOutside":true},"inspect":"layout","label":"empty-before-navigation","expect":{"processTree.visibleRows":0}},
+    {"control":{"keys":["up","pageup","end","down","pagedown","home"]},"inspect":"layout","label":"empty-after-navigation","expect":{"processTree.visibleRows":0,"selectedRow":null}},
+    {"control":{"query":"","pointerOutside":true},"inspect":"layout","label":"rows-back-after-navigation","expect":{"visibility.pids":[10,20,30,40,50,60]}}
+  ]
+}

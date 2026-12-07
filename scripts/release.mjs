@@ -695,8 +695,20 @@ function cmdVerify([tag]) {
   requirePubkey();
   // Before pushing, the files checked above must be the ones the tag carries.
   // In the workflow the checkout is the tagged commit itself, so this holds.
-  const tagged = tryGit("rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`);
-  if (tagged && tagged !== tryGit("rev-parse", "HEAD")) {
+  const requiredGit = (args, missingTagMessage) => {
+    try {
+      return git(...args);
+    } catch (error) {
+      if (missingTagMessage && error.status === 1) fail(missingTagMessage);
+      const command = `git ${args.join(" ")}`;
+      fail(t(`${command} 执行失败：${error.message}`, `${command} failed: ${error.message}`));
+    }
+  };
+  const tagged = requiredGit(
+    ["rev-parse", "-q", "--verify", `refs/tags/${tag}^{commit}`],
+    t(`标签 ${tag} 不存在或未指向提交`, `Tag ${tag} does not exist or does not point to a commit`),
+  );
+  if (tagged !== requiredGit(["rev-parse", "HEAD"])) {
     fail(
       t(
         `标签 ${tag} 没有指向当前提交。修改发布提交后用 git tag -fa ${tag} -m "Argus ${tag}" 移动标签`,
@@ -705,8 +717,8 @@ function cmdVerify([tag]) {
     );
   }
   const files = [CARGO_TOML, "Cargo.lock", ...VERSION_FILES, ...CHANGELOGS];
-  const changed = tryGit("status", "--porcelain", "--", ...files);
-  if (changed)
+  const changed = requiredGit(["status", "--porcelain", "--", ...files]);
+  if (changed !== "")
     fail(
       t(
         `以下文件有未提交的改动，标签里没有这些改动：\n${changed}\n用 git commit --amend 提交后移动标签`,

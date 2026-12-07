@@ -11,6 +11,8 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) available: Pixels,
     pub(super) process_columns: columns::Preferences,
     pub(super) font_size: Pixels,
+    /// The families in use when the widths were measured (`theme::font_epoch`).
+    pub(super) font_epoch: u32,
     pub(super) locale: argus_core::i18n::Locale,
     pub(super) byte_unit: ByteUnit,
     pub(super) bits: bool,
@@ -120,6 +122,7 @@ impl NativeTable {
             available: px(0.),
             process_columns: columns::Preferences::default(),
             font_size: px(0.),
+            font_epoch: 0,
             locale: argus_core::i18n::locale(),
             byte_unit: ByteUnit::current(),
             bits: false,
@@ -505,7 +508,7 @@ impl TableDelegate for NativeTable {
                     .gap_1()
                     .text_size(theme::font(15.))
                     .line_height(relative(1.25))
-                    .font_family(theme::display_font(cx))
+                    .font_family(theme::display_font())
                     .text_color(p.ink)
                     .whitespace_nowrap()
                     .max_w_full()

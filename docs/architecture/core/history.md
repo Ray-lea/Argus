@@ -21,6 +21,7 @@
 | `recorder.rs` | 录制 |
 | `catalog.rs` | 读数与通道目录 |
 | `encoding.rs` | 记录与进程行的编码 |
+| `gpu_shares.rs` | 进程在各显卡上的 GPU 占用：当天记录两块及以上显卡时随进程行、汇总与分钟记录保存，未分显卡的部分记为未知 |
 | `writer.rs` | 写入与重开时的修复 |
 | `summaries.rs` | 系统与进程汇总 |
 | `index.rs` | 日索引 |

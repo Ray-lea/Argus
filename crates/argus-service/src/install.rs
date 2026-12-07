@@ -1294,13 +1294,63 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_after_taskmgr_restore_deletes_the_recovery_files_and_empty_directory() {
+        let folder = Folder::new();
+        let dir = folder.dir();
+        fs::create_dir(&dir).unwrap();
+        let recovery_files = [
+            "argus-taskmgr-launcher.exe",
+            "argus-taskmgr-recover.exe",
+            "taskmgr-recovery.json",
+            "taskmgr-recovery.txt",
+        ];
+        for name in recovery_files {
+            fs::write(dir.join(name), b"retired").unwrap();
+        }
+        let directory = crate::cleanup::Directory::open(&dir).unwrap().unwrap();
+        clean(&directory, true).unwrap();
+        directory.remove_empty().unwrap();
+        let remaining = recovery_files.map(|name| dir.join(name).exists());
+        assert_eq!(remaining, [false; 4], "{recovery_files:?}");
+        assert!(!dir.exists());
+    }
+
+    #[test]
+    fn a_removal_retries_a_busy_recovery_file_before_deleting_the_journal() {
+        let folder = Folder::new();
+        let dir = folder.dir();
+        fs::create_dir(&dir).unwrap();
+        for name in crate::taskmgr::RECOVERY_FILES {
+            fs::write(dir.join(name), b"retired").unwrap();
+        }
+        fs::write(dir.join("other.txt"), b"keep").unwrap();
+        let busy = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dir.join(crate::taskmgr::RECOVER))
+            .unwrap();
+        let directory = crate::cleanup::Directory::open(&dir).unwrap().unwrap();
+        assert_eq!(clean(&directory, true), Err(32));
+        assert!(!dir.join(crate::taskmgr::LAUNCHER).exists());
+        assert!(dir.join("taskmgr-recovery.json").is_file());
+        drop(busy);
+        clean(&directory, true).unwrap();
+        clean(&directory, true).unwrap();
+        directory.remove_empty().unwrap();
+        assert_eq!(fs::read(dir.join("other.txt")).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
     fn a_removal_deletes_the_record_and_every_service_executable() {
         let folder = Folder::new();
         let dir = folder.dir();
         fs::create_dir(&dir).unwrap();
         let kept = [
             "argus-taskmgr-launcher.exe",
+            "argus-taskmgr-recover.exe",
             "taskmgr-recovery.json",
+            "taskmgr-recovery.txt",
             LOCK_FILE,
         ];
         let removed = [
@@ -1323,18 +1373,19 @@ mod tests {
             names
         };
         let directory = crate::cleanup::Directory::open(&dir).unwrap().unwrap();
-        assert_eq!(clean(&directory), Ok(()));
+        // Service files can go even when the replacement still needs recovery.
+        assert_eq!(clean(&directory, false), Ok(()));
         let mut expected = kept.map(str::to_owned).to_vec();
         expected.sort();
         assert_eq!(names(&dir), expected);
         // Again, with nothing left of the service: fine.
-        assert_eq!(clean(&directory), Ok(()));
+        assert_eq!(clean(&directory, false), Ok(()));
 
         // What cannot be deleted is reported, after everything else went.
         fs::write(dir.join(OWNER_FILE), ACCOUNT).unwrap();
         fs::create_dir(dir.join("argus-service-1-1.exe")).unwrap();
         fs::write(dir.join("argus-service-2-2.exe"), b"file").unwrap();
-        assert!(clean(&directory).is_err());
+        assert!(clean(&directory, false).is_err());
         let mut expected = kept.map(str::to_owned).to_vec();
         expected.push("argus-service-1-1.exe".into());
         expected.sort();
@@ -1352,6 +1403,7 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         let kept = [
             "taskmgr-recovery.json",
+            "taskmgr-recovery.txt",
             "argus-taskmgr-launcher.exe",
             "argus-taskmgr-recover.exe",
             "argus-taskmgr-ui.exe",
@@ -1379,6 +1431,7 @@ mod tests {
         assert!(!swept.load(Ordering::Relaxed));
         for name in kept {
             assert!(dir.join(name).exists(), "missing preserved file {name}");
+            assert_eq!(fs::read(dir.join(name)).unwrap(), b"preserved");
         }
 
         // Proceeding with service update still succeeds and survives crashes.

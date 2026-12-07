@@ -39,7 +39,13 @@ pub use ticket::{Prepared, acknowledge, handoff_args, prepare, trusted_handoff};
 const IMAGE: &str = "argus-admin.exe";
 const STEM: &str = "argus-admin";
 const LAUNCHER: &str = "argus-launcher.exe";
+const LAUNCHER_STEM: &str = "argus-launcher";
 const ICON: &str = "argus.ico";
+/// How long a grant waits for a file of its own that another process holds.
+/// Security software can scan a program of tens of megabytes just written
+/// into Program Files for longer than `layout::RENAME_WAIT`, and the account
+/// already waits on the grant it asked for.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// A key of the registry hive that holds the Task Scheduler's registrations
 /// (`Schedule\TaskCache`), which reach the disk lazily, as the SCM's do.
 /// Flushing any key writes its whole hive; this one every account may open.
@@ -188,7 +194,7 @@ fn grant(id: &str, sid: &str) -> Result<Option<(PathBuf, Grant)>> {
     let path = dir.join("grant.json");
     let data = match fs::read(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        result => result.map_err(io)?,
+        result => util::file_stage("administrator grant record read", &path, result.map_err(io))?,
     };
     if data.len() > 64 * 1024 {
         return Err(13);
@@ -332,7 +338,9 @@ pub fn status(id: &str) -> Status {
         }
         // Task Scheduler is authoritative even when runtime records are no
         // longer trusted. Keep revocation available for a damaged grant.
-        value.enabled = match task::Scheduler::new().and_then(|s| s.exists(id, &sid)) {
+        value.enabled = match task::Scheduler::new()
+            .and_then(|s| util::stage("administrator task presence query", s.exists(id, &sid)))
+        {
             Ok(enabled) => enabled,
             // Without a grant record the account has revoked administrator
             // startup, or never completed it: a failure has nothing to report.
@@ -419,13 +427,18 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
     let dir = directory(id, sid)?;
     let _dir = crate::layout::create_protected(&dir)?;
     use std::os::windows::fs::OpenOptionsExt;
-    let _lock = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
-        .open(dir.join("install.lock"))
-        .map_err(io)?;
+    let lock = dir.join("install.lock");
+    let _lock = util::file_stage(
+        "administrator install lock",
+        &lock,
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(&lock)
+            .map_err(io),
+    )?;
     // Where the records are until this moves them: Argus 0.5 and earlier
     // kept them in a folder of their own.
     let current_dir = located(id, sid)?;
@@ -481,19 +494,32 @@ fn flush_tasks() -> bool {
     .is_ok()
 }
 
-/// Writes this build's launcher into `dir` in place of the one there.
+/// Writes this build's launcher into `dir` in place of the one there, which
+/// may be running: it keeps an aside name until it exits, as the copy does,
+/// and a later sweep deletes it.
 fn put_launcher(dir: &Path, bytes: &[u8]) -> Result<()> {
     let pending = dir.join(format!("launcher-{}.exe", guid()?));
     let mut file = crate::layout::new_protected_file(&pending)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    let result = written
-        .map_err(io)
-        .and_then(|()| replace(&pending, &dir.join(LAUNCHER)));
-    if result.is_err() {
-        let _ = fs::remove_file(&pending);
+    let target = dir.join(LAUNCHER);
+    let result = written.map_err(io).and_then(|()| {
+        util::file_stage(
+            "administrator launcher replacement",
+            &target,
+            crate::layout::swap_in_within(&pending, &target, LAUNCHER_STEM, WAIT),
+        )
+    });
+    match result {
+        Ok(swapped) => {
+            swapped.release();
+            Ok(())
+        }
+        Err(code) => {
+            let _ = fs::remove_file(&pending);
+            Err(code)
+        }
     }
-    result
 }
 
 /// Once the account's records are in the protected folder, deletes what
@@ -635,7 +661,7 @@ fn revoke(dir: &Path, mut remove_task: impl FnMut() -> Result<()>) -> Result<()>
     // a trusted record, leave every copy to the next grant or the uninstaller;
     // a running copy stays until a later management operation.
     if let Ok(launch) = read_launch(dir) {
-        sweep(dir, Some(&launch.image));
+        sweep(&directory, Some(&launch.image));
     }
     Ok(())
 }
@@ -720,24 +746,27 @@ pub fn launcher_mode() -> Option<i32> {
         .unwrap_or(0) as i32,
     )
 }
-/// Deletes the administrator copies in `dir` but `keep`, unless they still run.
-fn sweep(dir: &Path, keep: Option<&str>) {
-    if let Ok(files) = fs::read_dir(dir) {
-        for file in files.flatten() {
-            if let Some(name) = file.file_name().to_str()
-                && copy_name(name)
-                && !keep.is_some_and(|keep| keep.eq_ignore_ascii_case(name))
-            {
-                let _ = fs::remove_file(file.path());
-            }
-        }
+/// Deletes the administrator copies in `dir` but `keep`, unless they still run:
+/// by name in that pinned folder, never along its path again.
+/// A replaced launcher's aside name goes the same way.
+fn sweep(dir: &crate::cleanup::Directory, keep: Option<&str>) {
+    let stale = |name: &str| {
+        (copy_name(name) && !keep.is_some_and(|keep| keep.eq_ignore_ascii_case(name)))
+            || crate::layout::is_aside(LAUNCHER_STEM, name)
+    };
+    for name in dir.names(stale).unwrap_or_default() {
+        let _ = dir.remove_file(&name);
     }
 }
 /// Puts the file just written at `from` in place of `to`. Security software
 /// that opened either a moment ago refuses the rename for as long as it
-/// reads: `layout::rename` waits that out, as for the files of the service.
+/// reads: this waits that out for up to `WAIT`.
 fn replace(from: &Path, to: &Path) -> Result<()> {
-    crate::layout::rename(from, to)
+    util::file_stage(
+        "administrator file replacement",
+        to,
+        crate::layout::rename_within(from, to, WAIT),
+    )
 }
 fn guid() -> Result<String> {
     Ok(format!("{:?}", unsafe { CoCreateGuid() }.map_err(win)?)
@@ -984,6 +1013,7 @@ fn remove_runtime_in(root: &Path) -> Result<()> {
 
 fn runtime_file(name: &str) -> bool {
     copy_name(name)
+        || crate::layout::is_aside(LAUNCHER_STEM, name)
         || matches!(
             name,
             "grant.json" | "launch.json" | "argus-launcher.exe" | "argus.ico" | "install.lock"
@@ -1072,6 +1102,8 @@ mod tests {
             "argus-admin.exe".into(),
             "argus-admin.old.exe".into(),
             "argus-admin.old-2.exe".into(),
+            "argus-launcher.old.exe".into(),
+            "argus-launcher.old-3.exe".into(),
             format!("image-{nonce}.exe"),
             format!("launcher-{nonce}.exe"),
             format!("icon-{nonce}.ico"),

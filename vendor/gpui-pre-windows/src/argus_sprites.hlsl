@@ -47,7 +47,9 @@ float4 over_coverage(float3 ink, float alpha, float4 below) {
     return to_unorm8(result);
 }
 
-// The ink a coverage image blends with on target row `row`, moved so that the
+// The ink a coverage image blends with on window row `row` (a local surface's
+// rows are moved by `target_origin`; a scroll copy moves the ink by whole
+// periods only, `DITHER_ROWS` in scene_cache.rs), moved so that the
 // blend lands up to a level away from its exact value before rounding. A
 // fill's gradient spans a few dozen levels over hundreds of rows, and rounded
 // alike on every row it showed as bands. The thresholds follow the
@@ -374,7 +376,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
         float3 ink = coverage_ink(sprite.coverage_tint);
         if (sprite.grayscale != 0u) ink = dot(ink, GRAYSCALE_FACTORS);
         float alpha = coverage_alpha(color.a);
-        ink = dithered_ink(ink, alpha, uint(input.position.y));
+        ink = dithered_ink(ink, alpha, uint(int(input.position.y) + target_origin.y));
         if (compose_prefix != 0u) return over_coverage(ink, alpha, prefix);
         return float4(ink, alpha);
     }

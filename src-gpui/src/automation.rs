@@ -17,9 +17,9 @@ use argus_app::automation::answers::{self, Sources};
 use argus_app::automation::format::{local_offset, now_ms};
 use argus_app::automation::protocol::{self, PROTOCOL, Query, Request};
 use argus_app::automation::{AccessStatus, LastAccess, Refusal, Reply, mcp};
-use argus_core::Snapshot;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
+use argus_core::{BirthTime, ProcessBirthMs, Snapshot};
 use argus_service::user_pipe;
 use serde_json::Value;
 
@@ -112,21 +112,57 @@ pub fn status(host: &Host) -> AccessStatus {
     }
 }
 
-/// What an AI client is to start: this program, or the one an administrator
-/// copy was made from (the copy is replaced on updates), with `--mcp`, and
-/// the identifier where it is not the program's own.
+/// What an AI client is to start: `program` for the running image, with
+/// `--mcp`, and the identifier where it is not the program's own.
 fn command(identifier: &str) -> (PathBuf, Vec<String>) {
     let exe = std::env::current_exe().unwrap_or_default();
-    let program = if argus_service::admin::is_copy(&exe, identifier) {
-        argus_service::admin::source(identifier).unwrap_or(exe)
+    let running = if argus_service::admin::is_copy(&exe, identifier) {
+        Running::AdminCopy
+    } else if argus_service::taskmgr::is_interface_copy(&exe) {
+        Running::InterfaceCopy
     } else {
-        exe
+        Running::Program
     };
+    let program = program(
+        exe,
+        running,
+        || argus_service::admin::source(identifier),
+        || crate::autostart::installed(argus_app::config::product_name()),
+    );
     let mut args = vec!["--mcp".to_owned()];
     if identifier != crate::default_identifier() {
         args.extend(["--identifier".to_owned(), identifier.to_owned()]);
     }
     (program, args)
+}
+
+/// What the running image is.
+#[derive(Clone, Copy)]
+enum Running {
+    Program,
+    /// An administrator copy, which updates replace.
+    AdminCopy,
+    /// The Task Manager replacement's interface copy, which is removed once
+    /// the replacement is restored.
+    InterfaceCopy,
+}
+
+/// The program an AI client is to start for the running image `exe`: a
+/// copy's original, which lasts (an administrator copy's `source`, the
+/// `installed` argus.exe for an interface copy), or `exe` itself, as well
+/// where the original is not known.
+fn program(
+    exe: PathBuf,
+    running: Running,
+    source: impl FnOnce() -> Option<PathBuf>,
+    installed: impl FnOnce() -> Option<PathBuf>,
+) -> PathBuf {
+    match running {
+        Running::Program => None,
+        Running::AdminCopy => source(),
+        Running::InterfaceCopy => installed(),
+    }
+    .unwrap_or(exe)
 }
 
 fn start(host: &Host) -> Result<Server, u32> {
@@ -141,8 +177,8 @@ fn start(host: &Host) -> Result<Server, u32> {
     let thread = std::thread::Builder::new()
         .name("argus-ai-access".into())
         .spawn(move || {
-            let served = listener.serve(protocol::MAX_REQUEST, |request, pid| {
-                respond(&sources, request, pid)
+            let served = listener.serve(protocol::MAX_REQUEST, |request, bridge| {
+                respond(&sources, request, bridge)
             });
             if let Err(code) = served {
                 log::warn!("AI access: the pipe stopped answering; error={code}");
@@ -153,7 +189,7 @@ fn start(host: &Host) -> Result<Server, u32> {
     Ok(Server { stopper, thread })
 }
 
-fn respond(sources: &HostSources, request: &[u8], pid: u32) -> Vec<u8> {
+fn respond(sources: &HostSources, request: &[u8], bridge: user_pipe::Client) -> Vec<u8> {
     let reply = match protocol::read_request(request) {
         Err(reply) => reply,
         Ok(request) => {
@@ -161,7 +197,7 @@ fn respond(sources: &HostSources, request: &[u8], pid: u32) -> Vec<u8> {
                 Ok(answer) => Reply::Answer(answer),
                 Err((reason, message)) => Reply::refused(reason, message),
             };
-            let client = sources.client(pid);
+            let client = sources.client(bridge);
             state().last = Some(LastAccess {
                 at: now_ms(),
                 client,
@@ -196,23 +232,40 @@ struct HostSources {
     host: Host,
     folders: Vec<(String, &'static str)>,
     /// The bridge last asking and the client that started it.
-    client: Mutex<Option<(u32, String)>>,
+    client: Mutex<Option<(u32, ProcessBirthMs, String)>>,
 }
 
 impl HostSources {
-    fn client(&self, bridge: u32) -> Option<String> {
-        let mut known = self.client.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((pid, name)) = known.as_ref()
-            && *pid == bridge
-        {
-            return Some(name.clone());
-        }
-        // Not kept while unknown: a bridge just started is in the next sample.
+    fn client(&self, bridge: user_pipe::Client) -> Option<String> {
         let snapshot = self.snapshot()?;
-        let name = answers::client_of(&snapshot, bridge)?;
-        *known = Some((bridge, name.clone()));
-        Some(name)
+        let mut known = self.client.lock().unwrap_or_else(|e| e.into_inner());
+        cached_client(&mut known, &snapshot, bridge.pid, bridge.started)
     }
+}
+
+/// The client that started the bridge `bridge`, which started at `started`
+/// as it connected. None, for the settings page's general name, unless the
+/// cache or the sample holds that very process: either may still hold an
+/// earlier one of the same PID.
+fn cached_client(
+    known: &mut Option<(u32, ProcessBirthMs, String)>,
+    snapshot: &Snapshot,
+    bridge: u32,
+    started: Option<ProcessBirthMs>,
+) -> Option<String> {
+    let started = started.filter(|at| matches!(at.birth(), BirthTime::Verified(_)))?;
+    if let Some((pid, birth, name)) = known.as_ref()
+        && (*pid, *birth) == (bridge, started)
+    {
+        return Some(name.clone());
+    }
+    let listed = snapshot.processes.iter().find(|p| p.pid == bridge)?;
+    if listed.create_time != started {
+        return None;
+    }
+    let name = answers::client_of(snapshot, bridge)?;
+    *known = Some((bridge, started, name.clone()));
+    Some(name)
 }
 
 impl Sources for HostSources {
@@ -282,10 +335,14 @@ pub fn run_mode(identifier: &str) -> Option<i32> {
     Some(match mcp::serve(input, output, &mut bridge) {
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("argus --mcp: {error}");
+            eprintln!("{}", bridge_failure(&error));
             1
         }
     })
+}
+
+fn bridge_failure(error: &std::io::Error) -> String {
+    format!("argus --mcp: stdio: {}", argus_core::diagnostics::io(error))
 }
 
 struct Bridge {
@@ -337,5 +394,115 @@ fn unreachable_reason(identifier: &str, code: u32) -> String {
         121 | 231 | 1460 => "Argus is busy answering another request. Try again.".to_owned(),
         5 | 109 | 232 | 233 => "Argus did not answer: it answers only programs of the same Windows user that are not sandboxed. Start the AI client as that user, outside any sandbox.".to_owned(),
         code => format!("Argus could not be reached (system error {code})."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Running, bridge_failure, cached_client, program};
+    use argus_core::process::ProcessRow;
+    use argus_core::{ProcessBirthMs, Snapshot};
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_copy_names_the_program_it_was_made_from() {
+        let installed = PathBuf::from(r"C:\Program Files\Argus\argus.exe");
+        let portable = PathBuf::from(r"D:\Contoso\Argus\argus.exe");
+        let interface = PathBuf::from(r"C:\Program Files\Argus Privileged\argus-taskmgr-ui.exe");
+        let admin = PathBuf::from(r"D:\Contoso\Copies\argus-admin.exe");
+        let found = |path: &PathBuf| {
+            let path = path.clone();
+            move || Some(path)
+        };
+        // The copy the Task Manager replacement starts is removed once the
+        // replacement is restored; an administrator copy is replaced on updates.
+        assert_eq!(
+            program(
+                interface.clone(),
+                Running::InterfaceCopy,
+                || None,
+                found(&installed)
+            ),
+            installed
+        );
+        assert_eq!(
+            program(admin.clone(), Running::AdminCopy, found(&portable), || None),
+            portable
+        );
+        // Where the original is not known, the copy itself.
+        assert_eq!(
+            program(interface.clone(), Running::InterfaceCopy, || None, || None),
+            interface
+        );
+        assert_eq!(
+            program(
+                admin.clone(),
+                Running::AdminCopy,
+                || None,
+                found(&installed)
+            ),
+            admin
+        );
+        // A program, installed or portable, names itself.
+        assert_eq!(
+            program(
+                portable.clone(),
+                Running::Program,
+                found(&installed),
+                found(&installed)
+            ),
+            portable
+        );
+    }
+
+    #[test]
+    fn a_client_is_named_only_for_the_bridge_that_asks() {
+        let row = |pid, ppid, started, name: &str| ProcessRow {
+            pid,
+            ppid,
+            create_time: ProcessBirthMs(started),
+            name: name.into(),
+            ..Default::default()
+        };
+        let sample = |processes| Snapshot {
+            processes,
+            ..Default::default()
+        };
+        let at = |ms| Some(ProcessBirthMs(ms));
+        let earlier = sample(vec![
+            row(10, 0, 1, "Contoso.exe"),
+            row(20, 10, 2, "argus.exe"),
+        ]);
+        let mut cache = None;
+        assert_eq!(
+            cached_client(&mut cache, &earlier, 20, at(2)).as_deref(),
+            Some("Contoso.exe")
+        );
+        // Another bridge of the PID, before a sample shows it: neither the
+        // cache nor the earlier sample names its client.
+        assert_eq!(cached_client(&mut cache, &earlier, 20, at(4)), None);
+        // Nor any bridge whose start could not be read.
+        assert_eq!(cached_client(&mut cache, &earlier, 20, None), None);
+        let later = sample(vec![
+            row(11, 0, 3, "Contoso2.exe"),
+            row(20, 11, 4, "argus.exe"),
+        ]);
+        assert_eq!(
+            cached_client(&mut cache, &later, 20, at(4)).as_deref(),
+            Some("Contoso2.exe")
+        );
+        // The bridge the cache holds is named whatever the sample shows.
+        assert_eq!(
+            cached_client(&mut cache, &sample(Vec::new()), 20, at(4)).as_deref(),
+            Some("Contoso2.exe")
+        );
+    }
+
+    #[test]
+    fn bridge_failure_omits_io_payloads() {
+        let error = std::io::Error::new(std::io::ErrorKind::BrokenPipe, "ContosoPrivate");
+        let detail = bridge_failure(&error);
+        assert!(!detail.contains("ContosoPrivate"));
+        assert!(detail.contains(&argus_core::diagnostics::io(&error)));
     }
 }

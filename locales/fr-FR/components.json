@@ -359,6 +359,9 @@
         "other": "{count} autres processus"
       },
       "idle": "Aucun processus ne l’utilise",
+      "allDiskRates": "Les débits par application cumulent tous les disques.",
+      "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
+      "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
       "more": "Plus d’actions",
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"
@@ -366,6 +369,11 @@
     "swap": {
       "label": "Intervertir l’ordre",
       "undo": "Rétablir l’ordre par défaut"
+    },
+    "font": {
+      "title": "Police",
+      "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
+      "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
     }
   },
   "planned": {

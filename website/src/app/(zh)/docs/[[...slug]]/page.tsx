@@ -1,4 +1,3 @@
-import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { Callout } from "fumadocs-ui/components/callout";
 import { Card, Cards } from "fumadocs-ui/components/card";
 import {
@@ -45,16 +44,44 @@ const chapters: Record<string, { icon: FC; text: string }> = {
   设计: { icon: Palette, text: "设计原则，以及曲线、窗口和全局快捷键的取舍。" },
 };
 const others: Record<string, FC> = { 路线图: Map, 已知问题: TriangleAlert };
+const Link = defaultMdxComponents.a;
+
+// Headings, code blocks, tables, images and links are Fumadocs' own, as on
+// fumadocs.dev (a copy of their markup measured no smaller and no faster).
+const baseMdxComponents = {
+  ...defaultMdxComponents,
+  blockquote: DocsBlockquote,
+  Callout,
+  Card,
+  Cards,
+  // <picture> in the documents (source.ts): the image for the light
+  // theme, then the one for the dark theme.
+  Picture: ({ children }: { children?: ReactNode }) => {
+    const [light, dark] = Children.toArray(children);
+    return (
+      <>
+        <div className="dark:hidden">{light}</div>
+        <div className="hidden dark:block">{dark}</div>
+      </>
+    );
+  },
+};
 
 export default async function Page({ params }: Props) {
   const page = source.getPage((await params).slug);
   if (!page) notFound();
   const edition = editionOf(page);
   const home = page.data.source === "docs/README.md";
-  const { body: MDX, toc } = await page.data.load();
-  const Link = defaultMdxComponents.a;
+  // The documentation index renders chapter cards rather than the compiled MDX body.
+  const loaded = home ? null : await page.data.load();
+  const MDX = loaded?.body;
+  const toc = loaded?.toc ?? [];
+  // Load @base-ui/react/accordion only on the 6 pages that actually contain <details>.
+  const disclosures =
+    !home && page.data.disclosures ? await import("fumadocs-ui/components/accordion") : null;
+
   return (
-    <DocsPage toc={toc}>
+    <DocsPage toc={toc} className={toc.length > 0 ? "layout:[--fd-toc-width:--spacing(76)]" : undefined}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema(page)) }} />
       {!home && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema(page)) }} />
@@ -75,33 +102,23 @@ export default async function Page({ params }: Props) {
       )}
       <DocsBody className="docs-prose flex-1 text-fd-foreground/90">
         {/* The home's introduction only names the chapters the cards show. */}
-        {!home && (
+        {!home && MDX && (
           <MDX
             components={{
-              ...defaultMdxComponents,
+              ...baseMdxComponents,
               a: (props: ComponentProps<"a">) => (
                 <Link {...props} href={resolveHref(edition, page.data.source, props.href)} />
               ),
-              blockquote: DocsBlockquote,
-              // <details> disclosures in the documents (source.ts).
-              Accordion,
-              Accordions,
-              // <picture> in the documents (source.ts): the image for the light
-              // theme, then the one for the dark theme.
-              Picture: ({ children }: { children?: ReactNode }) => {
-                const [light, dark] = Children.toArray(children);
-                return (
-                  <>
-                    <div className="dark:hidden">{light}</div>
-                    <div className="hidden dark:block">{dark}</div>
-                  </>
-                );
-              },
+              ...(disclosures && { Accordion: disclosures.Accordion, Accordions: disclosures.Accordions }),
             }}
           />
         )}
         {home && (
           <>
+            {/* Fumadocs' cards title themselves with h3: a heading for each
+                group, for screen readers only, keeps the outline from jumping
+                from the page's h1 while the page looks as on fumadocs.dev. */}
+            <h2 className="sr-only">文档章节</h2>
             <Cards>
               {edition.nav
                 .filter((group) => group.label in chapters)
@@ -127,6 +144,7 @@ export default async function Page({ params }: Props) {
                 </>
               )}
             </Callout>
+            <h2 className="sr-only">更多页面</h2>
             <Cards>
               {edition.nav
                 .filter((group) => !(group.label in chapters))

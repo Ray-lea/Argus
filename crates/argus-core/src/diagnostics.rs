@@ -120,7 +120,7 @@ pub fn path(value: &Path) -> String {
 /// `value` with an account's profile folder named `<user>`: any folder right
 /// under `Users` on a drive or share but the shared ones, and `own` (this
 /// account's profile, which can have been moved elsewhere) wherever it is.
-fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
+pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
     use std::path::{Component, PathBuf};
     const SHARED: [&str; 4] = ["Public", "Default", "Default User", "All Users"];
     let parts: Vec<Component> = value.components().collect();
@@ -254,11 +254,20 @@ pub(crate) fn sample_phase<T>(phase: &'static str, sample: impl FnOnce() -> T) -
 /// payload. Deduplication is per failure, not a session-wide error ceiling.
 #[track_caller]
 pub fn warn(event: &'static str, detail: impl std::fmt::Display) {
+    warn_with_detail(event, detail, "");
+}
+
+/// Append measurements to admitted warnings without making them part of the repeat key.
+#[track_caller]
+pub(crate) fn warn_with_detail(
+    event: &'static str,
+    facts: impl std::fmt::Display,
+    extra: impl std::fmt::Display,
+) {
     if !log::log_enabled!(target: "argus_diagnostics", log::Level::Warn) {
         return;
     }
-    let detail = detail.to_string();
-    let key = format!("{event}: {detail}");
+    let key = format!("{event}: {facts}");
     let repeated = WARNINGS
         .lock()
         .unwrap()
@@ -266,7 +275,7 @@ pub fn warn(event: &'static str, detail: impl std::fmt::Display) {
         .admit(&key, Instant::now());
     if let Some(repeated) = repeated {
         let location = std::panic::Location::caller();
-        log::warn!(target: "argus_diagnostics", "{key}; source={}:{}; suppressed_repeats={repeated}", source_file(location.file()), location.line());
+        log::warn!(target: "argus_diagnostics", "{key}{extra}; source={}:{}; suppressed_repeats={repeated}", source_file(location.file()), location.line());
     }
 }
 

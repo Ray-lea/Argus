@@ -1609,7 +1609,7 @@ impl Desktop {
             );
         }
         items.push(MenuItem::separator());
-        items.extend(self.batch_items(&members, &args, identity_ready));
+        items.extend(Self::batch_items(&members, &args, identity_ready));
         items.push(MenuItem::new(
             label("processes.menu.addRule"),
             FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
@@ -1767,31 +1767,35 @@ impl Desktop {
     /// no controllable taskbar window is available (background processes,
     /// multi-window groups, or unresolved process identities).
     fn process_window_menu(&self, row: &Row) -> Option<MenuItem> {
-        use argus_core::app_windows::WindowState;
+        use argus_core::app_windows::{ProcessWindow, WindowState};
 
         let target = window_target(row)?;
         let pid = target.pid;
-        let state = if self.options.fixture.is_some() {
+        let shown = if self.options.fixture.is_some() {
             if !target.app_window {
                 return None;
             }
             let raw = self.fixture_raw_process(pid, target.create_time.0);
-            match raw.and_then(|p| p["windowState"].as_str()) {
-                Some("minimized") => WindowState::Minimized,
-                Some("maximized") => WindowState::Maximized,
-                _ => WindowState::Normal,
+            ProcessWindow {
+                // A mock process has no window, and its requests are only
+                // recorded, never sent: no handle names one.
+                handle: 0,
+                state: match raw.and_then(|p| p["windowState"].as_str()) {
+                    Some("minimized") => WindowState::Minimized,
+                    Some("maximized") => WindowState::Maximized,
+                    _ => WindowState::Normal,
+                },
             }
         } else {
-            crate::platform::process_window_state(pid)?
+            crate::platform::process_window(pid)?
         };
-        Some(window_submenu(pid, target.create_time.0, &row.title, state))
+        Some(window_submenu(pid, target.create_time.0, &row.title, shown))
     }
     /// What acts on every one of `members` alike: the priority, I/O and
     /// memory priority submenus (checked where all of them agree), efficiency
     /// mode, and suspending or resuming. Each item's dialog takes `base`
     /// (the members and how to name them) with its own choice.
     pub(super) fn batch_items(
-        &self,
         members: &[&argus_core::ProcessRow],
         base: &Value,
         identity_ready: bool,
@@ -1902,6 +1906,11 @@ impl Desktop {
                 continue;
             }
             let mut args = with("on", json!(on));
+            if base["picked"].is_u64() {
+                args["name"] = json!(picks::named(
+                    members.iter().map(|member| member.name.as_ref())
+                ));
+            }
             args["members"] = json!(members);
             items.push(
                 MenuItem::new(label(name), FrontendAction::Dialog("suspend".into(), args))
@@ -2215,18 +2224,24 @@ fn window_target(row: &Row) -> Option<&argus_core::ProcessRow> {
     (pid != 0 && pid != 4).then_some(target)
 }
 
+/// The "Window" submenu for the window `shown`, as it was when the menu
+/// opened. Each item names that window, so one that closes while the menu is
+/// open fails the action instead of passing it to another of the process's
+/// windows.
 fn window_submenu(
     pid: u32,
     create_time: i64,
     name: &str,
-    state: argus_core::app_windows::WindowState,
+    shown: argus_core::app_windows::ProcessWindow,
 ) -> MenuItem {
     use argus_core::app_windows::{WindowAction, WindowState};
 
+    let state = shown.state;
     let invoke = |action: WindowAction| {
         FrontendAction::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
             pid,
             create_time,
+            window: shown.handle,
             action,
             name: (!name.is_empty()).then(|| name.to_owned()),
         })
@@ -2269,11 +2284,55 @@ mod tests {
         desktop_shell_member, menu_needs_scroll, menu_origin, replacement_submenu,
         same_item_sequence, submenu_origin, tidy, window_submenu, window_target,
     };
-    use argus_core::app_windows::WindowState;
+    use argus_core::app_windows::{ProcessWindow, WindowState};
     use gpui_kit::{point, px, size};
 
     fn item(label: &str) -> MenuItem {
         MenuItem::new(label, FrontendAction::CloseOverlay)
+    }
+
+    #[test]
+    fn suspend_and_resume_name_only_their_target_members() {
+        use super::Desktop;
+        use argus_core::ProcessRow;
+        use serde_json::json;
+        let running = ProcessRow {
+            pid: 1,
+            name: "Running.exe".into(),
+            ..Default::default()
+        };
+        let paused = ProcessRow {
+            pid: 2,
+            name: "Paused.exe".into(),
+            suspended: true,
+            ..Default::default()
+        };
+        let frozen = ProcessRow {
+            pid: 3,
+            name: "Frozen.exe".into(),
+            frozen: true,
+            ..Default::default()
+        };
+        let members = [&running, &paused, &frozen];
+        let base =
+            json!({"name": "Running.exe, Paused.exe, Frozen.exe", "members": members, "picked": 3});
+        let actions = Desktop::batch_items(&members, &base, true);
+        let mut checked = 0;
+        for action in actions {
+            if let FrontendAction::Dialog(kind, args) = action.action
+                && kind == "suspend"
+            {
+                let target = if args["on"] == true {
+                    &running
+                } else {
+                    &paused
+                };
+                assert_eq!(args["members"], json!([target]));
+                assert_eq!(args["name"], json!(target.name));
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 2);
     }
 
     fn device_visibility_item(label: &str, key: &str, hidden: bool) -> MenuItem {
@@ -2670,9 +2729,36 @@ mod tests {
     }
 
     #[test]
+    fn every_window_item_names_the_window_the_menu_showed() {
+        use crate::app_command::UiCommand;
+        let shown = ProcessWindow {
+            handle: 0x0004_0a2e,
+            state: WindowState::Normal,
+        };
+        let mut named = 0;
+        for item in window_submenu(300, 50, "Editor", shown).children {
+            if item.separator {
+                continue;
+            }
+            let FrontendAction::Invoke(UiCommand::ControlProcessWindow {
+                pid,
+                create_time,
+                window,
+                ..
+            }) = item.action
+            else {
+                panic!("a window item invokes a window action");
+            };
+            assert_eq!((pid, create_time, window), (300, 50, shown.handle));
+            named += 1;
+        }
+        assert_eq!(named, 5);
+    }
+
+    #[test]
     fn window_submenu_disables_the_item_matching_current_placement() {
         let disabled = |state| {
-            window_submenu(300, 50, "Editor", state)
+            window_submenu(300, 50, "Editor", ProcessWindow { handle: 1, state })
                 .children
                 .into_iter()
                 .map(|item| (item.separator, item.disabled))

@@ -879,8 +879,8 @@
   --w-muted: #5b5f6d;
   --w-accent: #0067c0;
 }
-:root[data-theme="dark"] .desk:not(:has([data-mode="light"])),
-.desk:has([data-mode="dark"]) {
+:root[data-theme="dark"] .desk:not(:has(> .window > .argus-app[data-mode="light"])),
+.desk:has(> .window > .argus-app[data-mode="dark"]) {
   --w-floor: #282930;
   --w-monitor-floor: #1d1e21;
   --w-control: rgb(255 255 255 / 0.055);
@@ -902,8 +902,8 @@
   --a-control: var(--w-control);
   --a-on-accent: #fff;
 }
-:root[data-theme="dark"] .desk:not(:has([data-mode="light"])) :is(.w-popup, .w-desktop-monitor, .w-task-monitor),
-.desk:has([data-mode="dark"]) :is(.w-popup, .w-desktop-monitor, .w-task-monitor) {
+:root[data-theme="dark"] .desk:not(:has(> .window > .argus-app[data-mode="light"])) :is(.w-popup, .w-desktop-monitor, .w-task-monitor),
+.desk:has(> .window > .argus-app[data-mode="dark"]) :is(.w-popup, .w-desktop-monitor, .w-task-monitor) {
   --a-on-accent: #00213b;
   --a-cpu: #46cff4;
   --a-mem: #a58cff;

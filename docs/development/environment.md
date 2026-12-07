@@ -37,6 +37,7 @@
 | `ARGUS_GPUI_DISABLE_SCROLL_COPY` | 设置即开启 | 关闭列表滚动与页面切换时对上一帧像素的复制 |
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
 | `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | 设置即开启 | 带 `--test` 的实例使用 256 MiB 合成树预算，便于在小显存设备上复查大预算下的图层选择 |
+| `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK` | 设置即开启 | 仅开发构建且带 `--test` 的实例：模拟合成器时钟等待超时，验证 `DwmFlush` 回退 |
 | `ARGUS_TABLE_ROWS` | `component` | 表格的行改由组件库绘制，用于与 Argus 自行绘制的行逐像素对照，见[表格行的两种绘制](performance/scenarios.md#表格行的两种绘制) |
 
 诊断变量输出的事件：
@@ -139,8 +140,8 @@
 | `ARGUS_TASKS_HOST` | 已构建的 `argus.exe` | `argus-app` | `live_shell_helper` |
 | `ARGUS_TEST_LAUNCHER` | 已构建的发布版启动器 | `argus-service` | `release_launcher_runs_normally_and_after_debug_detachment` |
 | `ARGUS_PAWNIO_SAMPLES` | 解压后的官方安装包样本目录 | `argus-service` | `official_driver_samples` |
-| `ARGUS_VM_TEST` | `1` | `argus-service`、`argus-core` | `vm_registration_security`、`vm_ambiguous_account_principal` 与 `vm_dump_reach` |
-| `ARGUS_VM_ACCOUNT` | 账户名 | `argus-service` | `vm_registration_security` 与 `vm_ambiguous_account_principal` |
+| `ARGUS_VM_TEST` | `1` | `argus-service`、`argus-core`、`argus-app` | 计划任务、进程转储及跨账户环境测试 |
+| `ARGUS_VM_ACCOUNT` | 实验账户名 | `argus-service`、`argus-app` | 两项计划任务测试及跨账户环境测试 |
 | `ARGUS_VM_COM_MODE` | `fixed`、`identify` 或 `anonymous` | `argus-service` | `vm_registration_security` |
 | `ARGUS_DUMP_EXPECT` | 逗号分隔的 `pid=结果` | `argus-core` | `vm_dump_reach` |
 | `ARGUS_DIAGNOSTIC_TEST_IDENTITY` | 两次运行共用的文件路径 | `argus-service` | 诊断模块的虚拟机测试 |
@@ -154,6 +155,7 @@
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
 - `ARGUS_TASKS_HOST`：测试经桌面外壳启动其辅助进程。
 - `ARGUS_VM_ACCOUNT`：`vm_ambiguous_account_principal` 要求该账户名与计算机名相同。
+- `vm_reads_the_other_accounts_loaded_environment` 在普通权限下运行。保持目标实验账户的配置已加载，用户环境变量 `ARGUS_VM_PROFILE` 设为 `loaded`，通过标准输入传入一次性口令。
 - `ARGUS_VM_COM_MODE`：默认为 `fixed`；`identify` 与 `anonymous` 先以对应的模拟级别调用 `CoInitializeSecurity`。
 - `ARGUS_DUMP_EXPECT`：结果为 `snapshot`、`direct` 或操作错误的类别（如 `accessDenied`）。测试自己的子进程总按 `snapshot` 核对。
 - `ARGUS_DIAGNOSTIC_TEST_IDENTITY`：提升的测试写入该文件，标准账户的测试读回。

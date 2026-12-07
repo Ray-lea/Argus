@@ -2,7 +2,12 @@
 //! the outline of a card pointed out from elsewhere) and the controls they
 //! share: toggles that run a command, segmented choices, inline text boxes.
 //! The About and Components pages and the history's settings use them too.
+use super::super::section_rail::SectionCard;
 use super::*;
+
+/// How far a card's body sits in under its title: past the icon and the gap
+/// beside it.
+pub(in crate::frontend) const BODY_INDENT: f32 = 36.;
 
 impl Desktop {
     /// A card glyph at the cards' 20 px.
@@ -77,16 +82,19 @@ impl Desktop {
         title: &str,
         desc: &str,
         body: AnyElement,
-    ) -> AnyElement {
-        self.setting_card(
+    ) -> SectionCard {
+        let title = label(title);
+        let desc = label(desc);
+        let element = self.setting_card(
             id,
             self.glyph(glyph),
-            label(title),
-            Some(label(desc).into_any_element()),
+            title.clone(),
+            Some(desc.clone().into_any_element()),
             None,
             Vec::new(),
             Some(body),
-        )
+        );
+        SectionCard::new(element, [title, desc])
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -180,11 +188,10 @@ impl Desktop {
             .children(self.located_ring(tint))
             .child(header)
             .when_some(body, |card, body| {
-                // Under the title: past the icon and the gap beside it.
                 card.child(
                     div()
                         .pt(px(10.))
-                        .pl(px(36.))
+                        .pl(px(BODY_INDENT))
                         .text_size(theme::font(13.))
                         .text_color(p.ink)
                         .child(body),
@@ -200,15 +207,18 @@ impl Desktop {
         title: &str,
         desc: &str,
         controls: Vec<AnyElement>,
-    ) -> AnyElement {
-        self.setting(
+    ) -> SectionCard {
+        let title = label(title);
+        let desc = label(desc);
+        let element = self.setting(
             id,
             self.glyph(glyph),
-            label(title),
-            Some(label(desc).into_any_element()),
+            title.clone(),
+            Some(desc.clone().into_any_element()),
             None,
             controls,
-        )
+        );
+        SectionCard::new(element, [title, desc])
     }
 
     /// One feature, one card (FeatureCard): what it is and its state on top;
@@ -226,11 +236,12 @@ impl Desktop {
         error: Option<String>,
         controls: Vec<AnyElement>,
         footer: Option<String>,
-    ) -> AnyElement {
+    ) -> SectionCard {
+        let terms = [title.clone(), desc.clone()];
         let p = self.nav.palette;
         let tint = self.located_tint(id);
         let (border, fill) = self.located_colors(tint);
-        div()
+        let element = div()
             .id(SharedString::from(format!("setting-{id}")))
             .flex()
             .flex_col()
@@ -325,7 +336,8 @@ impl Desktop {
                         .child(footer),
                 )
             })
-            .into_any_element()
+            .into_any_element();
+        SectionCard::new(element, terms)
     }
 
     /// A settings toggle running a typed command builder, named for assistive

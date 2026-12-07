@@ -138,6 +138,7 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
     // Earlier links to the page used GitHub's fragment for the title.
     anchor: new GithubSlugger().slug(title),
     ...(pageIcons[file] && { icon: pageIcons[file] }),
+    ...(content.includes("<details>") && { disclosures: true }),
   };
   return {
     path: routeFor(file, bases[id]),
@@ -525,13 +526,16 @@ export function stillFrame(svg, file) {
 }
 
 // Link previews use the documented build's process page.
-async function previews(at) {
-  for (const lang of ["zh", "en"])
+async function previews(at, assetsWritten) {
+  for (const lang of ["zh", "en"]) {
+    const rel = "preview-" + lang + "-dark.png";
     await putIfChanged(
       assetsDir,
-      "preview-" + lang + "-dark.png",
+      rel,
       await source(at, "docs/images/screenshot-" + (lang === "en" ? "en-" : "") + "dark.png"),
     );
+    assetsWritten.add(join(assetsDir, rel));
+  }
 }
 
 // A README's relative link as a repository path (the translations live in
@@ -542,6 +546,11 @@ const fromReadme = (readmeFile, href) =>
 export async function prepareContent(release, { worktree = !process.env.ARGUS_DOCS_DEV_REF } = {}) {
   await prepareReplicaCatalogs();
   const written = new Set();
+  const assetsWritten = new Set();
+  const putAsset = async (rel, data) => {
+    await putIfChanged(assetsDir, rel, data);
+    assetsWritten.add(join(assetsDir, rel));
+  };
   const editions = [
     await prepareStableEdition(written, release),
     await prepareDevelopmentEdition(written, worktree),
@@ -562,7 +571,7 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     const features = featureDemos(readme, readmeFile);
     for (const { light, dark } of features)
       for (const file of [light, dark])
-        await putIfChanged(assetsDir, "feature-stills/" + file, stillFrame((await source(at, "docs/images/features/" + file)).toString(), file));
+        await putAsset("feature-stills/" + file, stillFrame((await source(at, "docs/images/features/" + file)).toString(), file));
     translations[lang] = {
       features: features.map((demo) => ({ ...demo, light: "/assets/feature-stills/" + demo.light, dark: "/assets/feature-stills/" + demo.dark })),
       operatingSystem:
@@ -583,22 +592,28 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
       }),
     };
   }
-  await putIfChanged(assetsDir, "argus.svg", await readFile(join(root, "resources/logo.svg")));
+  await putAsset("argus.svg", await readFile(join(root, "resources/logo.svg")));
   // The logo's pixel masters, which the app draws below 64 px (widgets.rs
   // `logo`): the demo window's title bar and About page use them.
   for (const size of [24, 30, 36, 40, 42, 48])
-    await putIfChanged(assetsDir, `logo-${size}.svg`, await readFile(join(root, `resources/icons/logo-${size}.svg`)));
-  // Supporters' avatars for the thanks cards on the home page (scripts/supporters.mjs).
+    await putAsset(`logo-${size}.svg`, await readFile(join(root, `resources/icons/logo-${size}.svg`)));
+  // Supporters' avatars and externalized signature SVGs for the thanks cards.
   const avatars = join(websiteRoot, "src/data/supporters");
-  for (const file of await readdir(avatars)) await putIfChanged(assetsDir, "supporters/" + file, await readFile(join(avatars, file)));
+  for (const file of await readdir(avatars)) await putAsset("supporters/" + file, await readFile(join(avatars, file)));
+  const supportersList = JSON.parse(await readFile(join(websiteRoot, "src/data/supporters.json"), "utf8"));
+  for (const s of supportersList) {
+    if (!s.signature) continue;
+    const { left, top, right, bottom, d } = s.signature;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${-top} ${right - left} ${top + bottom}"><path fill="#000" d="${d}"/></svg>`;
+    await putAsset(`supporters/${s.id}-sig.svg`, svg);
+  }
   // Browsers ask for /favicon.ico regardless of the declared icon.
   await putIfChanged(join(websiteRoot, "public"), "favicon.ico", await readFile(join(root, "resources/icons/icon.ico")));
-  await putIfChanged(
-    assetsDir,
+  await putAsset(
     "geist-license.txt",
     await readFile(new URL("./LICENSE", import.meta.resolve("@fontsource-variable/geist"))),
   );
-  await previews(at);
+  await previews(at, assetsWritten);
   const contact = JSON.parse(
     await readFile(join(websiteRoot, "public-settings.json"), "utf8"),
   ).emailRoutingVerified;
@@ -611,8 +626,9 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   // demo window's What's new dialog when it opens.
   for (const [id, notes] of Object.entries(changelog)) {
     const note = notes.find((note) => note.version === release.version);
-    if (note) await putIfChanged(assetsDir, `release-notes-${id}.json`, JSON.stringify(note));
+    if (note) await putAsset(`release-notes-${id}.json`, JSON.stringify(note));
   }
+  await prune(assetsDir, assetsWritten);
   await putIfChanged(
     contentDir,
     "site.json",

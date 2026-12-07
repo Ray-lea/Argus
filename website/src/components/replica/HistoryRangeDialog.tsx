@@ -198,11 +198,16 @@ export default function RangeDialog({
   );
   const startDay = midnight(range[0]),
     endDay = midnight(range[1] - 1);
-  // The last 30 days hour by hour.
+  // The last 30 days hour by hour: only computed when the overview panel is actually expanded.
   const mapDays = Array.from({ length: 30 }, (_, i) => today - (29 - i) * DAY);
   const cells = useMemo(
-    () => mapDays.flatMap((day) => Array.from({ length: 24 }, (_, h) => (day + h * HOUR >= now || asleep(day + h * HOUR) ? null : hourMean(heat, day + h * HOUR)))),
-    [heat, today, Math.floor(now / HOUR)],
+    () =>
+      overview
+        ? mapDays.flatMap((day) =>
+            Array.from({ length: 24 }, (_, h) => (day + h * HOUR >= now || asleep(day + h * HOUR) ? null : hourMean(heat, day + h * HOUR))),
+          )
+        : [],
+    [overview, heat, today, Math.floor(now / HOUR)],
   );
   const scale = (v: number) => (heat === "net" ? Math.log10(1 + v / 1024) : v);
   const shown = cells.filter((v): v is number => v !== null).map(scale);
@@ -222,10 +227,11 @@ export default function RangeDialog({
   const eventDay = midnight(range[0]),
     eventEnd = Math.max(range[1], eventDay + DAY);
   const events = useMemo(() => {
+    if (!overview) return [];
     const list: Event[] = [];
     for (let d = eventDay; d < eventEnd && list.length < 40; d += DAY) list.push(...eventsOf(d, now));
     return list;
-  }, [eventDay, eventEnd, Math.floor(now / 300)]);
+  }, [overview, eventDay, eventEnd, Math.floor(now / 300)]);
   const listed = events.filter((e) => filter === "all" || e.kind === filter).slice(0, 40);
   // The hovered hour, written in the page's language here and shown as it is.
   const hovered =

@@ -8,6 +8,7 @@
     "sentences": "{first} {second}",
     "unexplained": "La cause est inconnue.",
     "failed": "Impossible d’effectuer l’opération ; la cause est inconnue.",
+    "settingsUnread": "Le fichier de paramètres n’a pas pu être lu : cette fonction est suspendue jusqu’au redémarrage d’Argus.",
     "io": {
       "notFound": "Le fichier ou le dossier est introuvable.",
       "permissionDenied": "Accès refusé.",

@@ -1,5 +1,5 @@
 {
-  "about": "检查“运行新任务”的多身份下拉框、其他用户凭据展开面板、启用全部特权及高危权限红色警告弹窗：核对五项运行身份菜单（当前用户普通权限、当前用户管理员、其他用户、SYSTEM、TrustedInstaller）；选择其他用户时展开用户名、已登录会话快捷选择、密码显隐与以管理员身份运行，核对提交请求且密码不落入记录；勾选启用全部特权时由普通权限自动切换为管理员并弹出类 sudo 三准则红色高危警告层，取消返回原表单、确认后提交 SYSTEM 与 TrustedInstaller 请求，并核对深浅主题与错误提示。",
+  "about": "检查“运行新任务”的多身份下拉框、其他用户凭据展开面板、启用全部特权及高危权限红色警告弹窗：核对五项运行身份菜单（当前用户普通权限、当前用户管理员、其他用户、SYSTEM、TrustedInstaller）；选择其他用户时展开用户名、已登录会话快捷选择、密码显隐与以管理员身份运行，核对提交请求且密码不落入记录；勾选启用全部特权时由普通权限自动切换为管理员并弹出类 sudo 三准则红色高危警告层，取消返回原表单、确认后提交 SYSTEM 与 TrustedInstaller 请求，并核对深浅主题与错误提示（窗口较矮、表单需要滚动时，启动失败后表单滚动到末尾的错误提示）。",
   "window": [1180, 820],
   "steps": [
     {
@@ -80,6 +80,62 @@
       "inspect": "layout",
       "label": "back-to-standard",
       "expect": { "dialog.identity": "standard" }
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["down", "down", "enter"] },
+      "inspect": "layout",
+      "label": "other-user-again",
+      "expect": { "dialog.identity": "otherUser" }
+    },
+    {
+      "probe": "size 1016 560",
+      "wait": 700,
+      "inspect": "layout",
+      "label": "other-user-small",
+      "expect": { "dialog.identity": "otherUser", "dialog.scrollY": 0 }
+    },
+    {
+      "control": { "clickAnchor": "task-run" },
+      "inspect": "layout",
+      "label": "other-user-small-dispatched",
+      "expect": {
+        "skippedRequest.command": "run_task",
+        "skippedRequest.args.options.identity": "otherUser"
+      }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "run_task",
+          "ok": false,
+          "value": { "kind": "logonFailed", "code": 1326 }
+        }
+      },
+      "inspect": "layout",
+      "label": "other-user-small-logon-failed",
+      "expect": { "dialog.failureKind": "logonFailed" },
+      "expectNot": { "dialog.scrollY": 0 },
+      "capture": "run-task-logon-error-small"
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["home", "enter"] },
+      "inspect": "layout",
+      "label": "back-to-standard-small",
+      "expect": { "dialog.identity": "standard", "dialog.scrollY": 0 }
+    },
+    {
+      "probe": "size 1180 820",
+      "wait": 700,
+      "inspect": "layout",
+      "label": "back-to-standard-full-size",
+      "expect": { "dialog.identity": "standard", "dialog.scrollY": 0 },
+      "expectSame": { "dialog.top": "back-to-standard" }
     },
     {
       "control": { "clickAnchor": "task-all-privileges" },
