@@ -57,12 +57,23 @@ pub fn execute(operation: CleanupOperation) -> CleanupReport {
     use std::sync::Mutex;
     use std::time::Instant;
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
-    execute_with(operation, &LAST, observe, native_execute)
+    execute_checked(operation, &LAST, execution_context, observe, native_execute)
 }
 
+#[cfg(test)]
 fn execute_with(
     operation: CleanupOperation,
     gate: &std::sync::Mutex<Option<std::time::Instant>>,
+    observe: impl Fn() -> Option<MemoryObservation>,
+    run: impl FnMut(CleanupOperation) -> CleanupStatus,
+) -> CleanupReport {
+    execute_checked(operation, gate, || Ok(()), observe, run)
+}
+
+fn execute_checked(
+    operation: CleanupOperation,
+    gate: &std::sync::Mutex<Option<std::time::Instant>>,
+    preflight: impl FnOnce() -> Result<(), CleanupStatus>,
     observe: impl Fn() -> Option<MemoryObservation>,
     mut run: impl FnMut(CleanupOperation) -> CleanupStatus,
 ) -> CleanupReport {
@@ -81,6 +92,10 @@ fn execute_with(
     };
     if last.is_some_and(|last| last.elapsed() < Duration::from_secs(30)) {
         report.status = CleanupStatus::Cooldown;
+        return report;
+    }
+    if let Err(status) = preflight() {
+        report.status = status;
         return report;
     }
     report.before = observe();
@@ -108,6 +123,27 @@ fn execute_with(
     report.elapsed_ms = start.elapsed().as_millis().min(u64::MAX as u128) as u64;
     *last = Some(Instant::now());
     report
+}
+
+#[cfg(not(windows))]
+fn execution_context() -> Result<(), CleanupStatus> {
+    Err(CleanupStatus::Unsupported)
+}
+
+#[cfg(windows)]
+fn execution_context() -> Result<(), CleanupStatus> {
+    use windows::Win32::Foundation::{ERROR_NO_TOKEN, HANDLE};
+    use windows::Win32::Security::TOKEN_QUERY;
+    use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
+    let mut token = HANDLE::default();
+    match unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token) } {
+        Ok(()) => {
+            let _token = crate::util::OwnedHandle(token);
+            Err(CleanupStatus::Unsupported)
+        }
+        Err(error) if error.code() == ERROR_NO_TOKEN.to_hresult() => Ok(()),
+        Err(error) => Err(CleanupStatus::Win32Failure(error.code().0 as u32 & 0xFFFF)),
+    }
 }
 
 #[cfg(not(windows))]
@@ -168,11 +204,8 @@ pub fn observe() -> Option<MemoryObservation> {
 
 #[cfg(windows)]
 fn native_execute(operation: CleanupOperation) -> CleanupStatus {
-    use windows::Win32::Foundation::{ERROR_NO_TOKEN, HANDLE, NTSTATUS};
-    use windows::Win32::Security::{
-        ImpersonateSelf, RevertToSelf, SecurityImpersonation, TOKEN_QUERY,
-    };
-    use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
+    use windows::Win32::Foundation::NTSTATUS;
+    use windows::Win32::Security::{ImpersonateSelf, RevertToSelf, SecurityImpersonation};
     #[link(name = "ntdll")]
     unsafe extern "system" {
         fn RtlAdjustPrivilege(
@@ -192,14 +225,8 @@ fn native_execute(operation: CleanupOperation) -> CleanupStatus {
     unsafe {
         // Do not replace or discard a caller's impersonation context. Service
         // integrations must authorize, revert, then dispatch on their own worker.
-        let mut token = HANDLE::default();
-        match OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token) {
-            Ok(()) => {
-                let _token = crate::util::OwnedHandle(token);
-                return CleanupStatus::Unsupported;
-            }
-            Err(error) if error.code() == ERROR_NO_TOKEN.to_hresult() => {}
-            Err(error) => return CleanupStatus::Win32Failure(error.code().0 as u32 & 0xFFFF),
+        if let Err(status) = execution_context() {
+            return status;
         }
         if let Err(error) = ImpersonateSelf(SecurityImpersonation) {
             return CleanupStatus::Win32Failure(error.code().0 as u32 & 0xFFFF);
@@ -272,9 +299,16 @@ mod tests {
             ImpersonateSelf, RevertToSelf, SecurityImpersonation, TOKEN_QUERY,
         };
         use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
+        let gate = std::sync::Mutex::new(None);
         unsafe {
             ImpersonateSelf(SecurityImpersonation).unwrap();
-            let result = super::native_execute(CleanupOperation::WorkingSets);
+            let result = super::execute_checked(
+                CleanupOperation::WorkingSets,
+                &gate,
+                super::execution_context,
+                || panic!("preflight must precede observation"),
+                |_| panic!("must not clean"),
+            );
             let mut token = HANDLE::default();
             let preserved = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token);
             RevertToSelf().unwrap();
@@ -282,9 +316,19 @@ mod tests {
                 .as_ref()
                 .ok()
                 .map(|_| crate::util::OwnedHandle(token));
-            assert_eq!(result, CleanupStatus::Unsupported);
+            assert_eq!(result.status, CleanupStatus::Unsupported);
             assert!(preserved.is_ok());
+            assert!(gate.lock().unwrap().is_none());
         }
+        let result = super::execute_checked(
+            CleanupOperation::WorkingSets,
+            &gate,
+            super::execution_context,
+            || None,
+            |_| CleanupStatus::Succeeded,
+        );
+        assert_eq!(result.status, CleanupStatus::Succeeded);
+        assert!(gate.lock().unwrap().is_some());
     }
     #[test]
     fn combined_cleanup_preserves_partial_failure_and_shares_cooldown() {
@@ -333,13 +377,15 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn standard_user_has_no_cleanup_privilege() {
+    fn restricted_token_explicitly_lacks_cleanup_privilege() {
         // Never invoke a system-wide cleanup in a test. Check the same scoped
         // token privilege transition, without calling NtSetSystemInformation.
-        use windows::Win32::Security::{ImpersonateSelf, RevertToSelf, SecurityImpersonation};
-        if crate::privilege::is_elevated() {
-            return;
-        }
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Security::{
+            CreateRestrictedToken, DISABLE_MAX_PRIVILEGE, ImpersonateLoggedOnUser, RevertToSelf,
+            TOKEN_DUPLICATE, TOKEN_QUERY,
+        };
+        use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
         #[link(name = "ntdll")]
         unsafe extern "system" {
             fn RtlAdjustPrivilege(
@@ -350,13 +396,40 @@ mod tests {
             ) -> windows::Win32::Foundation::NTSTATUS;
         }
         unsafe {
-            ImpersonateSelf(SecurityImpersonation).unwrap();
+            let mut token = HANDLE::default();
+            OpenProcessToken(
+                GetCurrentProcess(),
+                TOKEN_QUERY | TOKEN_DUPLICATE,
+                &mut token,
+            )
+            .unwrap();
+            let token = crate::util::OwnedHandle(token);
+            let mut restricted = HANDLE::default();
+            CreateRestrictedToken(
+                token.0,
+                DISABLE_MAX_PRIVILEGE,
+                None,
+                None,
+                None,
+                &mut restricted,
+            )
+            .unwrap();
+            let restricted = crate::util::OwnedHandle(restricted);
+            struct Revert;
+            impl Drop for Revert {
+                fn drop(&mut self) {
+                    if unsafe { RevertToSelf() }.is_err() {
+                        std::process::abort();
+                    }
+                }
+            }
+            ImpersonateLoggedOnUser(restricted.0).unwrap();
+            let _revert = Revert;
             let mut previous = 0;
             let status = RtlAdjustPrivilege(13, 1, 1, &mut previous);
-            RevertToSelf().unwrap();
-            assert!(
-                status.0 < 0,
-                "standard token unexpectedly holds cleanup privilege"
+            assert_eq!(
+                status.0, 0xC0000061u32 as i32,
+                "fixture must lack the privilege regardless of process elevation"
             );
         }
     }
