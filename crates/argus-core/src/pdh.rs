@@ -13,6 +13,15 @@ use crate::util::AlignedBuf;
 
 // pdh.h; this scaling flag is omitted from the generated Windows bindings.
 const PDH_FMT_NOCAP100: PDH_FMT = PDH_FMT(0x0000_8000);
+const MIN_BUFFER_BYTES: usize = 256 * 1024;
+/// Spans multiple complete sample ticks across shared counters (`GPU Engine` + up
+/// to three `GPU Process Memory` counters, or `SensorTracker`'s six counters) so
+/// a small counter never shrinks the buffer below its sibling counter's size.
+const SHRINK_WINDOW_READS: u8 = 16;
+
+fn prepare_buffer(buf: &mut AlignedBuf, needed: usize) -> bool {
+    buf.fit_windowed(needed, MIN_BUFFER_BYTES, SHRINK_WINDOW_READS)
+}
 
 pub(crate) struct Query(PDH_HQUERY);
 
@@ -137,12 +146,7 @@ fn formatted_array(
         return false;
     }
     // The items are followed by the instance name strings they point into.
-    let needed = size as usize;
-    if buf.len() < needed {
-        buf.grow_to(needed);
-    } else if buf.len() > (needed * 4).max(256 * 1024) {
-        buf.reset_to((needed * 2).max(256 * 1024));
-    }
+    prepare_buffer(buf, size as usize);
     let items = buf.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
     if unsafe { PdhGetFormattedCounterArrayW(counter, format, &mut size, &mut count, Some(items)) }
         != 0
@@ -171,4 +175,63 @@ fn formatted_array(
         f(&name, value);
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MIN_BUFFER_BYTES, SHRINK_WINDOW_READS, prepare_buffer};
+    use crate::util::AlignedBuf;
+
+    #[test]
+    fn shared_buffer_never_thrashes_on_alternating_large_and_small_queries_and_reclaims_sustained_shrink()
+     {
+        let mut buf = AlignedBuf::with_capacity(MIN_BUFFER_BYTES);
+        // Initial 512 KiB `GPU Engine` read grows the 256 KiB buffer once.
+        assert!(prepare_buffer(&mut buf, 512 * 1024));
+        assert_eq!(buf.len(), 512 * 1024);
+        let steady_ptr = buf.as_ptr();
+
+        // Alternating 512 KiB + 8 KiB reads (1:1 and 1:3 `GPU Engine` + 3 `GPU Process Memory`
+        // counters) must perform zero reallocations across hundreds of ticks.
+        let mut reallocations = 0usize;
+        for _ in 0..256 {
+            if prepare_buffer(&mut buf, 512 * 1024) {
+                reallocations += 1;
+            }
+            if prepare_buffer(&mut buf, 8 * 1024) {
+                reallocations += 1;
+            }
+        }
+        for _ in 0..256 {
+            for needed in [512 * 1024, 8 * 1024, 8 * 1024, 8 * 1024] {
+                if prepare_buffer(&mut buf, needed) {
+                    reallocations += 1;
+                }
+            }
+        }
+        assert_eq!(reallocations, 0);
+        assert_eq!(buf.len(), 512 * 1024);
+        assert_eq!(buf.as_ptr(), steady_ptr);
+
+        // Genuine sustained drop to 8 KiB reclaims excess capacity back to the 256 KiB floor
+        // within at most two windows (finishing any in-flight window plus one clean window).
+        let mut shrunk = false;
+        for _ in 0..(usize::from(SHRINK_WINDOW_READS) * 2) {
+            if prepare_buffer(&mut buf, 8 * 1024) {
+                assert!(!shrunk, "sustained shrink must resize only once");
+                shrunk = true;
+            }
+        }
+        assert!(
+            shrunk,
+            "sustained small reads must reclaim oversized buffer"
+        );
+        assert_eq!(buf.len(), MIN_BUFFER_BYTES);
+
+        // Once settled at the floor, continued 8 KiB reads do zero further reallocations.
+        for _ in 0..128 {
+            assert!(!prepare_buffer(&mut buf, 8 * 1024));
+        }
+        assert_eq!(buf.len(), MIN_BUFFER_BYTES);
+    }
 }

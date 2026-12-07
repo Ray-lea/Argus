@@ -1,8 +1,14 @@
-//! Signed update transport. Application lifecycle and installation stay in updater.rs.
-use futures_util::StreamExt;
+//! Signed update transport: the manifest, the download and the check of its
+//! signatures. Application lifecycle and installation stay in updater.rs.
+use crate::update_signature::{Signatures, TrustedKeys, verify_update};
+use argus_update_signature::{Arch, Artifact};
+use futures_util::{Stream, StreamExt};
 use serde_json::Value;
 use std::{fmt, time::Duration};
 use url::Url;
+
+// Both x64 and ARM64 release installers fit comfortably below 512 MiB.
+const MAX_INSTALLER_BYTES: usize = 512 * 1024 * 1024;
 
 #[derive(Debug)]
 pub enum Error {
@@ -32,20 +38,50 @@ pub struct Update {
     pub version: String,
     pub date: Option<time::OffsetDateTime>,
     pub signature: String,
+    /// The ML-DSA signature, from releases signed with one.
+    pub pq_signature: Option<String>,
     pub download_url: Url,
     pub raw_json: Value,
     pub timeout: Option<Duration>,
-    pubkey: String,
+    keys: TrustedKeys,
+}
+
+/// A manifest's entry for one platform: the installer's address and signatures.
+pub(crate) struct PlatformEntry {
+    pub(crate) signature: String,
+    pub(crate) pq_signature: Option<String>,
+    pub(crate) url: Url,
+}
+
+impl PlatformEntry {
+    pub(crate) fn read(platform: &Value) -> Result<Self, Error> {
+        let signature = platform["signature"]
+            .as_str()
+            .ok_or(Error::MissingSignedVersion)?
+            .to_owned();
+        let url = Url::parse(platform["url"].as_str().ok_or(Error::ReleaseNotFound)?)
+            .map_err(|_| Error::ReleaseNotFound)?;
+        if url.scheme() != "https" {
+            return Err(Error::ReleaseNotFound);
+        }
+        Ok(Self {
+            signature,
+            pq_signature: platform["pqSignature"].as_str().map(str::to_owned),
+            url,
+        })
+    }
 }
 fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
+    // Feeds and installers are https; a redirect must not drop to plain http.
     Ok(reqwest::Client::builder()
+        .https_only(true)
         .timeout(timeout)
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
 pub async fn check(
     endpoint: Url,
-    pubkey: &str,
+    keys: &TrustedKeys,
     timeout: Duration,
 ) -> Result<Option<Update>, Error> {
     let response = client(timeout)?.get(endpoint).send().await?;
@@ -69,9 +105,9 @@ pub async fn check(
         bytes.extend_from_slice(&chunk);
     }
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| Error::ReleaseNotFound)?;
-    parse_release(raw, pubkey)
+    parse_release(raw, keys)
 }
-fn parse_release(raw: Value, pubkey: &str) -> Result<Option<Update>, Error> {
+fn parse_release(raw: Value, keys: &TrustedKeys) -> Result<Option<Update>, Error> {
     let version = raw["version"]
         .as_str()
         .ok_or(Error::ReleaseNotFound)?
@@ -86,32 +122,50 @@ fn parse_release(raw: Value, pubkey: &str) -> Result<Option<Update>, Error> {
         .iter()
         .find_map(|target| platforms.get(target))
         .ok_or(Error::ReleaseNotFound)?;
-    let signature = platform["signature"]
-        .as_str()
-        .ok_or(Error::MissingSignedVersion)?
-        .to_owned();
-    let download_url = Url::parse(platform["url"].as_str().ok_or(Error::ReleaseNotFound)?)
-        .map_err(|_| Error::ReleaseNotFound)?;
-    if download_url.scheme() != "https" {
-        return Err(Error::ReleaseNotFound);
-    }
+    let entry = PlatformEntry::read(platform)?;
     let date = raw["pub_date"].as_str().and_then(|s| {
         time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).ok()
     });
     Ok(Some(Update {
         version,
         date,
-        signature,
-        download_url,
+        signature: entry.signature,
+        pq_signature: entry.pq_signature,
+        download_url: entry.url,
         raw_json: raw,
         timeout: None,
-        pubkey: pubkey.into(),
+        keys: keys.clone(),
     }))
 }
+async fn read_installer<B: AsRef<[u8]>>(
+    total: Option<u64>,
+    mut stream: impl Stream<Item = Result<B, reqwest::Error>> + Unpin,
+    limit: usize,
+    mut progress: impl FnMut(usize, Option<u64>),
+) -> Result<Vec<u8>, Error> {
+    if total.is_some_and(|length| length > limit as u64) {
+        return Err(Error::ReleaseNotFound);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        let chunk = chunk.as_ref();
+        if chunk.len() > limit - bytes.len() {
+            return Err(Error::ReleaseNotFound);
+        }
+        bytes
+            .try_reserve(chunk.len())
+            .map_err(|_| Error::ReleaseNotFound)?;
+        bytes.extend_from_slice(chunk);
+        progress(chunk.len(), total);
+    }
+    Ok(bytes)
+}
+
 impl Update {
     pub async fn download(
         &self,
-        mut progress: impl FnMut(usize, Option<u64>),
+        progress: impl FnMut(usize, Option<u64>),
         finished: impl FnOnce(),
     ) -> Result<Vec<u8>, Error> {
         let response = client(self.timeout.unwrap_or(Duration::from_secs(300)))?
@@ -120,14 +174,19 @@ impl Update {
             .await?
             .error_for_status()?;
         let total = response.content_length();
-        let mut stream = response.bytes_stream();
-        let mut bytes = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
-            bytes.extend_from_slice(&chunk);
-            progress(chunk.len(), total);
-        }
-        crate::updater::verify_signed(&bytes, &self.signature, &self.pubkey, &self.version)
+        let bytes = read_installer(
+            total,
+            response.bytes_stream(),
+            MAX_INSTALLER_BYTES,
+            progress,
+        )
+        .await?;
+        let signatures = Signatures {
+            minisign: &self.signature,
+            pq: self.pq_signature.as_deref(),
+        };
+        let artifact = Artifact::Installer(Arch::current());
+        verify_update(&bytes, signatures, &self.keys, artifact, &self.version)
             .map_err(|_| Error::Minisign)?;
         finished();
         Ok(bytes)
@@ -137,6 +196,40 @@ impl Update {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oversized_installer_length_is_rejected_before_reading_the_body() {
+        let mut polled = false;
+        let stream = futures_util::stream::iter([Ok([1u8])]).inspect(|_| polled = true);
+        let result = smol::block_on(read_installer(
+            Some(MAX_INSTALLER_BYTES as u64 + 1),
+            stream,
+            MAX_INSTALLER_BYTES,
+            |_, _| {},
+        ));
+        assert!(matches!(result, Err(Error::ReleaseNotFound)));
+        assert!(!polled);
+    }
+
+    #[test]
+    fn streamed_installer_enforces_the_limit_before_reporting_a_chunk() {
+        for total in [None, Some(2)] {
+            let chunks = [Ok([1, 2]), Ok([3, 4]), Ok([5, 6])];
+            let mut progress = Vec::new();
+            let result = smol::block_on(read_installer(
+                total,
+                futures_util::stream::iter(chunks),
+                4,
+                |size, advertised| progress.push((size, advertised)),
+            ));
+            assert!(matches!(result, Err(Error::ReleaseNotFound)));
+            assert_eq!(progress, [(2, total), (2, total)]);
+        }
+        let chunks = futures_util::stream::iter([Ok([1, 2]), Ok([3, 4])]);
+        let bytes = smol::block_on(read_installer(Some(4), chunks, 4, |_, _| {})).unwrap();
+        assert_eq!(bytes, [1, 2, 3, 4]);
+    }
+
     #[test]
     fn a_manifest_without_a_signed_artifact_cannot_be_offered() {
         // This machine's own platform: on ARM64 an x86_64 entry is no release at all.
@@ -144,10 +237,35 @@ mod tests {
         assert!(matches!(
             parse_release(
                 serde_json::json!({"version":"999.0.0","platforms":{platform:{"url":"https://example.invalid/update.exe"}}}),
-                "unused"
+                &TrustedKeys::default()
             ),
             Err(Error::MissingSignedVersion)
         ));
+    }
+    #[test]
+    fn the_post_quantum_signature_comes_with_the_platform_entry() {
+        let [platform, _] = crate::platform::update_targets();
+        let entry = |extra: Value| {
+            let mut fields = serde_json::json!({
+                "url": "https://example.invalid/update.exe",
+                "signature": "signature",
+            });
+            fields
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            parse_release(
+                serde_json::json!({ "version": "999.0.0", "platforms": { &platform: fields } }),
+                &TrustedKeys::default(),
+            )
+            .unwrap()
+            .unwrap()
+        };
+        let signed = entry(serde_json::json!({ "pqSignature": "pq" }));
+        assert_eq!(signed.signature, "signature");
+        assert_eq!(signed.pq_signature.as_deref(), Some("pq"));
+        // Manifests of releases before it have none.
+        assert_eq!(entry(serde_json::json!({})).pq_signature, None);
     }
     #[test]
     fn unsafe_download_schemes_are_rejected() {
@@ -164,7 +282,7 @@ mod tests {
                             }
                         }
                     }),
-                    "unused"
+                    &TrustedKeys::default()
                 )
                 .is_err()
             );

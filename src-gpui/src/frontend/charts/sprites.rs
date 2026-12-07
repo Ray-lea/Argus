@@ -1,4 +1,4 @@
-//! Chart raster textures, cached surfaces, and sprite caches (dots, sparklines, card fades).
+//! Chart raster textures, cached surfaces, and sprite caches (dots and sparklines).
 use super::geometry;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,6 +20,10 @@ pub(super) static IN_FLIGHT: RasterBudget = RasterBudget {
 
 pub(super) fn peak_in_flight() -> usize {
     IN_FLIGHT.peak.load(Ordering::Relaxed)
+}
+
+pub(super) fn reserved_bytes() -> usize {
+    IN_FLIGHT.used.load(Ordering::Relaxed)
 }
 
 pub(super) struct Reservation<'a> {
@@ -167,21 +171,23 @@ impl ImageSurface {
 const DOT: f32 = 9.;
 const DOT_RING: f32 = 2.;
 
-/// Paints a readout dot centred exactly at `center`. The curve under it moves
-/// by fractions of a device pixel from frame to frame, while laid-out boxes
-/// and quads snap to whole device pixels: a dot drawn that way steps a pixel
-/// at a time along a gently sloping curve and wobbles about the line. Drawn
-/// instead as an image at the curve texture's density and sampled by area
-/// like it (`paint_image_subpixel`), the dot keeps its exact place and moves
-/// as smoothly as the curve.
+/// Paint the readout dot at the curve's texture density. Track its height
+/// in eighths of a device pixel, the same precision used for chart strips.
+/// Nearly level traces otherwise change the overlay on every refresh even
+/// when their height has changed by less than a hundredth of a pixel.
 pub(super) fn paint_dot(window: &mut Window, center: Point<Pixels>, fill: Hsla, ring: Hsla) {
     let density = geometry::density(window);
     let Some(image) = dot_image(fill, ring, density, window) else {
         return;
     };
     let side = px(image.size(0).width.0 as f32 / density);
+    let phases = 8. * window.scale_factor();
+    let center = point(
+        center.x,
+        px((f32::from(center.y) * phases).round() / phases),
+    );
     let bounds = Bounds::new(center - point(side / 2., side / 2.), size(side, side));
-    if let Err(error) = window.paint_image_subpixel(bounds, image, 0) {
+    if let Err(error) = window.paint_image_subpixel_static(bounds, image, 0) {
         argus_core::diagnostics::warn(
             "chart dot paint",
             argus_core::diagnostics::error_chain(error.as_ref()),
@@ -190,12 +196,9 @@ pub(super) fn paint_dot(window: &mut Window, center: Point<Pixels>, fill: Hsla, 
 }
 
 const MAX_DOTS: usize = 64;
-const MAX_FADES: usize = 16;
 
 thread_local! {
     static DOTS: RefCell<std::collections::VecDeque<(u64, Arc<RenderImage>)>> =
-        const { RefCell::new(std::collections::VecDeque::new()) };
-    static FADES: RefCell<std::collections::VecDeque<(u64, Arc<RenderImage>)>> =
         const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
@@ -290,9 +293,6 @@ pub(super) fn release_sparks(window: &mut Window) {
         let _ = window.drop_image(image);
     }
     for (_, image) in DOTS.with_borrow_mut(std::mem::take) {
-        let _ = window.drop_image(image);
-    }
-    for (_, image) in FADES.with_borrow_mut(std::mem::take) {
         let _ = window.drop_image(image);
     }
 }
@@ -397,79 +397,6 @@ pub(in crate::frontend) fn sparkline_image(
         sparks.push_back((key, image.clone()));
         let excess = sparks.len().saturating_sub(SPARKLINES);
         sparks
-            .drain(..excess)
-            .map(|(_, image)| image)
-            .collect::<Vec<_>>()
-    });
-    for old in evicted {
-        let _ = window.drop_image(old);
-    }
-    Some(image)
-}
-
-/// Paints `piece` of a horizontal fade stretched over `card`, in `color`:
-/// opaque up to `stops.0` of the card's width and clear from `stops.1`. Drawn
-/// as a plain image, which the Windows renderer keeps with the static content
-/// over moving curves; a gradient there would have them drawn again with
-/// every frame.
-pub(in crate::frontend) fn paint_fade(
-    window: &mut Window,
-    card: Bounds<Pixels>,
-    piece: Bounds<Pixels>,
-    corners: Corners<Pixels>,
-    color: Hsla,
-    stops: (f32, f32),
-) {
-    let Some(image) = fade_image(color, stops, window) else {
-        return;
-    };
-    if let Err(error) = window.paint_image(piece, card, corners, image, 0, false) {
-        argus_core::diagnostics::warn(
-            "chart fade paint",
-            argus_core::diagnostics::error_chain(error.as_ref()),
-        );
-    }
-}
-
-/// A fade's image in straight BGRA, stretched over the card. Its 512 steps
-/// stay finer than a device pixel across a card. Its rows are alike, and as
-/// many as a card is tall: a stretched image is sampled past its edges, and
-/// a single row would fade out towards the card's top and bottom.
-fn fade_image(color: Hsla, stops: (f32, f32), window: &mut Window) -> Option<Arc<RenderImage>> {
-    const WIDTH: u32 = 512;
-    const HEIGHT: u32 = 128;
-    let color: Rgba = color.into();
-    let key =
-        super::hash_of([color.r, color.g, color.b, color.a, stops.0, stops.1].map(f32::to_bits));
-    let cached = FADES.with_borrow_mut(|fades| {
-        let index = fades.iter().position(|(k, _)| *k == key)?;
-        let entry = fades.remove(index)?;
-        let image = entry.1.clone();
-        fades.push_back(entry);
-        Some(image)
-    });
-    if cached.is_some() {
-        return cached;
-    }
-    let byte = |value: f32| (value.clamp(0., 1.) * 255.).round() as u8;
-    let row = (0..WIDTH)
-        .flat_map(|i| {
-            let along = (i as f32 + 0.5) / WIDTH as f32;
-            let alpha = (stops.1 - along) / (stops.1 - stops.0).max(f32::EPSILON);
-            [
-                byte(color.b),
-                byte(color.g),
-                byte(color.r),
-                byte(alpha.clamp(0., 1.) * color.a),
-            ]
-        })
-        .collect::<Vec<_>>();
-    let buffer = image::RgbaImage::from_raw(WIDTH, HEIGHT, row.repeat(HEIGHT as usize))?;
-    let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
-    let evicted = FADES.with_borrow_mut(|fades| {
-        fades.push_back((key, image.clone()));
-        let excess = fades.len().saturating_sub(MAX_FADES);
-        fades
             .drain(..excess)
             .map(|(_, image)| image)
             .collect::<Vec<_>>()

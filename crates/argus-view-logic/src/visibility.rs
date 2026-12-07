@@ -5,8 +5,10 @@ use argus_core::ProcessRow;
 use std::collections::BTreeSet;
 
 pub const RULES: &str = "processVisibility";
-pub fn preference(page: &str) -> &'static str {
-    if page == "network" {
+/// The preference that hides system processes on `page`: the network page
+/// has its own, every other page follows the process page's.
+pub fn preference(page: crate::page::Page) -> &'static str {
+    if page == crate::page::Page::Network {
         "hideSystem.network"
     } else {
         "hideSystem.processes"

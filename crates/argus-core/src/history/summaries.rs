@@ -10,6 +10,9 @@ pub(super) struct Totals {
     pub(super) seen: i64,
     pub(super) cpu: f64,
     pub(super) gpu: f64,
+    /// `gpu` by adapter, summed like it: in the file's channel numbers, or
+    /// in a table query's own (`TableQuery::add`).
+    pub(super) gpu_shares: GpuShares,
     pub(super) cpu_max: f64,
     pub(super) mem: u64,
     pub(super) mem_sum: f64,
@@ -35,6 +38,11 @@ impl Totals {
             seen: span,
             cpu: m.cpu * ms,
             gpu: m.gpu * ms,
+            gpu_shares: {
+                let mut shares = m.gpu_shares;
+                shares.scale(ms);
+                shares
+            },
             cpu_max: m.cpu,
             mem: m.mem,
             mem_sum: m.mem as f64 * ms,
@@ -69,6 +77,7 @@ impl Totals {
         self.seen += b.seen;
         self.cpu += b.cpu;
         self.gpu += b.gpu;
+        self.gpu_shares.merge(&b.gpu_shares);
         self.cpu_max = self.cpu_max.max(b.cpu_max);
         self.mem = self.mem.max(b.mem);
         self.mem_sum += b.mem_sum;
@@ -174,7 +183,10 @@ impl Totals {
             write: finite(f()?),
             disk: finite(f()?)?,
             power: finite(f()?)?,
+            gpu_shares: GpuShares::default(),
         };
+        // Its shares follow when the row's identity number says so (`take_row_id`).
+        totals.gpu_shares = GpuShares::untold(totals.gpu);
         if totals.net.is_infinite() {
             return None;
         }
@@ -182,6 +194,27 @@ impl Totals {
             totals.net_ms = seen;
         }
         Some(totals)
+    }
+}
+
+/// A summary row's identity number (`.roll`, v4 minutes), flagged when the
+/// row's GPU shares follow its totals: what they hold is not all untold.
+pub(super) fn put_row_id(out: &mut Vec<u8>, id: usize, t: &Totals) -> bool {
+    let told = t.gpu_shares.told(t.gpu);
+    var(
+        out,
+        (id + if told { MAX_INSTANCES * SHARES_FLAG } else { 0 }) as u64,
+    );
+    told
+}
+
+/// A summary row's identity and whether its GPU shares follow.
+pub(super) fn take_row_id(raw: &mut &[u8]) -> Option<(usize, bool)> {
+    let encoded = usize::try_from(take_var(raw)?).ok()?;
+    match encoded / MAX_INSTANCES {
+        0 => Some((encoded, false)),
+        SHARES_FLAG => Some((encoded % MAX_INSTANCES, true)),
+        _ => None,
     }
 }
 
@@ -223,8 +256,11 @@ impl Roll {
     pub(super) fn read_rows(&mut self, p: &[u8], idx: &Index) -> Option<()> {
         let mut raw = p.get(24..)?;
         while !raw.is_empty() {
-            let id = usize::try_from(take_var(&mut raw)?).ok()?;
-            let t = Totals::decode(&mut raw)?;
+            let (id, told) = take_row_id(&mut raw)?;
+            let mut t = Totals::decode(&mut raw)?;
+            if told {
+                t.gpu_shares = GpuShares::decode_sums(&mut raw)?;
+            }
             if id >= idx.ids.len()
                 || !(1..=self.recorded).contains(&t.seen)
                 || !(0..=t.seen).contains(&t.disk_ms)
@@ -248,8 +284,11 @@ impl Roll {
             p.extend(v.to_le_bytes());
         }
         for (&id, t) in &self.rows {
-            var(&mut p, id as u64);
+            let told = put_row_id(&mut p, id, t);
             t.encode(&mut p);
+            if told {
+                t.gpu_shares.encode_sums(&mut p);
+            }
         }
         packet(out, 1, &p)?;
         out.flush()?;

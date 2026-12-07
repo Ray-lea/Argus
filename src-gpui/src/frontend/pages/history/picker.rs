@@ -11,6 +11,7 @@ use super::state::Range;
 use super::*;
 use crate::frontend::dialogs::Modal;
 use crate::frontend::widgets::{Field, Tone};
+use argus_core::history::{HistoryEvent, ResourceKind};
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::input::{InputEvent, InputState};
 use std::cell::Cell;
@@ -408,7 +409,7 @@ impl Desktop {
                     origin: from,
                     keys,
                 },
-                Some("historyDays"),
+                Some(Answer::HistoryDays),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -420,7 +421,7 @@ impl Desktop {
                     from: start,
                     to: now,
                 },
-                Some("historyEvents"),
+                Some(Answer::HistoryEvents),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -549,33 +550,31 @@ impl Desktop {
     fn history_picker_derive(&mut self) {
         let heat = self.history_heat();
         let now = self.history_now();
-        let Some(answer) = self.data.get("historyDays") else {
+        let Some(answer) = self.held.history_days.get() else {
             return;
         };
         let Some(picker) = &mut self.perf.history.picker else {
             return;
         };
-        let asked = match &picker.asked {
-            Some((from, to, keys)) => {
-                json!({"from": from, "to": to, "bucket": HOUR, "keys": keys})
-            }
+        let (from, to, keys) = match &picker.asked {
+            Some(asked) => asked.clone(),
             None => {
-                let Some(first) = answer["ts"].as_array().and_then(|ts| ts.first()) else {
+                let Some(first) = answer.ts.first() else {
                     return;
                 };
-                json!({"from": first, "to": now, "bucket": HOUR, "keys": [heat]})
+                (*first, now, vec![heat.to_owned()])
             }
         };
-        let points = Points::parse(answer, &asked);
         let key = (
-            points.ts.first().copied().unwrap_or(0),
-            points.ts.len(),
-            points.to,
+            answer.ts.first().copied().unwrap_or(0),
+            answer.ts.len(),
+            to,
             heat,
         );
         if picker.derived.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
         }
+        let points = Points::from_series(answer.clone(), from, to, HOUR, 0, keys);
         // Local midnights over the answer's window, for days of 23 or 25 hours too.
         let mut starts = Vec::new();
         if let (Some(mut day), Some(last)) = (date_of(points.from), date_of(now)) {
@@ -1159,11 +1158,13 @@ impl Desktop {
                 let start = hour.from;
                 let value = hour.value;
                 let split = hour.top.fract() != 0. || hour.bottom.fract() != 0.;
-                Some(format!(
-                    "{} {}–{} · {}",
-                    month_day(start),
+                let hours = times_span(
                     with_offset(clock(start, false), start, split),
                     with_offset(clock(hour.to, false), hour.to, split),
+                );
+                Some(format!(
+                    "{} · {}",
+                    date_time(month_day(start), hours),
                     value.map_or_else(|| label("history.picker.noRecord"), |v| heat_text(heat, v))
                 ))
             })
@@ -1453,18 +1454,15 @@ impl Desktop {
         let filter = picker.filter;
         let day = date_of(picker.from).map_or(picker.from, midnight);
         let end = picker.to.max(day + DAY);
-        let answer = self.data.get("historyEvents");
-        let all = answer
-            .map(|a| values(&a["events"]).to_vec())
-            .unwrap_or_default();
-        let shown = all
+        let answer = self.held.history_events.get();
+        let shown = answer
+            .map_or(&[][..], |answer| &answer.events)
             .iter()
-            .filter(|e| {
-                let (a, b) = (number(e, "from") as i64, number(e, "to") as i64);
-                b > day && a < end && (filter == "all" || text(e, "kind") == filter)
+            .filter(|event| {
+                let (a, b) = event_span(event);
+                b > day && a < end && (filter == "all" || event_kind(event) == filter)
             })
             .take(EVENTS_SHOWN)
-            .cloned()
             .collect::<Vec<_>>();
         let chips = div()
             .flex()
@@ -1500,41 +1498,46 @@ impl Desktop {
                     }))
             }));
         let rows = shown.iter().enumerate().map(|(index, event)| {
-            let kind = text(event, "kind").to_owned();
-            let (from, to) = (number(event, "from") as i64, number(event, "to") as i64);
-            let (glyph, color, name) = if kind == "gap" {
-                let reason = GapReason::parse(text(event, "reason"));
-                let glyph = match reason {
-                    GapReason::Sleep => "MoonIcon",
-                    GapReason::Shutdown => "PowerIcon",
-                    GapReason::Off => "EyeOffIcon",
-                    _ => "SquareDashedIcon",
-                };
-                (glyph, p.faint, label(reason.key()))
-            } else {
-                let (glyph, color) = match kind.as_str() {
-                    "temp" => ("ThermometerIcon", p.temperature),
-                    "mem" => ("MemoryIcon", p.memory),
-                    "gpu" => ("GpuIcon", p.gpu),
-                    "net" => ("DownloadIcon", p.network),
-                    "disk" => ("DiskIcon", p.io),
-                    _ => ("CpuIcon", p.cpu),
-                };
-                (glyph, color, label(&format!("history.picker.event.{kind}")))
+            let kind = event_kind(event);
+            let (from, to) = event_span(event);
+            let (glyph, color, name) = match event {
+                HistoryEvent::Gap { gap, .. } => {
+                    let reason = GapReason::parse(gap.reason);
+                    let glyph = match reason {
+                        GapReason::Sleep => "MoonIcon",
+                        GapReason::Shutdown => "PowerIcon",
+                        GapReason::Off => "EyeOffIcon",
+                        _ => "SquareDashedIcon",
+                    };
+                    (glyph, p.faint, label(reason.key()))
+                }
+                HistoryEvent::Resource { kind: resource, .. } => {
+                    let (glyph, color) = match resource {
+                        ResourceKind::Temp => ("ThermometerIcon", p.temperature),
+                        ResourceKind::Mem => ("MemoryIcon", p.memory),
+                        ResourceKind::Gpu => ("GpuIcon", p.gpu),
+                        ResourceKind::Net => ("DownloadIcon", p.network),
+                        ResourceKind::Disk => ("DiskIcon", p.io),
+                        ResourceKind::Cpu => ("CpuIcon", p.cpu),
+                    };
+                    (glyph, color, label(&format!("history.picker.event.{kind}")))
+                }
             };
-            let mut detail = format!("{}–{}", clock(from, false), clock(to, false));
+            let mut detail = times_span(clock(from, false), clock(to, false));
             if !same_day(from, to - 1) {
                 detail = range_label(from, to, false);
             }
-            if let Some(peak) = event["peak"].as_f64() {
-                detail = tr!(
-                    "history.picker.eventPeak",
-                    time = detail,
-                    peak = heat_text(event_heat(&kind), peak)
-                );
-            }
-            if let Some(name) = event["top"]["name"].as_str() {
-                detail = format!("{detail} · {name}");
+            if let HistoryEvent::Resource { peak, top, .. } = event {
+                if peak.is_finite() {
+                    detail = tr!(
+                        "history.picker.eventPeak",
+                        time = detail,
+                        peak = heat_text(event_heat(kind), *peak)
+                    );
+                }
+                if let Some(top) = top {
+                    detail = format!("{detail} · {}", top.name);
+                }
             }
             div()
                 .id(("history-event", index))
@@ -1660,8 +1663,31 @@ fn days_label(from: i64, to: i64) -> String {
         return range_label(from, to, false);
     }
     match date_of(to - 1).map(midnight) {
-        Some(last) if last > from => format!("{} – {}", month_day(from), month_day(last)),
+        Some(last) if last > from => dates_span(month_day(from), month_day(last)),
         _ => month_day(from),
+    }
+}
+
+/// What an event is filtered and named by: its resource, or `gap`.
+fn event_kind(event: &HistoryEvent) -> &'static str {
+    match event {
+        HistoryEvent::Resource { kind, .. } => match kind {
+            ResourceKind::Cpu => "cpu",
+            ResourceKind::Temp => "temp",
+            ResourceKind::Mem => "mem",
+            ResourceKind::Gpu => "gpu",
+            ResourceKind::Net => "net",
+            ResourceKind::Disk => "disk",
+        },
+        HistoryEvent::Gap { .. } => "gap",
+    }
+}
+
+/// When an event began and ended.
+fn event_span(event: &HistoryEvent) -> (i64, i64) {
+    match event {
+        HistoryEvent::Resource { from, to, .. } => (*from, *to),
+        HistoryEvent::Gap { gap, .. } => (gap.from, gap.to),
     }
 }
 

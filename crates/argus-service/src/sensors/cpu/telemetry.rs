@@ -52,6 +52,7 @@ impl CoreSampler {
 #[derive(Clone, Copy, Debug)]
 enum TopologyFuses {
     Vermeer,
+    Raphael,
     GraniteRidge,
 }
 
@@ -63,23 +64,26 @@ impl TopologyFuses {
         if id.family == 0x19 && id.model == 0x21 && cores.len() == 6 {
             return Some(Self::Vermeer);
         }
-        if id.family != 0x1a || !(0x40..=0x4f).contains(&id.model) {
-            return None;
-        }
-        // A CCD with all eight cores enabled has no lane gap, so its CoreIds
-        // are the SMU lanes either way. Only partial CCDs (9900X, 9600X, BIOS
-        // downcoring) need the fuse map.
+        let topology = match (id.family, id.model) {
+            (0x19, 0x60..=0x6f) => Self::Raphael,
+            (0x1a, 0x40..=0x4f) => Self::GraniteRidge,
+            _ => return None,
+        };
+        // Full 8-core CCDs starting at CCD0 have no lane gap, so CoreIds are
+        // the SMU lanes either way. Partial CCDs (7500F, 9900X, 9600X, BIOS
+        // downcoring) or CCD1-only bins need the fuse map.
         let mut ccds = BTreeMap::<usize, usize>::new();
         for core_id in cores.iter().filter_map(|c| c.cpuid_core) {
             *ccds.entry(core_id / 8).or_default() += 1;
         }
-        ccds.values().any(|n| *n != 8).then_some(Self::GraniteRidge)
+        (!ccds.keys().copied().eq(0..ccds.len()) || ccds.values().any(|n| *n != 8))
+            .then_some(topology)
     }
 
     fn ccd_fuses(self) -> (u32, u32) {
         match self {
             Self::Vermeer => (0x5d218, 0x5d21c),
-            Self::GraniteRidge => (0x5d3bc, 0x5d3c0),
+            Self::Raphael | Self::GraniteRidge => (0x5d3bc, 0x5d3c0),
         }
     }
 
@@ -87,6 +91,7 @@ impl TopologyFuses {
     fn core_fuse(self) -> u32 {
         match self {
             Self::Vermeer => 0x3008_1d98,
+            Self::Raphael => 0x3008_1cd0,
             Self::GraniteRidge => 0x304a_03dc,
         }
     }
@@ -101,7 +106,7 @@ impl TopologyFuses {
             // Zen 3 packages mark absent CCDs down; a 6-core part has one.
             Self::Vermeer => (!disabled & 0xff, 1),
             // Zen 4 / Zen 5 desktop: present in [23:22], up to two CCDs.
-            Self::GraniteRidge => ((present >> 22) & 3 & !disabled, 2),
+            Self::Raphael | Self::GraniteRidge => ((present >> 22) & 3 & !disabled, 2),
         };
         let ccds: Vec<_> = (0..8).filter(|ccd| mask & (1 << ccd) != 0).collect();
         (!ccds.is_empty() && ccds.len() <= max && mask & !3 == 0).then_some(ccds)
@@ -626,7 +631,7 @@ mod tests {
     }
 
     #[test]
-    fn only_granite_ridge_ccds_with_fused_cores_wait_for_the_fuse_map() {
+    fn only_partial_or_shifted_zen4_and_zen5_ccds_wait_for_the_fuse_map() {
         let id = Identity {
             intel: false,
             family: 0x1a,
@@ -648,6 +653,10 @@ mod tests {
         assert!(TopologyFuses::needed(id, &cores(&full)).is_none());
         assert!(TopologyFuses::needed(id, &cores(&full[..8])).is_none());
         assert!(matches!(
+            TopologyFuses::needed(id, &cores(&full[8..])),
+            Some(TopologyFuses::GraniteRidge)
+        ));
+        assert!(matches!(
             TopologyFuses::needed(id, &cores(&twelve)),
             Some(TopologyFuses::GraniteRidge)
         ));
@@ -660,7 +669,27 @@ mod tests {
             model: 0x61,
             ..id
         };
-        assert!(TopologyFuses::needed(raphael, &cores(&twelve)).is_none());
+        assert!(TopologyFuses::needed(raphael, &cores(&full)).is_none());
+        assert!(TopologyFuses::needed(raphael, &cores(&full[..8])).is_none());
+        assert!(matches!(
+            TopologyFuses::needed(raphael, &cores(&full[..6])),
+            Some(TopologyFuses::Raphael)
+        ));
+        assert!(matches!(
+            TopologyFuses::needed(raphael, &cores(&twelve)),
+            Some(TopologyFuses::Raphael)
+        ));
+        assert_eq!(TopologyFuses::Raphael.ccd_fuses(), (0x5d3bc, 0x5d3c0));
+        assert_eq!(TopologyFuses::Raphael.core_fuse(), 0x3008_1cd0);
+        // Upstream readings: Raphael 7600X (CCD0) and 7950X3D (CCD0 + CCD1).
+        assert_eq!(
+            TopologyFuses::Raphael.enabled_ccds(0x026d_6345, 0x0040_0040),
+            Some(vec![0])
+        );
+        assert_eq!(
+            TopologyFuses::Raphael.enabled_ccds(0x00e9_a98d, 0),
+            Some(vec![0, 1])
+        );
         let vermeer = Identity {
             family: 0x19,
             model: 0x21,

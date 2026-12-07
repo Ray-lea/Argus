@@ -202,6 +202,16 @@ impl MetaStore {
         None
     }
 
+    /// Count the existing source cache without querying or queueing a file.
+    pub fn icon_cache_memory(&self) -> serde_json::Value {
+        let inner = self.inner.read().unwrap();
+        serde_json::json!({
+            "paths":inner.by_path.len(), "pathCapacity":inner.by_path.capacity(),
+            "pendingPaths":inner.pending.len(), "pendingBytes":inner.pending_bytes,
+            "sourceImages":inner.icons.len(), "sourcePngBytes":inner.icons.values().map(|p| p.len()).sum::<usize>()
+        })
+    }
+
     /// PNG bytes of a previously resolved icon.
     pub fn icon_png(&self, id: u32) -> Option<Arc<[u8]>> {
         self.inner.read().unwrap().icons.get(&id).cloned()
@@ -404,7 +414,7 @@ pub(crate) fn windows_component(path: &str, version: &VersionInfo, system_root: 
 }
 
 /// String fields from an executable's version resource.
-#[derive(Debug, Default, Clone, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VersionInfo {
     pub description: Option<String>,

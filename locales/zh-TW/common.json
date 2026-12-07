@@ -21,6 +21,7 @@
   "copyName": "複製名稱",
   "copyPath": "複製路徑",
   "openFileLocation": "開啟檔案位置",
+  "openFileLocationFailed": "無法開啟檔案位置：{error}",
   "goToProcess": "移至處理程序",
   "endProcess": "結束處理程序",
   "endProcessTree": "結束處理程序樹",

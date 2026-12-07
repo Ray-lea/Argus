@@ -18,6 +18,7 @@
   },
   "devices": {
     "hide": "Ocultar {name}",
+    "switch": "Cambiar de dispositivo",
     "shown": "Dispositivos mostrados",
     "diskOrder": {
       "title": "Orden de los discos",
@@ -575,6 +576,8 @@
     "noLimit": "No activo",
     "limitActive": "Activo",
     "limitOccurred": "Anteriormente activo",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "Límite de potencia",
       "thermal": "Límite térmico",

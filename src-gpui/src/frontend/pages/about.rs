@@ -77,7 +77,7 @@ impl Desktop {
             self.nav.about_epoch = Some(epoch);
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -87,9 +87,15 @@ impl Desktop {
 
     pub(in crate::frontend) fn about_view(
         &mut self,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let side_width = if self.navigation_at_top(window) {
+            0.
+        } else {
+            self.visible_side_nav_width(window)
+        };
+        let narrow = f32::from(window.viewport_size().width) - side_width < 420.;
         let p = self.nav.palette;
         div()
             .size_full()
@@ -110,9 +116,10 @@ impl Desktop {
                         div()
                             .w_full()
                             .max_w(px(CONTENT))
+                            .min_w_0()
                             .pt(px(4.))
                             .pb(px(32.))
-                            .child(self.about_overview(cx)),
+                            .child(self.about_overview(narrow, cx)),
                     )
                     .child(scrollbar::scrollbar(
                         "about-scrollbar",
@@ -124,10 +131,10 @@ impl Desktop {
     }
 
     /// The app and this build, then where to find help.
-    fn about_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn about_overview(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let manifest = argus_app::config::manifest();
-        let privilege = self.data.get("privilege").cloned().unwrap_or(Value::Null);
+        let connected = self.held.privilege.get().is_some_and(service_connected);
         let group = text(&manifest["community"], "group").to_owned();
         let channel = text(&manifest["community"], "channel").to_owned();
         let line = |text: String| {
@@ -142,6 +149,7 @@ impl Desktop {
             .mt(px(6.))
             .flex()
             .items_center()
+            .when(narrow, |d| d.flex_col().items_stretch())
             .gap(px(20.))
             .min_h(px(112.))
             .px(px(20.))
@@ -149,92 +157,89 @@ impl Desktop {
             .border_1()
             .border_color(p.stroke)
             .rounded(px(8.))
-            .bg(p.layer)
-            // The hundred dots: drawn by their own layer (`hundred`).
-            .child(hundred::placeholder(
-                self.perf.hundred_place.clone(),
-                self.nav.page_epoch,
-            ))
+            .bg(p.layer);
+        // The hundred dots: drawn by their own layer (`hundred`).
+        let mark = hundred::placeholder(self.perf.hundred_place.clone(), self.nav.page_epoch);
+        let details = div()
+            .when(!narrow, |d| d.flex_1())
+            .min_w_0()
+            .flex()
+            .flex_col()
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
                     .flex()
-                    .flex_col()
+                    .flex_wrap()
+                    .items_baseline()
+                    .gap_x(px(10.))
                     .child(
                         div()
-                            .flex()
-                            .flex_wrap()
-                            .items_baseline()
-                            .gap_x(px(10.))
-                            .child(
-                                div()
-                                    .font_family(theme::DISPLAY_FONT)
-                                    .text_size(theme::font(24.))
-                                    .font_weight(theme::LABEL_WEIGHT)
-                                    .child(argus_app::config::product_name()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(theme::font(13.))
-                                    .text_color(p.muted)
-                                    .font_features(tabular())
-                                    .child(format!(
-                                        "{} · {}",
-                                        self.shown_version(),
-                                        self.build_label()
-                                    )),
-                            ),
+                            .font_family(theme::display_font())
+                            .text_size(theme::font(24.))
+                            .font_weight(theme::LABEL_WEIGHT)
+                            .child(argus_app::config::product_name()),
                     )
                     .child(
                         div()
-                            .mt(px(4.))
                             .text_size(theme::font(13.))
-                            .child(label("settings.about.tagline")),
-                    )
-                    .child(line(label(if boolean(&self.data["info"], "elevated") {
-                        "settings.about.admin"
-                    } else if service_connected(&privilege) {
-                        "settings.about.service"
-                    } else {
-                        "settings.about.standard"
-                    })))
-                    .child(line(format!("© 2026 {}", env!("CARGO_PKG_AUTHORS")))),
+                            .text_color(p.muted)
+                            .font_features(tabular())
+                            .child(format!("{} · {}", self.shown_version(), self.build_label())),
+                    ),
             )
             .child(
                 div()
-                    .flex_shrink_0()
-                    .flex()
-                    .gap(px(8.))
-                    .child(
-                        self.btn(
-                            "about-whats-new",
-                            label("settings.about.whatsNew"),
-                            None,
-                            Tone::Plain,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_dialog("whatsnew", json!({}), window, cx)
-                        })),
+                    .mt(px(4.))
+                    .text_size(theme::font(13.))
+                    .child(label("settings.about.tagline")),
+            )
+            .child(line(label(if self.held.info.elevated {
+                "settings.about.admin"
+            } else if connected {
+                "settings.about.service"
+            } else {
+                "settings.about.standard"
+            })))
+            .child(line(format!("© 2026 {}", env!("CARGO_PKG_AUTHORS"))));
+        let hero = if narrow {
+            hero.child(details).child(mark)
+        } else {
+            hero.child(mark).child(details)
+        };
+        let hero = hero.child(
+            div()
+                .flex_shrink_0()
+                .flex()
+                .gap(px(8.))
+                .when(narrow, |d| d.flex_wrap())
+                .child(
+                    self.btn(
+                        "about-whats-new",
+                        label("settings.about.whatsNew"),
+                        None,
+                        Tone::Plain,
                     )
-                    .child(
-                        self.btn(
-                            "about-quit",
-                            label("settings.about.quit"),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_dialog("whatsnew", json!({}), window, cx)
+                    })),
+                )
+                .child(
+                    self.btn(
+                        "about-quit",
+                        label("settings.about.quit"),
+                        None,
+                        Tone::Plain,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.request(
+                            crate::app_command::AppCommand::Quit,
                             None,
-                            Tone::Plain,
+                            crate::app_command::RequestMeta::default(),
+                            window,
+                            cx,
                         )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.request(
-                                crate::app_command::AppCommand::Quit,
-                                None,
-                                crate::app_command::RequestMeta::default(),
-                                window,
-                                cx,
-                            )
-                        })),
-                    ),
-            );
+                    })),
+                ),
+        );
         let mut cards = Vec::new();
         cards.push(self.setting_text(
             "diagnostics",
@@ -252,7 +257,7 @@ impl Desktop {
                     let summary = this.diagnostic_summary(window, cx);
                     if this.options.fixture.is_some() {
                         // Fixture input must not overwrite the user's clipboard.
-                        this.data.insert("diagnosticCopy".into(), json!(summary));
+                        this.trace.diagnostic_copy = Some(summary);
                     } else {
                         cx.write_to_clipboard(ClipboardItem::new_string(summary));
                     }
@@ -414,7 +419,7 @@ impl Desktop {
             .flex_shrink_0()
             .gap(px(4.))
             .child(hero)
-            .child(self.project_links(cx))
+            .child(self.project_links(narrow, cx))
             .child(
                 div()
                     .mt(px(24.))
@@ -431,7 +436,7 @@ impl Desktop {
     /// colours: the website under the app's mark and accent, the repository
     /// under GitHub's mark in ink. A whole card opens its address; the row
     /// along its foot opens the pages most visits are for.
-    fn project_links(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn project_links(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let manifest = argus_app::config::manifest();
         let address = |url: &str| {
@@ -460,7 +465,7 @@ impl Desktop {
         div()
             .mt(px(8.))
             .grid()
-            .grid_cols(2)
+            .grid_cols(if narrow { 1 } else { 2 })
             .gap(px(8.))
             .child(self.project_link(
                 "website",
@@ -541,7 +546,7 @@ impl Desktop {
                     .child(
                         div()
                             .truncate()
-                            .font_family(theme::DISPLAY_FONT)
+                            .font_family(theme::display_font())
                             .text_size(theme::font(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(p.ink)

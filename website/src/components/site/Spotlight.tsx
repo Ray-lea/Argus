@@ -2,8 +2,8 @@
 import { useEffect } from "react";
 
 // Cards marked data-spotlight take a soft light under the pointer. Only cards
-// on screen are measured, and a card's style changes only when its light
-// moves or switches, so a pointer moving elsewhere restyles nothing.
+// on screen are measured; all bounding rects are read before writing CSS vars
+// so multiple visible cards never trigger interleaved forced reflows.
 export function Spotlight() {
   useEffect(() => {
     const visible = new Set<HTMLElement>();
@@ -27,8 +27,10 @@ export function Spotlight() {
       y = 0;
     const update = () => {
       frame = 0;
-      for (const card of visible) {
-        const box = card.getBoundingClientRect();
+      if (!visible.size) return;
+      const measured: [HTMLElement, DOMRect][] = [];
+      for (const card of visible) measured.push([card, card.getBoundingClientRect()]);
+      for (const [card, box] of measured) {
         if (x < box.left - 80 || x > box.right + 80 || y < box.top - 80 || y > box.bottom + 80) {
           off(card);
           continue;
@@ -42,7 +44,7 @@ export function Spotlight() {
       }
     };
     const move = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
+      if (event.pointerType !== "mouse" || !visible.size) return;
       x = event.clientX;
       y = event.clientY;
       if (!frame) frame = requestAnimationFrame(update);

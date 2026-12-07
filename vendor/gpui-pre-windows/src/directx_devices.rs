@@ -25,6 +25,8 @@ use windows::core::Interface;
 #[path = "adapter_selection.rs"]
 mod adapter_selection;
 pub(crate) use adapter_selection::{adapter_target, list_hardware_adapters, log_renderer_change};
+#[path = "device_fallback.rs"]
+pub(crate) mod device_fallback;
 
 pub(crate) fn try_to_recover_from_device_lost<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     (0..5)
@@ -68,11 +70,23 @@ impl DirectXDevices {
     }
 
     pub(crate) fn create_for_request(request: gpui::WindowsGraphicsRequest) -> Result<Self> {
+        Self::create_avoiding(request, &device_fallback::excluded_adapters())
+    }
+
+    /// Devices for `request` on none of the `excluded` adapters (LUIDs).
+    pub(crate) fn create_avoiding(
+        request: gpui::WindowsGraphicsRequest,
+        excluded: &[u64],
+    ) -> Result<Self> {
         let debug_layer_available = check_debug_layer_available();
         let dxgi_factory =
             get_dxgi_factory(debug_layer_available).context("Creating DXGI factory")?;
-        let selected =
-            adapter_selection::select_adapter(&dxgi_factory, debug_layer_available, request);
+        let selected = adapter_selection::select_adapter(
+            &dxgi_factory,
+            debug_layer_available,
+            request,
+            excluded,
+        );
         let (adapter, device, device_context, feature_level) =
             selected.context("Getting DXGI adapter")?;
         match feature_level {
@@ -133,6 +147,7 @@ pub(super) fn get_adapter(
     dxgi_factory: &IDXGIFactory6,
     debug_layer_available: bool,
     software_only: bool,
+    excluded: &[u64],
 ) -> Result<(
     IDXGIAdapter1,
     ID3D11Device,
@@ -147,6 +162,13 @@ pub(super) fn get_adapter(
             .is_ok_and(|desc| desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0);
         // The software rasterizer is listed after the hardware adapters.
         if software_only && !software {
+            continue;
+        }
+        if adapter_selection::is_excluded(desc.as_ref().ok(), excluded) {
+            log::info!(
+                target: "argus::graphics",
+                "DirectX adapter skipped; index={adapter_index}; excluded after a failed window",
+            );
             continue;
         }
         if let Ok(selected) =
@@ -195,8 +217,9 @@ pub(super) fn try_adapter(
         Ok(device) => {
             log::info!(
                 target: "argus::graphics",
-                "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}",
+                "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}; display_outputs={}",
                 feature_level.0 as u32,
+                device_fallback::display_outputs(&adapter),
             );
             Ok((adapter, device, context.unwrap(), feature_level))
         }

@@ -9,99 +9,29 @@ use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessIoPriority};
 #[cfg(windows)]
-use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, STATUS_ACCESS_DENIED,
-};
+use windows::Win32::Foundation::{FILETIME, HANDLE, STATUS_ACCESS_DENIED};
 #[cfg(windows)]
 use windows::Win32::System::Threading::{
     ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcessId,
-    GetPriorityClass, GetProcessInformation, GetProcessTimes, HIGH_PRIORITY_CLASS,
-    IDLE_PRIORITY_CLASS, IsProcessCritical, MEMORY_PRIORITY, MEMORY_PRIORITY_INFORMATION,
-    NORMAL_PRIORITY_CLASS, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_CREATION_FLAGS,
-    PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
-    PROCESS_POWER_THROTTLING_STATE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION,
-    PROCESS_SUSPEND_RESUME, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ProcessMemoryPriority,
-    ProcessPowerThrottling, REALTIME_PRIORITY_CLASS, SetPriorityClass, SetProcessInformation,
-    TerminateProcess, WaitForSingleObject,
+    GetPriorityClass, GetProcessTimes, HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS, IsProcessCritical,
+    MEMORY_PRIORITY, MEMORY_PRIORITY_INFORMATION, NORMAL_PRIORITY_CLASS, OpenProcess,
+    PROCESS_ACCESS_RIGHTS, PROCESS_CREATION_FLAGS, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+    PROCESS_POWER_THROTTLING_EXECUTION_SPEED, PROCESS_POWER_THROTTLING_STATE,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_INFORMATION, PROCESS_SUSPEND_RESUME,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, ProcessMemoryPriority, ProcessPowerThrottling,
+    REALTIME_PRIORITY_CLASS, SetPriorityClass, SetProcessInformation, TerminateProcess,
+    WaitForSingleObject,
 };
 
 #[cfg(windows)]
 use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 #[cfg(windows)]
-use crate::process::list_lineage;
+use crate::process::{io_priority, list_lineage, memory_priority};
 #[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", content = "message", rename_all = "camelCase")]
-pub enum ActionError {
-    /// Needs administrator rights (or the target is protected).
-    AccessDenied,
-    /// The process has already exited (or its PID was reused).
-    NotFound,
-    /// Terminating it would crash the system; requires explicit confirmation.
-    Critical,
-    /// The safety check failed; this never permits termination, including force.
-    CriticalityUnknown,
-    /// Refused: the System process, Idle, or Argus itself.
-    Refused,
-    /// Resuming could not be confirmed: every thread is still suspended
-    /// (another tool suspended the process more than once, so it needs
-    /// another resume), or the thread states could not be read.
-    StillSuspended,
-    /// Operation is not supported on this platform.
-    UnsupportedPlatform,
-    /// Closing a TCP connection only supports IPv4.
-    Ipv4Only,
-    /// No AeDebug debugger is registered.
-    DebuggerUnregistered,
-    /// The service did not reach the stopped state within 20 seconds.
-    ServiceStopTimeout,
-    /// The packaged startup task is managed by the application.
-    StartupManaged,
-    /// The packaged startup task state cannot be confirmed.
-    StartupUnavailable,
-    /// The packaged startup task state changed before verification completed.
-    StartupChanged,
-    /// Handle scan / target path validation failure.
-    HandleScan(crate::handles::HandleScanIssue),
-    Os(String),
-}
-
-#[cfg(windows)]
-impl From<windows::core::Error> for ActionError {
-    fn from(e: windows::core::Error) -> Self {
-        if e.code() == ERROR_ACCESS_DENIED.to_hresult() {
-            ActionError::AccessDenied
-        } else if e.code() == ERROR_INVALID_PARAMETER.to_hresult() {
-            ActionError::NotFound
-        } else {
-            ActionError::Os(e.to_string())
-        }
-    }
-}
-
-impl ActionError {
-    pub fn diagnostic(&self) -> std::borrow::Cow<'static, str> {
-        match self {
-            Self::AccessDenied => "access denied".into(),
-            Self::NotFound => "target exited or identity changed".into(),
-            Self::Critical => "critical process requires confirmation".into(),
-            Self::CriticalityUnknown => "process criticality could not be checked".into(),
-            Self::Refused => "operation refused by policy".into(),
-            Self::StillSuspended => "threads remain suspended or unreadable after resume".into(),
-            Self::UnsupportedPlatform => "unsupported platform".into(),
-            Self::Ipv4Only => "IPv4 TCP connections only".into(),
-            Self::DebuggerUnregistered => "no debugger registered".into(),
-            Self::ServiceStopTimeout => "service did not stop within 20s".into(),
-            Self::StartupManaged => "startup task managed by app".into(),
-            Self::StartupUnavailable => "startup task state unavailable".into(),
-            Self::StartupChanged => "startup task state changed".into(),
-            Self::HandleScan(issue) => issue.diagnostic(),
-            Self::Os(message) => crate::diagnostics::failure(message),
-        }
-    }
-}
+pub use crate::error::ActionError;
+pub use crate::process::{IoPriority, MemoryPriority};
 
 /// Identity verification policy when opening a process handle.
 #[cfg(windows)]
@@ -294,139 +224,6 @@ pub fn set_priority(
     let handle = open_with_policy(pid, policy, PROCESS_SET_INFORMATION)?;
     unsafe { SetPriorityClass(handle.0, priority.class()) }?;
     Ok(Priority::from_class(unsafe { GetPriorityClass(handle.0) }).unwrap_or(priority))
-}
-
-/// A process's I/O priority hint, which the I/O manager and storage stack use
-/// to order its requests. Windows reserves `High` for processes with the
-/// privilege to raise priority and `Critical` for the memory manager, so they
-/// can be read but not set.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum IoPriority {
-    VeryLow,
-    Low,
-    Normal,
-    High,
-    Critical,
-}
-
-impl IoPriority {
-    #[cfg(windows)]
-    const ALL: [Self; 5] = [
-        Self::VeryLow,
-        Self::Low,
-        Self::Normal,
-        Self::High,
-        Self::Critical,
-    ];
-
-    /// The `IO_PRIORITY_HINT` value.
-    #[cfg(windows)]
-    fn hint(self) -> u32 {
-        Self::ALL.iter().position(|p| *p == self).unwrap() as u32
-    }
-
-    #[cfg(windows)]
-    fn from_hint(hint: u32) -> Option<Self> {
-        Self::ALL.get(hint as usize).copied()
-    }
-
-    /// Whether a user may set it.
-    pub fn settable(self) -> bool {
-        matches!(self, Self::VeryLow | Self::Low | Self::Normal)
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::VeryLow => "veryLow",
-            Self::Low => "low",
-            Self::Normal => "normal",
-            Self::High => "high",
-            Self::Critical => "critical",
-        }
-    }
-}
-
-/// A process's memory priority: the lower it is, the sooner its pages leave
-/// the working set and standby list under memory pressure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum MemoryPriority {
-    VeryLow,
-    Low,
-    Medium,
-    BelowNormal,
-    Normal,
-}
-
-impl MemoryPriority {
-    #[cfg(windows)]
-    const ALL: [Self; 5] = [
-        Self::VeryLow,
-        Self::Low,
-        Self::Medium,
-        Self::BelowNormal,
-        Self::Normal,
-    ];
-
-    /// The `MEMORY_PRIORITY` value, 1 to 5.
-    #[cfg(windows)]
-    fn level(self) -> u32 {
-        Self::ALL.iter().position(|p| *p == self).unwrap() as u32 + 1
-    }
-
-    #[cfg(windows)]
-    fn from_level(level: u32) -> Option<Self> {
-        Self::ALL.get((level as usize).checked_sub(1)?).copied()
-    }
-
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::VeryLow => "veryLow",
-            Self::Low => "low",
-            Self::Medium => "medium",
-            Self::BelowNormal => "belowNormal",
-            Self::Normal => "normal",
-        }
-    }
-}
-
-/// The I/O priority of a process, through a handle with limited query
-/// rights; None when it can't be read.
-#[cfg(windows)]
-pub(crate) fn io_priority(process: windows::Win32::Foundation::HANDLE) -> Option<IoPriority> {
-    let mut hint = 0u32;
-    let status = unsafe {
-        NtQueryInformationProcess(
-            process,
-            ProcessIoPriority,
-            (&mut hint as *mut u32).cast(),
-            size_of::<u32>() as u32,
-            std::ptr::null_mut(),
-        )
-    };
-    status
-        .is_ok()
-        .then(|| IoPriority::from_hint(hint))
-        .flatten()
-}
-
-/// The memory priority of a process, like `io_priority`.
-#[cfg(windows)]
-pub(crate) fn memory_priority(
-    process: windows::Win32::Foundation::HANDLE,
-) -> Option<MemoryPriority> {
-    let mut info = MEMORY_PRIORITY_INFORMATION::default();
-    unsafe {
-        GetProcessInformation(
-            process,
-            ProcessMemoryPriority,
-            (&mut info as *mut MEMORY_PRIORITY_INFORMATION).cast(),
-            size_of::<MEMORY_PRIORITY_INFORMATION>() as u32,
-        )
-    }
-    .ok()?;
-    MemoryPriority::from_level(info.MemoryPriority.0)
 }
 
 /// Sets the I/O priority of a process instance and returns the one it ended
@@ -1196,7 +993,7 @@ mod tests {
 
     #[test]
     fn errors_keep_their_wire_form() {
-        // The UI (`actions.error.<kind>`) and the service protocol read these tags.
+        // The UI (`actions.<action>.error.<kind>`) and the service protocol read these tags.
         let json = |e: ActionError| serde_json::to_string(&e).unwrap();
         assert_eq!(
             json(ActionError::AccessDenied),
@@ -1215,9 +1012,14 @@ mod tests {
         );
         assert_eq!(json(ActionError::Ipv4Only), r#"{"kind":"ipv4Only"}"#);
         assert_eq!(
-            json(ActionError::Os("x".into())),
-            r#"{"kind":"os","message":"x"}"#
+            json(ActionError::Os { code: 0x8007_0020 }),
+            r#"{"kind":"os","message":{"code":2147942432}}"#
         );
+        assert_eq!(
+            json(ActionError::Shell { code: 0x7C }),
+            r#"{"kind":"shell","message":{"code":124}}"#
+        );
+        assert_eq!(json(ActionError::Failed), r#"{"kind":"failed"}"#);
         assert!(matches!(
             serde_json::from_str(r#"{"kind":"stillSuspended"}"#),
             Ok(ActionError::StillSuspended)

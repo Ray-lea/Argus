@@ -4,7 +4,7 @@ use std::path::Path;
 use super::entrypoints::{ASSETS, recovery_text};
 use super::errors::TaskmgrError;
 use super::registry;
-use super::state::{self, Journal, Phase, Result, Store};
+use super::state::{self, Journal, Observation, Phase, Result, Store};
 use super::status::{held_by_other, whole};
 use super::{Assets, INTERFACE, LAUNCHER, RECOVER, RECOVERY_TEXT, is_interface_name, replacement};
 use crate::util;
@@ -19,6 +19,23 @@ pub(crate) fn restore_for_maintenance(dir: &Path) -> Result<()> {
         }
         None => Ok(()),
     }
+}
+
+/// Recheck under install.lock in the protected directory just before deletion.
+/// A registry-only restore can succeed with a pending journal or a foreign entry.
+pub(crate) fn recovery_files_unused(dir: &Path) -> bool {
+    let mut machine = registry::Machine::new(dir.into());
+    can_discard_recovery(machine.load(), machine.observe())
+}
+
+pub(super) fn can_discard_recovery(
+    journal: Result<Option<Journal>>,
+    live: Result<Observation>,
+) -> bool {
+    // Enable saves Prepared before writing IFEO. Even without a journal, the
+    // original empty entry must be observed before retiring the launcher.
+    journal.is_ok_and(|journal| journal.is_none_or(|record| record.phase == Phase::Restored))
+        && live.is_ok_and(|entry| entry == Observation::default())
 }
 
 /// Why `restore_for_maintenance` held up the service: another program's

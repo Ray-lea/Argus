@@ -19,6 +19,14 @@ pub(super) enum Pick {
 /// How many picked rows a confirmation names before "and N more".
 const NAMED: usize = 3;
 
+fn column_lines<'a>(values: impl Iterator<Item = &'a str>, missing: &str) -> Option<String> {
+    let values: Vec<_> = values.collect();
+    values
+        .iter()
+        .any(|value| !value.is_empty() && *value != missing)
+        .then(|| values.join("\n"))
+}
+
 /// The keys of the rows a pick can take: the list's rows less its headings.
 fn pickable(rows: &[Row]) -> Vec<&str> {
     rows.iter()
@@ -37,21 +45,16 @@ pub(super) fn picked_members<'a>(rows: &[&'a Row]) -> Vec<&'a argus_core::Proces
         .collect()
 }
 
-/// The picked rows' names as a confirmation lists them: the first few, then
+/// The targets' names as a confirmation lists them: the first few, then
 /// how many there are in all.
-fn named(rows: &[&Row]) -> String {
-    let names = rows
-        .iter()
+pub(super) fn named<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String {
+    let count = names.len();
+    let names = names
         .take(NAMED)
-        .map(|row| row.title.as_str())
         .collect::<Vec<_>>()
         .join(&label("common.listSeparator"));
-    if rows.len() > NAMED {
-        tr!(
-            "processes.selection.names",
-            names = names,
-            count = rows.len()
-        )
+    if count > NAMED {
+        tr!("processes.selection.names", names = names, count = count)
     } else {
         names
     }
@@ -62,7 +65,7 @@ impl Desktop {
     fn process_focus(&self) -> Option<&str> {
         self.process
             .selected
-            .get("processes")
+            .get(&Page::Processes)
             .map(String::as_str)
             .filter(|key| !key.is_empty())
     }
@@ -80,7 +83,7 @@ impl Desktop {
     /// The rows picked together, with their places in the list, in its
     /// order; none unless two or more are.
     fn picked_places(&self) -> impl Iterator<Item = (usize, &Row)> {
-        let picked: HashSet<&str> = if self.nav.page == "processes" && self.picking() {
+        let picked: HashSet<&str> = if self.nav.page == Page::Processes && self.picking() {
             self.process
                 .picks
                 .keys()
@@ -118,7 +121,7 @@ impl Desktop {
     /// Picks process rows as `pick` says, and selects the row it leaves
     /// selected.
     pub(super) fn pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != "processes" {
+        if self.nav.page != Page::Processes {
             return;
         }
         let focus = self.process_focus().map(str::to_owned);
@@ -136,12 +139,10 @@ impl Desktop {
         self.process.last_select = None;
         match &next {
             Some(key) => {
-                self.process
-                    .selected
-                    .insert("processes".into(), key.clone());
+                self.process.selected.insert(Page::Processes, key.clone());
             }
             None => {
-                self.process.selected.remove("processes");
+                self.process.selected.remove(&Page::Processes);
             }
         }
         if let Some(key) = next.filter(|key| Some(key) != focus.as_ref()) {
@@ -153,7 +154,7 @@ impl Desktop {
     /// or a process that exited takes rows out of the picks, so that what
     /// acts on them acts on what shows picked.
     pub(super) fn follow_picks(&mut self) {
-        if self.nav.page != "processes" || !self.picking() {
+        if self.nav.page != Page::Processes || !self.picking() {
             return;
         }
         let shown: HashSet<&str> = pickable(&self.process.rows).into_iter().collect();
@@ -164,7 +165,7 @@ impl Desktop {
             .retain(focus.as_deref(), |key| shown.contains(key))
             .filter(|key| Some(key) != focus.as_ref())
         {
-            self.process.selected.insert("processes".into(), key);
+            self.process.selected.insert(Page::Processes, key);
         }
     }
 
@@ -175,7 +176,7 @@ impl Desktop {
         json!({
             "members": picked_members(rows),
             "picked": rows.len(),
-            "name": named(rows),
+            "name": named(rows.iter().map(|row| row.title.as_str())),
         })
     }
 
@@ -238,7 +239,7 @@ impl Desktop {
             .danger(),
             MenuItem::separator(),
         ];
-        items.extend(self.batch_items(&members, &args, identity_ready));
+        items.extend(Self::batch_items(&members, &args, identity_ready));
         items.push(MenuItem::separator());
         let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
         let copy = |name: &str, value: String, what: &'static str| {
@@ -278,30 +279,28 @@ impl Desktop {
             ),
         ];
         // The column the right press was over, a picked row a line.
-        if let Some(key) = column {
-            let cells = rows
+        if let Some(key) = column
+            && let Some(cells) = rows
                 .iter()
-                .filter_map(|row| self.cell_copy(row, key, cx))
-                .collect::<Vec<_>>();
-            if let Some((name, _)) = cells.first() {
-                let missing = label("format.missing");
-                let value = cells
-                    .iter()
-                    .map(|(_, value)| value.as_str())
-                    .filter(|value| !value.is_empty() && *value != missing)
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                copies.push(
-                    MenuItem::new(
-                        tr!("processes.menu.copyColumn", column = name),
-                        FrontendAction::CopyAs(
-                            value.clone(),
-                            tr!("processes.menu.columnWhat", column = name),
-                        ),
-                    )
-                    .disabled(value.is_empty()),
-                );
-            }
+                .map(|row| self.cell_copy(row, key, cx))
+                .collect::<Option<Vec<_>>>()
+            && let Some((name, _)) = cells.first()
+        {
+            let value = column_lines(
+                cells.iter().map(|(_, value)| value.as_str()),
+                &label("format.missing"),
+            );
+            let disabled = value.is_none();
+            copies.push(
+                MenuItem::new(
+                    tr!("processes.menu.copyColumn", column = name),
+                    FrontendAction::CopyAs(
+                        value.unwrap_or_default(),
+                        tr!("processes.menu.columnWhat", column = name),
+                    ),
+                )
+                .disabled(disabled),
+            );
         }
         copies.push(MenuItem::separator());
         // Each row's details are put together only if this is chosen.
@@ -327,6 +326,17 @@ mod tests {
     use super::{Row, picked_members};
     use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
     use std::sync::Arc;
+
+    #[test]
+    fn copied_column_preserves_missing_cells_and_empty_lines() {
+        use super::column_lines;
+        let missing = "na";
+        assert_eq!(
+            column_lines([missing, "9", "", "4", missing].into_iter(), missing).as_deref(),
+            Some("na\n9\n\n4\nna")
+        );
+        assert_eq!(column_lines(["", missing].into_iter(), missing), None);
+    }
 
     #[test]
     fn a_process_picked_with_its_app_acts_once() {

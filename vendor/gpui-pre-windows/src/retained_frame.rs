@@ -283,7 +283,9 @@ impl DirectXRenderer {
                     self.upload_scene_buffers(scene)?;
                     self.prepare_batches(batches)?;
                     self.timing_mark(2);
+                    self.begin_full_depth(scene.quads.len())?;
                     self.draw_batches(scene, batches, 0..batches.len())?;
+                    self.end_full_depth();
                 }
                 Damage::Rects(rects) => {
                     report.reused = true;
@@ -321,18 +323,19 @@ impl DirectXRenderer {
         scene: &Scene,
         batches: &[PrimitiveBatch],
         prefix_end: usize,
-        animated_order: DrawOrder,
+        animated_order: ChartBoundary,
         background_appearance: WindowBackgroundAppearance,
         partial: bool,
         only: Option<RECT>,
         scroll_moving: bool,
+        verified_prefix: Option<(scene_cache::Snapshot, RECT)>,
         report: &mut FrameReport,
     ) -> Result<()> {
         report.path = "cached";
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
         let clear_color = if opaque { [1.0f32; 4] } else { [0.0f32; 4] };
         let (width, height) = (self.width, self.height);
-        let prefix_key = (scene.paint_revision, animated_order as usize, opaque);
+        let prefix_key = (scene.paint_revision, animated_order, opaque);
         static REPAIR: OnceLock<bool> = OnceLock::new();
         let repair_enabled =
             *REPAIR.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_REPAIR").is_none());
@@ -345,17 +348,56 @@ impl DirectXRenderer {
         // the cached prefix, on the same background.
         let continued = matches!(r.last, Some(Last::Cached { opaque: was }) if was == opaque);
         let same_prefix = r.prefix_key == Some(prefix_key);
-        let snapshot = if same_prefix {
-            None
+        // The overlay planner already compared the prefix with this exact
+        // texture. A scrolling pane can reuse both its snapshot and damage.
+        let (snapshot, locality) = if let Some((now, rect)) = verified_prefix {
+            (Some(now), Some(scene_cache::Repair::Region(rect)))
         } else {
-            r.snapshot(scene, &batches[..prefix_end])
+            let snapshot = (!same_prefix)
+                .then(|| r.snapshot(scene, &batches[..prefix_end]))
+                .flatten();
+            let locality = snapshot
+                .as_ref()
+                .zip(r.prefix_snapshot.as_ref())
+                .and_then(|(now, old)| now.repair(old, width, height, &self.fresh));
+            (snapshot, locality)
         };
-        // How the prefix differs from the last one drawn here. The texture
-        // holds that one while `prefix_key` is set and is repaired alike.
-        let locality = match (&snapshot, &r.prefix_snapshot) {
-            (Some(now), Some(old)) => now.repair(old, width, height, &self.fresh),
-            _ => None,
-        };
+        // A separate foreground surface only needs the up-to-date prefix.
+        // The swap chain is scratch for this pass. Its stale buffers and the
+        // moving curves will be restored if a complete frame is shown later.
+        if repair_enabled
+            && only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
+            && r.prefix_key.is_some_and(|key| key.2 == opaque)
+            && let Some(scene_cache::Repair::Region(rect)) = locality
+        {
+            self.pre_draw(&clear_color, Base::Keep)?;
+            report.local =
+                self.draw_region(scene, &batches[..prefix_end], &[rect], &clear_color, report)?;
+            self.save_scene_prefix(prefix_key, Some(rect))?;
+            let r = self.resources.as_mut().context("chart prefix resources")?;
+            let old = std::mem::replace(&mut r.prefix_snapshot, snapshot);
+            r.recycle(old);
+            r.scroll_copy = None;
+            r.forget_frames();
+            r.present_dirty = None;
+            report.path = "chart-prefix";
+            report.reused = true;
+            report.repaired_pixels =
+                (rect.right - rect.left) as u64 * (rect.bottom - rect.top) as u64;
+            return Ok(());
+        }
+        let previous_generation = r.prefix_generation;
+        let retain_scan = r.prefix_key.is_some_and(|key| key.2 == opaque)
+            && self.direct_composition.as_ref().is_some_and(|c| {
+                c.charts.scan_unchanged(
+                    previous_generation,
+                    locality,
+                    snapshot.as_ref().zip(r.prefix_snapshot.as_ref()),
+                    width,
+                    height,
+                    &self.fresh,
+                )
+            });
         // Repairing most of the window copies more, back and forth, than
         // drawing all of it again.
         let large = matches!(locality, Some(scene_cache::Repair::Region(rect))
@@ -564,6 +606,13 @@ impl DirectXRenderer {
             let old = std::mem::replace(&mut r.prefix_snapshot, snapshot);
             r.recycle(old);
         }
+        if retain_scan
+            && r.prefix_generation != previous_generation
+            && let Some(comp) = &mut self.direct_composition
+        {
+            comp.charts
+                .advance_scan(previous_generation, r.prefix_generation);
+        }
         if repair.is_some() {
             r.prefix_key = Some(prefix_key);
         } else if !reuse_background && !keep_complete {
@@ -762,6 +811,10 @@ impl DirectXRenderer {
             }
         }
         let mut bound_pipeline: Option<u8> = None;
+        let depth_scale = self.globals.last_params.map_or(0., |p| p.depth_scale);
+        let mut quad_cursor = 0;
+        let mut path_cursor = 0;
+        let mut tile_cursor = 0;
         for index in range {
             if let Some((masks, bit)) = mask_filter
                 && bit != 0
@@ -778,7 +831,20 @@ impl DirectXRenderer {
                 Some(views) => views[index].clone(),
                 None => self.atlas.get_texture_view(id),
             };
+            if depth_scale > 0. {
+                match batch {
+                    PrimitiveBatch::Quads(quads) => {
+                        self.set_viewport_depth_range(0., 1.)?;
+                        quad_cursor = quads.end as u32;
+                    }
+                    _ => {
+                        let depth = quad_depth(quad_cursor, depth_scale);
+                        self.set_viewport_depth_range(depth, depth)?;
+                    }
+                }
+            }
             match batch {
+                PrimitiveBatch::NativeViews(_) => Ok(()),
                 PrimitiveBatch::Shadows(range) => {
                     let rebind = bound_pipeline != Some(0);
                     let res = self.draw_shadows_fast(range.start, range.len(), rebind);
@@ -796,21 +862,13 @@ impl DirectXRenderer {
                     res
                 }
                 PrimitiveBatch::Paths(range) => {
-                    let paths = &scene.paths[range.clone()];
-                    self.draw_paths_to_intermediate(paths)?;
-                    let res = self.draw_paths_from_intermediate(paths);
+                    let tiles = |paths: &[PaintedPath]| paths.iter().map(PaintedPath::tile_count).sum::<usize>();
+                    tile_cursor += tiles(&scene.paths[path_cursor..range.start]);
+                    let start = tile_cursor;
+                    tile_cursor += tiles(&scene.paths[range.clone()]);
+                    path_cursor = range.end;
                     bound_pipeline = None;
-                    if let Some(devices) = &self.devices {
-                        unsafe {
-                            devices
-                                .device_context
-                                .IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
-                            devices
-                                .device_context
-                                .PSSetSamplers(0, Some(slice::from_ref(&self.globals.sampler)));
-                        }
-                    }
-                    res
+                    self.draw_paths(start..tile_cursor)
                 }
                 PrimitiveBatch::Underlines(range) => {
                     let rebind = bound_pipeline != Some(2);
@@ -848,11 +906,24 @@ impl DirectXRenderer {
                         .resources
                         .as_ref()
                         .is_some_and(|r| r.compose_prefix);
-                    let pid = if compose { 6 } else { 5 };
+                    // Coverage batches blend straight alpha: see `coverage_blend`.
+                    let coverage = texture_id.kind == AtlasTextureKind::Coverage;
+                    let pid = if compose {
+                        6
+                    } else if coverage {
+                        7
+                    } else {
+                        5
+                    };
                     let rebind = bound_pipeline != Some(pid);
                     let drew = range.len() > 0 && view.is_some();
-                    let res =
-                        self.draw_polychrome_sprites_fast(view, range.start, range.len(), rebind);
+                    let res = self.draw_polychrome_sprites_fast(
+                        view,
+                        range.start,
+                        range.len(),
+                        coverage,
+                        rebind,
+                    );
                     if drew {
                         bound_pipeline = Some(pid);
                     }
@@ -917,7 +988,11 @@ impl DirectXRenderer {
         }
     }
 
-    fn save_scene_prefix(&mut self, key: (u64, usize, bool), dirty: Option<RECT>) -> Result<()> {
+    fn save_scene_prefix(
+        &mut self,
+        key: (u64, ChartBoundary, bool),
+        dirty: Option<RECT>,
+    ) -> Result<()> {
         let devices = self.devices.as_ref().context("devices missing")?;
         let resources = self.resources.as_mut().context("resources missing")?;
         let target = resources
@@ -970,6 +1045,14 @@ impl DirectXRenderer {
             self.work.copies += 1;
         }
         resources.prefix_key = Some(key);
+        if let Some(rect) = dirty {
+            if let Some(damage) = &mut resources.backdrop_damage {
+                damage.add(rect);
+            }
+        } else {
+            resources.backdrop_damage = None;
+        }
+        resources.prefix_generation = resources.prefix_generation.wrapping_add(1);
         Ok(())
     }
 }

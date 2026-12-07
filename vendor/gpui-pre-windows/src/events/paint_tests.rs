@@ -1,5 +1,8 @@
 //! Native paint tests run on an inactive desktop, without SwitchDesktop.
 use super::acknowledge_hidden_paint;
+use super::paint_messages::update_visibility;
+use crate::frame_clock::FrameDemand;
+use gpui::WindowVisibility::{Hidden, Visible};
 use std::{cell::Cell, sync::mpsc, time::Duration};
 use windows::{
     Win32::{
@@ -14,6 +17,21 @@ use windows::{
 thread_local! {
     static PAINTS: Cell<u32> = const { Cell::new(0) };
     static ACKNOWLEDGE_HIDDEN: Cell<bool> = const { Cell::new(false) };
+}
+
+#[test]
+fn restoring_visibility_requests_one_pending_forced_frame() {
+    let last = Cell::new(Some(Visible));
+    let demand = FrameDemand::new(Default::default());
+    assert!(update_visibility(&last, Hidden, true, &demand));
+    assert!(!demand.take_at_vblank());
+    assert!(update_visibility(&last, Visible, true, &demand));
+    assert!(demand.take_at_vblank());
+    assert!(!update_visibility(&last, Visible, true, &demand));
+    assert!(!demand.take_at_vblank());
+    assert!(update_visibility(&last, Hidden, false, &demand));
+    assert!(update_visibility(&last, Visible, false, &demand));
+    assert!(!demand.take_at_vblank());
 }
 
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {

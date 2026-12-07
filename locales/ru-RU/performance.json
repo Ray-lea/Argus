@@ -20,6 +20,7 @@
   },
   "devices": {
     "hide": "Скрыть {name}",
+    "switch": "Переключить устройство",
     "shown": "Отображаемые устройства",
     "diskOrder": {
       "title": "Порядок дисков",
@@ -580,6 +581,8 @@
     "noLimit": "Нет активных ограничений",
     "limitActive": "Активен",
     "limitOccurred": "Срабатывало ранее",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "Ограничение мощности",
       "thermal": "Температурный предел",

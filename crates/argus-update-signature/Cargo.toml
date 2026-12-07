@@ -1,0 +1,24 @@
+[package]
+name = "argus-update-signature"
+description = "Post-quantum (ML-DSA-65) signatures of Argus updates, required beside the minisign signature"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.23.1"
+# Not audited yet: pinned to the exact version, upgraded only on purpose
+# (docs/development/release.md#后量子签名).
+ml-dsa = { version = "=0.1.2", default-features = false, features = ["alloc"] }
+sha2 = "0.11.1"
+zeroize = { version = "1.9", optional = true }
+
+[features]
+# Key generation and signing, for the release signer only; the app verifies.
+sign = ["dep:zeroize", "ml-dsa/zeroize"]
+
+[dev-dependencies]
+argus-update-signature = { path = ".", features = ["sign"] }
+base64 = "0.23.1"
+serde_json = "1"

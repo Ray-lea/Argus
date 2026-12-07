@@ -6,6 +6,7 @@
     "privilege": "權限",
     "motion": "動畫",
     "data": "資料與歷程",
+    "ai": "AI 存取",
     "rules": "規則",
     "update": "更新"
   },
@@ -16,14 +17,14 @@
   "refreshStatus": "重新整理狀態",
   "language": {
     "title": "介面語言",
-    "error": "無法切換語言：{error}"
+    "notSaved": "已切換語言，但無法儲存此設定，下次啟動 Argus 時可能恢復原本的語言。{error}"
   },
   "theme": {
     "title": "佈景主題",
     "system": "跟隨系統",
     "light": "淺色",
     "dark": "深色",
-    "error": "無法切換佈景主題：{error}"
+    "notSaved": "已切換佈景主題，但無法儲存此設定，下次啟動 Argus 時可能恢復原本的佈景主題。{error}"
   },
   "navigation": {
     "title": "導覽列位置",
@@ -628,6 +629,13 @@
     "scaleDesc": "整體調整文字、圖示與控制項，範圍 80%–150%。",
     "fontTitle": "字型大小",
     "fontDesc": "基礎字級 11–20 px，標題與輔助文字等比例調整。",
+    "familyTitle": "介面字型",
+    "familyDesc": "用於所有介面文字；字型缺少的字元改以系統字型顯示。",
+    "monoTitle": "等寬字型",
+    "monoDesc": "用於路徑、命令列、網路位址與連接埠。",
+    "fontDefault": "預設（{name}）",
+    "fontMissing": "找不到字型「{name}」，目前使用預設字型。",
+    "fontUnsuitable": "字型「{name}」無法顯示介面文字，目前使用預設字型。",
     "reset": "重設為預設值",
     "saveFailed": "無法儲存介面喜好設定至應用程式設定，請檢查設定目錄是否可寫入。"
   },
@@ -657,5 +665,55 @@
     "title": "資源洩漏提示",
     "desc": "在處理程序頁標出可能洩漏控制代碼或處理程序的程式。",
     "restore": "還原 {count} 個已忽略的程式"
+  },
+  "ai": {
+    "title": "允許 AI 用戶端存取",
+    "desc": "本機的 AI 用戶端可透過 MCP 唯讀查詢處理程序、效能、歷程記錄、服務與啟動項目，無法結束處理程序或變更設定。",
+    "scope": "不提供命令列、視窗標題、帳戶名稱、網路連線與位址；路徑中的使用者資料夾以環境變數代替。",
+    "guide": "使用說明",
+    "error": "無法儲存設定：{error}",
+    "state": {
+      "on": "已開啟",
+      "off": "已關閉",
+      "failed": "開啟失敗",
+      "checking": "正在檢查"
+    },
+    "status": {
+      "title": "存取狀態",
+      "off": "未開啟，AI 用戶端無法連線。",
+      "waiting": "正在等待 AI 用戶端連線。",
+      "last": "上次存取：{client}，{time}",
+      "unknownClient": "AI 用戶端",
+      "failed": "無法建立本機管道（錯誤 {code}），可關閉後重新開啟。"
+    },
+    "client": {
+      "title": "用戶端設定",
+      "desc": "在 AI 用戶端的 MCP 設定中新增以下命令（stdio）。用戶端讀取資料時 Argus 需保持執行。",
+      "copyConfig": "複製設定",
+      "copyCommand": "複製命令",
+      "config": "MCP 設定",
+      "command": "啟動命令"
+    },
+    "prompt": {
+      "title": "交給 AI 設定",
+      "desc": "複製以下指令，傳送給可執行命令或編輯檔案的 AI 用戶端，由其將 Argus 寫入自身的 MCP 設定。",
+      "copy": "複製指令",
+      "what": "AI 指令",
+      "text": "請將 Argus 新增為本機的 MCP 伺服器（名稱 argus，傳輸方式 stdio，命令 `{program}`，參數 `{args}`），寫入目前 AI 用戶端的 MCP 設定，並說明如何重新載入使其生效。"
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "選擇介面文字使用的字型，按一下「套用」後立即生效。",
+    "monoDesc": "選擇路徑、命令列與網路位址使用的字型，清單僅包含等寬字型。",
+    "taskbarDesc": "選擇工作列監控文字使用的字型，按一下「套用」後立即生效。",
+    "search": "搜尋字型",
+    "loading": "正在讀取已安裝的字型…",
+    "noMatch": "沒有相符的字型",
+    "sampleTitle": "處理程序與效能",
+    "sample": "即時檢視處理程序、效能與歷史記錄，找出占用資源的程式。",
+    "lacksScript": "此字型不含介面語言的所有字元，缺少的字元改以系統字型顯示。",
+    "proportionalDigits": "此字型的數字寬度不一，讀數變化時可能左右晃動。",
+    "notMonospaced": "此字型並非等寬字型，路徑與位址中的字元不會逐欄對齊。",
+    "apply": "套用"
   }
 }

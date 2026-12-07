@@ -19,6 +19,7 @@
     "restarting": "Windows-Explorer wird neu gestartet…",
     "done": "Windows-Explorer wurde neu gestartet. Desktop und Taskleiste wurden wiederhergestellt.",
     "recover": "Windows-Explorer ausführen",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "Windows-Explorer wurde beendet oder geändert. Aktualisieren Sie die Liste und versuchen Sie es erneut.",
       "unsupported": "Diese Explorer-Instanz unterstützt keinen sicheren Neustart. Sie wurde nicht beendet.",
@@ -68,7 +69,7 @@
   "danger": {
     "hint": "Systemberechtigungen mit hohem Risiko; vor dem Ausführen ist eine Bestätigung erforderlich.",
     "title": "Warnung vor hohen Berechtigungen",
-    "intro": "Diese Aufgabe wird mit Berechtigungen gestartet, die normalen Zugriffsprüfungen und dem Systemdateischutz nicht unterliegen. Ungeeignete Befehle können Windows beschädigen oder zu Datenverlust führen. Beachten Sie die folgenden Grundsätze:",
+    "intro": "Die Aufgabe wird mit der gewählten Identität und den ausgewählten Berechtigungen ausgeführt. Sie kann geschützte Systemressourcen ändern. Ein falscher Befehl kann Windows beschädigen oder zu Datenverlust führen. Beachten Sie die folgenden Grundsätze:",
     "rule1": "Respektieren Sie die Privatsphäre anderer.",
     "rule2": "Prüfen Sie Befehl und Parameter sorgfältig vor dem Ausführen.",
     "rule3": "Mit großer Macht geht große Verantwortung einher.",

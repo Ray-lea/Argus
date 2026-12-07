@@ -214,6 +214,90 @@ impl Maintenance {
         }
     }
 }
+#[cfg(any(windows, test))]
+type SuspendedWatch = Box<dyn FnOnce(PathBuf) -> Result<WatchRecorder, WatchError> + Send>;
+
+/// Tracks the sampler's process-observation writer and active history directory
+/// so superseded or paused directory commands can never reopen an old folder.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+pub(crate) struct WatchSlot {
+    watch: Option<WatchRecorder>,
+    suspended: Option<SuspendedWatch>,
+    active_dir: Option<PathBuf>,
+    paused: bool,
+}
+
+#[cfg(any(windows, test))]
+impl WatchSlot {
+    pub(crate) fn set_active_dir(&mut self, dir: PathBuf) {
+        self.active_dir = Some(dir);
+    }
+
+    pub(crate) fn pause(&mut self) {
+        self.paused = true;
+        self.suspended = self
+            .watch
+            .take()
+            .map(|rec| Box::new(rec.suspend()) as SuspendedWatch);
+    }
+
+    pub(crate) fn resume(&mut self, dir: PathBuf, keep_observation: bool) {
+        self.paused = false;
+        self.active_dir = Some(dir.clone());
+        if let Some(resume) = self.suspended.take().filter(|_| keep_observation) {
+            self.watch = resume(dir)
+                .inspect_err(|_| {
+                    argus_core::diagnostics::warn(
+                        "history observation resume",
+                        "storage unavailable",
+                    )
+                })
+                .ok();
+        }
+    }
+
+    pub(crate) fn action(
+        &mut self,
+        dir: PathBuf,
+        action: WatchAction,
+    ) -> Result<Option<WatchView>, WatchError> {
+        if self.paused
+            || self
+                .active_dir
+                .as_ref()
+                .is_some_and(|active| active != &dir)
+        {
+            return Err(WatchError::Storage);
+        }
+        if let Some(recorder) = &mut self.watch {
+            recorder.action(action)
+        } else if matches!(action, WatchAction::Delete) {
+            self.active_dir.get_or_insert(dir.clone());
+            WatchRecorder::delete_saved(&dir).map(|()| None)
+        } else {
+            WatchRecorder::open(dir.clone()).and_then(|mut recorder| {
+                let result = recorder.action(action);
+                self.active_dir.get_or_insert(dir);
+                self.watch = Some(recorder);
+                result
+            })
+        }
+    }
+
+    #[cfg(windows)]
+    fn record_at_interval(
+        &mut self,
+        snapshot: &Snapshot,
+        cadence: Duration,
+    ) -> Result<(), WatchError> {
+        if let Some(recorder) = &mut self.watch {
+            recorder.record_at_interval(snapshot, cadence)?;
+        }
+        Ok(())
+    }
+}
+
 pub struct Sampler {
     tx: Sender<Control>,
 }
@@ -333,6 +417,11 @@ impl Sampler {
         Self { tx }
     }
 
+    #[cfg(test)]
+    pub(crate) fn from_sender(tx: Sender<Control>) -> Self {
+        Self { tx }
+    }
+
     /// Starts the sampling thread. The collector is built there, so its setup
     /// (PDH queries, adapter enumeration, a priming sample) overlaps the
     /// native window startup instead of delaying it.
@@ -356,8 +445,7 @@ impl Sampler {
                 let mut subscriber: Option<Channel<Snapshot>> = None;
                 let mut window: Option<Probe> = None;
                 let mut history: Option<HistoryRecorder> = None;
-                let mut watch: Option<WatchRecorder> = None;
-                let mut suspended_watch = None;
+                let mut watch = WatchSlot::default();
                 let mut maintenance = Maintenance::start();
                 let mut history_options = history::HistoryOptions::default();
                 let mut interval = DEFAULT_INTERVAL;
@@ -427,6 +515,7 @@ impl Sampler {
                             if let Some(rec) = &mut history {
                                 rec.configure(options.recording);
                             }
+                            watch.set_active_dir(dir.clone());
                             maintenance.dir = Some(dir);
                             maintenance.last = None;
                             let ts = std::time::SystemTime::now()
@@ -438,7 +527,7 @@ impl Sampler {
                         }
                         Ok(Control::PauseHistory(reply)) => {
                             drop(history.take());
-                            suspended_watch = watch.take().map(WatchRecorder::suspend);
+                            watch.pause();
                             maintenance.dir = None;
                             maintenance.barrier(reply);
                             continue;
@@ -447,21 +536,13 @@ impl Sampler {
                             dir,
                             keep_observation,
                         }) => {
-                            if let Some(resume) =
-                                suspended_watch.take().filter(|_| keep_observation)
-                            {
-                                watch = resume(dir)
-                                    .inspect_err(|_| {
-                                        argus_core::diagnostics::warn(
-                                            "history observation resume",
-                                            "storage unavailable",
-                                        )
-                                    })
-                                    .ok();
-                            }
+                            watch.resume(dir, keep_observation);
                             continue;
                         }
                         Ok(Control::SetHistoryDir(dir)) => {
+                            if let Some(active) = &dir {
+                                watch.set_active_dir(active.clone());
+                            }
                             if history.as_ref().map(HistoryRecorder::directory) != dir.as_deref() {
                                 if let Some(mut recorder) = history.take() {
                                     recorder.stop(dir.is_none());
@@ -475,18 +556,7 @@ impl Sampler {
                             continue;
                         }
                         Ok(Control::Watch(dir, action, reply)) => {
-                            let result = if let Some(recorder) = &mut watch {
-                                recorder.action(action)
-                            } else if matches!(action, WatchAction::Delete) {
-                                WatchRecorder::delete_saved(&dir).map(|()| None)
-                            } else {
-                                WatchRecorder::open(dir).and_then(|mut recorder| {
-                                    let result = recorder.action(action);
-                                    watch = Some(recorder);
-                                    result
-                                })
-                            };
-                            let _ = reply.send(result);
+                            let _ = reply.send(watch.action(dir, action));
                             continue;
                         }
                         Err(RecvTimeoutError::Timeout) => false,
@@ -533,9 +603,7 @@ impl Sampler {
                         history::sweep_index_cache();
                         argus_core::services::sweep_caches();
                     }
-                    if let Some(recorder) = &mut watch
-                        && recorder.record_at_interval(&snapshot, stale_after).is_err()
-                    {
+                    if watch.record_at_interval(&snapshot, stale_after).is_err() {
                         argus_core::diagnostics::warn(
                             "process observation",
                             "recording interrupted",
@@ -582,12 +650,15 @@ impl StorageController {
     pub fn resume_history(
         sampler: &Sampler,
         dir: &std::path::Path,
+        recording_allowed: bool,
         history_enabled: bool,
         options: history::HistoryOptions,
         keep_observation: bool,
     ) {
-        sampler.send(Control::SetHistoryOptions(dir.into(), options));
-        sampler.send(Control::SetHistoryDir(history_enabled.then(|| dir.into())));
+        if recording_allowed {
+            sampler.send(Control::SetHistoryOptions(dir.into(), options));
+            sampler.send(Control::SetHistoryDir(history_enabled.then(|| dir.into())));
+        }
         sampler.send(Control::ResumeWatch {
             dir: dir.into(),
             keep_observation,
@@ -597,17 +668,27 @@ impl StorageController {
     pub fn pause_history(
         sampler: &Sampler,
         dir: &std::path::Path,
+        recording_allowed: bool,
         history_enabled: bool,
         options: history::HistoryOptions,
     ) -> Result<(), ClearHistoryError> {
         let (tx, rx) = mpsc::channel();
         sampler.send(Control::PauseHistory(tx));
-        if rx.recv_timeout(Duration::from_secs(30)).is_err() {
-            // FIFO order restores recording even if the stalled sampler handles the pause later.
-            Self::resume_history(sampler, dir, history_enabled, options, true);
-            return Err(ClearHistoryError::SamplerStalled);
+        match rx.recv_timeout(Duration::from_secs(30)) {
+            Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => Ok(()),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // FIFO order restores recording even if the stalled sampler handles the pause later.
+                Self::resume_history(
+                    sampler,
+                    dir,
+                    recording_allowed,
+                    history_enabled,
+                    options,
+                    true,
+                );
+                Err(ClearHistoryError::SamplerStalled)
+            }
         }
-        Ok(())
     }
 
     pub fn clear_history(
@@ -617,16 +698,19 @@ impl StorageController {
         history_enabled: bool,
         options: history::HistoryOptions,
     ) -> Result<(), ClearHistoryError> {
-        if recording_allowed {
-            Self::pause_history(sampler, dir, history_enabled, options)?;
-        }
+        Self::pause_history(sampler, dir, recording_allowed, history_enabled, options)?;
         let result = history::clear(dir).and_then(|()| {
             WatchRecorder::delete_saved(dir)
                 .map_err(|_| io::Error::other("observation cleanup failed"))
         });
-        if recording_allowed {
-            Self::resume_history(sampler, dir, history_enabled, options, false);
-        }
+        Self::resume_history(
+            sampler,
+            dir,
+            recording_allowed,
+            history_enabled,
+            options,
+            false,
+        );
         result.map_err(ClearHistoryError::Io)
     }
 }
@@ -864,5 +948,73 @@ mod tests {
                 assert!(!schedule.demand(first, s(1)));
             }
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn watch_slot_rejects_paused_or_superseded_directory_commands() {
+        use argus_core::watch::FILE_NAME;
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+
+        let handle =
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, std::process::id()) }
+                .unwrap();
+        let (mut created, mut exited, mut kernel, mut user) = Default::default();
+        unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+            .unwrap();
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        let ticks =
+            ((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)) as i64;
+        let start_action = WatchAction::Start {
+            pid: std::process::id(),
+            create_time: argus_core::ProcessBirthMs::from_raw(ticks / 10_000 - 11_644_473_600_000),
+            name: "watch-slot-test.exe".into(),
+        };
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-watch-slot-epoch-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let old_dir = root.join("old");
+        let new_dir = root.join("new");
+        history::prepare_directory(&old_dir, None).unwrap();
+        history::prepare_directory(&new_dir, None).unwrap();
+
+        let mut slot = WatchSlot::default();
+        slot.set_active_dir(old_dir.clone());
+        slot.pause();
+        // While paused for migration, a late queued Watch command cannot touch old_dir.
+        assert!(matches!(
+            slot.action(old_dir.clone(), start_action.clone()),
+            Err(WatchError::Storage)
+        ));
+        assert!(!old_dir.join(FILE_NAME).exists());
+
+        slot.resume(new_dir.clone(), true);
+        // After resuming on new_dir, a stale command targeting old_dir is rejected.
+        assert!(matches!(
+            slot.action(old_dir.clone(), start_action.clone()),
+            Err(WatchError::Storage)
+        ));
+        assert!(!old_dir.join(FILE_NAME).exists());
+
+        // Commands targeting the current active directory succeed.
+        assert!(
+            slot.action(new_dir.clone(), start_action)
+                .unwrap()
+                .is_some()
+        );
+        assert!(new_dir.join(FILE_NAME).exists());
+        drop(slot);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

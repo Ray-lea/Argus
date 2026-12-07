@@ -21,6 +21,7 @@
   "copyName": "Копировать имя",
   "copyPath": "Копировать путь",
   "openFileLocation": "Открыть папку с файлом",
+  "openFileLocationFailed": "Не удалось открыть папку с файлом: {error}",
   "goToProcess": "Перейти к процессу",
   "endProcess": "Снять задачу",
   "endProcessTree": "Завершить дерево процессов",

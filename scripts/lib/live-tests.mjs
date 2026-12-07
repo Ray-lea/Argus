@@ -37,8 +37,8 @@ export const GROUPS = [
     about: "watch identity of owned helper processes, a startup file sent to the Recycle Bin",
     cargo: ["-p", "argus-core", "--lib"],
     tests: [
-      "watch::identity::tests::two_copies_stay_distinct_and_restarting_the_same_copy_keeps_program_identity",
-      "watch::program::tests::real_idle_instances_restart_and_same_name_other_folder_remain_separate",
+      "history::watch::identity::tests::two_copies_stay_distinct_and_restarting_the_same_copy_keeps_program_identity",
+      "history::watch::program::tests::real_idle_instances_restart_and_same_name_other_folder_remain_separate",
       "startup::tests::a_startup_file_goes_to_the_recycle_bin",
     ],
   },
@@ -82,7 +82,7 @@ export const GROUPS = [
     name: "broker soak",
     about: "handles of the process while clients connect to and leave the local broker",
     cargo: ["-p", "argus-service", "--lib"],
-    tests: ["pipe::tests::resource_soak_requests_disconnects_and_shutdown"],
+    tests: ["pipe_server::tests::resource_soak_requests_disconnects_and_shutdown"],
   },
   {
     name: "desktop shell",

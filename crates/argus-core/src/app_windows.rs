@@ -215,7 +215,7 @@ mod native {
         {
             ActionError::NotFound
         } else if error.0 == 0 {
-            ActionError::Os("window operation rejected".into())
+            ActionError::WindowRejected
         } else {
             windows::core::Error::from_hresult(error.to_hresult()).into()
         }
@@ -481,17 +481,21 @@ mod tests {
     use crate::actions::ActionError;
     use crate::identity::{NtBirthTicks, ProcessBirthMs};
     use crate::util::filetime_ticks;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Mutex, OnceLock, mpsc};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::StationsAndDesktops::{
-        CreateDesktopW, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_READOBJECTS,
+        CloseDesktop, CreateDesktopW, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_READOBJECTS,
         DESKTOP_WRITEOBJECTS, HDESK, SetThreadDesktop,
     };
     use windows::Win32::System::Threading::{
         GetCurrentProcess, GetCurrentThreadId, GetProcessTimes,
+    };
+    use windows::Win32::UI::HiDpi::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
@@ -503,37 +507,57 @@ mod tests {
     };
     use windows::core::{PCWSTR, w};
 
-    fn isolated_desktop() -> usize {
-        static DESKTOP: OnceLock<usize> = OnceLock::new();
-        *DESKTOP.get_or_init(|| {
-            let name: Vec<u16> = format!("ArgusAppWindows-{}-{}", std::process::id(), unsafe {
-                GetCurrentThreadId()
-            })
-            .encode_utf16()
-            .chain(Some(0))
-            .collect();
-            unsafe {
-                CreateDesktopW(
-                    PCWSTR(name.as_ptr()),
-                    PCWSTR::null(),
-                    None,
-                    Default::default(),
-                    DESKTOP_CREATEWINDOW.0
-                        | DESKTOP_ENUMERATE.0
-                        | DESKTOP_READOBJECTS.0
-                        | DESKTOP_WRITEOBJECTS.0,
-                    None,
-                )
-                .expect("create isolated desktop")
-                .0 as usize
-            }
-        })
+    /// Creates a desktop for one test, so windows that a failed test leaves open cannot turn up
+    /// in the window lookups of the tests after it. Each desktop gets a new name: one still in
+    /// use when closed lives on, and creating a desktop under its name would open it again.
+    fn create_isolated_desktop() -> HDESK {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let name: Vec<u16> = format!(
+            "ArgusAppWindows-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+        unsafe {
+            CreateDesktopW(
+                PCWSTR(name.as_ptr()),
+                PCWSTR::null(),
+                None,
+                Default::default(),
+                DESKTOP_CREATEWINDOW.0
+                    | DESKTOP_ENUMERATE.0
+                    | DESKTOP_READOBJECTS.0
+                    | DESKTOP_WRITEOBJECTS.0,
+                None,
+            )
+        }
+        .expect("create isolated desktop")
+    }
+
+    /// Binds the calling thread to the test desktop and makes it per-monitor DPI aware, like
+    /// every thread of the app (its manifest declares PerMonitorV2). The test executable has no
+    /// manifest; left DPI unaware, its windows would be scaled by the system and placed in
+    /// logical units, while `pick_at` reports DWM bounds in physical pixels, so the expected
+    /// bounds would only match at 100 % scaling.
+    fn enter_isolated_desktop(desktop: usize) {
+        unsafe {
+            SetThreadDesktop(HDESK(desktop as _)).expect("bind thread to isolated desktop");
+            assert!(
+                !SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+                    .0
+                    .is_null(),
+                "make thread per-monitor DPI aware"
+            );
+        }
     }
 
     fn on_isolated_desktop(body: impl FnOnce(usize) + Send + 'static) {
         static SERIAL: Mutex<()> = Mutex::new(());
         let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-        let raw = isolated_desktop();
+        let desktop = create_isolated_desktop();
+        let raw = desktop.0 as usize;
         let (done_tx, done_rx) = mpsc::channel();
         let monitor = std::thread::spawn(move || {
             while done_rx.recv_timeout(Duration::from_millis(25)).is_err() {
@@ -549,14 +573,15 @@ mod tests {
             }
         });
         let result = std::thread::spawn(move || {
-            unsafe {
-                SetThreadDesktop(HDESK(raw as _)).expect("bind caller thread to desktop");
-            }
+            enter_isolated_desktop(raw);
             body(raw);
         })
         .join();
         let _ = done_tx.send(());
         monitor.join().unwrap();
+        // Fails while the window threads of a failed test still use the desktop; it then stays
+        // until the test process exits, out of the other tests' way.
+        let _ = unsafe { CloseDesktop(desktop) };
         result.unwrap();
     }
 
@@ -596,7 +621,7 @@ mod tests {
     ) -> (isize, u32, std::thread::JoinHandle<()>) {
         let (ready_tx, ready_rx) = mpsc::channel();
         let handle = std::thread::spawn(move || unsafe {
-            SetThreadDesktop(HDESK(desktop as _)).expect("bind window thread to desktop");
+            enter_isolated_desktop(desktop);
             static CLASS: OnceLock<()> = OnceLock::new();
             let hinstance = GetModuleHandleW(None).unwrap();
             CLASS.get_or_init(|| {
@@ -758,7 +783,7 @@ mod tests {
     ) -> (isize, u32, std::thread::JoinHandle<()>) {
         let (ready_tx, ready_rx) = mpsc::channel();
         let handle = std::thread::spawn(move || unsafe {
-            SetThreadDesktop(HDESK(desktop as _)).expect("bind window thread to desktop");
+            enter_isolated_desktop(desktop);
             static CLASS: OnceLock<()> = OnceLock::new();
             let hinstance = GetModuleHandleW(None).unwrap();
             CLASS.get_or_init(|| {

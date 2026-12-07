@@ -12,7 +12,7 @@ use windows::Win32::Graphics::DXCore::{
     IDXCoreAdapterList, InstanceLuid, IsHardware,
 };
 #[cfg(windows)]
-use windows::core::{GUID, HRESULT, Interface, Type, s, w};
+use windows::core::{GUID, HRESULT, Interface, s, w};
 
 #[cfg(windows)]
 use super::gpu::{NodeCounter, adapter_statistics, luid_key, node_running_time, reconcile};
@@ -90,8 +90,13 @@ impl NpuTracker {
             unsafe { library.export(s!("DXCoreCreateAdapterFactory")) }?;
         let factory = dxcore_call("npu.dxcore-factory", 0, || unsafe {
             let mut raw = std::ptr::null_mut();
-            create(&IDXCoreAdapterFactory::IID, &mut raw)
-                .and_then(|| IDXCoreAdapterFactory::from_abi(raw))
+            create(&IDXCoreAdapterFactory::IID, &mut raw).and_then(|| {
+                if raw.is_null() {
+                    Err(windows::core::Error::empty())
+                } else {
+                    Ok(IDXCoreAdapterFactory::from_raw(raw))
+                }
+            })
         })
         .ok()?;
         let mut list_retry = Retry::default();

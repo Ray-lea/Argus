@@ -23,7 +23,7 @@ pub(in crate::frontend) struct WidthRows {
 /// chosen, the language and the byte units.
 #[derive(PartialEq)]
 struct WidthShape {
-    view: String,
+    view: ProcessView,
     sections: bool,
     users: model::UserGrouping,
     columns: Vec<String>,
@@ -51,7 +51,7 @@ impl WidthSource {
         let rows = model::process_rows(
             snapshot,
             model::ProcessOptions {
-                mode: &self.shape.view,
+                mode: self.shape.view,
                 query: "",
                 sort: self.sort,
                 descending: false,
@@ -84,8 +84,8 @@ impl Desktop {
         let mut keys = columns.selected.clone();
         keys.sort();
         WidthShape {
-            view: self.process.view.clone(),
-            sections: self.process.sort == "name",
+            view: self.process.view,
+            sections: self.process.sorts.processes.0 == columns::ProcessColumn::Name,
             users: self.user_grouping(),
             columns: keys,
             locale: argus_core::i18n::locale(),
@@ -98,7 +98,7 @@ impl Desktop {
     /// while the process page sizes its columns automatically, and no build
     /// is under way.
     pub(in crate::frontend) fn width_source(&self, older: Option<Duration>) -> Option<WidthSource> {
-        if self.nav.page != "processes" || self.process.width_pending {
+        if self.nav.page != Page::Processes || self.process.width_pending {
             return None;
         }
         let columns = columns::Preferences::load(&self.prefs);
@@ -113,10 +113,9 @@ impl Desktop {
         });
         due.then(|| WidthSource {
             shape,
-            sort: columns::ProcessColumn::from_key(&self.process.sort)
-                .unwrap_or(columns::ProcessColumn::Cpu),
+            sort: self.process.sorts.processes.0,
             hosted: self.hosted_services(),
-            visibility: self.visibility_rules("processes"),
+            visibility: self.visibility_rules(Page::Processes),
             leaks: self.leak_filter(),
             columns,
             bits: self.prefs.get::<String>("netUnit", "bytes".into()) == "bits",
@@ -168,7 +167,7 @@ impl Desktop {
             let _ = this.update(cx, |this, cx| {
                 this.process.width_pending = false;
                 this.keep_width_rows(built);
-                if this.nav.page == "processes" {
+                if this.nav.page == Page::Processes {
                     this.configure_table(cx);
                 }
             });

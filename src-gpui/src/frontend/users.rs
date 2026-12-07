@@ -64,7 +64,7 @@ impl Desktop {
         };
         // Windows lets a user end their own session; another user's takes
         // administrator rights, which only an elevated Argus has.
-        let allowed = heading.current || boolean(&self.data["info"], "elevated");
+        let allowed = heading.current || self.held.info.elevated;
         let mut sign_out = MenuItem::new(
             label("processes.user.signOut.action"),
             FrontendAction::Dialog(

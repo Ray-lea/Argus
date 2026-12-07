@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutOf, parseSteps, pickFrames, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
-import { windowProbe } from "../lib/window-probe.mjs";
+import { aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
+import { outdatedSize, windowProbe } from "../lib/window-probe.mjs";
 
 test("results name each inspection and every image a run wrote", () => {
   const steps = parseSteps([
@@ -32,12 +32,21 @@ test("a worktree without a probe uses the main checkout's", () => {
   assert.deepEqual(windowProbe("probe.exe", { root, main, exists: () => false }), { path: `${root}\\probe.exe`, shared: false });
 });
 
+test("a probe that sizes in physical pixels is asked to be rebuilt", () => {
+  assert.equal(outdatedSize({ event: "started", logicalSize: true }, "probe.exe"), null);
+  assert.match(outdatedSize({ event: "started", jobCommitLimit: 1 }, "D:\\work\\probe.exe"), /D:\\work\\probe\.exe predates .*cargo build --release -p argus-window-probe/);
+  assert.match(outdatedSize(undefined, "probe.exe"), /predates/);
+});
+
 test("steps are checked before the window starts", () => {
   assert.throws(() => parseSteps({}), /array/);
   assert.throws(() => parseSteps([{ click: "x" }]), /unknown "click"/);
   assert.throws(() => parseSteps([{ expect: { a: 1 } }]), /expect needs inspect/);
   assert.throws(() => parseSteps([{ crop: { from: "later", name: "c", region: [0, 0, 1, 1] } }]), /earlier capture/);
   assert.throws(() => parseSteps([{ probe: "stop" }]), /other than stop/);
+  for (const probe of ["size 720", "size 720 560 dip", "size 720.5 560", "size 0 560", "size 720 560px"])
+    assert.throws(() => parseSteps([{ probe }]), /size takes a width and a height/, probe);
+  assert.deepEqual(parseSteps([{ probe: "size 720 560" }, { probe: "size 1240 800 px" }]).map(resizes), [true, true]);
   assert.throws(() => parseSteps([{ capture: "a" }, { crop: { from: "a", name: "c", region: [0, 0, 1.5, 1] } }]), /whole pixels/);
   const [inspect, , sheet] = parseSteps([
     { inspect: "menu", expect: { "state.open": true } },
@@ -140,6 +149,18 @@ test("a listed failure is expected, and its passing is not", () => {
 
 test("the run lasts as long as its waits and recordings", () => {
   assert.equal(runSeconds(parseSteps([{ wait: 2000 }, { record: { name: "r", ms: 1500 } }])), 67);
+});
+
+test("what the instance refused of a fixture or a control fails the run", () => {
+  assert.deepEqual(refusals([{ event: "ui-settled", label: "start" }, { event: "ui-layout", label: "x" }]), []);
+  assert.deepEqual(
+    refusals([
+      { event: "ui-control-refused", control: "data", key: "privileges", reason: "name" },
+      { event: "ui-control-refused", control: "fixture", key: "updates", reason: "field", detail: "notes" },
+      { event: "ui-control-refused", control: "hold", command: "set_priority" },
+    ]),
+    ['data refused "privileges" (name)', 'fixture refused "updates" (field: notes)', 'hold refused "set_priority"'],
+  );
 });
 
 test("steps settle after what can change the window, with a fixture or where they ask", () => {

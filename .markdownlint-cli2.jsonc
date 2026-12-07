@@ -4,7 +4,7 @@
 // to it). The rules carry out docs/development/docs-style.md: change the two
 // together.
 {
-  "globs": ["docs/**/*.md", "README*.md", "PRIVACY.md", ".github/**/*.md"],
+  "globs": ["docs/**/*.md", "README*.md", "readme/README*.md", "PRIVACY.md", ".github/**/*.md"],
   "ignores": ["**/AGENTS.md", "changelog/**", "vendor/**", "**/node_modules/**", "target/**", "website/content/**"],
   "customRules": ["./scripts/lib/docs-lint/rules.mjs"],
   "config": {
@@ -28,10 +28,11 @@
     // Two trailing spaces are an invisible line break: the documents have none.
     "MD009": { "br_spaces": 0 },
 
-    // HTML: links and anchors, keys, sub- and superscript, and disclosures
-    // (details and summary: an accordion on the website). No <br>: lines do not
-    // break inside paragraphs or table cells.
-    "MD033": { "allowed_elements": ["a", "kbd", "sub", "sup", "details", "summary"] },
+    // HTML: links and anchors, keys, sub- and superscript, disclosures (details
+    // and summary: an accordion on the website), and screenshots for each theme
+    // (picture, source and img). No <br>: lines do not break inside paragraphs or
+    // table cells.
+    "MD033": { "allowed_elements": ["a", "kbd", "sub", "sup", "details", "summary", "picture", "source", "img"] },
 
     // Code: fenced with backticks, always with a language.
     "MD040": true,
@@ -95,7 +96,7 @@
       "patterns": [{ "regex": "([！？。，、；：])\\1+", "message": "不重复使用标点" }]
     },
     "argus-links": {
-      "include": ["docs/**", "README*.md", "PRIVACY.md", ".github/**"],
+      "include": ["docs/**", "README*.md", "readme/README*.md", "PRIVACY.md", ".github/**"],
       "exempt": [],
       // Pages that link to the repository's files by relative path only.
       "relative_only": ["docs/**"],
@@ -107,7 +108,7 @@
       // README files, the privacy policy and GitHub's community pages: the
       // structure and link rules only. The README files open with a centered
       // logo, badges in HTML and a tagline in bold.
-      "filter": ["README*.md", "PRIVACY.md", ".github/**/*.md"],
+      "filter": ["README*.md", "readme/README*.md", "PRIVACY.md", ".github/**/*.md"],
       "combine": "merge",
       "config": {
         "MD033": false,

@@ -1,77 +1,42 @@
 /*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'; form-action 'self'; base-uri 'none'
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-# Keep the bytes of CSP-hashed HTML intact at the edge. A page's address also
-# returns its Markdown copy (index.md) for Accept: text/markdown, so caches
-# keep the two apart.
+# Every page is a folder (the site forces a trailing slash), including the
+# not-found page at an unknown folder. Without no-transform, Cloudflare injects
+# its JavaScript detections into the HTML, which the CSP blocks; the Free plan
+# cannot turn them off. no-transform also keeps the edge from compressing the
+# HTML. A page's address also returns its Markdown copy (index.md) for
+# Accept: text/markdown, so caches keep the two apart.
 /
   Cache-Control: public, max-age=300, no-transform
   Vary: Accept
-/en/*
+/*/
   Cache-Control: public, max-age=300, no-transform
   Vary: Accept
-/zh-TW/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/es/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/de/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/ja/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/ko/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/fr/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/ru/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/docs/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/download/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/changelog/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/privacy/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/signing/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/security/*
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
-/404.html
-  Cache-Control: public, max-age=300, no-transform
-/index.md
-  Cache-Control: public, max-age=300, no-transform
-  Vary: Accept
+
+# The Markdown copies and the navigation data (*.txt) are not HTML: nothing is
+# injected into them, so the edge compresses them.
 /*index.md
+  Cache-Control: public, max-age=300
   Content-Type: text/markdown; charset=utf-8
+  Vary: Accept
+/*.txt
+  Cache-Control: public, max-age=300
 
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
 /assets/*
-  Cache-Control: public, max-age=300
-/docs-search.json
-  Cache-Control: public, max-age=300
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+/docs-search/*
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /llms.txt
-  Cache-Control: public, max-age=300
   Content-Type: text/plain; charset=utf-8
 /llms-full.txt
-  Cache-Control: public, max-age=300
   Content-Type: text/plain; charset=utf-8
 # The Markdown copies of the documents serve tools; search results show the pages.
 /llms.mdx/*

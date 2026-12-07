@@ -1,6 +1,7 @@
 //! Application layout uses the native component rhythm and theme roles.
 use super::units::ByteUnitExt as _;
 use super::*;
+use crate::updater::{UpdatePhase, UpdateStatus};
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::motion::MotionStatus;
 use gpui_kit::component::ActiveTheme;
@@ -12,6 +13,13 @@ pub(in crate::frontend) const NAV_WIDTH: f32 = 184.;
 const NAV_MIN_WIDTH: f32 = 150.;
 const NAV_MAX_WIDTH: f32 = 320.;
 const NAV_RAIL: f32 = 48.;
+/// The narrowest page beside the side navigation: a narrower window moves
+/// the navigation to the top for as long as it stays that narrow.
+const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
+/// The page width the side navigation gives way to: below it the
+/// navigation narrows (down to the rail), its saved width unchanged.
+const MIN_INTERACTIVE_PAGE_WIDTH: f32 = 256.;
+const COMPACT_TOP_NAV_HEIGHT: f32 = 280.;
 const NAV_INSET: f32 = 4.;
 /// Navigation width change per arrow key on its edge.
 const NAV_KEY_STEP: f32 = 16.;
@@ -30,14 +38,63 @@ const BAR_INSET: f32 = 12.;
 /// refresh control: their menus or actions hang from them.
 pub(in crate::frontend) const PICK_WINDOW: &str = "toolbar-pick-window";
 pub(in crate::frontend) const MORE: &str = "toolbar-more";
+pub(in crate::frontend) const PERFORMANCE_DEVICE_PICKER: &str = "performance-device-picker";
 const RATE: &str = "status-rate";
 /// The search box's shortcut, as the menus write shortcuts.
 const SEARCH_HINT: &str = "Ctrl+F";
 /// The search box's share of the window's width, between its placeholder's
 /// width and `searchWidth`.
 const SEARCH_SHARE: f32 = 0.3;
+
+fn search_fit_key(placeholder: &str, font_epoch: u32) -> String {
+    format!("{font_epoch}|{placeholder}")
+}
 /// The refresh rates on offer, in milliseconds.
 const INTERVALS: [u64; 4] = [500, 1000, 2000, 5000];
+
+/// The icon of a process view in the compact bar's menu.
+fn process_view_glyph(view: ProcessView) -> &'static str {
+    match view {
+        ProcessView::Apps => "AppsIcon",
+        ProcessView::Tree => "TreeIcon",
+        ProcessView::List => "ListIcon",
+    }
+}
+type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
+
+/// The top tabs' horizontal scroll in a window too narrow for them.
+#[derive(Default)]
+struct TopTabScroll {
+    handle: ScrollHandle,
+    /// The selected tab and the geometry it was last revealed at.
+    last_layout: Cell<Option<SelectedTabGeometry>>,
+}
+
+impl TopTabScroll {
+    /// Scrolls the selected tab into view once its page or the layout
+    /// changes, leaving a scroll made by hand alone until then.
+    fn reveal_selected(&self, selected: usize, window: &mut Window) {
+        let viewport = self.handle.bounds();
+        let Some(tab) = self.handle.bounds_for_item(selected) else {
+            return;
+        };
+        if viewport.size.width <= px(0.) || tab.size.width <= px(0.) {
+            return;
+        }
+        let layout = Some((selected, viewport, tab));
+        if self.last_layout.replace(layout) == layout {
+            return;
+        }
+        let left = tab.left() + self.handle.offset().x;
+        let last_left = viewport.right() - tab.size.width.min(viewport.size.width);
+        if left < viewport.left() || left > last_left {
+            self.handle.scroll_to_item(selected);
+            window.defer_presentation_until_layout();
+            window.request_animation_frame();
+        }
+    }
+}
+
 /// Where a menu opens from its control.
 #[derive(Clone, Copy)]
 pub(in crate::frontend) enum Side {
@@ -88,6 +145,20 @@ impl Desktop {
         } else {
             NAV_RAIL
         }
+    }
+    /// The side navigation's width as drawn: its width now, narrowed while
+    /// the window leaves the page less than `MIN_INTERACTIVE_PAGE_WIDTH`.
+    pub(in crate::frontend) fn visible_side_nav_width(&self, window: &Window) -> f32 {
+        let available =
+            (f32::from(window.viewport_size().width) - MIN_INTERACTIVE_PAGE_WIDTH).max(NAV_RAIL);
+        self.side_nav_width().min(available)
+    }
+    /// Whether the navigation is at the top: chosen there, or moved there
+    /// while the window is too narrow for it beside the page.
+    pub(in crate::frontend) fn navigation_at_top(&self, window: &Window) -> bool {
+        self.nav.nav_top
+            || f32::from(window.viewport_size().width)
+                < self.side_nav_width() + MIN_PAGE_CONTENT_WIDTH
     }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
@@ -184,8 +255,9 @@ impl Desktop {
                 .map(|name| theme::text_width(name, theme::font(13.), window, cx))
                 .max()
                 .unwrap_or_default();
-            let space =
-                self.nav.nav_width - 2. * NAV_INSET - f32::from(window.rem_size() + widest.ceil());
+            let space = self.visible_side_nav_width(window)
+                - 2. * NAV_INSET
+                - f32::from(window.rem_size() + widest.ceil());
             (space / 3.).floor().clamp(0., 12.)
         } else {
             12.
@@ -247,15 +319,24 @@ impl Desktop {
         } else {
             Vec::new()
         };
+        let mut last_mark = self.nav.mark.get();
+        if last_mark.top != top {
+            self.nav
+                .navigation_regions
+                .borrow_mut()
+                .fill(Bounds::default());
+            last_mark.top = top;
+            last_mark.epoch += 1;
+            self.nav.mark.set(last_mark);
+        }
         let regions = *self.nav.navigation_regions.borrow();
         let owner = cx.entity().downgrade();
         let hover = p.hover;
         let press = p.press;
         let hover_strong = p.hover_strong;
-        let update_waiting = self
-            .data
-            .get("updates")
-            .is_some_and(|s| matches!(text(s, "state"), "ready" | "available"));
+        let update_waiting = self.held.updates.get().is_some_and(|status| {
+            matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available)
+        });
         // The names fade in as the pane opens (`fade-in`, 167 ms linear).
         let fade_names = !cx.reduce_motion();
         let marker_width = theme::dimension("navigationIndicatorWidth");
@@ -264,14 +345,12 @@ impl Desktop {
         // container is a row on top, a column at the side); just after a
         // switch they still describe the other one, and the mark waits the
         // frame it takes to measure the new one.
-        let measured_top = regions[0].size.width > regions[0].size.height;
-        let marker =
-            (measured_top == top && regions[selected + 1].size.width > px(0.)).then(|| {
+        let marker = (regions[0].size.height > px(0.) && regions[selected + 1].size.width > px(0.))
+            .then(|| {
                 let mut mark = self.nav.mark.get();
-                if mark.top != top || (mark.selected == selected && mark.size != regions[0].size) {
+                if mark.selected == selected && mark.size != regions[0].size {
                     mark.epoch += 1;
                 }
-                mark.top = top;
                 mark.selected = selected;
                 mark.size = regions[0].size;
                 self.nav.mark.set(mark);
@@ -304,12 +383,46 @@ impl Desktop {
                     cx,
                 )
             });
-        let entry = |index: usize, page: &'static str, glyph: &'static str| {
+        let nav_scroll = window
+            .use_keyed_state("page-navigation-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        let top_tabs = window
+            .use_keyed_state("page-navigation-top-scroll", cx, |_, _| {
+                Rc::new(TopTabScroll::default())
+            })
+            .read(cx)
+            .clone();
+        let top_nav_scroll = if top
+            && !morphing
+            && (f32::from(window.viewport_size().height) < COMPACT_TOP_NAV_HEIGHT
+                || self.compact_process_toolbar(window))
+        {
+            Some(top_tabs.handle.clone())
+        } else {
+            top_tabs.last_layout.set(None);
+            None
+        };
+        let entry_scroll = if top {
+            top_nav_scroll.as_ref()
+        } else {
+            Some(&nav_scroll)
+        };
+        let container_scroll = entry_scroll.cloned();
+        let track_container = track_region(0, self.nav.navigation_regions.clone(), owner.clone());
+        let measure_container = move |bounds, window: &mut Window, cx: &mut App| {
+            let offset = container_scroll
+                .as_ref()
+                .map(ScrollHandle::offset)
+                .unwrap_or_default();
+            track_container(navigation_content_bounds(bounds, offset), window, cx);
+        };
+        let entry = |index: usize, page: Page, glyph: &'static str| {
             let name = &names[index];
             let chosen = index == selected;
             let control = SharedString::from(format!("page-nav-{page}"));
             let title = tr!("shell.pageTitle", page = name.clone(), key = index + 1);
-            let has_dot = page == "settings" && update_waiting;
+            let has_dot = page == Page::Settings && update_waiting;
             let dot =
                 move || has_dot.then(|| div().absolute().size(px(6.)).rounded_full().bg(p.accent));
             gpui_kit::base::Tab::new(("page", index))
@@ -341,7 +454,22 @@ impl Desktop {
                         owner.clone(),
                     );
                     let regions = self.nav.navigation_regions.clone();
+                    let scroll = entry_scroll.cloned();
+                    let test_anchor = self
+                        .options
+                        .test
+                        .then(|| (self.nav.anchors.clone(), control.clone()));
                     move |bounds, window, cx| {
+                        if let Some((anchors, key)) = &test_anchor {
+                            anchors.borrow_mut().insert(key.clone(), bounds);
+                        }
+                        let bounds = navigation_content_bounds(
+                            bounds,
+                            scroll
+                                .as_ref()
+                                .map(ScrollHandle::offset)
+                                .unwrap_or_default(),
+                        );
                         if morphing {
                             regions.borrow_mut()[index + 1] = bounds;
                         } else {
@@ -350,9 +478,9 @@ impl Desktop {
                     }
                 })
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.act(FrontendAction::Page(page.into()), window, cx);
+                    this.act(FrontendAction::Page(page), window, cx);
                 }))
-                .when(page == "history", |tab| {
+                .when(page == Page::History, |tab| {
                     tab.on_hover(cx.listener(|this, hovered: &bool, window, cx| {
                         if *hovered {
                             this.history_prefetch(window, cx);
@@ -471,7 +599,9 @@ impl Desktop {
             // bar steps down a level instead; then they wrap beside "More".
             // Morphing, they keep one row and give way to the end controls:
             // what does not fit yet is cut off at the drag stretch.
-            let wrap = self.nav.toolbar_fit.borrow().level >= OWN_ROW && !morphing;
+            let wrap = self.nav.toolbar_fit.borrow().level >= OWN_ROW
+                && !morphing
+                && top_nav_scroll.is_none();
             let tabs = gpui_kit::base::Tabs::new("page-navigation")
                 .relative()
                 .flex()
@@ -485,17 +615,26 @@ impl Desktop {
                         .overflow_hidden()
                 })
                 .when(!wrap && !morphing, |tabs| tabs.flex_shrink_0())
-                .on_prepaint(track_region(
-                    0,
-                    self.nav.navigation_regions.clone(),
-                    owner.clone(),
-                ))
                 .children(
                     PAGES
                         .iter()
                         .enumerate()
-                        .map(|(index, (page, glyph))| entry(index, page, glyph)),
+                        .map(|(index, (page, glyph))| entry(index, *page, glyph)),
                 )
+                .when_some(top_nav_scroll.clone(), |tabs, scroll| {
+                    tabs.flex_nowrap()
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .overflow_x_scroll()
+                        .track_scroll(&scroll)
+                        .pr(px(scrollbar::SIZE))
+                        .child(
+                            scrollbar::scrollbar("page-navigation-top-scrollbar", &scroll, p.dark)
+                                .horizontal(),
+                        )
+                        .on_prepaint(move |_, window, _| top_tabs.reveal_selected(selected, window))
+                })
+                .on_prepaint(measure_container)
                 .when_some(marker, |tabs, marker_x| {
                     tabs.child(
                         div()
@@ -521,23 +660,37 @@ impl Desktop {
         } else {
             "shell.nav.expand"
         });
+        let scrolls = nav_scroll.max_offset().y >= px(0.5);
+        let side_scroll = nav_scroll.clone();
+        let side_owner = owner.clone();
         let mut items = gpui_kit::base::Tabs::new("page-navigation")
             .relative()
             .flex()
             .flex_col()
             .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&nav_scroll)
             .gap(px(4.))
-            .on_prepaint(track_region(
-                0,
-                self.nav.navigation_regions.clone(),
-                owner.clone(),
-            ));
+            .when(scrolls, |tabs| tabs.pr(px(scrollbar::SIZE)))
+            .on_prepaint(move |bounds, window, cx| {
+                measure_container(bounds, window, cx);
+                if scrolls != (side_scroll.max_offset().y >= px(0.5)) {
+                    window.defer_presentation_until_layout();
+                    let owner = side_owner.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = owner.update(cx, |this, cx| {
+                            this.refresh_region(regions::RegionKind::Navigation, cx);
+                        });
+                    });
+                }
+            });
         for (index, (page, glyph)) in PAGES.iter().enumerate() {
             // Components, Settings and About sit apart at the end.
-            if *page == "components" {
+            if *page == Page::Components {
                 items = items.child(div().flex_1());
             }
-            items = items.child(entry(index, page, glyph));
+            items = items.child(entry(index, *page, glyph));
         }
         if let Some(marker_y) = marker {
             items = items.child(
@@ -548,10 +701,15 @@ impl Desktop {
                     .w(px(3.))
                     .h(px(16.))
                     .rounded(px(2.))
-                    .bg(p.accent),
+                    .bg(p.accent)
+                    .when(self.options.test, |d| {
+                        d.child(anchor_probe("page-nav-marker", self.nav.anchors.clone()))
+                    }),
             );
         }
         div()
+            .h_full()
+            .min_h_0()
             .flex()
             .flex_col()
             .flex_shrink_0()
@@ -559,7 +717,7 @@ impl Desktop {
             .px(px(NAV_INSET))
             .pb(px(8.))
             .relative()
-            .w(px(self.side_nav_width()))
+            .w(px(self.visible_side_nav_width(window)))
             .child(
                 // An entry like the pages': its icon lines up with theirs,
                 // at the start of the open pane (Button centres by default).
@@ -607,6 +765,11 @@ impl Desktop {
                     })),
             )
             .child(items)
+            .child(scrollbar::scrollbar(
+                "page-navigation-scrollbar",
+                &nav_scroll,
+                self.nav.palette.dark,
+            ))
             .when(self.nav.nav_expanded, |d| {
                 d.child(self.nav_splitter(window, cx))
             })
@@ -673,19 +836,15 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
+        let navigation_at_top = self.navigation_at_top(window);
+        let compact_caption = caption::compact(window);
+        let window_brand = if compact_caption {
+            SharedString::from(argus_app::config::product_name())
+        } else {
+            argus_app::config::app_title().into()
+        };
         let owner = cx.entity().downgrade();
         let height = theme::dimension("toolbarHeight");
-        let state = self.overlay.scrim.clone();
-        let caption_scrim = self
-            .overlay
-            .caption_scrim
-            .get_or_insert_with(|| {
-                cx.new(|_| dialogs::Scrim {
-                    state,
-                    captions: true,
-                })
-            })
-            .clone();
         let start = div()
             .flex()
             .items_center()
@@ -693,15 +852,15 @@ impl Desktop {
             .pl(px(4.))
             .flex_shrink_0()
             // Spanning the side pane lines the search box up with the page.
-            .when(!self.nav.nav_top, |d| {
-                d.min_w(px(self.side_nav_width()) - px(8.))
+            .when(!navigation_at_top, |d| {
+                d.min_w(px(self.visible_side_nav_width(window)) - px(8.))
             })
             .text_size(theme::font(14.))
             .text_color(p.ink)
             // 24 px: a pixel master at every standard scaling
             // (24/30/36/42/48 device pixels, as on the taskbar).
-            .child(widgets::logo(24.))
-            .child(argus_app::config::app_title())
+            .when(!compact_caption, |d| d.child(widgets::logo(24.)))
+            .child(window_brand)
             .on_prepaint(track_title(
                 0,
                 self.nav.toolbar_regions.clone(),
@@ -715,18 +874,6 @@ impl Desktop {
             .flex()
             .flex_col()
             .bg(p.background)
-            // Over the row's background and under the caption buttons: the
-            // part of the dialogs' dim that their layer leaves out.
-            .child(
-                caption_scrim.cached(
-                    StyleRefinement::default()
-                        .absolute()
-                        .top_0()
-                        .right_0()
-                        .w(caption::width())
-                        .h(height),
-                ),
-            )
             .child(
                 self.title_row(
                     div()
@@ -749,7 +896,10 @@ impl Desktop {
             let left = regions[0].right() + px(8.);
             // The row's 4 px inset before the caption buttons, and 8 px more.
             let right = regions[2].right() - px(12.);
-            if right > left {
+            if right <= left {
+                // No room for the box: forget where it was drawn last.
+                self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
+            } else {
                 let filled = !self.process.query.trim().is_empty();
                 let focused = self
                     .process
@@ -944,9 +1094,17 @@ impl Desktop {
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .pl(px(if self.nav.nav_top { 12. } else { 16. }))
+            .pl(px(if self.navigation_at_top(window) {
+                12.
+            } else {
+                16.
+            }))
             .pr(px(BAR_INSET))
-            .pb(px(6.))
+            .pb(px(if self.compact_process_toolbar(window) {
+                2.
+            } else {
+                6.
+            }))
             .child(
                 div()
                     .flex()
@@ -970,45 +1128,46 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.has_controls() {
+        if !self.has_controls(window) {
             return None;
         }
         let compact = (FOLD..OWN_ROW).contains(&level);
         let row = div().flex().items_center().gap_2().flex_shrink_0();
         // The services and connections filters are in their columns' headers
         // (`NativeTable::header_filter`).
-        let row = match self.nav.page.as_str() {
-            "processes" => {
+        let row = match self.nav.page {
+            Page::Processes => {
                 // Icons only: the names are in the tooltips.
-                let views = [
-                    ("apps", "AppsIcon"),
-                    ("tree", "TreeIcon"),
-                    ("list", "ListIcon"),
-                ]
-                .into_iter()
-                .map(|(mode, glyph)| {
-                    (
-                        String::new(),
-                        Some(glyph),
-                        FrontendAction::View(mode.into()),
-                        self.process.view == mode,
-                    )
-                })
-                .collect();
+                let views = ProcessView::ALL
+                    .iter()
+                    .map(|&mode| {
+                        (
+                            String::new(),
+                            Some(process_view_glyph(mode)),
+                            FrontendAction::View(mode),
+                            self.process.view == mode,
+                        )
+                    })
+                    .collect();
                 row.child(self.segments("process-view", views, cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
-            "services" => row.child(self.service_actions(cx)),
-            "network" => {
+            Page::Services => row.child(self.service_actions(cx)),
+            Page::Performance => row.child(self.compact_device_controls(cx)),
+            Page::Network => {
                 // Every connection on its own, or gathered under its program.
-                let views = [("apps", "AppsIcon"), ("list", "ListIcon")]
-                    .into_iter()
-                    .map(|(mode, glyph)| {
+                let views = ConnectionView::ALL
+                    .iter()
+                    .map(|&mode| {
+                        let glyph = match mode {
+                            ConnectionView::Apps => "AppsIcon",
+                            ConnectionView::List => "ListIcon",
+                        };
                         (
                             String::new(),
                             Some(glyph),
-                            FrontendAction::ConnectionView(mode.into()),
+                            FrontendAction::ConnectionView(mode),
                             self.net_lists.connection_view == mode,
                         )
                     })
@@ -1032,7 +1191,7 @@ impl Desktop {
             .items_center()
             .h(px(32.))
             .flex_shrink_0()
-            .font_family(theme::display_font(cx))
+            .font_family(theme::display_font())
             .text_size(theme::font(20.))
             .font_weight(theme::LABEL_WEIGHT)
             .text_color(p.ink)
@@ -1138,10 +1297,53 @@ impl Desktop {
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
         ];
-        if matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "startup" | "network"
-        ) {
+        if self.compact_process_toolbar(window) {
+            let mut controls = ProcessView::ALL
+                .iter()
+                .map(|&mode| {
+                    MenuItem::new(
+                        label(&format!("shell.viewMode.{mode}.label")),
+                        FrontendAction::View(mode),
+                    )
+                    .icon(process_view_glyph(mode))
+                    .checked(self.process.view == mode)
+                })
+                .collect::<Vec<_>>();
+            let preference = visibility::preference(Page::Processes);
+            let filtered = self.prefs.get::<bool>(preference, false);
+            controls.push(MenuItem::separator());
+            controls.push(
+                MenuItem::new(
+                    label("processes.visibility.toggle"),
+                    FrontendAction::Preference(preference.into(), json!(!filtered)),
+                )
+                .icon("EyeOffIcon")
+                .checked(filtered),
+            );
+            controls.push(
+                MenuItem::new(label("shell.details.label"), FrontendAction::Details(None))
+                    .icon("PanelIcon")
+                    .checked(self.process.details_mode != DetailsMode::Closed),
+            );
+            items.push(
+                MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
+                    .icon("AppsIcon")
+                    .submenu(controls),
+            );
+        }
+        if caption::compact(window) {
+            let on_top = self.keeps_on_top();
+            items.push(MenuItem::separator());
+            items.push(
+                MenuItem::new(
+                    label("shell.window.onTop"),
+                    FrontendAction::Preference(caption::KEEP_ON_TOP.into(), json!(!on_top)),
+                )
+                .icon("PinIcon")
+                .checked(on_top),
+            );
+        }
+        if self.nav.page.is_list() {
             items.push(
                 MenuItem::new(
                     label("shell.more.exportCsv"),
@@ -1151,11 +1353,11 @@ impl Desktop {
                 .disabled(self.exportable_table(cx).is_none()),
             );
         }
-        if self.nav.page == "history" {
+        if self.nav.page == Page::History {
             items.push(MenuItem::separator());
             items.extend(self.history_more_items());
         }
-        if self.nav.page == "services" {
+        if self.nav.page == Page::Services {
             items.push(
                 MenuItem::new(
                     label("services.control.openConsoleTitle"),
@@ -1165,7 +1367,7 @@ impl Desktop {
             );
         }
         // On the history page the chart's keys and gestures come open.
-        let open = if self.nav.page == "history" {
+        let open = if self.nav.page == Page::History {
             json!({ "open": { "history": true, "historyMouse": true } })
         } else {
             json!({})
@@ -1187,7 +1389,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(filter) = tables::column_filter(&self.nav.page, column) else {
+        let Some(filter) = tables::column_filter(self.nav.page, column) else {
             return;
         };
         let items = self.filter_menu(filter);
@@ -1209,55 +1411,75 @@ impl Desktop {
             return;
         }
         let bounds = self.nav.anchors.borrow().get(anchor).copied();
-        match bounds {
-            Some(b) => {
-                let at = match side {
-                    Side::Under => point(b.left(), b.bottom() + px(4.)),
-                    Side::Below => point(b.right(), b.bottom() + px(4.)),
-                    Side::Above => point(b.right(), b.top() - px(4.)),
-                };
-                self.open_popup_at(items, at, window, cx);
-            }
-            None => self.open_popup(items, window, cx),
-        }
-        self.anchor_menu(anchor);
+        let at = bounds.map_or_else(
+            || window.mouse_position(),
+            |b| match side {
+                Side::Under => point(b.left(), b.bottom() + px(4.)),
+                Side::Below => point(b.right(), b.bottom() + px(4.)),
+                Side::Above => point(b.right(), b.top() - px(4.)),
+            },
+        );
+        self.open_popup_with_anchor(items, at, Some(anchor), window, cx);
     }
     pub(in crate::frontend) fn has_search(&self) -> bool {
-        matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "startup" | "network"
-        )
+        self.nav.page.is_list()
     }
+    /// Whether the process page moves its controls into the "⋯" menu: in a
+    /// short, narrow window, or while the regular bar, as last measured at
+    /// this width and navigation, would leave the table less than one row.
+    pub(in crate::frontend) fn compact_process_toolbar(&self, window: &Window) -> bool {
+        let viewport = window.viewport_size();
+        self.nav.page == Page::Processes
+            && ((viewport.height < px(300.) && viewport.width < px(680.))
+                || self.process.regular_chrome.get().is_some_and(|chrome| {
+                    chrome.bar_width == self.page_bar_width(window)
+                        && chrome.top_navigation == self.navigation_at_top(window)
+                        && viewport.height - chrome.reserved_height
+                            < self.minimum_process_table_height()
+                }))
+    }
+
     /// Pages with controls of their own in the page bar (`.page-controls`).
-    fn has_controls(&self) -> bool {
+    fn has_controls(&self, window: &Window) -> bool {
+        if self.compact_process_toolbar(window) {
+            return false;
+        }
         matches!(
-            self.nav.page.as_str(),
-            "processes" | "services" | "network" | "history"
-        )
+            self.nav.page,
+            Page::Processes | Page::Services | Page::Network | Page::History
+        ) || (self.nav.page == Page::Performance && self.compact_device_layout(window))
     }
     /// The update state the toolbar's update button shows, if it shows one.
-    fn update_button(&self) -> Option<&Value> {
-        self.data
-            .get("updates")
-            .filter(|s| matches!(text(s, "state"), "ready" | "available" | "downloading"))
-            .filter(|s| {
-                self.prefs.get::<String>("updateDismissed", String::new()) != text(s, "version")
+    fn update_button(&self) -> Option<&UpdateStatus> {
+        self.held
+            .updates
+            .get()
+            .filter(|status| {
+                matches!(
+                    status.state,
+                    UpdatePhase::Ready | UpdatePhase::Available | UpdatePhase::Downloading
+                )
+            })
+            .filter(|status| {
+                self.prefs.get::<String>("updateDismissed", String::new())
+                    != status.version.as_deref().unwrap_or_default()
             })
     }
     /// The narrowest the search box gets: its placeholder and the room around
-    /// it (`--fit` in the interface's SearchBox), measured once per text and size.
+    /// it (`--fit` in the interface's SearchBox), measured for the current face and size.
     fn search_fit(&self, window: &Window, cx: &App) -> Pixels {
         let placeholder = label(self.search_placeholder());
         let size = theme::font(13.);
+        let key = search_fit_key(&placeholder, theme::font_epoch());
         if let Some((text, at, fit)) = self.nav.search_fit.borrow().as_ref()
-            && *text == placeholder
+            && *text == key
             && *at == size
         {
             return *fit;
         }
         // The icon and padding on the left, padding on the right, the borders.
         let fit = theme::text_width(&placeholder, size, window, cx).ceil() + px(34. + 12. + 2.);
-        *self.nav.search_fit.borrow_mut() = Some((placeholder, size, fit));
+        *self.nav.search_fit.borrow_mut() = Some((key, size, fit));
         fit
     }
     /// Keeps the page bar inside the window, as the interface's `fitToolbar`:
@@ -1277,23 +1499,19 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> u8 {
+        let navigation_at_top = self.navigation_at_top(window);
         let key = format!(
-            "{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}",
             self.nav.page,
             self.nav.font_size,
-            self.nav.nav_top,
+            theme::font_epoch(),
+            navigation_at_top,
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
-            self.nav.page == "history" && self.history_follows()
+            self.nav.page == Page::History && self.history_follows()
         );
         let regions = *self.nav.bar_regions.borrow();
-        // The bar's room: the window, less the side navigation beside it.
-        let room = window.viewport_size().width
-            - if self.nav.nav_top {
-                px(0.)
-            } else {
-                px(self.side_nav_width())
-            };
+        let room = self.page_bar_width(window);
         let mut state = self.nav.toolbar_fit.borrow_mut();
         if state.key != key {
             let mut learned = std::mem::take(&mut state.learned);
@@ -1336,7 +1554,7 @@ impl Desktop {
                 state.need[level as usize] = need;
                 level += 1;
                 // A level that would draw the same bar needs the same room.
-                while level < OWN_ROW && !self.draws_level(level) {
+                while level < OWN_ROW && !self.draws_level(level, navigation_at_top) {
                     state.need[level as usize] = need;
                     level += 1;
                 }
@@ -1356,11 +1574,20 @@ impl Desktop {
         }
         level
     }
+    /// The bar's room: the window, less the side navigation beside it.
+    pub(in crate::frontend) fn page_bar_width(&self, window: &Window) -> Pixels {
+        window.viewport_size().width
+            - if self.navigation_at_top(window) {
+                px(0.)
+            } else {
+                px(self.visible_side_nav_width(window))
+            }
+    }
     /// The page bar's compact level, and whether the top tabs show their
     /// icons at it (`inspectLayout`).
-    pub(in crate::frontend) fn bar_state(&self) -> (u8, bool) {
+    pub(in crate::frontend) fn bar_state(&self, window: &Window) -> (u8, bool) {
         let level = self.nav.toolbar_fit.borrow().level;
-        (level, self.nav.nav_top && level >= ICONS)
+        (level, self.navigation_at_top(window) && level >= ICONS)
     }
     /// Pages whose bar has labelled choices to fold into drop-downs (`FOLD`).
     fn has_choices(&self) -> bool {
@@ -1368,17 +1595,17 @@ impl Desktop {
     }
     /// Whether the compact `level` draws the bar otherwise than the one
     /// before it: `fit_toolbar` passes over those that do not.
-    fn draws_level(&self, level: u8) -> bool {
+    fn draws_level(&self, level: u8, navigation_at_top: bool) -> bool {
         match level {
             FOLD => self.has_choices(),
-            ICONS => self.nav.nav_top,
+            ICONS => navigation_at_top,
             _ => true,
         }
     }
     /// The page bar's height below its first row: the controls' own row at
     /// the last compact level.
-    fn bar_extra(&self, level: u8) -> Pixels {
-        if level >= OWN_ROW && self.has_controls() {
+    fn bar_extra(&self, level: u8, window: &Window) -> Pixels {
+        if level >= OWN_ROW && self.has_controls(window) {
             px(32. + 6.)
         } else {
             px(0.)
@@ -1386,13 +1613,14 @@ impl Desktop {
     }
     /// What can be done to the selected service, after the services filter.
     fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let services = self.data.get("services").map(values).unwrap_or_default();
-        let selected = self
-            .process
-            .selected
-            .get("services")
-            .and_then(|name| services.iter().find(|s| text(s, "name") == name));
-        let pending = selected.is_none_or(|s| text(s, "state").ends_with("Pending"));
+        let services = self.net_lists.services.as_ref();
+        let selected = self.process.selected.get(&Page::Services).and_then(|name| {
+            services?
+                .iter()
+                .find(|service| service.name == *name)
+                .map(|service| &**service)
+        });
+        let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
         let mut row = div().flex().items_center().gap_2();
         for (id, glyph, action, action_key, title, disabled) in [
             (
@@ -1401,7 +1629,7 @@ impl Desktop {
                 argus_core::services::ServiceAction::Start,
                 "start",
                 "common.start",
-                pending || selected.is_some_and(|s| text(s, "state") == "running"),
+                pending || selected.is_some_and(|s| s.state == "running"),
             ),
             (
                 "svc-stop",
@@ -1409,7 +1637,7 @@ impl Desktop {
                 argus_core::services::ServiceAction::Stop,
                 "stop",
                 "common.stop",
-                pending || !selected.is_some_and(|s| boolean(s, "canStop")),
+                pending || !selected.is_some_and(|s| s.can_stop),
             ),
             (
                 "svc-restart",
@@ -1417,15 +1645,11 @@ impl Desktop {
                 argus_core::services::ServiceAction::Restart,
                 "restart",
                 "common.restart",
-                pending || !selected.is_some_and(|s| boolean(s, "canStop")),
+                pending || !selected.is_some_and(|s| s.can_stop),
             ),
         ] {
-            let name = selected
-                .map(|s| text(s, "name").to_owned())
-                .unwrap_or_default();
-            let display = selected
-                .map(|s| text(s, "displayName").to_owned())
-                .unwrap_or_default();
+            let name = selected.map(|s| s.name.clone()).unwrap_or_default();
+            let display = selected.map(|s| s.display_name.clone()).unwrap_or_default();
             let tip = label(title);
             row = row.child(
                 self.tool_button(
@@ -1448,7 +1672,12 @@ impl Desktop {
         }
         row
     }
-    pub(in crate::frontend) fn statusbar(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::frontend) fn statusbar(
+        &self,
+        compact: bool,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.nav.palette;
         let sys = self.snapshot.as_ref().map(|s| &s.system);
         let version = match self.update_button() {
@@ -1497,7 +1726,7 @@ impl Desktop {
                     .child(div().text_color(p.muted).child(value)),
             );
         }
-        let privilege = if boolean(&self.data["info"], "elevated") {
+        let privilege = if self.held.info.elevated {
             "admin"
         } else if self.privileged() {
             "service"
@@ -1516,13 +1745,13 @@ impl Desktop {
         };
         let hint = label(&format!("shell.elevation.{privilege}Hint"));
         div()
-            .pt(px(6.))
-            .pb(px(8.))
-            .px(px(16.))
+            .pt(px(if compact { 0. } else { 6. }))
+            .pb(px(if compact { 1. } else { 8. }))
+            .px(px(if narrow { 8. } else { 16. }))
             .flex_shrink_0()
             .flex()
             .items_center()
-            .gap(px(20.))
+            .gap(px(if narrow { 4. } else { 20. }))
             .text_size(theme::font(12.))
             .text_color(p.faint)
             .whitespace_nowrap()
@@ -1551,7 +1780,9 @@ impl Desktop {
                             .rounded_full()
                             .text_color(p.accent)
                             .child(icon("PointerIcon", p.accent).size(px(12.)))
-                            .child(label("shell.status.orderHeld"))
+                            .when(!narrow, |badge| {
+                                badge.child(label("shell.status.orderHeld"))
+                            })
                             .tooltip(|window, cx| {
                                 widgets::wrapping_tooltip(
                                     label("shell.status.orderHeldHint").into(),
@@ -1563,7 +1794,7 @@ impl Desktop {
                     )
                 },
             )
-            .child(self.refresh_control(cx))
+            .child(self.refresh_control(narrow, cx))
             .child(
                 div()
                     .id("privilege-badge")
@@ -1578,7 +1809,9 @@ impl Desktop {
                     .rounded_full()
                     .text_color(badge_color)
                     .child(icon("ShieldIcon", badge_color).size(px(12.)))
-                    .child(label(&format!("shell.elevation.{privilege}")))
+                    .when(!narrow, |badge| {
+                        badge.child(label(&format!("shell.elevation.{privilege}")))
+                    })
                     .tooltip(move |window, cx| widgets::tooltip(hint.clone(), window, cx)),
             )
             .into_any_element()
@@ -1639,39 +1872,44 @@ impl Desktop {
     /// The version badge while an update waits: the download's progress
     /// fills it; ready to install, or a newer portable build out, it wears the
     /// accent. It opens the update; a right click offers to skip the version.
-    fn update_badge(&self, updates: &Value, cx: &mut Context<Self>) -> AnyElement {
+    fn update_badge(&self, updates: &UpdateStatus, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let state = text(updates, "state");
-        let version = text(updates, "version").to_owned();
-        let total = number(updates, "total");
-        let progress = if total > 0. {
-            (number(updates, "received") / total).clamp(0., 1.)
-        } else {
-            0.
-        };
-        let (title, hint) = match state {
-            "downloading" => (
-                if total > 0. {
-                    tr!(
+        let version = updates.version.clone().unwrap_or_default();
+        // The share received, once the installer's size is known.
+        let progress = updates
+            .total
+            .filter(|total| *total > 0)
+            .map(|total| (updates.received as f64 / total as f64).clamp(0., 1.));
+        let (title, hint) = match updates.state {
+            UpdatePhase::Downloading => (
+                match progress {
+                    Some(progress) => tr!(
                         "settings.update.status.downloadingPercent",
                         version = version,
                         percent = (progress * 100.).floor() as u64
-                    )
-                } else {
-                    tr!("settings.update.status.downloading", version = version)
+                    ),
+                    None => tr!("settings.update.status.downloading", version = version),
                 },
                 tr!("updates.button.downloadingTitle", version = version),
             ),
-            "available" => (
+            UpdatePhase::Available => (
                 tr!("updates.badge.available", version = version),
                 tr!("updates.button.availableTitle", version = version),
             ),
-            _ => (
+            // Of the rest, only a ready update has a button (`update_button`).
+            UpdatePhase::Ready
+            | UpdatePhase::Disabled
+            | UpdatePhase::Idle
+            | UpdatePhase::Checking
+            | UpdatePhase::UpToDate
+            | UpdatePhase::Installing
+            | UpdatePhase::Error => (
                 tr!("updates.badge.ready", version = version),
                 tr!("updates.button.title", version = version),
             ),
         };
-        let filled = state != "downloading";
+        let progress = progress.unwrap_or(0.);
+        let filled = updates.state != UpdatePhase::Downloading;
         let color = if filled { p.on_accent } else { p.ink };
         Button::new("update-status")
             .relative()
@@ -1733,7 +1971,7 @@ impl Desktop {
     }
     /// Sampling in the status bar: a press pauses or resumes every page, the
     /// reading beside it opens the refresh rate.
-    fn refresh_control(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn refresh_control(&self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let paused = self.paused;
         let color = if paused { p.accent } else { p.muted };
@@ -1786,7 +2024,7 @@ impl Desktop {
                     } else {
                         p.cpu
                     }))
-                    .child(reading)
+                    .when(!narrow, |button| button.child(reading))
                     .child(icon("ChevronUp", color).size(px(12.)))
                     .tooltip(move |window, cx| widgets::tooltip(rate.clone(), window, cx))
                     .on_click(
@@ -1913,8 +2151,9 @@ impl Render for Desktop {
             self.hold_entrance(window, cx);
         }
         let p = self.nav.palette;
+        let navigation_at_top = self.navigation_at_top(window);
         let bar_level = self.fit_toolbar(window, cx);
-        let bar_extra = self.bar_extra(bar_level);
+        let bar_extra = self.bar_extra(bar_level, window);
         let toolbar = self.region(
             regions::RegionKind::Toolbar,
             StyleRefinement::default()
@@ -1925,7 +2164,7 @@ impl Render for Desktop {
         );
         // Beside the side navigation the page bar heads the page: its row
         // (32 px and the 6 px gap below) and the controls' own row.
-        let header = (!self.nav.nav_top).then(|| {
+        let header = (!navigation_at_top).then(|| {
             self.region(
                 regions::RegionKind::Header,
                 StyleRefinement::default()
@@ -1942,13 +2181,20 @@ impl Render for Desktop {
             StyleRefinement::default().size_full(),
             cx,
         );
-        let footer = self.statusbar(cx);
+        let compact_process = self.compact_process_toolbar(window);
+        let table_minimum = if compact_process {
+            self.minimum_process_table_height()
+                .min(window.viewport_size().height)
+        } else {
+            px(0.)
+        };
+        let footer = self.statusbar(compact_process, caption::compact(window), cx);
         let body = div()
             .flex_1()
             .min_h_0()
             .flex()
-            .when(!self.nav.nav_top, |d| {
-                let width = px(self.side_nav_width());
+            .when(!navigation_at_top, |d| {
+                let width = px(self.visible_side_nav_width(window));
                 d.child(self.region(
                     regions::RegionKind::Navigation,
                     StyleRefinement::default().w(width).h_full().flex_shrink_0(),
@@ -1957,16 +2203,18 @@ impl Render for Desktop {
             })
             .child(
                 div()
+                    .id("page-and-status")
                     .flex_1()
                     .min_w_0()
                     .min_h_0()
                     .flex()
                     .flex_col()
+                    .when(compact_process, |pane| pane.overflow_y_scroll())
                     .children(header)
                     .child(
                         div()
                             .flex_1()
-                            .min_h_0()
+                            .min_h(table_minimum)
                             .child(self.enter(content, window, cx)),
                     )
                     .child(footer),
@@ -1994,12 +2242,12 @@ impl Render for Desktop {
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)
-            .when(self.nav.nav_top, |d| {
+            .when(navigation_at_top, |d| {
                 // The tabs (32 px a row) and their 6 px gap below. With large
                 // text or scale they wrap onto more rows (as last laid out).
                 // (Just moved from the side, the bounds are the pane's.)
                 let tabs = self.nav.navigation_regions.borrow()[0].size;
-                let tabs = if tabs.width > tabs.height {
+                let tabs = if self.nav.mark.get().top {
                     tabs.height
                 } else {
                     px(32.)
@@ -2025,6 +2273,12 @@ impl Render for Desktop {
         }
         result
     }
+}
+
+fn navigation_content_bounds(mut entry: Bounds<Pixels>, scroll: Point<Pixels>) -> Bounds<Pixels> {
+    entry.origin.x -= scroll.x;
+    entry.origin.y -= scroll.y;
+    entry
 }
 
 fn track_region<const N: usize>(
@@ -2157,5 +2411,33 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
         tr!("format.uptime.hours", hours = hours, minutes = minutes)
     } else {
         tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
+    }
+}
+
+#[cfg(test)]
+mod navigation_marker_tests {
+    use super::navigation_content_bounds;
+    use gpui_kit::gpui::{Bounds, point, px, size};
+
+    #[test]
+    fn search_width_expires_when_only_the_font_family_changes() {
+        use super::search_fit_key;
+        assert_ne!(search_fit_key("Search", 10), search_fit_key("Search", 11));
+        assert_ne!(search_fit_key("Search", 11), search_fit_key("Find", 11));
+    }
+
+    #[test]
+    fn scrolling_an_entry_keeps_the_indicator_at_its_centre() {
+        let fixed = Bounds::new(point(px(30.), px(175.)), size(px(120.), px(36.)));
+        for offset in [
+            point(px(0.), px(0.)),
+            point(px(0.), px(-80.)),
+            point(px(-45.), px(0.)),
+        ] {
+            let painted = Bounds::new(fixed.origin + offset, fixed.size);
+            let content = navigation_content_bounds(painted, offset);
+            assert_eq!(content, fixed);
+            assert_eq!(content.center() + offset, painted.center());
+        }
     }
 }

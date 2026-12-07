@@ -119,22 +119,26 @@ impl<'a> Minute<'a> {
             .collect()
     }
     fn rows(&self, idx: &Index) -> Option<Vec<(usize, MinuteProcess)>> {
+        // At most 176 bytes a row, and 56 more for its GPU shares.
         let bytes = decompress_to_vec_zlib_with_limit(
             self.processes,
-            idx.ids.len().min(MAX_FRAME_ROWS) * 176,
+            idx.ids.len().min(MAX_FRAME_ROWS) * (176 + 56),
         )
         .ok()?;
         let mut raw = bytes.as_slice();
         let mut rows = Vec::new();
         let recorded: i64 = self.intervals().map(|(a, b)| b - a).sum();
         while !raw.is_empty() {
-            let id = usize::try_from(take_var(&mut raw)?).ok()?;
+            let (id, told) = take_row_id(&mut raw)?;
             let mut t = Totals::decode(&mut raw)?;
             t.first = self.ts.checked_add(t.first)?;
             t.last = self.ts.checked_add(t.last)?;
             let read_ms = i64::try_from(take_var(&mut raw)?).ok()?;
             let write_ms = i64::try_from(take_var(&mut raw)?).ok()?;
             t.net_ms = i64::try_from(take_var(&mut raw)?).ok()?;
+            if told {
+                t.gpu_shares = GpuShares::decode_sums(&mut raw)?;
+            }
             if id >= idx.ids.len()
                 || rows.last().is_some_and(|&(last, _)| last >= id)
                 || !(1..=recorded).contains(&t.seen)
@@ -162,10 +166,11 @@ impl<'a> Minute<'a> {
         Some(rows)
     }
     pub(super) fn processes(&self, idx: &Index) -> Vec<FrameProcess> {
+        let adapters = adapter_ids(&idx.catalog);
         self.rows(idx)
             .unwrap_or_default()
             .into_iter()
-            .map(|(id, p)| p.metrics().process(&idx.ids[id]))
+            .map(|(id, p)| p.metrics().process(&idx.ids[id], &adapters))
             .collect()
     }
     pub(super) fn table(&self, q: &mut TableQuery<'_>, idx: &Index, start: i64, end: i64) {
@@ -200,6 +205,7 @@ impl<'a> Minute<'a> {
                     ] {
                         *v *= fraction;
                     }
+                    totals.gpu_shares.scale(fraction);
                     totals.read = totals.read.map(|v| v * fraction);
                     totals.write = totals.write.map(|v| v * fraction);
                     if totals.seen > 0 {
@@ -223,9 +229,12 @@ impl MinuteProcess {
     fn metrics(self) -> Metrics {
         let t = self.totals;
         let n = t.seen as f64;
+        let mut gpu_shares = t.gpu_shares;
+        gpu_shares.scale(1. / n);
         Metrics {
             cpu: t.cpu / n,
             gpu: t.gpu / n,
+            gpu_shares,
             mem: t.mem,
             io: t.io / n,
             net: t.net / t.net_ms as f64,
@@ -319,7 +328,7 @@ impl Aggregate {
         let mut rows = Vec::new();
         for id in picked {
             let p = &self.rows[&id];
-            var(&mut rows, id as u64);
+            let told = put_row_id(&mut rows, id, &p.totals);
             let mut totals = p.totals;
             totals.first -= self.ts;
             totals.last -= self.ts;
@@ -327,6 +336,9 @@ impl Aggregate {
             var(&mut rows, p.read_ms as u64);
             var(&mut rows, p.write_ms as u64);
             var(&mut rows, p.totals.net_ms as u64);
+            if told {
+                p.totals.gpu_shares.encode_sums(&mut rows);
+            }
         }
         data.extend(compress_to_vec_zlib(&rows, 6));
         if self.present != *prev_mask {

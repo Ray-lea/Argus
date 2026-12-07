@@ -7,11 +7,11 @@ import { matchesAny } from "./paths.mjs";
 /** Every rule: the documentation pages. */
 export const PAGES = ["docs/**/*.md"];
 /** Structure and link rules only (overrides in .markdownlint-cli2.jsonc): public Markdown outside docs/. */
-export const PUBLIC = ["README*.md", "PRIVACY.md", ".github/**/*.md"];
+export const PUBLIC = ["README*.md", "readme/README*.md", "PRIVACY.md", ".github/**/*.md"];
 /** Checked by neither markdownlint nor AutoCorrect; their references to docs/ still are. */
 export const EXCLUDED = ["**/AGENTS.md", "changelog/**", "vendor/**", "**/node_modules/**", "target/**", "website/content/**"];
 /** AutoCorrect: the Chinese documents (the other README translations and the changelog are left out for now). */
-export const AUTOCORRECT = ["docs/**/*.md", "README.md", "README.zh-TW.md", "PRIVACY.md", ".github/**/*.md"];
+export const AUTOCORRECT = ["docs/**/*.md", "README.md", "readme/README.zh-TW.md", "PRIVACY.md", ".github/**/*.md"];
 /**
  * Not searched for references to docs/: vendored code, lock files, the
  * generated notices, images, and the script tests, whose fixtures name pages

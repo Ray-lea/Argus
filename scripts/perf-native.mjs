@@ -8,7 +8,8 @@ import { availableParallelism } from "node:os";
 import assert from "node:assert/strict";
 import { physicalPixelsMatch, summarizeFrames } from "./perf-frames.mjs";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
-import { windowProbe } from "./lib/window-probe.mjs";
+import { outdatedSize, windowProbe } from "./lib/window-probe.mjs";
+import { repeatUntil, waitForLayout } from "./lib/perf-steps.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -191,6 +192,15 @@ async function mark(tag) {
   }
   throw Error(`Missing mark ${tag}: ${stderr}`);
 }
+async function dispatchControl(control) {
+  const start = result.events.length;
+  if (control.app) app(control.app);
+  if (control.probe) send(control.probe);
+  const label = control.app?.inspectLayout;
+  if (label && !(await waitForLayout(result.events, start, label, () => exited, sleep))) {
+    throw Error(`Missing layout inspection ${label}: ${stderr}`);
+  }
+}
 const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
 function summarize(tag, before, after) {
   const ms = (after.qpc100ns - before.qpc100ns) / 10000;
@@ -242,7 +252,9 @@ try {
     const limit = result.events.find(e => e.event === "started")?.jobCommitLimit;
     assert(limit > 0 && limit <= 2 * 1024 ** 3, "streamed replay requires a window probe with the 2 GiB job commit limit");
   }
-  send(`size ${width} ${height}`);
+  const outdated = outdatedSize(result.events.find((e) => e.event === "started"), probe);
+  assert(!outdated, outdated);
+  send(`size ${width} ${height} px`);
   for (let i = 0; i < 200 && !result.events.some((event) => event.event === "resized") && !exited; i++)
     await sleep(50);
   result.client = result.events.findLast((event) => event.event === "resized");
@@ -278,7 +290,7 @@ try {
     }
     if (next === "show") app(phase.state);
     const tag = `${index}-${phase.name}`;
-    app({ pointerOutside: true, inspectLayout: `${tag}-begin` });
+    await dispatchControl({ app: { pointerOutside: true, inspectLayout: `${tag}-begin` } });
     // Inspection invalidates the test UI. Let it settle before the timing mark.
     await sleep(2500);
     {
@@ -306,16 +318,10 @@ try {
     const before = await mark(`${tag}-begin`);
     if (phase.repeat) {
       const until = performance.now() + durationOf(phase) * 1000;
-      let step = 0;
-      while (performance.now() < until) {
-        const control = phase.repeat[step++ % phase.repeat.length];
-        if (control.app) app(control.app);
-        if (control.probe) send(control.probe);
-        await sleep(Math.min(control.waitMs ?? 100, Math.max(0, until - performance.now())));
-      }
+      await repeatUntil(phase.repeat, until, dispatchControl, sleep);
     } else await sleep(durationOf(phase) * 1000);
     const after = await mark(`${tag}-end`);
-    app({ inspectLayout: `${tag}-end` });
+    await dispatchControl({ app: { inspectLayout: `${tag}-end` } });
     const summary = summarize(tag, before, after);
     result.summaries.push(summary);
     writeFileSync(resolve(output, "result.json"), JSON.stringify(result, null, 2));

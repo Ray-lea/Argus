@@ -20,24 +20,29 @@ impl Desktop {
                 self.overlay.busy.remove("privilege");
                 self.note_service_action_end();
                 self.overlay.errors.remove("privilegeStatus");
-                let value = reply.cache_value().unwrap_or(Value::Null);
-                self.data.insert("privilege".into(), value.clone());
+                self.held.keep(&Answer::Privilege, reply);
+                let status = match reply {
+                    AppReply::PrivilegedServiceStatus(status) => Some(status),
+                    _ => None,
+                };
                 let action = self.overlay.privilege_action.take();
                 if action == Some(argus_service::ManageServiceAction::Uninstall) {
                     // A registration another program still holds is on its
                     // way out: the card says what it waits for.
-                    if text(&value, "state") == "notInstalled" {
+                    if status.is_some_and(|status| {
+                        status.state == argus_service::ServiceState::NotInstalled
+                    }) {
                         self.notify_toast(
                             ToastKind::Success,
                             label("settings.privilege.uninstalled"),
                         );
                     }
-                } else if service_connected(&value) {
+                } else if status.is_some_and(service_connected) {
                     self.notify_toast(ToastKind::Success, label("settings.privilege.ready"));
                 }
                 self.request(
                     AppCommand::TaskManagerStatus,
-                    Some("taskmgr"),
+                    Some(Answer::Taskmgr),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -48,9 +53,7 @@ impl Desktop {
             }
             "manage_task_manager" => {
                 self.overlay.busy.remove("taskmgr");
-                if let Some(value) = reply.cache_value() {
-                    self.data.insert("taskmgr".into(), value);
-                }
+                self.held.keep(&Answer::Taskmgr, reply);
                 let action = self.overlay.taskmgr_action.take();
                 self.notify_toast(
                     ToastKind::Success,
@@ -66,39 +69,38 @@ impl Desktop {
             "set_kernel_sensors" => {
                 self.overlay.busy.remove("sensors");
             }
+            // The pipe opened or closed: its state follows at once.
+            "set_ai_access" => self.request(
+                AppCommand::AiAccessStatus,
+                Some(Answer::AiAccess),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
             "administrator_status" => {
                 self.overlay.busy.remove("administratorStatus");
                 self.overlay.errors.remove("administratorStatus");
             }
             "set_administrator_mode" => {
                 self.overlay.busy.remove("administrator");
-                if let Some(value) = reply.cache_value() {
-                    self.data.insert("administrator".into(), value);
-                }
+                self.held.keep(&Answer::Administrator, reply);
             }
             "clear_history" => {
                 self.overlay.busy.remove("clearHistory");
                 // What the programs seen were goes with the records.
                 self.history_forget_kinds();
-                let generation = self
-                    .data
-                    .get("watchGeneration")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0)
-                    + 1;
-                self.data
-                    .insert("watchGeneration".into(), json!(generation));
-                self.data.insert("processWatch".into(), Value::Null);
-                self.data.remove("watchError");
+                self.perf.watch_generation = Some(self.perf.watch_generation.unwrap_or(0) + 1);
+                self.held.process_watch = crate::frontend::held::Heard::Nothing;
+                self.perf.watch_error = None;
                 self.notify_toast_for(
                     ToastKind::Success,
                     label("settings.data.history.cleared"),
                     2500,
                 );
-                self.data.remove("historyUsage");
+                self.held.forget(&Answer::HistoryUsage);
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -108,7 +110,7 @@ impl Desktop {
             "set_history_options" => {
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -116,14 +118,14 @@ impl Desktop {
             }
             "history_move" | "history_reset_dir" => {
                 self.overlay.busy.remove("historyMove");
-                self.data.remove("historyMoveTo");
+                self.perf.history_move_to = None;
                 self.notify_toast(
                     ToastKind::Success,
                     label("settings.data.history.place.moved"),
                 );
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -159,6 +161,24 @@ impl Desktop {
         }
     }
 
+    /// A change that took effect at once (theme, language) was not saved:
+    /// told as the failure of the command that made it, as when the save ran
+    /// before the command answered.
+    pub(in crate::frontend) fn settings_not_saved(
+        &mut self,
+        command: &str,
+        error: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let failure = crate::app_command::HostActionError::Message(error.clone());
+        if !self.settings_failed(command, &failure, &error, window, cx) {
+            self.notify_toast(ToastKind::Error, error);
+        }
+        window.refresh();
+        cx.notify();
+    }
+
     /// Shows a settings command's failure on its card; false when it is not one.
     pub(in crate::frontend) fn settings_failed(
         &mut self,
@@ -178,10 +198,10 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("privilege".into(), message.to_owned());
-                self.data.remove("privilege");
+                self.held.forget(&Answer::Privilege);
                 self.request(
                     AppCommand::PrivilegedServiceStatus,
-                    Some("privilege"),
+                    Some(Answer::Privilege),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -191,7 +211,7 @@ impl Desktop {
             // failure belongs on the card, which stops waiting for an answer,
             // not in a notice each time.
             "privileged_service_status" => {
-                self.data.insert("privilege".into(), Value::Null);
+                self.held.privilege = crate::frontend::held::Heard::Nothing;
                 self.overlay
                     .errors
                     .insert("privilegeStatus".into(), message.to_owned());
@@ -209,10 +229,10 @@ impl Desktop {
                 self.overlay
                     .errors
                     .insert("taskmgr".into(), message.to_owned());
-                self.data.remove("taskmgr");
+                self.held.forget(&Answer::Taskmgr);
                 self.request(
                     AppCommand::TaskManagerStatus,
-                    Some("taskmgr"),
+                    Some(Answer::Taskmgr),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -239,7 +259,7 @@ impl Desktop {
                 self.overlay.busy.insert("administratorStatus".into());
                 self.request(
                     AppCommand::AdministratorStatus,
-                    Some("administrator"),
+                    Some(Answer::Administrator),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -257,7 +277,7 @@ impl Desktop {
                 );
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,
@@ -299,10 +319,12 @@ impl Desktop {
                         .insert("install".into(), message.to_owned());
                 }
             }
+            // Both take effect before they are saved (`OnMain::Saving`): a
+            // failure here is the save alone, the switch stands.
             "set_language" => {
-                self.notify_toast(ToastKind::Error, wrapped("settings.language.error"))
+                self.notify_toast(ToastKind::Error, wrapped("settings.language.notSaved"))
             }
-            "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.error")),
+            "set_theme" => self.notify_toast(ToastKind::Error, wrapped("settings.theme.notSaved")),
             "set_autostart" => self.notify_toast(
                 ToastKind::Error,
                 wrapped("settings.startup.autostart.error"),
@@ -311,6 +333,7 @@ impl Desktop {
                 ToastKind::Error,
                 wrapped("settings.startup.closeToTray.error"),
             ),
+            "set_ai_access" => self.notify_toast(ToastKind::Error, wrapped("settings.ai.error")),
             "set_background_intervals" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.data.background.error"))
             }
@@ -323,7 +346,7 @@ impl Desktop {
                 self.notify_toast(ToastKind::Error, message.to_owned());
                 self.request(
                     AppCommand::HistoryUsage,
-                    Some("historyUsage"),
+                    Some(Answer::HistoryUsage),
                     RequestMeta::default(),
                     window,
                     cx,

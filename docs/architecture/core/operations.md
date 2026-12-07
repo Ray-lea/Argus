@@ -4,7 +4,9 @@
 
 ## 进程操作
 
-`actions.rs` 的进程操作都先校验 PID 与启动时间，防止 PID 被复用。支持的操作如下：
+`actions.rs` 的进程操作经 `InstancePolicy`（`open_verified` 与 `open_with_policy`）统一校验 PID 与 `ProcessBirthMs`。句柄始终附带 `PROCESS_QUERY_LIMITED_INFORMATION` 并核对 `GetProcessTimes`：待确认时间戳（`Pending`）直接拒绝，真实内核启动进程的 `0` 时间戳仅匹配 `KernelBoot`，不再将 `0` 当作跳过校验的通配值。
+
+失败结果以无本地化的结构化 `ActionError` 返回，由宿主在 `src-gpui/src/errors.rs` 统一译为界面文案。它不携带任何文字：系统调用的失败只带错误码（`Os { code }` 为 HRESULT，`Shell { code }` 为 `SHFileOperationW` 自有的代码），日志记录错误码，系统消息由界面按错误码查询。支持的操作如下：
 
 - 结束进程或进程树
 - 设置优先级
@@ -36,7 +38,7 @@
 
 ### 自动规则
 
-`rules.rs` 是规则引擎：按程序名匹配，新进程出现时套用一次。`apply_with` 允许宿主的后台线程选择本地或服务执行器，规则或权限来源改变时重新检查。引擎分别统计已应用、权限不足和其他执行失败的次数。
+`rules.rs` 是规则引擎：按程序名匹配，新进程出现时套用一次，并在进程突发后回缩已见实例集合的容量。`apply_with` 允许宿主的后台线程选择本地或服务执行器；没有启用中的有效规则时，宿主以原子标记直接跳过每轮目标构建与工作线程唤醒。规则或权限来源改变时重新检查，引擎分别统计已应用、权限不足和其他执行失败的次数。
 
 ## 服务、启动项与会话
 
@@ -44,7 +46,7 @@
 
 ### 服务
 
-`services.rs` 通过服务控制管理器（SCM）读取和控制服务。一次 `EnumServicesStatusExW` 取得全部服务的状态。启动类型、路径与描述每个服务要三次 RPC，因此缓存起来，偶尔刷新。名称与描述按界面语言从 MUI 读取。
+`services.rs` 通过服务控制管理器（SCM）读取和控制服务。一次 `EnumServicesStatusExW` 取得全部服务的状态。启动类型、路径与描述保存在有效期 60 秒的 `ServiceCatalog` 配置缓存中，名称与描述按界面语言从 MUI 读取。`services::sweep_caches` 定时释放过期缓存，避免单次查询长期驻留数百项服务描述。
 
 服务的操作包括启停服务、修改启动类型和删除服务。删除运行中的服务时，Windows 在服务停止后将其移除。
 
@@ -83,4 +85,4 @@ Argus 所在的会话用 `ExitWindowsEx` 结束，并排在最后；其他会话
 
 `filelock.rs` 以当前账户的权限，通过 Restart Manager 查找打开文件或加载 DLL 的进程。整批查询被拒时二分重试，隔离无法检查的文件。
 
-`handles.rs` 按需枚举系统的 File 句柄，复制后用 `NtQueryObject` 查询类型与名称。文件以文件 ID 匹配（含硬链接），目录及其后代以路径边界匹配。枚举只在辅助进程运行，流式报告进度与匹配项。
+`handles.rs` 按需枚举系统的 File 句柄，复制后用 `NtQueryObject` 查询类型与名称。文件以文件 ID 匹配（含硬链接），目录及其后代以路径边界匹配。枚举只在辅助进程运行，流式报告进度与匹配项；`HandleSummary` 以结构化的 `HandleScanIssue` 与 `HandleFailure` 返回异常原因，不在采集或服务进程内预翻译文案。

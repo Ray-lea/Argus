@@ -2,7 +2,19 @@
   "app": {
     "invalidRequest": "Les paramètres de la demande ne sont pas valides.",
     "devTitle": "Argus (développement)",
-    "join": "{first} ; {second}"
+    "join": "{first} ; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Code d’erreur {code}",
+    "sentences": "{first} {second}",
+    "unexplained": "La cause est inconnue.",
+    "failed": "Impossible d’effectuer l’opération ; la cause est inconnue.",
+    "io": {
+      "notFound": "Le fichier ou le dossier est introuvable.",
+      "permissionDenied": "Accès refusé.",
+      "invalidData": "Les données ne sont pas valides.",
+      "unexpectedEof": "Les données sont incomplètes.",
+      "timedOut": "Le délai d’attente de l’opération a expiré."
+    }
   },
   "installer": {
     "title": "Installation d’Argus",
@@ -48,12 +60,14 @@
   },
   "host": {
     "desktopShellTerminate": "L’Explorateur qui gère le bureau ne peut pas être arrêté directement. Utilisez « Redémarrer ».",
-    "serviceReply": "Le service privilégié a renvoyé un résultat non reconnu ; mettre à jour le service",
-    "fileMissing": "Le fichier n’existe pas",
-    "samplerStalled": "Le thread d’échantillonnage ne répond pas",
+    "serviceReply": "Le service privilégié a renvoyé un résultat non reconnu ; mettez à jour le service.",
+    "fileMissing": "Le fichier n’existe pas.",
+    "noLogFolder": "Dossier des journaux introuvable.",
+    "samplerStalled": "Le thread d’échantillonnage ne répond pas.",
     "pickFolder": "Sélectionnez un dossier à vérifier",
     "pickFile": "Sélectionnez un fichier à vérifier",
     "pickTask": "Choisissez une application ou un fichier à exécuter",
+    "pickFailed": "Impossible d’ouvrir la boîte de dialogue de sélection d’un fichier ou d’un dossier.",
     "invalidInterval": "Cet intervalle d’actualisation n’est pas pris en charge",
     "autostartNotInstalled": "Cette fenêtre a été ouverte par le remplacement du Gestionnaire des tâches, mais aucune installation d’Argus n’a été trouvée. Le lancement à l’ouverture de session ne peut pas être activé ici. Quittez Argus, lancez-le directement, puis activez cette option."
   },
@@ -63,23 +77,29 @@
     "proxyInvalid": "Adresse proxy invalide",
     "proxyNotHttps": "L’adresse proxy doit commencer par https://",
     "proxyQuery": "L’adresse du proxy ne doit contenir ni « ? » ni « # ».",
+    "addressInvalid": "Adresse de mise à jour invalide",
     "signatureFailed": "La mise à jour a échoué dans la vérification de la signature et a été rejetée",
     "notFound": "Aucune information de mise à jour trouvée",
     "timeout": "Délai de connexion expiré",
     "connectFailed": "Impossible de se connecter",
+    "dnsFailed": "Impossible de résoudre l’adresse du serveur",
+    "httpStatus": "Le serveur a renvoyé une erreur (HTTP {code})",
+    "interrupted": "Le transfert a été interrompu",
+    "redirects": "Trop de redirections",
+    "requestFailed": "Impossible de terminer la requête",
     "sourceFailed": "{source} : {error}",
     "downloadFailed": "Impossible de télécharger la mise à jour : {error}",
-    "nothingReady": "Aucune mise à jour n’est prête à être installée",
+    "nothingReady": "Aucune mise à jour n’est prête à être installée.",
     "installerFailed": "Impossible de démarrer le programme d’installation : {error}",
     "invalidVersion": "Numéro de version invalide",
     "noDataFolder": "Impossible de trouver le dossier des mises à jour téléchargées",
     "saveFailed": "Impossible d’enregistrer la mise à jour téléchargée : {error}",
-    "keptChanged": "Le paquet de mise à jour téléchargé a été modifié ou supprimé ; il sera téléchargé à nouveau",
-    "cancelled": "L’autorisation d’administrateur a été refusée ; la mise à jour n’a pas été installée"
+    "keptChanged": "Le paquet de mise à jour téléchargé a été modifié ou supprimé ; il sera téléchargé à nouveau.",
+    "cancelled": "L’autorisation d’administrateur a été refusée ; la mise à jour n’a pas été installée."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Seules les connexions IPv4 TCP peuvent être fermées"
+      "ipv4Only": "Seules les connexions IPv4 TCP peuvent être fermées."
     },
     "fileLock": {
       "restartManagerFailed": "La vérification des fichiers n’a pas pu aboutir ; les résultats proviennent uniquement de la recherche de handles"
@@ -124,7 +144,6 @@
     "canceled": "La demande d’autorisation d’administrateur a été annulée. Le service n’a pas été modifié.",
     "timeout": "Le service privilégié n’a pas répondu à temps ; actualisez le statut pour confirmer le résultat",
     "startDenied": "Windows a refusé de démarrer le service privilégié, généralement parce qu’un logiciel de sécurité l’a bloqué. Ajoutez « {path} » à la liste de confiance ou aux exclusions du logiciel de sécurité, puis réessayez",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "Le service privilégié est toujours inscrit dans Windows, mais son dossier n’existe plus ; il ne peut pas démarrer",
       "owner": "Le service privilégié est toujours inscrit dans Windows, mais son enregistrement d’autorisation est absent ou illisible ; le compte autorisé ne peut pas être confirmé",
@@ -181,7 +200,6 @@
     "invalidDirectory": "Dossier invalide",
     "launcherKept": "L’enregistrement de récupération du remplacement d’Argus est manquant ; le lanceur n’a pas été supprimé",
     "restoreNeedsAdmin": "La restauration nécessite des droits d’administrateur",
-    "everythingMissing": "L’enregistrement de récupération et le dossier du lanceur sont manquants ; suivez les instructions de récupération d’urgence",
     "devBuild": "Les versions de développement ne peuvent pas activer le remplacement",
     "enableNeedsAdmin": "L’activation nécessite des droits d’administrateur",
     "ownerMismatch": "Le service est autorisé pour un autre compte",
@@ -196,7 +214,6 @@
     "probeUnexpectedExit": "L’autotest du lanceur ne s’est pas terminé avec succès",
     "probeFallbackFailed": "L’auto-test de secours natif a échoué",
     "probeRecordInvalid": "L’enregistrement de récupération de l’autotest de démarrage n’est pas valide",
-    "probeModified": "La configuration de l’autotest a été modifiée en externe ; l’entrée a été conservée pour inspection",
     "probeTimeout": "Le délai d’autotest de démarrage a expiré",
     "probeLeftoverFailed": "Les fichiers temporaires ou les entrées de registre d’un autotest de démarrage antérieur n’ont pas pu être supprimés : {error}",
     "probeFilesFailed": "L’autotest de démarrage n’a pas pu préparer ses fichiers temporaires : {error}",

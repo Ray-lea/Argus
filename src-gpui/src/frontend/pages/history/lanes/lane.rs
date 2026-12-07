@@ -554,11 +554,11 @@ impl Desktop {
                     if this.perf.history.hover != hover {
                         this.perf.history.hover = hover;
                         this.history_ask_tip(window, cx);
-                        this.history_redraw(window, cx);
+                        this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                     }
                 }),
             )
-            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+            .on_hover(cx.listener(move |this, hovered: &bool, window, _cx| {
                 // Only its own: leaving for the next lane can come after that
                 // lane took the pointer.
                 if !*hovered
@@ -570,7 +570,7 @@ impl Desktop {
                     && this.perf.history.drag.is_none()
                 {
                     this.perf.history.hover = None;
-                    this.history_redraw(window, cx);
+                    this.redraw_region_alone(regions::RegionKind::HistoryChart, window);
                 }
             }))
             .on_mouse_down(
@@ -818,7 +818,7 @@ impl Desktop {
         }
         sensors_down(
             self.kernel_sensors_supported(),
-            boolean(&self.data["settings"], "kernelSensors"),
+            self.held.settings.kernel_sensors,
             self.snapshot
                 .as_ref()
                 .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
@@ -900,7 +900,7 @@ impl Desktop {
                                 window,
                                 cx,
                             );
-                            this.act(FrontendAction::Page("settings".into()), window, cx);
+                            this.act(FrontendAction::Page(Page::Settings), window, cx);
                         })),
                 )
             })

@@ -79,8 +79,18 @@ impl Damage {
     }
 }
 
+/// Large BGRA buffers cost at least 16 MiB each. Use the flip model's two
+/// buffers there; keep the third scheduling slot for smaller windows.
+pub(super) fn large_window(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) >= 4 * 1024 * 1024
+}
+
+pub(super) fn flip_buffer_count(width: u32, height: u32) -> usize {
+    if large_window(width, height) { 2 } else { 3 }
+}
+
 /// What the swap chain's buffers hold. A flip-model chain hands back the
-/// buffer it presented `BUFFER_COUNT` presents ago, and DWM may compose any
+/// buffer it presented one complete rotation ago, and DWM may compose any
 /// part of a presented buffer again later, not only its dirty rectangles: a
 /// buffer is brought up to date in full before it is presented again.
 pub(super) struct Frames {
@@ -88,7 +98,7 @@ pub(super) struct Frames {
     pub(super) drawn: u64,
     /// The frame each buffer last received, in the order the swap chain
     /// returns them, the current back buffer first; `None` while unknown.
-    buffers: [Option<u64>; BUFFER_COUNT],
+    buffers: Box<[Option<u64>]>,
     /// What each recent frame changed from the one before it, oldest first.
     changes: VecDeque<(u64, Damage)>,
     /// What changed since a frame last reached the screen.
@@ -96,10 +106,10 @@ pub(super) struct Frames {
 }
 
 impl Frames {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(count: usize) -> Self {
         Self {
             drawn: 0,
-            buffers: [None; BUFFER_COUNT],
+            buffers: vec![None; count].into_boxed_slice(),
             changes: VecDeque::new(),
             unpresented: Damage::Full,
         }
@@ -131,7 +141,7 @@ impl Frames {
         self.drawn += 1;
         self.unpresented.extend(&change);
         self.changes.push_back((self.drawn, change));
-        while self.changes.len() > 2 * BUFFER_COUNT {
+        while self.changes.len() > 2 * self.buffers.len() {
             self.changes.pop_front();
         }
         self.buffers[0] = Some(self.drawn);
@@ -148,7 +158,7 @@ impl Frames {
     }
 
     pub(super) fn forget(&mut self) {
-        self.buffers = [None; BUFFER_COUNT];
+        self.buffers.fill(None);
         self.changes.clear();
         self.unpresented = Damage::Full;
     }

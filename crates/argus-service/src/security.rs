@@ -192,6 +192,36 @@ pub(crate) fn sandboxed(token: HANDLE) -> Result<bool> {
     Ok(app_container != 0)
 }
 
+/// The token's integrity level as its RID: 0x2000 is medium, 0x3000 high;
+/// 0 when the label has none.
+fn integrity(token: HANDLE) -> Result<u32> {
+    let mut data = [0u64; 64];
+    let mut size = 0;
+    unsafe {
+        GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(data.as_mut_ptr().cast()),
+            std::mem::size_of_val(&data) as u32,
+            &mut size,
+        )
+    }
+    .map_err(win)?;
+    let sid = unsafe { (*data.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid };
+    let count = unsafe { *GetSidSubAuthorityCount(sid) };
+    Ok(if count == 0 {
+        0
+    } else {
+        unsafe { *GetSidSubAuthority(sid, u32::from(count) - 1) }
+    })
+}
+
+/// Whether a token is the owner's, not sandboxed, at medium integrity or
+/// above: a process the owner's own pipes deal with, on either end.
+pub(crate) fn owners_peer(token: HANDLE, owner: &str) -> Result<bool> {
+    Ok(token_user(token)? == owner && !sandboxed(token)? && integrity(token)? >= 0x2000)
+}
+
 /// Identification-only impersonation is enough to read the token. Always
 /// revert before executing an operation, including every error path.
 pub fn authenticate(pipe: HANDLE, owner: &str) -> Result<u32> {
@@ -201,24 +231,7 @@ pub fn authenticate(pipe: HANDLE, owner: &str) -> Result<u32> {
         unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token) }
             .map_err(win)?;
         let token = Handle(token);
-        if token_user(token.0)? != owner || sandboxed(token.0)? {
-            return Err(5);
-        }
-        let mut data = [0u64; 64];
-        let mut size = 0;
-        unsafe {
-            GetTokenInformation(
-                token.0,
-                TokenIntegrityLevel,
-                Some(data.as_mut_ptr().cast()),
-                std::mem::size_of_val(&data) as u32,
-                &mut size,
-            )
-        }
-        .map_err(win)?;
-        let sid = unsafe { (*data.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid };
-        let count = unsafe { *GetSidSubAuthorityCount(sid) };
-        if count == 0 || unsafe { *GetSidSubAuthority(sid, u32::from(count) - 1) } < 0x2000 {
+        if !owners_peer(token.0, owner)? {
             return Err(5);
         }
         let mut pid = 0;
@@ -377,7 +390,7 @@ impl PathError {
 fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
     let legacy = install_dir
         .parent()
-        .map(|parent| parent.join(crate::layout::LEGACY_RUNTIME));
+        .map(|parent| parent.join(crate::util::LEGACY_RUNTIME));
     classify_protected_path_in(path, install_dir, legacy.as_deref())
 }
 
@@ -872,7 +885,7 @@ mod tests {
             );
         }
 
-        let real_root = crate::install::directory().unwrap();
+        let real_root = crate::layout::root().unwrap();
         let programs = real_root.parent().unwrap();
         assert_eq!(
             crate::util::decode_unsafe_path(PathError::Writable.code_for(programs, &real_root)),
@@ -963,13 +976,13 @@ mod tests {
     }
     #[test]
     fn refuses_user_writable_service_directory() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         assert!(protect_directory(&std::env::temp_dir(), &dir).is_err());
     }
 
     #[test]
     fn system_program_files_is_a_trusted_parent() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         protect_directory(dir.parent().unwrap(), &dir).unwrap();
     }
 

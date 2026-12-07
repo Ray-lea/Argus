@@ -23,6 +23,7 @@ import HistorySettings from "./HistorySettings";
 import { store, useShared } from "./store";
 import { disks, gpus, machine } from "./model";
 import { listCopy } from "./tableActions";
+import { aiCommand, aiConfig, aiPrompt } from "./ai";
 import type { Motion } from "./Curve";
 import { language, translate } from "./i18n";
 import { dateLocale, isLanguage, languages, localized, preferredLanguage, rememberLanguage, type Language } from "@/lib/languages";
@@ -63,6 +64,7 @@ export type MenuEntry =
       detail?: string;
       /** A check toggled in place, the menu staying open. */
       stay?: boolean;
+      updateOnToggle?: () => MenuEntry[];
       run?: () => void;
     };
 type OpenMenu = (event: MouseEvent, items: MenuEntry[]) => void;
@@ -165,13 +167,22 @@ function Header<K extends string>({
     </div>
   );
 }
+const listCollators = new Map<string, Intl.Collator>();
+let sharedListCanvas: CanvasRenderingContext2D | null | undefined;
+let lastListFont = "";
+const sharedListWidths = new Map<string, number>();
+
 function sorted<T>(rows: T[], value: (row: T) => string | number, desc: boolean) {
-  // Text sorts as it reads in the page's language.
-  const collator = new Intl.Collator(dateLocale(language()), { numeric: true });
+  const loc = dateLocale(language());
+  let collator = listCollators.get(loc);
+  if (!collator) {
+    collator = new Intl.Collator(loc, { numeric: true });
+    listCollators.set(loc, collator);
+  }
   return [...rows].sort((a, b) => {
     const x = value(a);
     const y = value(b);
-    const c = typeof x === "number" && typeof y === "number" ? x - y : collator.compare(translate(String(x)), translate(String(y)));
+    const c = typeof x === "number" && typeof y === "number" ? x - y : collator!.compare(translate(String(x)), translate(String(y)));
     return desc ? -c : c;
   });
 }
@@ -242,42 +253,56 @@ function listTracks(columns: ListColumn[], measure: Measure, room: number) {
     .map((c, i) => (i === last ? `minmax(${min}px,1fr)` : `var(--col-${c.key},${Math.floor(widths[i])}px)`))
     .join(" ");
 }
-function useListColumns(grid: RefObject<HTMLDivElement | null>, columns: ListColumn[]) {
+// The tracks each list last took, which it opens with again: set after its
+// first layout instead, they restyled every row of the list once more.
+const lastTracks = new Map<string, string>();
+function useListColumns(grid: RefObject<HTMLDivElement | null>, list: string, columns: ListColumn[]) {
   const lang = language();
+  const key = list + "|" + lang;
+  const [opening] = useState(() => lastTracks.get(key));
   useIsoLayoutEffect(() => {
     const el = grid.current;
     const body = el?.querySelector<HTMLElement>(".a-tbody");
     const label = el?.querySelector<HTMLElement>(".a-th-label");
-    const canvas = document.createElement("canvas").getContext("2d");
+    sharedListCanvas ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+    const canvas = sharedListCanvas;
     if (!el || !body || !label || !canvas) return;
-    const cache = new Map<string, number>();
     const update = () => {
       const style = getComputedStyle(el);
       const scale = parseFloat(style.fontSize) / 13 || 1;
-      // In the interface's label weight, as the app measures (a hair wider than drawn).
+      const monoFamily = style.getPropertyValue("--a-mono");
+      const sansFamily = style.fontFamily;
       const measure: Measure = (text, size = 13, mono = false, context = "") => {
-        const font = `500 ${size * scale}px ${mono ? style.getPropertyValue("--a-mono") : style.fontFamily}`;
-        const key = font + "\u0000" + context + "\u0000" + text;
-        let width = cache.get(key);
+        const font = `500 ${size * scale}px ${mono ? monoFamily : sansFamily}`;
+        const cacheKey = font + "\u0000" + context + "\u0000" + text;
+        let width = sharedListWidths.get(cacheKey);
         if (width === undefined) {
-          canvas.font = font;
+          if (lastListFont !== font) {
+            canvas.font = font;
+            lastListFont = font;
+          }
           width = Math.ceil(canvas.measureText(translate(text, context)).width);
-          cache.set(key, width);
+          if (sharedListWidths.size >= 8000) sharedListWidths.clear();
+          sharedListWidths.set(cacheKey, width);
         }
         return width;
       };
       const pad = getComputedStyle(body);
       const room = body.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
-      el.style.setProperty("--cols", listTracks(columns, measure, room));
+      const tracks = listTracks(columns, measure, room);
+      lastTracks.set(key, tracks);
+      if (el.style.getPropertyValue("--cols") !== tracks) el.style.setProperty("--cols", tracks);
     };
     update();
     // Another window size, or text size (the header's label), sizes them anew.
     const observer = new ResizeObserver(update);
     observer.observe(body);
     observer.observe(label);
-    void document.fonts?.ready.then(update);
+    // And fonts still loading, once they have.
+    if (document.fonts && document.fonts.status !== "loaded") void document.fonts.ready.then(update);
     return () => observer.disconnect();
-  }, [columns, lang]);
+  }, [columns, key]);
+  return opening === undefined ? undefined : ({ "--cols": opening } as CSSProperties);
 }
 type ServiceCol = "display" | "name" | "pid" | "state" | "start" | "description";
 export function Services({
@@ -350,12 +375,12 @@ export function Services({
       { key: "description", label: "描述", kind: "fill", min: 240, widths: (m) => list.map((s) => m(s.description) + CELL) },
     ];
   }, [list]);
-  useListColumns(grid, columns);
+  const tracks = useListColumns(grid, "services", columns);
   const running = list.filter((s) => states.get(s.name) === "running").length;
   return (
     <div className="a-page">
       <div className="a-list-card">
-        <div className="a-table a-services" ref={grid} role="grid" aria-label="服务">
+        <div className="a-table a-services" ref={grid} style={tracks} role="grid" aria-label="服务">
           <Header
             sort={sort}
             onSort={setSort}
@@ -512,12 +537,12 @@ export function Startup({
     ],
     [items],
   );
-  useListColumns(grid, columns);
+  const tracks = useListColumns(grid, "startup", columns);
   const enabled = items.filter((i) => i.enabled).length;
   return (
     <div className="a-page">
       <div className="a-list-card">
-        <div className="a-table a-startup" ref={grid} role="grid" aria-label="启动项">
+        <div className="a-table a-startup" ref={grid} style={tracks} role="grid" aria-label="启动项">
           <Header
             sort={sort}
             onSort={setSort}
@@ -1038,6 +1063,7 @@ const sections: [string, string, UiIcon][] = [
   ["privilege", "权限", "shield"],
   ["motion", "动画", "sparkle"],
   ["data", "数据与历史", "history"],
+  ["ai", "AI 访问", "bot"],
   ["rules", "规则", "bolt"],
   ["update", "更新", "update"],
 ];
@@ -1064,6 +1090,39 @@ function Setting({
         {note && <span>{note}</span>}
       </div>
       {children && <div className="a-setting-controls">{children}</div>}
+    </div>
+  );
+}
+// A card with text under its title, framed as it will be copied
+// (settings/cards.rs `setting_card`, settings/ai.rs `ai_copied_text`).
+function SettingCard({
+  icon,
+  title,
+  desc,
+  copied,
+  mono,
+  children,
+}: {
+  icon: UiIcon;
+  title: string;
+  desc: string;
+  copied: string;
+  mono?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="a-setting a-setting-card">
+      <div className="a-setting-head">
+        <Icon name={icon} />
+        <div className="a-setting-text">
+          <div>{title}</div>
+          <span>{desc}</span>
+        </div>
+        <div className="a-setting-controls">{children}</div>
+      </div>
+      <div className={"a-copied" + (mono ? " a-mono" : "")} translate={mono ? "no" : undefined}>
+        {copied}
+      </div>
     </div>
   );
 }
@@ -1270,6 +1329,7 @@ export function Settings({
   onSay,
   onAsk,
   onWhatsNew,
+  onCopy,
 }: {
   theme: ThemeChoice;
   onTheme: (t: ThemeChoice) => void;
@@ -1299,6 +1359,8 @@ export function Settings({
   /** A confirmation (dialogs.rs `ask`): title, text, the accept button's label. */
   onAsk: (ask: Ask) => void;
   onWhatsNew: () => void;
+  /** Puts text on the clipboard and says what was copied. */
+  onCopy: (text: string, what: string) => void;
 }) {
   const { recording, leakHints, ignoreLeak } = useShared();
   const [ruleDraft, setRuleDraft] = useState("");
@@ -1324,7 +1386,21 @@ export function Settings({
     route: "auto",
     proxy: proxies[0],
     taskManager: false,
+    aiAccess: false,
   });
+  // A few seconds after AI access is turned on, a client asks once and the
+  // status card names it (settings/ai.rs `ai_status_card`).
+  const [aiAsked, setAiAsked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!values.aiAccess) return;
+    const timer = setTimeout(() => {
+      const two = (n: number) => String(n).padStart(2, "0");
+      const now = new Date();
+      // settings/mod.rs `short_time`.
+      setAiAsked(`${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [values.aiAccess]);
   const [refreshHz,setRefreshHz]=useState(60);
   useEffect(()=>{let frame=0,previous=0;const periods:number[]=[];
     const measure=(time:number)=>{if(previous)periods.push(time-previous);previous=time;if(periods.length<16)frame=requestAnimationFrame(measure);else{periods.sort((a,b)=>a-b);setRefreshHz(Math.max(1,Math.round(1000/periods[8])))}};frame=requestAnimationFrame(measure);return()=>cancelAnimationFrame(frame);
@@ -1712,6 +1788,57 @@ export function Settings({
               清除
             </Button>
           </Setting>
+        </section>
+        <section>
+          <h2>AI 访问</h2>
+          {/* settings/ai.rs: the switch, the pipe's state, the instruction and
+              the client's setup, as an installed copy shows them. */}
+          <Setting
+            icon="bot"
+            title="允许 AI 客户端访问"
+            desc="本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。"
+            note={<span className="a-faint">不提供命令行、窗口标题、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。</span>}
+          >
+            <Button icon="external">使用说明</Button>
+            <Switch state label="允许 AI 客户端访问" checked={values.aiAccess} onChange={(v) => set("aiAccess", v)} />
+          </Setting>
+          <Setting
+            icon="pulse"
+            title="访问状态"
+            desc={
+              values.aiAccess && aiAsked ? (
+                `上次访问：AI 客户端，${aiAsked}`
+              ) : values.aiAccess ? (
+                "正在等待 AI 客户端连接。"
+              ) : (
+                "未开启，AI 客户端无法连接。"
+              )
+            }
+          >
+            <span className={"a-pill is-" + (values.aiAccess ? "ok" : "off")} data-i18n="ai-state">
+              {values.aiAccess ? "已开启" : "已关闭"}
+            </span>
+          </Setting>
+          <SettingCard
+            icon="chat"
+            title="交给 AI 配置"
+            desc="复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其将 Argus 写入自身的 MCP 配置。"
+            copied={aiPrompt}
+          >
+            <Button icon="copy" tour="ai-copy-prompt" onClick={() => onCopy(translate(aiPrompt), "AI 指令")}>
+              复制指令
+            </Button>
+          </SettingCard>
+          <SettingCard
+            icon="runTask"
+            title="客户端配置"
+            desc="在 AI 客户端的 MCP 设置中添加以下命令（stdio）。客户端读取数据时 Argus 需保持运行。"
+            copied={aiCommand}
+            mono
+          >
+            <Button icon="copy" onClick={() => onCopy(aiConfig, "MCP 配置")}>复制配置</Button>
+            <Button icon="copy" onClick={() => onCopy(aiCommand, "启动命令")}>复制命令</Button>
+          </SettingCard>
         </section>
         <section>
           <h2>规则</h2>

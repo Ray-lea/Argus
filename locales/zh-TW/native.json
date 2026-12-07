@@ -2,7 +2,19 @@
   "app": {
     "invalidRequest": "請求參數無效。",
     "devTitle": "Argus 開發版",
-    "join": "{first}；{second}"
+    "join": "{first}；{second}",
+    "osError": "{error}（{code}）",
+    "osCode": "錯誤碼 {code}",
+    "sentences": "{first}{second}",
+    "unexplained": "原因不明。",
+    "failed": "無法完成操作，原因不明。",
+    "io": {
+      "notFound": "找不到檔案或資料夾。",
+      "permissionDenied": "存取被拒。",
+      "invalidData": "資料無效。",
+      "unexpectedEof": "資料不完整。",
+      "timedOut": "操作逾時。"
+    }
   },
   "installer": {
     "title": "Argus 安裝",
@@ -44,12 +56,14 @@
   },
   "host": {
     "desktopShellTerminate": "無法直接結束桌面檔案總管，請使用「重新啟動」。",
-    "serviceReply": "特殊權限服務傳回了無法識別的結果，請更新服務",
-    "fileMissing": "檔案不存在",
-    "samplerStalled": "取樣執行緒沒有回應",
+    "serviceReply": "特殊權限服務傳回了無法識別的結果，請更新服務。",
+    "fileMissing": "檔案不存在。",
+    "noLogFolder": "找不到記錄檔資料夾。",
+    "samplerStalled": "取樣執行緒沒有回應。",
     "pickFolder": "選取要檢查的資料夾",
     "pickFile": "選取要檢查的檔案",
     "pickTask": "選取要執行的程式或檔案",
+    "pickFailed": "無法開啟選擇檔案或資料夾的對話方塊。",
     "invalidInterval": "不支援此重新整理間隔",
     "autostartNotInstalled": "此視窗透過工作管理員取代功能開啟，找不到已安裝的 Argus，無法在此開啟開機啟動。請結束 Argus，直接執行 Argus 後再開啟。"
   },
@@ -59,23 +73,29 @@
     "proxyInvalid": "Proxy 位址無效",
     "proxyNotHttps": "Proxy 位址必須以 https:// 開頭",
     "proxyQuery": "Proxy 位址不能包含 ? 或 #",
+    "addressInvalid": "更新位址無效",
     "signatureFailed": "更新套件簽章驗證失敗，已捨棄",
     "notFound": "未找到更新資訊",
     "timeout": "連線逾時",
     "connectFailed": "無法連線",
+    "dnsFailed": "無法解析伺服器位址",
+    "httpStatus": "伺服器傳回錯誤（HTTP {code}）",
+    "interrupted": "傳輸中斷",
+    "redirects": "重新導向次數過多",
+    "requestFailed": "要求未能完成",
     "sourceFailed": "{source}：{error}",
     "downloadFailed": "下載失敗：{error}",
-    "nothingReady": "沒有可安裝的更新",
+    "nothingReady": "沒有可安裝的更新。",
     "installerFailed": "無法啟動安裝程式：{error}",
     "invalidVersion": "版本號無效",
     "noDataFolder": "找不到儲存更新的資料夾",
     "saveFailed": "無法儲存下載的更新：{error}",
-    "keptChanged": "已下載的更新套件已被修改或刪除，將重新下載",
-    "cancelled": "已取消系統管理員授權，未安裝更新"
+    "keptChanged": "已下載的更新套件已被修改或刪除，將重新下載。",
+    "cancelled": "已取消系統管理員授權，未安裝更新。"
   },
   "core": {
     "connections": {
-      "ipv4Only": "只能關閉 IPv4 TCP 連線"
+      "ipv4Only": "只能中斷 IPv4 TCP 連線。"
     },
     "fileLock": {
       "restartManagerFailed": "未能完成檔案檢查，結果僅來自控制代碼查詢"
@@ -120,7 +140,6 @@
     "canceled": "已取消系統管理員授權，未變更服務",
     "timeout": "特殊權限服務回應逾時，請重新整理狀態後確認操作結果",
     "startDenied": "Windows 拒絕啟動特殊權限服務，通常是安全軟體攔截了它。可將「{path}」加入安全軟體的信任清單或排除項目後重試",
-    "osError": "{error}（{code}）",
     "damaged": {
       "directory": "特殊權限服務仍在 Windows 中登錄，但服務目錄已不存在，服務無法啟動",
       "owner": "特殊權限服務仍在 Windows 中登錄，但授權記錄遺失或無法讀取，無法確認授權帳戶",
@@ -177,7 +196,6 @@
     "invalidDirectory": "無效目錄",
     "launcherKept": "Argus 取代的還原記錄遺失，已封鎖刪除啟動器",
     "restoreNeedsAdmin": "還原需要系統管理員權限",
-    "everythingMissing": "還原記錄和啟動器目錄遺失，請使用緊急還原說明",
     "devBuild": "開發版不允許啟用取代",
     "enableNeedsAdmin": "啟用需要系統管理員權限",
     "ownerMismatch": "服務授權帳戶不符",
@@ -192,7 +210,6 @@
     "probeUnexpectedExit": "啟動器自我檢測未能正常結束",
     "probeFallbackFailed": "原生後備自我檢測失敗",
     "probeRecordInvalid": "啟動自我檢測還原記錄異常",
-    "probeModified": "自我檢測設定被外部修改，已保留項目供檢查",
     "probeTimeout": "啟動自我檢測逾時",
     "probeLeftoverFailed": "上次啟動自我檢測留下的暫存檔案或登錄機碼未能清除：{error}",
     "probeFilesFailed": "無法準備啟動自我檢測的暫存檔案：{error}",

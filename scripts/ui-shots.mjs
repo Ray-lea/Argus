@@ -3,7 +3,7 @@
 // docs/development/gpui/verification.md#截图与录制.
 //
 //   node scripts/ui-shots.mjs <label> <steps.json> [--live | --fixture PATH]
-//     [--release | --executable PATH] [--probe PATH] [--width W --height H]
+//     [--release | --executable PATH] [--probe PATH] [--width W --height H (logical)]
 //     [--theme dark|light] [--language <locale tag>] [--keep-executable]
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,8 +11,8 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
-import { INSPECTIONS, aboutOf, parseSteps, pickFrames, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
-import { windowProbe } from "./lib/window-probe.mjs";
+import { INSPECTIONS, aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
+import { outdatedSize, windowProbe } from "./lib/window-probe.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -148,6 +148,8 @@ const logs = [];
 try {
   for (let i = 0; i < 600 && !shown && !exited; i++) await sleep(50);
   if (!shown) throw Error(`window unavailable: ${error}`);
+  const outdated = steps.some(resizes) && outdatedSize(events.find((e) => e.event === "started"), probe);
+  if (outdated) throw Error(outdated);
   // The first frame of a development build waits for its shaders to compile.
   if (live) await sleep(1500);
   else await settle("start", 60000);
@@ -221,6 +223,7 @@ try {
   child.stdin.write("stop\n");
   for (let i = 0; i < 400 && !exited; i++) await sleep(50);
   if (!exited) child.kill();
+  failures.push(...refusals(events));
   // `inspections` and `captures` first: what a reader looks up by name (docs/development/gpui/verification.md#输出与结果).
   const record = { identifier, live, ...summary(steps, results), unsettled, results, failures, events, stderr: error, exitCode };
   writeFileSync(join(output, "results.json"), JSON.stringify(record, null, 2));

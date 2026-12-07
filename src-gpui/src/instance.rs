@@ -331,6 +331,14 @@ unsafe extern "system" fn receive(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
+/// Whether an instance with this identifier runs in this session: its
+/// receiving window exists.
+pub fn running(id: &str) -> bool {
+    let class = wide(&format!("{id}-sic"));
+    let title = wide(&format!("{id}-siw"));
+    unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR(title.as_ptr())) }.is_ok()
+}
+
 fn receiver(id: &str, callback: Callback) -> Result<isize> {
     let class = wide(&format!("{id}-sic"));
     let title = wide(&format!("{id}-siw"));

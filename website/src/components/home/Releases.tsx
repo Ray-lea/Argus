@@ -6,7 +6,7 @@ import { copyFor, localize } from "@/lib/site-i18n";
 import { dateLocale, languageInfo } from "@/lib/languages";
 
 // The latest releases from the changelog as a timeline: a summary of each and
-// the names of what it added and fixed.
+// the names of what it added and fixed. The changelog has the rest.
 const words = {
   zh: { latest: "最新", withdrawn: "已撤回", all: "完整更新日志", releases: "GitHub Releases", show: (n: number) => `显示其余 ${n} 项`, hide: "收起" },
   en: { latest: "Latest", withdrawn: "Withdrawn", all: "Full changelog", releases: "GitHub Releases", show: (n: number) => `Show ${n} more`, hide: "Show less" },
@@ -16,7 +16,7 @@ export const longDate = (date: string, lang: Language) => {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(dateLocale(lang), { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 };
 // The intro, or else the first entry up to the end of its first sentence.
-function summary(note: ReleaseNote, lang: Language) {
+export function releaseSummary(note: ReleaseNote, lang: Language) {
   if (note.intro) return note.intro;
   const first = note.groups.find((g) => g.items.length)?.items[0];
   if (!first) return "";
@@ -50,7 +50,7 @@ export default function Releases({ notes, lang, count = 5 }: { notes: ReleaseNot
                 {(i === 0 || note.withdrawn) && (
                   <span className={"release-badge" + (note.withdrawn ? " is-muted" : "")}>{note.withdrawn ? w.withdrawn : w.latest}</span>
                 )}
-                <p lang={languageInfo(changelogLanguage(lang)).tag}>{summary(note, lang)}</p>
+                <p lang={languageInfo(changelogLanguage(lang)).tag}>{releaseSummary(note, lang)}</p>
                 {named.length > 0 && <ReleasePoints items={named} limit={6} show={w.show(named.length - 6)} hide={w.hide} />}
                 {counted.length > 0 && (
                   <p className="release-counts figures">

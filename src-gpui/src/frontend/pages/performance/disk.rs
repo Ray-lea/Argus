@@ -63,12 +63,12 @@ impl Desktop {
             return Vec::new();
         };
         let info = &disk.info;
-        let details = self.perf.disk_page == "details";
+        let details = self.perf.disk_page == DevicePage::Details;
         let pages = self.segments(
             "disk-page",
-            ["overview", "details"]
-                .into_iter()
-                .map(|page| {
+            DevicePage::ALL
+                .iter()
+                .map(|&page| {
                     (
                         label(&format!("performance.disk.page.{page}")),
                         None,
@@ -92,14 +92,13 @@ impl Desktop {
             device.title.clone(),
             Some(device.model.clone()),
             Some(controls),
-            cx,
         );
         if details {
             return vec![head, self.disk_details(device, window, cx)];
         }
         let counter_volumes = disk.performance_volumes.as_deref().unwrap_or(&[]);
         let volume_note = (!counter_volumes.is_empty()).then(|| {
-            let volumes = counter_volumes.join(", ");
+            let volumes = counter_volumes.join(&label("common.listSeparator"));
             if counter_volumes.len() == 1 {
                 tr!("performance.disk.volumeCounters", volumes = volumes)
             } else {
@@ -145,7 +144,6 @@ impl Desktop {
                     .unwrap_or_else(missing),
                 disk.active.is_some().then(|| "%".into()),
                 None,
-                cx,
             ),
             self.stat(
                 label("performance.disk.responseTime"),
@@ -157,21 +155,18 @@ impl Desktop {
                     .is_some()
                     .then(|| label("performance.disk.ms")),
                 None,
-                cx,
             ),
             self.stat_parts(
                 label("performance.disk.readSpeed"),
                 disk.read
                     .map(|v| charts::byte_rate(v as f64))
                     .unwrap_or_else(missing),
-                cx,
             ),
             self.stat_parts(
                 label("performance.disk.writeSpeed"),
                 disk.write
                     .map(|v| charts::byte_rate(v as f64))
                     .unwrap_or_else(missing),
-                cx,
             ),
         ];
         if let Some(celsius) = disk.temperature.map(f64::from).filter(|v| *v != 0.) {
@@ -180,7 +175,6 @@ impl Desktop {
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-                cx,
             ));
         }
         let plain = |value: String| div().child(value).into_any_element();

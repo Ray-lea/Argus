@@ -1,16 +1,19 @@
 //! Find strips of horizontally identical backdrop pixels before caching a moving chart.
 use super::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::task::Poll;
+#[path = "chart_backdrop_rows.rs"]
+mod rows;
 
 const MAX_STRIPS: usize = 48;
 const MAX_SHEET_WIDTH: u32 = 16384;
-type ColumnRuns = BTreeMap<usize, Columns>;
+type ColumnRuns = BTreeMap<usize, (Columns, Option<Columns>)>;
 
 pub(super) struct Columns {
     pub rect: RECT,
     pub runs: Vec<RECT>,
     exceptions: Vec<RECT>,
+    bands: Vec<Vec<RECT>>,
 }
 
 #[derive(Default)]
@@ -27,6 +30,18 @@ impl Plan {
     pub fn bytes(&self, height: u64) -> u64 {
         let packed: u64 = self.strips.iter().map(|s| u64::from(s.width)).sum();
         let mut bytes = packed * height * 4;
+        if let Some(first) = self.strips.first()
+            && let Some(last) = self.strips.last()
+            && first.clip.top != last.clip.top
+        {
+            let stored_height = (last.clip.bottom - first.clip.top) as u64;
+            bytes = self
+                .strips
+                .iter()
+                .map(|s| u64::from(s.width) * (s.clip.bottom - s.clip.top) as u64 * 4)
+                .sum::<u64>()
+                + packed * height.saturating_sub(stored_height) * 4;
+        }
         if let Some(base) = self.strips.first() {
             // Reserve padded updates, including tiles straddled by a column.
             for s in &self.corrections {
@@ -36,6 +51,129 @@ impl Plan {
             }
         }
         bytes
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ImagePlans {
+    pub images: BTreeMap<usize, Plan>,
+    pub bytes: u64,
+    pub untrimmed: u64,
+    pub clips: usize,
+    pub sparse_images: usize,
+}
+
+impl ImagePlans {
+    pub fn pack(
+        regions: &ColumnRuns,
+        scene: &Scene,
+        dynamic: &BTreeSet<usize>,
+        prefix_only: bool,
+        sparse_supported: bool,
+        available_bytes: u64,
+    ) -> Option<Self> {
+        let mut result = Self::default();
+        let columns = || {
+            regions
+                .iter()
+                .filter(|(i, _)| !dynamic.contains(*i))
+                .map(|(&i, (with_ink, prefix))| {
+                    (
+                        i,
+                        if prefix_only {
+                            prefix.as_ref().unwrap_or(with_ink)
+                        } else {
+                            with_ink
+                        },
+                    )
+                })
+        };
+        let heights = |i: usize, columns: &Columns| {
+            let b = scene.polychrome_sprites[i].bounds;
+            (
+                (columns.rect.bottom - columns.rect.top) as u64,
+                ((b.bottom().0 - 0.5).ceil() - (b.top().0 - 0.5).ceil()) as u64,
+            )
+        };
+        // With two source texels per screen pixel the box filter is piecewise
+        // linear between half-pixel phases. A native-density chart has its
+        // knots at texel centres, one per pixel. Bound the sheets of large plots
+        // and grids together; the thin stroke and dense-column paths stay finer.
+        let large = columns()
+            .map(|(_, c)| {
+                u64::from((c.rect.right - c.rect.left) as u32)
+                    * u64::from((c.rect.bottom - c.rect.top) as u32)
+            })
+            .sum::<u64>()
+            >= 1024 * 1024;
+        for (i, columns) in columns() {
+            let sprite = &scene.polychrome_sprites[i];
+            let b = sprite.bounds;
+            let (h, full_h) = heights(i, columns);
+            let native = (b.size.width.0 - sprite.tile.bounds.size.width.0 as f32).abs() < 0.01;
+            let clip = sprite.content_mask.bounds.size;
+            let samples = if native && (large || clip.width.0 * clip.height.0 >= 256. * 256.) {
+                1
+            } else if large {
+                2
+            } else {
+                4
+            };
+            // Thin strokes get eight horizontal phases when the sheets fit.
+            let strips = if h <= 16 {
+                pack(&columns.runs, b, 8).or_else(|| pack(&columns.runs, b, 4))
+            } else {
+                pack(&columns.runs, b, samples)
+            };
+            let mut plan = strips.map(|strips| Plan {
+                strips,
+                corrections: Vec::new(),
+            });
+            // Vertical grid rules separate many stretches of exactly the same
+            // backdrop. Share their scrolling sheet instead of repeating the
+            // travel margin on both ends of each stretch.
+            if large
+                && h > 16
+                && columns.runs.len() >= 5
+                && let Some(shared) = columns.shared(b, samples)
+                && plan.as_ref().is_none_or(|p| shared.bytes(h) < p.bytes(h))
+            {
+                plan = Some(shared);
+            }
+            let plan = plan?;
+            result.bytes += plan.bytes(h);
+            result.untrimmed += plan.bytes(full_h);
+            result.clips += plan.clips();
+            result.images.insert(i, plan);
+        }
+        if result.clips > 128 && sparse_supported {
+            for (i, columns) in columns() {
+                let plan = result.images.get_mut(&i)?;
+                if plan.clips() < 5 {
+                    continue;
+                }
+                let samples = plan
+                    .strips
+                    .iter()
+                    .find(|s| s.stride == 0)
+                    .map_or(4, |s| s.samples);
+                let Some(sparse) = columns.sparse(scene.polychrome_sprites[i].bounds, samples)
+                else {
+                    continue;
+                };
+                let (h, full_h) = heights(i, columns);
+                let next = result.bytes - plan.bytes(h) + sparse.bytes(h);
+                if next > result.bytes && (large || next > available_bytes) {
+                    continue;
+                }
+                result.bytes = next;
+                result.untrimmed = result.untrimmed - plan.bytes(full_h) + sparse.bytes(full_h);
+                result.clips = result.clips - plan.clips() + sparse.clips();
+                *plan = sparse;
+                result.sparse_images += 1;
+            }
+        }
+        Some(result)
     }
 }
 
@@ -58,14 +196,24 @@ pub(super) struct Strip {
 
 impl Strip {
     pub fn new(clip: RECT, bounds: Bounds<ScaledPixels>, samples: u32) -> Option<Self> {
-        let left = bounds.left().0;
         // Leave room for about two samples of a 60-sample chart. Larger moves
         // use the normal scene until the next cache is ready.
         let guard = samples as i32 * (bounds.size.width.0 / 32.).ceil().clamp(8., 128.) as i32 + 2;
+        Self::with_margins(clip, bounds, samples, guard, guard)
+    }
+
+    fn with_margins(
+        clip: RECT,
+        bounds: Bounds<ScaledPixels>,
+        samples: u32,
+        before: i32,
+        after: i32,
+    ) -> Option<Self> {
+        let left = bounds.left().0;
         let first =
-            (((clip.left as f32 - left) * samples as f32).floor() as i32).checked_sub(guard)?;
+            (((clip.left as f32 - left) * samples as f32).floor() as i32).checked_sub(before)?;
         let end =
-            (((clip.right as f32 - left) * samples as f32).ceil() as i32).checked_add(guard)?;
+            (((clip.right as f32 - left) * samples as f32).ceil() as i32).checked_add(after)?;
         let width = u32::try_from(end.checked_sub(first)?).ok()?;
         (width > 0 && width <= MAX_SHEET_WIDTH).then_some(Self {
             clip,
@@ -160,6 +308,35 @@ pub(super) fn pack(
 }
 
 impl Columns {
+    /// Draw the reference column's sheet across the chart, then cover each
+    /// differing run with its own opaque strip. The scan verified that every
+    /// column of a run has identical pixels, including foreground ink.
+    fn shared(&self, bounds: Bounds<ScaledPixels>, samples: u32) -> Option<Plan> {
+        let mut base = Strip::new(self.rect, bounds, samples)?;
+        base.column = reference_x(self.rect);
+        let mut strips = vec![base];
+        // A live chart advances to the right in source coordinates. Keep a
+        // sample interval ahead of each narrow rule, as the phase lanes do,
+        // and a couple of screen pixels behind for fractional positioning.
+        // fits() sends larger jumps in either direction through a full paint.
+        let before = 2 * samples as i32 + 2;
+        let after = (bounds.size.width.0 / 48.).ceil().clamp(2., 128.) as i32 * samples as i32 + 2;
+        for exception in &self.exceptions {
+            let first = self.runs.partition_point(|r| r.right <= exception.left);
+            let end = self.runs.partition_point(|r| r.left < exception.right);
+            if strips.len() + end - first > MAX_STRIPS {
+                return None;
+            }
+            for &run in &self.runs[first..end] {
+                strips.push(Strip::with_margins(run, bounds, samples, before, after)?);
+            }
+        }
+        Some(Plan {
+            strips,
+            corrections: Vec::new(),
+        })
+    }
+
     /// One moving opaque chart covers the common background. A virtual
     /// surface stores only the fixed columns whose actual pixels differ.
     pub fn sparse(&self, bounds: Bounds<ScaledPixels>, samples: u32) -> Option<Plan> {
@@ -187,7 +364,10 @@ pub(super) fn sheets(strips: &[Strip]) -> Vec<&[Strip]> {
     let mut first = 0;
     let mut width = 0;
     for (i, strip) in strips.iter().enumerate() {
-        if width + strip.width > MAX_SHEET_WIDTH {
+        if width + strip.width > MAX_SHEET_WIDTH
+            || strip.clip.top != strips[first].clip.top
+            || strip.clip.bottom != strips[first].clip.bottom
+        {
             sheets.push(&strips[first..i]);
             first = i;
             width = 0;
@@ -208,14 +388,55 @@ pub(super) struct ScanPool {
 
 pub(super) struct Scan {
     pub key: FrameKey,
+    pub prefix_generation: u64,
     pub regions: Vec<(usize, RECT)>,
+    pub with_foreground: bool,
+    band_height: u32,
     readback: ID3D11Texture2D,
+}
+
+// One output row per band, packed consecutively for each chart. Bound the
+// extra readback rows when several tall plots are visible.
+fn scan_band_height(regions: &[(usize, RECT)], width: u32) -> u32 {
+    let row_budget = ((1 << 20) / width).min(MAX_SHEET_WIDTH);
+    let bands_per_chart = (row_budget / regions.len() as u32).max(1);
+    regions
+        .iter()
+        .map(|(_, r)| ((r.bottom - r.top) as u32).div_ceil(bands_per_chart))
+        .max()
+        .unwrap_or(0)
+        .max(16)
+}
+
+fn scan_bands(r: RECT, band_height: u32) -> u32 {
+    ((r.bottom - r.top) as u32).div_ceil(band_height)
+}
+
+/// Fold the flags from every band of one chart, skipping mapped row padding.
+fn column_flags<'a>(
+    data: &'a [u8],
+    pitch: usize,
+    width: usize,
+    scratch: &'a mut Vec<u8>,
+) -> &'a [u8] {
+    if data.len() == width {
+        return data;
+    }
+    scratch.clear();
+    scratch.extend_from_slice(&data[..width]);
+    for band in data.chunks(pitch).skip(1) {
+        for (flag, &part) in scratch.iter_mut().zip(band) {
+            *flag |= part;
+        }
+    }
+    scratch
 }
 
 impl Scan {
     #[allow(clippy::too_many_arguments)]
     pub fn start(
         key: FrameKey,
+        prefix_generation: u64,
         regions: Vec<(usize, RECT)>,
         devices: &DirectXRendererDevices,
         filter: &Filter,
@@ -229,7 +450,11 @@ impl Scan {
             .map(|(_, r)| (r.right - r.left) as u32)
             .max()
             .context("empty chart scan")?;
-        let height = regions.len() as u32;
+        let band_height = scan_band_height(&regions, width);
+        let height = regions
+            .iter()
+            .map(|(_, r)| scan_bands(*r, band_height))
+            .sum();
         let ctx = &devices.device_context;
         unsafe {
             let reuse = pool.as_ref().is_some_and(|p| {
@@ -296,7 +521,9 @@ impl Scan {
             ctx.PSSetShaderResources(3, Some(&[foreground.cloned()]));
             ctx.PSSetConstantBuffers(2, Some(&[Some(filter.params.clone())]));
             let draw: Result<()> = (|| {
-                for (index, (_, r)) in regions.iter().enumerate() {
+                let mut first_row = 0;
+                for (_, r) in &regions {
+                    let bands = scan_bands(*r, band_height);
                     let mut params = [0i32; 16];
                     params[..4].copy_from_slice(&[
                         r.left,
@@ -304,6 +531,8 @@ impl Scan {
                         r.right - r.left,
                         r.bottom - r.top,
                     ]);
+                    params[4] = band_height as i32;
+                    params[5] = first_row as i32;
                     params[8] = reference_x(*r);
                     params[11] = if foreground.is_some() { i32::MIN } else { 0 };
                     params[12] = foreground_origin.x;
@@ -311,11 +540,12 @@ impl Scan {
                     update_buffer(ctx, &filter.params, &params)?;
                     ctx.RSSetViewports(Some(&[viewport(
                         0.,
-                        index as f32,
+                        first_row as f32,
                         (r.right - r.left) as u32,
-                        1,
+                        bands,
                     )]));
-                    ctx.Draw(4, 0);
+                    draw_filter_quad(ctx);
+                    first_row += bands;
                 }
                 Ok(())
             })();
@@ -334,13 +564,20 @@ impl Scan {
             ctx.CopySubresourceRegion(&readback, 0, 0, 0, 0, texture, 0, Some(&copy_box));
             Ok(Self {
                 key,
+                prefix_generation,
                 regions,
+                with_foreground: foreground.is_some(),
+                band_height,
                 readback,
             })
         }
     }
 
-    pub fn poll(&self, ctx: &ID3D11DeviceContext) -> Result<Poll<Option<ColumnRuns>>> {
+    pub fn poll(
+        &self,
+        ctx: &ID3D11DeviceContext,
+        retain_bands: bool,
+    ) -> Result<Poll<Option<ColumnRuns>>> {
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
         unsafe {
             match ctx.Map(
@@ -354,26 +591,53 @@ impl Scan {
                 Err(e) if e.code() == DXGI_ERROR_WAS_STILL_DRAWING => return Ok(Poll::Pending),
                 Err(e) => return Err(e.into()),
             }
+            let pitch = mapped.RowPitch as usize;
+            let mut first_row = 0;
+            let mut scratch = Vec::new();
             let result = self
                 .regions
                 .iter()
-                .enumerate()
-                .map(|(row, &(index, r))| {
-                    // The GPU writes exactly one R8 flag per column in this row.
+                .map(|&(index, r)| {
+                    let bands = scan_bands(r, self.band_height) as usize;
+                    let width = (r.right - r.left) as usize;
                     let data = std::slice::from_raw_parts(
-                        mapped
-                            .pData
-                            .cast::<u8>()
-                            .add(row * mapped.RowPitch as usize),
-                        (r.right - r.left) as usize,
+                        mapped.pData.cast::<u8>().add(first_row * pitch),
+                        (bands - 1) * pitch + width,
                     );
-                    Some((index, classify(r, data)?))
+                    first_row += bands;
+                    let flags = column_flags(data, pitch, width, &mut scratch);
+                    let (mut inline, mut bare) = placements(r, flags, self.with_foreground)?;
+                    if retain_bands {
+                        // Each bare-prefix change also sets the inline change bit in
+                        // the shader. If their full column runs match, inline bands
+                        // are conservative for a later prefix-only scan reuse.
+                        rows::scan(&mut inline, data, pitch, self.band_height, 0);
+                        if let Some(prefix) = &mut bare {
+                            rows::scan(prefix, data, pitch, self.band_height, 3);
+                        }
+                    }
+                    Some((index, (inline, bare)))
                 })
                 .collect();
             ctx.Unmap(&self.readback, 0);
             Ok(Poll::Ready(result))
         }
     }
+}
+
+fn placements(
+    rect: RECT,
+    flags: &[u8],
+    with_foreground: bool,
+) -> Option<(Columns, Option<Columns>)> {
+    let inline = classify(rect, flags)?;
+    let prefix = if with_foreground && flags.iter().any(|f| (f & 5) != ((f >> 3) & 5)) {
+        let bare: Vec<_> = flags.iter().map(|f| f >> 3).collect();
+        Some(classify(rect, &bare)?)
+    } else {
+        None
+    };
+    Some((inline, prefix))
 }
 
 fn classify(rect: RECT, flags: &[u8]) -> Option<Columns> {
@@ -394,6 +658,7 @@ fn classify(rect: RECT, flags: &[u8]) -> Option<Columns> {
         rect,
         runs,
         exceptions,
+        bands: Vec::new(),
     })
 }
 
@@ -433,6 +698,99 @@ mod tests {
     use super::{MAX_SHEET_WIDTH, MAX_STRIPS, Strip, classify, pack, reference_x, sheets, strips};
     use gpui::{Bounds, ScaledPixels, point, size};
     use windows::Win32::Foundation::RECT;
+
+    #[test]
+    fn scan_combines_bands_without_reading_padding_or_losing_translucent_pixels() {
+        let r = RECT {
+            left: 20,
+            top: 7,
+            right: 23,
+            bottom: 40,
+        };
+        let band_height = super::scan_band_height(&[(0, r)], 3);
+        assert_eq!(super::scan_bands(r, band_height), 3);
+        // Three columns at a pitch of four, with a partial band at the bottom.
+        let data = [0, 9, 0, 255, 0, 36, 1, 255, 2, 0, 4];
+        let mut scratch = Vec::new();
+        let flags = super::column_flags(&data, 4, 3, &mut scratch);
+        assert_eq!(flags, [2, 45, 5]);
+        assert!(super::placements(r, flags, true).is_none());
+        assert_eq!(
+            super::column_flags(&data[..3], 4, 3, &mut scratch),
+            [0, 9, 0]
+        );
+    }
+
+    #[test]
+    fn overview_foreground_uses_the_smaller_plan_inside_a_large_budget() {
+        use super::super::{ChartArea, prefer_overlay};
+        let chart = RECT {
+            left: 0,
+            top: 80,
+            right: 750,
+            bottom: 200,
+        };
+        let bounds = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(80.)),
+            size(ScaledPixels(800.), ScaledPixels(120.)),
+        );
+        let mut flags = vec![0; 750];
+        // The foreground text adds narrow lanes. The vertical grid in the
+        // prefix at x=400 must remain part of both alternatives.
+        flags[35..135].fill(5);
+        flags[400] = 45;
+        flags[401] = 9;
+        let (inline, prefix) = super::placements(chart, &flags, true).unwrap();
+        let prefix = prefix.unwrap();
+        assert_eq!(prefix.runs.len(), 3);
+        let bytes = |columns: &super::Columns| {
+            super::Plan {
+                strips: pack(&columns.runs, bounds, 4).unwrap(),
+                corrections: vec![],
+            }
+            .bytes(120)
+                * 5
+        };
+        let area = RECT {
+            right: 3750,
+            ..chart
+        };
+        let foreground = Some(RECT {
+            top: 48,
+            bottom: 208,
+            ..area
+        });
+        let baseline = 3840 * 2160 * 4;
+        let inline_cost = baseline
+            + ChartArea::new(area, foreground, false, false, true).bytes()
+            + bytes(&inline);
+        let overlay_cost =
+            baseline + ChartArea::new(area, foreground, true, false, true).bytes() + bytes(&prefix);
+        let budget = 256 << 20;
+        assert!(inline_cost < budget);
+        assert!(prefer_overlay(
+            Some(inline_cost),
+            overlay_cost,
+            budget,
+            false
+        ));
+        assert!(!prefer_overlay(
+            Some(overlay_cost),
+            inline_cost,
+            budget,
+            true
+        ));
+        assert!(!prefer_overlay(Some(100 << 20), 99 << 20, budget, false));
+        assert!(prefer_overlay(Some(130 << 20), 126 << 20, 128 << 20, false));
+        assert!(!prefer_overlay(None, budget + 1, budget, false));
+        assert!(
+            super::placements(chart, &vec![9; 750], true)
+                .unwrap()
+                .1
+                .is_none()
+        );
+        assert!(super::placements(chart, &vec![2; 750], true).is_none());
+    }
     #[test]
     fn a_cached_strip_accepts_small_scrolls_and_keeps_its_screen_rows() {
         let mut bounds = Bounds::new(
@@ -569,6 +927,21 @@ mod tests {
             flags[x] = f;
         }
         let profile = classify(rect, &flags).unwrap();
+        let shared = profile.shared(bounds, 2).unwrap();
+        assert_eq!(shared.strips[0].clip, rect);
+        assert_eq!(shared.strips[0].column, reference_x(rect));
+        assert_eq!(
+            shared.strips[1..]
+                .iter()
+                .map(|s| (s.clip.left, s.clip.right, s.column))
+                .collect::<Vec<_>>(),
+            [(22, 23, 22), (23, 24, 23), (114, 115, 114)]
+        );
+        let mut moved = bounds;
+        moved.origin.x.0 -= bounds.size.width.0 / 60.;
+        assert!(shared.strips.iter().all(|strip| strip.fits(moved)));
+        moved.origin.x.0 = bounds.origin.x.0 + 8.;
+        assert!(!shared.strips[1].fits(moved));
         let plan = profile.sparse(bounds, 4).unwrap();
         assert_eq!(plan.clips(), 2);
         assert!(plan.bytes(20) <= plan.bytes(80));

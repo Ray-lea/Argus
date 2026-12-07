@@ -29,7 +29,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         // Rows picked together: the action takes all of them.
-        if self.nav.page == "processes" && self.picking() {
+        if self.nav.page == Page::Processes && self.picking() {
             let args = Self::selection_args(&self.picked_rows());
             self.open_dialog(kind, args, window, cx);
             return;
@@ -279,17 +279,18 @@ impl Desktop {
                 }),
                 Some((label("processes.user.signOut.action"), true)),
             ),
-            "closeConnection" => (
-                label("connections.menu.close"),
-                format!(
-                    "{}:{} → {}:{}",
-                    text(&args, "localAddress"),
-                    args["localPort"],
-                    text(&args, "remoteAddress"),
-                    args["remotePort"]
-                ),
-                Some((label("connections.menu.close"), true)),
-            ),
+            "closeConnection" => {
+                // The two ends as a failure's notice names them
+                // (`connections.close.failed`).
+                let (local, remote) = crate::app_command::RequestMeta::from_json(&args)
+                    .connection
+                    .unwrap_or_default();
+                (
+                    label("connections.menu.close"),
+                    format!("{local} → {remote}"),
+                    Some((label("connections.menu.close"), true)),
+                )
+            }
             "deleteService" => {
                 let title = text(&args, "title");
                 let mut body = tr!("services.delete.body", service = name);
@@ -348,6 +349,17 @@ impl Desktop {
                 None,
             ),
             "shortcuts" => (label("settings.shortcuts.title"), String::new(), None),
+            "fonts" => (
+                label(match args["role"].as_str() {
+                    Some("taskbar") => "components.taskbar.font.title",
+                    Some(role) if role == argus_view_logic::fonts::FontRole::Mono.as_str() => {
+                        "settings.appearance.monoTitle"
+                    }
+                    _ => "settings.appearance.familyTitle",
+                }),
+                String::new(),
+                None,
+            ),
             "historyRange" => (label("history.picker.title"), String::new(), None),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
@@ -415,6 +427,7 @@ impl Desktop {
                     ));
                 }
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
+                ModalKind::Fonts => self.init_font_dialog(&mut args, window, cx),
                 ModalKind::Note => self.form(
                     "value",
                     text(&self.marks()[text(&args, "key")], "note"),
@@ -423,7 +436,7 @@ impl Desktop {
                 ),
                 ModalKind::FileLock => {
                     // Stale results never survive a reopening.
-                    self.data.remove("lockers");
+                    self.held.forget(&Answer::Lockers);
                 }
                 _ => {}
             }
@@ -458,21 +471,21 @@ impl Desktop {
         if kind == "onboarding" {
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 crate::app_command::AppCommand::TaskManagerStatus,
-                Some("taskmgr"),
+                Some(Answer::Taskmgr),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
             );
             self.request(
                 crate::app_command::AppCommand::AdministratorStatus,
-                Some("administrator"),
+                Some(Answer::Administrator),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -487,6 +500,11 @@ impl Desktop {
         }
         if kind == "columns"
             && let Some(input) = self.overlay.forms.get("columnsSearch")
+        {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        }
+        if kind == "fonts"
+            && let Some(input) = self.overlay.forms.get(appearance::FONT_SEARCH)
         {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -621,6 +639,7 @@ impl Desktop {
             | ModalKind::Shortcuts
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
+            ModalKind::Fonts => self.apply_font_pick(window, cx),
             ModalKind::FileLock | ModalKind::Update => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
@@ -655,6 +674,10 @@ impl Desktop {
             }
             ModalKind::Columns => {
                 self.apply_process_columns(window, cx);
+                return;
+            }
+            ModalKind::Fonts => {
+                self.apply_font_pick(window, cx);
                 return;
             }
             ModalKind::RestartExplorer => {
@@ -706,7 +729,10 @@ impl Desktop {
                     remote_port: args["remotePort"].as_u64().unwrap_or(0) as u16,
                 },
                 None,
-                crate::app_command::RequestMeta::default(),
+                crate::app_command::RequestMeta {
+                    connection: crate::app_command::RequestMeta::from_json(args).connection,
+                    ..Default::default()
+                },
                 window,
                 cx,
             ),
@@ -864,7 +890,7 @@ impl Desktop {
                                 .border_color(p.stroke)
                                 .rounded(px(6.))
                                 .bg(p.layer)
-                                .font_family(theme::MONO_FONT)
+                                .font_family(theme::mono_font())
                                 .text_size(theme::font(12.))
                                 .line_height(relative(1.5))
                                 .text_color(p.muted)

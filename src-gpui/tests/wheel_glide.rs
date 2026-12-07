@@ -112,6 +112,125 @@ fn a_glide_reaches_the_edge_even_when_snapping_would_stop_short() {
     .unwrap();
 }
 
+/// A box `height` px tall over 2000 px of content.
+struct Page {
+    scroll: ScrollHandle,
+    height: f32,
+}
+impl Render for Page {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            div()
+                .id("page")
+                .h(px(self.height))
+                .w(px(100.))
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .child(div().w_full().h(px(2000.))),
+        )
+    }
+}
+
+/// Wheel notches over a [`Page`] at a scale factor, each glide run to its end.
+struct Paging {
+    cx: TestAppContext,
+    window: gpui_test::WindowHandle<Page>,
+    scroll: ScrollHandle,
+}
+impl Paging {
+    fn new(height: f32, scale_factor: f32) -> Self {
+        let mut cx = TestAppContext::single();
+        let scroll = ScrollHandle::new();
+        let window = cx.add_window({
+            let scroll = scroll.clone();
+            move |_, _| Page { scroll, height }
+        });
+        cx.update_window(window.into(), |_, window, _| {
+            window.set_scale_factor(scale_factor)
+        })
+        .unwrap();
+        let mut paging = Self { cx, window, scroll };
+        paging.settle();
+        paging
+    }
+
+    /// Two frames: the first starts a glide, the second, past the longest
+    /// one (200 ms), lands it.
+    fn settle(&mut self) {
+        for wait in [0, 250] {
+            std::thread::sleep(std::time::Duration::from_millis(wait));
+            self.cx
+                .update_window(self.window.into(), |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })
+                .unwrap();
+        }
+    }
+
+    fn notch(&mut self, pages: f32) -> f32 {
+        let mut visual = VisualTestContext::from_window(self.window.into(), &self.cx);
+        visual.simulate_event(ScrollEvent {
+            position: point(px(50.), px(50.)),
+            delta: ScrollDelta::Pages(point(0., pages)),
+            modifiers: Modifiers::default(),
+            touch_phase: TouchPhase::Moved,
+            source: ScrollSource::Pointer,
+        });
+        self.settle();
+        f32::from(self.scroll.offset().y)
+    }
+}
+
+/// Issue 256: under "one screen at a time" a notch jumped to the end.
+#[test]
+fn a_page_notch_glides_by_most_of_the_scrollers_height() {
+    let mut paging = Paging::new(200., 1.);
+    // 87.5% of the box, as Chromium pages.
+    assert_eq!(paging.notch(-1.), -175.);
+    assert_eq!(paging.notch(-2.), -525.);
+    assert_eq!(paging.notch(3.), 0.);
+
+    // A scroller driven through its handle (the tables) pages by its own size.
+    let scroll = paging.scroll.clone();
+    paging
+        .cx
+        .update_window(paging.window.into(), |_, window, _| {
+            assert!(scroll.scroll_by_pages(point(0., -1.), window.scale_factor()));
+        })
+        .unwrap();
+    paging.settle();
+    assert_eq!(scroll.offset().y, px(-175.));
+}
+
+/// At 125 % a page of a box 251 device pixels tall (219.625 of them) is cut
+/// to 219: a glide lands on whole device pixels, and two pages back up from
+/// two pages down stopped a device pixel short of the top.
+#[test]
+fn paging_down_and_back_up_returns_to_the_top_at_a_fractional_scale() {
+    let mut paging = Paging::new(251. / 1.25, 1.25);
+    paging.notch(-1.);
+    let down = paging.notch(-1.);
+    assert!(
+        (down + 2. * 219. / 1.25).abs() < 1e-3,
+        "two pages down: {down}"
+    );
+    assert_eq!(paging.notch(2.), 0.);
+}
+
+#[test]
+fn a_page_counts_as_the_default_notch_where_the_extent_is_unknown() {
+    let pages = ScrollDelta::Pages(point(0., -1.));
+    assert!(!pages.precise());
+    assert_eq!(pages.pixel_delta(px(20.)), point(px(0.), px(-60.)));
+    assert_eq!(
+        pages.pixel_delta_in(px(20.), gpui_test::size(px(300.), px(400.)), 1.),
+        point(px(0.), px(-350.))
+    );
+    let summed = ScrollDelta::Pages(point(0., -1.)).coalesce(pages);
+    assert!(matches!(summed, ScrollDelta::Pages(p) if p.y == -2.));
+}
+
 #[test]
 fn uniform_list_uses_the_scroll_handles_bottom_edge() {
     struct Rows(UniformListScrollHandle);

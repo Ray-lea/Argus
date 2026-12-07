@@ -362,6 +362,8 @@ impl Desktop {
             grid: false,
             fill: true,
             background_separate: false,
+            large_chart_layer: false,
+            curve_fade: None,
             smooth: false,
             ticks: None,
             geometry_start: drawn.0,
@@ -477,9 +479,6 @@ const QUICK: [&str; 5] = ["5m", "3h", "1d", "3d", "custom"];
 const WATCH_QUICK: [&str; 5] = ["5m", "1h", "3h", "1d", "all"];
 /// The pill's anchor, and its drop-down's `OpenSelect::id`.
 pub(super) const RANGES: &str = "history-range";
-/// The cache keys of the ranges read ahead while the drop-down is open,
-/// before each range's id.
-pub(super) const AHEAD: &str = "historyAhead.";
 
 impl Desktop {
     /// The drop-down's ranges for the page's source.
@@ -588,7 +587,7 @@ impl Desktop {
                     origin,
                     keys: keys.clone(),
                 },
-                Some(&format!("{AHEAD}{id}")),
+                Some(Answer::HistoryAhead(id.to_string())),
                 crate::app_command::RequestMeta {
                     history_part: crate::app_command::HistoryPart::Points,
                     history_incremental: false,

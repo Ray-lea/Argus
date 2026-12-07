@@ -3,7 +3,17 @@
   "end": {
     "title": "¿Finalizar {name}?",
     "body": "PID {pid}. Los datos no guardados se perderán.",
-    "done": "{name} ha finalizado."
+    "done": "{name} ha finalizado.",
+    "failed": "No se pudo finalizar {name}. {error}",
+    "error": {
+      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se puedan finalizar los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "notFound": "El proceso ya ha finalizado.",
+      "critical": "Es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
+      "refused": "Argus no permite finalizar este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
+      "criticalityUnknown": "Argus no pudo comprobar si es un proceso crítico del sistema, por lo que se ha bloqueado la operación."
+    }
   },
   "endGroup": {
     "body": {
@@ -36,36 +46,35 @@
       "many": "Procesos finalizados: {count}; sin finalizar: {failed} (acceso denegado o ya finalizados).",
       "other": "Procesos finalizados: {count}; sin finalizar: {failed} (acceso denegado o ya finalizados)."
     },
-    "unchecked": "Procesos finalizados: {count}; sin finalizar: {failed}, incluidos {unchecked} cuyo estado crítico no se pudo comprobar."
-  },
-  "error": {
-    "accessDenied": "No se pudo finalizar {name}: acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Los procesos protegidos pueden seguir restringidos.",
-    "notFound": "{name} ya ha finalizado.",
-    "critical": "{name} es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
-    "refused": "{name} no se puede finalizar.",
-    "serviceOutdated": "No se pudo finalizar {name}: acceso denegado. La versión del servicio privilegiado es incompatible. Actualice el servicio y vuelva a intentarlo.",
-    "generic": "No se pudo finalizar {name}: {error}",
-    "criticalityUnknown": "No se pudo comprobar si {name} es un proceso crítico del sistema. Se bloqueó la finalización."
+    "unchecked": "Procesos finalizados: {count}; sin finalizar: {failed}, incluidos {unchecked} cuyo estado crítico no se pudo comprobar.",
+    "failed": "No se pudo finalizar el árbol de procesos de {name}. {error}"
   },
   "priority": {
     "confirmTitle": "¿Establecer la prioridad de {name} en Tiempo real?",
     "confirmBody": "Los procesos en tiempo real se ejecutan antes que las tareas del sistema. Si consumen todo el tiempo del procesador, el ratón y el teclado pueden dejar de responder.",
     "confirm": "Establecer Tiempo real",
-    "failed": "No se pudo cambiar la prioridad de {name}",
+    "failed": "No se pudo cambiar la prioridad de {name}. {error}",
     "downgraded": "La prioridad en tiempo real necesita derechos de administrador, por lo que se configuró Alta.",
     "partial": {
       "one": "Prioridad cambiada en {count} proceso; sin cambiar: {failed} (acceso denegado o ya finalizados).",
       "many": "Prioridad cambiada en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados).",
       "other": "Prioridad cambiada en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados)."
     },
-    "done": "La prioridad de {name} se ha establecido en {priority}."
+    "done": "La prioridad de {name} se ha establecido en {priority}.",
+    "error": {
+      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar la prioridad de los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "refused": "Argus no permite este cambio en este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
+    }
   },
   "ioPriority": {
     "failed": "No se pudo cambiar la prioridad de I/O de {name}. {error}",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar la prioridad de I/O de los procesos protegidos.",
-      "refused": "La prioridad de I/O de {name} no se puede cambiar.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualiza el servicio y vuelve a intentarlo.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "refused": "Argus no permite este cambio en este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "notFound": "{name} ya ha finalizado."
     },
     "partial": {
@@ -79,8 +88,9 @@
     "failed": "No se pudo cambiar la prioridad de memoria de {name}. {error}",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los procesos protegidos pueden seguir sin estar disponibles.",
-      "refused": "La prioridad de memoria de {name} no se puede cambiar.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualiza el servicio y vuelve a intentarlo.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "refused": "Argus no permite este cambio en este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "notFound": "{name} ya ha finalizado."
     },
     "partial": {
@@ -92,7 +102,7 @@
   },
   "efficiency": {
     "on": {
-      "failed": "No se pudo activar el modo de eficiencia para {name}",
+      "failed": "No se pudo activar el modo de eficiencia para {name}. {error}",
       "partial": {
         "one": "Modo de eficiencia activado en {count} proceso; sin cambiar: {failed} (acceso denegado o ya finalizados).",
         "many": "Modo de eficiencia activado en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados).",
@@ -101,13 +111,19 @@
       "done": "Modo de eficiencia activado para {name}."
     },
     "off": {
-      "failed": "No se pudo desactivar el modo de eficiencia para {name}",
+      "failed": "No se pudo desactivar el modo de eficiencia para {name}. {error}",
       "partial": {
         "one": "Modo de eficiencia desactivado en {count} proceso; sin cambiar: {failed} (acceso denegado o ya finalizados).",
         "many": "Modo de eficiencia desactivado en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados).",
         "other": "Modo de eficiencia desactivado en {count} procesos; sin cambiar: {failed} (acceso denegado o ya finalizados)."
       },
       "done": "Modo de eficiencia desactivado para {name}."
+    },
+    "error": {
+      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar el modo de eficiencia de los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "refused": "Argus no permite este cambio en este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
     }
   },
   "suspend": {
@@ -121,13 +137,14 @@
     "confirm": "Suspender",
     "error": {
       "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los procesos protegidos pueden seguir sin estar disponibles.",
-      "refused": "{name} no se puede suspender ni reanudar.",
-      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualiza el servicio y vuelve a intentarlo.",
+      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "refused": "Es un proceso del sistema, está congelado por Windows o, si se suspende, la pantalla o Argus dejarían de responder.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
       "critical": "{name} es un proceso crítico del sistema. Suspenderlo haría que Windows dejara de responder, por lo que se ha bloqueado la operación.",
       "stillSuspended": "Es posible que {name} siga suspendido: no se pudieron reanudar algunos subprocesos o leer su estado. Inténtelo de nuevo."
     },
     "on": {
-      "failed": "No se pudo suspender {name}",
+      "failed": "No se pudo suspender {name}. {error}",
       "partial": {
         "one": "Suspendido {count} proceso; sin suspender: {failed}. {error}",
         "many": "Suspendidos {count} procesos; sin suspender: {failed}. {error}",
@@ -136,7 +153,7 @@
       "done": "{name} suspendido."
     },
     "off": {
-      "failed": "No se pudo reanudar {name}",
+      "failed": "No se pudo reanudar {name}. {error}",
       "partial": {
         "one": "Reanudado {count} proceso; sin reanudar: {failed}. {error}",
         "many": "Reanudados {count} procesos; sin reanudar: {failed}. {error}",
@@ -207,7 +224,7 @@
       },
       "body": "Incluye {names}. Se suspenderán hasta que se reanuden. Sus ventanas dejarán de responder y las conexiones de red pueden agotar el tiempo de espera; algunos programas (juegos, aplicaciones con antitrampas o autoprotección) pueden fallar.",
       "on": {
-        "failed": "No se pudieron suspender los procesos seleccionados",
+        "failed": "No se pudieron suspender los procesos seleccionados. {error}",
         "done": {
           "one": "Se ha suspendido {count} proceso.",
           "many": "Se han suspendido {count} procesos.",
@@ -215,7 +232,7 @@
         }
       },
       "off": {
-        "failed": "No se pudieron reanudar los procesos seleccionados",
+        "failed": "No se pudieron reanudar los procesos seleccionados. {error}",
         "done": {
           "one": "Se ha reanudado {count} proceso.",
           "many": "Se han reanudado {count} procesos.",
@@ -229,7 +246,7 @@
         "many": "¿Establecer la prioridad de los {count} procesos seleccionados en Tiempo real?",
         "other": "¿Establecer la prioridad de los {count} procesos seleccionados en Tiempo real?"
       },
-      "failed": "No se pudo cambiar la prioridad de los procesos seleccionados",
+      "failed": "No se pudo cambiar la prioridad de los procesos seleccionados. {error}",
       "done": {
         "one": "La prioridad de {count} proceso se ha establecido en {priority}.",
         "many": "La prioridad de {count} procesos se ha establecido en {priority}.",
@@ -254,7 +271,7 @@
     },
     "efficiency": {
       "on": {
-        "failed": "No se pudo activar el modo de eficiencia para los procesos seleccionados",
+        "failed": "No se pudo activar el modo de eficiencia para los procesos seleccionados. {error}",
         "done": {
           "one": "Modo de eficiencia activado para {count} proceso.",
           "many": "Modo de eficiencia activado para {count} procesos.",
@@ -262,7 +279,7 @@
         }
       },
       "off": {
-        "failed": "No se pudo desactivar el modo de eficiencia para los procesos seleccionados",
+        "failed": "No se pudo desactivar el modo de eficiencia para los procesos seleccionados. {error}",
         "done": {
           "one": "Modo de eficiencia desactivado para {count} proceso.",
           "many": "Modo de eficiencia desactivado para {count} procesos.",
@@ -272,11 +289,13 @@
     }
   },
   "window": {
+    "failed": "No se pudo controlar la ventana de {name}. {error}",
     "error": {
-      "accessDenied": "Se denegó el acceso a la ventana de {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
-      "accessDeniedPrivileged": "No se pudo controlar la ventana de {name}: la ventana rechazó la operación.",
-      "notFound": "La ventana de {name} se ha cerrado o el proceso ya ha finalizado.",
-      "refused": "No se puede controlar la ventana de {name}."
+      "accessDenied": "Acceso denegado. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "accessDeniedPrivileged": "La ventana rechazó la operación, incluso con permisos de administrador.",
+      "windowRejected": "La ventana rechazó la operación.",
+      "notFound": "La ventana se ha cerrado o el proceso ya ha finalizado.",
+      "refused": "Argus no permite controlar esta ventana."
     }
   }
 }

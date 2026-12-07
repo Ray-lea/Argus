@@ -641,13 +641,25 @@ class Flips {
 // ("全宽"). Without automatic widths the columns keep their designed widths.
 // A width dragged by hand stays as it is.
 let measure: CanvasRenderingContext2D | null | undefined;
+let lastMeasureFont = "";
+const widthCache = new Map<string, number>();
 const SANS = `"Segoe UI Variable Text", "Segoe UI", system-ui, "Microsoft YaHei UI", sans-serif`;
 const DISPLAY = `"Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, "Microsoft YaHei UI", sans-serif`;
-function textWidth(text: string, scale: number, size = 13, weight = 400, family = SANS) {
+export function textWidth(text: string, scale: number, size = 13, weight = 400, family = SANS) {
   measure ??= typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
   if (!measure || !text) return 0;
-  measure.font = `${weight} ${size * scale}px ${family}`;
-  return measure.measureText(text).width;
+  const font = `${weight} ${size * scale}px ${family}`;
+  const key = font + "\u0000" + text;
+  const hit = widthCache.get(key);
+  if (hit !== undefined) return hit;
+  if (lastMeasureFont !== font) {
+    measure.font = font;
+    lastMeasureFont = font;
+  }
+  const w = measure.measureText(text).width;
+  if (widthCache.size >= 8000) widthCache.clear();
+  widthCache.set(key, w);
+  return w;
 }
 const labelWidth = (text: string, scale: number) => textWidth(text, scale, 12, 500);
 /** The header's figure above its label: 15 px in the display face. */
@@ -725,6 +737,12 @@ export interface ColumnWidths {
   /** The name takes the room the others leave, as before automatic widths fitted it. */
   fill: boolean;
 }
+// A table mounted once the page has hydrated fits its columns in its first
+// render: a second, one effect later, restyled every row of the table.
+let hydrated = false;
+// The row needs last measured, for the next table to mount with the same
+// list (the page opened again), once the fonts they were measured in had loaded.
+let lastNeeds: { shape: string; columns: ColumnDef[]; scale: number; language: string; needs: Map<string, [number, number]> } | null = null;
 export function useColumnWidths(
   columns: ColumnDef[],
   prefs: Sizing,
@@ -737,17 +755,25 @@ export function useColumnWidths(
   totals: Record<string, string>,
 ): ColumnWidths {
   // The server knows no fonts: the first render keeps the designed widths.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  // Hydration fits them in its own task, so that the window, which waits for
+  // the frames after it (DeskWindow.tsx), never opens on the designed ones.
+  const [ready, setReady] = useState(hydrated);
+  useIsoLayoutEffect(() => {
+    hydrated = true;
+    setReady(true);
+  }, []);
   const fitting = ready && prefs.autoWidth;
   // Row needs follow the list measured and the language, not every reading:
   // the list as it is with every group open and nothing searched.
   const latest = useRef({ rows, ctx });
   latest.current = { rows, ctx };
   const shape = fitting ? rows.map((r) => r.key + (r.suspended ? "~" : "")).join() + "|" + columns.map((c) => c.key).join() : "";
+  const lang = language();
   const needs = useMemo(() => {
     const out = new Map<string, [number, number]>();
     if (!shape) return out;
+    const last = lastNeeds;
+    if (last && last.shape === shape && last.columns === columns && last.scale === scale && last.language === lang) return last.needs;
     const { rows, ctx } = latest.current;
     const units = rows.filter((r) => r.kind === "unit");
     for (const c of columns) {
@@ -762,8 +788,9 @@ export function useColumnWidths(
         out.set(c.key, [most, most]);
       }
     }
+    lastNeeds = document.fonts?.status === "loaded" ? { shape, columns, scale, language: lang, needs: out } : null;
     return out;
-  }, [shape, columns, scale, language()]);
+  }, [shape, columns, scale, lang]);
   // A figure column only widens: a value or total growing a digit moves it once.
   const widest = useRef({ era: "", widths: new Map<string, number>() });
   const era = columns.map((c) => c.key).join() + "|" + scale + "|" + language() + "|" + fitting;

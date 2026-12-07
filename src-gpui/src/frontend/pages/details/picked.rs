@@ -59,7 +59,6 @@ impl Desktop {
                     .child(tr!("details.group.count", count = members.len())),
             ),
             controls.into_any_element(),
-            cx,
         );
         // What they use together, as an app group's pane leads with; there
         // is no history of the selection to draw under the figures.
@@ -87,7 +86,7 @@ impl Desktop {
                 )
                 .child(
                     div()
-                        .font_family(theme::display_font(cx))
+                        .font_family(theme::display_font())
                         .text_size(theme::font(18.))
                         .font_features(tabular())
                         .child(value),

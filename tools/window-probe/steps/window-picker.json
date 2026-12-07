@@ -1,5 +1,5 @@
 {
-  "about": "检查页面栏三点按钮左侧的“拾取窗口定位进程”准星按钮：在顶部与侧边导航及不同页面均位于“更多操作”左侧；悬停显示说明提示，按下点亮准星图标，按 Esc 取消；未拖动直接单击弹出按住拖动提示；在其他页面且开启搜索、隐藏系统进程与折叠时完成拾取后，自动切换到进程页、清除筛选、展开分组或父进程并定位目标进程；PID 已退出或创建时间不符时给出退出提示而不误选。",
+  "about": "检查页面栏三点按钮左侧的“拾取窗口定位进程”准星按钮：在顶部与侧边导航及不同页面均位于“更多操作”左侧；悬停显示说明提示，按下点亮准星图标，按 Esc 取消；未拖动直接单击弹出按住拖动提示；在其他页面且开启搜索、隐藏系统进程与折叠时完成拾取后，自动切换到进程页、清除筛选、展开分组或父进程并定位目标进程；PID 已退出或创建时间不符时给出退出提示而不误选；随后在进程页连续拾取位于列表下方与上方的进程时，选中行每次都滚入可见范围（`processTree.selectedInView`），拾取后按 End、Home 移动选中行同样如此。",
   "window": [1100, 720],
   "steps": [
     {
@@ -108,6 +108,42 @@
         "selectedRow": "服务和控制器应用",
         "toasts": ["PID 12602 已经退出。"]
       }
+    },
+    {
+      "control": { "view": "apps", "navPosition": "top", "theme": "dark" },
+      "inspect": "layout",
+      "label": "apps-before-picks"
+    },
+    {
+      "control": { "pickWindow": { "pid": 15944, "createTime": 1792249562778 } },
+      "inspect": "layout",
+      "label": "picked-far-row",
+      "expect": { "selectedRow": "steamwebhelper.exe", "processTree.selectedInView": true },
+      "capture": "picked-far-row"
+    },
+    {
+      "control": { "pickWindow": { "pid": 4, "createTime": 1792249465120 } },
+      "inspect": "layout",
+      "label": "picked-back-up",
+      "expect": { "selectedRow": "System", "processTree.selectedInView": true }
+    },
+    {
+      "control": { "pickWindow": { "pid": 15944, "createTime": 1792249562778 } },
+      "inspect": "layout",
+      "label": "picked-far-again",
+      "expect": { "selectedRow": "steamwebhelper.exe", "processTree.selectedInView": true }
+    },
+    {
+      "control": { "keys": ["end"] },
+      "inspect": "layout",
+      "label": "end-after-pick",
+      "expect": { "processTree.selectedInView": true }
+    },
+    {
+      "control": { "keys": ["home"] },
+      "inspect": "layout",
+      "label": "home-after-pick",
+      "expect": { "processTree.selectedInView": true }
     }
   ]
 }

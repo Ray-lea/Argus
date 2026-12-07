@@ -3,6 +3,7 @@ mod onboarding;
 mod update_reader;
 
 use super::*;
+use crate::updater::{ReleaseEntry, UpdatePhase, UpdateStatus};
 use widgets::{Handler, ToastKind};
 
 /// Figures that keep their width (`tnum`).
@@ -109,22 +110,26 @@ fn between(releases: Vec<Release>, from: Option<&str>, to: &str) -> Vec<Release>
 }
 
 /// The releases the update status carries, in the reader's language.
-fn offered_releases(status: &Value) -> Vec<Release> {
+fn offered_releases(status: &UpdateStatus) -> Vec<Release> {
     let locale = argus_core::i18n::locale().tag();
-    values(&status["releases"])
+    status
+        .releases
         .iter()
+        .flatten()
         .map(|release| Release {
-            version: text(release, "version").to_owned(),
-            date: text(release, "date").to_owned(),
+            version: release.version.clone(),
+            date: release.date.clone(),
             notes: notes_in(locale, release).to_owned(),
         })
         .collect()
 }
 
-fn notes_in<'a>(locale: &str, release: &'a Value) -> &'a str {
+fn notes_in<'a>(locale: &str, release: &'a ReleaseEntry) -> &'a str {
     let translated = |locale: &str| {
-        release["translations"][locale]
-            .as_str()
+        release
+            .translations
+            .get(locale)
+            .map(String::as_str)
             .filter(|notes| !notes.trim().is_empty())
     };
     translated(locale)
@@ -133,7 +138,7 @@ fn notes_in<'a>(locale: &str, release: &'a Value) -> &'a str {
                 .then(|| translated("en-US"))
                 .flatten()
         })
-        .unwrap_or_else(|| text(release, "notes"))
+        .unwrap_or(&release.notes)
 }
 
 impl Desktop {
@@ -142,19 +147,11 @@ impl Desktop {
     /// holds back (the welcome, the star card, the portable copy's notice)
     /// comes at a later start of its own.
     pub(in crate::frontend) fn holds_back(&self) -> bool {
-        boolean(&self.data["info"], "taskManager")
+        self.held.info.task_manager
     }
 
     pub(in crate::frontend) fn kernel_sensors_supported(&self) -> bool {
-        self.data
-            .get("info")
-            .and_then(|info| info.get("kernelSensorsSupported"))
-            .and_then(Value::as_bool)
-            .unwrap_or(if self.options.fixture.is_some() {
-                true
-            } else {
-                crate::platform::KERNEL_SENSORS_SUPPORTED
-            })
+        self.held.info.kernel_sensors_supported
     }
 
     pub(in crate::frontend) fn check_welcome(
@@ -180,19 +177,15 @@ impl Desktop {
         if self.holds_back() {
             return;
         }
-        if number(&self.data["settings"], "onboarding")
-            < number(configuration(), "onboardingVersion")
-        {
+        if f64::from(self.held.settings.onboarding) < number(configuration(), "onboardingVersion") {
             self.open_dialog("onboarding", json!({"step":0}), window, cx);
             self.skip_star_this_run();
             return;
         }
-        if boolean(&self.data["info"], "updated")
-            && text(&self.data["settings"], "seenVersion") != env!("CARGO_PKG_VERSION")
-        {
+        if self.held.info.updated && self.held.settings.seen_version != env!("CARGO_PKG_VERSION") {
             let from = self.prefs.get::<Option<String>>("update.from", None);
             self.prefs.set("update.from", Value::Null);
-            if boolean(&self.data["settings"], "whatsNew") {
+            if self.held.settings.whats_new {
                 self.open_dialog("whatsnew", json!({"from":from}), window, cx);
             } else {
                 let args = json!({"from":from});
@@ -214,7 +207,7 @@ impl Desktop {
             }
             self.request(
                 crate::app_command::AppCommand::NoteVersionSeen,
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -222,7 +215,7 @@ impl Desktop {
             self.overlay.offer_service = true;
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,
-                Some("privilege"),
+                Some(Answer::Privilege),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -256,15 +249,16 @@ impl Desktop {
         if visible
             && self.overlay.modal.is_none()
             && self.overlay.offer_service
-            && let Some(service) = self.data.get("privilege").cloned()
+            && self.held.privilege.came()
         {
             self.overlay.offer_service = false;
             let app = env!("CARGO_PKG_VERSION");
-            if text(&service, "state") == "running"
-                && boolean(&service, "authorized")
-                && text(&service, "version") != app
+            if let Some(service) = self.held.privilege.get()
+                && service.state == argus_service::ServiceState::Running
+                && service.authorized
+                && service.version.as_deref() != Some(app)
             {
-                let body = match service["version"].as_str() {
+                let body = match &service.version {
                     Some(old) => tr!("updates.service.body", serviceVersion = old, version = app),
                     None => tr!("updates.service.bodyOlder", version = app),
                 };
@@ -282,15 +276,15 @@ impl Desktop {
                 return;
             }
         }
-        let Some(status) = self.data.get("updates") else {
+        let Some(status) = self.held.updates.get() else {
             return;
         };
-        let state = text(status, "state").to_owned();
-        let version = text(status, "version").to_owned();
+        let state = status.state;
+        let version = status.version.clone().unwrap_or_default();
         let announced = self.prefs.get::<Option<String>>("update.announced", None);
         let dismissed = self.prefs.get::<String>("updateDismissed", String::new());
         let offer = Offer {
-            state: &state,
+            state: state.as_str(),
             version: &version,
             announced: announced.as_deref(),
             dismissed: &dismissed,
@@ -299,7 +293,7 @@ impl Desktop {
             visible,
             active: visible && window.is_window_active(),
         };
-        let notify = boolean(&self.data["settings"], "updateNotify");
+        let notify = self.held.settings.update_notify;
         let Some(notice) = update_notice::notice(offer, shown, notify) else {
             return;
         };
@@ -314,9 +308,9 @@ impl Desktop {
             return;
         }
         match notice {
-            Notice::System => self.notify_update(&state, &version),
+            Notice::System => self.notify_update(state, &version),
             Notice::Window => {
-                self.show_update_notice(&state, &version);
+                self.show_update_notice(state, &version);
                 cx.notify();
             }
         }
@@ -324,8 +318,8 @@ impl Desktop {
 
     /// The Windows notification that an update waits, from the tray icon; a
     /// click on it opens the update dialog (`shell::notify_update`).
-    fn notify_update(&self, state: &str, version: &str) {
-        let (title, body) = if state == "available" {
+    fn notify_update(&self, state: UpdatePhase, version: &str) {
+        let (title, body) = if state == UpdatePhase::Available {
             ("updates.availableToast", "updates.notification.available")
         } else {
             ("updates.readyToast", "updates.notification.ready")
@@ -336,13 +330,16 @@ impl Desktop {
         );
     }
 
-    pub(in crate::frontend) fn show_update_notice(&mut self, state: &str, version: &str) {
+    /// The notice in the window that the update `version` waits, with the
+    /// way to its dialog: to be downloaded when `state` is available (a
+    /// portable copy), otherwise ready to install.
+    pub(in crate::frontend) fn show_update_notice(&mut self, state: UpdatePhase, version: &str) {
         let open: Handler =
             Rc::new(|this, window, cx| this.open_dialog("update", json!({}), window, cx));
         self.toast_with(
             ToastKind::Info,
             argus_core::i18n::format(
-                if state == "available" {
+                if state == UpdatePhase::Available {
                     "updates.availableToast"
                 } else {
                     "updates.readyToast"
@@ -379,29 +376,38 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::notes_in;
-    use serde_json::json;
+    use crate::updater::ReleaseEntry;
+
+    /// A release whose notes are `source`, with `translations` by locale.
+    fn release(translations: &[(&str, &str)]) -> ReleaseEntry {
+        ReleaseEntry {
+            version: String::new(),
+            date: String::new(),
+            notes: "source".into(),
+            translations: translations
+                .iter()
+                .map(|(locale, notes)| ((*locale).to_owned(), (*notes).to_owned()))
+                .collect(),
+        }
+    }
+
     #[test]
     fn missing_and_blank_release_translations_follow_the_same_fallback() {
-        let release = json!({"notes":"source", "translations":{"en-US":"english","fr-FR":" \n","ja-JP":"japanese"}});
-        assert_eq!(notes_in("ja-JP", &release), "japanese");
+        let translated = release(&[
+            ("en-US", "english"),
+            ("fr-FR", " \n"),
+            ("ja-JP", "japanese"),
+        ]);
+        assert_eq!(notes_in("ja-JP", &translated), "japanese");
         for locale in ["fr-FR", "de-DE", "ru-RU", "es-ES", "ko-KR"] {
-            assert_eq!(notes_in(locale, &release), "english");
+            assert_eq!(notes_in(locale, &translated), "english");
         }
-        assert_eq!(notes_in("zh-CN", &release), "source");
-        assert_eq!(notes_in("zh-TW", &release), "source");
+        assert_eq!(notes_in("zh-CN", &translated), "source");
+        assert_eq!(notes_in("zh-TW", &translated), "source");
         assert_eq!(
-            notes_in(
-                "zh-TW",
-                &json!({"notes":"source","translations":{"zh-TW":"traditional"}})
-            ),
+            notes_in("zh-TW", &release(&[("zh-TW", "traditional")])),
             "traditional"
         );
-        assert_eq!(
-            notes_in(
-                "fr-FR",
-                &json!({"notes":"source","translations":{"en-US":""}})
-            ),
-            "source"
-        );
+        assert_eq!(notes_in("fr-FR", &release(&[("en-US", "")])), "source");
     }
 }

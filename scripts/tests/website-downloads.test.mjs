@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { assetLimit, buildRelease, downloadOrigin, filenames, repo } from "../../website/scripts/release.mjs";
 import { writeDistribution } from "../../website/scripts/distribution.mjs";
 import { verifyLocalDownloads, verifyOnlineDownloads } from "../../website/scripts/verify-downloads.mjs";
+import { pqFixture, pqSign } from "./pq-test-key.mjs";
 
 const hash = body => createHash("sha256").update(body).digest("hex");
 async function temporary(t) {
@@ -43,7 +44,7 @@ test("release building retains both channels through serialization and verifies 
   await mkdir(join(root, "scripts/lib"), { recursive: true });
   await mkdir(join(root, "resources"));
   const repoRoot = resolve(import.meta.dirname, "../..");
-  for (const file of ["scripts/release.mjs", "scripts/lib/release-notes.ts", "scripts/lib/console-language.mjs", "resources/changelog.json"])
+  for (const file of ["scripts/release.mjs", "scripts/lib/release-notes.ts", "scripts/lib/console-language.mjs", "scripts/lib/update-signature.mjs", "resources/changelog.json"])
     await copyFile(join(repoRoot, file), join(root, file));
   // A disposable minisign key exercises the real signature verifier without
   // reading a release secret or changing the installed application's public key.
@@ -51,15 +52,17 @@ test("release building retains both channels through serialization and verifies 
   const keyId = Buffer.alloc(8, 7);
   const prefix = Buffer.concat([Buffer.from("Ed"), keyId]);
   const publicPacket = Buffer.concat([prefix, Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url")]);
-  await writeFile(join(root, "resources/app.json"), JSON.stringify({
-    updater: { pubkey: Buffer.from(`untrusted comment: fixture\n${publicPacket.toString("base64")}\n`).toString("base64") },
-  }));
+  const pubkey = Buffer.from(`untrusted comment: fixture\n${publicPacket.toString("base64")}\n`).toString("base64");
   function signature(body, version) {
     const signed = sign(null, body, privateKey);
     const comment = `timestamp:0\tversion:${version}`;
     return Buffer.from(`untrusted comment: fixture\n${Buffer.concat([prefix, signed]).toString("base64")}\ntrusted comment: ${comment}\n${sign(null, Buffer.concat([signed, Buffer.from(comment)]), privateKey).toString("base64")}\n`).toString("base64");
   }
-  for (const [beta, hasArm64] of [["1.1.0-beta.1", false], ["1.0.0", false], ["1.1.0-beta.1", true]]) {
+  // The last run lists a throwaway post-quantum key and signs the beta with it;
+  // the stable release, signed before, has no such signature.
+  for (const [beta, hasArm64, pq] of [["1.1.0-beta.1", false, false], ["1.0.0", false, false], ["1.1.0-beta.1", true, false], ["1.1.0-beta.1", true, true]]) {
+    await writeFile(join(root, "resources/app.json"), JSON.stringify({ updater: { pubkey, ...(pq && { pqPubkeys: [pqFixture.publicKey] }) } }));
+    const pqSigned = (version, artifact, body) => (pq && version === beta ? { pqSignature: pqSign(artifact, version, body) } : {});
     const f = fixture(beta, hasArm64), upstream = new Map();
     upstream.set("https://api.github.com/repos/Ray-lea/Argus/releases/latest", JSON.stringify({ tag_name: "v1.0.0", published_at: "2026-01-01T00:00:00Z" }));
     for (const { version, files } of f.release.downloads) {
@@ -68,10 +71,12 @@ test("release building retains both channels through serialization and verifies 
     }
     for (const [channel, version] of [["latest", "1.0.0"], ["beta", beta]]) {
       const itemFiles = f.release.downloads.find(item => item.version === version).files;
-      const x64Platform = { url: itemFiles.installer.upstream, signature: signature(f.bodies.get(itemFiles.installer.url), version) };
+      const x64Body = f.bodies.get(itemFiles.installer.url);
+      const x64Platform = { url: itemFiles.installer.upstream, signature: signature(x64Body, version), ...pqSigned(version, "windows-x86_64-installer", x64Body) };
       const platforms = { "windows-x86_64": x64Platform, "windows-x86_64-nsis": x64Platform };
       if (hasArm64) {
-        const arm64Platform = { url: itemFiles.installerArm64.upstream, signature: signature(f.bodies.get(itemFiles.installerArm64.url), version) };
+        const arm64Body = f.bodies.get(itemFiles.installerArm64.url);
+        const arm64Platform = { url: itemFiles.installerArm64.upstream, signature: signature(arm64Body, version), ...pqSigned(version, "windows-aarch64-installer", arm64Body) };
         platforms["windows-aarch64"] = arm64Platform;
         platforms["windows-aarch64-nsis"] = arm64Platform;
       }
@@ -83,14 +88,30 @@ test("release building retains both channels through serialization and verifies 
       assert(upstream.has(url), `Unexpected upstream request: ${url}`);
       return response(upstream.get(url), url);
     });
-    const dist = join(root, `${beta}-${hasArm64 ? "dual" : "x64"}`);
+    const dist = join(root, `${beta}-${hasArm64 ? "dual" : "x64"}${pq ? "-pq" : ""}`);
     const dir = Object.fromEntries(["downloads", "updates", "www", "packages"].map(name => [name, join(dist, name)]));
     await mkdir(dir.updates, { recursive: true });
     const built = JSON.parse(JSON.stringify(await buildRelease(root, join(dist, "cache"), dir.downloads, dir.updates)));
+    if (pq) {
+      // Mirrored as they came: only the address changes.
+      const feed = JSON.parse(await readFile(join(dir.updates, "beta.json"), "utf8"));
+      const source = JSON.parse(upstream.get(`${repo}/releases/download/v1.0.0/beta.json`));
+      for (const key of ["windows-x86_64", "windows-aarch64-nsis"])
+        assert.equal(feed.platforms[key].pqSignature, source.platforms[key].pqSignature);
+      // One that does not match is checked, not passed along: the arm64 signature on the x64 installer.
+      const swapped = structuredClone(source);
+      swapped.platforms["windows-x86_64"].pqSignature = source.platforms["windows-aarch64"].pqSignature;
+      upstream.set(`${repo}/releases/download/v1.0.0/beta.json`, JSON.stringify(swapped));
+      await mkdir(join(dist, "rejected"));
+      await assert.rejects(buildRelease(root, join(dist, "cache"), dir.downloads, join(dist, "rejected")), error => /check-signature 1\.1\.0-beta\.1 \S+_x64-setup\.exe/.test(error.message));
+      upstream.set(`${repo}/releases/download/v1.0.0/beta.json`, JSON.stringify(source));
+    }
     assert.deepEqual(built.downloads.map(item => item.version), f.release.downloads.map(item => item.version));
     assert.equal(built.files.installer.url, f.release.files.installer.url);
     assert.equal(upstreamCalls.filter(url => url.endsWith(".exe")).length, f.bodies.size);
     await writeDistribution(repoRoot, dir, built);
+    for (const service of [dir.downloads, dir.updates])
+      assert.match(await readFile(join(service, "_headers"), "utf8"), /^  Strict-Transport-Security: max-age=\d+; includeSubDomains$/m);
     await verifyLocalDownloads(dist, built);
     const checked = [];
     await verifyOnlineDownloads(built, { ...quiet, request: async url => {

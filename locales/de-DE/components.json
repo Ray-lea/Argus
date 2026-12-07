@@ -3,12 +3,13 @@
     "tray": "Infobereich",
     "desktop": "Desktopanzeige",
     "taskbar": "Taskleistenanzeige",
+    "thresholds": "Schwellenwerte",
     "planned": "Weitere Komponenten"
   },
   "tray": {
     "icon": {
       "title": "Symbol im Infobereich",
-      "desc": "Verlauf zeigt die letzten CPU-Messwerte als Spalten, Anteil zeigt die aktuelle Auslastung als Punkteraster und Zahl als Prozentwert; alle drei werden ab 80 % bernsteinfarben. Läufer bewegt die Katze im Tempo der CPU-Auslastung und färbt sie nach der Speicherauslastung: ab 70 % bernsteinfarben, ab 90 % rot.",
+      "desc": "Verlauf zeigt die letzten CPU-Messwerte als Spalten, Anteil zeigt die aktuelle Auslastung als Punkteraster und Zahl als Prozentwert; alle drei werden nach den Schwellenwerten der CPU-Auslastung bernsteinfarben oder rot, standardmäßig ab 80 % bernsteinfarben. Läufer bewegt die Katze im Tempo der CPU-Auslastung und färbt sie nach der Speicherauslastung: ab 70 % bernsteinfarben, ab 90 % rot.",
       "logo": "App-Symbol",
       "load": "Verlauf",
       "share": "Anteil",
@@ -34,6 +35,7 @@
   "metrics": {
     "title": "Angezeigte Werte",
     "desc": "Ziehen Sie eine Kategorie oder einen Wert, um die Reihenfolge zu ändern. Bei mehreren GPUs, Datenträgern oder Netzwerkadaptern lassen sich die Werte für jedes Gerät einzeln auswählen.",
+    "taskbarDesc": "Ziehen Sie eine Kategorie oder einen Wert, um die Reihenfolge zu ändern. Bei mehreren GPUs, Datenträgern oder Netzwerkadaptern lassen sich die Werte für jedes Gerät einzeln auswählen. Um einen ausgewählten Wert auf der Taskleiste umzubenennen, bewegen Sie den Zeiger darauf und klicken Sie auf ⋯ daneben. Bei Datenträger- und Netzwerkraten tauscht ⇅, welcher der beiden Werte oben steht.",
     "group": {
       "cpu": "CPU",
       "memory": "Speicher",
@@ -241,7 +243,7 @@
     },
     "color": {
       "title": "Wertefarbe",
-      "desc": "Werte bei Beschriftungen nutzen standardmäßig die Textfarbe der Taskleiste oder die Gerätefarbe; hohe Werte bleiben bernsteinfarben.",
+      "desc": "Werte bei Beschriftungen nutzen standardmäßig die Textfarbe der Taskleiste oder die Gerätefarbe; hohe Werte bleiben bernsteinfarben, kritische rot.",
       "ink": "Einfarbig",
       "tone": "Farbig"
     },
@@ -255,6 +257,120 @@
     "opacity": {
       "title": "Deckkraft",
       "desc": "Deckkraft von Text und Kacheln der Taskleistenanzeige; das Fenster zeichnet keinen Hintergrund, die Taskleiste scheint durch."
+    },
+    "format": {
+      "title": "Zahlenformat",
+      "desc": "Schreibweise der Werte in der Taskleistenanzeige; die Desktopanzeige bleibt unverändert.",
+      "standard": {
+        "title": "Standard",
+        "desc": "Wie in der Desktopanzeige"
+      },
+      "compact": {
+        "title": "Kompakt",
+        "desc": "Datenraten nur mit dem Anfangsbuchstaben der Einheit"
+      },
+      "steady": {
+        "title": "Geglättet",
+        "desc": "Mittelwert der letzten 3 Messwerte"
+      },
+      "custom": "Benutzerdefiniert",
+      "unfold": "Optionen anzeigen",
+      "fold": "Optionen ausblenden",
+      "brief": {
+        "title": "Schreibweise der Datenraten",
+        "desc": "Die Kurzform lässt B und /s weg und behält nur den Anfangsbuchstaben der Einheit."
+      },
+      "megabytes": {
+        "title": "Kleinste Einheit der Datenraten",
+        "desc": "Mit {unit} erscheinen auch Datenraten unter 1 {unit} in {unit}.",
+        "auto": "Automatisch"
+      },
+      "decimals": {
+        "title": "Nachkommastellen",
+        "desc": "Nachkommastellen von Prozenten, Temperaturen und Datenraten; Automatisch entspricht der Desktopanzeige.",
+        "auto": "Automatisch",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Prozentzeichen",
+        "desc": "Ausgeblendet stehen Prozente als bloße Zahlen.",
+        "show": "Anzeigen",
+        "hide": "Ausblenden"
+      },
+      "average": {
+        "title": "Glättung",
+        "desc": "Zeigt den Mittelwert der letzten Messwerte; Erfassung, Schwellenwerte und Verlauf bleiben unverändert.",
+        "off": "Aus",
+        "two": "Mittel aus 2",
+        "three": "Mittel aus 3"
+      },
+      "summary": {
+        "brief": "Kurze Datenraten",
+        "megabytes": "Mindestens {unit}",
+        "whole": "Ganze Zahlen",
+        "tenths": "1 Nachkommastelle",
+        "bare": "Ohne %-Zeichen"
+      }
+    },
+    "name": {
+      "open": "Auf der Taskleiste umbenennen",
+      "label": "Name auf der Taskleiste",
+      "hint": "Gilt nur für die Taskleistenanzeige, höchstens {max} Zeichen. Ohne Eingabe wird der Standardname verwendet.",
+      "preview": "Vorschau",
+      "reset": "Standardnamen wiederherstellen",
+      "shown": "„{name}“"
+    },
+    "cut": {
+      "title": {
+        "one": "Kein Platz auf der Taskleiste für {count} weiteren Wert",
+        "other": "Kein Platz auf der Taskleiste für {count} weitere Werte"
+      },
+      "hint": "Rechtsklick, um die Reihenfolge zu ändern oder Werte zu entfernen",
+      "note": {
+        "one": "Kein Platz auf der Taskleiste: {count} gestrichelt umrandeter Wert wird nicht angezeigt",
+        "other": "Kein Platz auf der Taskleiste: {count} gestrichelt umrandete Werte werden nicht angezeigt"
+      },
+      "tag": "Nicht angezeigt"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatur",
+        "clock": "Takt",
+        "power": "Leistung",
+        "used": "In Verwendung",
+        "available": "Verfügbar",
+        "committed": "Zugesichert",
+        "memory": "Speicher",
+        "read": "Lesen",
+        "write": "Schreiben",
+        "connection": "Verbindung",
+        "kind": "Typ",
+        "link": "Geschwindigkeit"
+      },
+      "received": "Empfangen",
+      "sent": "Gesendet",
+      "busiestDisk": "Am aktivsten: {disk}",
+      "rest": {
+        "one": "{count} weiterer Prozess",
+        "other": "{count} weitere Prozesse"
+      },
+      "idle": "Kein Prozess nutzt es gerade",
+      "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
+      "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
+      "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
+      "more": "Weitere Aktionen",
+      "performance": "In Leistung öffnen",
+      "history": "Verlauf anzeigen"
+    },
+    "swap": {
+      "label": "Reihenfolge tauschen",
+      "undo": "Standardreihenfolge wiederherstellen"
+    },
+    "font": {
+      "title": "Schriftart",
+      "desc": "Schriftart der Taskleistenanzeige, unabhängig von der Schriftart der Oberfläche, für alle vier Stile. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
+      "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
     }
   },
   "planned": {
@@ -279,5 +395,20 @@
     "rightPanel": "Rechtsklick: Schnellfenster öffnen",
     "rightMenu": "Rechtsklick: Menü öffnen",
     "update": "Version {version}"
+  },
+  "thresholds": {
+    "title": "Hoch und kritisch",
+    "desc": "Werte werden bei „Hoch“ bernsteinfarben und bei „Kritisch“ rot, in der Desktopanzeige wie in der Taskleistenanzeige; das Infobereichssymbol folgt der Zeile CPU-Auslastung. Dauer: Ein Wert wechselt die Farbe erst, nachdem er einen Schwellenwert so lange überschritten hat, und wechselt zurück, sobald er etwas darunter liegt.",
+    "reading": "Messwert",
+    "now": "Aktuell",
+    "high": "Hoch",
+    "critical": "Kritisch",
+    "hold": "Dauer",
+    "atOnce": "Sofort",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Standardwerte wiederherstellen",
+    "resetAll": "Alle Standardwerte wiederherstellen",
+    "note": "Die Datenträgertemperatur folgt der vom Datenträger gemeldeten Warntemperatur, ohne Meldung 70 °C; die Akkuladung zählt nur im Akkubetrieb; Netzwerkraten haben keinen Schwellenwert, sofern keiner festgelegt ist."
   }
 }

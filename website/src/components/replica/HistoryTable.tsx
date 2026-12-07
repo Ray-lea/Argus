@@ -6,7 +6,7 @@ import { store, useShared } from "./store";
 import { Button, Segments, Select } from "./widgets";
 import { Icon, ProcessIcon } from "./icons";
 import { memory, processes, readings, heat, percent, type Process } from "./model";
-import { asleep, clock, durationLabel, fill, momentLabel, monthDay, rangeLabel, type Span } from "./historyTime";
+import { asleep, clock, durationLabel, fill, momentLabel, rangeLabel, type Span } from "./historyTime";
 import { byteRate, thousands, type ProcessKey } from "./metrics";
 import type { MenuEntry } from "./Pages";
 import { company } from "./Columns";
@@ -295,8 +295,9 @@ export function HistoryTable({
     [open, setOpen] = useState<string[]>([]),
     [folded, setFolded] = useState<string[]>([]);
   const all = mode === "range" ? RANGE : MOMENT;
-  const keys = shownKeys[mode] ?? all.filter((c) => c.shown).map((c) => c.key);
-  const shown = all.filter((c) => keys.includes(c.key));
+  const activeKeys = shownKeys[mode];
+  const keys = useMemo(() => activeKeys ?? all.filter((c) => c.shown).map((c) => c.key), [all, activeKeys]);
+  const shown = useMemo(() => all.filter((c) => keys.includes(c.key)), [all, keys]);
   const labels = mode === "range" ? rangeLabels : momentLabels;
   const sortKey = sort === "name" || shown.some((c) => c.key === sort) ? sort : "cpu";
   const [start, end] = span;
@@ -360,26 +361,28 @@ export function HistoryTable({
       });
     return out;
   }, [mode, mode === "range" ? start : at, mode === "range" ? end : at, view[0], view[1], live_, alive, trend]);
-  const additive = (c: Column) => c.additive;
   const aggregate = (list: Row[]) =>
     Object.fromEntries(
-      shown.map((c) => [c.key, additive(c) ? list.reduce((s, r) => s + r.values[c.key], 0) : Math.max(...list.map((r) => r.values[c.key]))]),
+      shown.map((c) => [c.key, c.additive ? list.reduce((s, r) => s + r.values[c.key], 0) : Math.max(...list.map((r) => r.values[c.key]))]),
     );
-  const groupsByName = new Map<string, Row[]>();
-  for (const row of rows) {
-    if (!row.p.exe.toLowerCase().includes(query.trim().toLowerCase())) continue;
-    const g = groupsByName.get(row.p.exe);
-    if (g) g.push(row);
-    else groupsByName.set(row.p.exe, [row]);
-  }
-  const sorted = [...groupsByName]
-    .map(([name, list]) => ({
-      name,
-      rows: list,
-      trend: list[0].trend.map((_, i) => list.reduce((n, r) => n + (Number.isFinite(r.trend[i]) ? r.trend[i] : 0), 0)),
-      values: aggregate(list),
-    }))
-    .sort((a, b) => (sortKey === "name" ? a.name.localeCompare(b.name) : a.values[sortKey] - b.values[sortKey]) * (desc ? -1 : 1));
+  const sorted = useMemo(() => {
+    const groupsByName = new Map<string, Row[]>();
+    const needle = query.trim().toLowerCase();
+    for (const row of rows) {
+      if (needle && !row.p.exe.toLowerCase().includes(needle)) continue;
+      const g = groupsByName.get(row.p.exe);
+      if (g) g.push(row);
+      else groupsByName.set(row.p.exe, [row]);
+    }
+    return [...groupsByName]
+      .map(([name, list]) => ({
+        name,
+        rows: list,
+        trend: list[0].trend.map((_, i) => list.reduce((n, r) => n + (Number.isFinite(r.trend[i]) ? r.trend[i] : 0), 0)),
+        values: aggregate(list),
+      }))
+      .sort((a, b) => (sortKey === "name" ? a.name.localeCompare(b.name) : a.values[sortKey] - b.values[sortKey]) * (desc ? -1 : 1));
+  }, [rows, query, shown, sortKey, desc]);
   const changeSort = (key: string) => {
     setDesc(key === sortKey ? !desc : key !== "name");
     setSort(key);
@@ -603,8 +606,10 @@ export function HistoryTable({
       </div>
       <div className="a-table" style={{ "--cols": cols } as CSSProperties}>
         <div className="a-thead" role="row">
-          <button className="a-th h-name-head" aria-sort={sortKey === "name" ? (desc ? "descending" : "ascending") : "none"} onClick={() => changeSort("name")}>
-            {"名称" + (sortKey === "name" ? (desc ? " ↓" : " ↑") : "")}
+          <button className="a-th h-name-head" data-i18n="column" aria-sort={sortKey === "name" ? (desc ? "descending" : "ascending") : "none"} onClick={() => changeSort("name")}>
+            {/* The arrow stays apart so that the name is translated alone. */}
+            名称
+            {sortKey === "name" ? (desc ? " ↓" : " ↑") : ""}
           </button>
           {showTrend && (
             <span className="a-th" title="所选范围内的变化，读数与最上方的轨道一致">{`趋势 · ${trendNames[trend]}`}</span>
@@ -616,7 +621,8 @@ export function HistoryTable({
               key={c.key}
               onClick={() => changeSort(c.key)}
             >
-              {labels[c.key] + (sortKey === c.key ? (desc ? " ↓" : " ↑") : "")}
+              {labels[c.key]}
+              {sortKey === c.key ? (desc ? " ↓" : " ↑") : ""}
             </button>
           ))}
         </div>
@@ -629,7 +635,7 @@ export function HistoryTable({
       </div>
       <footer className="a-busy-note">
         <span>
-          最早的记录 <b translate="no">{`${monthDay(-30 * 86400 + 9000)} ${clock(-30 * 86400 + 9000, false)}`}</b>
+          最早的记录 <b translate="no">{momentLabel(-30 * 86400 + 9000, false)}</b>
         </span>
         {recording.enabled ? (
           <span>通常每 5 秒记录一次，后台采样较慢时按实际间隔记录。最近 10 分钟保留每次采样的读数。</span>

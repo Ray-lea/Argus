@@ -6,6 +6,7 @@
     "privilege": "权限",
     "motion": "动画",
     "data": "数据与历史",
+    "ai": "AI 访问",
     "rules": "规则",
     "update": "更新"
   },
@@ -38,14 +39,14 @@
   },
   "language": {
     "title": "界面语言",
-    "error": "无法切换语言：{error}"
+    "notSaved": "已切换语言，但未能保存此设置，下次启动 Argus 时可能恢复原语言。{error}"
   },
   "theme": {
     "title": "主题",
     "system": "跟随系统",
     "light": "浅色",
     "dark": "深色",
-    "error": "无法切换主题：{error}"
+    "notSaved": "已切换主题，但未能保存此设置，下次启动 Argus 时可能恢复原主题。{error}"
   },
   "navigation": {
     "title": "导航栏位置",
@@ -650,6 +651,13 @@
     "scaleDesc": "整体调整文字、图标与控件，范围 80%–150%。",
     "fontTitle": "字体大小",
     "fontDesc": "基础字号 11–20 px，标题与辅助文字按比例调整。",
+    "familyTitle": "界面字体",
+    "familyDesc": "用于全部界面文字；字体缺少的字符改用系统字体显示。",
+    "monoTitle": "等宽字体",
+    "monoDesc": "用于路径、命令行、网络地址与端口。",
+    "fontDefault": "默认（{name}）",
+    "fontMissing": "未找到字体“{name}”，正在使用默认字体。",
+    "fontUnsuitable": "字体“{name}”无法显示界面文字，正在使用默认字体。",
     "reset": "恢复默认",
     "saveFailed": "无法保存界面偏好到应用配置，请检查配置目录是否可写。"
   },
@@ -657,5 +665,55 @@
     "title": "资源泄漏提示",
     "desc": "在进程页标出可能泄漏句柄或进程的程序。",
     "restore": "恢复 {count} 个已忽略的程序"
+  },
+  "ai": {
+    "title": "允许 AI 客户端访问",
+    "desc": "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。",
+    "scope": "不提供命令行、窗口标题、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。",
+    "guide": "使用说明",
+    "error": "无法保存设置：{error}",
+    "state": {
+      "on": "已开启",
+      "off": "已关闭",
+      "failed": "开启失败",
+      "checking": "正在检查"
+    },
+    "status": {
+      "title": "访问状态",
+      "off": "未开启，AI 客户端无法连接。",
+      "waiting": "正在等待 AI 客户端连接。",
+      "last": "上次访问：{client}，{time}",
+      "unknownClient": "AI 客户端",
+      "failed": "无法创建本机管道（错误 {code}），可关闭后重新开启。"
+    },
+    "client": {
+      "title": "客户端配置",
+      "desc": "在 AI 客户端的 MCP 设置中添加以下命令（stdio）。客户端读取数据时 Argus 需保持运行。",
+      "copyConfig": "复制配置",
+      "copyCommand": "复制命令",
+      "config": "MCP 配置",
+      "command": "启动命令"
+    },
+    "prompt": {
+      "title": "交给 AI 配置",
+      "desc": "复制以下指令，发送给可执行命令或编辑文件的 AI 客户端，由其将 Argus 写入自身的 MCP 配置。",
+      "copy": "复制指令",
+      "what": "AI 指令",
+      "text": "请将 Argus 添加为本机的 MCP 服务器（名称 argus，传输方式 stdio，命令 `{program}`，参数 `{args}`），写入当前 AI 客户端的 MCP 配置，并说明如何重新加载使其生效。"
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "选择界面文字使用的字体，单击“应用”后立即生效。",
+    "monoDesc": "选择路径、命令行与网络地址使用的字体，列表仅含等宽字体。",
+    "taskbarDesc": "选择任务栏监控文字使用的字体，单击“应用”后立即生效。",
+    "search": "搜索字体",
+    "loading": "正在读取已安装的字体…",
+    "noMatch": "没有匹配的字体",
+    "sampleTitle": "进程与性能",
+    "sample": "实时查看进程、性能与历史记录，找出占用资源的程序。",
+    "lacksScript": "此字体不含界面语言的全部字符，缺少的字符改用系统字体显示。",
+    "proportionalDigits": "此字体的数字宽度不一，读数变化时可能左右晃动。",
+    "notMonospaced": "此字体并非等宽字体，路径与地址中的字符不会逐列对齐。",
+    "apply": "应用"
   }
 }

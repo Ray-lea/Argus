@@ -501,7 +501,6 @@ impl Desktop {
             format!("{} {}", label("common.resource.gpu"), device.index),
             Some(model_name.clone()),
             None,
-            cx,
         )];
         if engines.len() > 1 {
             // The drop-down list opens under the button, not at the pointer.
@@ -887,7 +886,6 @@ impl Desktop {
                     format!("{}", f64::from(gpu.util).round()),
                     Some("%".into()),
                     Some(label(&format!("performance.gpu.utilSource.{source}"))),
-                    cx,
                 ),
             ),
             self.stat(
@@ -895,14 +893,12 @@ impl Desktop {
                 gb_pair(gpu.dedicated_used as f64, info.dedicated_total as f64),
                 Some(gb_symbol()),
                 None,
-                cx,
             ),
             self.stat(
                 label("performance.gpu.sharedMemory"),
                 gb_pair(gpu.shared_used as f64, info.shared_total as f64),
                 Some(gb_symbol()),
                 None,
-                cx,
             ),
         ];
         if let Some(celsius) = gpu.temperature.map(f64::from) {
@@ -911,7 +907,6 @@ impl Desktop {
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-                cx,
             ));
         }
         if let Some(rpm) = gpu.fan_rpm.map(f64::from) {
@@ -920,7 +915,6 @@ impl Desktop {
                 theme::count(rpm),
                 Some("RPM".into()),
                 None,
-                cx,
             ));
         }
         // Figures with an optional explanation: (id, title, value, unit, hint).
@@ -1002,7 +996,7 @@ impl Desktop {
             ));
         }
         for (id, title, value, unit, hint) in figures {
-            let stat = self.stat(label(title), value, Some(unit.into()), None, cx);
+            let stat = self.stat(label(title), value, Some(unit.into()), None);
             stats.push(self.hinted(id, hint.map(label), stat));
         }
         if let Some(watts) = gpu.board_power.map(f64::from) {
@@ -1011,7 +1005,6 @@ impl Desktop {
                 charts::watts(watts),
                 Some("W".into()),
                 None,
-                cx,
             ));
         } else if let Some(percent) = gpu.power.map(f64::from).filter(|v| *v != 0.) {
             stats.push(self.stat(
@@ -1019,7 +1012,6 @@ impl Desktop {
                 format!("{}", percent.round()),
                 Some("% TDP".into()),
                 None,
-                cx,
             ));
         }
         let plain = |value: String| div().child(value).into_any_element();
@@ -1133,16 +1125,24 @@ impl Desktop {
                     } else {
                         "performance.gpu.noLimit"
                     });
-                    let occurred = if limit.occurred {
-                        format!(" ({})", label("performance.gpu.limitOccurred"))
-                    } else {
-                        String::new()
-                    };
                     let reason = label(&format!(
                         "performance.gpu.limitReasons.{}",
                         limit.reason.as_str()
                     ));
-                    format!("{reason}: {state}{occurred}")
+                    if limit.occurred {
+                        tr!(
+                            "performance.gpu.limitDetailOccurred",
+                            reason = reason,
+                            state = state,
+                            occurred = label("performance.gpu.limitOccurred")
+                        )
+                    } else {
+                        tr!(
+                            "performance.gpu.limitDetail",
+                            reason = reason,
+                            state = state
+                        )
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join("\n");

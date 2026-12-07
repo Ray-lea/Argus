@@ -1,0 +1,814 @@
+//! The thresholds: when the readings of the monitors and the tray icon
+//! count as high (amber) or critical (red), and how long a value must stay
+//! past a limit before its colour changes. One table, a row for each
+//! metric with limits (`Metric::LIMITED`): its value now, coloured as the
+//! monitors colour it at once, its limits and its hold.
+use super::*;
+use crate::frontend::monitors::{Gauge, Level, MonitorPatch, metric_key, pair_level};
+use crate::frontend::widgets::{ButtonExt, Field};
+use crate::settings::{LIMIT_HOLDS, Limit, ThresholdsPatch};
+use argus_view_logic::heat::{HIGH, LOW_BATTERY};
+use argus_view_logic::units::{ByteUnit, MEGA};
+
+/// The columns' widths beside the reading's name, a limit's box and what
+/// comes before it (a check box, a "≤").
+const NOW: f32 = 80.;
+const LIMIT: f32 = 142.;
+const HOLD: f32 = 96.;
+const RESET: f32 = 28.;
+const BOX: f32 = 60.;
+const LEAD: f32 = 30.;
+/// The least width of a reading's name, beside its limits on one line: the
+/// whole row then fits the page at the window's default width.
+const NAME: f32 = 110.;
+/// Between a row's columns, and between its lines once it wraps.
+const GAP: f32 = 8.;
+/// Before a row's limits: on a line of their own, they start under the
+/// name past its dot.
+const INDENT: f32 = 16.;
+/// The dot of a reading's colour before its name.
+const DOT: f32 = 8.;
+
+/// A row's reading and its value now, `name` wide at least (every row's
+/// the same, see `threshold_table`). Its limits ([`limits_part`]) go on a
+/// line of their own where the row has no room for both.
+fn reading_part(name: impl IntoElement, now: impl IntoElement, name_width: f32) -> Div {
+    div()
+        .flex_1()
+        .flex_basis(px(name_width + GAP + NOW))
+        .min_w(px(name_width + GAP + NOW))
+        .flex()
+        .items_center()
+        .gap(px(GAP))
+        .child(name)
+        .child(now)
+}
+
+/// What a metric's row is called: its device ("CPU") and its reading on it
+/// ("温度"), as the monitors' readings are named on this page.
+fn reading_names(metric: Metric) -> (String, String) {
+    let device = match metric {
+        Metric::Cpu | Metric::CpuTemperature => label("components.metrics.group.cpu"),
+        Metric::Memory => label("components.metrics.group.memory"),
+        Metric::Gpu | Metric::GpuTemperature | Metric::GpuMemory => {
+            label("components.metrics.group.gpu")
+        }
+        Metric::DiskActive | Metric::DiskTemperature => label("components.metrics.group.disk"),
+        Metric::Network => label("components.metrics.group.network"),
+        _ => label("components.metric.battery.name"),
+    };
+    let option = label(&format!("components.metric.{}.option", metric_key(metric)));
+    (device, option)
+}
+
+/// A row's limits, its hold and its reset, kept together.
+fn limits_part(cells: impl IntoIterator<Item = AnyElement>) -> Div {
+    div()
+        .flex_none()
+        .ml(px(INDENT))
+        .flex()
+        .items_center()
+        .gap(px(GAP))
+        .children(cells)
+}
+/// A row's height.
+const ROW: f32 = 44.;
+
+/// What a metric's limits are measured in.
+#[derive(Clone, Copy, PartialEq)]
+enum Unit {
+    Percent,
+    Celsius,
+    /// Bytes a second, shown in megabytes or megabits a second.
+    Rate,
+}
+
+impl Unit {
+    fn of(metric: Metric) -> Self {
+        match metric {
+            Metric::CpuTemperature | Metric::GpuTemperature | Metric::DiskTemperature => {
+                Unit::Celsius
+            }
+            Metric::Network => Unit::Rate,
+            _ => Unit::Percent,
+        }
+    }
+
+    /// The largest figure a box takes.
+    fn most(self) -> f64 {
+        match self {
+            Unit::Percent => 100.,
+            Unit::Celsius => 150.,
+            Unit::Rate => 1_000_000.,
+        }
+    }
+}
+
+/// Which limit a box holds.
+#[derive(Clone, Copy, PartialEq)]
+enum Edge {
+    High,
+    Critical,
+}
+
+/// What a limit's box is kept by (`overlay.inputs`).
+fn box_key(metric: Metric, edge: Edge) -> String {
+    let edge = match edge {
+        Edge::High => "high",
+        Edge::Critical => "critical",
+    };
+    format!("limit-{}-{edge}", metric_key(metric))
+}
+
+/// The high limit a metric keeps with none set; none for a disk's
+/// temperature (its own warning temperature) and a rate (none at all).
+fn built_in(metric: Metric) -> Option<f64> {
+    match metric {
+        Metric::Battery => Some(LOW_BATTERY),
+        Metric::DiskTemperature | Metric::Network => None,
+        _ => Some(HIGH),
+    }
+}
+
+/// What a rate's figure stands for, in bytes a second, and what it is
+/// called: megabytes as the byte units count them, or megabits.
+fn rate_scale(bits: bool) -> (f64, String) {
+    if bits {
+        (1_000_000. / 8., "Mbps".into())
+    } else {
+        let units = ByteUnit::current();
+        (units.multiple(MEGA), units.rate_symbol(MEGA).to_string())
+    }
+}
+
+/// Whether a box's text changes the limit `set`: anything but the limit as
+/// written for `scale`. A box left as filled saves nothing, so a rate rounded
+/// for display never replaces the limit it shows.
+fn edits(text: &str, set: Option<f64>, scale: f64) -> bool {
+    text != written_limit(set, scale)
+}
+
+fn written_limit(value: Option<f64>, scale: f64) -> String {
+    let Some(value) = value else {
+        return String::new();
+    };
+    let figure = value / scale;
+    if (figure - figure.round()).abs() < 0.05 {
+        crate::regional::number!("{:.0}", figure.round())
+    } else {
+        crate::regional::number!("{figure:.1}")
+    }
+}
+
+/// The value now: a single value's text, or a pair's faster rate with its
+/// mark, and the level it reaches.
+fn now_text(gauge: &Gauge) -> (String, Level) {
+    match gauge.parts.as_slice() {
+        [part] => (part.text.clone(), gauge.level),
+        parts => {
+            let faster = (0..parts.len())
+                .max_by(|a, b| {
+                    let rate = |at: &usize| parts[*at].value.unwrap_or(0.);
+                    rate(a).total_cmp(&rate(b))
+                })
+                .unwrap_or(0);
+            let part = &parts[faster];
+            (
+                format!("{} {}", part.mark, part.text),
+                pair_level(gauge, faster),
+            )
+        }
+    }
+}
+
+impl Desktop {
+    /// The thresholds section: the table of limits.
+    pub(super) fn threshold_cards(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if self.monitors.threshold_rate_scale != Some(rate_scale(self.bits()).0) {
+            self.refill_limit_boxes(window, cx);
+        }
+        let body = self.threshold_table(window, cx);
+        vec![self.setting_with_body(
+            "thresholds",
+            "WarningIcon",
+            "components.thresholds.title",
+            "components.thresholds.desc",
+            body,
+        )]
+    }
+
+    /// A metric's limits as set: the default (the built-in ones) when none.
+    fn set_limit(&self, metric: Metric) -> Limit {
+        self.held
+            .settings
+            .thresholds
+            .0
+            .get(&metric.name())
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn limit_scale(&self, metric: Metric) -> f64 {
+        match Unit::of(metric) {
+            Unit::Rate => rate_scale(self.bits()).0,
+            _ => 1.,
+        }
+    }
+
+    fn limit_text(&self, metric: Metric, value: Option<f64>) -> String {
+        written_limit(value, self.limit_scale(metric))
+    }
+
+    /// The limit a box's text gives: none for an empty box, an error for
+    /// text that is no figure in range.
+    fn limit_value(&self, metric: Metric, text: &str) -> Result<Option<f64>, ()> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let figure: f64 = text.replace(',', ".").parse().map_err(|_| ())?;
+        let unit = Unit::of(metric);
+        if !figure.is_finite() || figure < 0. || figure > unit.most() {
+            return Err(());
+        }
+        let figure = (figure * 10.).round() / 10.;
+        Ok(Some(figure * self.limit_scale(metric)))
+    }
+
+    /// The critical limit offered as it is turned on.
+    fn offered_critical(&self, metric: Metric) -> f64 {
+        match metric {
+            Metric::Battery => 10.,
+            Metric::Network => {
+                self.set_limit(metric)
+                    .high
+                    .unwrap_or_else(|| self.offered_rate())
+                    * 4.
+            }
+            _ => 95.,
+        }
+    }
+
+    /// The rate limit offered as it is turned on: 5 in the box's unit.
+    fn offered_rate(&self) -> f64 {
+        5. * rate_scale(self.bits()).0
+    }
+
+    fn save_limit(
+        &mut self,
+        metric: Metric,
+        limit: Limit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let limit = limit.sanitized();
+        if limit == self.set_limit(metric) {
+            return;
+        }
+        self.change_monitor(
+            MonitorPatch::Thresholds(ThresholdsPatch {
+                limits: [(metric.name(), Some(limit))].into(),
+                ..Default::default()
+            }),
+            window,
+            cx,
+        );
+    }
+
+    /// Puts `text` in a limit's box, where it has one.
+    fn fill_box(
+        &mut self,
+        metric: Metric,
+        edge: Edge,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(input) = self.overlay.inputs.get(&box_key(metric, edge)).cloned()
+            && input.read(cx).value() != text.as_str()
+        {
+            input.update(cx, |state, cx| state.set_value(text, window, cx));
+        }
+    }
+
+    /// Puts the limits as set into the boxes not being typed in, after they
+    /// changed elsewhere than in their boxes (a test's control) or the rate
+    /// units changed. A rate box being typed in is refilled too when its
+    /// units change: its text was written for the old ones.
+    pub(in crate::frontend) fn refill_limit_boxes(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let scale = self.limit_scale(Metric::Network);
+        let units_changed = self.monitors.threshold_rate_scale.replace(scale) != Some(scale);
+        for metric in Metric::LIMITED {
+            let set = self.set_limit(metric);
+            for (edge, value) in [(Edge::High, set.high), (Edge::Critical, set.critical)] {
+                let typing = self
+                    .overlay
+                    .inputs
+                    .get(&box_key(metric, edge))
+                    .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window));
+                if !typing || (metric == Metric::Network && units_changed) {
+                    let text = self.limit_text(metric, value);
+                    self.fill_box(metric, edge, text, window, cx);
+                }
+            }
+        }
+    }
+
+    /// Saves what a limit's box holds, as Enter is pressed or it is left; a
+    /// figure out of range puts back the limit as set. A high limit typed
+    /// as the built-in one is the built-in one. A box still holding the
+    /// limit as set, refilled when the rate units change, saves nothing.
+    fn save_limit_box(
+        &mut self,
+        metric: Metric,
+        edge: Edge,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(input) = self.overlay.inputs.get(&box_key(metric, edge)).cloned() else {
+            return;
+        };
+        let text = input.read(cx).value().to_string();
+        let mut limit = self.set_limit(metric);
+        let set = match edge {
+            Edge::High => limit.high,
+            Edge::Critical => limit.critical,
+        };
+        if !edits(&text, set, self.limit_scale(metric)) {
+            return;
+        }
+        let kept = match self.limit_value(metric, &text) {
+            Ok(value) => {
+                match edge {
+                    Edge::High => {
+                        limit.high = value.filter(|value| Some(*value) != built_in(metric))
+                    }
+                    Edge::Critical => limit.critical = value,
+                }
+                true
+            }
+            Err(()) => false,
+        };
+        let shown = match edge {
+            Edge::High => limit.high,
+            Edge::Critical => limit.critical,
+        };
+        let shown = self.limit_text(metric, shown);
+        self.fill_box(metric, edge, shown, window, cx);
+        if kept {
+            self.save_limit(metric, limit, window, cx);
+        }
+    }
+
+    /// A limit's box, made once and kept: Enter or leaving it saves it.
+    fn limit_box(
+        &mut self,
+        metric: Metric,
+        edge: Edge,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        let key = box_key(metric, edge);
+        if let Some(input) = self.overlay.inputs.get(&key).cloned() {
+            return input;
+        }
+        let set = self.set_limit(metric);
+        let text = self.limit_text(
+            metric,
+            match edge {
+                Edge::High => set.high,
+                Edge::Critical => set.critical,
+            },
+        );
+        let input = cx.new(|cx| {
+            let mut state = InputState::new(window, cx);
+            state.set_value(text, window, cx);
+            state
+        });
+        self.subscriptions.push(cx.subscribe_in(
+            &input,
+            window,
+            move |this, _, event, window, cx| match event {
+                InputEvent::PressEnter { .. } | InputEvent::Blur => {
+                    this.save_limit_box(metric, edge, window, cx);
+                    cx.notify();
+                }
+                _ => {}
+            },
+        ));
+        self.overlay.inputs.insert(key, input.clone());
+        input
+    }
+
+    /// Turns a limit on, at the value offered, or off.
+    fn toggle_limit(
+        &mut self,
+        metric: Metric,
+        edge: Edge,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut limit = self.set_limit(metric);
+        let value = match edge {
+            Edge::High => {
+                limit.high = match limit.high {
+                    Some(_) => None,
+                    None => Some(self.offered_rate()),
+                };
+                limit.high
+            }
+            Edge::Critical => {
+                limit.critical = match limit.critical {
+                    Some(_) => None,
+                    None => Some(self.offered_critical(metric)),
+                };
+                limit.critical
+            }
+        };
+        let text = self.limit_text(metric, value);
+        self.fill_box(metric, edge, text, window, cx);
+        self.save_limit(metric, limit, window, cx);
+    }
+
+    /// Puts back a metric's built-in limits, or every metric's.
+    fn reset_limits(
+        &mut self,
+        metric: Option<Metric>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let patch = match metric {
+            Some(metric) => ThresholdsPatch {
+                limits: [(metric.name(), None)].into(),
+                ..Default::default()
+            },
+            None => ThresholdsPatch {
+                reset: true,
+                ..Default::default()
+            },
+        };
+        for each in Metric::LIMITED {
+            if metric.is_none_or(|metric| metric == each) {
+                for edge in [Edge::High, Edge::Critical] {
+                    self.fill_box(each, edge, String::new(), window, cx);
+                }
+            }
+        }
+        self.change_monitor(MonitorPatch::Thresholds(patch), window, cx);
+    }
+
+    /// The limits' table: a header, a row for each metric with limits, and
+    /// a line of notes with the button that puts back every limit.
+    fn threshold_table(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let now = self.preview_gauges(&Metric::LIMITED.map(Reading::from));
+        // Room for the longest name: where it does not fit beside the
+        // limits, every row's limits go on a line of their own (in some
+        // languages already at the window's default width) rather than the
+        // name being cut.
+        let font = theme::font(13.);
+        let name_width = Metric::LIMITED.iter().fold(NAME, |width, metric| {
+            let (device, option) = reading_names(*metric);
+            let text = theme::text_width(&device, font, window, cx)
+                + theme::text_width(&option, font, window, cx);
+            width.max(DOT + 2. * GAP + f32::from(text.ceil()))
+        });
+        // A column's heading, after a dot of its colour where it has one.
+        let head = |key: &str, width: f32, dot: Option<Hsla>| {
+            div()
+                .w(px(width))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .children(dot.map(|color| div().size(px(8.)).rounded_full().bg(color)))
+                .child(label(key))
+        };
+        // Wraps as the rows do, so that its headings stay over their columns.
+        let header = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .min_h(px(30.))
+            .py(px(6.))
+            .px(px(8.))
+            .gap(px(GAP))
+            .border_b_1()
+            .border_color(p.stroke)
+            .text_size(theme::font(12.))
+            .text_color(p.faint)
+            .child(reading_part(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(label("components.thresholds.reading")),
+                head("components.thresholds.now", NOW, None).justify_end(),
+                name_width,
+            ))
+            .child(limits_part([
+                head("components.thresholds.high", LIMIT, Some(p.heat)).into_any_element(),
+                head("components.thresholds.critical", LIMIT, Some(p.danger)).into_any_element(),
+                head("components.thresholds.hold", HOLD, None).into_any_element(),
+                div().w(px(RESET)).flex_none().into_any_element(),
+            ]));
+        let rows = Metric::LIMITED
+            .iter()
+            .zip(&now)
+            .map(|(metric, gauge)| self.threshold_row(*metric, gauge, name_width, window, cx))
+            .collect::<Vec<_>>();
+        let any_set = !self.held.settings.thresholds.0.is_empty();
+        let reset_all = self
+            .btn_small(
+                "thresholds-reset",
+                label("components.thresholds.resetAll"),
+                None,
+                Tone::Plain,
+            )
+            .inert(!any_set)
+            .child(crate::frontend::layout::anchor_probe(
+                "thresholds-reset",
+                self.nav.anchors.clone(),
+            ))
+            .on_click(cx.listener(|this, _, window, cx| this.reset_limits(None, window, cx)));
+        let footer = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .pt(px(10.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint)
+                    .child(label("components.thresholds.note")),
+            )
+            .child(reset_all);
+        div()
+            .flex()
+            .flex_col()
+            .text_size(theme::font(13.))
+            .child(header)
+            .children(rows)
+            .child(footer)
+            .into_any_element()
+    }
+
+    /// A metric's row: its name (`name_width` at least), its value now, its
+    /// limits, its hold, and a button to put back its built-in limits once
+    /// any is set.
+    fn threshold_row(
+        &mut self,
+        metric: Metric,
+        gauge: &Gauge,
+        name_width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let key = metric_key(metric);
+        let set = self.set_limit(metric);
+        let unit = match Unit::of(metric) {
+            Unit::Percent => "%".to_owned(),
+            Unit::Celsius => "°C".to_owned(),
+            Unit::Rate => rate_scale(self.bits()).1,
+        };
+        // A battery is low (high) going down.
+        let below = metric == Metric::Battery;
+        let (device, option) = reading_names(metric);
+        let name = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(GAP))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(DOT))
+                    .rounded_full()
+                    .bg(metric_color(metric, p)),
+            )
+            .child(div().flex_none().child(device))
+            .child(div().min_w_0().truncate().text_color(p.muted).child(option));
+        let (text, level) = now_text(gauge);
+        let now = div()
+            .w(px(NOW))
+            .flex_none()
+            .text_right()
+            .truncate()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(match level {
+                Level::Normal => p.ink,
+                Level::High => p.heat,
+                Level::Critical => p.danger,
+            })
+            .child(text);
+        let high = self.limit_cell(
+            metric,
+            Edge::High,
+            // Only a rate's high limit can be off.
+            (metric == Metric::Network).then_some(set.high.is_some()),
+            match metric {
+                Metric::DiskTemperature => label("components.thresholds.reported"),
+                Metric::Network => self.limit_text(metric, Some(self.offered_rate())),
+                _ => self.limit_text(metric, built_in(metric)),
+            },
+            below,
+            &unit,
+            window,
+            cx,
+        );
+        let critical = self.limit_cell(
+            metric,
+            Edge::Critical,
+            Some(set.critical.is_some()),
+            self.limit_text(metric, Some(self.offered_critical(metric))),
+            below,
+            &unit,
+            window,
+            cx,
+        );
+        let holds = LIMIT_HOLDS
+            .iter()
+            .map(|seconds| match seconds {
+                0 => label("components.thresholds.atOnce"),
+                seconds => {
+                    argus_core::tr!("components.thresholds.seconds", seconds = *seconds).to_string()
+                }
+            })
+            .collect::<Vec<_>>();
+        let hold = self.select(
+            format!("thresholds-{key}-hold"),
+            label("components.thresholds.hold"),
+            holds,
+            LIMIT_HOLDS.iter().position(|seconds| *seconds == set.hold),
+            false,
+            move |this, index, window, cx| {
+                let mut limit = this.set_limit(metric);
+                limit.hold = LIMIT_HOLDS[index];
+                this.save_limit(metric, limit, window, cx);
+            },
+            cx,
+        );
+        let reset = (set != Limit::default()).then(|| {
+            self.btn_small_glyph(
+                format!("thresholds-{key}-reset"),
+                "",
+                "ResetIcon",
+                14.,
+                Tone::Ghost,
+            )
+            .accessibility_label(label("components.thresholds.reset"))
+            .tooltip(move |window, cx| {
+                widgets::tooltip(label("components.thresholds.reset"), window, cx)
+            })
+            .child(crate::frontend::layout::anchor_probe(
+                format!("thresholds-{key}-reset"),
+                self.nav.anchors.clone(),
+            ))
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.reset_limits(Some(metric), window, cx)),
+            )
+        });
+        div()
+            .id(SharedString::from(format!("thresholds-{key}")))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .min_h(px(ROW))
+            .py(px(6.))
+            .px(px(8.))
+            .gap(px(GAP))
+            .border_b_1()
+            .border_color(p.stroke.opacity(0.7))
+            .child(reading_part(name, now, name_width))
+            .child(limits_part([
+                high,
+                critical,
+                div().w(px(HOLD)).flex_none().child(hold).into_any_element(),
+                div()
+                    .w(px(RESET))
+                    .flex_none()
+                    .flex()
+                    .justify_center()
+                    .children(reset)
+                    .into_any_element(),
+            ]))
+            .into_any_element()
+    }
+
+    /// A limit's cell: a box to check where the limit can be off (`on`), a
+    /// "≤" before a limit reached going down, the box (`placeholder` what
+    /// holds while it is empty) and the unit.
+    #[allow(clippy::too_many_arguments)]
+    fn limit_cell(
+        &mut self,
+        metric: Metric,
+        edge: Edge,
+        on: Option<bool>,
+        placeholder: String,
+        below: bool,
+        unit: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let input = self.limit_box(metric, edge, window, cx);
+        let enabled = on.unwrap_or(true);
+        let key = box_key(metric, edge);
+        let check = on.map(|on| {
+            Button::new(SharedString::from(format!("{key}-on")))
+                .flex_none()
+                .role(Role::CheckBox)
+                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .accessibility_label(label(match edge {
+                    Edge::High => "components.thresholds.high",
+                    Edge::Critical => "components.thresholds.critical",
+                }))
+                .child(self.check_box(on, false))
+                .child(crate::frontend::layout::anchor_probe(
+                    format!("{key}-on"),
+                    self.nav.anchors.clone(),
+                ))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.toggle_limit(metric, edge, window, cx)
+                }))
+        });
+        let field = self.text_field(
+            &input,
+            widgets::input(&input).disabled(!enabled),
+            Field::Boxed,
+            placeholder.into(),
+            enabled,
+            window,
+            cx,
+        );
+        let sign = below.then(|| {
+            div()
+                .flex_none()
+                .text_color(p.muted)
+                .when(!enabled, |sign| sign.opacity(0.45))
+                .child("≤")
+        });
+        div()
+            .w(px(LIMIT))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            // Before the box in every row, so that the boxes line up: the
+            // check box at the start, the "≤" against the box.
+            .child(
+                div()
+                    .w(px(LEAD))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().flex_none().children(check))
+                    .children(sign),
+            )
+            .child(div().w(px(BOX)).flex_none().child(field.child(
+                crate::frontend::layout::anchor_probe(key, self.nav.anchors.clone()),
+            )))
+            .child(
+                div()
+                    .flex_none()
+                    .truncate()
+                    .text_color(p.muted)
+                    .when(!enabled, |text| text.opacity(0.45))
+                    .child(unit.to_owned()),
+            )
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{edits, written_limit};
+
+    #[test]
+    fn a_box_refilled_for_new_rate_units_and_left_saves_nothing() {
+        let (bytes, bits) = (1_000_000., 125_000.);
+        let saved = Some(5_000_001.);
+        let written = |scale| written_limit(saved, scale).parse::<f64>().unwrap();
+        // Saving the rounded figure would move the limit to 5,000,000.
+        assert_eq!((written(bytes), written(bits)), (5., 40.));
+        for scale in [bytes, bits] {
+            assert!(!edits(&written_limit(saved, scale), saved, scale));
+        }
+        assert!(edits("41", saved, bits));
+        assert!(edits("", saved, bits));
+        assert!(!edits("", None, bits));
+    }
+}

@@ -63,17 +63,17 @@ const CONNECTION_FILTERS: &[ColumnFilter] = &[
     },
 ];
 /// The column filters of `page`'s list.
-pub(in crate::frontend) fn column_filters(page: &str) -> &'static [ColumnFilter] {
+pub(in crate::frontend) fn column_filters(page: Page) -> &'static [ColumnFilter] {
     match page {
-        "services" => SERVICE_FILTERS,
-        "startup" => STARTUP_FILTERS,
-        "network" => CONNECTION_FILTERS,
+        Page::Services => SERVICE_FILTERS,
+        Page::Startup => STARTUP_FILTERS,
+        Page::Network => CONNECTION_FILTERS,
         _ => &[],
     }
 }
 /// The filter in the header of `page`'s column `column`, if it has one.
 pub(in crate::frontend) fn column_filter(
-    page: &str,
+    page: Page,
     column: &str,
 ) -> Option<&'static ColumnFilter> {
     column_filters(page)
@@ -119,7 +119,7 @@ impl Desktop {
         self.rebuild_rows(false, cx);
     }
     /// Sets every column filter of `page`'s list back to "all".
-    pub(in crate::frontend) fn clear_filters(&mut self, page: &str, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn clear_filters(&mut self, page: Page, cx: &mut Context<Self>) {
         for filter in column_filters(page) {
             self.table_chrome
                 .filters

@@ -54,5 +54,13 @@
   "noMatch": "Aucune connexion correspondante",
   "noMatchPort": "Aucune connexion correspondante : aucun programme n’utilise le port {port}",
   "clearFilter": "Effacer les filtres",
-  "note": "Double-cliquez sur une connexion pour accéder à son processus."
+  "note": "Double-cliquez sur une connexion pour accéder à son processus.",
+  "close": {
+    "failed": "Impossible de fermer la connexion {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur.",
+      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur.",
+      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez."
+    }
+  }
 }

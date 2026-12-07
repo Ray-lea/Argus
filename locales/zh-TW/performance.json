@@ -10,6 +10,7 @@
   },
   "devices": {
     "hide": "隱藏「{name}」",
+    "switch": "切換裝置",
     "shown": "顯示的裝置",
     "diskOrder": {
       "title": "磁碟排序",
@@ -555,6 +556,8 @@
     "noLimit": "未觸發",
     "limitActive": "正在觸發",
     "limitOccurred": "曾觸發",
+    "limitDetail": "{reason}：{state}",
+    "limitDetailOccurred": "{reason}：{state}（{occurred}）",
     "limitReasons": {
       "power": "功耗限制",
       "thermal": "溫度限制",

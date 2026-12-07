@@ -98,14 +98,13 @@ pub(super) enum ListSource<'a> {
 /// What a list page shows its source with.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ListSpec {
-    pub page: String,
-    /// The first column's key: it sorts by title (connections: by owner).
-    pub first: &'static str,
+    pub page: Page,
     pub query: String,
     /// The column filters that narrow the list, as (column, choice).
     pub filters: Vec<(&'static str, String)>,
-    pub sort: String,
-    pub descending: bool,
+    /// The order of the list. With none, or with a column of another list's
+    /// table, the rows stay as their source lists them.
+    pub sort: Option<tables::Sort>,
     /// The page's row marks (notes and pins), by mark key.
     pub marks: Value,
     /// Titles and the collation order follow the interface language.
@@ -163,7 +162,7 @@ fn finish_ordered(mut ordered: Vec<(Order, Row)>, spec: &ListSpec) -> Vec<Row> {
     }
     ordered.sort_by(|(a, _), (b, _)| {
         let order = a.cmp(b);
-        if spec.descending {
+        if spec.sort.is_some_and(|sort| sort.descending) {
             order.reverse()
         } else {
             order
@@ -174,74 +173,61 @@ fn finish_ordered(mut ordered: Vec<(Order, Row)>, spec: &ListSpec) -> Vec<Row> {
     rows
 }
 
-fn service_order(s: &ServiceInfo, key: &str, title: &str, first: &str) -> Order {
-    if key == first {
-        return Order::Key(collation::key(title));
-    }
-    match key {
-        "name" => Order::Key(collation::key(&s.name)),
-        "displayName" => Order::Key(collation::key(&s.display_name)),
-        "description" => Order::Key(collation::key(s.description.as_deref().unwrap_or(""))),
-        "state" => Order::Key(collation::key(s.state)),
-        "startType" => {
+fn service_order(s: &ServiceInfo, column: tables::ServiceSort) -> Order {
+    use tables::ServiceSort as By;
+    match column {
+        // The first column: the row's title.
+        By::DisplayName => Order::Key(collation::key(&s.display_name)),
+        By::Name => Order::Key(collation::key(&s.name)),
+        By::State => Order::Key(collation::key(s.state)),
+        By::StartType => {
             // A start type pending a restart sorts as what the row shows.
             let shown = s.pending_start_type.or(s.start_type).unwrap_or("");
             Order::Key(collation::key(shown))
         }
-        "pid" => Order::Number(u64::from(s.pid)),
-        "path" => Order::Key(collation::key(s.path.as_deref().unwrap_or(""))),
-        "account" => Order::Key(collation::key(s.account.as_deref().unwrap_or(""))),
-        "canStop" => Order::Bool(s.can_stop),
-        "shared" => Order::Bool(s.shared),
-        _ => Order::Missing,
+        By::Pid => Order::Number(u64::from(s.pid)),
     }
 }
 
-fn startup_order(s: &StartupItem, key: &str, title: &str, first: &str) -> Order {
-    if key == first {
-        return Order::Key(collation::key(title));
-    }
-    match key {
-        "id" => Order::Key(collation::key(&s.id)),
-        "name" => Order::Key(collation::key(&s.name)),
-        "entry" => Order::Key(collation::key(&s.entry)),
-        "command" => Order::Key(collation::key(&s.command)),
-        "path" => Order::Key(collation::key(s.path.as_deref().unwrap_or(""))),
-        "location" => Order::Key(collation::key(s.location)),
-        "machine" => Order::Bool(s.machine),
-        "enabled" => Order::Bool(s.enabled),
-        "blocked" => Order::Key(collation::key(s.blocked.unwrap_or(""))),
-        "exists" => Order::Bool(s.exists),
-        "publisher" => Order::Key(collation::key(s.publisher.as_deref().unwrap_or(""))),
-        "description" => Order::Key(collation::key(s.description.as_deref().unwrap_or(""))),
-        "icon" => s
-            .icon
-            .map_or(Order::Missing, |v| Order::Number(u64::from(v))),
-        _ => Order::Missing,
+fn startup_order(
+    s: &StartupItem,
+    column: tables::StartupSort,
+    locale: argus_core::i18n::Locale,
+) -> Order {
+    use tables::StartupSort as By;
+    match column {
+        // The first column: the row's title.
+        By::Name => Order::Key(collation::key(&s.name)),
+        By::Publisher => Order::Key(collation::key(s.publisher.as_deref().unwrap_or(""))),
+        By::Enabled => Order::Bool(s.enabled),
+        By::Location => {
+            let shown =
+                argus_core::i18n::text_in(locale, &format!("startup.location.{}", s.location));
+            Order::Key(collation::key_for(&locale, &shown))
+        }
     }
 }
 
-fn connection_order(c: &Connection, key: &str, first: &str, owners: &Owners) -> Order {
-    if key == first {
-        // Owners sort by executable name.
-        let owner_name = (c.pid != 0)
-            .then(|| owners.get(&c.pid))
-            .flatten()
-            .map_or("", |p| p.name.as_str());
-        return Order::Key(collation::key(owner_name));
-    }
-    match key {
-        "protocol" => Order::Protocol(collation::key(c.protocol), c.ipv6),
-        "ipv6" => Order::Bool(c.ipv6),
-        "localAddress" => Order::Key(collation::key(&c.local_address)),
-        "localPort" => Order::Number(u64::from(c.local_port)),
-        "remoteAddress" => Order::Key(collation::key(c.remote_address.as_deref().unwrap_or(""))),
-        "remotePort" => c
+fn connection_order(c: &Connection, column: tables::ConnectionSort, owners: &Owners) -> Order {
+    use tables::ConnectionSort as By;
+    match column {
+        By::Name => {
+            // The first column: owners sort by executable name.
+            let owner_name = (c.pid != 0)
+                .then(|| owners.get(&c.pid))
+                .flatten()
+                .map_or("", |p| p.name.as_str());
+            Order::Key(collation::key(owner_name))
+        }
+        By::Protocol => Order::Protocol(collation::key(c.protocol), c.ipv6),
+        By::LocalAddress => Order::Key(collation::key(&c.local_address)),
+        By::LocalPort => Order::Number(u64::from(c.local_port)),
+        By::RemoteAddress => Order::Key(collation::key(c.remote_address.as_deref().unwrap_or(""))),
+        By::RemotePort => c
             .remote_port
             .map_or(Order::Missing, |p| Order::Number(u64::from(p))),
-        "state" => Order::Key(collation::key(c.state.unwrap_or(""))),
-        "pid" => Order::Number(u64::from(c.pid)),
-        _ => Order::Missing,
+        By::State => Order::Key(collation::key(c.state.unwrap_or(""))),
+        By::Pid => Order::Number(u64::from(c.pid)),
     }
 }
 
@@ -251,7 +237,7 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
     let query = spec.query.trim().to_lowercase();
     let number_query = query.parse::<u64>().ok();
     let contains = |value: &str| model::contains_folded(value, &query);
-    let key = spec.sort.as_str();
+    let column = spec.sort.map(|sort| sort.key);
 
     match source {
         ListSource::Services(services) => {
@@ -280,7 +266,10 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                         }
                     }
                     let title = s.display_name.clone();
-                    let order = service_order(s, key, &title, spec.first);
+                    let order = match column {
+                        Some(tables::SortColumn::Service(column)) => service_order(s, column),
+                        _ => Order::Missing,
+                    };
                     let mut row = Row::service(Arc::clone(s), row_key, title);
                     row.mark_key = mark_key;
                     row.note = note;
@@ -318,7 +307,12 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                         }
                     }
                     let title = s.name.clone();
-                    let order = startup_order(s, key, &title, spec.first);
+                    let order = match column {
+                        Some(tables::SortColumn::Startup(column)) => {
+                            startup_order(s, column, spec.locale)
+                        }
+                        _ => Order::Missing,
+                    };
                     let mut row = Row::startup(Arc::clone(s), row_key, title);
                     row.mark_key = mark_key;
                     row.note = note;
@@ -415,7 +409,12 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                             return None;
                         }
                     }
-                    let order = connection_order(c, key, spec.first, owners);
+                    let order = match column {
+                        Some(tables::SortColumn::Connection(column)) => {
+                            connection_order(c, column, owners)
+                        }
+                        _ => Order::Missing,
+                    };
                     let mut row = Row::connection(Arc::clone(c), row_key, title);
                     row.mark_key = mark_key;
                     row.note = note;
@@ -531,26 +530,6 @@ pub(super) struct ConnectionRows {
 }
 
 impl Desktop {
-    /// Moves service, startup, and connection lists given as fixture/test-control
-    /// `data` to their typed fields on `Desktop`.
-    pub(in crate::frontend) fn take_list_data(&mut self) {
-        if let Some(val) = self.data.remove("services")
-            && let Ok(list) = serde_json::from_value::<Vec<ServiceInfo>>(val)
-        {
-            self.set_services(list.into_iter().map(Arc::new).collect());
-        }
-        if let Some(val) = self.data.remove("startup")
-            && let Ok(list) = serde_json::from_value::<Vec<StartupItem>>(val)
-        {
-            self.set_startup(list.into_iter().map(Arc::new).collect());
-        }
-        if let Some(val) = self.data.remove("connections")
-            && let Ok(list) = serde_json::from_value::<Vec<Connection>>(val)
-        {
-            self.set_connections(list.into_iter().map(Arc::new).collect());
-        }
-    }
-
     pub(in crate::frontend) fn set_services(&mut self, list: Vec<Arc<ServiceInfo>>) -> bool {
         if self.net_lists.services.as_ref().is_some_and(|existing| {
             existing.len() == list.len() && existing.iter().zip(&list).all(|(a, b)| a == b)
@@ -584,14 +563,13 @@ impl Desktop {
     }
 
     /// What a list page's rows are shown with.
-    pub(in crate::frontend) fn list_spec(&self, page: &str, first: &'static str) -> ListSpec {
+    pub(in crate::frontend) fn list_spec(&self, page: Page) -> ListSpec {
         ListSpec {
-            page: page.to_owned(),
-            first,
+            page,
             query: if page == self.nav.page {
                 self.process.query.clone()
             } else {
-                self.process.queries.get(page).cloned().unwrap_or_default()
+                self.process.queries.get(&page).cloned().unwrap_or_default()
             },
             filters: super::tables::column_filters(page)
                 .iter()
@@ -600,29 +578,15 @@ impl Desktop {
                     (choice != "all").then(|| (filter.column, choice.clone()))
                 })
                 .collect(),
-            sort: if page == self.nav.page {
-                self.process.sort.clone()
-            } else {
-                self.process
-                    .sorts
-                    .get(page)
-                    .map(|sort| sort.0.clone())
-                    .unwrap_or_else(|| super::tables::saved_sort(page, &self.prefs).0)
-            },
-            descending: if page == self.nav.page {
-                self.process.descending
-            } else {
-                self.process
-                    .sorts
-                    .get(page)
-                    .map(|sort| sort.1)
-                    .unwrap_or_else(|| super::tables::saved_sort(page, &self.prefs).1)
-            },
+            sort: self.process.sorts.of(page),
             marks: self.marks_of(page),
             locale: argus_core::i18n::locale(),
             visibility: self.visibility_rules(page),
-            grouped: page == "network" && self.net_lists.connection_view == "apps",
-            opened: if page == "network" && self.net_lists.connection_view == "apps" {
+            grouped: page == Page::Network
+                && self.net_lists.connection_view == ConnectionView::Apps,
+            opened: if page == Page::Network
+                && self.net_lists.connection_view == ConnectionView::Apps
+            {
                 self.net_lists.connection_folds.clone()
             } else {
                 HashSet::new()
@@ -660,7 +624,7 @@ impl Desktop {
         ConnectionInputs {
             read: self.net_lists.connections_read,
             owners: self.net_lists.owners_read,
-            spec: self.list_spec("network", super::tables::first_column("network")),
+            spec: self.list_spec(Page::Network),
         }
     }
     /// The connections and owners for a build on the UI thread.
@@ -686,7 +650,7 @@ impl Desktop {
     /// shows now (perhaps from an earlier read or sample, which a build off the
     /// UI thread then replaces). Returns whether it did.
     pub(in crate::frontend) fn show_kept_connections(&mut self, cx: &mut Context<Self>) -> bool {
-        let spec = self.list_spec("network", super::tables::first_column("network"));
+        let spec = self.list_spec(Page::Network);
         let Some(rows) = self
             .net_lists
             .connection_rows
@@ -714,7 +678,7 @@ impl Desktop {
             .as_ref()
             .is_some_and(|kept| kept.inputs == inputs);
         if current || self.net_lists.connection_building.as_ref() == Some(&inputs) {
-            if current && self.nav.page == "network" {
+            if current && self.nav.page == Page::Network {
                 self.install_kept_connections(cx);
             }
             return;
@@ -741,7 +705,7 @@ impl Desktop {
                     inputs,
                     rows: Arc::new(rows),
                 });
-                if this.nav.page == "network" {
+                if this.nav.page == Page::Network {
                     this.install_kept_connections(cx);
                 }
             });
@@ -783,8 +747,10 @@ impl Desktop {
     /// which changes nothing there but the status bar) would stall the entrance
     /// for as long as the whole table takes to draw.
     pub(in crate::frontend) fn list_page_entering(&self, cx: &App) -> bool {
-        matches!(self.nav.page.as_str(), "services" | "startup" | "network")
-            && (self.nav.page_enter_pending || self.page_entering(cx))
+        matches!(
+            self.nav.page,
+            Page::Services | Page::Startup | Page::Network
+        ) && (self.nav.page_enter_pending || self.page_entering(cx))
     }
     /// Draws the desktop again (and installs the connection rows built
     /// meanwhile) once the page's entrance is over.
@@ -806,13 +772,13 @@ impl Desktop {
                 // The entrance restarts with its first frames (`hold_entrance`):
                 // the history page, which waits for it too, may still be sliding.
                 if this.list_page_entering(cx)
-                    || (this.nav.page == "history" && this.page_entering(cx))
+                    || (this.nav.page == Page::History && this.page_entering(cx))
                 {
                     // Another page change: wait for its entrance instead.
                     this.after_entrance(cx);
                     return;
                 }
-                if this.nav.page == "network" {
+                if this.nav.page == Page::Network {
                     this.install_kept_connections(cx);
                 }
                 cx.notify();
@@ -825,7 +791,8 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Not the glob: the frontend's imports bring GPUI's own `test` attribute.
-    use super::{ListSource, ListSpec, Row, list_rows, owners};
+    use super::tables::{ServiceSort, Sort, SortColumn, StartupSort};
+    use super::{ListSource, ListSpec, Page, Row, collation, list_rows, owners};
     use argus_core::ProcessRow;
     use argus_core::connections::Connection;
     use argus_core::services::ServiceInfo;
@@ -834,14 +801,14 @@ mod tests {
     use serde_json::{Value, json};
     use std::sync::Arc;
 
+    /// The connection list ordered by its column of that key.
     fn spec(sort: &str, descending: bool, query: &str, marks: Value) -> ListSpec {
+        let key = SortColumn::of(Page::Network, sort).unwrap();
         ListSpec {
-            page: "network".into(),
-            first: "name",
+            page: Page::Network,
             query: query.into(),
             filters: Vec::new(),
-            sort: sort.into(),
-            descending,
+            sort: Some(Sort { key, descending }),
             marks,
             locale: argus_core::i18n::locale(),
             visibility: None,
@@ -902,9 +869,12 @@ mod tests {
         })
         .collect();
         let spec = ListSpec {
-            page: "services".into(),
-            first: "displayName",
-            ..spec("startType", false, "", json!({}))
+            page: Page::Services,
+            sort: Some(Sort {
+                key: SortColumn::Service(ServiceSort::StartType),
+                descending: false,
+            }),
+            ..spec("localPort", false, "", json!({}))
         };
         let names = list_rows(&spec, ListSource::Services(&source), &Default::default())
             .iter()
@@ -1212,7 +1182,11 @@ mod tests {
         .collect();
         let shown = |choice: &str| {
             let mut list_spec = spec("name", false, "", json!({}));
-            list_spec.page = "startup".into();
+            list_spec.page = Page::Startup;
+            list_spec.sort = Some(Sort {
+                key: SortColumn::Startup(StartupSort::Name),
+                descending: false,
+            });
             list_spec.filters = vec![("location", choice.into())];
             list_rows(
                 &list_spec,
@@ -1227,5 +1201,66 @@ mod tests {
         assert_eq!(shown("folder"), ["Kiosk", "Note"]);
         assert_eq!(shown("package"), ["Contoso"]);
         assert_eq!(shown("task"), ["Agent", "AllLogon", "Guest", "Sync"]);
+    }
+
+    #[test]
+    fn startup_location_sort_uses_the_displayed_source_in_the_list_locale() {
+        use argus_core::i18n::Locale;
+        crate::catalog::register();
+        let mut list_spec = spec("name", false, "", json!({}));
+        list_spec.page = Page::Startup;
+        list_spec.sort = Some(Sort {
+            key: SortColumn::Startup(StartupSort::Location),
+            descending: false,
+        });
+        let locations = [
+            "hkcuRun",
+            "hklmRun",
+            "hklmRun32",
+            "userFolder",
+            "commonFolder",
+            "package",
+            "userTask",
+            "commonTask",
+            "systemTask",
+            "otherTask",
+        ];
+        let source: Vec<Arc<StartupItem>> = locations
+            .iter()
+            .map(|location| {
+                let value = json!({"id": format!("{location}|Contoso"), "name": "Contoso",
+                                   "location": location});
+                Arc::new(serde_json::from_value(value).unwrap())
+            })
+            .collect();
+        let mut orders = Vec::new();
+        for locale in Locale::ALL {
+            list_spec.locale = locale;
+            let rows = list_rows(
+                &list_spec,
+                ListSource::Startup(&source),
+                &Default::default(),
+            );
+            let keys: Vec<_> = rows.iter().map(|row| row.key.to_string()).collect();
+            // As the column shows the source in the list's language, whatever
+            // the process's.
+            let mut expected = locations.map(|location| {
+                let shown =
+                    argus_core::i18n::text_in(locale, &format!("startup.location.{location}"));
+                (
+                    collation::key_for(&locale, &shown),
+                    format!("{location}|Contoso"),
+                )
+            });
+            expected.sort_by(|(a, _), (b, _)| a.cmp(b));
+            assert_eq!(keys, expected.map(|(_, key)| key), "{locale:?}");
+            orders.push(keys);
+        }
+        // Not the internal names' order everywhere.
+        assert!(
+            orders.iter().any(|keys| {
+                !keys.is_sorted_by(|a, b| a.split('|').next() <= b.split('|').next())
+            })
+        );
     }
 }

@@ -20,11 +20,11 @@ use argus_core::history::{HistoryDetail, HistoryLimit, HistoryOptions, RecordGro
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
 pub use graphics::{GraphicsAdapter, SelectedAdapter, adapter_ordinals};
-pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch};
+pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use store::saved;
-pub use store::{SettingsStore, SettingsView};
+pub use store::{SettingsStore, SettingsView, Unsaved};
 
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Escape";
 /// The cadences on offer while minimized or in the tray, ms (Settings and the
@@ -171,9 +171,10 @@ impl From<TrayMenu> for String {
 }
 
 pub use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, MONITOR_OPACITIES, Metric, Reading,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, lenient_metrics, lenient_monitor,
-    lenient_order,
+    Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
+    MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace,
+    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
+    lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -231,6 +232,10 @@ pub struct Settings {
     pub desktop_monitor: DesktopMonitor,
     #[serde(deserialize_with = "lenient_monitor")]
     pub taskbar_monitor: TaskbarMonitor,
+    /// When the readings of the monitors and the tray icon count as high or
+    /// critical; only the limits changed from the built-in ones.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub thresholds: Thresholds,
     /// Global shortcut that shows/hides the window, e.g. `Ctrl+Alt+Escape`
     /// (see hotkey.rs); empty disables it.
     #[serde(deserialize_with = "lenient_hotkey")]
@@ -251,6 +256,9 @@ pub struct Settings {
     pub history_processes: u32,
     /// Opt-in CPU sensors; an explicit enable action prepares PawnIO if needed.
     pub kernel_sensors: bool,
+    /// Answer AI clients' read-only questions (`argus --mcp`) over the
+    /// user's local pipe; off, the pipe does not exist.
+    pub ai_access: bool,
     /// Check for updates in the background.
     pub update_check: bool,
     /// Say in a Windows notification that an update waits while the window
@@ -286,6 +294,7 @@ impl Default for Settings {
             tray_interval: DEFAULT_BACKGROUND_INTERVAL,
             desktop_monitor: DesktopMonitor::default(),
             taskbar_monitor: TaskbarMonitor::default(),
+            thresholds: Thresholds::default(),
             hotkey: DEFAULT_HOTKEY.into(),
             hotkey_enabled: true,
             rules: Vec::new(),
@@ -297,6 +306,7 @@ impl Default for Settings {
             history_record: RecordGroups::default(),
             history_processes: Recording::default().processes,
             kernel_sensors: false,
+            ai_access: false,
             update_check: true,
             update_notify: true,
             update_channel: UpdateChannel::default(),
@@ -438,6 +448,13 @@ impl Settings {
             self.taskbar_monitor.opacity = 100;
         }
         self.taskbar_monitor.rows = self.taskbar_monitor.rows.clamp(1, 2);
+        self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
+        self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
+        self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        self.taskbar_monitor.font = font_family(&self.taskbar_monitor.font).unwrap_or_default();
+        // A hand edit to a limit: values that cannot be used, holds on offer
+        // nowhere.
+        self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
     }
 
     /// The sampler's cadences while minimized and while in the tray.
@@ -461,15 +478,11 @@ fn lenient_hotkey<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::E
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
     #[test]
     fn failed_save_does_not_enable_kernel_sensors_in_memory() {
         let directory = scratch();
-        let store = SettingsStore {
-            path: directory.clone(),
-            current: Mutex::new(Settings::default()),
-        };
+        let store = SettingsStore::holding(directory.clone(), Settings::default());
         assert!(
             store
                 .update(|settings| settings.kernel_sensors = true)
@@ -477,6 +490,68 @@ mod tests {
         );
         assert!(!store.get().kernel_sensors);
         std::fs::remove_dir(directory).unwrap();
+    }
+
+    #[test]
+    fn a_read_does_not_wait_for_a_save_in_progress() {
+        use std::sync::{Arc, mpsc};
+        let directory = scratch();
+        let store = Arc::new(SettingsStore::load(directory.join("settings.json")));
+        let (entered, has_entered) = mpsc::channel();
+        let (release, gate) = mpsc::channel::<()>();
+        // Stands for the time the file takes to reach the disk.
+        let saver = std::thread::spawn({
+            let store = store.clone();
+            move || {
+                store.update(|settings| {
+                    settings.onboarding = 7;
+                    entered.send(()).unwrap();
+                    gate.recv().unwrap();
+                })
+            }
+        });
+        has_entered.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        let (read, seen) = mpsc::channel();
+        std::thread::spawn({
+            let store = store.clone();
+            move || read.send(store.get().onboarding).unwrap()
+        });
+        // What was saved last, at once: the change shows when it is on disk.
+        assert_eq!(seen.recv_timeout(Duration::from_secs(5)), Ok(0));
+
+        release.send(()).unwrap();
+        assert_eq!(saver.join().unwrap().unwrap().onboarding, 7);
+        assert_eq!(store.get().onboarding, 7);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn changes_made_at_once_all_last() {
+        use std::sync::Arc;
+        let directory = scratch();
+        let path = directory.join("settings.json");
+        let store = Arc::new(SettingsStore::load(path.clone()));
+        let changes: Vec<_> = (0..8)
+            .map(|n| {
+                let store = store.clone();
+                std::thread::spawn(move || {
+                    if n % 2 == 0 {
+                        store.update(|settings| settings.onboarding += 1).unwrap();
+                    } else {
+                        store.amend(|settings| settings.onboarding += 1);
+                    }
+                })
+            })
+            .collect();
+        for change in changes {
+            change.join().unwrap();
+        }
+        assert_eq!(store.get().onboarding, 8);
+        // What was only changed in memory reaches the file with the next save.
+        store.update(|settings| settings.whats_new = false).unwrap();
+        assert_eq!(SettingsStore::load(path).get().onboarding, 8);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
@@ -661,6 +736,30 @@ mod tests {
         sparse.taskbar_monitor.rows = 1;
         sparse.taskbar_monitor.colored = true;
         sparse.taskbar_monitor.opacity = 60;
+        sparse.taskbar_monitor.format.average = 3;
+        sparse
+            .taskbar_monitor
+            .names
+            .insert("cpuTemperature".into(), "CPU 温度".into());
+        sparse.taskbar_monitor.swapped.insert("network".into());
+        let written: serde_json::Value = serde_json::from_slice(&saved(&sparse).unwrap()).unwrap();
+        assert_eq!(
+            written["taskbarMonitor"]["format"],
+            serde_json::json!({ "average": 3 })
+        );
+        assert_eq!(
+            written["taskbarMonitor"]["names"],
+            serde_json::json!({ "cpuTemperature": "CPU 温度" })
+        );
+        assert_eq!(
+            written["taskbarMonitor"]["swapped"],
+            serde_json::json!(["network"])
+        );
+        let usual =
+            serde_json::from_slice::<serde_json::Value>(&saved(&Settings::default()).unwrap())
+                .unwrap();
+        assert!(usual.pointer("/taskbarMonitor/names").is_none());
+        assert!(usual.pointer("/taskbarMonitor/swapped").is_none());
         let restored: Settings = serde_json::from_slice(&saved(&sparse).unwrap()).unwrap();
         assert_eq!(restored.taskbar_monitor, sparse.taskbar_monitor);
         // Everything round-trips.
@@ -696,6 +795,16 @@ mod tests {
                 opacity: 70,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),
+                format: ValueFormat {
+                    brief: true,
+                    megabytes: true,
+                    decimals: Decimals::None,
+                    bare: true,
+                    average: 2,
+                },
+                names: std::collections::BTreeMap::from([("gpuTemperature".into(), "显卡".into())]),
+                swapped: std::collections::BTreeSet::from(["disk".into()]),
+                font: "Contoso Sans".into(),
             },
             ..Settings::default()
         };
@@ -943,6 +1052,141 @@ mod tests {
         let mut tb_state = TaskbarMonitor::default();
         taskbar.apply(&mut tb_state);
         assert!(tb_state.enabled && tb_state.colored && tb_state.rows == 2);
+        // Names replace those saved, cut as kept.
+        tb_state.names.insert("memory".into(), "RAM".into());
+        TaskbarMonitorPatch {
+            names: Some([("cpu".to_owned(), " 处理器 ".to_owned())].into()),
+            ..Default::default()
+        }
+        .apply(&mut tb_state);
+        assert_eq!(
+            tb_state.names,
+            [("cpu".to_owned(), "处理器".to_owned())].into()
+        );
+        // Swapped pairs replace those saved, single values left out.
+        tb_state.swapped.insert("disk".into());
+        TaskbarMonitorPatch {
+            swapped: Some(["network".to_owned(), "memory".to_owned()].into()),
+            ..Default::default()
+        }
+        .apply(&mut tb_state);
+        assert_eq!(tb_state.swapped, ["network".to_owned()].into());
+        // A font by its trimmed name; an empty one is the default again.
+        let font = |name: &str, state: &mut TaskbarMonitor| {
+            TaskbarMonitorPatch {
+                font: Some(name.to_owned()),
+                ..Default::default()
+            }
+            .apply(state)
+        };
+        font(" Contoso Sans ", &mut tb_state);
+        assert_eq!(tb_state.font, "Contoso Sans");
+        font("", &mut tb_state);
+        assert_eq!(tb_state.font, "");
+    }
+
+    #[test]
+    fn threshold_patches_set_put_back_and_reset_limits() {
+        let hot = Limit {
+            high: Some(85.),
+            critical: Some(95.),
+            hold: 5,
+        };
+        let mut patch = ThresholdsPatch {
+            limits: [("cpuTemperature".to_owned(), Some(hot))].into(),
+            ..Default::default()
+        };
+        assert!(patch.valid());
+        patch.merge(ThresholdsPatch {
+            limits: [
+                ("memory".to_owned(), Some(Limit::default())),
+                ("network".to_owned(), None),
+            ]
+            .into(),
+            ..Default::default()
+        });
+        let mut thresholds = Thresholds::default();
+        thresholds.0.insert(
+            "network".into(),
+            Limit {
+                high: Some(5e6),
+                ..Default::default()
+            },
+        );
+        patch.apply(&mut thresholds);
+        // The built-in limits are not kept as if set.
+        assert_eq!(thresholds.0.keys().collect::<Vec<_>>(), ["cpuTemperature"]);
+        assert_eq!(thresholds.limit(Metric::CpuTemperature), hot);
+
+        let mut reset = ThresholdsPatch {
+            limits: [("gpu".to_owned(), Some(hot))].into(),
+            ..Default::default()
+        };
+        reset.merge(ThresholdsPatch {
+            reset: true,
+            ..Default::default()
+        });
+        reset.apply(&mut thresholds);
+        assert!(thresholds.0.is_empty());
+
+        for wrong in [
+            ThresholdsPatch {
+                limits: [("cpuClock".to_owned(), Some(hot))].into(),
+                ..Default::default()
+            },
+            ThresholdsPatch {
+                limits: [("cpu".to_owned(), Some(Limit { hold: 4, ..hot }))].into(),
+                ..Default::default()
+            },
+            ThresholdsPatch {
+                limits: [(
+                    "cpu".to_owned(),
+                    Some(Limit {
+                        high: Some(f64::NAN),
+                        ..hot
+                    }),
+                )]
+                .into(),
+                ..Default::default()
+            },
+        ] {
+            assert!(!wrong.valid(), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn hand_edited_limits_keep_what_can_be_used() {
+        let dir = scratch();
+        let path = dir.join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"thresholds": {"cpu": {"high": 90, "hold": 6}, "gpu": {"high": "hot"}}}"#,
+        )
+        .unwrap();
+        // One limit that does not read drops the group, as with the monitors.
+        assert!(
+            SettingsStore::load(path.clone())
+                .get()
+                .thresholds
+                .0
+                .is_empty()
+        );
+        std::fs::write(
+            &path,
+            r#"{"thresholds": {"cpu": {"high": 90, "hold": 6}, "uptime": {"high": 1}}}"#,
+        )
+        .unwrap();
+        let loaded = SettingsStore::load(path.clone()).get();
+        assert_eq!(
+            loaded.thresholds.limit(Metric::Cpu),
+            Limit {
+                high: Some(90.),
+                critical: None,
+                hold: 0,
+            }
+        );
+        assert_eq!(loaded.thresholds.0.len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
     fn scratch() -> PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};

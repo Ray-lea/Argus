@@ -2,13 +2,15 @@
 
 本页按类别列出测试实例接受的测试控制，说明各控制的作用、取值与限制，并列出布局检查输出的字段。
 
+核对曲线的实际呈现路径时，可把布局回执与 `ARGUS_GPUI_CHART_DECISIONS` 的渲染器事件对齐，见[帧跟踪记录](../performance/frame-trace.md#前景与表面回收)。
+
 步骤的 `control` 向测试实例发送控制，写法见[步骤的键](verification.md#步骤的键)。一个控制是一个 JSON 对象，可同时带多个键；未知的键被忽略，不报错。以下各节按类别列出控制，表格之后是取值与限制。
 
-同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。
+同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。顺序即 `src-gpui/src/frontend/test_control.rs` 中 `Desktop::test_control` 依次调用各组键的顺序，各组的实现在 `test_control/` 下按类别分文件。
 
 标注“仅模拟快照”的控制在实时数据（`--live`）下不生效。模拟快照下只执行以下几类命令：读取设置与应用信息、刷新间隔与暂停、更新状态、主题、语言、硬件加速、渲染 GPU 和两个监控的设置。其余命令不执行，最近一次被跳过的命令及其参数记在 `inspectLayout.skippedRequest`；各页面定时轮询的读取（如进程页的 `desktop_shell`、`list_services`）不记录，以免覆盖测试控制触发的命令。
 
-使用同一缓存键的命令在前一条完成前会被丢弃。主题、语言与两个监控的设置共用一个缓存键，因此每个步骤只发其中一项。
+读取类命令在同一缓存键的前一条完成前会被丢弃。设置命令共用一个缓存键，但不会被丢弃：主题与语言立即执行，两个监控的设置等前一条设置命令完成后依次执行（见[设置命令的先后](../../architecture/host.md#设置命令的先后)）。
 
 每个控制处理完都会重绘整个窗口，带 `passive` 的除外。合成输入经 `window.defer` 派发，控制同时请求一帧，空闲窗口不会把输入留到下一次采样。
 
@@ -26,6 +28,8 @@
 | `dialog`（配 `args`） | 打开该种类的对话框，或直接执行不需确认的动作 |
 | `dismiss` | `true`：关闭最上层的菜单或对话框 |
 | `settingsSection` | 切到设置页并定位到该分组 |
+| `componentsSection` | 切到组件页并定位到该分组（`tray`、`desktop`、`taskbar`、`thresholds`、`planned`），窗口过窄、不显示左侧列表时同样有效 |
+| `reveal` | 把设置页或组件页中已记录的元素（测试锚点）滚到页面中部，受滚动范围限制，不随分组的顺序变化；左侧列表的标记随之跟随 |
 | `locate` | 如通知中的按钮那样打开设置页，并标出该卡片 |
 | `preference` | 经正常的偏好路径设置任意偏好 |
 | `navPosition` 等偏好名 | `preference` 的简写，见下文 |
@@ -49,7 +53,7 @@
 - `details`：`"auto"` 为自动，`"closed"` 或 `false` 为关闭，其他值为打开。`detailsWidth` 设置其宽度，如同拖动边缘。
 - `dialog`：种类如 `end`、`priority`、`columns`、`visibility`、`shortcuts`、`historyRange`、`onboarding`、`whatsnew`。完整列表见 `frontend/dialogs.rs` 的 `open_dialog`，`args` 为其参数。
 - `locate`：`{ "section", "item" }`，`section` 为 `components` 时打开的是组件页。
-- `preference`：`{ "键": 值 }`。
+- `preference`：`{ "键": 值 }`，设置已保存的偏好，并将 `filter.<页面>`、`dialog.<字段>`、列宽与排序重置、进程观察及规则开关等界面操作键转发给 `FrontendAction`。
 - 偏好的简写：键名即偏好名，有 `navPosition`、`navExpanded`、`coreFilter`、`diskPage`、`historyPage` 和 `uiMotion`。另有 `windowMotion`、`historyRange`、`netUnit`、`fontSize` 和 `uiScale`。
 - `motion`：`balanced`、`pixel`、`off`，其他值为流畅。
 - `contentZoom`：0.5–3，用于复现分数缩放下的布局与滚动。
@@ -79,12 +83,14 @@
 | `pointer` | 悬停、按下、按住移动或松开；除悬停外仅模拟快照 |
 | `touch` | 发送原始触摸事件；仅模拟快照 |
 | `mouse` | 在窗口内坐标处发送一次原始鼠标事件 |
-| `wheel` | 在窗口内坐标处滚动若干行 |
+| `wheel` | 在窗口内坐标处滚动若干行；给出 `pages` 时按页滚动，即滚轮设为“一次滚动一个屏幕”时的格数，负值向下 |
+| `menuWheel` | 在可滚动菜单中央派发滚轮事件，仅模拟快照 |
+| `menuClick` | 单击可滚动菜单中的一项，仅模拟快照 |
 | `hoverChart`、`hoverHeader`（配 `hoverAt`） | 指针移到该图表或该列表头内的相对位置 |
 | `pointerOutside` | `true`：指针移出窗口 |
 | `passive` | `true`：只派发同一控制中的输入，不另行重绘整个窗口 |
 
-`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines", "linesX"?, "shift"? }`。
+`dragAnchor` 为 `[起点, 终点, 比例]`，从一个元素拖到另一个元素高度的该比例处，比例默认 0.5。`hoverChart`、`hoverHeader` 的 `hoverAt` 为 `[fx, fy]`，默认中心。`wheel` 的值为 `{ "x", "y", "lines" | "pages", "linesX"?, "shift"? }`。`menuWheel` 的值为 `{ "surface": "menu" | "submenu", "lines" }`。`menuClick` 的值为 `{ "surface": "menu" | "submenu", "index" }`。
 
 `pointer` 的值为 `{ "at"?, "fraction"?, "event", "dx"?, "dy"?, "clicks"?, "modifiers"? }`，各字段如下：
 
@@ -120,10 +126,19 @@
 
 各控制的取值：
 
-- `data`：`{ "键": 值 }`，顶层键如 `services`、`info`、`updates`。
+- `data`：`{ "键": 值 }`，整项替换，顶层键如 `services`、`info`、`updates`。键是宿主某项回答的名称，见 `src-gpui/src/frontend/answers.rs` 的 `Answer::named`，含 `details:<行键>` 与 `diskDetails.<编号>`。
+- `data` 的值按宿主回答该项所用的类型读取，界面得到的形式与宿主给出的相同，规则在 `src-gpui/src/frontend/fixture.rs`。省略的字段取该类型的默认值，`settings` 省略的项即全新安装时的设置。
+- 宿主不会给出的字段、类型容不下的取值和未知的键都被拒绝，该项保持原值。测试实例输出 `ui-control-refused`：`reason` 为 `field`、`value` 或 `name`，`detail` 是字段路径或读取错误。
+- `info` 须给出 `version`。省略 `build` 时，显示的版本取 `version`；省略 `buildKind` 时，按显示的版本推断。
+- 历史页的 `historyPoints` 与 `historyTable` 除宿主回答的字段外，另给出所问的窗口：`from`、`to`，`historyPoints` 另有分桶起点 `origin`。`historyFrame` 为 `null` 表示该时刻没有记录，`historyRange` 为 `null` 表示尚无任何记录。
+- 历史页针对单个时刻、通道或范围的查询不能由 `data` 给出，会被拒绝：`historyTip`、`historyOverview`、`historyTrends`、`historyAhead.<范围>` 与 `historyCurve.<读数>`。
+- `data` 另接受界面自己的四项状态：`diskReadsHeld`、`skippedRequest`、`historyMoveTo` 与 `historyMoveRecords`。
+- 模拟快照文件的顶层键按 `data` 的规则读取。其中只供脚本使用的键（如 `historySeries`）被忽略，被拒绝的键同样输出 `ui-control-refused`，`control` 为 `fixture`。
 - `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
-- `hold`：`{ "command", "cache"?, "args"? }`。
-- `resolve`：`{ "command", "ok", "value" }`，经正常的完成路径更新界面。
+- `hold`：`{ "command", "cache"?, "args"? }`。`cache` 是回答保存所用的名称，取值同 `data` 的键；`resolve` 的 `cache` 相同。
+- `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码，省略的字段取类型的默认值；无返回值的命令只接受 `null`。
+- `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
+- 需要挂起或构造其他命令时，在该函数中加入它，单元测试核对步骤文件里的每条命令都能构造。命令不在其中时，测试实例输出 `ui-control-refused` 并忽略该键。
 - `restored`：`{ "from", "firstShow", "awayMs" }`，用于核对页面策略。
 - `chartTime`：数值，输出 `ui-chart-step`。
 - `freezeChartGroups`：组为 `vitals`、`details`、`other`。
@@ -159,11 +174,17 @@
 | 控制 | 作用 |
 | --- | --- |
 | `desktopMonitor`、`taskbarMonitor` | 修改桌面监控、任务栏监控的设置 |
+| `thresholds` | 修改读数的阈值 |
 | `desktopMonitorMenu` | 如同在桌面监控的右键菜单中选择该项 |
+| `desktopCard` | 打开或关闭桌面监控某组读数的读数卡片 |
 | `taskbarPanel` | 打开、关闭或操作任务栏监控的面板 |
 | `taskbarPanelDrag` | 在任务栏监控的面板中拖动一项；仅模拟快照 |
 | `taskbarDisplays` | 以测试自己的显示器代替系统的显示器 |
 | `taskbarEdge` | 把替身任务栏放到主显示器的某一边 |
+| `taskbarLength` | 改变替身任务栏的长度 |
+| `taskbarCard` | 打开或关闭任务栏监控的读数卡片或列出未显示读数的卡片 |
+| `taskbarCardMenu` | 打开或关闭读数卡片中某一应用的菜单 |
+| `taskbarHover` | 如同指针移到任务栏监控的某项读数或“+N”上，或离开监控 |
 | `nativeResize` | 同步调整主窗口的原生客户区；仅模拟快照 |
 | `restoreWindow` | 写入窗口位置并经正式的恢复路径应用；仅模拟快照 |
 | `pickWindow` | 驱动页面栏的窗口拾取状态或注入一次拾取结果；仅模拟快照 |
@@ -171,11 +192,21 @@
 各控制的取值与限制：
 
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
+- `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
+- `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
+- `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
 - `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:list`、`look:curves`、`look:gauges`、`look:strip`。
+- `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。监控未显示该组时测试实例中止。
 - `taskbarPanelDrag`：`[[列表, 部分, 项], [列表, 部分, 项], 比例]`。从第一项的中心按下，分八步移到第二项高度的该比例处后松开；面板须已打开。
-- `taskbarDisplays`：`[{ "key", "name", "primary", "rect" }, …]`。组件页与面板列出这些显示器，任务栏监控为每台显示器建一条替身任务栏；空数组恢复系统的显示器。
+- `taskbarDisplays`：`[{ "key", "name", "primary", "rect" }, …]`。组件页与面板列出这些显示器，任务栏监控为每台显示器建一条替身任务栏；空数组恢复系统的显示器。显示器改变时，主显示器的替身任务栏保留并改属新的主显示器，其余重建。
 - `taskbarEdge`：`bottom`（默认）、`top`、`left` 或 `right`，任务栏监控随之附着；其他值使测试实例中止。左右两侧为垂直任务栏，托盘在底部，隐藏的 `Start` 窗口在中部偏上（按钮居中时从那里开始）。
-- `nativeResize`：`[宽, 高]`，各 64–8192。
+- `taskbarLength`：替身任务栏沿所在边的长度，逻辑像素，取 200–4000；`null` 恢复原长，即显示器的长度，水平时最长 1280，垂直时最长 900。替身任务栏过短时，任务栏监控只显示放得下的读数。
+- `taskbarCard`：如同指针停在任务栏监控上，打开卡片而不取得前台；另有浮层显示时不打开，已有任务栏监控的卡片时就地换为新的。`false` 关闭卡片。测试实例不接收系统的指针，真实的停留不会打开卡片。
+  - 读数的保存写法（如 `cpu`、`network`）：在该读数所在的块（相邻、同一设备的读数）上方打开其设备的读数卡片。读数未显示时对齐整个监控，没有卡片的读数（电池、正常运行时间）使卡片关闭。卡片已打开且换到别处时，按真实的指针一样滑到新位置。
+  - `true`：在“+N”上方打开列出未显示读数的卡片，没有未显示的读数时不打开。
+- `taskbarCardMenu`：读数卡片中应用的序号（从 0 起），如同单击该行的“⋯”，打开其菜单；`null` 关闭菜单。
+- `taskbarHover`：读数的保存写法（如 `cpu`）或 `true`（“+N”），如同指针移到该处：有卡片的读数连同所在的块与“+N”点亮，电池与正常运行时间不点亮。`false` 如同指针离开监控。只改变监控的画面，不打开卡片（卡片用 `taskbarCard`）；监控隐藏后重新显示时恢复为未点亮。
+- `nativeResize`：`[宽, 高]`，逻辑像素，各 64–8192。
 - `restoreWindow`：`{ "rect": [左, 上, 右, 下], "maximized" }`，主窗口须仍处于隐藏。
 - `pickWindow`：`start`（或 `true`）、`cancel`（或 `false`）、`clicked`，或 `{ "pid", "createTime"? }`。模拟快照不启用原生鼠标捕获与窗口置底，由此核对准星按钮状态、单击提示及跨页定位行为。
 
@@ -209,14 +240,27 @@
 
 各控制的补充说明：
 
-- `inspectLayout`：同时附带 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work`、`ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
+- `inspectLayout`：输出 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work` 和 `ui-memory`。窗口信息另有 `ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
 - `inspectColumns`：列的信息包括宽度、可否拖动与移动、所需宽度与边界。
-- `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单，以及各项的文字（`items`，分隔线为空字符串）、是否不可用（`disabled`）与是否勾选（`checked`）。
+- `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单和各项状态。`items` 记录文字，分隔线为空字符串。`menuScroll` 和 `submenuScroll` 输出视口边界、`withinViewport`、偏移和最大偏移。`hovered` 输出当前悬停项。`submenuItems` 输出子菜单状态。
 - `inspectVitals`：读数指名称以 `vital-` 开头的已记录元素。
 - `dumpRows`：用于核对标题与排序。
 - `scrollTrace`：值为毫秒数。这段时间内每个滚动条在每一帧输出 `scroll` 事件（偏移、范围与滑块位置），同时记录 `wheel` 的派发时刻。
 - `delayProcessQuery`：毫秒数，最长 30 秒。
 - `settle`：空闲指没有等待回复的命令，各窗口都没有待绘制或待呈现的帧（`Window::has_frame_demand`），连续三次检查如此。`ui-settled` 带 `settled` 与 `ms`；超过 `within` 毫秒（默认 5000）仍不空闲时，以 `settled: false` 回答。定时器不计在内。
+
+`ui-memory` 按现有缓存读取条目数和缓冲区容量，字节字段以 `Bytes` 结尾。字段口径如下：
+
+| 字段 | 计量范围 |
+| --- | --- |
+| `icons` | 界面持有的 PNG 源字节、已建立的 GPUI 编码副本、已经解码完成的帧像素。各类按共享对象去重，检查本身不会触发解码 |
+| `metadata` | 采集层文件元数据的缓存条目、待处理条目与源 PNG 字节。界面通常与此处共享原始 PNG，两组源字节有重叠 |
+| `tables` | 已挂载表格的两代排版键数量和容量、按排版对象去重的文本段与字形数组容量，以及单元格和名称槽位容量 |
+| `timeline` | 指标、进程和分组序列数量与采样点数。`sampleCapacityBytes` 合计各采样队列与共享时间轴的元素容量 |
+| `recentHistory` | 当前记录器发布的近十分钟采样、保留时间跨度、帧和间断数量。`valueCapacityBytes` 计各采样值数组的容量。当前目录没有活动记录器时为 `null` |
+| `snapshots` | 对界面快照与采集最新快照去重后，分别计进程行数组和其他直接读取的向量容量。其余向量包含系统 CPU 核心、进程 GPU 引擎、会话、泄漏标注和硬件设备数组 |
+
+容量表示容器可容纳元素的空间。Windows 私有提交和工作集仍以窗口探针的进程读数为准。
 
 ## 布局检查的字段
 
@@ -230,14 +274,14 @@
 | `page` | 当前页面，取值同 `page` 控制 |
 | `selectedRow` | 当前页选中行的标题，未选中时为 `null` |
 | `pickedRows` | 进程页同时选中的各行标题，按列表顺序；只选中一行或未选中时为空数组 |
-| `processTree` | 进程页的视图，以及列表的可见行与子行数、已展开的父行数、是否在搜索、各行标题与排序是否暂停 |
+| `processTree` | 进程页的视图，以及列表的可见行与子行数、已展开的父行数、是否在搜索、各行标题、排序是否暂停与选中行是否整行可见（`selectedInView`） |
 | `visibility` | 当前页的**隐藏系统进程**是否开启，以及列表中进程的 PID |
 | `userGroups` | 按用户分组的方式、是否已分组、各会话的用户与分组标题 |
-| `vitals` | 进程页概况带是否显示、高度与过渡是否结束 |
+| `vitals` | 进程页概况带是否显示、高度（`height`）、目标高度（`target`）与过渡是否结束（`settled`，见 [取整](#单位与模拟快照的取值)） |
 | `dialog` | 最上层对话框的种类、标题、位置与滚动，没有对话框时为 `null` |
 | `toasts` | 正在显示的通知文字 |
 | `star` | Star 提醒卡片是否显示，以及提醒是否开启 |
-| `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中及准星按钮是否位于**更多操作**左侧 |
+| `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中、准星按钮是否位于**更多操作**左侧，以及侧栏的 `sideMarker` |
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
 | `performance` | 性能页列出与隐藏的设备及顺序、CPU 图表的视图与核心网格、内核时间与磁盘详情 |
@@ -254,8 +298,8 @@
 | `aboutScroll` | 关于页的滚动范围、当前偏移、能否滚动与是否已到底 |
 | `diagnosticCopy` | 仅模拟快照：**复制诊断信息**复制的文字 |
 | `diagnosticCopyReady` | 仅模拟快照：是否已复制诊断信息 |
-| `tray` | 托盘的悬停卡片、快捷面板或任务栏监控面板是否显示，以及采样器是否视主窗口为显示状态 |
-| `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容 |
+| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态，以及采样器是否视主窗口为显示状态 |
+| `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容，桌面监控各行读数的数值与颜色等级（`level`），以及组件页设置的阈值（`thresholds`） |
 | `nativeWindow` | 主窗口是否可见、最大化、置顶，客户区的物理尺寸及其是否与视口一致 |
 | `width`、`height` | 视口的宽度与高度 |
 | `scaleFactor` | 缩放系数，即系统缩放与界面缩放之积 |
@@ -274,6 +318,26 @@
 
 </details>
 
+### 单位与模拟快照的取值
+
 标注“仅模拟快照”的字段在实时数据下为 `null`，其中 `diagnosticCopyReady` 为 `false`。`width`、`height`、`remSize`、`cpuPlot`、`performanceScrollY`、`performanceCardHeight` 与 `settingsScrollY` 以逻辑像素为单位，乘以 `scaleFactor` 为物理像素。`nativeWindow` 的客户区尺寸为物理像素。
 
+分数缩放下元素边界按设备像素取整，逻辑像素的读数可与目标相差不到一个物理像素，例如 125% 下 138 读作 137.6。因此 `vitals.settled` 表示概况带高度与目标相差不到一个物理像素。`pageBar.sideMarker.fullWidth` 同样按一个物理像素判断：侧栏选中项和可视区域的右边缘相差不到一个物理像素时为 `true`。
+
 模拟快照下的复制操作（菜单、快捷键与详细信息面板的复制按钮）不写入系统剪贴板，文字记在 `lastCopy`。`tableCsv` 供核对文件名、表头、筛选与行顺序。
+
+### 监控与托盘的字段
+
+`monitors` 中的 `taskbarFormat` 为任务栏监控的数值格式，`taskbarValues` 为按它写出、交给任务栏监控的各项数值，每项读数一组。`taskbarFont` 为保存的任务栏监控字体，默认时为空字符串；字体对话框以 `dialog` 控制的 `{"role":"taskbar"}` 打开。
+
+`monitors.taskbarNames` 为各读数在任务栏上的名称，`taskbarSwapped` 为在任务栏上交换了上下位置的成对速率（读数的保存写法）。`taskbarLabels` 为最近交给任务栏监控的名称，每项读数一组，每个数值一对：标签与参数名称（无参数名称时为空）。`naming` 为组件页打开的名称框：读数 `reading`、标题 `title` 与框中已输入的文字 `typed`，未打开时为 `null`。
+
+`monitors.taskbarCut` 为任务栏监控因空间不足未显示的读数，按读数的顺序，全部显示时为空数组。`monitors.taskbarPanel` 中各读数选项的 `cut` 表示该项已选而未显示。`monitors.desktop.spots` 为桌面监控交给宿主、指针可停留的组数，绘制后应与 `groups` 相同。
+
+`monitors.taskbarLit` 为任务栏监控上次绘制时点亮的部分，未点亮时为 `null`。`target` 为所在块第一项读数的保存写法（“+N”为 `true`），如 CPU 的占用、温度与功耗相邻时停在温度上也为 `cpu`。`rect` 为点亮的范围在监控窗口中的物理像素（左、上、右、下），`parts` 为组成它的各个矩形（两行标签的各行及其间的空隙）。
+
+名称框的输入框在 `formValues` 中为 `taskbarName`。⋯ 的锚点是读数选项的锚点加 `-name`，如 `taskbarMetrics-cpu-cpuTemperature-name`；“恢复默认名称”为 `taskbarName-reset`。
+
+`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
+
+`tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。

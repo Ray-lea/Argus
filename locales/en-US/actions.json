@@ -3,7 +3,17 @@
   "end": {
     "title": "End {name}?",
     "body": "PID {pid}. Unsaved data will be lost.",
-    "done": "Ended {name}."
+    "done": "Ended {name}.",
+    "failed": "Couldn't end {name}. {error}",
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still not end.",
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights. Windows or security software may protect this process.",
+      "notFound": "The process has already exited.",
+      "critical": "This is a critical system process. Ending it would crash Windows, so the action was blocked.",
+      "refused": "Argus doesn't allow ending this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
+      "criticalityUnknown": "Argus couldn't check whether this is a critical system process, so the action was blocked."
+    }
   },
   "endGroup": {
     "body": {
@@ -31,34 +41,33 @@
       "one": "Ended {count} process; {failed} couldn't be ended (access denied or already exited).",
       "other": "Ended {count} processes; {failed} couldn't be ended (access denied or already exited)."
     },
-    "unchecked": "Ended {count} processes; {failed} were not ended, including {unchecked} whose criticality could not be checked."
-  },
-  "error": {
-    "accessDenied": "Couldn't end {name}: access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still not end.",
-    "notFound": "{name} has already exited.",
-    "critical": "{name} is a critical system process. Ending it would crash Windows, so the action was blocked.",
-    "refused": "{name} can't be ended.",
-    "serviceOutdated": "Couldn't end {name}: access denied. The privileged service version is incompatible; update the service and try again.",
-    "generic": "Couldn't end {name}: {error}",
-    "criticalityUnknown": "Could not check whether {name} is a critical system process. Termination was blocked."
+    "unchecked": "Ended {count} processes; {failed} were not ended, including {unchecked} whose criticality could not be checked.",
+    "failed": "Couldn't end the process tree of {name}. {error}"
   },
   "priority": {
     "confirmTitle": "Set {name} to Realtime priority?",
     "confirmBody": "Realtime processes run ahead of system tasks. If one uses all processor time, the mouse and keyboard may stop responding.",
     "confirm": "Set to Realtime",
-    "failed": "Couldn't change the priority of {name}",
+    "failed": "Couldn't change the priority of {name}. {error}",
     "downgraded": "Realtime priority needs administrator rights, so High was set instead.",
     "partial": {
       "one": "Changed the priority of {count} process; {failed} couldn't be changed (access denied or already exited).",
       "other": "Changed the priority of {count} processes; {failed} couldn't be changed (access denied or already exited)."
     },
-    "done": "The priority of {name} has been set to “{priority}”."
+    "done": "The priority of {name} has been set to “{priority}”.",
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their priority.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
+      "refused": "Argus doesn't allow this change for this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
+    }
   },
   "ioPriority": {
     "failed": "Couldn't change the I/O priority of {name}. {error}",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their I/O priority.",
-      "refused": "The I/O priority of {name} can't be changed.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
+      "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "notFound": "{name} has already exited."
     },
@@ -72,7 +81,8 @@
     "failed": "Couldn't change the memory priority of {name}. {error}",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator; protected processes may still be out of reach.",
-      "refused": "The memory priority of {name} can't be changed.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
+      "refused": "Argus doesn't allow this change for this process.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "notFound": "{name} has already exited."
     },
@@ -84,7 +94,7 @@
   },
   "efficiency": {
     "on": {
-      "failed": "Couldn't turn on Efficiency mode for {name}",
+      "failed": "Couldn't turn on Efficiency mode for {name}. {error}",
       "partial": {
         "one": "Turned on Efficiency mode for {count} process; {failed} couldn't be changed (access denied or already exited).",
         "other": "Turned on Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited)."
@@ -92,12 +102,18 @@
       "done": "Turned on Efficiency mode for {name}."
     },
     "off": {
-      "failed": "Couldn't turn off Efficiency mode for {name}",
+      "failed": "Couldn't turn off Efficiency mode for {name}. {error}",
       "partial": {
         "one": "Turned off Efficiency mode for {count} process; {failed} couldn't be changed (access denied or already exited).",
         "other": "Turned off Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited)."
       },
       "done": "Turned off Efficiency mode for {name}."
+    },
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent changes to their Efficiency mode.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
+      "refused": "Argus doesn't allow this change for this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
     }
   },
   "suspend": {
@@ -110,13 +126,14 @@
     "confirm": "Suspend",
     "error": {
       "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator; protected processes may still be out of reach.",
-      "refused": "{name} can't be suspended or resumed.",
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights. Windows or security software may protect this process.",
+      "refused": "It is a system process, frozen by Windows, or one whose suspension would stop the screen or Argus from responding.",
       "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
       "critical": "{name} is a critical system process. Suspending it would make Windows stop responding, so the action was blocked.",
       "stillSuspended": "{name} may still be suspended: some threads couldn't be resumed, or their state couldn't be read. Try again."
     },
     "on": {
-      "failed": "Couldn't suspend {name}",
+      "failed": "Couldn't suspend {name}. {error}",
       "partial": {
         "one": "Suspended {count} process; {failed} couldn't be suspended: {error}",
         "other": "Suspended {count} processes; {failed} couldn't be suspended: {error}"
@@ -124,7 +141,7 @@
       "done": "Suspended {name}."
     },
     "off": {
-      "failed": "Couldn't resume {name}",
+      "failed": "Couldn't resume {name}. {error}",
       "partial": {
         "one": "Resumed {count} process; {failed} couldn't be resumed: {error}",
         "other": "Resumed {count} processes; {failed} couldn't be resumed: {error}"
@@ -191,14 +208,14 @@
       },
       "body": "Includes {names}. They stop until they are resumed. Their windows stop responding and network connections may time out; some programs (games, apps with anti-cheat or self-protection) may fail.",
       "on": {
-        "failed": "Couldn't suspend the selected processes",
+        "failed": "Couldn't suspend the selected processes. {error}",
         "done": {
           "one": "Suspended {count} process.",
           "other": "Suspended {count} processes."
         }
       },
       "off": {
-        "failed": "Couldn't resume the selected processes",
+        "failed": "Couldn't resume the selected processes. {error}",
         "done": {
           "one": "Resumed {count} process.",
           "other": "Resumed {count} processes."
@@ -210,7 +227,7 @@
         "one": "Set {count} selected process to Realtime priority?",
         "other": "Set {count} selected processes to Realtime priority?"
       },
-      "failed": "Couldn't change the priority of the selected processes",
+      "failed": "Couldn't change the priority of the selected processes. {error}",
       "done": {
         "one": "The priority of {count} process has been set to “{priority}”.",
         "other": "The priority of {count} processes has been set to “{priority}”."
@@ -232,14 +249,14 @@
     },
     "efficiency": {
       "on": {
-        "failed": "Couldn't turn on Efficiency mode for the selected processes",
+        "failed": "Couldn't turn on Efficiency mode for the selected processes. {error}",
         "done": {
           "one": "Turned on Efficiency mode for {count} process.",
           "other": "Turned on Efficiency mode for {count} processes."
         }
       },
       "off": {
-        "failed": "Couldn't turn off Efficiency mode for the selected processes",
+        "failed": "Couldn't turn off Efficiency mode for the selected processes. {error}",
         "done": {
           "one": "Turned off Efficiency mode for {count} process.",
           "other": "Turned off Efficiency mode for {count} processes."
@@ -248,11 +265,13 @@
     }
   },
   "window": {
+    "failed": "Couldn't control the window of {name}. {error}",
     "error": {
-      "accessDenied": "Access to the window of {name} was denied. Run Argus as administrator and try again.",
-      "accessDeniedPrivileged": "Couldn't control the window of {name}: the window refused the operation.",
-      "notFound": "The window of {name} has closed or the process has exited.",
-      "refused": "The window of {name} can't be controlled."
+      "accessDenied": "Access denied. Run Argus as administrator and try again.",
+      "accessDeniedPrivileged": "The window refused the operation, even with administrator rights.",
+      "windowRejected": "The window refused the operation.",
+      "notFound": "The window has closed or the process has exited.",
+      "refused": "Argus doesn't allow controlling this window."
     }
   }
 }

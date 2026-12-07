@@ -221,7 +221,7 @@ fn stage_package(path: &Path, bytes: &[u8], manifest: &package::Manifest) -> Res
     let mut file = util::file_stage(
         "PawnIO staging file creation",
         path,
-        crate::install::new_protected_file(path),
+        crate::layout::new_protected_file(path),
     )?;
     util::file_stage(
         "PawnIO staging write/sync",
@@ -453,7 +453,7 @@ pub fn ensure_ready() -> std::result::Result<(), DriverError> {
         return Err(DriverError::Unsupported);
     }
     require_service()?;
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     let map_code = |code| error_from_code(code, install_dir.as_deref());
     if current_plan().map_err(map_code)? == Plan::Ready {
         return Ok(());
@@ -466,7 +466,7 @@ pub fn ensure_ready() -> std::result::Result<(), DriverError> {
 }
 
 fn require_service() -> std::result::Result<(), DriverError> {
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     let service = crate::status().map_err(|issue| DriverError::Service { issue })?;
     let _ = install_dir;
     if service.state != crate::ServiceState::Running
@@ -510,8 +510,6 @@ fn elevate_and_prepare(install_dir: Option<&Path>) -> std::result::Result<(), Dr
         .map_err(|err| match err {
             crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
             crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
-            crate::uac::Error::ShellMessage(message)
-            | crate::uac::Error::ExitCodeMessage(message) => DriverError::Text { message },
         })?;
         if code != 0 {
             return Err(map_code(code));

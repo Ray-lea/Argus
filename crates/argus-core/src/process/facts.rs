@@ -62,7 +62,7 @@ impl Facts {
     pub(super) fn fill(&mut self, process: HANDLE) {
         self.fill_with(
             || crate::details::command_line(process).map(Into::into),
-            || crate::details::architecture(process),
+            || crate::details::architecture(process).map(crate::details::Architecture::as_str),
             || crate::details::elevated(process),
         );
     }

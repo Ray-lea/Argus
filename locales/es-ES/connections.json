@@ -54,5 +54,13 @@
   "noMatch": "No hay conexiones coincidentes",
   "noMatchPort": "No hay conexiones coincidentes: ningún programa está utilizando el puerto {port}",
   "clearFilter": "Borrar filtros",
-  "note": "Haga doble clic en una conexión para ir a su proceso."
+  "note": "Haga doble clic en una conexión para ir a su proceso.",
+  "close": {
+    "failed": "No se pudo cerrar la conexión {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
+      "accessDeniedPrivileged": "Windows rechazó la operación, incluso con permisos de administrador.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo."
+    }
+  }
 }

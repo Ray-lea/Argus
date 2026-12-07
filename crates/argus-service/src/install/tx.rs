@@ -1,16 +1,9 @@
 use std::fs;
-use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
-
-use windows::Win32::Storage::FileSystem::{
-    CREATE_NEW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE, FILE_SHARE_READ,
-};
-use windows::core::PCWSTR;
 
 use super::health::{OWNER_FILE, OwnerStore, Record, image_missing};
 use super::scm::{Machine, ScmControl};
-use crate::security;
-use crate::util::{DAMAGED, OTHER_OWNER, Result, TASK_MANAGER_CONFLICT, io, wide, win};
+use crate::util::{DAMAGED, OTHER_OWNER, Result, TASK_MANAGER_CONFLICT, io};
 
 /// The service's executable, which the registration names. Argus 0.5 and
 /// earlier gave every copy a name of its own (`legacy_image_name`).
@@ -107,32 +100,7 @@ fn write_binary_inner(path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn new_protected_file(path: &Path) -> Result<fs::File> {
-    let sd = security::directory_descriptor()?;
-    let h = unsafe {
-        CreateFileW(
-            PCWSTR(wide(&path.to_string_lossy()).as_ptr()),
-            FILE_GENERIC_WRITE.0,
-            FILE_SHARE_READ,
-            Some(&sd.attributes()),
-            CREATE_NEW,
-            FILE_ATTRIBUTE_NORMAL,
-            None,
-        )
-    }
-    .map_err(win)
-    .inspect_err(|code| {
-        argus_core::diagnostics::warn(
-            "protected file CreateFileW",
-            format!(
-                "{}; path={}",
-                argus_core::diagnostics::code(*code),
-                argus_core::diagnostics::path(path)
-            ),
-        )
-    })?;
-    Ok(unsafe { fs::File::from_raw_handle(h.0) })
-}
+pub(crate) use crate::layout::new_protected_file;
 
 /// The service's executables in its folder: `IMAGE`, a new one on its way
 /// there (`STAGED`), the one it replaced (`argus-service.old.exe`, see
@@ -345,12 +313,23 @@ pub(super) fn unregister<S: ScmControl>(system: &mut S) -> Result<bool> {
 /// Deletes what a removed service leaves in its folder: the authorization
 /// record first, which without a service authorizes nobody and must not meet
 /// a later installation for another account, then every service executable,
-/// including those an update could not delete. Goes on past a file that
-/// cannot be deleted and reports the first such failure.
-pub(super) fn clean(directory: &crate::cleanup::Directory) -> Result<()> {
+/// including those an update could not delete. Tries every service image and
+/// reports the first failure. Retires the recovery files only after the caller
+/// has checked their journal and the live task manager entry.
+pub(super) fn clean(
+    directory: &crate::cleanup::Directory,
+    recovery_files_unused: bool,
+) -> Result<()> {
     let mut result = directory.remove_file(OWNER_FILE);
     for image in directory.names(image_name)? {
         result = result.and(directory.remove_file(&image));
+    }
+    if recovery_files_unused {
+        result = result.and(
+            crate::taskmgr::RECOVERY_FILES
+                .into_iter()
+                .try_for_each(|name| directory.remove_file(name)),
+        );
     }
     result
 }
@@ -377,12 +356,21 @@ pub(super) fn prepare_task_manager_update(
     Ok(())
 }
 
+/// Logs why the task manager replacement kept the service from changing. The
+/// code handed on in its place tells only whether another program holds the
+/// entry, and the replacement's own steps log nothing.
+pub(super) fn replacement_failure(stage: &'static str, error: &crate::taskmgr::Error) {
+    argus_core::diagnostics::warn(stage, error.diagnostic());
+}
+
 /// Restores the system task manager before the service changes, then deletes
 /// the interface copies nothing names any more (older versions left them).
 /// The caller holds install.lock.
 pub(super) fn restore_task_manager(dir: &Path) -> Result<()> {
-    crate::taskmgr::restore_for_maintenance(dir)
-        .map_err(|_| crate::taskmgr::maintenance_error(dir))?;
+    crate::taskmgr::restore_for_maintenance(dir).map_err(|error| {
+        replacement_failure("service change: task manager restore", &error);
+        crate::taskmgr::maintenance_error(dir)
+    })?;
     crate::taskmgr::sweep(dir);
     Ok(())
 }
@@ -392,8 +380,10 @@ pub(super) fn restore_task_manager(dir: &Path) -> Result<()> {
 /// from taskmgr.exe's entry is the whole restore. The caller holds install.lock.
 pub(super) fn restore_for_removal(dir: &Path) -> Result<()> {
     if restore_task_manager(dir).is_err() {
-        crate::taskmgr::restore_registration(dir)
-            .map_err(|_| crate::taskmgr::maintenance_error(dir))?;
+        crate::taskmgr::restore_registration(dir).map_err(|error| {
+            replacement_failure("service removal: task manager entry restore", &error);
+            crate::taskmgr::maintenance_error(dir)
+        })?;
     }
     Ok(())
 }

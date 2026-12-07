@@ -2,27 +2,26 @@
 //! (`HostShellPort`, `ServicePrivilegeRouter`, `HostGraphicsPort`) and keeps
 //! host-only operations (hotkeys, autostart, updater, admin/taskmgr bridges).
 
+mod dispatch;
 mod history;
 mod process;
 mod services;
 mod settings;
 mod updates;
 
-use std::os::windows::process::CommandExt;
-
 use crate::native_runtime::Host;
 use crate::settings::{Settings, TaskbarMonitor, Theme};
 
 use argus_app::commands as app_commands;
-pub use argus_app::commands::{AppInfo, HistoryUsageView, ServiceDeletion};
 use argus_app::ports::{
     PrivilegeRouter, PrivilegedOperation, PrivilegedReply, PrivilegedRoute, ShellPort,
 };
 use argus_core::actions::ActionError;
 use argus_core::handles::HandleReport;
-use argus_core::tr;
+use argus_core::{os_message, tr};
 use argus_service::{Operation, Reply, Routed};
 
+pub use dispatch::{OnMain, execute, execute_on_main};
 pub use history::{
     clear_history, history_channels, history_events, history_frame, history_move, history_open_dir,
     history_points, history_range, history_reset_dir, history_table, history_usage,
@@ -42,12 +41,13 @@ pub use services::{
     set_service_start_type_registry, set_startup_enabled,
 };
 pub use settings::{
-    administrator_status, apply_administrator_mode, complete_onboarding, get_settings,
-    manage_privileged_service, note_version_seen, privileged_service_status, resume_hotkey,
-    rule_stats, set_administrator_mode, set_autostart, set_background_intervals, set_close_to_tray,
-    set_desktop_monitor, set_graphics_adapter, set_hardware_acceleration, set_hotkey,
-    set_hotkey_enabled, set_kernel_sensors, set_language, set_rules, set_taskbar_monitor,
-    set_theme, set_tray, set_update_notify, set_whats_new, suspend_hotkey,
+    administrator_status, ai_access_status, apply_administrator_mode, complete_onboarding,
+    finish_hotkey, get_settings, manage_privileged_service, note_version_seen,
+    privileged_service_status, resume_hotkey, rule_stats, save_change, set_administrator_mode,
+    set_ai_access, set_autostart, set_background_intervals, set_close_to_tray, set_desktop_monitor,
+    set_graphics_adapter, set_hardware_acceleration, set_hotkey, set_hotkey_enabled,
+    set_kernel_sensors, set_language, set_rules, set_taskbar_monitor, set_theme, set_thresholds,
+    set_tray, set_update_notify, set_whats_new, suspend_hotkey,
 };
 pub use updates::{
     check_update, install_update, open_channel, open_community, open_download_page, open_homepage,
@@ -72,13 +72,8 @@ impl ShellPort for HostShellPort<'_> {
         if !std::path::Path::new(path).exists() {
             return Err(tr!("host.fileMissing"));
         }
-        // Windows paths cannot contain `"`, so quoting is safe; explorer needs the
-        // `/select,"path"` form verbatim, hence raw_arg.
-        std::process::Command::new("explorer.exe")
-            .raw_arg(format!("/select,\"{path}\""))
-            .spawn()
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+        // In the file manager that opens folders, File Explorer or a replacement.
+        argus_app::reveal::reveal(path).map_err(|e| os_message::io_error(&e))
     }
 
     fn open_services_console(&self) -> Result<(), String> {
@@ -86,7 +81,7 @@ impl ShellPort for HostShellPort<'_> {
             .arg("services.msc")
             .spawn()
             .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| os_message::io_error(&e))
     }
 
     fn pick_path(&self, folder: bool, task: Option<bool>) -> Option<String> {
@@ -247,7 +242,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
                 Reply::Done => PrivilegedReply::Done,
                 Reply::Priority(p) => PrivilegedReply::Priority(p),
                 Reply::Error(e) => PrivilegedReply::Error(e),
-                _ => PrivilegedReply::Error(ActionError::Os(tr!("host.serviceReply"))),
+                _ => PrivilegedReply::Error(ActionError::UnexpectedReply),
             })),
         })
     }
@@ -267,7 +262,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
 }
 
 fn open_folder(dir: &std::path::Path) -> Result<(), String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| os_message::io_error(&e))?;
     let explorer = argus_app::explorer::system_explorer().map_err(|_| tr!("host.fileMissing"))?;
     let quote = argus_app::tasks::quote;
     let command = format!(
@@ -276,7 +271,7 @@ fn open_folder(dir: &std::path::Path) -> Result<(), String> {
         quote(dir.to_str().ok_or_else(|| tr!("host.fileMissing"))?)
     );
     argus_app::tasks::launch(0, command, false)
-        .map_err(|e| std::io::Error::from_raw_os_error(e.code as i32).to_string())
+        .map_err(|e| os_message::io_error(&std::io::Error::from_raw_os_error(e.code as i32)))
 }
 
 pub fn quit(app: &Host) {
@@ -285,7 +280,10 @@ pub fn quit(app: &Host) {
 
 /// Opens the folder with `argus.log`, for attaching to bug reports.
 pub fn open_log_dir(app: &Host) -> Result<(), String> {
-    let dir = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    let dir = app
+        .path()
+        .app_log_dir()
+        .map_err(|_| tr!("host.noLogFolder"))?;
     app_commands::open_log_dir(&HostShellPort(None), &dir)
 }
 
@@ -297,7 +295,7 @@ pub fn pick_path(_app: &Host, folder: bool, task: Option<bool>) -> Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_command::{AppCommand, AppReply, HostActionError, execute};
+    use crate::app_command::{AppCommand, AppReply, HostActionError};
     use crate::native_runtime::Host;
     use crate::settings::SettingsView;
     use crate::{AppState, updater};

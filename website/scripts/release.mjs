@@ -117,6 +117,8 @@ async function artifact(url, path, expected) {
   }
 }
 
+// The ML-DSA signature, where the manifest has one, is checked from `${path}.pqsig`;
+// manifests of releases signed before it have none.
 function verify(root, version, path, signature) {
   execFileSync(
     process.execPath,
@@ -126,6 +128,7 @@ function verify(root, version, path, signature) {
       version,
       path,
       signature,
+      "--pq-optional",
     ],
     { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
   );
@@ -246,28 +249,37 @@ export async function buildRelease(root, cache, downloads, feeds) {
       versions.set(version, { version, files });
     }
     const sigPath = join(versionCache, `${channel}.sig`);
-    for (const sig of new Set(windowsX64.map((p) => p.signature))) {
-      await writeFile(sigPath, sig);
-      verify(root, version, join(versionCache, names.installer), sigPath);
-    }
-    for (const sig of new Set(windowsArm64.map((p) => p.signature))) {
-      await writeFile(sigPath, sig);
-      verify(root, version, join(versionCache, names.installerArm64), sigPath);
-    }
+    // A file against one entry's signatures.
+    const check = async (path, { signature, pqSignature }) => {
+      if (pqSignature !== undefined && typeof pqSignature !== "string")
+        throw Error(`Invalid post-quantum signature in ${channel} channel`);
+      await writeFile(sigPath, signature);
+      if (pqSignature === undefined) await rm(`${path}.pqsig`, { force: true });
+      else await writeFile(`${path}.pqsig`, pqSignature);
+      verify(root, version, path, sigPath);
+    };
+    const distinct = (entries) => [
+      ...new Map(entries.map((p) => [`${p.signature}\n${p.pqSignature}`, p])).values(),
+    ];
+    for (const p of distinct(windowsX64))
+      await check(join(versionCache, names.installer), p);
+    for (const p of distinct(windowsArm64))
+      await check(join(versionCache, names.installerArm64), p);
     if (manifest.argus) {
-      const { releaseNotes, signature } = manifest.argus;
+      const { releaseNotes, signature, pqSignature } = manifest.argus;
       if (
         typeof releaseNotes !== "string" ||
         typeof signature !== "string" ||
         JSON.parse(releaseNotes).version !== version
       )
         throw Error("Invalid signed release notes");
-      const notesPath = join(versionCache, `${channel}-notes.json`);
-      await Promise.all([
-        writeFile(notesPath, releaseNotes),
-        writeFile(sigPath, signature),
-      ]);
-      verify(root, version, notesPath, sigPath);
+      // Under the release workflow's name, which tells the check what the
+      // post-quantum signature covers.
+      const notesDir = join(versionCache, `${channel}-notes`);
+      await mkdir(notesDir, { recursive: true });
+      const notesPath = join(notesDir, "release-notes.json");
+      await writeFile(notesPath, releaseNotes);
+      await check(notesPath, { signature, pqSignature });
     }
     const builtFiles = versions.get(version).files;
     for (const p of windowsX64) p.url = builtFiles.installer.url;

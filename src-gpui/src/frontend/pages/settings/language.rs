@@ -2,6 +2,7 @@
 //! and the interface scale and font size boxes with their spin buttons.
 use super::*;
 use crate::frontend::widgets::{ButtonExt, Tone};
+use crate::settings::Language;
 
 impl Desktop {
     /// The language choice (also used by the onboarding).
@@ -10,39 +11,39 @@ impl Desktop {
         id: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let values = std::iter::once("system")
+        let languages = std::iter::once(Language::System)
             .chain(
                 argus_core::i18n::Locale::ALL
                     .into_iter()
-                    .map(|locale| locale.tag()),
+                    .map(Language::Locale),
             )
             .collect::<Vec<_>>();
-        let current = text(&self.data["settings"], "language");
+        let current = self.held.settings.language;
         self.select(
             id.to_owned(),
             label("settings.language.title"),
-            values
+            languages
                 .iter()
-                .map(|tag| {
-                    if *tag == "system" {
-                        label("common.languageSystem")
-                    } else {
-                        label(&format!("common.languageName.{}", tag.replace('-', "")))
-                    }
+                .map(|language| match language {
+                    Language::System => label("common.languageSystem"),
+                    Language::Locale(locale) => label(&format!(
+                        "common.languageName.{}",
+                        locale.tag().replace('-', "")
+                    )),
                 })
                 .collect(),
-            values.iter().position(|v| *v == current),
+            languages.iter().position(|language| *language == current),
             false,
             move |this, index, window, cx| {
-                if let Ok(language) = serde_json::from_value(json!(values[index])) {
-                    this.request(
-                        crate::app_command::AppCommand::SetLanguage { language },
-                        Some("settings"),
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    );
-                }
+                this.request(
+                    crate::app_command::AppCommand::SetLanguage {
+                        language: languages[index],
+                    },
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
             },
             cx,
         )
@@ -290,7 +291,7 @@ impl Desktop {
                             let snap = |v: Pixels| px((f32::from(v) * s).round() / s);
                             let size = size(px(15.), px(9.));
                             let origin = bounds.center() - point(size.width / 2., size.height / 2.);
-                            let _ = window.paint_image_subpixel(
+                            let _ = window.paint_image_subpixel_static(
                                 Bounds::new(point(snap(origin.x), snap(origin.y)), size),
                                 arrow,
                                 0,

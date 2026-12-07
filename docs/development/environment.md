@@ -20,6 +20,7 @@
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_GPUI_DIAGNOSTICS` | 设置即开启 | 向标准输出逐行输出渲染器的 JSON 诊断事件 |
+| `ARGUS_GPUI_CHART_DECISIONS` | 设置即开启 | 记录图表合成决策的变化，以及建立新背景时进程的本地和非本地显存用量 |
 | `ARGUS_GPUI_FRAME_TRACE` | 设置即开启 | 输出帧跟踪与界面工作的事件 |
 | `ARGUS_GPUI_VIEW_TRACE` | 设置即开启 | 仅测试实例：每次桌面渲染输出 `ui-render-cost` |
 | `ARGUS_GPUI_GPU_TIMING` | 设置即开启 | 启用 D3D11 GPU 时间戳抽样，输出 `gpu-timing` |
@@ -35,6 +36,7 @@
 | `ARGUS_GPUI_DISABLE_LINEAR_AREA` | 设置即开启 | 预乘曲线纹理改用逐纹素面积采样 |
 | `ARGUS_GPUI_DISABLE_SCROLL_COPY` | 设置即开启 | 关闭列表滚动与页面切换时对上一帧像素的复制 |
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
+| `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | 设置即开启 | 带 `--test` 的实例使用 256 MiB 合成树预算，便于在小显存设备上复查大预算下的图层选择 |
 | `ARGUS_TABLE_ROWS` | `component` | 表格的行改由组件库绘制，用于与 Argus 自行绘制的行逐像素对照，见[表格行的两种绘制](performance/scenarios.md#表格行的两种绘制) |
 
 诊断变量输出的事件：

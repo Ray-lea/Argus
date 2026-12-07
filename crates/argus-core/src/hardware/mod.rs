@@ -37,8 +37,6 @@ pub use battery::{BatteryInfo, BatteryStats};
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
 pub use disk::{DiskInfo, DiskStats};
-#[cfg(windows)]
-pub(crate) use gpu::pretty_engine;
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,

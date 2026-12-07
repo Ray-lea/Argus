@@ -6,6 +6,7 @@
     "privilege": "Berechtigungen",
     "motion": "Animationen",
     "data": "Daten und Verlauf",
+    "ai": "KI-Zugriff",
     "rules": "Regeln",
     "update": "Updates"
   },
@@ -38,14 +39,14 @@
   },
   "language": {
     "title": "Anzeigesprache",
-    "error": "Die Sprache konnte nicht geändert werden: {error}"
+    "notSaved": "Die Sprache wurde geändert, konnte aber nicht gespeichert werden; beim nächsten Start verwendet Argus möglicherweise wieder die vorherige Sprache. {error}"
   },
   "theme": {
     "title": "Design",
     "system": "Wie Windows",
     "light": "Hell",
     "dark": "Dunkel",
-    "error": "Das Design konnte nicht geändert werden: {error}"
+    "notSaved": "Das Design wurde geändert, konnte aber nicht gespeichert werden; beim nächsten Start verwendet Argus möglicherweise wieder das vorherige Design. {error}"
   },
   "navigation": {
     "title": "Navigationsposition",
@@ -668,6 +669,13 @@
     "scaleDesc": "Ändern Sie die Größe von Text, Symbolen und Steuerelementen zwischen 80 % und 150 %.",
     "fontTitle": "Schriftgröße",
     "fontDesc": "Basisschriftgröße: 11–20 px. Überschriften und ergänzende Texte werden proportional angepasst.",
+    "familyTitle": "Schriftart der Oberfläche",
+    "familyDesc": "Gilt für alle Texte der Oberfläche. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
+    "monoTitle": "Nichtproportionale Schriftart",
+    "monoDesc": "Gilt für Pfade, Befehlszeilen, Netzwerkadressen und Ports.",
+    "fontDefault": "Standard ({name})",
+    "fontMissing": "Die Schriftart {name} ist nicht installiert. Die Standardschriftart wird verwendet.",
+    "fontUnsuitable": "Die Schriftart {name} kann keinen Oberflächentext darstellen. Die Standardschriftart wird verwendet.",
     "reset": "Zurücksetzen",
     "saveFailed": "Schnittstelleneinstellungen konnten nicht gespeichert werden. Überprüfen Sie, ob der Konfigurationsordner beschreibbar ist."
   },
@@ -678,5 +686,55 @@
       "one": "{count} ignoriertes Programm wiederherstellen",
       "other": "{count} ignorierte Programme wiederherstellen"
     }
+  },
+  "ai": {
+    "title": "KI-Clients zulassen",
+    "desc": "KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente lesen. Sie können keine Prozesse beenden und keine Einstellungen ändern.",
+    "scope": "Befehlszeilen, Fenstertitel, Kontonamen, Netzwerkverbindungen und Adressen werden nicht weitergegeben; Benutzerordner in Pfaden erscheinen als Umgebungsvariablen.",
+    "guide": "Anleitung",
+    "error": "Die Einstellung konnte nicht gespeichert werden: {error}",
+    "state": {
+      "on": "Ein",
+      "off": "Aus",
+      "failed": "Fehlgeschlagen",
+      "checking": "Wird geprüft"
+    },
+    "status": {
+      "title": "Zugriffsstatus",
+      "off": "Aus; KI-Clients können keine Verbindung herstellen.",
+      "waiting": "Warten auf die Verbindung eines KI-Clients.",
+      "last": "Letzter Zugriff: {client}, {time}",
+      "unknownClient": "KI-Client",
+      "failed": "Die lokale Pipe konnte nicht erstellt werden (Fehler {code}). Zum erneuten Versuch die Einstellung aus- und wieder einschalten."
+    },
+    "client": {
+      "title": "Client einrichten",
+      "desc": "Diesen Befehl in den MCP-Einstellungen des KI-Clients hinzufügen (stdio). Argus muss laufen, während der Client Daten liest.",
+      "copyConfig": "Konfiguration kopieren",
+      "copyCommand": "Befehl kopieren",
+      "config": "MCP-Konfiguration",
+      "command": "Befehl"
+    },
+    "prompt": {
+      "title": "Einrichtung durch den KI-Client",
+      "desc": "Diese Anweisung kopieren und an einen KI-Client senden, der Befehle ausführen oder Dateien bearbeiten kann; der Client trägt Argus in seine eigene MCP-Konfiguration ein.",
+      "copy": "Anweisung kopieren",
+      "what": "Anweisung",
+      "text": "Fügen Sie Argus als lokalen MCP-Server (Name argus, Transport stdio, Befehl `{program}`, Argumente `{args}`) zur MCP-Konfiguration dieses KI-Clients hinzu und erklären Sie, wie sie neu geladen wird, damit die Änderung wirksam wird."
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "Wählen Sie die Schriftart für Oberflächentexte. Sie gilt, sobald Sie auf „Übernehmen“ klicken.",
+    "monoDesc": "Wählen Sie die Schriftart für Pfade, Befehlszeilen und Netzwerkadressen. Es werden nur nichtproportionale Schriftarten aufgeführt.",
+    "taskbarDesc": "Wählen Sie die Schriftart für die Texte der Taskleistenanzeige. Sie gilt, sobald Sie auf „Übernehmen“ klicken.",
+    "search": "Schriftarten suchen",
+    "loading": "Installierte Schriftarten werden gelesen …",
+    "noMatch": "Keine passenden Schriftarten",
+    "sampleTitle": "Prozesse und Leistung",
+    "sample": "Prozesse, Leistung und Verlauf in Echtzeit verfolgen und Programme finden, die Ressourcen belegen.",
+    "lacksScript": "Dieser Schriftart fehlen Zeichen der Oberflächensprache. Sie werden in den Systemschriftarten angezeigt.",
+    "proportionalDigits": "Die Ziffern dieser Schriftart sind unterschiedlich breit, daher können sich wechselnde Werte seitlich verschieben.",
+    "notMonospaced": "Diese Schriftart ist proportional, daher stehen die Zeichen von Pfaden und Adressen nicht spaltenweise untereinander.",
+    "apply": "Übernehmen"
   }
 }

@@ -30,6 +30,8 @@ export interface Request {
   cores?: boolean;
   range?: "1h" | "6h" | "1d" | "7d";
   pid?: number;
+  /** A group of the settings page. */
+  section?: string;
   at: number;
 }
 // The monitors' readings by kind, as the components page offers them (components.rs
@@ -181,3 +183,10 @@ export const store = {
   },
 };
 export const useShared = () => useSyncExternalStore(store.subscribe, store.get, store.get);
+export function useSharedSelector<T>(select: (s: State) => T): T {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => select(store.get()),
+    () => select(store.get()),
+  );
+}

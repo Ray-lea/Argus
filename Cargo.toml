@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer"]
+members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature"]
 default-members = ["src-gpui"]
 exclude = ["vendor/gpui-pre", "vendor/gpui-pre-windows"]
 
@@ -19,7 +19,7 @@ homepage = "https://argustask.com"
 
 [workspace.dependencies]
 # Shared Windows API features used by collection, services and the native host.
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
   # argus-core and the host
   "ApplicationModel",
   "Data_Xml_Dom",
@@ -69,6 +69,7 @@ windows = { version = "0.62.2", features = [
   "Win32_System_Threading",
   "Win32_System_Time",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
   # Native windowing, accessibility and input

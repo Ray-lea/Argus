@@ -8,11 +8,12 @@ use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
 use crate::autostart;
 use crate::hotkey::HotkeyError;
-use crate::native_runtime::Host;
+use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu, graphics_adapter_log,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
 };
+use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
 pub(super) fn settings_view(app: &Host) -> SettingsView {
     settings_view_with(app, false)
@@ -22,8 +23,8 @@ fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
     let store = app.settings();
     SettingsView {
         settings: store.get(),
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
-        hotkey_error: crate::hotkey::error(app),
+        autostart: autostart::enabled(&app.package_info().name),
+        hotkey_error: crate::shell::hotkey::error(app),
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
         graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
     }
@@ -59,16 +60,34 @@ pub fn manage_privileged_service(
     Ok(status)
 }
 
-pub fn set_language(app: &Host, language: Language) -> Result<SettingsView, String> {
-    app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
-        crate::catalog::set_locale(loc);
-    })?;
-    Ok(settings_view(app))
+/// Switches the language at once; the change is returned to save off the
+/// interface thread ([`save_change`]).
+pub fn set_language(app: &Host, language: Language) -> (SettingsView, Unsaved) {
+    let unsaved =
+        app_commands::set_language(app.settings(), &HostShellPort(Some(app)), language, |loc| {
+            crate::catalog::set_locale(loc);
+        });
+    (settings_view(app), unsaved)
 }
 
-pub fn set_theme(app: &Host, theme: Theme) -> Result<SettingsView, String> {
-    app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme)?;
-    Ok(settings_view(app))
+/// Switches the theme at once; the change is returned to save off the
+/// interface thread ([`save_change`]).
+pub fn set_theme(app: &Host, theme: Theme) -> (SettingsView, Unsaved) {
+    let unsaved = app_commands::set_theme(app.settings(), &HostShellPort(Some(app)), theme);
+    (settings_view(app), unsaved)
+}
+
+/// Saves a change the interface thread made, off that thread. A failure
+/// reaches the interface as the failure of `command`, the command that made
+/// the change (`HostEvent::SettingsNotSaved`); the change stays in effect,
+/// and the next save writes it.
+pub fn save_change(app: &Host, unsaved: &Unsaved, command: &'static str) {
+    if let Err(error) = app.settings().save(unsaved) {
+        app.emit(HostEvent::SettingsNotSaved {
+            command,
+            error: argus_core::os_message::io_error(&error),
+        });
+    }
 }
 
 /// The administrator start's state, for settings and onboarding.
@@ -136,6 +155,18 @@ pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String
     Ok(settings_view(app))
 }
 
+/// Turns AI access on or off: the pipe opens or closes at once.
+pub fn set_ai_access(app: &Host, value: bool) -> Result<SettingsView, String> {
+    app_commands::set_ai_access(app.settings(), value, |on| {
+        crate::automation::apply(app, on)
+    })?;
+    Ok(settings_view(app))
+}
+
+pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
+    crate::automation::status(app)
+}
+
 /// The tray icon's look, its hover card and what a right click opens; each
 /// one given changes, and the icon follows at once.
 pub fn set_tray(
@@ -163,6 +194,15 @@ pub fn set_taskbar_monitor(app: &Host, patch: TaskbarMonitorPatch) -> Result<Set
     Ok(settings_view(app))
 }
 
+/// The limits that colour the monitors' readings and the tray icon. The
+/// interface colours the monitors from the settings returned; the tray
+/// icon follows with its next sample.
+pub fn set_thresholds(app: &Host, patch: ThresholdsPatch) -> Result<SettingsView, String> {
+    app_commands::set_thresholds(app.settings(), patch)?;
+    crate::shell::apply_thresholds(&app.settings().get().thresholds);
+    Ok(settings_view(app))
+}
+
 /// How often to sample while minimized and while in the tray, ms; takes
 /// effect at once.
 pub fn set_background_intervals(
@@ -174,42 +214,54 @@ pub fn set_background_intervals(
     Ok(settings_view(app))
 }
 
-/// Replaces the show/hide hotkey and turns it on. On failure the old one
-/// stays.
-pub fn set_hotkey(app: &Host, hotkey: String) -> Result<SettingsView, HotkeyError> {
-    crate::hotkey::set(app, &hotkey)?;
-    Ok(settings_view(app))
+/// Replaces the show/hide hotkey and turns it on: registers it, and leaves
+/// the change to save off the interface thread and then to complete on it
+/// ([`finish_hotkey`]). On failure the old one stays.
+pub fn set_hotkey(app: &Host, hotkey: String) -> Result<HotkeyChange, HotkeyError> {
+    crate::shell::hotkey::set(app, &hotkey)
 }
 
-/// Turns the hotkey on or off, keeping the combination.
-pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<SettingsView, HotkeyError> {
-    crate::hotkey::set_enabled(app, enabled)?;
-    Ok(settings_view(app))
+/// Turns the hotkey on or off, keeping the combination; completed as
+/// [`set_hotkey`].
+pub fn set_hotkey_enabled(app: &Host, enabled: bool) -> Result<HotkeyChange, HotkeyError> {
+    crate::shell::hotkey::set_enabled(app, enabled)
+}
+
+/// Completes a hotkey change on the interface thread once its save is over:
+/// the settings it answers with, or why it failed, and the change back
+/// that a failure made, to save in turn.
+pub fn finish_hotkey(
+    app: &Host,
+    finish: HotkeyFinish,
+    saved: std::io::Result<()>,
+) -> (Result<SettingsView, HotkeyError>, Option<Unsaved>) {
+    let (result, undo) = finish.run(app, saved);
+    (result.map(|()| settings_view(app)), undo)
 }
 
 /// Frees the hotkey while the settings page records a new one.
 pub fn suspend_hotkey(app: &Host) {
-    crate::hotkey::suspend(app);
+    crate::shell::hotkey::suspend(app);
 }
 
 /// Registers the saved hotkey again: after recording, or to retry one that
 /// another program held.
 pub fn resume_hotkey(app: &Host) -> SettingsView {
-    crate::hotkey::resume(app);
+    crate::shell::hotkey::resume(app);
     settings_view(app)
 }
 
 pub fn set_autostart(app: &Host, enabled: bool) -> Result<SettingsView, String> {
-    let launcher = app.autolaunch();
+    let product = &app.package_info().name;
     if !enabled {
-        launcher.disable().map_err(|e| e.to_string())?;
+        autostart::disable(product)?;
     } else if let Some(path) = argus_service::admin::launcher(&app.config().identifier) {
         autostart::enable_admin(app, &path)?;
     } else if autostart::running_as_copy() {
         // Enabling as usual would name this copy of the task manager replacement.
-        autostart::enable_installed(&app.package_info().name)?;
+        autostart::enable_installed(product)?;
     } else {
-        launcher.enable().map_err(|e| e.to_string())?;
+        autostart::enable_current(product)?;
     }
     Ok(settings_view(app))
 }

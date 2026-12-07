@@ -89,9 +89,17 @@ fn observes_and_deletes_through_the_real_sampler() {
             .is_none()
     );
     assert_eq!(WatchRecorder::storage_bytes(&dir), 0);
+    // Resuming after the clear starts history maintenance on a thread of its
+    // own, which keeps a lock file in the folder while it runs. A pause
+    // returns only once that run is over, and keeps another from starting.
+    StorageController::pause_history(&sampler, &dir, true, false, Default::default()).unwrap();
     drop(sampler);
     drop(rx);
     // Only the folder's ownership marker is left.
-    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left.len(), 1, "left in the folder: {left:?}");
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -5,6 +5,7 @@
 //! lanes, goes to the live process or copies its name and PIDs.
 use super::state::{Section, TableMode};
 use super::*;
+use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
 use widgets::Tone;
 
 /// Points in each process's trend.
@@ -117,29 +118,131 @@ pub(super) fn shown_columns(saved: &Value, mode: TableMode) -> Vec<&'static str>
     }
 }
 
+/// A recorded process: one of a moment's frame, or of a range's table.
+pub(super) trait Recorded {
+    fn name(&self) -> &str;
+    fn pid(&self) -> u32;
+    fn create_time(&self) -> Option<i64>;
+    /// Its reading by a column's key, as recorded; none where the column is
+    /// not recorded for it.
+    fn reading(&self, key: &str) -> Option<f64>;
+    /// Its GPU use on one adapter (`gpu.<id>.util`), in percent; none where
+    /// part of its GPU use was recorded without its adapter.
+    fn gpu_on(&self, adapter: &str) -> Option<f64>;
+}
+
+/// The use on `adapter` of the uses recorded by adapter, unless `untold`
+/// use was not.
+fn use_on(uses: &[GpuAdapterUse], untold: f64, adapter: &str) -> Option<f64> {
+    (untold <= 0.).then(|| {
+        uses.iter()
+            .find(|u| u.adapter == adapter)
+            .map_or(0., |u| u.gpu)
+    })
+}
+
+/// A reading that is a number.
+fn finite(value: f64) -> Option<f64> {
+    value.is_finite().then_some(value)
+}
+
+impl Recorded for FrameProcess {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn create_time(&self) -> Option<i64> {
+        self.create_time
+    }
+
+    fn reading(&self, key: &str) -> Option<f64> {
+        match key {
+            "cpu" => finite(f64::from(self.cpu)),
+            "mem" => Some(self.mem as f64),
+            "diskRead" => self.disk_read.and_then(finite),
+            "diskWrite" => self.disk_write.and_then(finite),
+            "io" => finite(self.io),
+            "net" => finite(self.net),
+            "gpu" => finite(f64::from(self.gpu)),
+            "gpuMem" => self.gpu_mem.map(|bytes| bytes as f64),
+            "power" => self.power.and_then(finite),
+            "threads" => self.threads.map(f64::from),
+            "handles" => self.handles.map(f64::from),
+            _ => None,
+        }
+    }
+
+    fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        use_on(&self.gpu_adapters, f64::from(self.gpu_untold), adapter)
+    }
+}
+
+impl Recorded for TableProcess {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn pid(&self) -> u32 {
+        self.pid
+    }
+
+    fn create_time(&self) -> Option<i64> {
+        self.create_time
+    }
+
+    fn reading(&self, key: &str) -> Option<f64> {
+        let bytes = |bytes: u64| bytes as f64;
+        match key {
+            "cpu" => finite(self.cpu),
+            "cpuMax" => finite(self.cpu_max),
+            "mem" => Some(bytes(self.mem)),
+            "disk" => self.disk.map(bytes),
+            "diskRead" => self.disk_read.map(bytes),
+            "diskWrite" => self.disk_write.map(bytes),
+            "io" => Some(bytes(self.io)),
+            "net" => self.net.map(bytes),
+            "gpu" => finite(self.gpu),
+            "gpuMem" => self.gpu_mem.map(bytes),
+            "power" => self.power.and_then(finite),
+            "seen" => Some(self.seen as f64),
+            "threads" => self.threads.map(f64::from),
+            "handles" => self.handles.map(f64::from),
+            _ => None,
+        }
+    }
+
+    fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        use_on(&self.gpu_adapters, self.gpu_untold, adapter)
+    }
+}
+
 /// A process's value in a column; a disk total is its read and write together.
-fn value_of(process: &Value, key: &str) -> Option<f64> {
+fn value_of(process: &dyn Recorded, key: &str) -> Option<f64> {
     if key == "disk" {
-        let read = process["diskRead"].as_f64();
-        let write = process["diskWrite"].as_f64();
-        return match (read, write) {
-            (None, None) => process["disk"].as_f64(),
+        return match (process.reading("diskRead"), process.reading("diskWrite")) {
+            (None, None) => process.reading("disk"),
             (a, b) => Some(a.unwrap_or(0.) + b.unwrap_or(0.)),
         };
     }
-    process[key].as_f64()
+    process.reading(key)
 }
 
 /// A process's reading for the trend or tooltip key: CPU and GPU in percent,
 /// memory in bytes, disk and network in bytes per second (a range's totals
 /// divided by `seconds`).
-pub(super) fn process_value(process: &Value, key: &str, seconds: Option<f64>) -> Option<f64> {
+pub(super) fn process_value(
+    process: &dyn Recorded,
+    key: &str,
+    seconds: Option<f64>,
+) -> Option<f64> {
     let value = match key {
         "disk" => value_of(process, "disk"),
-        "net" => process["net"].as_f64(),
-        "mem" => process["mem"].as_f64(),
-        "gpu" => process["gpu"].as_f64(),
-        _ => process["cpu"].as_f64(),
+        "net" | "mem" | "gpu" => process.reading(key),
+        _ => process.reading("cpu"),
     }?;
     Some(match (key, seconds) {
         ("disk" | "net", Some(seconds)) => value / seconds.max(1.),
@@ -160,80 +263,56 @@ pub(super) fn format_process(key: &str, value: f64, bits: bool) -> String {
 #[derive(Clone, Copy)]
 enum ProcRef<'a> {
     Live(&'a argus_core::ProcessRow),
-    Recorded(&'a Value),
+    Recorded(&'a dyn Recorded),
 }
 
 impl<'a> ProcRef<'a> {
     fn name(self) -> &'a str {
         match self {
             Self::Live(p) => p.name.as_ref(),
-            Self::Recorded(v) => text(v, "name"),
+            Self::Recorded(p) => p.name(),
         }
     }
 
-    fn pid_i64(self) -> Option<i64> {
+    fn pid(self) -> u32 {
         match self {
-            Self::Live(p) => Some(i64::from(p.pid)),
-            Self::Recorded(v) => v["pid"].as_i64(),
-        }
-    }
-
-    fn pid_u32(self) -> Option<u32> {
-        match self {
-            Self::Live(p) => Some(p.pid),
-            Self::Recorded(v) => v["pid"].as_u64().and_then(|n| u32::try_from(n).ok()),
+            Self::Live(p) => p.pid,
+            Self::Recorded(p) => p.pid(),
         }
     }
 
     fn pid_display(self) -> String {
-        match self {
-            Self::Live(p) => p.pid.to_string(),
-            Self::Recorded(v) => v["pid"].to_string(),
-        }
+        self.pid().to_string()
     }
 
     fn create_time(self) -> Option<i64> {
         match self {
             Self::Live(p) => Some(p.create_time.0),
-            Self::Recorded(v) => v["createTime"].as_i64(),
+            Self::Recorded(p) => p.create_time(),
         }
     }
 
     fn value(self, key: &str) -> Option<f64> {
         match self {
-            Self::Live(p) => match key {
-                "cpu" => Some(f64::from(p.cpu)),
-                "mem" => Some(p.private_ws as f64),
-                "io" => Some((p.io_read + p.io_write + p.io_other) as f64),
-                "gpu" => Some(f64::from(p.gpu)),
-                "net" => Some((p.net_sent + p.net_received) as f64),
-                "disk" => match (p.disk_read, p.disk_write) {
-                    (None, None) => None,
-                    (a, b) => Some(a.unwrap_or(0) as f64 + b.unwrap_or(0) as f64),
-                },
-                "diskRead" => p.disk_read.map(|v| v as f64),
-                "diskWrite" => p.disk_write.map(|v| v as f64),
-                "gpuMem" => p.gpu_dedicated.map(|v| v as f64),
-                "power" => p.power.map(f64::from),
-                "threads" => Some(f64::from(p.threads)),
-                "handles" => Some(f64::from(p.handles)),
-                _ => None,
-            },
-            Self::Recorded(v) => value_of(v, key),
+            // The process table's reading of the same quantity.
+            Self::Live(p) => series::live_process_value(p, key),
+            Self::Recorded(p) => value_of(p, key),
         }
     }
 
+    /// What kind of program it is, which only a running process tells; a
+    /// recorded one's name is looked up instead (`Kinds::section`).
     fn app_window(self) -> bool {
         match self {
             Self::Live(p) => p.app_window,
-            Self::Recorded(v) => boolean(v, "appWindow"),
+            Self::Recorded(_) => false,
         }
     }
 
     fn windows_process(self) -> bool {
         match self {
             Self::Live(p) => p.windows_process,
-            Self::Recorded(v) => boolean(v, "windowsProcess"),
+            Self::Recorded(_) => false,
         }
     }
 
@@ -243,7 +322,7 @@ impl<'a> ProcRef<'a> {
         if created >= end {
             return None;
         }
-        let pid = self.pid_u32()?;
+        let pid = self.pid();
         let name = self.name();
         match self {
             Self::Live(_) => Some(json!({
@@ -331,19 +410,57 @@ struct PreparedTable {
     rows: Vec<PreparedRow>,
 }
 
+/// What the table lists when it is not the running processes.
+#[derive(Clone)]
+enum Listed {
+    /// The frame of a moment; none when no frame is recorded there.
+    Moment(Option<Rc<HistoryFrame>>),
+    /// The table of a range.
+    Range(Rc<HistoryTable>),
+}
+
+impl Listed {
+    /// Whether both are one answer, not only alike: a newer answer is listed
+    /// anew.
+    fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Moment(Some(a)), Self::Moment(Some(b))) => Rc::ptr_eq(a, b),
+            (Self::Moment(None), Self::Moment(None)) => true,
+            (Self::Range(a), Self::Range(b)) => Rc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+
+    /// The moment's frame, when one is recorded there.
+    fn frame(&self) -> Option<&HistoryFrame> {
+        match self {
+            Self::Moment(frame) => frame.as_deref(),
+            Self::Range(_) => None,
+        }
+    }
+
+    /// The range's table.
+    fn table(&self) -> Option<&HistoryTable> {
+        match self {
+            Self::Moment(_) => None,
+            Self::Range(table) => Some(table),
+        }
+    }
+}
+
 struct TableCacheKey {
     mode: TableMode,
     live: bool,
     snapshot: Option<Arc<argus_core::Snapshot>>,
-    answer: Option<Rc<Value>>,
-    trends: Option<Rc<Value>>,
+    answer: Option<Listed>,
+    trends: Option<Rc<HistoryTable>>,
     frame: Option<i64>,
     seconds_bits: u64,
     bits: bool,
     byte_unit: crate::frontend::units::ByteUnit,
     locale: argus_core::i18n::Locale,
     shown_keys: Vec<&'static str>,
-    sort_key: String,
+    sort_key: &'static str,
     descending: bool,
     search: String,
     folded: Vec<String>,
@@ -358,7 +475,12 @@ impl PartialEq for TableCacheKey {
             (None, None) => true,
             _ => false,
         };
-        let same_rc = |left: &Option<Rc<Value>>, right: &Option<Rc<Value>>| match (left, right) {
+        let same_answer = match (&self.answer, &other.answer) {
+            (Some(a), Some(b)) => a.same(b),
+            (None, None) => true,
+            _ => false,
+        };
+        let same_trends = match (&self.trends, &other.trends) {
             (Some(a), Some(b)) => Rc::ptr_eq(a, b),
             (None, None) => true,
             _ => false,
@@ -366,8 +488,8 @@ impl PartialEq for TableCacheKey {
         self.mode == other.mode
             && self.live == other.live
             && same_arc
-            && same_rc(&self.answer, &other.answer)
-            && same_rc(&self.trends, &other.trends)
+            && same_answer
+            && same_trends
             && self.frame == other.frame
             && self.seconds_bits == other.seconds_bits
             && self.bits == other.bits
@@ -402,7 +524,7 @@ fn build_row_menu(
         tr!(
             "history.copy.text",
             name = name.to_owned(),
-            pids = pids.join(", ")
+            pids = pids.join(&label("common.listSeparator"))
         )
     };
     vec![
@@ -438,7 +560,7 @@ impl Desktop {
     }
 
     fn history_table_redraw(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.nav.page != "history" {
+        if self.nav.page != Page::History {
             return;
         }
         if self.nav.page_enter_pending || self.page_entering(cx) {
@@ -467,12 +589,8 @@ impl Desktop {
                     .perf
                     .history
                     .frame
-                    .as_ref()
-                    .and_then(|frame| {
-                        frame["ts"]
-                            .as_i64()
-                            .or_else(|| frame["system"]["ts"].as_i64())
-                    })
+                    .get()
+                    .map(|frame| frame.ts)
                     .unwrap_or_else(|| self.history_moment());
                 let time = with_offset(moment_label(at, true), at, self.history_offsets_differ());
                 if self.perf.history.pin.is_none() && self.perf.history.follow {
@@ -514,8 +632,12 @@ impl Desktop {
         let live = mode == TableMode::Moment && self.history_table_live();
         let answer = match mode {
             TableMode::Moment if live => None,
-            TableMode::Moment => self.perf.history.frame.clone(),
-            TableMode::Range => self.perf.history.table.clone(),
+            TableMode::Moment => match &self.perf.history.frame {
+                Heard::NotYet => None,
+                Heard::Nothing => Some(Listed::Moment(None)),
+                Heard::Told(frame) => Some(Listed::Moment(Some(frame.clone()))),
+            },
+            TableMode::Range => self.perf.history.table.clone().map(Listed::Range),
         };
         let no_answer = answer.is_none();
         // Live processes are the running ones: any of them can be gone to.
@@ -524,7 +646,8 @@ impl Desktop {
         } else {
             answer
                 .as_ref()
-                .and_then(|a| a["ts"].as_i64().or_else(|| a["system"]["ts"].as_i64()))
+                .and_then(Listed::frame)
+                .map(|frame| frame.ts)
         };
         let seconds = match mode {
             TableMode::Moment => 1.,
@@ -532,7 +655,8 @@ impl Desktop {
                 let (from, to) = self.history_table_range();
                 answer
                     .as_ref()
-                    .and_then(|a| a["recorded"].as_f64())
+                    .and_then(Listed::table)
+                    .map(|table| table.recorded as f64)
                     .unwrap_or((to - from) as f64)
                     .max(1000.)
                     / 1000.
@@ -570,11 +694,12 @@ impl Desktop {
         let searching = !search.is_empty();
         // The order survives restarts (`tableSort.history`).
         let (sort_key, descending) = {
-            let saved = tables::saved_sort("history", &self.prefs);
-            if saved.0 == "name" || shown.iter().any(|c| c.key == saved.0) {
-                saved
-            } else {
-                ("cpu".to_owned(), true)
+            let saved = tables::Sort::saved(Page::History, &self.prefs)
+                .map(|sort| (sort.key.field(), sort.descending));
+            match saved {
+                Some(saved) if saved.0 == "name" || shown.iter().any(|c| c.key == saved.0) => saved,
+                // A column this source does not show orders nothing.
+                _ => ("cpu", true),
             }
         };
         let mut folded_vec: Vec<String> = self.perf.history.folded.iter().cloned().collect();
@@ -593,7 +718,7 @@ impl Desktop {
             byte_unit: crate::frontend::units::ByteUnit::current(),
             locale: argus_core::i18n::locale(),
             shown_keys: shown_keys.clone(),
-            sort_key: sort_key.clone(),
+            sort_key,
             descending,
             search: search.clone(),
             folded: folded_vec,
@@ -610,42 +735,47 @@ impl Desktop {
             cached.data.clone()
         } else {
             let live_slice = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
+            let recorded = |process| ProcRef::Recorded(process);
             let processes: Vec<ProcRef<'_>> = if live {
                 live_slice.iter().map(ProcRef::Live).collect()
             } else {
-                answer
-                    .as_deref()
-                    .map(|a| {
-                        values(&a["processes"])
-                            .iter()
-                            .map(ProcRef::Recorded)
-                            .collect()
-                    })
-                    .unwrap_or_default()
+                match &answer {
+                    Some(Listed::Moment(Some(frame))) => frame
+                        .processes
+                        .iter()
+                        .map(|process| recorded(process))
+                        .collect(),
+                    Some(Listed::Range(table)) => table
+                        .processes
+                        .iter()
+                        .map(|process| recorded(process))
+                        .collect(),
+                    Some(Listed::Moment(None)) | None => Vec::new(),
+                }
             };
             // Trends: a range's own; in moment mode, each process over the window.
-            let trend_source: &[Value] = match mode {
+            let trend_source: &[TableProcess] = match mode {
                 TableMode::Range => answer
-                    .as_deref()
-                    .map_or(&[][..], |a| values(&a["processes"])),
+                    .as_ref()
+                    .and_then(Listed::table)
+                    .map_or(&[][..], |table| &table.processes),
                 TableMode::Moment => moment_trends
                     .as_deref()
-                    .map_or(&[][..], |t| values(&t["processes"])),
+                    .map_or(&[][..], |trends| &trends.processes),
             };
-            let trend_of = |process: &Value| -> Option<Rc<Vec<Option<f64>>>> {
-                process["trend"]
-                    .as_array()
-                    .map(|list| Rc::new(list.iter().map(Value::as_f64).collect()))
-            };
-            type InstanceKey = (String, Option<i64>, Option<i64>);
+            type InstanceKey = (String, u32, Option<i64>);
             type SharedTrend = Rc<Vec<Option<f64>>>;
             let mut trend_by_name: HashMap<String, Vec<Option<f64>>> = HashMap::new();
             let mut trend_by_instance: HashMap<InstanceKey, SharedTrend> = HashMap::new();
             for process in trend_source {
-                let Some(trend) = trend_of(process) else {
-                    continue;
-                };
-                let name = text(process, "name").to_lowercase();
+                let trend: SharedTrend = Rc::new(
+                    process
+                        .trend
+                        .iter()
+                        .map(|value| value.and_then(finite))
+                        .collect(),
+                );
+                let name = process.name.to_lowercase();
                 let sum = trend_by_name.entry(name.clone()).or_default();
                 if sum.len() < trend.len() {
                     sum.resize(trend.len(), None);
@@ -655,14 +785,7 @@ impl Desktop {
                         sum[i] = Some(sum[i].unwrap_or(0.) + v);
                     }
                 }
-                trend_by_instance.insert(
-                    (
-                        name,
-                        process["pid"].as_i64(),
-                        process["createTime"].as_i64(),
-                    ),
-                    trend,
-                );
+                trend_by_instance.insert((name, process.pid, process.create_time), trend);
             }
             let trend_by_name: HashMap<String, Rc<Vec<Option<f64>>>> = trend_by_name
                 .into_iter()
@@ -670,11 +793,7 @@ impl Desktop {
                 .collect();
             let instance_trend = |process: ProcRef<'_>, name_lower: &str| {
                 trend_by_instance
-                    .get(&(
-                        name_lower.to_owned(),
-                        process.pid_i64(),
-                        process.create_time(),
-                    ))
+                    .get(&(name_lower.to_owned(), process.pid(), process.create_time()))
                     .cloned()
             };
             // Per-process network needs the privileged service under a standard user.
@@ -968,7 +1087,7 @@ impl Desktop {
                 "name",
                 label("common.name"),
                 None,
-                &sort_key,
+                sort_key,
                 descending,
                 false,
                 cx,
@@ -995,7 +1114,7 @@ impl Desktop {
                 column.key,
                 column_name(column.key),
                 Some(column.width),
-                &sort_key,
+                sort_key,
                 descending,
                 column.key == "net" && net_missing,
                 cx,
@@ -1046,6 +1165,9 @@ impl Desktop {
                         let Some(entry) = table_data.rows.get(index) else {
                             continue;
                         };
+                        // Each virtual row is a layout root. Fill the list width so
+                        // its flexible name column gets the same space as the header's.
+                        let row = div().w_full().h(px(ROW)).flex().items_center().px(px(6.));
                         match entry {
                             PreparedRow::Heading {
                                 section,
@@ -1059,13 +1181,8 @@ impl Desktop {
                                     Section::Background => p.group_background,
                                     Section::Windows => p.group_windows,
                                 };
-                                let mut line = div()
+                                let mut line = row
                                     .id(SharedString::from(format!("history-section-{key}")))
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
                                     .bg(tone.opacity(tables::HEADING_TINT))
                                     .when(!searching, |d| d.cursor_pointer())
                                     .child(
@@ -1198,13 +1315,8 @@ impl Desktop {
                                     );
                                 let expand_owner = desktop.clone();
                                 let toggle_key = name.clone();
-                                let mut line = div()
+                                let mut line = row
                                     .id(SharedString::from(format!("history-row-{name}")))
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
                                     .when(selected, |d| d.bg(p.control))
                                     .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
                                     .child(
@@ -1369,15 +1481,8 @@ impl Desktop {
                                 trend,
                                 cells,
                             } => {
-                                let mut line = div()
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
-                                    .text_color(p.muted)
-                                    .hover(move |s| s.bg(p.hover))
-                                    .child(
+                                let mut line =
+                                    row.text_color(p.muted).hover(move |s| s.bg(p.hover)).child(
                                         div()
                                             .flex_1()
                                             .min_w(px(200.))
@@ -1413,22 +1518,15 @@ impl Desktop {
                                 );
                             }
                             PreparedRow::Rest { label, cells } => {
-                                let mut line = div()
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .h(px(ROW))
-                                    .items_center()
-                                    .px(px(6.))
-                                    .text_color(p.faint)
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(200.))
-                                            .pl(px(56.))
-                                            .pr(px(8.))
-                                            .truncate()
-                                            .child(label.clone()),
-                                    );
+                                let mut line = row.text_color(p.faint).child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(200.))
+                                        .pl(px(56.))
+                                        .pr(px(8.))
+                                        .truncate()
+                                        .child(label.clone()),
+                                );
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
@@ -1618,15 +1716,11 @@ impl Desktop {
                                 window,
                                 cx,
                             );
-                            this.act(FrontendAction::Page("settings".into()), window, cx);
+                            this.act(FrontendAction::Page(Page::Settings), window, cx);
                         })),
                 )
         });
-        let recording_off = self
-            .data
-            .get("settings")
-            .and_then(|s| s["history"].as_bool())
-            == Some(false);
+        let recording_off = !self.held.settings.history;
         let foot = div()
             .flex()
             .flex_wrap()
@@ -1776,7 +1870,12 @@ impl Desktop {
         } else {
             " ↑"
         };
-        let next = if active { !descending } else { key != "name" };
+        let column = tables::SortColumn::of(Page::History, key);
+        let next = match column {
+            Some(_) if active => !descending,
+            Some(column) => column.descending_first(),
+            None => descending,
+        };
         div()
             .id(SharedString::from(format!("history-head-{key}")))
             .px(px(8.))
@@ -1792,8 +1891,13 @@ impl Desktop {
             })
             .child(div().truncate().child(format!("{name}{arrow}")))
             .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some((key, value)) = tables::sort_preference("history", key, next) {
-                    this.prefs.set(&key, value);
+                if let Some(key) = column {
+                    let order = tables::Sort {
+                        key,
+                        descending: next,
+                    };
+                    let (preference, value) = order.preference();
+                    this.prefs.set(&preference, value);
                 }
                 this.history_table_redraw(window, cx);
             }))
@@ -1836,4 +1940,22 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
         .size_full(),
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    // Named imports keep the glob-imported GPUI `test` macro out of scope.
+    use super::{MOMENT, Page, RANGE, tables};
+
+    #[test]
+    fn every_column_header_sorts() {
+        for key in std::iter::once("name").chain(MOMENT.iter().chain(&RANGE).map(|c| c.key)) {
+            let Some(column) = tables::SortColumn::of(Page::History, key) else {
+                panic!("history column {key} does not sort");
+            };
+            assert_eq!(column.field(), key);
+            // Figures open with the highest first, the name from A.
+            assert_eq!(column.descending_first(), key != "name");
+        }
+    }
 }

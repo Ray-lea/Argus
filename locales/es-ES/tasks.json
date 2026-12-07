@@ -19,6 +19,7 @@
     "restarting": "Reiniciando el Explorador de Windows…",
     "done": "El Explorador de Windows se ha reiniciado. El escritorio y la barra de tareas se han restaurado.",
     "recover": "Ejecutar el Explorador de Windows",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "El Explorador de Windows ha finalizado o cambiado. Actualice la lista y vuelva a intentarlo.",
       "unsupported": "Esta instancia del Explorador de Windows no permite un reinicio seguro. No se ha cerrado.",
@@ -68,7 +69,7 @@
   "danger": {
     "hint": "Privilegios del sistema de alto riesgo; al ejecutar se pedirá confirmación primero.",
     "title": "Advertencia de privilegios elevados",
-    "intro": "Esta tarea se iniciará con privilegios exentos de los controles de acceso habituales y de la protección de archivos del sistema. Un comando inadecuado puede dañar Windows o provocar pérdida de datos. Tenga presentes las reglas clásicas:",
+    "intro": "La tarea se ejecutará con la identidad y los privilegios seleccionados y podrá modificar recursos protegidos del sistema. Un comando incorrecto puede dañar Windows o provocar la pérdida de datos. Tenga presentes las reglas clásicas:",
     "rule1": "Respete la privacidad de los demás.",
     "rule2": "Piense antes de ejecutar y verifique el comando y los argumentos.",
     "rule3": "Un gran poder conlleva una gran responsabilidad.",

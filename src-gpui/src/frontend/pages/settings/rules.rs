@@ -1,19 +1,34 @@
 //! Rules: the priority and efficiency mode given to processes by name, and
 //! how often each rule was applied, denied or failed.
+use argus_core::actions::Priority;
+use argus_core::rules::{ProcessRule, RuleStats};
+
 use super::*;
 use crate::frontend::widgets::{ButtonExt, Field, Tone};
 
-const RULE_PRIORITIES: [&str; 6] = [
-    "realtime",
-    "high",
-    "aboveNormal",
-    "normal",
-    "belowNormal",
-    "idle",
+/// The priorities a rule can give, highest first, each with the text that
+/// names it.
+const RULE_PRIORITIES: [(Priority, &str); 6] = [
+    (Priority::Realtime, "processes.priority.realtime"),
+    (Priority::High, "processes.priority.high"),
+    (Priority::AboveNormal, "processes.priority.aboveNormal"),
+    (Priority::Normal, "processes.priority.normal"),
+    (Priority::BelowNormal, "processes.priority.belowNormal"),
+    (Priority::Idle, "processes.priority.idle"),
 ];
 
 impl Desktop {
     // ---- Rules ------------------------------------------------------------------
+
+    fn save_rules(&mut self, rules: Vec<ProcessRule>, window: &mut Window, cx: &mut Context<Self>) {
+        self.request(
+            crate::app_command::AppCommand::SetRules { rules },
+            Some(Answer::Settings),
+            crate::app_command::RequestMeta::default(),
+            window,
+            cx,
+        );
+    }
 
     fn add_rule(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(input) = self.overlay.inputs.get("ruleDraft").cloned() else {
@@ -23,10 +38,10 @@ impl Desktop {
         if name.is_empty() {
             return;
         }
-        let mut rules = values(&self.data["settings"]["rules"]).to_vec();
+        let rules = &self.held.settings.rules;
         if rules
             .iter()
-            .any(|r| model::same_executable_name(text(r, "name"), &name))
+            .any(|rule| model::same_executable_name(&rule.name, &name))
         {
             self.overlay.errors.insert(
                 "ruleDraft".into(),
@@ -42,45 +57,38 @@ impl Desktop {
                 .unwrap_or_default()
                 .as_nanos()
         );
-        rules.push(json!({"id":id,"name":name,"enabled":true,"priority":null,"efficiency":true}));
-        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
-            self.request(
-                crate::app_command::AppCommand::SetRules { rules },
-                Some("settings"),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
-        }
+        let mut rules = rules.clone();
+        rules.push(ProcessRule {
+            id: id.clone(),
+            name,
+            enabled: true,
+            priority: None,
+            efficiency: Some(true),
+        });
+        self.save_rules(rules, window, cx);
         input.update(cx, |state, cx| state.set_value("", window, cx));
         self.overlay.errors.remove("ruleDraft");
         self.nav.focus_rule = Some((id, Instant::now()));
         cx.notify();
     }
 
-    fn update_rule(&mut self, id: &str, patch: Value, window: &mut Window, cx: &mut Context<Self>) {
-        let mut rules = values(&self.data["settings"]["rules"]).to_vec();
-        for rule in &mut rules {
-            if rule["id"] == id {
-                for (key, value) in patch.as_object().into_iter().flatten() {
-                    rule[key] = value.clone();
-                }
-            }
+    /// Saves the rules with `change` made to the rule `id`.
+    fn update_rule(
+        &mut self,
+        id: &str,
+        change: impl Fn(&mut ProcessRule),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut rules = self.held.settings.rules.clone();
+        for rule in rules.iter_mut().filter(|rule| rule.id == id) {
+            change(rule);
         }
-        if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
-            self.request(
-                crate::app_command::AppCommand::SetRules { rules },
-                Some("settings"),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
-        }
+        self.save_rules(rules, window, cx);
     }
 
     pub(super) fn rule_cards(
         &mut self,
-        settings: &Value,
         cards: &mut Vec<AnyElement>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -121,31 +129,30 @@ impl Desktop {
             self.overlay.errors.get("ruleDraft").cloned(),
             vec![add],
         ));
-        let stats = self.data.get("ruleStats").cloned().unwrap_or(Value::Null);
-        for rule in values(&settings["rules"]).to_vec() {
-            let id = text(&rule, "id").to_owned();
-            let name = text(&rule, "name").to_owned();
-            let enabled = boolean(&rule, "enabled");
+        let stats = self.held.rule_stats.get();
+        for rule in &self.held.settings.rules {
+            let id = rule.id.clone();
+            let name = rule.name.as_str();
+            let enabled = rule.enabled;
             let process = self.snapshot.as_ref().and_then(|s| {
                 s.processes
                     .iter()
-                    .find(|q| model::same_executable_name(&q.name, &name))
+                    .find(|q| model::same_executable_name(&q.name, name))
             });
-            let stat = stats.get(&id).cloned().or_else(|| {
-                values(&stats)
-                    .iter()
-                    .find(|s| text(s, "id") == id || text(s, "name") == name)
-                    .cloned()
-            });
-            let summary = if rule["priority"].is_null() && rule["efficiency"].is_null() {
+            let summary = if rule.priority.is_none() && rule.efficiency.is_none() {
                 label("settings.rules.summary.noAction")
             } else if !enabled {
                 label("settings.rules.summary.disabled")
             } else {
-                let count = |key: &str| stat.as_ref().and_then(|s| s[key].as_u64()).unwrap_or(0);
-                let (applied, denied, failed) =
-                    (count("applied"), count("denied"), count("failed"));
-                if applied + denied + failed == 0 {
+                let RuleStats {
+                    applied,
+                    denied,
+                    failed,
+                } = stats
+                    .and_then(|stats| stats.get(&rule.id))
+                    .copied()
+                    .unwrap_or_default();
+                if applied == 0 && denied == 0 && failed == 0 {
                     label("settings.rules.summary.notSeen")
                 } else {
                     let mut parts = vec![];
@@ -164,46 +171,37 @@ impl Desktop {
                     )
                 }
             };
-            let priority_values = std::iter::once("")
-                .chain(RULE_PRIORITIES)
-                .collect::<Vec<_>>();
-            let current_priority = rule["priority"].as_str().unwrap_or("");
+            // Keeping the priority comes first, then the priorities.
             let priority = {
                 let id = id.clone();
-                let options = priority_values
-                    .iter()
-                    .map(|value| {
-                        if value.is_empty() {
-                            label("settings.rules.priority.keep")
-                        } else {
-                            tr!(
-                                "settings.rules.priority.option",
-                                priority = label(&format!("processes.priority.{value}"))
-                            )
-                        }
-                    })
+                let options = std::iter::once(label("settings.rules.priority.keep"))
+                    .chain(RULE_PRIORITIES.iter().map(|(_, key)| {
+                        tr!("settings.rules.priority.option", priority = label(key))
+                    }))
                     .collect();
+                let current = match rule.priority {
+                    None => Some(0),
+                    Some(priority) => RULE_PRIORITIES
+                        .iter()
+                        .position(|(known, _)| *known == priority)
+                        .map(|index| index + 1),
+                };
                 self.select(
                     format!("rule-priority-{id}"),
                     tr!("settings.rules.priority.label", name = name),
                     options,
-                    priority_values.iter().position(|v| *v == current_priority),
+                    current,
                     false,
                     move |this, index, window, cx| {
-                        let value = priority_values[index];
-                        let value = if value.is_empty() {
-                            Value::Null
-                        } else {
-                            json!(value)
-                        };
-                        this.update_rule(&id, json!({"priority":value}), window, cx);
+                        let priority = index.checked_sub(1).map(|index| RULE_PRIORITIES[index].0);
+                        this.update_rule(&id, |rule| rule.priority = priority, window, cx);
                     },
                     cx,
                 )
             };
             let efficiency = {
                 let id = id.clone();
-                let current = match rule["efficiency"].as_bool() {
+                let current = match rule.efficiency {
                     None => 0,
                     Some(true) => 1,
                     Some(false) => 2,
@@ -219,12 +217,12 @@ impl Desktop {
                     Some(current),
                     false,
                     move |this, index, window, cx| {
-                        let value = match index {
-                            1 => json!(true),
-                            2 => json!(false),
-                            _ => Value::Null,
+                        let efficiency = match index {
+                            1 => Some(true),
+                            2 => Some(false),
+                            _ => None,
                         };
-                        this.update_rule(&id, json!({"efficiency":value}), window, cx);
+                        this.update_rule(&id, |rule| rule.efficiency = efficiency, window, cx);
                     },
                     cx,
                 )
@@ -237,7 +235,7 @@ impl Desktop {
                     enabled,
                     false,
                     move |this, on, window, cx| {
-                        this.update_rule(&id, json!({"enabled":on}), window, cx)
+                        this.update_rule(&id, |rule| rule.enabled = on, window, cx)
                     },
                     window,
                     cx,
@@ -254,17 +252,9 @@ impl Desktop {
                 .accessibility_label(tr!("settings.rules.deleteLabel", name = name))
                 .tooltip(|window, cx| widgets::tooltip(label("settings.rules.delete"), window, cx))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    let mut rules = values(&this.data["settings"]["rules"]).to_vec();
-                    rules.retain(|r| r["id"] != id.as_str());
-                    if let Ok(rules) = serde_json::from_value(Value::Array(rules)) {
-                        this.request(
-                            crate::app_command::AppCommand::SetRules { rules },
-                            Some("settings"),
-                            crate::app_command::RequestMeta::default(),
-                            window,
-                            cx,
-                        );
-                    }
+                    let mut rules = this.held.settings.rules.clone();
+                    rules.retain(|rule| rule.id != id);
+                    this.save_rules(rules, window, cx);
                 }))
                 .into_any_element()
             };
@@ -276,7 +266,9 @@ impl Desktop {
             let card = self.setting(
                 &format!("rule-{id}"),
                 self.process_icon(process, 20., cx),
-                div().font_weight(theme::LABEL_WEIGHT).child(name.clone()),
+                div()
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .child(name.to_owned()),
                 Some(summary.into_any_element()),
                 None,
                 vec![priority, efficiency, toggle, delete],

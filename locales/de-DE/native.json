@@ -2,7 +2,19 @@
   "app": {
     "invalidRequest": "Die Anforderungsparameter sind ungültig.",
     "devTitle": "Argus (Entwicklung)",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Fehlercode {code}",
+    "sentences": "{first} {second}",
+    "unexplained": "Die Ursache ist unbekannt.",
+    "failed": "Der Vorgang konnte nicht abgeschlossen werden; die Ursache ist unbekannt.",
+    "io": {
+      "notFound": "Die Datei oder der Ordner wurde nicht gefunden.",
+      "permissionDenied": "Zugriff verweigert.",
+      "invalidData": "Die Daten sind ungültig.",
+      "unexpectedEof": "Die Daten sind unvollständig.",
+      "timedOut": "Bei dem Vorgang ist eine Zeitüberschreitung aufgetreten."
+    }
   },
   "installer": {
     "title": "Argus-Setup",
@@ -47,12 +59,14 @@
   },
   "host": {
     "desktopShellTerminate": "Der Desktop-Explorer kann nicht direkt beendet werden. Verwenden Sie „Neu starten“.",
-    "serviceReply": "Der privilegierte Dienst hat ein unbekanntes Ergebnis zurückgegeben. Aktualisieren Sie den Dienst",
-    "fileMissing": "Die Datei existiert nicht",
-    "samplerStalled": "Der Sampling-Thread antwortet nicht",
+    "serviceReply": "Der privilegierte Dienst hat ein unbekanntes Ergebnis zurückgegeben. Aktualisieren Sie den Dienst.",
+    "fileMissing": "Die Datei existiert nicht.",
+    "noLogFolder": "Der Protokollordner wurde nicht gefunden.",
+    "samplerStalled": "Der Sampling-Thread antwortet nicht.",
     "pickFolder": "Wählen Sie einen zu überprüfenden Ordner aus",
     "pickFile": "Wählen Sie eine zu überprüfende Datei aus",
     "pickTask": "Wählen Sie eine App oder Datei zum Ausführen aus",
+    "pickFailed": "Das Dialogfeld zum Auswählen einer Datei oder eines Ordners konnte nicht geöffnet werden.",
     "invalidInterval": "Dieses Aktualisierungsintervall wird nicht unterstützt",
     "autostartNotInstalled": "Dieses Fenster wurde durch den Task-Manager-Ersatz geöffnet und es wurde kein installiertes Argus gefunden, daher kann „Starten bei der Anmeldung“ hier nicht aktiviert werden. Beenden Sie Argus, führen Sie es direkt aus und schalten Sie es dann ein."
   },
@@ -62,23 +76,29 @@
     "proxyInvalid": "Ungültige Proxy-Adresse",
     "proxyNotHttps": "Die Proxy-Adresse muss mit https:// beginnen",
     "proxyQuery": "Die Proxy-Adresse darf weder „?“ noch „#“ enthalten.",
+    "addressInvalid": "Ungültige Update-Adresse",
     "signatureFailed": "Das Update hat die Signaturüberprüfung nicht bestanden und wurde verworfen",
     "notFound": "Keine Update-Informationen gefunden",
     "timeout": "Zeitüberschreitung bei der Verbindung",
     "connectFailed": "Es konnte keine Verbindung hergestellt werden",
+    "dnsFailed": "Die Serveradresse konnte nicht aufgelöst werden",
+    "httpStatus": "Der Server hat einen Fehler zurückgegeben (HTTP {code})",
+    "interrupted": "Die Übertragung wurde unterbrochen",
+    "redirects": "Zu viele Weiterleitungen",
+    "requestFailed": "Die Anfrage konnte nicht abgeschlossen werden",
     "sourceFailed": "{source}: {error}",
     "downloadFailed": "Das Update konnte nicht heruntergeladen werden: {error}",
-    "nothingReady": "Es ist kein Update zur Installation bereit",
+    "nothingReady": "Es ist kein Update zur Installation bereit.",
     "installerFailed": "Das Installationsprogramm konnte nicht gestartet werden: {error}",
     "invalidVersion": "Ungültige Versionsnummer",
     "noDataFolder": "Der Ordner für heruntergeladene Updates konnte nicht gefunden werden",
     "saveFailed": "Das heruntergeladene Update konnte nicht gespeichert werden: {error}",
-    "keptChanged": "Das heruntergeladene Update wurde geändert oder entfernt; es wird erneut heruntergeladen",
-    "cancelled": "Administratorberechtigung wurde abgelehnt; das Update wurde nicht installiert"
+    "keptChanged": "Das heruntergeladene Update wurde geändert oder entfernt; es wird erneut heruntergeladen.",
+    "cancelled": "Administratorberechtigung wurde abgelehnt; das Update wurde nicht installiert."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Nur IPv4 TCP Verbindungen können geschlossen werden"
+      "ipv4Only": "Nur IPv4 TCP Verbindungen können geschlossen werden."
     },
     "fileLock": {
       "restartManagerFailed": "Die Dateiprüfung konnte nicht abgeschlossen werden; die Ergebnisse stammen nur aus einer Handle-Suche"
@@ -123,7 +143,6 @@
     "canceled": "Die Administratorfreigabe wurde abgebrochen. Der Dienst wurde nicht geändert.",
     "timeout": "Der privilegierte Dienst hat nicht rechtzeitig geantwortet; aktualisieren Sie den Status, um das Ergebnis zu bestätigen",
     "startDenied": "Windows hat den Start des privilegierten Dienstes verweigert, meist weil eine Sicherheitssoftware ihn blockiert. Fügen Sie „{path}“ den vertrauenswürdigen Programmen oder Ausnahmen der Sicherheitssoftware hinzu und versuchen Sie es erneut",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "Der privilegierte Dienst ist noch in Windows registriert, sein Ordner ist jedoch nicht mehr vorhanden; der Dienst kann nicht gestartet werden",
       "owner": "Der privilegierte Dienst ist noch in Windows registriert, sein Autorisierungseintrag fehlt jedoch oder ist nicht lesbar; das autorisierte Konto kann nicht bestätigt werden",
@@ -180,7 +199,6 @@
     "invalidDirectory": "Ungültiger Ordner",
     "launcherKept": "Der Wiederherstellungsdatensatz des Argus-Ersatzes fehlt; der Launcher wurde nicht gelöscht",
     "restoreNeedsAdmin": "Für die Wiederherstellung sind Administratorrechte erforderlich",
-    "everythingMissing": "Der Wiederherstellungsdatensatz und der Startordner fehlen; verwenden Sie die Anweisungen zur Notfallwiederherstellung",
     "devBuild": "Dev-Builds können den Ersatz nicht aktivieren",
     "enableNeedsAdmin": "Für die Aktivierung sind Administratorrechte erforderlich",
     "ownerMismatch": "Der Dienst ist für ein anderes Konto autorisiert",
@@ -195,7 +213,6 @@
     "probeUnexpectedExit": "Der Selbsttest des Launchers wurde nicht erfolgreich beendet",
     "probeFallbackFailed": "Der native Fallback-Selbsttest ist fehlgeschlagen",
     "probeRecordInvalid": "Der Wiederherstellungsdatensatz des Startselbsttests ist ungültig",
-    "probeModified": "Die Selbsttestkonfiguration wurde extern geändert; der Eintrag wurde zur Einsichtnahme aufbewahrt",
     "probeTimeout": "Beim Start-Selbsttest ist eine Zeitüberschreitung aufgetreten",
     "probeLeftoverFailed": "Temporäre Dateien oder Registrierungseinträge aus einem früheren Selbsttest beim Start konnten nicht entfernt werden: {error}",
     "probeFilesFailed": "Der Start-Selbsttest konnte seine temporären Dateien nicht vorbereiten: {error}",

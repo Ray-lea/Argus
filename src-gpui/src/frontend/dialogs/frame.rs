@@ -10,6 +10,11 @@ use widgets::{Handler, Tone};
 /// drawn without a scrollbar: less than any body's bottom padding.
 const OVERFLOW_TOLERANCE: f32 = 4.;
 
+/// The room the component's dialog keeps for focus rings around its body
+/// (`FOCUS_RING_WIDTH` in `gpui-component`, not exported): a negative margin
+/// on the body's box, taken back by the same padding on its scroll content.
+const FOCUS_RING_ROOM: f32 = 3.;
+
 /// Kind of modal dialog currently open or queued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::frontend) enum ModalKind {
@@ -37,6 +42,7 @@ pub(in crate::frontend) enum ModalKind {
     HistoryRange,
     Onboarding,
     WhatsNew,
+    Fonts,
 }
 
 impl ModalKind {
@@ -67,6 +73,7 @@ impl ModalKind {
             "historyRange" => Some(Self::HistoryRange),
             "onboarding" => Some(Self::Onboarding),
             "whatsnew" => Some(Self::WhatsNew),
+            "fonts" => Some(Self::Fonts),
             _ => None,
         }
     }
@@ -98,6 +105,7 @@ impl ModalKind {
             Self::HistoryRange => "historyRange",
             Self::Onboarding => "onboarding",
             Self::WhatsNew => "whatsnew",
+            Self::Fonts => "fonts",
         }
     }
 
@@ -287,9 +295,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let Some(id) = self.overlay.modal.as_ref().map(|m| m.id) else {
-            if self.overlay.modal.is_none() {
-                self.nav.focus.focus(window, cx);
-            }
+            self.nav.focus.focus(window, cx);
             return;
         };
         if self.overlay.dialog_leaving.is_some() {
@@ -325,22 +331,23 @@ impl Desktop {
             self.overlay.modal = self.overlay.below.pop();
             self.after_close(closed, cancelled, window, cx);
         }
-        if self.overlay.modal.is_none() {
-            // A fixed scrim goes with this panel. An animated scrim uses the
-            // leaving clock for the remaining frames after the panel is gone.
-            self.overlay.scrim.shown.set(None);
-            self.notify_scrim(cx);
-            self.nav.focus.focus(window, cx);
-        }
+        self.restore_after_last_dialog(window, cx);
         window.refresh();
         cx.notify();
     }
 
+    fn restore_after_last_dialog(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.overlay.modal.is_none() {
+            self.overlay
+                .scrim
+                .remove_panel(Instant::now(), cx.reduce_motion());
+            self.notify_scrim(cx);
+            self.nav.focus.focus(window, cx);
+        }
+    }
+
     fn notify_scrim(&self, cx: &mut Context<Self>) {
-        for scrim in [&self.overlay.scrim_view, &self.overlay.caption_scrim]
-            .into_iter()
-            .flatten()
-        {
+        if let Some(scrim) = &self.overlay.scrim_view {
             scrim.update(cx, |_, cx| cx.notify());
         }
     }
@@ -349,6 +356,7 @@ impl Desktop {
         if self.overlay.modal.is_none() {
             return;
         }
+        self.overlay.dialog_leaving = None;
         window.close_all_dialogs(cx);
         let closed = self
             .overlay
@@ -366,6 +374,13 @@ impl Desktop {
 
     /// The dialog closed itself (Escape or a press outside it).
     fn modal_closed(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        if self
+            .overlay
+            .dialog_leaving
+            .is_some_and(|(leaving, _, _)| leaving == id)
+        {
+            self.overlay.dialog_leaving = None;
+        }
         self.forget_dialog(id);
         if self.overlay.modal.as_ref().is_some_and(|m| m.id == id) {
             let closed = self.overlay.modal.take();
@@ -376,9 +391,7 @@ impl Desktop {
         } else {
             self.overlay.below.retain(|m| m.id != id);
         }
-        if self.overlay.modal.is_none() {
-            self.nav.focus.focus(window, cx);
-        }
+        self.restore_after_last_dialog(window, cx);
         cx.notify();
     }
 
@@ -396,7 +409,7 @@ impl Desktop {
                         .as_u64()
                         .unwrap_or(0) as u32,
                 },
-                Some("settings"),
+                Some(Answer::Settings),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -452,8 +465,10 @@ impl Desktop {
             }
             ModalKind::Update => {
                 !self.overlay.busy.contains("install")
-                    && text(self.data.get("updates").unwrap_or(&Value::Null), "state")
-                        != "installing"
+                    && !matches!(
+                        self.held.updates.get().map(|status| status.state),
+                        Some(crate::updater::UpdatePhase::Installing)
+                    )
             }
             _ => true,
         }
@@ -512,7 +527,17 @@ impl Desktop {
             // Fill the actual space between the snapped border and footer.
             // An independently rounded height can overflow the component's
             // outer scroller by one device pixel, which captures the wheel.
-            .when(scrollable, |d| d.absolute().inset_0().overflow_y_scroll())
+            // Placed absolutely, the body is not moved by that content's
+            // padding, so it gives up the focus-ring room itself; it would
+            // otherwise reach that far past the border and the footer.
+            .when(scrollable, |d| {
+                d.absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px(FOCUS_RING_ROOM))
+                    .bottom(px(FOCUS_RING_ROOM))
+                    .overflow_y_scroll()
+            })
             .when(!scrollable, |d| d.overflow_hidden())
             // The measurement above skips the first child in both cases.
             .child(if scrollable {
@@ -525,6 +550,17 @@ impl Desktop {
             } else {
                 div().absolute().size_0().into_any_element()
             })
+    }
+
+    /// Scrolls a dialog's body to its end on the next frame, when the body
+    /// scrolls, so that a message the dialog shows last is in view. A body
+    /// that fits, or that is still easing to a new height, is left as it is.
+    pub(super) fn scroll_dialog_to_end(&self, id: u64) {
+        if let Some(frame) = self.overlay.dialog_frames.borrow().get(&id)
+            && frame.clip.is_none()
+        {
+            frame.scroll.scroll_to_bottom();
+        }
     }
 
     /// Drops what was kept for a dialog that closed.
@@ -559,7 +595,13 @@ impl Desktop {
         };
         let frames = self.overlay.dialog_frames.borrow();
         let frame = frames.get(&modal.id);
-        json!({"kind":modal.kind,"title":modal.title,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
+        // How far the onboarding's current step scrolls: it should fit.
+        let step_scroll = (modal.kind == ModalKind::Onboarding).then(|| {
+            let step = modal.args["step"].as_u64().unwrap_or(0);
+            let scroll = scrollbar::fresh_handle("onboarding-step", (modal.id << 8) | step);
+            f32::from(scroll.max_offset().y)
+        });
+        json!({"kind":modal.kind,"title":modal.title,"step":modal.args.get("step"),"stepScrollY":step_scroll,"ready":frame.is_some() && self.overlay.dialog_shown.borrow().contains_key(&modal.id),
             "hasError":modal.error.is_some(),
             "identity":modal.args.get("identity"),
             "allPrivileges":modal.args.get("allPrivileges"),
@@ -673,7 +715,10 @@ impl Desktop {
                     .h(height)
                     .when_some(pose, |dialog, pose| dialog.paint_transform(pose))
             }
-            None => dialog.opacity(0.),
+            // The component sets opacity on its surface after refining our
+            // style. A paint transform also hides the deferred popup while
+            // its first layout is being measured.
+            None => dialog.paint_transform(LiveTransformValue::zoom(1., 0.)),
         };
         let owner = cx.entity().downgrade();
         let enter = owner.clone();
@@ -734,24 +779,30 @@ impl Desktop {
             .dialog_shown
             .borrow_mut()
             .entry(id)
-            .or_insert_with(Instant::now);
-        if self.overlay.scrim.show(shown) {
-            self.notify_scrim(cx);
-        }
-        if cx.reduce_motion() {
-            return None;
-        }
+            .or_insert_with(|| {
+                let now = Instant::now();
+                if self.overlay.scrim.show(now) {
+                    self.notify_scrim(cx);
+                }
+                now
+            });
+        let now = Instant::now();
         let left = self
             .overlay
             .dialog_leaving
             .filter(|(leaving, ..)| *leaving == id)
-            .map(|(_, started, _)| started.elapsed());
-        let pose = presence::pose(shown.elapsed(), left);
-        if pose.gone {
+            .map(|(_, started, _)| now.saturating_duration_since(started));
+        let pose = presence::pose(now.saturating_duration_since(shown), left);
+        if pose.gone || (left.is_some() && cx.reduce_motion()) {
             cx.defer_in(window, move |this, window, cx| {
                 this.finish_leaving(id, window, cx)
             });
-        } else if !pose.settled {
+            return Some(LiveTransformValue::zoom(1., 0.));
+        }
+        if cx.reduce_motion() {
+            return None;
+        }
+        if !pose.settled {
             window.request_animation_frame();
         }
         (!pose.settled).then_some(pose.value)
@@ -760,7 +811,7 @@ impl Desktop {
     /// A dialog's title in the display face (`.dialog-title`).
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
-            .font_family(theme::DISPLAY_FONT)
+            .font_family(theme::display_font())
             .text_size(theme::font(20.))
             .font_weight(theme::LABEL_WEIGHT)
             .text_color(self.nav.palette.ink)
@@ -868,6 +919,10 @@ impl Desktop {
                 let dialog = self.surface(dialog, id, 580., 16., window, cx);
                 self.visibility_dialog(dialog, &modal, window, cx)
             }
+            ModalKind::Fonts => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.font_dialog(dialog, &modal, window, cx)
+            }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);
                 self.confirm_view(dialog, &modal, cx)
@@ -896,10 +951,8 @@ fn note_part(
     let previous = parts.borrow().get(&key).copied();
     if previous.is_none_or(|previous| part_height_changed(previous, height, window.scale_factor()))
     {
-        // Unmeasured, the dialog is drawn where the component puts one (a
-        // tenth of the way down, at full opacity: its own fade overrides the
-        // surface's style). That frame is not presented; the next one draws
-        // the dialog in its place.
+        // Keep the previous scene on screen while the transparent panel is
+        // measured. The next layout paints its first positioned frame.
         if previous.is_none() {
             window.defer_presentation_until_layout();
         }

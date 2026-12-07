@@ -23,6 +23,8 @@ pub(super) fn history_curve(
         grid: false,
         fill: true,
         background_separate: false,
+        large_chart_layer: false,
+        curve_fade: None,
         smooth: false,
         ticks,
         geometry_start: drawn.0,
@@ -177,22 +179,25 @@ impl Desktop {
     fn history_process_curve(&self, reading: &Reading) -> Option<Vec<(f64, Option<f64>)>> {
         let name = self.perf.history.curve.as_deref()?;
         let key = reading.process?;
-        let answer = if self.options.fixture.is_some() {
-            self.data.get("historyTable")?
+        // A fixture's one range table stands for every reading's.
+        let (from, to, table) = if self.options.fixture.is_some() {
+            let given = self.held.history_given.table.as_ref()?;
+            (given.from, given.to, &given.table)
         } else {
-            self.perf.history.curves.get(key)?
+            let kept = self.perf.history.curves.get(key)?;
+            (kept.from, kept.to, &kept.table)
         };
-        let (from, to) = (answer["from"].as_f64()?, answer["to"].as_f64()?);
+        let (from, to) = (from as f64, to as f64);
         let mut sum: Vec<Option<f64>> = Vec::new();
-        for process in values(&answer["processes"]) {
-            if !text(process, "name").eq_ignore_ascii_case(name) {
+        for process in &table.processes {
+            if !process.name.eq_ignore_ascii_case(name) {
                 continue;
             }
-            for (i, v) in values(&process["trend"]).iter().enumerate() {
+            for (i, v) in process.trend.iter().enumerate() {
                 if sum.len() <= i {
                     sum.resize(i + 1, None);
                 }
-                if let Some(v) = v.as_f64() {
+                if let Some(v) = v.filter(|v| v.is_finite()) {
                     sum[i] = Some(sum[i].unwrap_or(0.) + v);
                 }
             }

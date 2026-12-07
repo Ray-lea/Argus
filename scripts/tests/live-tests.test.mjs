@@ -1,28 +1,65 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { GROUPS, cargoArgs, environmentOf, outcomes, placeholders, splitToken, unmet } from "../lib/live-tests.mjs";
 
-/** Every `#[ignore]` test function of a source tree, by name. */
-function ignoredFunctions(directory, found = new Set()) {
+/** Every `#[ignore]` test function of a source tree: its name and the file it is in. */
+function ignoredFunctions(directory, found = []) {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
       if (entry.name !== "target") ignoredFunctions(path, found);
     } else if (entry.name.endsWith(".rs")) {
-      for (const match of readFileSync(path, "utf8").matchAll(/#\[ignore[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?fn\s+(\w+)/g)) found.add(match[1]);
+      const text = readFileSync(path, "utf8");
+      for (const match of text.matchAll(/#\[ignore[^\]]*\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?fn\s+(\w+)/g)) found.push({ name: match[1], path, text });
     }
   }
   return found;
 }
 
-test("every listed live test is an ignored test of this tree, listed once", () => {
+/** The root file of the test program a group runs (`--lib` or `--test <name>`), and the folder of its module files. */
+function programOf(root, group) {
+  const name = group.cargo[group.cargo.indexOf("-p") + 1];
+  const crate = join(root, name === "argus" ? "src-gpui" : join("crates", name));
+  const test = group.cargo.indexOf("--test");
+  if (test === -1) return { file: join(crate, "src", "lib.rs"), folder: join(crate, "src") };
+  const target = group.cargo[test + 1];
+  return { file: join(crate, "tests", `${target}.rs`), folder: join(crate, "tests", target) };
+}
+
+/** The module path a file has in a program: `a/b.rs` and `a/b/mod.rs` are `a::b`; null outside the program. */
+function modulePath(file, program) {
+  if (file === program.file) return [];
+  const path = relative(program.folder, file);
+  if (path.startsWith("..")) return null;
+  const parts = path.replace(/\.rs$/, "").split(/[\\/]/);
+  if (parts.at(-1) === "mod") parts.pop();
+  return parts;
+}
+
+test("every listed live test is an ignored test at its full path in its group's program, listed once", () => {
   const root = join(import.meta.dirname, "..", "..");
-  const ignored = new Set([...ignoredFunctions(join(root, "crates")), ...ignoredFunctions(join(root, "src-gpui"))]);
+  const ignored = [...ignoredFunctions(join(root, "crates")), ...ignoredFunctions(join(root, "src-gpui"))];
   const all = GROUPS.flatMap((group) => group.tests);
   assert.equal(new Set(all).size, all.length, "a test is listed twice");
-  for (const name of all) assert(ignored.has(name.split("::").at(-1)), `${name} is not an #[ignore] test (renamed or no longer ignored?)`);
+  for (const group of GROUPS) {
+    const program = programOf(root, group);
+    for (const name of group.tests) {
+      const modules = name.split("::");
+      const function_ = modules.pop();
+      // The file gives the leading modules; the rest are declared inline in it.
+      const found = ignored.some(({ name, path, text }) => {
+        const prefix = name === function_ ? modulePath(path, program) : null;
+        return (
+          prefix !== null &&
+          prefix.every((part, i) => modules[i] === part) &&
+          modules.slice(prefix.length).every((inline) => new RegExp(`\\bmod\\s+${inline}\\s*\\{`).test(text))
+        );
+      });
+      assert(found, `${name} is not an #[ignore] test at that path in ${group.cargo.join(" ")} (moved, renamed or no longer ignored?)`);
+    }
+  }
   assert.equal(new Set(GROUPS.map((group) => group.name)).size, GROUPS.length);
 });
 

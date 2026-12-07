@@ -7,7 +7,9 @@
 //! (`taskbar_layout::lay_out_column`), above the notification area or at the
 //! taskbar's top. While the display chosen is away or shows no taskbar, it
 //! sits on the primary display's and looks for the one chosen every two
-//! seconds.
+//! seconds. The shell moves its primary taskbar to whichever display is
+//! primary, so after the displays change the monitor also looks again when
+//! the display chosen became primary or stopped being primary.
 //!
 //! A child window of another thread's window shares that thread's input
 //! queue, and the taskbar's thread belongs to the shell. The monitor's window
@@ -19,25 +21,35 @@
 //! thread acts on it: a click shows or hides Argus, as on the tray icon; a
 //! right click opens the monitor's panel beside it.
 //!
-//! Windows 11 draws the taskbar's buttons in content of its own; the monitor
-//! lies over its free space beside the tray, or at its start, past the
+//! The native Windows 11 taskbar draws its buttons in content of its own; the
+//! monitor lies over its free space beside the tray, or at its start, past the
 //! widgets button. Where the buttons leave less room there than the
 //! readings take, only the first readings that fit show, reckoned from the
-//! start button's place (`rooms`). Windows 10 gives the space before the tray to the task
-//! buttons (`MSTaskSwWClass`): the monitor shortens them by its own length
-//! and gives it back when it goes. The shell may lengthen them again (when a
-//! window opens, say); the next check shortens them once more.
+//! start button's place (`rooms`). Classic taskbars, including StartAllBack,
+//! give the space before the tray to the task buttons (`MSTaskSwWClass`).
+//! The monitor shortens them by its own length and gives it back when it goes.
+//! The shell may lengthen them again when a window opens; the next check
+//! shortens them once more.
 //!
 //! A test instance never touches the shell: its monitor attaches to a
 //! stand-in taskbar of its own, shown at the bottom of the z-order without
 //! activation (`--test`); for displays a test names (`displays::set_test`),
 //! one stand-in each, stacked in from the edge of the primary display that
 //! the test puts them on (`set_test_edge`, the bottom unless it says).
+mod classic;
+#[cfg(test)]
+mod classic_tests;
+
 use super::taskbar_draw::{
-    Group, Layout, Look, PaintScratch, Painter, Reserve, lay_out_column, lay_out_within,
+    Glow, Group, Layout, Look, PaintScratch, Painter, Reserve, Spot, block_of, lay_out_column,
+    lay_out_within, span_of,
 };
+// The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
-use crate::settings::TaskbarPlace;
+use crate::settings::{TaskbarPlace, ValueFormat};
+use argus_view_logic::reading_card::Device;
+use argus_view_logic::taskbar_layout::Target;
+use classic::ClassicSpace;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -45,9 +57,11 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows::Win32::UI::Controls::{HOVER_DEFAULT, WM_MOUSEHOVER, WM_MOUSELEAVE};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -58,6 +72,8 @@ pub(crate) const MESSAGE: u32 = WM_APP + 83;
 const CHANGED: u32 = WM_APP + 1;
 /// The monitor goes.
 const CLOSE: u32 = WM_APP + 2;
+/// A test's pointer moved on the monitor or off it (`Monitor::test_hover`).
+const TEST_HOVER: u32 = WM_APP + 3;
 /// How often the taskbar's geometry and the shell's window are checked.
 const CHECK: Duration = Duration::from_millis(500);
 const TIMER: usize = 1;
@@ -74,6 +90,15 @@ pub(crate) enum Action {
     Warm = 3,
     /// The right button went down on the monitor.
     Press = 4,
+    /// The pointer rests on a reading of the monitor or on the mark after
+    /// them, or, resting there already, moved to another (`hovered`): the
+    /// reading's card, or the readings with no room, may show.
+    Rest = 5,
+    /// The monitor went from under the pointer: what resting there opened
+    /// goes at once.
+    Leave = 6,
+    /// The readings the monitor has no room for changed (`cut`).
+    Cut = 7,
 }
 
 impl Action {
@@ -83,6 +108,9 @@ impl Action {
             2 => Action::Context,
             3 => Action::Warm,
             4 => Action::Press,
+            5 => Action::Rest,
+            6 => Action::Leave,
+            7 => Action::Cut,
             _ => return None,
         })
     }
@@ -96,13 +124,79 @@ static LIVE: AtomicBool = AtomicBool::new(false);
 /// While it shows: the display chosen for it (empty for the primary one)
 /// and whether the primary display's taskbar stands in for that display's.
 static ON: Mutex<Option<(String, bool)>> = Mutex::new(None);
+/// The readings the monitor has no room for, by their keys (`Cell::key`),
+/// while it is on a taskbar: all of them when none fits.
+static CUT: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// The edge of the primary display a test's stand-in taskbars are on.
 static TEST_EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
+/// How long a test's stand-in taskbars are along their edge, logical
+/// pixels; none for as long as the display, at most 1280.
+static TEST_LENGTH: Mutex<Option<i32>> = Mutex::new(None);
 
 /// Puts a test's stand-in taskbars on another edge of the primary display;
 /// they are made again there at the monitor's next look.
 pub(crate) fn set_test_edge(edge: Edge) {
     *TEST_EDGE.lock().unwrap() = edge;
+}
+
+/// Makes a test's stand-in taskbars `length` logical pixels long, or as
+/// long as they were for none, at the monitor's next look.
+pub(crate) fn set_test_length(length: Option<i32>) {
+    *TEST_LENGTH.lock().unwrap() = length;
+}
+
+/// The readings the monitor has no room for (`CUT`).
+pub(crate) fn cut() -> Vec<String> {
+    CUT.lock().unwrap().clone()
+}
+
+/// What the pointer rests on: a block of readings (by its first) or the
+/// mark after them, and the room it takes on screen, physical pixels
+/// (left, top, right, bottom).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Hovered {
+    pub target: Target,
+    pub rect: [i32; 4],
+}
+
+/// What the pointer last rested on, while it stays on the monitor.
+static HOVERED: Mutex<Option<Hovered>> = Mutex::new(None);
+/// Where the readings shown and the mark lie in the monitor's window
+/// (`Layout::spots`), while it shows.
+static SPOTS: Mutex<Vec<Spot>> = Mutex::new(Vec::new());
+
+/// What lit up under the pointer as the monitor was last drawn.
+static LIT: Mutex<Option<Glow>> = Mutex::new(None);
+
+/// What the pointer rests on (`Action::Rest`), while it stays there.
+pub(crate) fn hovered() -> Option<Hovered> {
+    HOVERED.lock().unwrap().clone()
+}
+
+/// What lit up under the pointer as the monitor was last drawn, and where
+/// in its window (`Layout::lit`): for tests.
+pub(crate) fn lit() -> Option<Glow> {
+    LIT.lock().unwrap().clone()
+}
+
+/// The block `target` (a reading, or the mark) is in, and the room the
+/// block takes on screen, physical pixels (left, top, right, bottom), while
+/// the monitor shows it: what a test's card opens beside, as the pointer
+/// resting there would open it.
+pub(crate) fn spot(target: &Target) -> Option<(Target, [i32; 4])> {
+    let [x, y, ..] = shown_rect()?;
+    let spots = SPOTS.lock().unwrap();
+    let block = block_of(&spots, target)?.clone();
+    let [left, top, right, bottom] = span_of(&spots, &block)?;
+    Some((block, [x + left, y + top, x + right, y + bottom]))
+}
+
+/// A point of a window's client area from a pointer message's `LPARAM`.
+fn point(l: LPARAM) -> [i32; 2] {
+    [
+        i32::from((l.0 & 0xffff) as u16 as i16),
+        i32::from(((l.0 >> 16) & 0xffff) as u16 as i16),
+    ]
 }
 
 pub(crate) fn shown_rect() -> Option<[i32; 4]> {
@@ -124,7 +218,11 @@ struct State {
     /// The display chosen, by its key (`displays::Display::key`); empty
     /// for the primary display.
     display: String,
+    /// The family chosen for the text (`TaskbarMonitor::font`); empty for
+    /// the default.
+    font: String,
     groups: Vec<Group>,
+    format: ValueFormat,
     revision: u64,
     closed: bool,
 }
@@ -134,6 +232,9 @@ struct Shared {
     /// The worker's control window, `HWND` as a number; 0 until it exists.
     control: AtomicIsize,
     done: (Mutex<bool>, Condvar),
+    /// What a test's pointer is on: test instances receive no pointer of
+    /// the system's (`Monitor::test_hover`).
+    test_hover: Mutex<Option<Target>>,
 }
 
 impl Shared {
@@ -159,6 +260,7 @@ impl Monitor {
         place: TaskbarPlace,
         look: Look,
         display: String,
+        font: String,
         test: bool,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
@@ -166,12 +268,15 @@ impl Monitor {
                 place,
                 look,
                 display,
+                font,
                 groups: Vec::new(),
+                format: ValueFormat::default(),
                 revision: 1,
                 closed: false,
             }),
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),
+            test_hover: Mutex::new(None),
         });
         let worker = shared.clone();
         let main = main.0 as isize;
@@ -182,6 +287,8 @@ impl Monitor {
                 LIVE.store(false, Ordering::Relaxed);
                 *SHOWN.lock().unwrap() = None;
                 *ON.lock().unwrap() = None;
+                CUT.lock().unwrap().clear();
+                *LIT.lock().unwrap() = None;
                 *worker.done.0.lock().unwrap() = true;
                 worker.done.1.notify_all();
             })?;
@@ -197,11 +304,12 @@ impl Monitor {
         self.shared.post(CHANGED);
     }
 
-    pub fn place(&self, place: TaskbarPlace, look: Look, display: String) {
+    pub fn place(&self, place: TaskbarPlace, look: Look, display: String, font: String) {
         self.update(|state| {
             state.place = place;
             state.look = look;
             state.display = display;
+            state.font = font;
         });
     }
 
@@ -211,18 +319,27 @@ impl Monitor {
         self.update(|_| {});
     }
 
+    /// A test's pointer on `target` of the monitor, or off it for none: it
+    /// lights up as under the system's pointer, and asks for nothing (tests
+    /// open the cards themselves).
+    pub fn test_hover(&self, target: Option<Target>) {
+        *self.shared.test_hover.lock().unwrap() = target;
+        self.shared.post(TEST_HOVER);
+    }
+
     /// New readings, as the monitor's metrics show them.
-    pub fn readings(&self, mut groups: Vec<Group>) {
+    pub fn readings(&self, mut groups: Vec<Group>, format: ValueFormat) {
         for group in &mut groups {
             for value in &mut group.history {
                 *value = (value.clamp(0., 1.) * 256.).round() / 256.;
             }
         }
         let mut state = self.shared.state.lock().unwrap();
-        if state.groups == groups {
+        if state.groups == groups && state.format == format {
             return;
         }
         state.groups = groups;
+        state.format = format;
         state.revision = state.revision.wrapping_add(1);
         drop(state);
         self.shared.post(CHANGED);
@@ -250,6 +367,9 @@ struct Host {
     /// The primary display's taskbar, with the notification area and the
     /// widgets button.
     primary: bool,
+    /// The displays' changes (`displays::changes`) when it was found, or
+    /// last seen to be still the display chosen's.
+    changes: u64,
 }
 
 /// A taskbar found for the display chosen: its window, whether the primary
@@ -260,20 +380,26 @@ struct Found {
     primary: bool,
 }
 
-/// The Windows 10 task buttons shortened for the monitor: their window, the
-/// axis along the taskbar (0 across the screen, 1 down it), and their end
-/// along it before and the one they were left with (screen pixels).
-struct Squeeze {
-    tasks: HWND,
-    axis: usize,
-    end: i32,
-    left_at: i32,
-}
-
 #[derive(Clone, PartialEq)]
 struct ShownState {
     rect: Option<[i32; 4]>,
     on: Option<(String, bool)>,
+}
+
+#[derive(Default)]
+struct WidthReserve {
+    format: ValueFormat,
+    widths: Reserve,
+}
+
+impl WidthReserve {
+    fn for_format(&mut self, format: ValueFormat) -> &mut Reserve {
+        if self.format != format {
+            self.widths = Reserve::default();
+            self.format = format;
+        }
+        &mut self.widths
+    }
 }
 
 struct Worker {
@@ -286,6 +412,8 @@ struct Worker {
     /// change.
     stand_ins: Vec<(String, HWND)>,
     stand_in_edge: Edge,
+    /// How long the stand-ins were made, logical pixels (`TEST_LENGTH`).
+    stand_in_length: Option<i32>,
     window: Option<HWND>,
     painter: Option<Painter>,
     scratch: PaintScratch,
@@ -298,9 +426,14 @@ struct Worker {
     light: bool,
     hover: bool,
     tracking: bool,
-    squeeze: Option<Squeeze>,
+    /// The pointer rested on the monitor since it came: a card opened, and
+    /// the next reading's opens at once as the pointer moves there.
+    resting: bool,
+    /// The reading, or the mark, under the pointer.
+    under: Option<Target>,
+    classic: ClassicSpace,
     /// How wide the capsules' values have been lately.
-    reserve: Reserve,
+    reserve: WidthReserve,
     /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`.
     shell_flags: Option<(bool, bool)>,
     /// State revision and geometry of the last full layout pass.
@@ -385,38 +518,7 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
     }
     shared.control.store(control.0 as isize, Ordering::Release);
-    WORKER.with(|worker| {
-        *worker.borrow_mut() = Some(Worker {
-            shared: shared.clone(),
-            main,
-            test,
-            host: None,
-            stand_ins: Vec::new(),
-            stand_in_edge: Edge::Bottom,
-            window: None,
-            painter: None,
-            scratch: PaintScratch::default(),
-            candidate: Vec::new(),
-            surface: LayeredSurface::default(),
-            layout: Layout::default(),
-            image: Vec::new(),
-            placed: None,
-            light: super::taskbar_light(),
-            hover: false,
-            tracking: false,
-            squeeze: None,
-            reserve: Reserve::default(),
-            shell_flags: None,
-            applied_revision: None,
-            distinct_revisions: 0,
-            reserve_dirty_until: None,
-            last_layout_at: None,
-            last_geometry: None,
-            last_shown: None,
-            sought: None,
-            failed: false,
-        })
-    });
+    WORKER.with(|worker| *worker.borrow_mut() = Some(Worker::new(shared.clone(), main, test)));
     // Closed before the control window existed to hear it.
     if !shared.state.lock().unwrap().closed {
         with_worker(|worker| worker.refresh(false));
@@ -466,6 +568,10 @@ unsafe extern "system" fn control_procedure(
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
         }
+        TEST_HOVER => {
+            with_worker(Worker::test_hover);
+            LRESULT(0)
+        }
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
             if message == WM_DISPLAYCHANGE {
                 super::displays::forget();
@@ -474,6 +580,7 @@ unsafe extern "system" fn control_procedure(
                 // A display came or went: the taskbar chosen may have too.
                 worker.sought = None;
                 worker.shell_flags = None;
+                worker.classic.settings_changed();
                 worker.applied_revision = None;
                 worker.last_geometry = None;
                 worker.light = super::taskbar_light();
@@ -509,11 +616,15 @@ unsafe extern "system" fn window_procedure(
         // A click leaves the active window active, as on the tray icon.
         WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
         WM_MOUSEMOVE => {
-            with_worker(|worker| worker.pointer_moved(hwnd));
+            with_worker(|worker| worker.pointer_moved(hwnd, point(l)));
             LRESULT(0)
         }
         WM_MOUSELEAVE => {
             with_worker(|worker| worker.pointer_left());
+            LRESULT(0)
+        }
+        WM_MOUSEHOVER => {
+            with_worker(|worker| worker.rested(hwnd, point(l)));
             LRESULT(0)
         }
         WM_LBUTTONUP => {
@@ -592,14 +703,53 @@ fn alive(window: HWND) -> bool {
 }
 
 impl Worker {
+    fn new(shared: Arc<Shared>, main: HWND, test: bool) -> Self {
+        Self {
+            shared,
+            main,
+            test,
+            host: None,
+            stand_ins: Vec::new(),
+            stand_in_edge: Edge::Bottom,
+            stand_in_length: None,
+            window: None,
+            painter: None,
+            scratch: PaintScratch::default(),
+            candidate: Vec::new(),
+            surface: LayeredSurface::default(),
+            layout: Layout::default(),
+            image: Vec::new(),
+            placed: None,
+            light: super::taskbar_light(),
+            hover: false,
+            tracking: false,
+            resting: false,
+            under: None,
+            classic: ClassicSpace::default(),
+            reserve: WidthReserve::default(),
+            shell_flags: None,
+            applied_revision: None,
+            distinct_revisions: 0,
+            reserve_dirty_until: None,
+            last_layout_at: None,
+            last_geometry: None,
+            last_shown: None,
+            sought: None,
+            failed: false,
+        }
+    }
+
     /// The test stand-ins: taskbar-sized strips along the edge of the
     /// primary display a test chose (`set_test_edge`), one for each display
     /// a test names (else one for the primary display), the primary
     /// display's outermost and with a tray at its end (its right end, or its
     /// bottom on the left or right); beneath every other window and never
-    /// active.
+    /// active. When only the displays change, the primary display's stays
+    /// and serves whichever display is primary now, as the shell keeps its
+    /// one `Shell_TrayWnd` and moves it there; the others are made again.
     fn stand_ins(&mut self) -> &[(String, HWND)] {
         let edge = *TEST_EDGE.lock().unwrap();
+        let length = *TEST_LENGTH.lock().unwrap();
         let displays = if super::displays::testing() {
             super::displays::displays()
         } else {
@@ -615,6 +765,7 @@ impl Worker {
             .collect::<Vec<_>>();
         let current = self.stand_ins.len() == keys.len().max(1)
             && self.stand_in_edge == edge
+            && self.stand_in_length == length
             && self.stand_ins.iter().all(|(_, window)| alive(*window))
             && self
                 .stand_ins
@@ -624,6 +775,15 @@ impl Worker {
         if current {
             return &self.stand_ins;
         }
+        let kept = if self.stand_in_edge == edge
+            && self.stand_in_length == length
+            && !self.stand_ins.is_empty()
+        {
+            let (_, window) = self.stand_ins.remove(0);
+            alive(window).then_some(window)
+        } else {
+            None
+        };
         self.drop_stand_ins();
         register(STAND_IN_CLASS, Some(stand_in_procedure), None);
         register(TRAY_CLASS, Some(stand_in_procedure), None);
@@ -638,10 +798,13 @@ impl Worker {
         let px = |logical: f32| (logical * scale).round() as i32;
         let whole = info.rcMonitor;
         let vertical = matches!(edge, Edge::Left | Edge::Right);
+        let along = |display: i32, most: f32| {
+            length.map_or(display.min(px(most)), |length| px(length as f32))
+        };
         let (width, height) = if vertical {
-            (px(48.), (whole.bottom - whole.top).min(px(900.)))
+            (px(48.), along(whole.bottom - whole.top, 900.))
         } else {
-            ((whole.right - whole.left).min(px(1280.)), px(48.))
+            (along(whole.right - whole.left, 1280.), px(48.))
         };
         // The tray: at the right end of a horizontal stand-in, at the bottom
         // of a vertical one. A vertical one also has the shell's hidden
@@ -654,12 +817,19 @@ impl Worker {
         };
         let start = [0, height / 2 - px(90.), width, px(33.)];
         self.stand_in_edge = edge;
+        self.stand_in_length = length;
         let keys = if keys.is_empty() {
             vec![String::new()]
         } else {
             keys
         };
         for (index, key) in keys.into_iter().enumerate() {
+            if index == 0
+                && let Some(window) = kept
+            {
+                self.stand_ins.push((key, window));
+                continue;
+            }
             let step = index as i32;
             let (x, y) = match edge {
                 Edge::Bottom => (whole.left, whole.bottom - height * (step + 1)),
@@ -774,25 +944,38 @@ impl Worker {
 
     /// The taskbar to attach to for the display `wanted` names: looked for
     /// again while it is missing, or while the primary display's stands in
-    /// for it (at most every two seconds). A taskbar other than the one the
-    /// monitor sits on takes it over.
+    /// for it (at most every two seconds), and after the displays changed
+    /// once it is no longer that display's (`still_serves`). A taskbar
+    /// other than the one the monitor sits on takes it over.
     fn find_host(&mut self, wanted: &str) -> Option<HWND> {
         // A display a test took away takes its stand-in along, as the shell
         // closes a display's taskbar.
         if self.test {
             self.stand_ins();
         }
+        // Read before the displays are: a change after it has the next call
+        // look again.
+        let changes = super::displays::changes();
         let current = self
             .host
-            .as_ref()
+            .as_mut()
             .filter(|host| alive(host.window) && host.wanted == wanted)
-            .map(|host| (host.window, host.fallback));
+            .map(|host| {
+                // After the displays changed, a taskbar found for the display
+                // chosen is kept only while it is still that display's.
+                let settled = host.changes == changes
+                    || (!host.fallback && still_serves(host.primary, wanted));
+                if settled {
+                    host.changes = changes;
+                }
+                (host.window, host.fallback, settled)
+            });
         let lately = self
             .sought
             .is_some_and(|at| at.elapsed() < Duration::from_secs(2));
         match current {
-            Some((window, false)) => return Some(window),
-            Some((window, true)) if lately => return Some(window),
+            Some((window, false, true)) => return Some(window),
+            Some((window, true, true)) if lately => return Some(window),
             None if lately && !self.test => return None,
             _ => {}
         }
@@ -818,6 +1001,7 @@ impl Worker {
             wanted: wanted.to_owned(),
             fallback: found.fallback,
             primary: found.primary,
+            changes,
         });
         Some(found.window)
     }
@@ -867,7 +1051,28 @@ impl Worker {
     /// Takes the monitor's window off the taskbar and gives the task buttons
     /// back their width.
     fn detach(&mut self) {
-        self.release_squeeze();
+        self.hide();
+        self.classic = ClassicSpace::default();
+        self.painter = None;
+        self.set_cut(&[]);
+    }
+
+    /// The readings the monitor has no room for changed: the interface
+    /// lists them anew.
+    fn set_cut(&self, cut: &[String]) {
+        let mut held = CUT.lock().unwrap();
+        if held.as_slice() == cut {
+            return;
+        }
+        *held = cut.to_vec();
+        drop(held);
+        self.ask(Action::Cut);
+    }
+
+    /// Hide the monitor while the current taskbar has no room. Its painter
+    /// still measures the next layout when the readings or available space change.
+    fn hide(&mut self) {
+        self.classic.restore();
         if let Some(window) = self.window.take() {
             unsafe {
                 let _ = DestroyWindow(window);
@@ -877,7 +1082,6 @@ impl Worker {
         self.scratch.clear();
         self.candidate = Vec::new();
         self.image = Vec::new();
-        self.painter = None;
         self.placed = None;
         self.applied_revision = None;
         self.distinct_revisions = 0;
@@ -886,6 +1090,11 @@ impl Worker {
         self.last_geometry = None;
         self.hover = false;
         self.tracking = false;
+        self.resting = false;
+        self.under = None;
+        *HOVERED.lock().unwrap() = None;
+        *LIT.lock().unwrap() = None;
+        SPOTS.lock().unwrap().clear();
         self.shown(None);
     }
 
@@ -900,7 +1109,11 @@ impl Worker {
         }
         *SHOWN.lock().unwrap() = next.rect;
         *ON.lock().unwrap() = next.on.clone();
-        self.last_shown = Some(next);
+        let previous = self.last_shown.replace(next);
+        if rect.is_none() && previous.is_some_and(|state| state.rect.is_some()) {
+            // The pointer can have crossed to the card before its source disappeared.
+            self.ask(Action::Leave);
+        }
         let before = LIVE.swap(rect.is_some(), Ordering::Relaxed);
         // On the taskbar while the window is away: a fresh sample at the
         // faster pace.
@@ -961,7 +1174,7 @@ impl Worker {
                             })
                     }
                 };
-                if (geometry.windows11 || geometry.stand_in)
+                if geometry.windows11
                     && reserve_settled
                     && self.last_geometry == Some(geometry)
                     && self
@@ -1001,6 +1214,10 @@ impl Worker {
             self.detach();
             return;
         };
+        self.refresh_on(host, &state, now, locale_tag);
+    }
+
+    fn refresh_on(&mut self, host: HWND, state: &State, now: Instant, locale_tag: &str) {
         let Some(bar) = rect_of(host) else {
             return;
         };
@@ -1011,20 +1228,24 @@ impl Worker {
         }
         // Down a vertical taskbar, the readings stack across its width.
         let vertical = height > width;
-        let Some(window) = self.attach(host) else {
-            return;
-        };
         let scale = unsafe { GetDpiForWindow(host) }.max(96) as f32 / 96.;
         let across = if vertical { width } else { height };
         let font = super::taskbar_draw::font_size(
             super::taskbar_draw::size_scale(across, scale) * state.look.size.factor(),
         );
-        if self
-            .painter
-            .as_ref()
-            .is_none_or(|painter| painter.font != font || painter.locale_tag != locale_tag)
-        {
-            self.painter = Painter::new(font);
+        if self.painter.as_ref().is_none_or(|painter| {
+            painter.font != font || painter.chosen != state.font || painter.locale_tag != locale_tag
+        }) {
+            // Widths measured in another family hold no room in this one
+            // (`Reserve::start` lets go of another size's itself).
+            if self
+                .painter
+                .as_ref()
+                .is_some_and(|painter| painter.chosen != state.font)
+            {
+                self.reserve = Default::default();
+            }
+            self.painter = Painter::new(font, &state.font);
             self.image.clear();
             self.distinct_revisions = 0;
             self.reserve_dirty_until = None;
@@ -1038,19 +1259,47 @@ impl Worker {
         };
         // The first room along the taskbar that holds a reading, with the
         // readings that fit it.
-        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+        let mut fit = |length| {
+            if length <= 0 {
+                return None;
+            }
             let (groups, look) = (&state.groups, state.look);
-            let reserve = Some((&mut self.reserve, now));
-            let length = room.end - room.start;
+            let reserve = Some((self.reserve.for_format(state.format), now));
             let layout = if vertical {
                 lay_out_column(groups, width, scale, look, painter, reserve, length)
             } else {
                 lay_out_within(groups, height, scale, look, painter, reserve, length)
             };
-            (layout.width > 0 && layout.height > 0).then_some((layout, room))
+            (layout.width > 0 && layout.height > 0).then_some(layout)
+        };
+        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+            if let Some(buttons) = geometry.classic_buttons {
+                return self.classic.place(buttons, &geometry, room, &mut fit);
+            }
+            self.classic.clear();
+            let layout = fit(room.end - room.start)?;
+            let at = room.at(if vertical {
+                layout.height
+            } else {
+                layout.width
+            });
+            Some((layout, at))
         });
-        let Some((layout, room)) = found else {
-            self.detach();
+        let Some((layout, at)) = found else {
+            // No room for a reading: every one is cut.
+            let all = state
+                .groups
+                .iter()
+                .filter_map(|group| group.cells.first())
+                .map(|cell| cell.key.clone())
+                .collect::<Vec<_>>();
+            self.set_cut(&all);
+            self.hide();
+            return;
+        };
+        self.set_cut(&layout.cut);
+        let Some(window) = self.attach(host) else {
+            self.classic.restore();
             return;
         };
         if self.applied_revision != Some(state.revision) {
@@ -1062,14 +1311,6 @@ impl Worker {
         }
         self.last_layout_at = Some(now);
         self.last_geometry = Some(geometry);
-        let length = if vertical {
-            layout.height
-        } else {
-            layout.width
-        };
-        let at = self
-            .squeeze_for(&geometry, length)
-            .unwrap_or_else(|| room.at(length));
         let (x, y) = if vertical { (0, at) } else { (at, 0) };
         let placed = (x, y, layout.width, layout.height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
@@ -1089,6 +1330,7 @@ impl Worker {
         }
         if layout != self.layout || self.image.is_empty() {
             self.layout = layout;
+            *SPOTS.lock().unwrap() = self.layout.spots.clone();
             self.draw(window, scale);
         }
         self.shown(rect_of(window));
@@ -1096,13 +1338,15 @@ impl Worker {
 
     /// Draws the layout into the window, unless it shows that already.
     fn draw(&mut self, window: HWND, scale: f32) {
+        let lit = self.lit();
+        *LIT.lock().unwrap() = lit.clone();
         let Some(painter) = &self.painter else {
             return;
         };
         if !painter.paint_into(
             &self.layout,
             self.light,
-            self.hover,
+            lit.as_ref(),
             scale,
             &mut self.scratch,
             &mut self.candidate,
@@ -1132,18 +1376,51 @@ impl Worker {
         }
     }
 
-    /// The pointer moved over the monitor: it lights up until the pointer
-    /// leaves, and the panel's window is made ahead of a right click.
-    fn pointer_moved(&mut self, window: HWND) {
+    /// What lights up under the pointer: the block of readings it is on
+    /// (a device's, all of them at once) when that has a card (a battery's
+    /// charge and the time since Windows started have none), or the mark
+    /// counting the readings cut.
+    fn lit(&self) -> Option<Glow> {
+        if !self.hover {
+            return None;
+        }
+        let target = self.under.as_ref()?;
+        if let Target::Reading(key) = target
+            && Device::of_reading(key).is_none()
+        {
+            return None;
+        }
+        self.layout.lit(target)
+    }
+
+    /// The pointer moved over the monitor, to `at` in its window: what it
+    /// is on lights up (`lit`) until it moves off that or leaves, the
+    /// panel's window is made ahead of a right click, and once the pointer
+    /// rests there for the system's hover time the card of what it rests on
+    /// may show (`rested`). After that, moving to another block of readings
+    /// shows that one's card at once; moving among the readings of one
+    /// block (`Layout::at`) changes nothing.
+    fn pointer_moved(&mut self, window: HWND, at: [i32; 2]) {
+        let under = self.layout.at(at[0], at[1]).cloned();
+        if under != self.under {
+            self.under = under;
+            if self.resting {
+                self.note_hovered(window);
+                self.ask(Action::Rest);
+            }
+            if self.tracking {
+                self.redraw();
+            }
+        }
         if self.tracking {
             return;
         }
         unsafe {
             let mut track = TRACKMOUSEEVENT {
                 cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
+                dwFlags: TME_LEAVE | TME_HOVER,
                 hwndTrack: window,
-                dwHoverTime: 0,
+                dwHoverTime: HOVER_DEFAULT,
             };
             self.tracking = TrackMouseEvent(&mut track).is_ok();
         }
@@ -1152,9 +1429,54 @@ impl Worker {
         self.ask(Action::Warm);
     }
 
+    /// The pointer rested at `at` for the system's hover time.
+    fn rested(&mut self, window: HWND, at: [i32; 2]) {
+        self.under = self.layout.at(at[0], at[1]).cloned();
+        self.resting = true;
+        self.note_hovered(window);
+        self.ask(Action::Rest);
+    }
+
+    /// Notes what the pointer is on, and where on screen (`hovered`).
+    fn note_hovered(&self, window: HWND) {
+        let origin = rect_of(window).map_or([0, 0], |rect| [rect[0], rect[1]]);
+        let hovered = self.under.as_ref().and_then(|target| {
+            let [left, top, right, bottom] = self.layout.span(target)?;
+            Some(Hovered {
+                target: target.clone(),
+                rect: [
+                    origin[0] + left,
+                    origin[1] + top,
+                    origin[0] + right,
+                    origin[1] + bottom,
+                ],
+            })
+        });
+        *HOVERED.lock().unwrap() = hovered;
+    }
+
+    /// The pointer left the monitor. A card it opened stays while the
+    /// pointer goes over to it, and watches the pointer itself
+    /// (`Desktop::watch_monitor_card`).
     fn pointer_left(&mut self) {
         self.tracking = false;
         self.hover = false;
+        self.resting = false;
+        self.under = None;
+        *HOVERED.lock().unwrap() = None;
+        self.redraw();
+    }
+
+    /// A test's pointer moved onto what it names, or off the monitor
+    /// (`Monitor::test_hover`): the block of what it is on lights up, as
+    /// under the system's pointer.
+    fn test_hover(&mut self) {
+        if !self.test {
+            return;
+        }
+        let target = self.shared.test_hover.lock().unwrap().clone();
+        self.hover = target.is_some();
+        self.under = target.map(|target| self.layout.block(&target).cloned().unwrap_or(target));
         self.redraw();
     }
 
@@ -1163,102 +1485,6 @@ impl Worker {
         unsafe {
             let _ = PostMessageW(Some(self.main), MESSAGE, WPARAM(action as usize), LPARAM(0));
         }
-    }
-
-    /// On Windows 10, shortens the task buttons to make room beside the
-    /// tray (before it along a horizontal taskbar, above it down a vertical
-    /// one) for a monitor `length` long, wherever the monitor was asked to
-    /// go: the monitor's place along the taskbar, or none where the shell
-    /// leaves free space (Windows 11) or the buttons cannot be found.
-    fn squeeze_for(&mut self, geometry: &Geometry, length: i32) -> Option<i32> {
-        if geometry.windows11 || geometry.stand_in {
-            self.release_squeeze();
-            return None;
-        }
-        let axis = usize::from(geometry.vertical());
-        // The taskbar went to another edge: the shell laid its buttons out
-        // anew, and the length they had no longer applies.
-        if self
-            .squeeze
-            .as_ref()
-            .is_some_and(|squeeze| squeeze.axis != axis)
-        {
-            self.squeeze = None;
-        }
-        let host = self.host.as_ref()?;
-        // The primary display's buttons sit in a rebar, the other
-        // displays' in a worker window.
-        let (strip, buttons) = if host.primary {
-            (w!("ReBarWindow32"), w!("MSTaskSwWClass"))
-        } else {
-            (w!("WorkerW"), w!("MSTaskListWClass"))
-        };
-        let rebar =
-            unsafe { FindWindowExW(Some(host.window), None, strip, PCWSTR::null()) }.ok()?;
-        let tasks = unsafe { FindWindowExW(Some(rebar), None, buttons, PCWSTR::null()) }.ok()?;
-        let (strip, buttons) = (rect_of(rebar)?, rect_of(tasks)?);
-        let gap = (4. * geometry.scale).round() as i32;
-        // The shell keeps the strip clear of the tray; the monitor keeps
-        // the same space from it as on Windows 11.
-        let limit = geometry.tray.map_or(strip[axis + 2], |tray| {
-            strip[axis + 2].min(tray[axis] - gap)
-        });
-        let kept = self
-            .squeeze
-            .as_ref()
-            .filter(|squeeze| squeeze.tasks == tasks)
-            .map(|squeeze| (squeeze.end, squeeze.left_at));
-        let end = unsqueezed(kept, buttons[axis + 2], limit);
-        let edge = end - length - gap;
-        if edge <= buttons[axis] {
-            self.release_squeeze();
-            return None;
-        }
-        if buttons[axis + 2] != edge {
-            resize_along(tasks, strip, buttons, axis, edge);
-        }
-        // Where the buttons took it, should they keep a length of their own.
-        let left_at = rect_of(tasks).map_or(edge, |buttons| buttons[axis + 2]);
-        self.squeeze = Some(Squeeze {
-            tasks,
-            axis,
-            end,
-            left_at,
-        });
-        Some(edge + gap - geometry.bar[axis])
-    }
-
-    fn release_squeeze(&mut self) {
-        let Some(squeeze) = self.squeeze.take() else {
-            return;
-        };
-        let axis = squeeze.axis;
-        let rebar = unsafe { GetParent(squeeze.tasks) }.ok();
-        if let (Some(rebar), Some(buttons)) = (rebar, rect_of(squeeze.tasks))
-            && let Some(strip) = rect_of(rebar)
-            && squeeze.end > buttons[axis + 2]
-        {
-            resize_along(squeeze.tasks, strip, buttons, axis, squeeze.end);
-        }
-    }
-}
-
-/// Has the task buttons (`buttons`, in the strip at `strip`, screen pixels)
-/// end at `end` along `axis` (0 across the screen, 1 down it), where they
-/// are.
-fn resize_along(tasks: HWND, strip: [i32; 4], buttons: [i32; 4], axis: usize, end: i32) {
-    let mut size = [buttons[2] - buttons[0], buttons[3] - buttons[1]];
-    size[axis] = end - buttons[axis];
-    unsafe {
-        let _ = SetWindowPos(
-            tasks,
-            None,
-            buttons[0] - strip[0],
-            buttons[1] - strip[1],
-            size[0],
-            size[1],
-            SWP_NOZORDER | SWP_NOACTIVATE,
-        );
     }
 }
 
@@ -1397,6 +1623,9 @@ pub(crate) struct Geometry {
     pub bar: [i32; 4],
     /// The notification area, screen pixels.
     pub tray: Option<[i32; 4]>,
+    /// The container and task buttons of a classic taskbar.
+    classic_buttons: Option<(HWND, HWND)>,
+    /// The native Windows 11 layout, also used by the test stand-in.
     pub windows11: bool,
     /// The taskbar's buttons are centred (Windows 11).
     pub centred: bool,
@@ -1408,7 +1637,6 @@ pub(crate) struct Geometry {
     /// keeps the button's place though hidden.
     pub start: Option<[i32; 4]>,
     pub scale: f32,
-    pub stand_in: bool,
 }
 
 impl Geometry {
@@ -1431,18 +1659,34 @@ impl Geometry {
                 .filter(|rect| rect[axis] >= bar[axis] && rect[axis] < bar[axis + 2])
         };
         let tray = child(w!("TrayNotifyWnd")).filter(|tray| tray[axis] > bar[axis]);
+        let on_windows11 = !stand_in && windows11();
+        let native_content = on_windows11
+            && unsafe {
+                FindWindowExW(
+                    Some(host),
+                    None,
+                    w!("Windows.UI.Composition.DesktopWindowContentBridge"),
+                    PCWSTR::null(),
+                )
+            }
+            .is_ok();
+        let classic_buttons = if stand_in || native_content {
+            None
+        } else {
+            classic_task_buttons(host, primary)
+        };
         // The stand-in is a Windows 11 taskbar with centred buttons and no
         // widgets, whatever the system.
-        let shell = !stand_in && windows11();
+        let shell = on_windows11 && classic_buttons.is_none();
         Self {
             bar,
             tray,
+            classic_buttons,
             windows11: shell || stand_in,
             centred: stand_in || (shell && shell_centred),
             widgets: shell && primary && shell_widgets,
             start: child(w!("Start")),
             scale,
-            stand_in,
         }
     }
 
@@ -1450,6 +1694,17 @@ impl Geometry {
     pub fn vertical(&self) -> bool {
         self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
     }
+}
+
+fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {
+    let (strip, buttons) = if primary {
+        (w!("ReBarWindow32"), w!("MSTaskSwWClass"))
+    } else {
+        (w!("WorkerW"), w!("MSTaskListWClass"))
+    };
+    let strip = unsafe { FindWindowExW(Some(host), None, strip, PCWSTR::null()) }.ok()?;
+    let buttons = unsafe { FindWindowExW(Some(strip), None, buttons, PCWSTR::null()) }.ok()?;
+    Some((strip, buttons))
 }
 
 /// Room along the taskbar: from `start` to `end` in its client pixels
@@ -1481,7 +1736,7 @@ impl Room {
 /// buttons lie about the taskbar's middle as far as the tray lets them, as
 /// long a space after them as before them from the start button on, none
 /// once the tray pushes them. Otherwise by the tray, past the start button
-/// (Windows 10's task buttons make room of their own: `squeeze_for`).
+/// (classic task buttons are narrowed within this room).
 /// Without the start button known, a room reaches the tray, or the
 /// taskbar's start.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
@@ -1534,18 +1789,18 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     }
 }
 
-/// Where the Windows 10 task buttons end along the taskbar when not
-/// shortened for the monitor, screen pixels, as they end `now`: the end
-/// remembered from before while they still end where the monitor left them
-/// (`kept`: that end, and where they were left), else where they end now,
-/// the shell having laid them out again as the tray grew or shrank. Never
-/// past `limit`.
-fn unsqueezed(kept: Option<(i32, i32)>, now: i32, limit: i32) -> i32 {
-    match kept {
-        Some((right, left_at)) if now == left_at => right,
-        _ => now,
-    }
-    .min(limit)
+/// Whether a taskbar found for the display `wanted` names, the primary
+/// display's or another's as `primary` says, is still that display's after
+/// the displays changed. The shell keeps one primary taskbar and moves it to
+/// whichever display is primary: a display that became primary, or stopped
+/// being primary (as Win+P can leave the one chosen alone, then extend the
+/// desktop again), has another taskbar now, and one away has none.
+fn still_serves(primary: bool, wanted: &str) -> bool {
+    wanted.is_empty()
+        || super::displays::displays()
+            .iter()
+            .find(|display| display.key == wanted)
+            .is_some_and(|display| display.primary == primary)
 }
 
 /// The shell's taskbar on the display `wanted` names (the primary
@@ -1669,8 +1924,69 @@ fn widgets_shown() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Geometry, Room, rooms, unsqueezed, widgets_allowed};
+    use super::{Geometry, Room, rooms, widgets_allowed};
     use crate::settings::TaskbarPlace;
+
+    #[test]
+    fn standard_format_drops_tenths_width_with_the_same_widest_sample() {
+        use super::{Group, Look, ValueFormat, WidthReserve};
+        use crate::settings::{Decimals, TaskbarStyle};
+        use argus_view_logic::taskbar_layout::{Cell, Fonts, lay_out};
+        use std::time::{Duration, Instant};
+
+        struct Font;
+        impl Fonts for Font {
+            fn width(&self, text: &str, _: i32, _: bool) -> i32 {
+                text.chars().count() as i32 * 10
+            }
+            fn cap(&self, size: i32) -> f32 {
+                size as f32
+            }
+        }
+        let look = Look {
+            style: TaskbarStyle::Labels,
+            ..Default::default()
+        };
+        let standard = ValueFormat::default();
+        let tenths = ValueFormat {
+            decimals: Decimals::One,
+            ..standard
+        };
+        let start = Instant::now();
+        let width = |reserve: &mut WidthReserve, format, value: &str, seconds| {
+            let group = Group {
+                cells: vec![Cell {
+                    label: "↓".into(),
+                    key: "network".into(),
+                    value: value.into(),
+                    widest: "999.9 MB/s".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            lay_out(
+                &[group],
+                48,
+                1.,
+                look,
+                &Font,
+                Some((
+                    reserve.for_format(format),
+                    start + Duration::from_secs(seconds),
+                )),
+            )
+            .width
+        };
+        let mut reserve = WidthReserve::default();
+        let wide = width(&mut reserve, tenths, "64.0 KB/s", 0);
+        assert_eq!(width(&mut reserve, tenths, "1.0 KB/s", 1), wide);
+        let after = width(&mut reserve, standard, "64 KB/s", 2);
+        assert_eq!(
+            after,
+            width(&mut WidthReserve::default(), standard, "64 KB/s", 2)
+        );
+        assert!(after < wide);
+    }
 
     #[test]
     fn a_policy_that_disables_widgets_hides_the_button_the_setting_still_shows() {
@@ -1686,36 +2002,16 @@ mod tests {
         assert!(!widgets_allowed(Some(false), None));
     }
 
-    #[test]
-    fn narrowed_task_buttons_follow_the_tray_as_it_grows() {
-        // First seen: the buttons end where the shell laid them out.
-        assert_eq!(unsqueezed(None, 1800, 1830), 1800);
-        // Narrowed to 1500 for the monitor, they still end there: the edge
-        // from before holds.
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1500, 1830), 1800);
-        // A tray icon came and the shell laid them out again, 24 pixels
-        // short of before: the monitor must not reach into the tray.
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1776, 1806), 1776);
-        // One went, and they reach further.
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1824, 1854), 1824);
-        // Buttons that kept more width than asked do not walk the edge
-        // back on every look.
-        assert_eq!(unsqueezed(Some((1800, 1530)), 1530, 1830), 1800);
-        // Never past the strip or into the tray.
-        assert_eq!(unsqueezed(None, 1800, 1790), 1790);
-        assert_eq!(unsqueezed(Some((1800, 1500)), 1500, 1790), 1790);
-    }
-
     fn geometry() -> Geometry {
         Geometry {
             bar: [0, 1392, 2560, 1440],
             tray: Some([2047, 1392, 2560, 1440]),
+            classic_buttons: None,
             windows11: true,
             centred: true,
             widgets: false,
             start: None,
             scale: 1.,
-            stand_in: false,
         }
     }
 

@@ -16,13 +16,14 @@ use windows::Win32::Foundation::{
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
+use windows::Win32::Security::Cryptography::{BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom};
 use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FILE_SHARE_NONE,
     FlushFileBuffers, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, SECURITY_ANONYMOUS,
     SECURITY_SQOS_PRESENT, WriteFile,
 };
-use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
+use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
     PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_WAIT,
@@ -37,12 +38,13 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{PCWSTR, w};
+use zeroize::Zeroize;
 
 use super::command_line::system_directory;
 use super::credentials::{
     launch_other_user_elevated, launch_other_user_standard, validate_options,
 };
-use super::options::{TaskIdentity, TaskOptions, zeroize_bytes};
+use super::options::{TaskIdentity, TaskOptions};
 use super::tokens::{
     Handle, current_session_id, launch_administrator_all_privileges, launch_as_system,
     launch_as_trusted_installer, quote, token_user_sid_string, wide,
@@ -102,26 +104,17 @@ fn execute_elevated_in_process(
     }
 }
 
+/// A pipe name no other process can predict. The name is not what admits the
+/// helper: `FILE_FLAG_FIRST_PIPE_INSTANCE`, the pipe's DACL and
+/// `GetNamedPipeClientProcessId == child_pid` are; 128 random bits from the
+/// system RNG keep anyone from squatting the name first.
 fn generate_pipe_name() -> Result<String, TaskError> {
-    use sha2::{Digest, Sha256};
-    let mut hasher = Sha256::new();
-    hasher.update(unsafe { GetCurrentProcessId() }.to_le_bytes());
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos());
-    hasher.update(nanos.to_le_bytes());
-    let addr = (&raw const hasher) as usize;
-    hasher.update(addr.to_le_bytes());
-    let mut os_rand = [0u8; 16];
-    // Mix stack, high-resolution timer, and thread ID; combined with
-    // `FILE_FLAG_FIRST_PIPE_INSTANCE` + `GetNamedPipeClientProcessId == child_pid`.
-    for (i, b) in os_rand.iter_mut().enumerate() {
-        *b = ((nanos >> ((i % 8) * 8)) as u8) ^ ((addr >> ((i % 4) * 8)) as u8);
-    }
-    hasher.update(os_rand);
-    let digest = hasher.finalize();
+    let mut random = [0u8; 16];
+    unsafe { BCryptGenRandom(None, &mut random, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }
+        .ok()
+        .map_err(|e| TaskError::win("BCryptGenRandom", e))?;
     let mut hex = String::with_capacity(32);
-    for byte in &digest[..16] {
+    for byte in random {
         use std::fmt::Write;
         let _ = write!(&mut hex, "{byte:02x}");
     }
@@ -213,6 +206,7 @@ fn exchange_over_pipe(
             let handles = [event.0, helper_process];
             let waited = unsafe { WaitForMultipleObjects(&handles, false, 15_000) };
             if waited != WAIT_OBJECT_0 {
+                drain_pending(pipe, &overlapped);
                 let mut exit_code = 0u32;
                 let _ = unsafe { GetExitCodeProcess(helper_process, &mut exit_code) };
                 return Err(TaskError::code(
@@ -241,17 +235,23 @@ fn exchange_over_pipe(
         return Err(TaskError::code("verify UAC helper PID", 5));
     }
 
-    let mut payload =
-        serde_json::to_vec(request).map_err(|_| TaskError::code("encode request", 87))?;
+    // One allocation up front: growing the buffer would free copies of the
+    // credentials that zeroization can no longer reach.
+    let mut payload = Vec::with_capacity(MAX_PAYLOAD_BYTES);
+    if serde_json::to_writer(&mut payload, request).is_err() {
+        payload.zeroize();
+        return Err(TaskError::code("encode request", 87));
+    }
     if payload.len() > MAX_PAYLOAD_BYTES {
-        zeroize_bytes(&mut payload);
+        payload.zeroize();
         return Err(TaskError::code("request size", 87));
     }
 
     let write_res = write_message_overlapped(pipe, &payload, 10_000);
-    zeroize_bytes(&mut payload);
+    payload.zeroize();
     write_res?;
-    let _ = unsafe { FlushFileBuffers(pipe) };
+    // No FlushFileBuffers here: it waits without a deadline for the helper to
+    // read, and the reply below already confirms that it did.
 
     let reply_bytes = read_message_overlapped(pipe, helper_process, 30_000)?;
     let _ = unsafe { DisconnectNamedPipe(pipe) };
@@ -265,6 +265,17 @@ fn exchange_over_pipe(
             mapped.kind = kind;
         }
         Err(mapped)
+    }
+}
+
+/// Cancels the operation `overlapped` describes and waits until the system no
+/// longer uses it: an operation left pending would later write its result into
+/// `overlapped`, and its data into the buffer, after both were dropped.
+fn drain_pending(pipe: HANDLE, overlapped: &OVERLAPPED) {
+    unsafe {
+        let _ = CancelIoEx(pipe, Some(overlapped));
+        let mut transferred = 0u32;
+        let _ = GetOverlappedResult(pipe, overlapped, &mut transferred, true);
     }
 }
 
@@ -284,6 +295,7 @@ fn write_message_overlapped(pipe: HANDLE, bytes: &[u8], timeout_ms: u32) -> Resu
             return Err(TaskError::win("WriteFile(pipe)", err));
         }
         if unsafe { WaitForSingleObject(event.0, timeout_ms) } != WAIT_OBJECT_0 {
+            drain_pending(pipe, &overlapped);
             return Err(TaskError::code("WriteFile(pipe) timeout", 1460));
         }
         unsafe { GetOverlappedResult(pipe, &overlapped, &mut written, false) }
@@ -318,6 +330,7 @@ fn read_message_overlapped(
         let handles = [event.0, helper_process];
         let waited = unsafe { WaitForMultipleObjects(&handles, false, timeout_ms) };
         if waited != WAIT_OBJECT_0 {
+            drain_pending(pipe, &overlapped);
             let mut exit_code = 0u32;
             let _ = unsafe { GetExitCodeProcess(helper_process, &mut exit_code) };
             return Err(TaskError::code(
@@ -418,11 +431,11 @@ fn run_elevated_helper_client(pipe_name: &str) -> i32 {
     let mut buf = vec![0u8; MAX_PAYLOAD_BYTES];
     let mut read = 0u32;
     if unsafe { ReadFile(pipe.0, Some(&mut buf), Some(&mut read), None) }.is_err() || read == 0 {
-        zeroize_bytes(&mut buf);
+        buf.zeroize();
         return 13;
     }
     let parsed: Result<HelperRequest, _> = serde_json::from_slice(&buf[..read as usize]);
-    zeroize_bytes(&mut buf);
+    buf.zeroize();
     let Ok(req) = parsed else {
         return 87;
     };

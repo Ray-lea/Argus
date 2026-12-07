@@ -3,7 +3,7 @@ use crate::{
     AppState, HistoryDir, Latest,
     hotkey::HotkeyState,
     settings::SettingsStore,
-    updater::{UpdateStatus, Updates},
+    update_state::{UpdateStatus, Updates},
 };
 use argus_app::settings::DeskStyle;
 use std::{
@@ -91,6 +91,13 @@ pub struct RestoredInfo {
 pub enum DesktopMonitorEvent {
     Moved([i32; 2]),
     Menu(DeskMenuAction),
+    /// The pointer rests on a group of readings (`shell::desk_hovered`), or
+    /// moved on to another after resting: the card of its device opens
+    /// beside the monitor, or takes the place of the one open.
+    Rest,
+    /// A button went down on the monitor: the card that resting there
+    /// opened goes.
+    Press,
 }
 
 #[derive(Clone, Debug)]
@@ -111,20 +118,35 @@ pub enum HostEvent {
     Restored(RestoredInfo),
     HotkeyChanged,
     ShowUpdate,
-    TrayPanel(crate::shell::Anchor),
+    TrayPanel(crate::tray_anchor::Anchor),
     TrayCard {
         open: bool,
-        anchor: Option<crate::shell::Anchor>,
+        anchor: Option<crate::tray_anchor::Anchor>,
     },
     TrayDismiss,
     TrayWarm {
         soon: bool,
     },
     DesktopMonitor(DesktopMonitorEvent),
-    TaskbarMonitor(crate::shell::Anchor),
+    TaskbarMonitor(crate::tray_anchor::Anchor),
+    /// The pointer rests on a reading of the taskbar monitor or on the mark
+    /// counting those it has no room for (true, `shell::taskbar_hovered`):
+    /// that reading's card or the card listing them opens, or takes the
+    /// place of the one open; or it clicked there, or the monitor went
+    /// (false). A card the pointer leaves for elsewhere goes by itself.
+    TaskbarCard(bool),
+    /// The readings the taskbar monitor has no room for changed
+    /// (`shell::taskbar_cut`).
+    TaskbarCut,
     FilesDropped(Vec<String>),
     TaskManagerReady,
     WindowPicked(WindowPickOutcome),
+    /// A change `command` made in effect at once was not saved (saved off
+    /// the interface thread, after the command answered).
+    SettingsNotSaved {
+        command: &'static str,
+        error: String,
+    },
     TestControl(serde_json::Value),
 }
 
@@ -144,9 +166,12 @@ impl HostEvent {
             Self::TrayWarm { .. } => "argus-tray-warm",
             Self::DesktopMonitor(_) => "argus-desktop-monitor",
             Self::TaskbarMonitor(_) => "argus-taskbar-monitor",
+            Self::TaskbarCard(_) => "argus-taskbar-card",
+            Self::TaskbarCut => "argus-taskbar-cut",
             Self::FilesDropped(_) => "argus-files-dropped",
             Self::TaskManagerReady => "argus-taskmgr-ready",
             Self::WindowPicked(_) => "argus-window-picked",
+            Self::SettingsNotSaved { .. } => "argus-settings-not-saved",
             Self::TestControl(_) => "test-control",
         }
     }
@@ -157,6 +182,7 @@ impl HostEvent {
             (Self::UpdateStatus(_), Self::UpdateStatus(_))
                 | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
                 | (Self::LanguageChanged, Self::LanguageChanged)
+                | (Self::TaskbarCut, Self::TaskbarCut)
         )
     }
 }
@@ -339,11 +365,6 @@ impl HostServices {
         let code = self.0.exit.load(Ordering::Acquire);
         (code != i32::MIN).then_some(code)
     }
-    pub fn autolaunch(&self) -> AutoLaunch {
-        AutoLaunch {
-            product: self.package_info().name.clone(),
-        }
-    }
 }
 #[derive(Clone)]
 pub struct NativeWindow {
@@ -400,21 +421,6 @@ impl NativeWindow {
         Ok(())
     }
 }
-pub struct AutoLaunch {
-    product: String,
-}
-impl AutoLaunch {
-    pub fn is_enabled(&self) -> Result<bool> {
-        Ok(crate::autostart::enabled(&self.product))
-    }
-    pub fn enable(&self) -> Result<()> {
-        crate::autostart::enable_current(&self.product).map_err(anyhow::Error::msg)
-    }
-    pub fn disable(&self) -> Result<()> {
-        crate::autostart::disable(&self.product).map_err(anyhow::Error::msg)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::Paths;

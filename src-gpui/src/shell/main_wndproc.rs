@@ -210,8 +210,29 @@ fn tray_anchor_at(hwnd: HWND, point: POINT) -> Anchor {
 /// A flyout's anchor beside `icon` and its display, and the hidden icons
 /// flyout when the icon is in it.
 pub(super) fn anchor_around(icon: RECT) -> Anchor {
+    Anchor {
+        overflow: overflow_at(&icon).map(|(window, rect)| tray_anchor::Overflow {
+            rect: corners(rect),
+            window: window.0 as isize,
+        }),
+        ..anchor_at(icon)
+    }
+}
+
+/// A flyout's anchor beside `window` on the desktop (the desktop
+/// monitor's), level with `part` of it, inside the work area of its
+/// display.
+pub(super) fn anchor_beside(part: RECT, window: RECT) -> Anchor {
+    Anchor {
+        aside: Some(corners(window)),
+        ..anchor_at(part)
+    }
+}
+
+/// A flyout's anchor at `rect` on its display, beside nothing else.
+fn anchor_at(rect: RECT) -> Anchor {
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-    let monitor = unsafe { MonitorFromRect(&icon, MONITOR_DEFAULTTONEAREST) };
+    let monitor = unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST) };
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -219,17 +240,18 @@ pub(super) fn anchor_around(icon: RECT) -> Anchor {
     let _ = unsafe { GetMonitorInfoW(monitor, &mut info) };
     let (mut dpi_x, mut dpi_y) = (96u32, 96u32);
     let _ = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) };
-    let corners = |r: RECT| [r.left, r.top, r.right, r.bottom];
     Anchor {
-        icon: corners(icon),
+        icon: corners(rect),
         work: corners(info.rcWork),
         monitor: corners(info.rcMonitor),
         scale: dpi_x.max(96) as f32 / 96.,
-        overflow: overflow_at(&icon).map(|(window, rect)| tray_anchor::Overflow {
-            rect: corners(rect),
-            window: window.0 as isize,
-        }),
+        overflow: None,
+        aside: None,
     }
+}
+
+fn corners(rect: RECT) -> [i32; 4] {
+    [rect.left, rect.top, rect.right, rect.bottom]
 }
 
 /// What a pointer on the taskbar monitor asks for: a click shows or hides
@@ -243,18 +265,38 @@ fn taskbar_action(app: &Host, action: taskbar::Action) {
     match action {
         taskbar::Action::Toggle => {
             dismiss_card(app, hwnd);
+            close_taskbar_card(app);
             if !test {
                 toggle_main_by_click(app);
             }
         }
         taskbar::Action::Context => {
             dismiss_card(app, hwnd);
+            close_taskbar_card(app);
             if !test && let Some(anchor) = taskbar_monitor_anchor() {
                 app.emit(HostEvent::TaskbarMonitor(anchor));
             }
         }
         taskbar::Action::Warm => warm_flyouts(true),
         taskbar::Action::Press => mark_right_press(),
+        // Resting on a test instance's monitor on its stand-in opens
+        // nothing: tests open the cards themselves (`taskbarCard`).
+        taskbar::Action::Rest => {
+            if !test && taskbar::hovered().is_some() {
+                RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
+                app.emit(HostEvent::TaskbarCard(true));
+            }
+        }
+        taskbar::Action::Leave => close_taskbar_card(app),
+        taskbar::Action::Cut => app.emit(HostEvent::TaskbarCut),
+    }
+}
+
+/// Sends the card that resting on the taskbar monitor opened away, without
+/// waking the interface when none was asked for.
+fn close_taskbar_card(app: &Host) {
+    if RUNTIME.taskbar_card.swap(false, Ordering::Relaxed) {
+        app.emit(HostEvent::TaskbarCard(false));
     }
 }
 
@@ -321,6 +363,7 @@ pub fn sample_anchor() -> Anchor {
         monitor: [whole.left, whole.top, whole.right, whole.bottom],
         scale: unsafe { windows::Win32::UI::HiDpi::GetDpiForSystem() }.max(96) as f32 / 96.,
         overflow: None,
+        aside: None,
     }
 }
 
@@ -422,7 +465,7 @@ pub(super) unsafe extern "system" fn procedure(
         }
         if message == WM_SETFOCUS {
             app.app().sampler.send(Control::Refresh);
-            crate::hotkey::retry_failed(app);
+            super::hotkey::retry_failed(app);
         }
         if message == WM_KILLFOCUS {
             app.emit(HostEvent::Blur);

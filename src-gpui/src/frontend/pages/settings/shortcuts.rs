@@ -85,11 +85,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> gpui_kit::component::dialog::Dialog {
         let p = self.nav.palette;
-        let settings = &self.data["settings"];
-        let hotkey = text(settings, "hotkey").to_owned();
-        let global = boolean(settings, "hotkeyEnabled")
-            && !hotkey.is_empty()
-            && settings["hotkeyError"].is_null();
+        let settings = &self.held.settings;
+        let hotkey = settings.hotkey.as_str();
+        let global =
+            settings.hotkey_enabled && !hotkey.is_empty() && settings.hotkey_error.is_none();
         let open = self
             .overlay
             .modal
@@ -186,7 +185,7 @@ impl Desktop {
                     .child(label("settings.shortcuts.disabled"))
                     .into_any_element()
             } else {
-                self.shortcut_keys(&recorder::shortcut_keys(&hotkey).join("+"))
+                self.shortcut_keys(&recorder::shortcut_keys(hotkey).join("+"))
             },
             label(if global {
                 "settings.shortcuts.globalHint"

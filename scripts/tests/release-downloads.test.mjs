@@ -14,8 +14,14 @@ async function fixture(t, version, translated = true, others = {}) {
   });
   const repository = resolve(import.meta.dirname, "../..");
   for (const dir of ["scripts/lib", "resources", "changelog"]) await mkdir(join(root, dir), { recursive: true });
-  for (const file of ["scripts/release.mjs", "scripts/lib/release-notes.ts", "scripts/lib/release-downloads.md", "scripts/lib/console-language.mjs", "resources/changelog.json"])
+  for (const file of ["scripts/release.mjs", "scripts/lib/release-notes.ts", "scripts/lib/release-downloads.md", "scripts/lib/console-language.mjs", "scripts/lib/update-signature.mjs", "resources/changelog.json"])
     await copyFile(join(repository, file), join(root, file));
+  // Without the post-quantum keys, which would also ask for .pqsig files
+  // (release-pq.test.mjs covers them).
+  const app = JSON.parse(await readFile(join(repository, "resources/app.json"), "utf8"));
+  delete app.updater.pqPubkeys;
+  delete app.updater.pqRequired;
+  await writeFile(join(root, "resources/app.json"), JSON.stringify(app, null, 2));
   const zh = `# 更新日志\n\n## ${version} - 2026-11-10\n\n### 修复\n\n- 版本变更示例。\n`;
   const en = translated ? `# Changelog\n\n## ${version} - 2026-11-10\n\n### Fixes\n\n- Example release change.\n` : "# Changelog\n";
   await writeFile(join(root, "changelog/zh-CN.md"), zh);

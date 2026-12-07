@@ -10,6 +10,7 @@
   },
   "devices": {
     "hide": "‘{name}’ 숨기기",
+    "switch": "장치 전환",
     "shown": "표시 중인 장치",
     "diskOrder": {
       "title": "디스크 정렬",
@@ -555,6 +556,8 @@
     "noLimit": "적용 안 됨",
     "limitActive": "적용 중",
     "limitOccurred": "이전 적용 기록 있음",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "전력 제한",
       "thermal": "온도 제한",

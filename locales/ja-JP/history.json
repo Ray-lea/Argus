@@ -70,6 +70,7 @@
     "customMenu": "カスタム…"
   },
   "now": "現在",
+  "withOffset": "{time}（{offset}）",
   "live": {
     "on": "ライブ",
     "onTitle": "最新値の追従を一時停止",
@@ -213,6 +214,7 @@
     "every": "{seconds} 秒ごとの読み取り値",
     "frame": "5 秒の記録",
     "average": "平均",
+    "allGpus": "全 GPU での使用（GPU 別の記録なし）",
     "hint": "クリックで固定 · 右クリックで最新に戻る · Esc でクリア",
     "otherPrograms": "ほか {count} 個のプログラム"
   },

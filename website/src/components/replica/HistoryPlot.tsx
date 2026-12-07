@@ -2,7 +2,7 @@
 "use client";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { memory, processes, readings, type Reading } from "./model";
+import { memory, processByPid, processes, readings, type Reading } from "./model";
 import { byMetric, byteRate, formatMetric, percentText, type Metric } from "./metrics";
 import HistoryRaster from "./HistoryRaster";
 import { axisLabel, readingTraces, rowsFor, type Trace } from "./historySeries";
@@ -29,17 +29,22 @@ export function peakAt(m: Metric, t: number, step: number) {
   for (let i = 0; i < Math.min(12, step); i++) peak = Math.max(peak, m.read(t + Math.floor((i * step) / Math.min(12, step))));
   return peak;
 }
-// The processes busiest by `key` over the bucket at `t`, summed by name.
+// The processes busiest by `key` over the bucket at `t`, summed by name (O(n) via processByPid).
 function busiest(key: Metric["process"], t: number, step: number) {
   const n = Math.min(4, step),
     sums = new Map<string, number>();
   for (let k = 0; k < n; k++)
     for (const [pid, r] of readings(t + Math.floor((k * step) / n), processes)) {
-      const p = processes.find((p) => p.pid === pid)!;
-      sums.set(p.exe, (sums.get(p.exe) ?? 0) + processValue(r, key) / n);
+      const p = processByPid.get(pid);
+      if (p) sums.set(p.exe, (sums.get(p.exe) ?? 0) + processValue(r, key) / n);
     }
   return [...sums].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
 }
+const programCounts = (() => {
+  const map = new Map<string, number>();
+  for (const p of processes) map.set(p.exe, (map.get(p.exe) ?? 0) + 1);
+  return [...map].sort((a, b) => b[1] - a[1]);
+})();
 type Marks = { value: number; at: number }[];
 const marks = ([low, high]: Span, rows: number): Marks =>
   Array.from({ length: rows + 1 }, (_, i) => ({ value: high - ((high - low) * i) / rows, at: i / rows }));
@@ -184,7 +189,8 @@ export function Plot({
     const mid = ((at(selection[0]) + at(selection[1])) / 200) * box.w,
       w = c.offsetWidth;
     c.style.left = Math.min(Math.max(4, mid - w / 2), Math.max(4, box.w - w - 4)) + "px";
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selection, span[0], span[1], box.w]);
   return (
     <div className="h-plot-wrap">
       <AxisLabels m={primary} rows={rows} axis={left} side={0} />
@@ -333,6 +339,7 @@ export function Plot({
 }
 // The card by the pointer: when, the lane's readings then, and what made them (tip.rs).
 function Tip({ at: t, step, client, host, metrics }: { at: number; step: number; client: [number, number]; host: HTMLElement; metrics: Metric[] }) {
+  const main = metrics[0];
   const frame = host.closest<HTMLElement>(".a-window");
   const card = useRef<HTMLDivElement>(null);
   const k = scaleOf(host),
@@ -343,9 +350,10 @@ function Tip({ at: t, step, client, host, metrics }: { at: number; step: number;
   useLayoutEffect(() => {
     const c = card.current;
     if (c) c.style.top = Math.max(8, Math.min(py + 16, win.height - 8 - c.offsetHeight)) + "px";
-  });
+  }, [py, win.height, t, main.id]);
+  const list = useMemo(() => (main.process ? busiest(main.process, t, step) : null), [main.process, t, step]);
+  const counted = main.id === "processes" ? programCounts : null;
   if (!frame) return null;
-  const main = metrics[0];
   const sleeping = asleep(t);
   const head =
     step <= 5 ? [momentLabel(t), step < 5 ? "每秒读数" : "5 秒记录"] : [rangeLabel(t, t + step, step < 60), "平均值"];
@@ -355,11 +363,6 @@ function Tip({ at: t, step, client, host, metrics }: { at: number; step: number;
     for (let k = 0; k < n; k++) sum += get(t + Math.floor((k * step) / n));
     return sum / n;
   };
-  const list = main.process ? busiest(main.process, t, step) : null;
-  const programs = main.id === "processes" ? [...new Set(processes.map((p) => p.exe))] : null;
-  const counted = programs
-    ?.map((exe) => [exe, processes.filter((p) => p.exe === exe).length] as const)
-    .sort((a, b) => b[1] - a[1]);
   return createPortal(
     <div className="h-tip" ref={card} style={flip ? { right: win.width - (px - 14) } : { left: px + 14 }}>
       {sleeping ? (

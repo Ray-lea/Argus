@@ -134,7 +134,7 @@ pub(super) fn list(meta: &MetaStore) -> Vec<StartupItem> {
             break;
         }
         let folder_path = unsafe { folder.Path() }
-            .map(|p| normalize_folder_path(&p.to_string()))
+            .map(|p| normalize_folder_path(&p.display().to_string()))
             .unwrap_or_else(|_| "\\".into());
         if is_system_folder(&folder_path) || !visited.insert(folder_path.to_ascii_lowercase()) {
             continue;
@@ -265,13 +265,13 @@ fn inspect_task(
     system_root: &str,
     meta: &MetaStore,
 ) -> Option<StartupItem> {
-    let task_name = unsafe { task.Name() }.ok()?.to_string();
+    let task_name = unsafe { task.Name() }.ok()?.display().to_string();
     if task_name.is_empty() {
         return None;
     }
     let full_path = unsafe { task.Path() }
         .ok()
-        .map(|p| p.to_string())
+        .map(|p| p.display().to_string())
         .filter(|p| p.starts_with('\\'))
         .unwrap_or_else(|| {
             if folder_path == "\\" {
@@ -363,7 +363,7 @@ fn read_triggers(
             if let Ok(logon) = trigger.cast::<ILogonTrigger>() {
                 let _ = unsafe { logon.UserId(&mut user_id) };
             }
-            let raw_user = user_id.to_string();
+            let raw_user = user_id.display().to_string();
             match classify_account(raw_user.trim(), current_sid) {
                 None | Some(Subject::BroadGroup) | Some(Subject::SystemService) => {
                     summary.any_user_logon = true;
@@ -389,11 +389,11 @@ fn read_principal(definition: &ITaskDefinition, current_sid: Option<&str>) -> Pr
     let _ = unsafe { principal.GroupId(&mut group_id) };
 
     let account = {
-        let u = user_id.to_string();
+        let u = user_id.display().to_string();
         if !u.trim().is_empty() {
             u
         } else {
-            group_id.to_string()
+            group_id.display().to_string()
         }
     };
     PrincipalSummary {
@@ -440,7 +440,10 @@ fn read_first_exec_action(definition: &ITaskDefinition) -> Option<(String, Optio
             continue;
         }
         let _ = unsafe { exec.Arguments(&mut raw_args) };
-        if let Some(resolved) = resolve_exec_command(&raw_path.to_string(), &raw_args.to_string()) {
+        if let Some(resolved) = resolve_exec_command(
+            &raw_path.display().to_string(),
+            &raw_args.display().to_string(),
+        ) {
             return Some(resolved);
         }
     }
@@ -463,9 +466,9 @@ fn resolve_exec_command(raw_path: &str, raw_args: &str) -> Option<(String, Optio
     }
 
     // If the unquoted `<Command>` already names an existing file or contains no
-    // spaces, treat the whole `<Command>` as the executable; otherwise split
+    // separators, treat the whole `<Command>` as the executable; otherwise split
     // embedded arguments the way `CreateProcess` does.
-    if !unquoted.contains(' ') || Path::new(unquoted).is_file() {
+    if !unquoted.contains([' ', '\t']) || Path::new(unquoted).is_file() {
         let resolved = if !unquoted.contains('\\') && !unquoted.contains('/') {
             super::exe_from_command(unquoted).unwrap_or_else(|| unquoted.to_owned())
         } else {
@@ -562,7 +565,11 @@ fn resolve_account_sid(account: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    if trimmed.len() > 4 && trimmed[..4].eq_ignore_ascii_case("S-1-") {
+    if trimmed.len() > 4
+        && trimmed
+            .get(..4)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("S-1-"))
+    {
         return Some(trimmed.to_ascii_uppercase());
     }
     match trimmed.to_ascii_uppercase().as_str() {
@@ -675,6 +682,13 @@ mod tests {
     }
 
     #[test]
+    fn account_names_with_multibyte_prefixes_are_classified() {
+        // An unresolved account also belongs to OtherUser.
+        assert_eq!(classify_account("用户审计", None), Some(Subject::OtherUser));
+        assert_eq!(resolve_account_sid("s-1-5-18").as_deref(), Some("S-1-5-18"));
+    }
+
+    #[test]
     fn scope_classification_separates_current_user_all_users_system_and_other_accounts() {
         let me = Some("S-1-5-21-1000-2000-3000-1001");
         assert_eq!(
@@ -766,6 +780,12 @@ mod tests {
             ),
             ("otherTask", true)
         );
+    }
+
+    #[test]
+    fn exec_action_with_tab_separates_the_program_from_arguments() {
+        let (_, exe) = resolve_exec_command("C:\\Contoso\\Missing.exe\t/arg", "").unwrap();
+        assert_eq!(exe.as_deref(), Some(r"C:\Contoso\Missing.exe"));
     }
 
     #[test]

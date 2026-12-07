@@ -4,12 +4,15 @@
 //! process and thread with their counters, which is far cheaper than Toolhelp,
 //! PDH or WMI. Rates are computed from deltas against the previous sample.
 
+#[cfg(windows)]
+pub mod disk;
 mod facts;
 mod handles;
 #[cfg(all(test, windows))]
 mod lifecycle_tests;
 mod model;
 mod on_demand;
+mod priority;
 #[cfg(windows)]
 mod query;
 mod rates;
@@ -24,6 +27,9 @@ pub use model::{ExtraCounters, Found, ProcessCounters, ProcessExtra, ProcessRow}
 pub(crate) use on_demand::{Suspension, list_lineage, suspension};
 #[cfg(windows)]
 pub use on_demand::{find, find_by};
+pub use priority::{IoPriority, MemoryPriority};
+#[cfg(windows)]
+pub(crate) use priority::{io_priority, memory_priority};
 #[cfg(windows)]
 pub use rates::ProcessTracker;
 

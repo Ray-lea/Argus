@@ -69,10 +69,23 @@
     "done": "Tipo de inicio escrito en el registro."
   },
   "error": {
-    "accessDenied": "Permisos insuficientes para modificar el servicio «{name}». Activa el servicio privilegiado en Configuración o ejecuta Argus como administrador.",
+    "accessDenied": "Permisos insuficientes para modificar el servicio «{name}». Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
     "notFound": "No se encontró el servicio {name}.",
     "refused": "Argus no puede cambiar el servicio {name}.",
-    "serviceOutdated": "No se pudo cambiar el servicio {name}: acceso denegado. La versión del servicio privilegiado no es compatible; actualiza el servicio e inténtalo de nuevo.",
+    "serviceOutdated": "No se pudo cambiar el servicio {name}: acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio e inténtelo de nuevo.",
     "accessDeniedPrivileged": "Windows ha rechazado el cambio en el servicio «{name}». Es posible que Windows o un programa de seguridad protejan este servicio."
+  },
+  "failed": {
+    "start": "No se pudo iniciar el servicio {name}: {error}",
+    "stop": "No se pudo detener el servicio {name}: {error}",
+    "restart": "No se pudo reiniciar el servicio {name}: {error}",
+    "startType": "No se pudo cambiar el tipo de inicio del servicio {name}: {error}"
+  },
+  "cause": {
+    "accessDenied": "Permisos insuficientes. Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
+    "notFound": "No se encontró el servicio.",
+    "refused": "Argus no permite esta operación en el servicio.",
+    "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio e inténtelo de nuevo.",
+    "accessDeniedPrivileged": "Windows ha rechazado la operación. Es posible que Windows o un programa de seguridad protejan este servicio."
   }
 }

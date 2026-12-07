@@ -198,13 +198,6 @@ struct Follow<F> {
     shift: F,
 }
 
-impl<F: Fn() -> f32 + 'static> IntoElement for Follow<F> {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl<F: Fn() -> f32 + 'static> Element for Follow<F> {
     type RequestLayoutState = ();
     type PrepaintState = ();

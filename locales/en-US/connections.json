@@ -54,5 +54,13 @@
   "noMatch": "No matching connections",
   "noMatchPort": "No matching connections: no program is using port {port}",
   "clearFilter": "Clear filters",
-  "note": "Double-click a connection to go to its process."
+  "note": "Double-click a connection to go to its process.",
+  "close": {
+    "failed": "Couldn't close the connection {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator.",
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
+    }
+  }
 }

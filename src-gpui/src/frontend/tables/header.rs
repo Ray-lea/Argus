@@ -76,8 +76,8 @@ impl NativeTable {
     /// list or another list that sizes its columns by their contents: the
     /// column edge within reach is marked. Returns whether the mark changed.
     fn track_edge(state: &mut TableState<Self>, at: Point<Pixels>, band: Bounds<Pixels>) -> bool {
-        let page = &state.delegate().page;
-        if page != "processes" && !fills(page) {
+        let page = state.delegate().page;
+        if page != Page::Processes && !fills(page) {
             return false;
         }
         // While an edge is pressed, it stays the marked one.
@@ -371,7 +371,7 @@ impl NativeTable {
         cx: &mut Context<TableState<Self>>,
     ) -> Option<AnyElement> {
         let field = self.fields.get(index)?;
-        let filter = column_filter(&self.page, field.key)?;
+        let filter = column_filter(self.page, field.key)?;
         let column = field.key;
         let owner = self.owner.upgrade()?;
         let app = owner.read(cx);
@@ -443,7 +443,7 @@ impl NativeTable {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> AnyElement {
-        let movable = self.page == "processes"
+        let movable = self.page == Page::Processes
             && self.columns.get(index).is_some_and(|column| column.movable);
         let button = match self.fields.get(index).filter(|_| movable) {
             Some(field) => {

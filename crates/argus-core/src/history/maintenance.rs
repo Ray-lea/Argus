@@ -74,10 +74,10 @@ pub fn maintain_at(
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
     };
-    if let Err(e) = crate::watch::WatchRecorder::prune_saved(dir) {
+    if let Err(e) = super::watch::WatchRecorder::prune_saved(dir) {
         crate::diagnostics::file_failure(
             "observation retention",
-            &dir.join(crate::watch::FILE_NAME),
+            &dir.join(super::watch::FILE_NAME),
             &e,
         );
     }
@@ -111,7 +111,7 @@ pub fn maintain_at(
         }
     }
     let entries = fs::read_dir(dir)?;
-    let mut size = crate::watch::WatchRecorder::storage_bytes(dir);
+    let mut size = super::watch::WatchRecorder::storage_bytes(dir);
     for entry in entries {
         let entry = entry?;
         if let Some(day) = owned_day(&entry.file_name())

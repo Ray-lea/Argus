@@ -11,7 +11,7 @@ import { changelogLanguage, localized, origin, repo, site, text, type Language, 
 import { languageInfo } from "@/lib/languages";
 
 // A release's notice, intro and groups of entries; new features as cards.
-export function ReleaseBody({ note, lang }: { note: ReleaseNote; lang: Language }) {
+function ReleaseBody({ note, lang }: { note: ReleaseNote; lang: Language }) {
   return (
     <div lang={languageInfo(changelogLanguage(lang)).tag} className="release-content">
       {note.notice && (
@@ -115,7 +115,13 @@ export function Changelog({ lang }: { lang: Language }) {
             ))}
           </ul>
           <div className="cl-actions">
-            <DownloadButton primary href={r.files.installer.url} started={text[lang].started}>
+            <DownloadButton
+              primary
+              href={r.files.installer.url}
+              arm64={r.files.installerArm64?.url}
+              page={localized(lang, "/download/")}
+              started={text[lang].started}
+            >
               {t.download} {r.tag}
             </DownloadButton>
             <a className="btn" href={repo + "/releases.atom"}>

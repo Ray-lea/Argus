@@ -70,6 +70,7 @@
     "customMenu": "사용자 지정…"
   },
   "now": "현재",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "실시간",
     "onTitle": "최신 측정값 자동 갱신 일시 중지",
@@ -213,6 +214,7 @@
     "every": "{seconds}초 간격 측정값",
     "frame": "5초 단위 기록",
     "average": "평균",
+    "allGpus": "모든 GPU 사용량(GPU별 기록 없음)",
     "hint": "클릭: 고정 · 오른쪽 클릭: 최신 기록으로 이동 · Esc: 커서 지우기",
     "otherPrograms": "그 외 프로그램 {count}개"
   },

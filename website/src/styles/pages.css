@@ -219,7 +219,7 @@
 .package-size {
   padding-left: 10px;
   border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-  opacity: 0.8;
+  opacity: 0.9;
   font-size: 0.875rem;
 }
 .package-file {
@@ -422,10 +422,14 @@
 .dl-history time {
   color: var(--ink-3);
 }
-.dl-history-note {
+.dl-history-note,
+.dl-counts {
   margin-top: 10px;
   color: var(--ink-3);
   font-size: 0.8125rem;
+}
+.dl-release .dl-counts {
+  margin-top: -8px;
 }
 .dl-fine {
   display: flex;
@@ -684,6 +688,10 @@
   padding: 0 0 clamp(48px, 6vw, 72px);
   scroll-margin-top: calc(var(--header) + 32px);
 }
+.cl-release:nth-child(n + 3) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
 /* A rule between releases; with some hidden by the filter, between the shown ones. */
 .cl-release:not([hidden]) ~ .cl-release {
   padding-top: clamp(40px, 5vw, 56px);
@@ -850,7 +858,7 @@
   padding: 3px 11px 3px 9px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--kind) 14%, transparent);
-  color: color-mix(in srgb, var(--kind) 70%, var(--ink));
+  color: color-mix(in srgb, var(--kind) 60%, var(--ink));
   font-weight: 600;
 }
 .cl-kind::before {

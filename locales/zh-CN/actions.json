@@ -3,7 +3,17 @@
   "end": {
     "title": "结束 {name}？",
     "body": "PID {pid}。未保存的数据会丢失。",
-    "done": "已结束 {name}。"
+    "done": "已结束 {name}。",
+    "failed": "无法结束 {name}。{error}",
+    "error": {
+      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法结束。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。该进程可能受系统或安全软件保护。",
+      "notFound": "该进程已经退出。",
+      "critical": "该进程是系统关键进程，结束它会导致系统崩溃，操作已阻止。",
+      "refused": "Argus 不允许结束该进程。",
+      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
+      "criticalityUnknown": "未能确认该进程是否为系统关键进程，操作已阻止。"
+    }
   },
   "endGroup": {
     "body": "将结束 {name} 的全部 {count} 个进程，未保存的数据会丢失。",
@@ -16,31 +26,30 @@
     "bodyAlone": "PID {pid} 没有子进程，仅结束该进程。",
     "done": "已结束 {count} 个进程。",
     "partial": "已结束 {count} 个进程，{failed} 个没有权限或已退出。",
-    "unchecked": "已结束 {count} 个进程；{failed} 个未结束，其中 {unchecked} 个无法检查关键进程状态。"
-  },
-  "error": {
-    "accessDenied": "没有权限结束 {name}。可在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法结束。",
-    "notFound": "{name} 已经退出。",
-    "critical": "{name} 是系统关键进程，结束该进程会导致系统崩溃，操作已阻止。",
-    "refused": "不能结束 {name}。",
-    "serviceOutdated": "没有权限结束 {name}。特权服务版本不兼容，更新服务后可重试。",
-    "generic": "无法结束 {name}：{error}",
-    "criticalityUnknown": "无法确认 {name} 是否为系统关键进程；已阻止结束。"
+    "unchecked": "已结束 {count} 个进程；{failed} 个未结束，其中 {unchecked} 个无法检查关键进程状态。",
+    "failed": "无法结束 {name} 的进程树。{error}"
   },
   "priority": {
     "confirmTitle": "将 {name} 设为实时优先级？",
     "confirmBody": "实时优先级的进程优先于系统任务运行，占满处理器时鼠标和键盘可能失去响应。",
     "confirm": "设为实时",
-    "failed": "无法更改 {name} 的优先级",
+    "failed": "无法更改 {name} 的优先级。{error}",
     "downgraded": "实时优先级需要管理员权限，已改为“高”。",
     "partial": "已更改 {count} 个进程的优先级，{failed} 个没有权限或已退出。",
-    "done": "{name} 的优先级已设为“{priority}”。"
+    "done": "{name} 的优先级已设为“{priority}”。",
+    "error": {
+      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改优先级。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
+      "refused": "Argus 不允许对该进程执行此项更改。",
+      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。"
+    }
   },
   "ioPriority": {
     "failed": "无法更改 {name} 的 I/O 优先级。{error}",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改 I/O 优先级。",
-      "refused": "无法更改 {name} 的 I/O 优先级。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
+      "refused": "Argus 不允许对该进程执行此项更改。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
       "notFound": "{name} 已经退出。"
     },
@@ -51,7 +60,8 @@
     "failed": "无法更改 {name} 的内存优先级。{error}",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改内存优先级。",
-      "refused": "无法更改 {name} 的内存优先级。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
+      "refused": "Argus 不允许对该进程执行此项更改。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
       "notFound": "{name} 已经退出。"
     },
@@ -60,14 +70,20 @@
   },
   "efficiency": {
     "on": {
-      "failed": "无法为 {name} 开启效率模式",
+      "failed": "无法为 {name} 开启效率模式。{error}",
       "partial": "已为 {count} 个进程开启效率模式，{failed} 个没有权限或已退出。",
       "done": "已为 {name} 开启效率模式。"
     },
     "off": {
-      "failed": "无法为 {name} 关闭效率模式",
+      "failed": "无法为 {name} 关闭效率模式。{error}",
       "partial": "已为 {count} 个进程关闭效率模式，{failed} 个没有权限或已退出。",
       "done": "已为 {name} 关闭效率模式。"
+    },
+    "error": {
+      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改效率模式。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
+      "refused": "Argus 不允许对该进程执行此项更改。",
+      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。"
     }
   },
   "suspend": {
@@ -77,18 +93,19 @@
     "confirm": "暂停",
     "error": {
       "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法暂停或恢复。",
-      "refused": "{name} 不能暂停或恢复。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。该进程可能受系统或安全软件保护。",
+      "refused": "该进程为系统进程、已由 Windows 冻结，或暂停后屏幕或 Argus 会停止响应。",
       "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
       "critical": "{name} 是系统关键进程，暂停该进程会使 Windows 停止响应，操作已阻止。",
       "stillSuspended": "{name} 可能仍处于暂停状态：部分线程未能恢复，或无法读取其状态。请重试。"
     },
     "on": {
-      "failed": "无法暂停 {name}",
+      "failed": "无法暂停 {name}。{error}",
       "partial": "已暂停 {count} 个进程，{failed} 个未能暂停：{error}",
       "done": "已暂停 {name}。"
     },
     "off": {
-      "failed": "无法恢复 {name}",
+      "failed": "无法恢复 {name}。{error}",
       "partial": "已恢复 {count} 个进程，{failed} 个未能恢复：{error}",
       "done": "已恢复 {name}。"
     }
@@ -143,17 +160,17 @@
       "title": "暂停所选的 {count} 个进程？",
       "body": "包括 {names}。这些进程将停止运行，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。",
       "on": {
-        "failed": "无法暂停所选进程",
+        "failed": "无法暂停所选进程。{error}",
         "done": "已暂停 {count} 个进程。"
       },
       "off": {
-        "failed": "无法恢复所选进程",
+        "failed": "无法恢复所选进程。{error}",
         "done": "已恢复 {count} 个进程。"
       }
     },
     "priority": {
       "confirmTitle": "将所选的 {count} 个进程设为实时优先级？",
-      "failed": "无法更改所选进程的优先级",
+      "failed": "无法更改所选进程的优先级。{error}",
       "done": "已将 {count} 个进程的优先级设为“{priority}”。"
     },
     "ioPriority": {
@@ -166,21 +183,23 @@
     },
     "efficiency": {
       "on": {
-        "failed": "无法为所选进程开启效率模式",
+        "failed": "无法为所选进程开启效率模式。{error}",
         "done": "已为 {count} 个进程开启效率模式。"
       },
       "off": {
-        "failed": "无法为所选进程关闭效率模式",
+        "failed": "无法为所选进程关闭效率模式。{error}",
         "done": "已为 {count} 个进程关闭效率模式。"
       }
     }
   },
   "window": {
+    "failed": "无法操作 {name} 的窗口。{error}",
     "error": {
-      "accessDenied": "没有权限操作 {name} 的窗口。可改为以管理员身份运行 Argus 后重试。",
-      "accessDeniedPrivileged": "无法操作 {name} 的窗口：目标窗口拒绝了此操作。",
-      "notFound": "{name} 的窗口已关闭或进程已退出。",
-      "refused": "不能操作 {name} 的窗口。"
+      "accessDenied": "没有权限。请以管理员身份运行 Argus 后重试。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，目标窗口仍拒绝了此操作。",
+      "windowRejected": "目标窗口拒绝了此操作。",
+      "notFound": "窗口已关闭或进程已退出。",
+      "refused": "Argus 不允许操作该窗口。"
     }
   }
 }

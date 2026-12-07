@@ -1,6 +1,6 @@
 //! Rasterize a curve revision once; continuous frames only translate its texture.
 use super::*;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(test)]
 use super::geometry::{DASH_PERIOD, DASH_STRETCH, Extent, clipped_run, run_phases};
@@ -10,7 +10,7 @@ pub(super) use super::sprites::paint_dot;
 use super::sprites::{IN_FLIGHT, MAX_IN_FLIGHT_BYTES, Reservation, Texture, release_sparks};
 #[cfg(test)]
 use super::sprites::{MAX_BUILD_BYTES, MAX_DIMENSION, RasterBudget, straight_bgra};
-pub(in crate::frontend) use super::sprites::{Surface, paint_fade, sparkline_image};
+pub(in crate::frontend) use super::sprites::{Surface, sparkline_image};
 use super::worker::{draw_raster, thread_count};
 #[cfg(test)]
 use super::worker::{rasterize, rasterize_in};
@@ -53,6 +53,7 @@ struct Cache {
 #[derive(Clone)]
 struct Pending {
     revision: u64,
+    size: Size<Pixels>,
     /// The series it draws.
     content: u64,
     started: Instant,
@@ -63,11 +64,18 @@ struct Pending {
 struct Slot {
     result: std::sync::Mutex<Option<Option<Texture>>>,
     ready: std::sync::Condvar,
+    cancelled: AtomicBool,
     // Dropped after the result, including for a superseded worker.
     _reservation: Reservation<'static>,
 }
 
 impl Cache {
+    fn cancel_pending(&mut self) {
+        if let Some(pending) = self.pending.take() {
+            pending.slot.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+
     /// Takes a finished raster in, unless the request moved on to other series.
     /// A texture of the same series is kept even when newer data or a new size
     /// was requested meanwhile: it is placed by its own time window and scaled
@@ -136,6 +144,50 @@ thread_local! {
         const { RefCell::new(Vec::new()) };
 }
 
+/// CPU pixel ownership at an explicit test inspection. One image can be held
+/// both by its cache and by the surface still on screen during a handoff.
+pub(in crate::frontend) fn memory_snapshot(cx: &App) -> Value {
+    let mut displayed = HashMap::new();
+    let mut ready = HashMap::new();
+    let mut pending_count = 0;
+    let bytes = |image: &RenderImage| image.as_bytes(0).map_or(0, <[u8]>::len);
+    CACHES.with_borrow(|entries| {
+        for (cache, surface) in entries {
+            if let Some(cache) = cache.upgrade() {
+                let cache = cache.read(cx);
+                if let Some(texture) = &cache.texture {
+                    displayed.insert(texture.image.id, bytes(&texture.image));
+                }
+                if let Some(pending) = &cache.pending {
+                    pending_count += 1;
+                    let result = pending
+                        .slot
+                        .result
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner());
+                    if let Some(Some(texture)) = result.as_ref() {
+                        ready.insert(texture.image.id, bytes(&texture.image));
+                    }
+                }
+            }
+            if let Some(surface) = surface.upgrade()
+                && let Some(image) = &surface.borrow().image
+            {
+                displayed.insert(image._image.id, bytes(&image._image));
+            }
+        }
+    });
+    ready.retain(|id, _| !displayed.contains_key(id));
+    serde_json::json!({
+        "displayedImages": displayed.len(),
+        "displayedBytes": displayed.values().sum::<usize>(),
+        "pendingTasks": pending_count,
+        "readyImages": ready.len(),
+        "readyBytes": ready.values().sum::<usize>(),
+        "reservedBytes": super::sprites::reserved_bytes(),
+    })
+}
+
 /// Drops every chart texture and its atlas tile, for a window hidden long
 /// enough to give its memory back. The next frame shown rasters them again.
 pub(in crate::frontend) fn release_all(window: &mut Window, cx: &mut App) {
@@ -149,7 +201,7 @@ pub(in crate::frontend) fn release_all(window: &mut Window, cx: &mut App) {
         };
         let owner = cache.entity_id();
         cache.update(cx, |cache, _| {
-            cache.pending = None;
+            cache.cancel_pending();
             cache.key = None;
             cache.empty = false;
             if let Some(texture) = cache.texture.take() {
@@ -176,6 +228,7 @@ fn cache(plot: &TimePlot, window: &mut Window, cx: &mut App) -> Entity<Cache> {
             caches.push((cx.entity().downgrade(), surface.clone()));
         });
         cx.on_release(move |cache: &mut Cache, cx| {
+            cache.cancel_pending();
             if let Some(surface) = surface.upgrade()
                 && surface.borrow().owner == Some(owner)
             {
@@ -211,14 +264,19 @@ pub(super) fn prepare(
     let density = if reduced {
         reduced_density(bounds.size, window.scale_factor())
     } else {
-        density(window)
+        super::geometry::plot_density(
+            bounds.size,
+            window.scale_factor(),
+            density(window),
+            plot.large_chart_layer,
+        )
     };
     let revision = key(plot, bounds.size, density);
     let alone = plot.redraw_alone.then(|| window.current_view());
     cache.update(cx, |cache, cx| {
         cache.alone = alone;
         if reduced != cache.reduced {
-            cache.pending = None;
+            cache.cancel_pending();
             cache.key = None;
             if let Some(texture) = cache.texture.take() {
                 let _ = window.drop_image(texture.image);
@@ -229,12 +287,16 @@ pub(super) fn prepare(
         let content = plot.content();
         cache.requested = Some(revision);
         cache.requested_content = Some(content);
-        if cache.key == Some(revision)
-            || cache
-                .pending
-                .as_ref()
-                .is_some_and(|pending| pending.content == content)
+        if cache
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.content != content || pending.size != bounds.size)
         {
+            cache.cancel_pending();
+        }
+        // Let a same-size sample finish even as new readings arrive. Only
+        // a different view or size invalidates the worker and its reservation.
+        if cache.key == Some(revision) || cache.pending.is_some() {
             return;
         }
         let input = Input::new(plot, bounds.size, density);
@@ -250,7 +312,7 @@ pub(super) fn prepare(
                     serde_json::json!({"event":"chart-empty","chart":plot.id.as_ref()})
                 );
             }
-            cache.pending = None;
+            cache.cancel_pending();
             if let Some(previous) = cache.texture.take() {
                 let _ = window.drop_image(previous.image);
             }
@@ -277,9 +339,11 @@ pub(super) fn prepare(
             _reservation: reservation,
             result: Default::default(),
             ready: Default::default(),
+            cancelled: AtomicBool::new(false),
         });
         cache.pending = Some(Pending {
             revision,
+            size: bounds.size,
             content,
             started: Instant::now(),
             slot: slot.clone(),
@@ -287,7 +351,12 @@ pub(super) fn prepare(
         let landing = slot.clone();
         let task = cx.background_executor().spawn(async move {
             let start = Instant::now();
-            let texture = draw_raster(&input, layout, thread_count(layout.width, layout.rows));
+            let texture = draw_raster(
+                &input,
+                layout,
+                thread_count(layout.width, layout.rows),
+                &landing.cancelled,
+            );
             BUILDS.fetch_add(1, Ordering::Relaxed);
             BUILD_MICROS.fetch_add(start.elapsed().as_micros() as u64, Ordering::Relaxed);
             *landing.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(texture);
@@ -295,6 +364,9 @@ pub(super) fn prepare(
         });
         cx.spawn_in(window, async move |cache, cx| {
             task.await;
+            if slot.cancelled.load(Ordering::Relaxed) {
+                return;
+            }
             let _ = cache.update_in(cx, |cache, window, cx| {
                 cache.settle(&slot, window);
                 match cache.alone {
@@ -434,7 +506,29 @@ mod tests {
     }
     use crate::frontend::charts::{MetricFormat, Series, TimePlot};
     use gpui_kit::gpui::{px, rgb, size};
-    use std::{cell::Cell, rc::Rc, sync::Arc};
+    use std::{
+        borrow::Cow,
+        cell::Cell,
+        rc::Rc,
+        sync::{Arc, atomic::AtomicBool},
+    };
+    fn bgra(image: &gpui_kit::gpui::RenderImage) -> Cow<'_, [u8]> {
+        let bytes = image.as_bytes(0).unwrap();
+        let tint = image.coverage_tint();
+        if tint == 0 {
+            return Cow::Borrowed(bytes);
+        }
+        let [_, r, g, b] = tint.to_be_bytes();
+        Cow::Owned(
+            bytes
+                .iter()
+                .flat_map(|&a| {
+                    let channel = |v| ((u16::from(v) * u16::from(a) + 127) / 255) as u8;
+                    [channel(b), channel(g), channel(r), a]
+                })
+                .collect(),
+        )
+    }
     fn plot(points: Vec<(f64, Option<f64>)>) -> TimePlot {
         TimePlot {
             id: "raster-test".into(),
@@ -452,7 +546,9 @@ mod tests {
             interactive: false,
             grid: false,
             fill: false,
+            curve_fade: None,
             background_separate: false,
+            large_chart_layer: false,
             smooth: true,
             ticks: None,
             geometry_start: 0.,
@@ -468,6 +564,47 @@ mod tests {
             corner: 0.,
         }
     }
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn coverage_images_retain_the_overlapping_fill_and_stroke_alpha() {
+        let mut p = plot(vec![(0., Some(20.)), (50., Some(85.)), (100., Some(42.))]);
+        p.fill = true;
+        let lines = Arc::make_mut(&mut p.series);
+        let mut kernel = lines[0].clone();
+        kernel.color = kernel.color.opacity(0.55);
+        kernel.dashed = true;
+        kernel.fill = 0.18;
+        lines.push(kernel);
+        let draw = |p: &TimePlot| {
+            // A large sloped curve crosses many band boundaries. Both formats
+            // must keep the same clips even when fewer R8 painters run at once.
+            let input = Input::new(p, size(px(1680.), px(520.)), 3.);
+            let layout = super::extent(&input).unwrap();
+            let mask = super::super::worker::band_layout(layout.width, layout.rows, 8, true);
+            let bgra = super::super::worker::band_layout(layout.width, layout.rows, 8, false);
+            assert_eq!(mask.0, bgra.0);
+            assert!(mask.1 < bgra.1);
+            rasterize_in(&input, 8).unwrap().image
+        };
+        let mask = draw(&p);
+        assert_eq!(mask.coverage_tint(), 0xff28b8e0);
+        // A differently coloured clock layer with no visible ticks selects
+        // the multicolour representation while drawing the identical shapes.
+        p.ticks = Some((Arc::new(Vec::new()), rgb(0x445566).into()));
+        let color = draw(&p);
+        assert_eq!(color.coverage_tint(), 0);
+        let alpha = mask.as_bytes(0).unwrap();
+        let pixels = color.as_bytes(0).unwrap();
+        assert_eq!(alpha.len() * 4, pixels.len());
+        assert!(alpha.iter().any(|a| (1..230).contains(a)));
+        assert!(
+            alpha
+                .iter()
+                .zip(pixels.as_chunks::<4>().0)
+                .all(|(&a, p)| a == p[3])
+        );
+    }
+
     #[test]
     fn continuous_scroll_reuses_texture_while_data_and_dpi_invalidate_it() {
         let mut p = plot(vec![(0., Some(30.)), (100., Some(60.))]);
@@ -485,6 +622,29 @@ mod tests {
         )]
         .into();
         assert_ne!(before, key(&p, size, 2.));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn large_plot_uses_device_pixels_and_short_runs_only_allocate_their_ink() {
+        use super::super::geometry::plot_density;
+        let p = plot(vec![(80., Some(75.)), (85., Some(40.))]);
+        let scale = 1.5;
+        let large = size(px(1600.), px(600.));
+        assert_eq!(plot_density(large, scale, 3., false), scale);
+        let tile = size(px(600.), px(200.));
+        assert_eq!(plot_density(tile, scale, 3., false), 3.);
+        assert_eq!(plot_density(tile, scale, 3., true), scale);
+        assert_eq!(plot_density(size(px(110.), px(57.)), scale, 3., true), 3.);
+        let input = Input::new(&p, large, scale);
+        let layout = super::extent(&input).unwrap();
+        // The five percent of recorded time stays in its original position,
+        // with enough texels for the stroke on both ends.
+        assert!(layout.left > 1270. && layout.left < 1280.);
+        assert!((121..135).contains(&layout.width));
+        let texture = rasterize(&input).unwrap();
+        assert_eq!(texture.plot_size, large);
+        assert!(texture.image.as_bytes(0).unwrap().iter().any(|&b| b != 0));
     }
     #[test]
     fn large_charts_fit_the_reduced_working_budget() {
@@ -557,15 +717,7 @@ mod tests {
         let expected = 57. - value / 100. * (57. - f64::from(input.stroke / 2.));
         assert!((pieces[0].0[0].1 - expected).abs() < 1e-6);
         let image = rasterize(&input).unwrap().image;
-        assert!(
-            image
-                .as_bytes(0)
-                .unwrap()
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .any(|p| p[3] > 0)
-        );
+        assert!(bgra(&image).as_chunks::<4>().0.iter().any(|p| p[3] > 0));
         // Crop a segment crossing both edges; disjoint data never gets a bitmap.
         p.start = jump / 2.;
         p.geometry_start = p.start;
@@ -681,7 +833,7 @@ mod tests {
             a.image.size(0).width.0 as usize,
             b.image.size(0).width.0 as usize,
         );
-        let (pa, pb) = (a.image.as_bytes(0).unwrap(), b.image.as_bytes(0).unwrap());
+        let (pa, pb) = (bgra(&a.image), bgra(&b.image));
         let row = |tex: &Texture, y: usize| {
             y.checked_sub((f32::from(tex.offset.y) * 2.).round() as usize)
                 .filter(|&r| r < tex.image.size(0).height.0 as usize)
@@ -731,6 +883,26 @@ mod tests {
         );
     }
     #[test]
+    fn leading_fade_uses_plot_coordinates_on_an_overscanned_curve() {
+        let mut p = plot(vec![(-20., Some(50.)), (110., Some(50.))]);
+        p.fill = true;
+        p.curve_fade = Some((0.3, 0.7));
+        let texture = rasterize(&Input::new(&p, size(px(100.), px(40.)), 2.)).unwrap();
+        assert!(texture.offset.x < px(-10.));
+        let width = texture.image.size(0).width.0 as usize;
+        let bytes = bgra(&texture.image);
+        let column = |x: f32| {
+            let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;
+            bytes.chunks_exact(width * 4).map(move |row| row[x * 4 + 3])
+        };
+        assert!(column(25.).all(|a| a == 0));
+        assert!(column(80.).max().unwrap() > 240);
+        for (middle, full) in column(50.).zip(column(80.)) {
+            assert!(middle.abs_diff(full / 2) <= 3);
+        }
+    }
+
+    #[test]
     fn raster_keeps_unknown_spans_transparent() {
         let p = plot(vec![
             (0., Some(50.)),
@@ -741,7 +913,7 @@ mod tests {
         ]);
         let texture = rasterize(&Input::new(&p, size(px(100.), px(40.)), 2.)).unwrap();
         let width = texture.image.size(0).width.0 as usize;
-        let bytes = texture.image.as_bytes(0).unwrap();
+        let bytes = bgra(&texture.image);
         let alpha = |x: f32| {
             let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;
             (39..44)
@@ -771,7 +943,7 @@ mod tests {
         assert_eq!((layout.first_row, layout.rows), (0, 80));
         let texture = rasterize(&input).unwrap();
         let width = texture.image.size(0).width.0 as usize;
-        let bytes = texture.image.as_bytes(0).unwrap();
+        let bytes = bgra(&texture.image);
         let alpha = |x: f32, y: usize| {
             let x = ((x - f32::from(texture.offset.x)) * 2.) as usize;
             (x < width).then(|| bytes[(y * width + x) * 4 + 3])
@@ -798,15 +970,21 @@ mod tests {
             let full = super::Extent {
                 first_row: 0,
                 rows: 228,
-                rgba_bytes: clipped.width as usize * 228 * 4,
+                pixel_bytes: clipped.width as usize
+                    * 228
+                    * if clipped.coverage_color.is_some() {
+                        1
+                    } else {
+                        4
+                    },
                 ..clipped
             };
-            let a = super::draw_raster(&input, clipped, 1).unwrap();
-            let b = super::draw_raster(&input, full, 1).unwrap();
+            let a = super::draw_raster(&input, clipped, 1, &AtomicBool::new(false)).unwrap();
+            let b = super::draw_raster(&input, full, 1, &AtomicBool::new(false)).unwrap();
             let stride = clipped.width as usize * 4;
             let first = clipped.first_row as usize * stride;
-            let bytes = a.image.as_bytes(0).unwrap();
-            let reference = b.image.as_bytes(0).unwrap();
+            let bytes = bgra(&a.image);
+            let reference = bgra(&b.image);
             assert!(reference[..first].iter().all(|&b| b == 0));
             assert!(reference[first + bytes.len()..].iter().all(|&b| b == 0));
             assert!(
@@ -849,10 +1027,7 @@ mod tests {
         };
         let (one, one_time) = draw(1);
         let (eight, eight_time) = draw(8);
-        let (a, b) = (
-            one.image.as_bytes(0).unwrap(),
-            eight.image.as_bytes(0).unwrap(),
-        );
+        let (a, b) = (bgra(&one.image), bgra(&eight.image));
         assert_eq!(a.len(), b.len());
         // Compared premultiplied, as the renderer averages texels. A curve cut
         // at the edge of a band is subdivided anew there, which can move an

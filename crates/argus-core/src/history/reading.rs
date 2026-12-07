@@ -1,14 +1,21 @@
 //! Reading a day's frames back, and the frame nearest a moment.
 use super::*;
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct FrameProcess {
     pub name: String,
     pub pid: u32,
     pub create_time: Option<i64>,
     pub cpu: f32,
     pub gpu: f32,
+    /// `gpu` on each adapter: its busiest engine there. Kept where a day
+    /// records two or more adapters; an adapter not listed had no use.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub gpu_adapters: Vec<GpuAdapterUse>,
+    /// The part of `gpu` recorded without its adapter (all of it on a day
+    /// with one adapter, or recorded before adapters were told apart).
+    pub gpu_untold: f32,
     pub mem: u64,
     pub io: f64,
     pub net: f64,
@@ -20,12 +27,13 @@ pub struct FrameProcess {
     pub handles: Option<u32>,
 }
 /// How many processes a program ran in a frame.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct ProgramCount {
     pub name: String,
     pub count: u32,
 }
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct HistoryFrame {
     pub ts: i64,
     pub span: i64,
@@ -163,11 +171,12 @@ impl DayRead {
                 .map(|m| m.processes(&self.idx))
                 .unwrap_or_default();
         }
+        let adapters = adapter_ids(&self.idx.catalog);
         self.stored(i)
             .and_then(|f| self.metrics(&f))
             .unwrap_or_default()
             .into_iter()
-            .map(|(j, m)| m.process(&self.idx.ids[j]))
+            .map(|(j, m)| m.process(&self.idx.ids[j], &adapters))
             .collect()
     }
 }

@@ -138,6 +138,7 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
     // Earlier links to the page used GitHub's fragment for the title.
     anchor: new GithubSlugger().slug(title),
     ...(pageIcons[file] && { icon: pageIcons[file] }),
+    ...(content.includes("<details>") && { disclosures: true }),
   };
   return {
     path: routeFor(file, bases[id]),
@@ -150,6 +151,27 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
       "\n---\n\n" +
       content,
   };
+}
+
+// The images a document shows, as written: Markdown images and the sources of
+// <picture> (an image for each theme), outside fenced code.
+export function imagesOf(text) {
+  const images = new Set();
+  let fence = "";
+  for (const line of text.split("\n")) {
+    const [, marker, rest] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (fence) {
+      if (marker?.[0] === fence[0] && marker.length >= fence.length && !rest.trim()) fence = "";
+      continue;
+    }
+    if (marker) {
+      fence = marker;
+      continue;
+    }
+    for (const [, href] of line.matchAll(/(?:!\[[^\]]*\]\(<?|\b(?:src|srcset)=")([^)>"\s]+)/g))
+      if (!/^(?:[a-z][\w+.-]*:|\/|#)/i.test(href)) images.add(decodeURIComponent(href));
+  }
+  return [...images];
 }
 
 export async function workspaceDocuments() {
@@ -274,6 +296,15 @@ async function prepareEdition({ id, label, requested, worktree }, written) {
     });
     await putIfChanged(contentDir, page.file, page.markdown);
     written.add(join(contentDir, page.file));
+    // Each image sits where its path leads from the page's new place (a page
+    // that opens a folder lives a level down), and Fumadocs imports it there.
+    for (const href of imagesOf(page.markdown)) {
+      const image = posix.join(posix.dirname(file), href);
+      if (!image.startsWith("docs/images/")) throw Error(file + " shows " + href + ": images belong in docs/images/");
+      const copy = posix.join(posix.dirname(page.file), href);
+      await putIfChanged(contentDir, copy, await source(docs, image));
+      written.add(join(contentDir, copy));
+    }
   }
   const edition = { id, label, note: notes[id], ref, base, folder: folders[id], routes, nav };
   for (const [path, json] of Object.entries(editionMetas(edition))) {
@@ -466,19 +497,60 @@ async function repository() {
   }
 }
 
+// The README's feature demos that fit a phone's width (drawn 440 × 260 and
+// shown 390 wide; the wide one spans both columns), with the README's
+// description and caption: the home page shows them on a phone held upright,
+// where the desktop demo is too small to read.
+const entities = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+const plainText = (html) => html.replace(/&(amp|lt|gt|quot|#39);/g, (_, name) => entities[name]).trim();
+export function featureDemos(readme, file) {
+  const demos = [
+    ...readme.matchAll(
+      /<source media="\(prefers-color-scheme: dark\)" srcset="(?:\.\.\/)*docs\/images\/features\/([\w.-]+)"><img src="(?:\.\.\/)*docs\/images\/features\/([\w.-]+)" width="390" alt="([^"]*)"><\/picture><br><b>([^<]+)<\/b>( ?[:：] ?)([^<]+)<\/td>/g,
+    ),
+  ].map(([, dark, light, alt, title, separator, text]) => ({ light, dark, alt: plainText(alt), title: plainText(title), separator, text: plainText(text) }));
+  if (!demos.length) throw Error("No feature demos in " + file + "'s feature table");
+  return demos;
+}
+// A demo's resting frame, which it shows when motion is reduced (its
+// attributes hold that frame): on a phone, each demo in motion took about as
+// much of the main thread as the rest of the page, so the cards hold still,
+// without the keyframes they would never play.
+const holdStill = "@media (prefers-reduced-motion:reduce){*{animation:none!important}}";
+export function stillFrame(svg, file) {
+  if (!svg.includes(holdStill)) throw Error(file + " has no frame to hold still on");
+  return svg
+    .replace(/@keyframes [\w-]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
+    .replace(/\.a\d+\{animation:[^{}]*\}/g, "")
+    .replace(holdStill, "*{animation:none!important}");
+}
+
 // Link previews use the documented build's process page.
-async function previews(at) {
-  for (const lang of ["zh", "en"])
+async function previews(at, assetsWritten) {
+  for (const lang of ["zh", "en"]) {
+    const rel = "preview-" + lang + "-dark.png";
     await putIfChanged(
       assetsDir,
-      "preview-" + lang + "-dark.png",
+      rel,
       await source(at, "docs/images/screenshot-" + (lang === "en" ? "en-" : "") + "dark.png"),
     );
+    assetsWritten.add(join(assetsDir, rel));
+  }
 }
+
+// A README's relative link as a repository path (the translations live in
+// readme/ and link ../docs/…); addresses and fragments stay as they are.
+const fromReadme = (readmeFile, href) =>
+  /^([a-z][\w+.-]*:|#|\/)/i.test(href) ? href : posix.normalize(posix.join(posix.dirname(readmeFile), href));
 
 export async function prepareContent(release, { worktree = !process.env.ARGUS_DOCS_DEV_REF } = {}) {
   await prepareReplicaCatalogs();
   const written = new Set();
+  const assetsWritten = new Set();
+  const putAsset = async (rel, data) => {
+    await putIfChanged(assetsDir, rel, data);
+    assetsWritten.add(join(assetsDir, rel));
+  };
   const editions = [
     await prepareStableEdition(written, release),
     await prepareDevelopmentEdition(written, worktree),
@@ -496,39 +568,52 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     const requirements = section(readme, heading);
     if (!requirements.trim()) throw Error("Missing system requirements: " + readmeFile);
     const messages = ["zh", "en"].includes(lang) ? {} : JSON.parse(await readFile(join(websiteRoot, "src/locales", lang + ".json"), "utf8"));
+    const features = featureDemos(readme, readmeFile);
+    for (const { light, dark } of features)
+      for (const file of [light, dark])
+        await putAsset("feature-stills/" + file, stillFrame((await source(at, "docs/images/features/" + file)).toString(), file));
     translations[lang] = {
+      features: features.map((demo) => ({ ...demo, light: "/assets/feature-stills/" + demo.light, dark: "/assets/feature-stills/" + demo.dark })),
       operatingSystem:
         requirements
           .match(/^[-*]\s+\*\*[^*]+\*\*\s*[:：]\s*(.+)$/m)?.[1]
           ?.trim() ?? "Windows x64 / ARM64",
-      requirements: render(requirements, (href) => {
+      requirements: render(requirements, (link) => {
+        const href = fromReadme(readmeFile, link);
         const [target, fragment] = href.split("#");
         return docs.routes[target]
           ? docs.routes[target] + (fragment ? "#" + fragment : "")
           : href;
       }),
       privacy: labelTables(lang === "zh" ? render(section(privacy, "简体中文"), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href) : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
-      signing: render(section(readme, "code signing policy"), (href) =>
-        href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href,
-      ),
+      signing: render(section(readme, "code signing policy"), (link) => {
+        const href = fromReadme(readmeFile, link);
+        return href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href;
+      }),
     };
   }
-  await putIfChanged(assetsDir, "argus.svg", await readFile(join(root, "resources/logo.svg")));
+  await putAsset("argus.svg", await readFile(join(root, "resources/logo.svg")));
   // The logo's pixel masters, which the app draws below 64 px (widgets.rs
   // `logo`): the demo window's title bar and About page use them.
   for (const size of [24, 30, 36, 40, 42, 48])
-    await putIfChanged(assetsDir, `logo-${size}.svg`, await readFile(join(root, `resources/icons/logo-${size}.svg`)));
-  // Supporters' avatars for the thanks cards on the home page (scripts/supporters.mjs).
+    await putAsset(`logo-${size}.svg`, await readFile(join(root, `resources/icons/logo-${size}.svg`)));
+  // Supporters' avatars and externalized signature SVGs for the thanks cards.
   const avatars = join(websiteRoot, "src/data/supporters");
-  for (const file of await readdir(avatars)) await putIfChanged(assetsDir, "supporters/" + file, await readFile(join(avatars, file)));
+  for (const file of await readdir(avatars)) await putAsset("supporters/" + file, await readFile(join(avatars, file)));
+  const supportersList = JSON.parse(await readFile(join(websiteRoot, "src/data/supporters.json"), "utf8"));
+  for (const s of supportersList) {
+    if (!s.signature) continue;
+    const { left, top, right, bottom, d } = s.signature;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${left} ${-top} ${right - left} ${top + bottom}"><path fill="#000" d="${d}"/></svg>`;
+    await putAsset(`supporters/${s.id}-sig.svg`, svg);
+  }
   // Browsers ask for /favicon.ico regardless of the declared icon.
   await putIfChanged(join(websiteRoot, "public"), "favicon.ico", await readFile(join(root, "resources/icons/icon.ico")));
-  await putIfChanged(
-    assetsDir,
+  await putAsset(
     "geist-license.txt",
     await readFile(new URL("./LICENSE", import.meta.resolve("@fontsource-variable/geist"))),
   );
-  await previews(at);
+  await previews(at, assetsWritten);
   const contact = JSON.parse(
     await readFile(join(websiteRoot, "public-settings.json"), "utf8"),
   ).emailRoutingVerified;
@@ -541,8 +626,9 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   // demo window's What's new dialog when it opens.
   for (const [id, notes] of Object.entries(changelog)) {
     const note = notes.find((note) => note.version === release.version);
-    if (note) await putIfChanged(assetsDir, `release-notes-${id}.json`, JSON.stringify(note));
+    if (note) await putAsset(`release-notes-${id}.json`, JSON.stringify(note));
   }
+  await prune(assetsDir, assetsWritten);
   await putIfChanged(
     contentDir,
     "site.json",

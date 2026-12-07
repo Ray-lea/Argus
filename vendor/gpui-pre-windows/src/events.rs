@@ -33,8 +33,10 @@ pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
 pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
 pub(crate) const WM_GPUI_TRIM_IDLE_DEVICE: u32 = WM_USER + 11;
 pub(crate) const WM_GPUI_VISIBILITY_CHANGED: u32 = WM_USER + 12;
+pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_USER + 13;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+pub(crate) const SCROLL_COPY_TIMER_ID: usize = 2;
 
 #[cfg(test)]
 mod paint_tests;
@@ -45,6 +47,8 @@ use paint_messages::acknowledge_hidden_paint;
 #[path = "pointer_messages.rs"]
 mod pointer_messages;
 use pointer_messages::ignored_pointer_result;
+#[path = "wheel_pages.rs"]
+mod wheel_pages;
 
 /// Coordinates window draws on the UI thread. Owned by the platform and
 /// shared with every window (like `WindowsPlatformState::cursor_visible`),
@@ -210,6 +214,7 @@ impl WindowsWindowInner {
             }
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
+            WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
             WM_GPUI_CURSOR_STYLE_CHANGED
             | WM_GPUI_FORCE_UPDATE_WINDOW
             | WM_GPUI_GPU_DEVICE_LOST => self.handle_gpui_events(handle, msg, wparam, lparam),
@@ -222,7 +227,7 @@ impl WindowsWindowInner {
         }
     }
 
-    fn handle_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+    fn handle_move_msg(self: &Rc<Self>, handle: HWND, lparam: LPARAM) -> Option<isize> {
         let origin = logical_point(
             lparam.signed_loword() as f32,
             lparam.signed_hiword() as f32,
@@ -352,7 +357,14 @@ impl WindowsWindowInner {
     }
 
     fn handle_timer_msg(&self, handle: HWND, wparam: WPARAM) -> Option<isize> {
-        if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
+        if wparam.0 == SCROLL_COPY_TIMER_ID {
+            // A COM call during a frame can pump messages. Leave the timer
+            // armed for its next delivery if the renderer is already in use.
+            if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
+                renderer.on_scroll_copy_timer(std::time::Instant::now());
+            }
+            Some(0)
+        } else if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
             let mut runnables = self.main_receiver.clone().try_iter();
             while let Some(Ok(runnable)) = runnables.next() {
                 WindowsDispatcher::execute_runnable(runnable);
@@ -630,8 +642,7 @@ impl WindowsWindowInner {
                 .get(),
         };
 
-        let wheel_distance =
-            (wparam.signed_hiword() as f32 / WHEEL_DELTA as f32) * wheel_scroll_amount as f32;
+        let notches = wparam.signed_hiword() as f32 / WHEEL_DELTA as f32;
         let mut cursor_point = POINT {
             x: lparam.signed_loword().into(),
             y: lparam.signed_hiword().into(),
@@ -639,16 +650,8 @@ impl WindowsWindowInner {
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
         let input = PlatformInput::Scroll(ScrollEvent {
             position: logical_point(cursor_point.x as f32, cursor_point.y as f32, scale_factor),
-            delta: ScrollDelta::Lines(match modifiers.shift {
-                true => Point {
-                    x: wheel_distance,
-                    y: 0.0,
-                },
-                false => Point {
-                    y: wheel_distance,
-                    x: 0.0,
-                },
-            }),
+            // Argus patch: lines, or pages under "one screen at a time".
+            delta: wheel_pages::wheel_delta(notches, wheel_scroll_amount, modifiers.shift),
             modifiers,
             touch_phase: TouchPhase::Moved,
             source: ScrollSource::Pointer,
@@ -1035,7 +1038,7 @@ impl WindowsWindowInner {
         Some(0)
     }
 
-    fn handle_display_change_msg(&self, handle: HWND) -> Option<isize> {
+    fn handle_display_change_msg(self: &Rc<Self>, handle: HWND) -> Option<isize> {
         let new_monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONULL) };
         if new_monitor.is_invalid() {
             log::error!("No monitor detected!");
@@ -1390,6 +1393,17 @@ impl WindowsWindowInner {
         None
     }
 
+    /// The vsync thread saw the window become presentable or stop being so.
+    /// Cloaking, e.g. switching virtual desktops, sends the window no message
+    /// of its own.
+    fn handle_presentability_changed(self: &Rc<Self>, wparam: WPARAM) -> Option<isize> {
+        if wparam.0 != self.validation_number {
+            return None;
+        }
+        self.report_visibility();
+        Some(0)
+    }
+
     // The window procedure can run while GPUI is updating this window (e.g.
     // `ShowWindow` from an action handler), so deliver observers after that
     // update completes, as activation does. The state is read at delivery so
@@ -1411,10 +1425,14 @@ impl WindowsWindowInner {
         self.executor
             .spawn(async move {
                 let visibility = this.visibility();
-                if this.state.last_visibility.get() == Some(visibility) {
+                if !paint_messages::update_visibility(
+                    &this.state.last_visibility,
+                    visibility,
+                    this.state.force_render_pending.get(),
+                    &this.state.frame_demand,
+                ) {
                     return;
                 }
-                this.state.last_visibility.set(Some(visibility));
                 if visibility == WindowVisibility::Hidden {
                     if this
                         .state
@@ -1474,6 +1492,7 @@ impl WindowsWindowInner {
             .borrow_mut()
             .handle_device_lost(&devices)
         {
+            crate::device_fallback::log_renderer_failure("device recovery", &err, devices);
             panic!("Device lost: {err}");
         }
         // Make sure the first `draw_window` after recovery (whether it comes

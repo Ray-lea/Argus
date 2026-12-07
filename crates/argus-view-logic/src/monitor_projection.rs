@@ -1,20 +1,21 @@
 //! Pure monitor gauge, curve, device-key, and taskbar-cell projection logic
 //! shared between the desktop monitor, taskbar monitor, and device rail.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
+use std::time::Instant;
 
-use argus_core::monitors::{DeskStyle, Metric, Reading};
+use argus_core::monitors::{DeskStyle, Metric, Reading, Thresholds, ValueFormat};
 use argus_core::tr;
 use serde_json::Value;
 
+use crate::heat::{Bounds, DISK_WARNING, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
-use crate::units::{ByteUnit, ByteUnitExt, GIGA, MEGA};
+use crate::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::value_format;
+pub use crate::value_format::{Figure, Recent, Unit};
 
-/// From this percent or temperature (°C) a reading turns amber, as on the
-/// tray icon.
-pub const HIGH: f64 = 80.;
 /// How far inside the work area's top-right corner it first opens, and
 /// what a strip leaves free at either side of its display.
 pub const MARGIN: f32 = 24.;
@@ -106,36 +107,6 @@ fn watts(value: f64) -> String {
     }
 }
 
-fn bytes_text(units: ByteUnit, value: f64, rate: bool) -> String {
-    if rate {
-        units.rate(value)
-    } else {
-        units.size(value)
-    }
-}
-
-fn idle_rate(units: ByteUnit, bits: bool) -> String {
-    if bits {
-        "0 Kbps".into()
-    } else {
-        units.rate_shown(0.)
-    }
-}
-
-fn network_rate(units: ByteUnit, value: f64, bits: bool) -> String {
-    if !bits {
-        return bytes_text(units, value, true);
-    }
-    let mut amount = value * 8.;
-    let mut unit = 0;
-    let labels = ["b/s", "Kbps", "Mbps", "Gbps", "Tbps"];
-    while amount >= 1000. && unit + 1 < labels.len() {
-        amount /= 1000.;
-        unit += 1;
-    }
-    crate::regional::number!("{amount:.1} {}", labels[unit])
-}
-
 fn status_uptime(seconds: f64) -> String {
     let s = seconds as u64;
     let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
@@ -190,7 +161,7 @@ pub fn device_kind(metric: Metric) -> Option<&'static str> {
 
 /// The metrics that show two rates rather than one value.
 pub fn paired(metric: Metric) -> bool {
-    matches!(metric, Metric::Disk | Metric::Network)
+    metric.paired()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -218,6 +189,19 @@ impl<'a> DeviceSample<'a> {
             Self::Nic(nic) => Some(nic),
             _ => None,
         }
+    }
+}
+
+impl<'a> Device<'a> {
+    /// The GPU, the disk or the connection it is, as the sample shows it.
+    pub(crate) fn gpu(&self) -> Option<&'a argus_core::hardware::GpuStats> {
+        self.sample.as_gpu()
+    }
+    pub(crate) fn disk(&self) -> Option<&'a argus_core::hardware::DiskStats> {
+        self.sample.as_disk()
+    }
+    pub(crate) fn nic(&self) -> Option<&'a argus_core::hardware::NicStats> {
+        self.sample.as_nic()
     }
 }
 
@@ -299,7 +283,7 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                     title: sample.info.name.clone(),
                     detail: tr!(
                         "components.metrics.gpuMemory",
-                        memory = bytes_text(units, sample.info.dedicated_total as f64, false)
+                        memory = units.size(sample.info.dedicated_total as f64)
                     ),
                     name: gpu_name(&sample.info.name),
                     short: if many {
@@ -325,7 +309,7 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                         detail: [
                             info.model.trim().to_owned(),
                             if size > 0. {
-                                bytes_text(units, size, false)
+                                units.size(size)
                             } else {
                                 String::new()
                             },
@@ -555,6 +539,13 @@ pub struct Part {
     /// The widest text the value takes, so that what holds it keeps its
     /// width.
     pub widest: String,
+    /// A pair's rate in bytes a second, which tells the faster of the two
+    /// (`pair_level`); none for a single value or an unknown rate.
+    pub value: Option<f64>,
+    /// What `text` writes, where the taskbar may write it its own way
+    /// (`write_values`): a percent, degrees or a rate; none for other
+    /// values and while unknown.
+    pub figure: Option<Figure>,
 }
 
 /// A reading as the monitors show it.
@@ -575,7 +566,16 @@ pub struct Gauge {
     /// The reading has a scale, and a bar on the desktop monitor (shown
     /// empty while it is unknown, so that the window keeps its height).
     pub bar: bool,
-    pub high: bool,
+    /// How its value shows: amber when high, red when critical. As
+    /// `gauges` makes it, the level its value reaches at once; `settle`
+    /// holds it as its limits say.
+    pub level: Level,
+    /// What its limits are measured against: the percent or the degrees
+    /// shown, a battery's charge on its own power, the faster of a pair's
+    /// rates; none while unknown.
+    pub value: Option<f64>,
+    /// Its limits; none for a reading without any (a clock, a power).
+    pub bounds: Option<Bounds>,
     /// Where its recent values are kept, for a curve.
     pub trend: Option<Trend>,
     /// A pair's two rates kept apart, for the desktop monitor's two curves.
@@ -607,51 +607,88 @@ struct Shown {
     parts: Vec<Part>,
     fraction: Option<f64>,
     bar: bool,
-    high: bool,
+    /// What its limits are measured against (`Gauge::value`).
+    value: Option<f64>,
+    /// Its high limit when none is set: 80, a disk's warning temperature,
+    /// a low battery's charge; none for a rate.
+    built_in: Option<f64>,
 }
 
-/// The readings `readings` name in `snapshot`; rates in bits when `bits`.
+/// The readings `readings` name in `snapshot`; rates in bits when `bits`,
+/// and levels by `thresholds`, reached at once (`settle` holds them).
 pub fn gauges(
     snapshot: Option<&argus_core::Snapshot>,
     readings: &[Reading],
     bits: bool,
+    thresholds: &Thresholds,
 ) -> Vec<Gauge> {
     let system = snapshot.map(|s| &s.system);
     let hardware = snapshot.map(|s| &s.hardware);
     let missing = argus_core::i18n::text("format.missing");
     let finite = |value: Option<f64>| value.filter(|value| value.is_finite());
-    // One value; with a bar when the reading has a scale.
-    let single =
-        |text: Option<String>, widest: String, fraction: Option<f64>, bar: bool, high: bool| {
-            Shown {
-                parts: vec![Part {
-                    mark: String::new(),
-                    text: text.unwrap_or_else(|| missing.clone()),
-                    widest,
-                }],
-                fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
-                bar,
-                high,
-            }
-        };
+    // One value; with a bar when the reading has a scale, and measured
+    // against its limits as `value`.
+    let single = |text: Option<String>,
+                  widest: String,
+                  fraction: Option<f64>,
+                  bar: bool,
+                  value: Option<f64>,
+                  built_in: Option<f64>| {
+        Shown {
+            parts: vec![Part {
+                mark: String::new(),
+                text: text.unwrap_or_else(|| missing.clone()),
+                widest,
+                value: None,
+                figure: None,
+            }],
+            fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
+            bar,
+            value,
+            built_in,
+        }
+    };
+    // Percents, degrees and rates as every monitor writes them, each kept
+    // as its figure for the taskbar's format (`write_values`).
+    let units = ByteUnit::current();
+    let plain = ValueFormat::default();
+    let written = |unit: Unit, value: Option<f64>| {
+        value.map(|value| value_format::write(Figure { unit, value }, &plain, units))
+    };
+    let widest = |unit: Unit| value_format::widest(unit, &plain, units);
+    let figured = |mut shown: Shown, unit: Unit, value: Option<f64>| {
+        shown.parts[0].figure = value.map(|value| Figure { unit, value });
+        shown
+    };
+    // Measured as shown: whole percents and degrees.
     let percent = |value: Option<f64>| {
         let value = finite(value);
-        single(
-            value.map(|v| format!("{}%", v.round())),
-            "100%".into(),
-            value.map(|v| v / 100.),
-            true,
-            value.is_some_and(|v| v.round() >= HIGH),
+        figured(
+            single(
+                written(Unit::Percent, value),
+                widest(Unit::Percent),
+                value.map(|v| v / 100.),
+                true,
+                value.map(f64::round),
+                Some(HIGH),
+            ),
+            Unit::Percent,
+            value,
         )
     };
     let celsius = |value: Option<f64>, high: f64| {
         let value = finite(value).filter(|value| *value > 0.);
-        single(
-            value.map(|v| crate::regional::number!("{v:.0} °C")),
-            crate::regional::number!("{:.0} °C", 100.),
-            value.map(|v| v / 100.),
-            true,
-            value.is_some_and(|v| v.round() >= high),
+        figured(
+            single(
+                written(Unit::Celsius, value),
+                widest(Unit::Celsius),
+                value.map(|v| v / 100.),
+                true,
+                value.map(f64::round),
+                Some(high),
+            ),
+            Unit::Celsius,
+            value,
         )
     };
     let gigahertz = |mhz: Option<f64>| {
@@ -661,7 +698,8 @@ pub fn gauges(
             crate::regional::number!("{:.2} GHz", 8.88),
             None,
             false,
-            false,
+            None,
+            None,
         )
     };
     let watts_shown = |value: Option<f64>| {
@@ -671,37 +709,42 @@ pub fn gauges(
             format!("{} W", watts(888.)),
             None,
             false,
-            false,
+            None,
+            None,
         )
     };
-    let units = ByteUnit::current();
     let gigabytes = |bytes: f64| units.figure(bytes, GIGA, 1);
-    let rate = |value: Option<f64>, network: bool| match value {
-        None => missing.clone(),
-        Some(value) if value < 1. => idle_rate(units, network && bits),
-        Some(value) if network => network_rate(units, value, bits),
-        Some(value) => bytes_text(units, value, true),
-    };
-    let widest_rate = |network: bool| {
-        if network && bits {
-            crate::regional::number!("{:.1} Mbps", 999.9)
-        } else {
-            crate::regional::number!("{:.1} {}", 999.9, units.rate_symbol(MEGA))
-        }
+    // A network's in bits when the interface counts them so.
+    let rate = |network: bool| Unit::Rate {
+        bits: network && bits,
     };
     let pair = |marks: [String; 2], rates: [Option<f64>; 2], network: bool| Shown {
         parts: marks
             .into_iter()
             .zip(rates)
-            .map(|(mark, value)| Part {
-                mark,
-                text: rate(value, network),
-                widest: widest_rate(network),
+            .map(|(mark, value)| {
+                let value = value.filter(|value| value.is_finite());
+                Part {
+                    mark,
+                    text: written(rate(network), value).unwrap_or_else(|| missing.clone()),
+                    widest: widest(rate(network)),
+                    value,
+                    figure: value.map(|value| Figure {
+                        unit: rate(network),
+                        value,
+                    }),
+                }
             })
             .collect(),
         fraction: None,
         bar: false,
-        high: false,
+        // The faster of the two, in bytes a second.
+        value: rates
+            .into_iter()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .reduce(f64::max),
+        built_in: None,
     };
     fn sum_opt<T>(list: &[&T], f: impl Fn(&T) -> Option<f64>) -> Option<f64> {
         if list.is_empty() {
@@ -818,7 +861,9 @@ pub fn gauges(
                         gigabytes(total.max(units.multiple(GIGA) * 8.88)),
                         used.map(|used| used / total),
                         true,
-                        used.is_some_and(|used| (used / total * 100.).round() >= HIGH),
+                        // Measured as its share, which it follows.
+                        used.map(|used| (used / total * 100.).round()),
+                        Some(HIGH),
                     )
                 }
                 Metric::Gpu => percent(gpu.map(|gpu| f64::from(gpu.util))),
@@ -841,7 +886,8 @@ pub fn gauges(
                             crate::regional::number!("{:.0}% TDP", 100.),
                             None,
                             false,
-                            false,
+                            None,
+                            None,
                         )
                     }
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
@@ -853,7 +899,8 @@ pub fn gauges(
                         "8888 RPM".into(),
                         None,
                         false,
-                        false,
+                        None,
+                        None,
                     )
                 }
                 Metric::Disk => pair(
@@ -875,13 +922,13 @@ pub fn gauges(
                         .reduce(f64::max),
                 ),
                 // The hottest disk's, amber from the warning temperature it
-                // reports, or from 70 °C.
+                // reports, or from 70 °C, unless a limit is set.
                 Metric::DiskTemperature => celsius(
                     hottest.and_then(|disk| disk.temperature.map(f64::from)),
                     hottest
                         .and_then(|disk| disk.temperature_warning.map(f64::from))
                         .filter(|warning| *warning > 0.)
-                        .unwrap_or(70.),
+                        .unwrap_or(DISK_WARNING),
                 ),
                 Metric::Network => pair(
                     ["↓".into(), "↑".into()],
@@ -892,18 +939,23 @@ pub fn gauges(
                     true,
                 ),
                 // Low is what needs attention: amber at 20 % and below, on
-                // battery power.
+                // battery power; plugged in, it has no level.
                 Metric::Battery => {
                     let battery = hardware.and_then(|h| h.batteries.first());
                     let charge =
                         battery.and_then(|battery| finite(Some(f64::from(battery.percent))));
                     let plugged = battery.is_some_and(|battery| battery.plugged_in);
-                    single(
-                        charge.map(|v| format!("{}%", v.round())),
-                        "100%".into(),
-                        charge.map(|v| v / 100.),
-                        true,
-                        charge.is_some_and(|v| v.round() <= 20. && !plugged),
+                    figured(
+                        single(
+                            written(Unit::Percent, charge),
+                            widest(Unit::Percent),
+                            charge.map(|v| v / 100.),
+                            true,
+                            charge.filter(|_| !plugged).map(f64::round),
+                            Some(LOW_BATTERY),
+                        ),
+                        Unit::Percent,
+                        charge,
                     )
                 }
                 Metric::Uptime => single(
@@ -914,9 +966,14 @@ pub fn gauges(
                     status_uptime(88. * 86400. + 88. * 3600.),
                     None,
                     false,
-                    false,
+                    None,
+                    None,
                 ),
             };
+            let bounds = Bounds::of(metric, thresholds, shown.built_in);
+            let level = bounds
+                .zip(shown.value)
+                .map_or(Level::Normal, |(bounds, value)| bounds.level(value));
             // Where the timeline keeps the reading's recent values.
             use model::SeriesKey;
             let trend =
@@ -1062,12 +1119,100 @@ pub fn gauges(
                 parts: shown.parts,
                 fraction: shown.fraction,
                 bar: shown.bar,
-                high: shown.high,
+                level,
+                value: shown.value,
+                bounds,
                 trend,
                 pair,
             }
         })
         .collect()
+}
+
+/// Holds the gauges' levels in `heat` as their limits say, at `now`: one
+/// changes colour once its value has stayed past a limit for its hold.
+pub fn settle(heat: &mut Heat, gauges: &mut [Gauge], now: Instant) {
+    for gauge in gauges {
+        if let Some(bounds) = gauge.bounds {
+            gauge.level = heat.settle(&gauge.reading.text(), gauge.value, &bounds, now);
+        }
+    }
+}
+
+/// Where `recent` keeps a part's latest values.
+fn recent_key(reading: &str, part: usize) -> String {
+    format!("{reading}#{part}")
+}
+
+/// Writes the values of `gauges` as the taskbar's `format` says. The
+/// figures of sample `seq` are kept in `recent` first, once per sample
+/// (none for a preview), so that a format averaging the latest samples
+/// writes their average; levels stay as the latest sample's. At the
+/// default format the values stay as `gauges` wrote them.
+pub fn write_values(
+    gauges: &mut [Gauge],
+    format: &ValueFormat,
+    recent: &mut Recent,
+    seq: Option<u64>,
+) {
+    if let Some(seq) = seq {
+        recent.keep(
+            seq,
+            gauges.iter().flat_map(|gauge| {
+                let reading = gauge.reading.text();
+                gauge
+                    .parts
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(at, part)| {
+                        Some((recent_key(&reading, at), part.figure?.value))
+                    })
+            }),
+        );
+    }
+    if *format == ValueFormat::default() {
+        return;
+    }
+    let units = ByteUnit::current();
+    for gauge in gauges {
+        let reading = gauge.reading.text();
+        for (at, part) in gauge.parts.iter_mut().enumerate() {
+            let Some(figure) = part.figure else {
+                continue;
+            };
+            let value = recent
+                .average(&recent_key(&reading, at), format.average)
+                .unwrap_or(figure.value);
+            part.text = value_format::write(Figure { value, ..figure }, format, units);
+            part.widest = value_format::widest(figure.unit, format, units);
+        }
+    }
+}
+
+/// The processor, memory and the network's rates at made-up values,
+/// written as by default (rates in bits when `bits`): what a choice of
+/// format is shown on.
+pub fn format_sample(bits: bool) -> Vec<Gauge> {
+    let readings = [Metric::Cpu, Metric::Memory, Metric::Network].map(Reading::from);
+    let mut sample = gauges(None, &readings, bits, &Thresholds::default());
+    let rate = Unit::Rate { bits };
+    let figures = [
+        vec![(Unit::Percent, 74.4)],
+        vec![(Unit::Percent, 73.1)],
+        vec![(rate, 1_321_000.), (rate, 88_000.)],
+    ];
+    let (plain, units) = (ValueFormat::default(), ByteUnit::current());
+    for (gauge, figures) in sample.iter_mut().zip(figures) {
+        for (part, (unit, value)) in gauge.parts.iter_mut().zip(figures) {
+            let figure = Figure { unit, value };
+            part.text = value_format::write(figure, &plain, units);
+            part.figure = Some(figure);
+            if unit == rate {
+                part.value = Some(value);
+            }
+        }
+    }
+    sample
 }
 
 /// How a trend's series add up at each sample.
@@ -1274,24 +1419,104 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         key: gauge.reading.text(),
                         value: part.text.clone(),
                         widest: part.widest.clone(),
-                        high: gauge.high,
+                        level: gauge.level,
                     }],
                     parts => parts
                         .iter()
-                        .map(|part| TaskbarCell {
+                        .enumerate()
+                        .map(|(index, part)| TaskbarCell {
                             label: format!("{}{}", gauge.short, part.mark),
                             name: String::new(),
                             run,
                             key: gauge.reading.text(),
                             value: part.text.clone(),
                             widest: part.widest.clone(),
-                            high: false,
+                            level: pair_level(gauge, index),
                         })
                         .collect(),
                 },
             }
         })
         .collect()
+}
+
+/// `groups`, as `taskbar_groups` makes them of `gauges`, under the
+/// readings' own names (`TaskbarMonitor::names`): a single value's name
+/// stands for its device's and its parameter's wherever it shows, a pair's
+/// goes before each rate's mark.
+pub fn with_names(
+    mut groups: Vec<TaskbarGroup>,
+    gauges: &[Gauge],
+    names: &BTreeMap<String, String>,
+) -> Vec<TaskbarGroup> {
+    for (group, gauge) in groups.iter_mut().zip(gauges) {
+        let Some(name) = names.get(&gauge.reading.text()) else {
+            continue;
+        };
+        match group.cells.as_mut_slice() {
+            [cell] => {
+                cell.label = name.clone();
+                cell.name = name.clone();
+            }
+            cells => {
+                for (cell, part) in cells.iter_mut().zip(&gauge.parts) {
+                    cell.label = format!("{name}{}", part.mark);
+                }
+            }
+        }
+    }
+    groups
+}
+
+/// `groups`, as `with_names` leaves them for `gauges`, with the pairs of
+/// rates that `swapped` names (`TaskbarMonitor::swapped`) the other way up:
+/// sent above received, written above read, and first where they stand side
+/// by side. Each cell keeps its own mark, name and level, so it comes after
+/// `with_names`, which gives a pair's cells their marks in the gauge's order.
+pub fn with_swapped(
+    mut groups: Vec<TaskbarGroup>,
+    gauges: &[Gauge],
+    swapped: &BTreeSet<String>,
+) -> Vec<TaskbarGroup> {
+    for (group, gauge) in groups.iter_mut().zip(gauges) {
+        if group.cells.len() == 2 && swapped.contains(&gauge.reading.text()) {
+            group.cells.reverse();
+        }
+    }
+    groups
+}
+
+/// What each of `gauges` goes by on the taskbar without a name of its own,
+/// where its device shows anyway: a single value's parameter after a
+/// reading of its device ("Temp"), else its short name ("CPU"); a pair's
+/// short name, before its rates' marks (none for every disk or adapter).
+pub fn usual_names(gauges: &[Gauge]) -> Vec<String> {
+    taskbar_groups(gauges, None)
+        .into_iter()
+        .zip(gauges)
+        .map(|(group, gauge)| match group.cells.as_slice() {
+            [cell] if !cell.name.is_empty() => cell.name.clone(),
+            [cell] => cell.label.clone(),
+            _ => gauge.short.clone(),
+        })
+        .collect()
+}
+
+/// The level of a pair's rate `index`: the faster carries the pair's (its
+/// limits are measured against the faster), the other none.
+pub fn pair_level(gauge: &Gauge, index: usize) -> Level {
+    let faster = gauge
+        .parts
+        .iter()
+        .enumerate()
+        .filter_map(|(at, part)| part.value.map(|value| (at, value)))
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(at, _)| at);
+    if faster == Some(index) {
+        gauge.level
+    } else {
+        Level::Normal
+    }
 }
 
 // ---- Desktop monitor grouping & text pieces -------------------------------------
@@ -1381,9 +1606,19 @@ mod tests {
         BatteryStats, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuInfo, GpuStats, Hardware,
         NicInfo, NicStats,
     };
+    use argus_core::monitors::Limit;
     use argus_core::{Snapshot, SystemStats};
     use serde_json::json;
     use std::sync::Arc;
+
+    /// The gauges with the built-in limits.
+    fn gauges(snapshot: Option<&Snapshot>, readings: &[Reading], bits: bool) -> Vec<Gauge> {
+        super::gauges(snapshot, readings, bits, &Thresholds::default())
+    }
+
+    fn high(gauge: &Gauge) -> bool {
+        gauge.level == Level::High
+    }
 
     fn gpu_info(name: &str, dedicated_total: u64) -> Arc<GpuInfo> {
         let mut info = GpuInfo::default();
@@ -1497,6 +1732,47 @@ mod tests {
     }
 
     #[test]
+    fn the_taskbar_writes_values_in_its_format_from_the_latest_samples() {
+        let readings = plain(&[Metric::Cpu, Metric::Disk, Metric::Network, Metric::CpuClock]);
+        let mut sample = snapshot();
+        let mut recent = Recent::default();
+        // At the default the values stay as written, while they are kept.
+        let mut shown = gauges(Some(&sample), &readings, false);
+        let written = shown.clone();
+        write_values(&mut shown, &ValueFormat::default(), &mut recent, Some(1));
+        assert_eq!(shown, written);
+        // Briefly: rates by their unit's first letter, a clock as ever.
+        let brief = ValueFormat {
+            brief: true,
+            ..ValueFormat::default()
+        };
+        let mut shown = gauges(Some(&sample), &readings, false);
+        write_values(&mut shown, &brief, &mut Recent::default(), None);
+        assert_eq!(texts(&shown[1]), ["3.0M", "1K"]);
+        assert_eq!(texts(&shown[2]), ["2K", "0K"]);
+        assert_eq!(shown[2].parts[0].widest, "999M");
+        assert_eq!(texts(&shown[3]), texts(&written[3]));
+        // The average of the latest three samples, each once; the level
+        // stays the latest sample's.
+        let steady = ValueFormat {
+            average: 3,
+            ..ValueFormat::default()
+        };
+        for (seq, cpu) in [(2, 30.), (3, 60.), (3, 60.), (4, 90.)] {
+            sample.system.cpu = cpu;
+            shown = gauges(Some(&sample), &readings, false);
+            write_values(&mut shown, &steady, &mut recent, Some(seq));
+        }
+        assert_eq!(texts(&shown[0]), ["60%"]);
+        assert!(high(&shown[0]));
+        // What a choice of format is shown on.
+        assert_eq!(
+            format_sample(false).iter().map(texts).collect::<Vec<_>>(),
+            [vec!["74%"], vec!["73%"], vec!["1.3 MB/s", "86 KB/s"]]
+        );
+    }
+
+    #[test]
     fn a_device_is_remembered_by_what_survives_replugging_and_restarts() {
         let disk = |index: u64| {
             json!({"index": index, "model": "Portable SSD", "size": 1000, "bus": "usb",
@@ -1545,12 +1821,12 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(texts(by(Metric::Cpu)), ["84%"]);
-        assert!(by(Metric::Cpu).high);
+        assert!(high(by(Metric::Cpu)));
         assert_eq!(by(Metric::Memory).fraction, Some(0.25));
-        assert!(!by(Metric::Memory).high);
+        assert!(!high(by(Metric::Memory)));
         assert_eq!(texts(by(Metric::Gpu)), ["12%"]);
         assert_eq!(texts(by(Metric::GpuMemory)), ["25%"]);
-        assert!(by(Metric::GpuTemperature).high);
+        assert!(high(by(Metric::GpuTemperature)));
         assert!((by(Metric::CpuTemperature).fraction.unwrap() - 0.612).abs() < 1e-6);
         assert_eq!(texts(by(Metric::Disk))[1], "1 KB/s");
         assert_eq!(texts(by(Metric::Network)), ["2 KB/s", "0 KB/s"]);
@@ -1582,9 +1858,9 @@ mod tests {
         assert!(texts(by(Metric::MemoryUsed))[0].ends_with(" GB"));
         assert_eq!(by(Metric::MemoryUsed).fraction, Some(0.25));
         assert_eq!(texts(by(Metric::DiskActive)), ["63%"]);
-        assert!(by(Metric::DiskTemperature).high);
+        assert!(high(by(Metric::DiskTemperature)));
         assert_eq!(texts(by(Metric::Battery)), ["18%"]);
-        assert!(by(Metric::Battery).high);
+        assert!(high(by(Metric::Battery)));
         let plugged = Snapshot {
             hardware: Hardware {
                 batteries: vec![BatteryStats {
@@ -1596,7 +1872,9 @@ mod tests {
             },
             ..Default::default()
         };
-        assert!(!gauges(Some(&plugged), &plain(&[Metric::Battery]), false)[0].high);
+        assert!(!high(
+            &gauges(Some(&plugged), &plain(&[Metric::Battery]), false)[0]
+        ));
         let budget = Snapshot {
             hardware: Hardware {
                 gpus: vec![GpuStats {
@@ -1620,7 +1898,7 @@ mod tests {
         assert!(
             empty
                 .iter()
-                .all(|gauge| gauge.fraction.is_none() && !gauge.high)
+                .all(|gauge| gauge.fraction.is_none() && gauge.level == Level::Normal)
         );
         let missing = empty[0].parts[0].text.clone();
         assert!(
@@ -1632,6 +1910,85 @@ mod tests {
     }
 
     #[test]
+    fn set_limits_colour_readings_and_a_pair_by_its_faster_rate() {
+        let snap = snapshot();
+        let set = Thresholds(
+            [
+                (
+                    "cpu".to_owned(),
+                    Limit {
+                        high: Some(90.),
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "gpuTemperature".to_owned(),
+                    Limit {
+                        critical: Some(80.),
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "network".to_owned(),
+                    Limit {
+                        high: Some(1000.),
+                        ..Default::default()
+                    },
+                ),
+            ]
+            .into(),
+        );
+        let shown = super::gauges(
+            Some(&snap),
+            &plain(&[
+                Metric::Cpu,
+                Metric::GpuTemperature,
+                Metric::Network,
+                Metric::CpuClock,
+            ]),
+            false,
+            &set,
+        );
+        let levels = shown.iter().map(|gauge| gauge.level).collect::<Vec<_>>();
+        assert_eq!(
+            levels,
+            [Level::Normal, Level::Critical, Level::High, Level::Normal]
+        );
+        assert_eq!(shown[1].value, Some(80.));
+        assert!(shown[3].bounds.is_none());
+        let cells = taskbar_groups(&shown, None)[2].cells.clone();
+        assert_eq!(
+            cells.iter().map(|cell| cell.level).collect::<Vec<_>>(),
+            [Level::High, Level::Normal]
+        );
+
+        // Held: amber only once it has stayed past the limit.
+        let held = Thresholds(
+            [(
+                "cpu".to_owned(),
+                Limit {
+                    hold: 3,
+                    ..Default::default()
+                },
+            )]
+            .into(),
+        );
+        let start = Instant::now();
+        let mut heat = Heat::default();
+        let mut cpu = super::gauges(Some(&snap), &plain(&[Metric::Cpu]), false, &held);
+        assert_eq!(cpu[0].level, Level::High);
+        settle(&mut heat, &mut cpu, start);
+        assert_eq!(cpu[0].level, Level::Normal);
+        let mut later = super::gauges(Some(&snap), &plain(&[Metric::Cpu]), false, &held);
+        settle(
+            &mut heat,
+            &mut later,
+            start + std::time::Duration::from_secs(3),
+        );
+        assert_eq!(later[0].level, Level::High);
+    }
+
+    #[test]
     fn the_taskbar_shows_single_values_by_name_and_rates_by_mark() {
         let snap = snapshot();
         let groups = taskbar_groups(
@@ -1640,7 +1997,7 @@ mod tests {
         );
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].cells.len(), 1);
-        assert!(groups[0].cells[0].high);
+        assert_eq!(groups[0].cells[0].level, Level::High);
         assert_eq!(groups[0].cells[0].widest, "100%");
         assert_eq!(groups[0].tone, TaskbarTone::Cpu);
         assert_eq!(groups[1].tone, TaskbarTone::Network);
@@ -1690,6 +2047,96 @@ mod tests {
         assert!(cells[0].run == cells[1].run && cells[1].run == cells[2].run);
         assert!(cells[2].run != cells[3].run && cells[3].run != cells[4].run);
         assert!(cells[4].run != cells[5].run);
+    }
+
+    #[test]
+    fn a_reading_of_its_own_name_goes_by_it_wherever_it_shows() {
+        let snap = snapshot();
+        let shown = gauges(
+            Some(&snap),
+            &plain(&[
+                Metric::Cpu,
+                Metric::CpuTemperature,
+                Metric::Network,
+                Metric::Memory,
+            ]),
+            false,
+        );
+        let text = |key: &str| argus_core::i18n::text(&format!("components.metric.{key}"));
+        // Without names: the parameter after its device, a pair's marks
+        // alone, else the short name.
+        assert_eq!(
+            usual_names(&shown),
+            [
+                text("cpu.short"),
+                text("cpuTemperature.tag"),
+                String::new(),
+                text("memory.short"),
+            ]
+        );
+        let names = BTreeMap::from([
+            ("cpuTemperature".to_owned(), "核心".to_owned()),
+            ("network".to_owned(), "Net".to_owned()),
+            // Not shown: nothing to name.
+            ("gpu".to_owned(), "dGPU".to_owned()),
+        ]);
+        let groups = with_names(taskbar_groups(&shown, None), &shown, &names);
+        let cells = |index: usize| {
+            groups[index]
+                .cells
+                .iter()
+                .map(|cell| (cell.label.as_str(), cell.name.as_str()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(cells(0), [(text("cpu.short").as_str(), "")]);
+        assert_eq!(cells(1), [("核心", "核心")]);
+        assert_eq!(cells(2), [("Net↓", ""), ("Net↑", "")]);
+        assert_eq!(cells(3), [(text("memory.short").as_str(), "")]);
+        // The reading keeps its run: still one device with the CPU's.
+        assert_eq!(groups[0].cells[0].run, groups[1].cells[0].run);
+    }
+
+    #[test]
+    fn a_pair_swapped_shows_the_other_way_up_each_rate_as_it_was() {
+        // CPU, memory and both rates, received the faster.
+        let mut shown = format_sample(false);
+        shown[2].level = Level::High;
+        let names = BTreeMap::from([("network".to_owned(), "Net".to_owned())]);
+        let cells = |swapped: &[&str]| {
+            let swapped = swapped.iter().map(|key| key.to_string()).collect();
+            with_swapped(
+                with_names(taskbar_groups(&shown, None), &shown, &names),
+                &shown,
+                &swapped,
+            )
+            .into_iter()
+            .map(|group| {
+                group
+                    .cells
+                    .into_iter()
+                    .map(|cell| (cell.label, cell.value, cell.level))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>()
+        };
+        let usual = cells(&[]);
+        let rate = |label: &str, at: usize, level| {
+            (label.to_owned(), shown[2].parts[at].text.clone(), level)
+        };
+        assert_eq!(
+            usual[2],
+            [rate("Net↓", 0, Level::High), rate("Net↑", 1, Level::Normal)]
+        );
+        // Sent above received, the faster still amber; a single value and a
+        // pair not shown stay as they are.
+        let swapped = cells(&["network", "cpu", "disk"]);
+        assert_eq!(
+            swapped[2],
+            [rate("Net↑", 1, Level::Normal), rate("Net↓", 0, Level::High)]
+        );
+        assert_eq!(swapped[..2], usual[..2]);
+        // Another adapter's pair is not this one.
+        assert_eq!(cells(&["network@nic:x"]), usual);
     }
 
     fn several() -> Snapshot {

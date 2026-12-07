@@ -24,6 +24,7 @@ const DASH_STRETCH: f64 = 0.25;
 // Include the clock's display lag and a few neighbouring samples. Geometry
 // beyond this margin cannot enter the plot before the next revision.
 const OVERSCAN: f64 = 0.125;
+pub(super) const LARGE_PLOT_PIXELS: f32 = 1024. * 1024.;
 
 pub(super) struct Input {
     pub(super) series: Arc<Vec<Series>>,
@@ -32,6 +33,7 @@ pub(super) struct Input {
     pub(super) min: f64,
     pub(super) max: f64,
     pub(super) fill: bool,
+    pub(super) curve_fade: Option<(f32, f32)>,
     pub(super) size: Size<Pixels>,
     pub(super) density: f32,
     pub(super) stroke: f32,
@@ -51,6 +53,7 @@ impl Input {
             min: plot.min,
             max: plot.max,
             fill: plot.fill,
+            curve_fade: plot.curve_fade,
             size,
             density,
             stroke: f32::from(theme::dimension("chartStrokeWidth")),
@@ -60,6 +63,27 @@ impl Input {
             ticks: plot.ticks.clone(),
             corner: plot.corner,
         }
+    }
+
+    /// Coverage can represent overlapping strokes and fills only when they
+    /// share one straight colour. Opacity remains part of each drawing operation.
+    fn coverage_color(&self) -> Option<[u8; 3]> {
+        if !cfg!(target_os = "windows") {
+            return None;
+        }
+        let rgb = |color: Hsla| {
+            let Rgba { r, g, b, .. } = color.into();
+            [r, g, b]
+        };
+        let mut colors = self
+            .series
+            .iter()
+            .map(|s| rgb(s.color))
+            .chain(self.ticks.iter().map(|(_, c)| rgb(*c)));
+        let color = colors.next()?;
+        colors
+            .all(|other| other == color)
+            .then(|| color.map(|channel| (channel * 255.).round() as u8))
     }
 }
 
@@ -94,6 +118,9 @@ pub(super) fn key(plot: &TimePlot, size: Size<Pixels>, density: f32) -> u64 {
         value.to_bits().hash(&mut key);
     }
     plot.fill.hash(&mut key);
+    plot.curve_fade
+        .map(|(start, end)| (start.to_bits(), end.to_bits()))
+        .hash(&mut key);
     plot.smooth.hash(&mut key);
     plot.corner.to_bits().hash(&mut key);
     plot.content().hash(&mut key);
@@ -126,6 +153,24 @@ pub(super) fn density(window: &Window) -> f32 {
         * theme::design()["layout"]["chartRasterScale"]
             .as_f64()
             .expect("chart raster scale") as f32
+}
+
+/// Tiny-skia antialiases the stroke at either density. Keep supersampling for
+/// small charts and avoid a fourfold pixel buffer for a large device viewport.
+pub(super) fn plot_density(
+    size: Size<Pixels>,
+    device_scale: f32,
+    preferred: f32,
+    large_layer: bool,
+) -> f32 {
+    let device_pixels = f32::from(size.width) * f32::from(size.height) * device_scale.powi(2);
+    if cfg!(target_os = "windows")
+        && (device_pixels >= LARGE_PLOT_PIXELS || (large_layer && device_pixels >= 256. * 256.))
+    {
+        preferred.min(device_scale)
+    } else {
+        preferred
+    }
 }
 
 pub(super) fn reduced_density(size: Size<Pixels>, scale: f32) -> f32 {
@@ -540,7 +585,8 @@ pub(super) struct Extent {
     pub(super) width: u32,
     pub(super) first_row: u32,
     pub(super) rows: u32,
-    pub(super) rgba_bytes: usize,
+    pub(super) coverage_color: Option<[u8; 3]>,
+    pub(super) pixel_bytes: usize,
     pub(super) working_bytes: usize,
 }
 
@@ -589,7 +635,13 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
     let y = |value: f64| {
         (height as f64 - (value - plot.min) / scale * (height - plot.stroke / 2.) as f64) as f32
     };
-    let (mut first, mut last) = (0f32, width);
+    // Keep small atlas allocations stable as a newly opened plot fills.
+    // For a large raster, omit wide stretches with no recorded samples.
+    let (mut first, mut last) = if width * height * plot.density.powi(2) >= LARGE_PLOT_PIXELS {
+        (f32::INFINITY, f32::NEG_INFINITY)
+    } else {
+        (0., width)
+    };
     let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
     for series in plot.series.iter() {
         // A band's lower edge takes rows too.
@@ -628,6 +680,7 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
         return None;
     }
     let mut density = plot.density;
+    let coverage_color = plot.coverage_color();
     for _ in 0..16 {
         // Keep a timestamp on the same texel phase across revisions. The
         // vertical crop starts on a whole texel and leaves filter support.
@@ -644,7 +697,19 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
         }
         if w <= MAX_DIMENSION && rows <= MAX_DIMENSION {
             let area = (w as usize).checked_mul(rows as usize)?;
-            let working_bytes = area.checked_mul(5)?; // BGRA plus concurrent band masks.
+            let (pixel_bytes, working_bytes) = if coverage_color.is_some() {
+                let workers = super::worker::thread_count(w, rows);
+                let (band_rows, painters) = super::worker::band_layout(w, rows, workers, true);
+                let scratch_rows = (band_rows * painters).min(rows as usize);
+                // One R8 output; only the simultaneously executing bands have
+                // temporary tiny-skia RGBA targets and optional gradient masks.
+                (
+                    area,
+                    area.checked_add((w as usize).checked_mul(scratch_rows)?.checked_mul(5)?)?,
+                )
+            } else {
+                (area.checked_mul(4)?, area.checked_mul(5)?)
+            };
             if working_bytes <= MAX_BUILD_BYTES {
                 return Some(Extent {
                     time,
@@ -653,7 +718,8 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
                     width: w,
                     first_row,
                     rows,
-                    rgba_bytes: area.checked_mul(4)?,
+                    coverage_color,
+                    pixel_bytes,
                     working_bytes,
                 });
             }

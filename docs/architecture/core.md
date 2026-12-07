@@ -1,6 +1,6 @@
 # 采集层 argus-core
 
-`crates/argus-core` 分为无条件编译的领域核心与 `#[cfg(windows)]` 系统采集及控制两层。采样结果以可序列化的快照提供给应用服务、界面与诊断示例，本页说明模块职责、诊断文案与示例程序。
+`crates/argus-core` 分为无条件编译的领域核心与 `#[cfg(windows)]` 系统采集及控制两层，领域模型通过 `aarch64-apple-darwin` 目标检查。采样结果以 `Snapshot` 提供给应用层、界面与诊断示例，本页说明模块职责、诊断文案与示例程序。
 
 ## 模块
 
@@ -20,6 +20,9 @@
 | `process/query.rs` | 在独立线程执行有时限的完整进程查询，两个缓冲区交替使用 | [查询线程与等待](core/process.md#查询线程与等待) |
 | `process/roster.rs` | 轻量名单：只含 PID、父 PID、实例序号与名称的身份快照 | [轻量名单](core/process.md#轻量名单) |
 | `process/facts.rs` | 在采样线程之外读取可选列所需的命令行、架构与提升状态 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
+| `process/priority.rs` | `IoPriority` 与 `MemoryPriority` 值类型，以及经查询句柄读取两者；进程操作以 `actions::IoPriority` 等名称引用 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
+| `process/disk.rs` | `#[cfg(windows)]` 把磁盘计数写入进程行（`fill` 与 `DiskRates`） | [磁盘读写](core/process.md#磁盘读写) |
+| `cycles.rs` | `CycleUsage`：按周期计数得出的 CPU 占用，系统统计、周期读取与进程采集共用 | [CPU 占用](core/process.md#cpu-占用) |
 | `cpu.rs` | `#[cfg(windows)]` 读取空闲计数与周期计数，校验处理器时钟 | [CPU 占用](core/process.md#cpu-占用) |
 | `system.rs` | 整机与各逻辑处理器的 CPU（均含内核时间）、内存、提交与缓存 | [CPU 占用](core/process.md#cpu-占用)、[内存](core/process.md#内存) |
 | `paths.rs` | `#[cfg(windows)]` 取得进程的映像路径并映射为 DOS 路径 | [映像路径](core/process.md#映像路径) |
@@ -35,27 +38,29 @@
 | `power.rs` | 估算每个进程的电源使用情况 | [电源使用情况](core/process.md#电源使用情况) |
 | `leaks.rs` | 识别句柄泄漏、子进程累积与长期空闲的实例 | [泄漏检测](core/process.md#泄漏检测) |
 | `leaks/series.rs` | 泄漏检测的计数序列：保留最近一小时，按分段最低值判断增长 | [泄漏检测](core/process.md#泄漏检测) |
-| `actions.rs` | 结构化 `ActionError`，以及 `InstancePolicy` 核对实例后的进程控制 | [进程操作](core/operations.md#进程操作) |
+| `actions.rs` | `InstancePolicy` 核对实例后的进程控制 | [进程操作](core/operations.md#进程操作) |
+| `error.rs` | 结构化的 `ActionError` 与 `HandleScanIssue`，由 `actions` 与 `handles` 重导出 | [进程操作](core/operations.md#进程操作) |
 | `memory_cleanup.rs` | 显式调用的工作集与低优先级待机页维护，结构化结果、进程内并发锁与冷却；不接入服务或自动策略 | [按需内存清理后端](core/memory-cleanup.md) |
 | `dump.rs` | `#[cfg(windows)]` 写出与系统任务管理器相同的完整内存转储 | [内存转储](core/operations.md#内存转储) |
 | `debugger.rs` | `#[cfg(windows)]` 启动 `AeDebug\Debugger` 登记的即时调试器 | [即时调试器](core/operations.md#即时调试器) |
 | `rules.rs` | 规则引擎：按程序名匹配，新进程出现时套用一次 | [自动规则](core/operations.md#自动规则) |
-| `services.rs` | 经服务控制管理器读取与控制服务 | [服务](core/operations.md#服务) |
+| `serde_intern.rs` | 反序列化夹具快照时的静态字符串驻留与弹性数值转换 | 无 |
+| `services.rs` | 经服务控制管理器读取与控制服务，定时清理过期配置缓存 | [服务](core/operations.md#服务) |
 | `startup.rs`、`startup/packaged.rs`、`startup/scheduled.rs` | 读取启动项与计划任务及其状态，启停或删除条目 | [启动项](core/operations.md#启动项) |
 | `sessions.rs` | 列出有用户登录的会话，注销用户 | [登录会话](core/operations.md#登录会话) |
 | `connections.rs` | TCP / UDP（IPv4 / IPv6）端点与所属进程；断开 IPv4 TCP 连接 | 无 |
 | `filelock.rs` | 经 Restart Manager 查找打开文件或加载 DLL 的进程 | [文件占用](core/operations.md#文件占用) |
 | `handles.rs` | 按需枚举 File 句柄，返回结构化 `HandleScanIssue` 与 `HandleFailure` | [文件占用](core/operations.md#文件占用) |
-| `history/` | 历史记录的录制、保存、维护与查询 | [历史记录](core/history.md#历史记录) |
-| `watch.rs`、`watch/` | 进程观察：记录各次运行，`WatchRecorder` 经 `ArcSwap` 解耦只读查询 | [进程观察](core/history.md#进程观察) |
+| `history/` | 历史记录的录制、保存、维护、索引空闲回收与查询 | [历史记录](core/history.md#历史记录) |
+| `history/watch.rs`、`history/watch/` | 进程观察：`WatchRecorder` 经 `ArcSwap` 目录表与按块共享快照解耦只读查询；`watch.rs` 以原路径重导出 | [进程观察](core/history.md#进程观察) |
 | `diagnostics.rs` | 诊断日志：原始错误码、错误类别与失败的路径 | [诊断与文案](#诊断与文案) |
 | `diagnostics/startup.rs` | 启动跟踪：记录各初始化阶段与设备查询的首次调用 | [诊断与文案](#诊断与文案) |
 | `i18n.rs` | 内嵌原生文案表，向宿主与界面层提供 `tr!` 查找宏 | [诊断与文案](#诊断与文案) |
-| `pdh.rs` | `#[cfg(windows)]` PDH 查询薄封装，供传感器与 GPU 进程采集共用 | 无 |
+| `pdh.rs` | `#[cfg(windows)]` PDH 查询薄封装，支持按值预筛通配实例与滑动窗口缓冲收缩 | [GPU 占用](core/process.md#gpu-占用) |
 | `privilege.rs` | `#[cfg(windows)]` 提权状态检查、启用 SeDebugPrivilege 与提高自身优先级 | 无 |
 | `theme.rs` | 系统个性化颜色（强调色）与 Windows 版本识别 | 无 |
-| `nt.rs` | `#[cfg(windows)]` 原生系统结构定义，布局按 phnt 头文件 x64 版本 | 无 |
-| `util.rs` | `#[cfg(windows)]` 共用句柄关闭、UTF-16 与时间换算、对齐缓冲区与 WinRT 激活 | 无 |
+| `nt.rs` | `#[cfg(windows)]` 原生系统结构与线程局部查询缓冲，布局按 phnt x64 版本 | 无 |
+| `util.rs` | `#[cfg(windows)]` 共用句柄关闭、UTF-16 与时间换算、`AlignedBuf` 与 WinRT 激活 | 无 |
 | `hardware/` | 性能页的设备数据 | [硬件采集](core/hardware.md) |
 
 ## 诊断与文案
@@ -65,6 +70,8 @@
 `diagnostics/startup.rs` 提供启动跟踪：宿主以 `--startup-trace` 启动（见[启动参数](../development/gpui/verification.md#启动参数)）或运行[启动诊断](../development/README.md#启动诊断)工具时，日志目标 `argus_startup` 才启用。每个阶段或设备查询只记录首次调用的开始、结束与耗时，原生调用另记返回码。阶段名与查询编号固定，不记录调用方的数据。
 
 `i18n.rs` 在编译时嵌入 `locales/*/native.json`，向外提供 `tr!` 宏按当前语言查找文案。进程级语言默认取父进程通过 `ARGUS_LOCALE` 传入的值，否则为 Windows 显示语言，宿主再按设置覆盖。
+
+`os_message.rs` 按错误码查询 Windows 系统消息，优先使用界面语言，查询顺序见[系统消息](../development/i18n.md#系统消息)。
 
 `argus-core` 自身的操作与扫描模块不直接调用 `tr!`，而是返回结构化的 `ActionError`、`HandleScanIssue` 与 `HandleFailure` 枚举。这些枚举仅提供诊断描述方法，在宿主与界面的边界统一译为本地化提示。
 

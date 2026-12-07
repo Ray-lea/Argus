@@ -19,6 +19,7 @@
     "restarting": "Restarting Windows Explorer…",
     "done": "Windows Explorer restarted. The desktop and taskbar are ready.",
     "recover": "Run Windows Explorer",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "Windows Explorer has exited or changed. Refresh the list and try again.",
       "unsupported": "This Explorer instance does not support a safe restart. It was not closed.",
@@ -68,7 +69,7 @@
   "danger": {
     "hint": "High-risk system privileges; running asks for confirmation first.",
     "title": "High-privilege warning",
-    "intro": "This task will start with privileges exempt from normal access checks and system file protection. Improper commands can damage Windows or cause data loss. Keep the classic rules in mind:",
+    "intro": "This task will run with the selected identity and privileges. It may change protected system resources. An incorrect command can damage Windows or cause data loss. Keep the classic rules in mind:",
     "rule1": "Respect the privacy of others.",
     "rule2": "Think before running, and verify the command and arguments.",
     "rule3": "With great power comes great responsibility.",

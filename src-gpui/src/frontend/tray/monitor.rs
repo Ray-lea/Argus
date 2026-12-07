@@ -102,6 +102,36 @@ impl Flyout {
             )
             .on_drop(cx.listener(|this, _: &Lifted, window, cx| this.finish_order(window, cx)));
         let displays = (!self.monitor.displays.is_empty()).then(|| self.display_choice(p, cx));
+        // The readings chosen that the taskbar has no room for, dashed
+        // below: how many.
+        let cut = self
+            .monitor
+            .kinds
+            .iter()
+            .flat_map(|kind| &kind.devices)
+            .flat_map(|device| &device.options)
+            .filter(|option| option.cut)
+            .count();
+        let note = (cut > 0).then(|| {
+            div()
+                .mt(px(ROW_PAD))
+                .mb(px(8. - ROW_PAD))
+                .px(px(8.))
+                .py(px(6.))
+                .rounded(px(4.))
+                .bg(p.hover)
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(theme::font(12.))
+                .text_color(p.muted)
+                .child(icon("InfoIcon", p.muted).size(px(14.)).flex_shrink_0())
+                .child(theme::counted(
+                    "components.taskbar.cut.note",
+                    cut as u64,
+                    &[],
+                ))
+        });
         let mut footer_button =
             |id: &'static str, glyph: &str, name: String, choice: TaskbarChoice| {
                 self.pressable(id, name.clone(), Ask::Taskbar(choice), p.hover, cx)
@@ -140,6 +170,7 @@ impl Flyout {
                             .mt(px(14.))
                             .mb(px(8. - ROW_PAD)),
                     )
+                    .children(note)
                     .child(readings),
             )
             .child(
@@ -688,14 +719,15 @@ fn kind_name<E: Styled + ParentElement>(base: E, kind: &PanelKind) -> E {
 }
 
 /// A reading's chip as it looks: a box checked in its device's colour, and
-/// its name.
-fn chip_face<E: Styled + ParentElement>(
+/// its name. One chosen that the taskbar has no room for is dashed and
+/// quieter, and says so.
+fn chip_face<E: Styled + ParentElement + IntoElement>(
     base: E,
     option: &PanelOption,
     tone: Hsla,
     p: Palette,
 ) -> E {
-    let on = option.on;
+    let (on, cut) = (option.on, option.cut);
     let check = div()
         .size(px(14.))
         .flex_shrink_0()
@@ -706,31 +738,39 @@ fn chip_face<E: Styled + ParentElement>(
         .map(|check| {
             if on {
                 check
-                    .bg(tone)
+                    .bg(if cut { tone.opacity(0.55) } else { tone })
                     .child(icon("CheckIcon", widgets::solid(p.flyout)).size(px(11.)))
             } else {
                 check.border_1().border_color(p.stroke_strong)
             }
         });
+    let tag = cut.then(|| {
+        div()
+            .text_size(theme::font(11.))
+            .text_color(p.faint)
+            .child(label("components.taskbar.cut.tag"))
+    });
     base.h(px(28.))
         .pl(px(7.))
         .pr(px(9.))
         .rounded(px(6.))
         .border_1()
-        .border_color(if on {
+        .when(cut, |chip| chip.border_dashed())
+        .border_color(if cut {
+            tone.opacity(0.8)
+        } else if on {
             tone.opacity(0.5)
         } else {
             p.stroke_strong
         })
-        .bg(if on {
-            tone.opacity(0.15)
-        } else {
-            p.control_face
-        })
+        .when(on && !cut, |chip| chip.bg(tone.opacity(0.15)))
+        .when(!on, |chip| chip.bg(p.control_face))
+        .when(cut, |chip| chip.text_color(p.muted))
         .flex()
         .items_center()
         .gap(px(5.))
         .text_size(theme::font(12.5))
         .child(check)
         .child(option.text.clone())
+        .children(tag)
 }

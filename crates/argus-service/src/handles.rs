@@ -246,10 +246,7 @@ fn run(
             Err(error) => {
                 report.summary.error = Some(HandleFailure::StartFailed {
                     code: error,
-                    path: crate::util::error_path(
-                        error,
-                        crate::install::directory().ok().as_deref(),
-                    ),
+                    path: crate::util::error_path(error, crate::layout::root().ok().as_deref()),
                 });
                 break;
             }

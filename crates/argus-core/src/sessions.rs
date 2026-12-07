@@ -284,8 +284,8 @@ mod native {
     /// when the user is in none of the sessions any more.
     pub fn sign_out(user: &str, domain: &str, sessions: &[u32]) -> Result<(), ActionError> {
         // Reported as the code alone, as the other failures here are: the
-        // interface shows it inside its own translated message.
-        let signed_in = enumerate().map_err(|code| ActionError::Os(format!("0x{code:08X}")))?;
+        // interface words it.
+        let signed_in = enumerate().map_err(ActionError::win32)?;
         let own = current_session();
         let targets = sessions_to_end(&signed_in, own, user, domain, sessions);
         if targets.is_empty() {
@@ -303,7 +303,7 @@ mod native {
                 return Err(if code == ERROR_ACCESS_DENIED {
                     ActionError::AccessDenied
                 } else {
-                    ActionError::Os(format!("0x{code:08X}"))
+                    ActionError::win32(code)
                 });
             }
         }

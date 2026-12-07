@@ -34,15 +34,17 @@ pub(super) const RESIZE: Duration = Duration::from_millis(240);
 /// The text sizes measured: header labels, header totals, cell text,
 /// group headings and the small counts beside a name.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(usize)]
 enum Role {
-    Label,
-    Total,
-    Cell,
-    Heading,
-    Badge,
+    Label = 0,
+    Total = 1,
+    Cell = 2,
+    Heading = 3,
+    Badge = 4,
     /// A command or path in the monospaced family, in the small size.
-    Mono,
+    Mono = 5,
 }
+const ROLE_COUNT: usize = 6;
 
 /// A column's widths before the table's room is shared out.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -68,7 +70,9 @@ impl Natural {
 pub(super) struct AutoWidths {
     /// Each measured column's widths, by key.
     pub natural: HashMap<&'static str, Natural>,
-    measured: HashMap<(Role, String), (f32, u64)>,
+    /// Measured text widths per `Role`, keyed by `String` so `&str` cache hits
+    /// never allocate a temporary `String`.
+    measured: [HashMap<String, (f32, u64)>; ROLE_COUNT],
     epoch: u64,
     /// The list last measured in full: another one is measured again.
     source: Weak<Vec<WidthRow>>,
@@ -514,7 +518,7 @@ pub(super) fn fill(columns: &[Share], room: f32) -> (Vec<f32>, Vec<f32>) {
 /// What a list column's header takes besides its label: the sort arrow, the
 /// cell's padding, the table's inset at its right (`HEADER_INSET`) and a
 /// filter's button in place of the right padding.
-pub(super) fn header_extra(page: &str, key: &str) -> f32 {
+pub(super) fn header_extra(page: Page, key: &str) -> f32 {
     let right = if column_filter(page, key).is_some() {
         FILTER_BUTTON + 4.
     } else {
@@ -527,8 +531,14 @@ impl AutoWidths {
     /// Measures every column anew (another text size or language).
     pub fn reset(&mut self) {
         self.natural.clear();
-        self.measured.clear();
+        for bucket in &mut self.measured {
+            bucket.clear();
+        }
         self.source = Weak::new();
+    }
+
+    fn measured_total(&self) -> usize {
+        self.measured.iter().map(HashMap::len).sum()
     }
 
     fn measure(
@@ -544,9 +554,12 @@ impl AutoWidths {
         if text.len() > 1024 {
             return 2400.;
         }
-        let text = text.replace(['\r', '\n', '\t'], " ");
-        let key = (role, text.clone());
-        if let Some((width, epoch)) = self.measured.get_mut(&key) {
+        let clean: Cow<'_, str> = if text.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\t')) {
+            Cow::Owned(text.replace(['\r', '\n', '\t'], " "))
+        } else {
+            Cow::Borrowed(text)
+        };
+        if let Some((width, epoch)) = self.measured[role as usize].get_mut(clean.as_ref()) {
             *epoch = self.epoch;
             return *width;
         }
@@ -558,23 +571,71 @@ impl AutoWidths {
             Role::Badge => 11.,
             Role::Mono => 12.,
         });
-        let mut run = theme::text_run(&text, theme::LABEL_WEIGHT, cx);
+        let mut run = theme::text_run(clean.as_ref(), theme::LABEL_WEIGHT, cx);
         if role == Role::Total {
-            run.font.family = theme::display_font(cx);
+            run.font.family = theme::display_font();
         } else if role == Role::Mono {
-            run.font.family = theme::mono_font(cx);
+            run.font.family = theme::mono_font();
         }
-        let width = f32::from(system.layout_line(&text, size, &[run], None).width).ceil();
-        if self.measured.len() >= 4096 {
+        let width = f32::from(system.layout_line(clean.as_ref(), size, &[run], None).width).ceil();
+        if self.measured_total() >= 4096 {
             let epoch = self.epoch;
-            self.measured
-                .retain(|_, (_, seen)| epoch.saturating_sub(*seen) <= 2);
-            if self.measured.len() >= 4096 {
-                self.measured.clear();
+            for bucket in &mut self.measured {
+                bucket.retain(|_, (_, seen)| epoch.saturating_sub(*seen) <= 2);
+            }
+            if self.measured_total() >= 4096 {
+                for bucket in &mut self.measured {
+                    bucket.clear();
+                }
             }
         }
-        self.measured.insert(key, (width, self.epoch));
+        self.measured[role as usize].insert(clean.into_owned(), (width, self.epoch));
         width
+    }
+
+    /// Measures `text` with ASCII digits replaced by `'8'` on a stack buffer
+    /// so cache hits never allocate a temporary `String`.
+    fn measure_figures(
+        &mut self,
+        text: &str,
+        role: Role,
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> f32 {
+        let bytes = text.as_bytes();
+        if bytes.len() <= 64 {
+            let mut buf = [0u8; 64];
+            for (dst, &src) in buf[..bytes.len()].iter_mut().zip(bytes) {
+                *dst = if src.is_ascii_digit() { b'8' } else { src };
+            }
+            // Replacing ASCII bytes `0x30..=0x39` with `0x38` in valid UTF-8
+            // preserves UTF-8 validity.
+            let mapped = std::str::from_utf8(&buf[..bytes.len()]).unwrap_or("");
+            return self.measure(mapped, role, system, cx);
+        }
+        let mapped = figures(text);
+        self.measure(&mapped, role, system, cx)
+    }
+
+    fn measure_u64(
+        &mut self,
+        mut value: u64,
+        role: Role,
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> f32 {
+        let mut buf = [0u8; 20];
+        let mut pos = buf.len();
+        loop {
+            pos -= 1;
+            buf[pos] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        let digits = std::str::from_utf8(&buf[pos..]).unwrap_or("0");
+        self.measure(digits, role, system, cx)
     }
 
     /// What a name cell takes, laid out as `NativeTable::name_cell` draws
@@ -608,7 +669,7 @@ impl AutoWidths {
                     + GAP
                     + self.measure(name.title, Role::Heading, system, cx)
                     + GAP
-                    + (self.measure(&count.to_string(), Role::Badge, system, cx) + 14.).max(22.);
+                    + (self.measure_u64(count, Role::Badge, system, cx) + 14.).max(22.);
             }
             NameShape::Process {
                 nested,
@@ -631,7 +692,7 @@ impl AutoWidths {
             + self.measure(name.title, Role::Cell, system, cx);
         if members > 1 {
             width +=
-                GAP + (self.measure(&members.to_string(), Role::Badge, system, cx) + 12.).max(20.);
+                GAP + (self.measure_u64(members as u64, Role::Badge, system, cx) + 12.).max(20.);
         }
         if let Some(note) = name.note {
             width += GAP + (self.measure(note, Role::Label, system, cx) + 26.).max(40.);
@@ -669,18 +730,19 @@ impl AutoWidths {
         system: &gpui_kit::gpui::WindowTextSystem,
         cx: &App,
     ) -> f32 {
-        let text = if numeric(field.kind) {
-            figures(text)
+        let content = if numeric(field.kind) {
+            self.measure_figures(text, Role::Cell, system, cx)
         } else {
-            text.to_owned()
+            self.measure(text, Role::Cell, system, cx)
         };
-        self.measure(&text, Role::Cell, system, cx) + CELL_PADDING * 2.
+        content + CELL_PADDING * 2.
     }
 
     /// What the row shown at `index` needs in `field`; the text is kept
     /// for the cell to draw.
     fn row_width(
         &mut self,
+        column_hint: Option<usize>,
         index: usize,
         field: &Field,
         contents: &mut Contents<'_>,
@@ -691,7 +753,11 @@ impl AutoWidths {
         if field.kind == CellKind::Name {
             return Some(self.name_width(Name::of(row, &contents.values.leaks), system, cx));
         }
-        let text = contents.values.get(index, row, field).text.clone();
+        let spec = match column_hint.filter(|&col| col > 0) {
+            Some(col) => contents.values.get_column(col, index, row, field),
+            None => contents.values.get(index, row, field),
+        };
+        let text = spec.text.clone();
         Some(self.text_width(field, &text, system, cx))
     }
 
@@ -700,6 +766,7 @@ impl AutoWidths {
     /// until the next.
     fn measured_widths(
         &mut self,
+        column_hint: Option<usize>,
         field: &Field,
         contents: &mut Contents<'_>,
         system: &gpui_kit::gpui::WindowTextSystem,
@@ -720,7 +787,7 @@ impl AutoWidths {
             return widths;
         }
         (0..contents.rows.len())
-            .filter_map(|index| self.row_width(index, field, contents, system, cx))
+            .filter_map(|index| self.row_width(column_hint, index, field, contents, system, cx))
             .collect()
     }
 
@@ -740,12 +807,11 @@ impl AutoWidths {
             .get(field.key)
             .map(String::as_str)
             .unwrap_or("");
-        let shown = if numeric(field.kind) {
-            figures(shown)
+        let mut total = if numeric(field.kind) {
+            self.measure_figures(shown, Role::Total, system, cx)
         } else {
-            shown.to_owned()
+            self.measure(shown, Role::Total, system, cx)
         };
-        let mut total = self.measure(&shown, Role::Total, system, cx);
         for text in total_envelope(field, contents.bits) {
             total = total.max(self.measure(&text, Role::Total, system, cx));
         }
@@ -767,7 +833,7 @@ impl AutoWidths {
                 required.max(self.measure(&text, Role::Cell, &system, cx) + CELL_PADDING * 2.);
         }
         for index in 0..contents.rows.len() {
-            if let Some(width) = self.row_width(index, field, &mut contents, &system, cx) {
+            if let Some(width) = self.row_width(None, index, field, &mut contents, &system, cx) {
                 required = required.max(width);
             }
         }
@@ -786,7 +852,8 @@ impl AutoWidths {
         if full {
             self.source = Arc::downgrade(contents.measured);
         }
-        for field in fields {
+        for (col_ix, field) in fields.iter().enumerate() {
+            let hint = Some(col_ix);
             let (header, total) = self.header_width(field, &contents, &system, cx);
             let (minimum, limit) = limits(field.key);
             let floor = header.max(total).max(minimum);
@@ -797,7 +864,7 @@ impl AutoWidths {
                 // unfolded or searched for later fit already; the visible
                 // ones in between can only widen it.
                 if full || current.is_none() {
-                    let widths = self.measured_widths(field, &mut contents, &system, cx);
+                    let widths = self.measured_widths(hint, field, &mut contents, &system, cx);
                     let all = widths.iter().copied().fold(0., f32::max);
                     let typical = stepped(typical(widths).clamp(floor, ceiling));
                     let all = stepped(all.clamp(floor, ceiling)).max(typical);
@@ -810,7 +877,7 @@ impl AutoWidths {
                     let mut natural = current.unwrap_or_default();
                     for index in contents.range.clone() {
                         if let Some(width) =
-                            self.row_width(index, field, &mut contents, &system, cx)
+                            self.row_width(hint, index, field, &mut contents, &system, cx)
                         {
                             natural.full = natural.full.max(stepped(width.clamp(floor, ceiling)));
                         }
@@ -828,12 +895,14 @@ impl AutoWidths {
                 // rarer, wider values; the others measure every row of each
                 // new list too.
                 if (full || current.is_none()) && bounds.is_empty() {
-                    for width in self.measured_widths(field, &mut contents, &system, cx) {
+                    for width in self.measured_widths(hint, field, &mut contents, &system, cx) {
                         required = required.max(width);
                     }
                 }
                 for index in contents.range.clone() {
-                    if let Some(width) = self.row_width(index, field, &mut contents, &system, cx) {
+                    if let Some(width) =
+                        self.row_width(hint, index, field, &mut contents, &system, cx)
+                    {
                         required = required.max(width);
                     }
                 }
@@ -879,18 +948,20 @@ impl AutoWidths {
     /// free text take what most rows need (`Natural::typical`); labels and
     /// figures what every row needs; the last column (`Track::Fill`) records
     /// what its longest value needs.
-    pub fn apply_list(&mut self, page: &str, fields: &[Field], entries: ListEntries<'_>, cx: &App) {
+    pub fn apply_list(&mut self, page: Page, fields: &[Field], entries: ListEntries<'_>, cx: &App) {
         self.epoch = self.epoch.wrapping_add(1);
         let system = gpui_kit::gpui::WindowTextSystem::new(cx.text_system().clone());
-        let measure_entry = |widths: &mut Self, shown: String, field: &Field| {
-            let (shown, role) = match field.kind {
-                CellKind::Mono | CellKind::MonoDim => (shown, Role::Mono),
-                kind if numeric(kind) || kind == CellKind::ServicePid => {
-                    (figures(&shown), Role::Cell)
+        let measure_entry = |widths: &mut Self, shown: &str, field: &Field| {
+            let content = match field.kind {
+                CellKind::Mono | CellKind::MonoDim => {
+                    widths.measure(shown, Role::Mono, &system, cx)
                 }
-                _ => (shown, Role::Cell),
+                kind if numeric(kind) || kind == CellKind::ServicePid => {
+                    widths.measure_figures(shown, Role::Cell, &system, cx)
+                }
+                _ => widths.measure(shown, Role::Cell, &system, cx),
             };
-            widths.measure(&shown, role, &system, cx) + CELL_PADDING * 2.
+            content + CELL_PADDING * 2.
         };
         for field in fields {
             let (minimum, limit) = match field.track {
@@ -908,7 +979,7 @@ impl AutoWidths {
                             self.service_name_width(entry, &system, cx)
                         } else {
                             let shown = entry_cell(ListEntry::Service(entry), field);
-                            measure_entry(self, shown, field)
+                            measure_entry(self, &shown, field)
                         }
                     })
                     .collect(),
@@ -919,7 +990,7 @@ impl AutoWidths {
                             self.startup_name_width(entry, &system, cx)
                         } else {
                             let shown = entry_cell(ListEntry::Startup(entry), field);
-                            measure_entry(self, shown, field)
+                            measure_entry(self, &shown, field)
                         }
                     })
                     .collect(),

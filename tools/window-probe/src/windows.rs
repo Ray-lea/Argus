@@ -29,7 +29,10 @@ use windows::{
             WindowsProgramming::QueryProcessCycleTime,
         },
         UI::{
-            HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
+            HiDpi::{
+                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
+                SetProcessDpiAwarenessContext,
+            },
             Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled},
             WindowsAndMessaging::*,
         },
@@ -42,6 +45,32 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 const TEST_JOB_COMMIT_LIMIT: usize = 2 * 1024 * 1024 * 1024;
+
+/// The client size a `size` command asks for, in physical pixels. Dimensions
+/// are logical pixels at the window's `dpi`, like a step file's `window` and
+/// the instance's own layout, rounded up so the window is never smaller than
+/// asked; with a trailing `px` they are physical pixels, for measurements of a
+/// fixed surface.
+fn client_size(value: &str, dpi: u32) -> Result<[i32; 2]> {
+    let mut words: Vec<&str> = value.split_whitespace().collect();
+    let physical = words.last() == Some(&"px");
+    if physical {
+        words.pop();
+    }
+    anyhow::ensure!(words.len() == 2, "size takes a width and a height");
+    let mut size = [0; 2];
+    for (slot, word) in size.iter_mut().zip(words) {
+        let length: u32 = word.parse()?;
+        anyhow::ensure!(length > 0, "size takes positive dimensions");
+        let length = if physical {
+            u64::from(length)
+        } else {
+            (u64::from(length) * u64::from(dpi)).div_ceil(96)
+        };
+        *slot = i32::try_from(length)?;
+    }
+    Ok(size)
+}
 
 /// The child was created suspended. Its only thread can start user code once
 /// the kernel has assigned the process to the limited job.
@@ -876,8 +905,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let timeout = if let Some(option) = args.windows(2).find(|pair| pair[0] == "--stop-after") {
         let seconds: f64 = option[1].parse().context("invalid owned test duration")?;
         anyhow::ensure!(
-            seconds.is_finite() && seconds > 0. && seconds <= 3570.,
-            "owned test duration must fit within one hour"
+            seconds.is_finite() && seconds > 0. && seconds <= 3. * 3600. - 30.,
+            "owned test duration must fit within three hours"
         );
         Duration::from_secs_f64(seconds + 30.)
     } else {
@@ -1022,7 +1051,7 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     println!(
         "{}",
-        serde_json::json!({"event":"started","pid":root,"unixMs":crate::unix_ms(),"powerThrottling":false,"priorityClass":unsafe { GetPriorityClass(windows::Win32::Foundation::HANDLE(child.as_raw_handle())) },"performanceCoreAffinity":affinity,"jobCommitLimit":TEST_JOB_COMMIT_LIMIT})
+        serde_json::json!({"event":"started","pid":root,"unixMs":crate::unix_ms(),"powerThrottling":false,"priorityClass":unsafe { GetPriorityClass(windows::Win32::Foundation::HANDLE(child.as_raw_handle())) },"performanceCoreAffinity":affinity,"jobCommitLimit":TEST_JOB_COMMIT_LIMIT,"logicalSize":true})
     );
     #[cfg(feature = "capture")]
     {
@@ -1157,7 +1186,7 @@ pub fn run(args: &[String]) -> Result<()> {
                     GetClientRect(search.hwnd, &mut rect).context("owned window client area")?;
                     println!(
                         "{}",
-                        serde_json::json!({"event":"shown","pid":search.pid,"uiThread":GetWindowThreadProcessId(search.hwnd,None),"hwnd":search.hwnd.0 as usize,"width":rect.right,"height":rect.bottom,"atMs":start.elapsed().as_millis()})
+                        serde_json::json!({"event":"shown","pid":search.pid,"uiThread":GetWindowThreadProcessId(search.hwnd,None),"hwnd":search.hwnd.0 as usize,"width":rect.right,"height":rect.bottom,"dpi":GetDpiForWindow(search.hwnd),"atMs":start.elapsed().as_millis()})
                     );
                 }
             }
@@ -1291,13 +1320,15 @@ pub fn run(args: &[String]) -> Result<()> {
                 if command == "watch" {
                     observer = Some(crate::frames::Observer::start(search.hwnd));
                 }
-                // record DIR MS [X Y W H]: every presented frame (cropped) for MS milliseconds.
+                // record [--from-first-frame] DIR MS [X Y W H]
                 #[cfg(feature = "capture")]
                 if let Some(rest) = command.strip_prefix("record ") {
+                    let from_first_frame = rest.starts_with("--from-first-frame ");
+                    let rest = rest.strip_prefix("--from-first-frame ").unwrap_or(rest);
                     let parts = rest.split_whitespace().collect::<Vec<_>>();
                     anyhow::ensure!(
                         parts.len() == 2 || parts.len() == 6,
-                        "record DIR MS [X Y W H]"
+                        "record [--from-first-frame] DIR MS [X Y W H]"
                     );
                     let numbers = parts[1..]
                         .iter()
@@ -1320,6 +1351,7 @@ pub fn run(args: &[String]) -> Result<()> {
                         parts[0].into(),
                         Duration::from_millis(u64::from(numbers[0])),
                         crop,
+                        from_first_frame,
                     ));
                     println!(
                         "{}",
@@ -1420,10 +1452,9 @@ pub fn run(args: &[String]) -> Result<()> {
                     )?;
                 }
                 if let Some(value) = command.strip_prefix("size ") {
-                    let size: Vec<i32> = value
-                        .split_whitespace()
-                        .map(str::parse)
-                        .collect::<std::result::Result<_, _>>()?;
+                    let dpi = GetDpiForWindow(search.hwnd);
+                    anyhow::ensure!(dpi > 0, "owned window DPI unavailable");
+                    let size = client_size(value, dpi)?;
                     let mut client = RECT::default();
                     let mut outer = RECT::default();
                     // When the window took its new size (SetWindowPos returns
@@ -1459,7 +1490,7 @@ pub fn run(args: &[String]) -> Result<()> {
                     );
                     println!(
                         "{}",
-                        serde_json::json!({"event":"resized","width":client.right,"height":client.bottom,"qpc100ns":set_at})
+                        serde_json::json!({"event":"resized","width":client.right,"height":client.bottom,"dpi":dpi,"qpc100ns":set_at})
                     );
                 }
                 if let Some(value) = command.strip_prefix("move ") {
@@ -1769,4 +1800,32 @@ fn print_window(hwnd: HWND) -> Result<(usize, usize, Vec<u8>)> {
         }
     }
     Ok((w, h, rgb))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::client_size;
+
+    #[test]
+    fn size_takes_logical_pixels_unless_marked_physical() {
+        // 100 % leaves the dimensions as they were.
+        assert_eq!(client_size("720 560", 96).unwrap(), [720, 560]);
+        assert_eq!(client_size("720 560", 120).unwrap(), [900, 700]);
+        assert_eq!(client_size("720 560", 144).unwrap(), [1080, 840]);
+        // 573 × 1.25 = 716.25: never smaller than asked.
+        assert_eq!(client_size("1000 573", 120).unwrap(), [1250, 717]);
+        assert_eq!(client_size("1240 800 px", 120).unwrap(), [1240, 800]);
+        assert_eq!(client_size(" 3840  2160 px ", 144).unwrap(), [3840, 2160]);
+        for bad in [
+            "720",
+            "720 560 480",
+            "720 0",
+            "-720 560",
+            "720 px",
+            "px 720 560",
+            "720 560 dip",
+        ] {
+            assert!(client_size(bad, 120).is_err(), "{bad}");
+        }
+    }
 }

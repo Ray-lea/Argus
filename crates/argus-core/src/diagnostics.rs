@@ -116,7 +116,7 @@ pub fn path(value: &Path) -> String {
 /// `value` with an account's profile folder named `<user>`: any folder right
 /// under `Users` on a drive or share but the shared ones, and `own` (this
 /// account's profile, which can have been moved elsewhere) wherever it is.
-fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
+pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
     use std::path::{Component, PathBuf};
     const SHARED: [&str; 4] = ["Public", "Default", "Default User", "All Users"];
     let parts: Vec<Component> = value.components().collect();
@@ -250,11 +250,20 @@ pub(crate) fn sample_phase<T>(phase: &'static str, sample: impl FnOnce() -> T) -
 /// payload. Deduplication is per failure, not a session-wide error ceiling.
 #[track_caller]
 pub fn warn(event: &'static str, detail: impl std::fmt::Display) {
+    warn_with_detail(event, detail, "");
+}
+
+/// Append measurements to admitted warnings without making them part of the repeat key.
+#[track_caller]
+pub(crate) fn warn_with_detail(
+    event: &'static str,
+    facts: impl std::fmt::Display,
+    extra: impl std::fmt::Display,
+) {
     if !log::log_enabled!(target: "argus_diagnostics", log::Level::Warn) {
         return;
     }
-    let detail = detail.to_string();
-    let key = format!("{event}: {detail}");
+    let key = format!("{event}: {facts}");
     let repeated = WARNINGS
         .lock()
         .unwrap()
@@ -262,7 +271,7 @@ pub fn warn(event: &'static str, detail: impl std::fmt::Display) {
         .admit(&key, Instant::now());
     if let Some(repeated) = repeated {
         let location = std::panic::Location::caller();
-        log::warn!(target: "argus_diagnostics", "{key}; source={}:{}; suppressed_repeats={repeated}", source_file(location.file()), location.line());
+        log::warn!(target: "argus_diagnostics", "{key}{extra}; source={}:{}; suppressed_repeats={repeated}", source_file(location.file()), location.line());
     }
 }
 
@@ -382,10 +391,10 @@ pub fn failure(text: &str) -> Cow<'static, str> {
     keywords(&text).into()
 }
 
-/// The Win32 code as Rust ("(os error 5)") and windows-rs ("(0x80070005)")
-/// print it, or as the service's error text shows it after the system's
-/// sentence ("Access is denied. (5)", "拒绝访问。（5）": `service.osError`,
-/// which leaves out Rust's suffix), also inside a longer message.
+/// The Win32 code as Rust ("(os error 5)"), windows-rs and the interface
+/// (`os_message`, "(0x80070005)") print it, or as earlier versions showed it
+/// after the system's sentence ("Access is denied. (5)", "拒绝访问。（5）"),
+/// also inside a longer message.
 fn os_error(text: &str) -> Option<u32> {
     let rust = text.match_indices("os error ").find_map(|(at, _)| {
         if joined(text, at) {

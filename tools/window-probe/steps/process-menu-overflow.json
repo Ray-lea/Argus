@@ -1,0 +1,57 @@
+{
+  "about": "在 309×312 逻辑像素的窗口中用 `rowMenu` 打开带已知路径的单进程菜单。用 `state.menuScroll` 检查滚动范围与视口，用 `menuWheel` 滚动到底，再用 `menuClick` 确认鼠标可打开末尾的“复制”子菜单。此步骤只使用模拟进程，不启动外部程序。",
+  "window": [309, 312],
+  "steps": [
+    {
+      "control": {
+        "page": "processes",
+        "view": "apps",
+        "details": "closed",
+        "motion": "off",
+        "pointerOutside": true,
+        "sample": {
+          "set": {
+            "/processes": [
+              {
+                "pid": 10001,
+                "createTime": 100,
+                "name": "Review.exe",
+                "path": "C:/Program Files/Contoso/Review.exe",
+                "cpu": 3,
+                "workingSet": 10485760
+              }
+            ]
+          }
+        }
+      },
+      "wait": 500
+    },
+    {
+      "control": { "rowMenu": 0 },
+      "inspect": "menu",
+      "label": "overflow-menu",
+      "expect": {
+        "state.open": true,
+        "state.items.12": "打开文件位置",
+        "state.items.13": "复制",
+        "state.menuScroll.withinViewport": true
+      },
+      "expectNot": { "state.menuScroll.maxY": 0 },
+      "capture": "overflow-menu"
+    },
+    {
+      "control": { "menuWheel": { "surface": "menu", "lines": -100 } },
+      "inspect": "menu",
+      "label": "menu-scrolled-to-bottom",
+      "expect": { "state.menuScroll.withinViewport": true },
+      "expectNot": { "state.menuScroll.offsetY": 0 }
+    },
+    {
+      "control": { "menuClick": { "surface": "menu", "index": 13 } },
+      "inspect": "menu",
+      "label": "bottom-menu-item-reachable-by-mouse",
+      "expect": { "state.open": true, "state.submenu": 13, "state.focus.in": "submenu" },
+      "capture": "bottom-menu-item"
+    }
+  ]
+}

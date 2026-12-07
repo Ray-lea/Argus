@@ -1,4 +1,4 @@
-import { language, translate } from "./i18n";
+import { join, language, month, translate } from "./i18n";
 import { dateLocale } from "@/lib/languages";
 export const DAY = 86400;
 export const base = Date.UTC(2026, 10, 3, 21, 36) / 1000;
@@ -21,13 +21,21 @@ export function monthDay(time: number) {
   if (language() === "zh") return d.getUTCMonth() + 1 + "月" + d.getUTCDate() + "日";
   return format("/md", { month: "short", day: "numeric" }).format(d);
 }
-export const momentLabel = (time: number, seconds = true) => monthDay(time) + " " + clock(time, seconds);
+// A date and a time of day, and spans, joined as the language writes them
+// (format.json `dateTime`, `range.times`, `range.dates`; `date_time`,
+// `times_span`, `dates_span`).
+export const dateTime = (date: string, time: string) => join("dateTime", { date, time });
+// Two times of one day.
+export const timesSpan = (from: string, to: string) => join("range.times", { from, to });
+// Ends that carry their own dates: two moments or two days.
+const datesSpan = (from: string, to: string) => join("range.dates", { from, to });
+export const momentLabel = (time: number, seconds = true) => dateTime(monthDay(time), clock(time, seconds));
 export const sameDay = (a: number, b: number) => Math.floor((base + a) / DAY) === Math.floor((base + b) / DAY);
 // A span of time, the date said once when both ends share it (`range_label`).
 export const rangeLabel = (from: number, to: number, seconds: boolean) =>
   sameDay(from, to)
-    ? momentLabel(from, seconds) + "–" + clock(to, seconds)
-    : momentLabel(from, seconds) + " – " + momentLabel(to, seconds);
+    ? timesSpan(momentLabel(from, seconds), clock(to, seconds))
+    : datesSpan(momentLabel(from, seconds), momentLabel(to, seconds));
 // A clock tick: the date at midnight or for whole days, else the time (`tick_label`).
 export const tickLabel = (time: number, step: number) =>
   step >= DAY || ((base + time) % DAY + DAY) % DAY === 0 ? monthDay(time) : clock(time, step < 60);
@@ -35,7 +43,7 @@ export const tickLabel = (time: number, step: number) =>
 export function edgeLabel(time: number, span: number, now: number) {
   if (span > 2 * DAY) return monthDay(time);
   if (sameDay(time, now)) return clock(time, span <= 900);
-  return monthDay(time) + " " + clock(time, false);
+  return momentLabel(time, false);
 }
 // A duration in words: "2 小时 5 分钟" (`duration_label`).
 export function durationLabel(seconds: number) {
@@ -58,9 +66,9 @@ export type Span = [number, number];
 // messages a pattern cannot tell apart ("{time} 的进程", "{range} 的进程").
 export const fill = (template: string, values: Record<string, string>) =>
   translate(template).replace(/\{(\w+)\}/g, (hole, key: string) => values[key] ?? hole);
-// A month as format.monthNames names it: a number in Chinese, an abbreviation elsewhere.
-export const monthName = (year: number, month: number) =>
-  language() === "zh" ? String(month + 1) : format("/m", { month: "short" }).format(Date.UTC(year, month, 15));
+// A month (0–11) as format.monthNames names it: a number in Chinese, Japanese and
+// Korean, an abbreviation elsewhere.
+export const monthName = (index: number) => month(index);
 
 // The simulated computer sleeps between 01:00 and 07:00 each day.
 export function asleep(time: number) {

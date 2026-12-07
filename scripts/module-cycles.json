@@ -1,0 +1,8 @@
+{
+  "crates/argus-core/src": [],
+  "crates/argus-service/src": [],
+  "crates/argus-app/src": [],
+  "crates/argus-view-logic/src": [],
+  "src-gpui/src": [],
+  "crates/argus-update-signature/src": []
+}

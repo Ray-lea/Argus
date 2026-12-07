@@ -7,9 +7,10 @@
 //! workflow), fetched from GitHub, the official mirror, or a GitHub proxy. The
 //! installer must carry a signature from the key in resources/app.json that also
 //! covers its version (the trusted comment's `version:`), so a proxy can
-//! withhold an update but not alter or downgrade one. The release notes the
-//! update dialog shows are signed the same way; notes that fail the check are
-//! not shown.
+//! withhold an update but not alter or downgrade one. Builds that list
+//! post-quantum keys also check the ML-DSA signature beside it
+//! (update_signature.rs). The release notes the update dialog shows are signed
+//! the same way; notes that fail the check are not shown.
 //!
 //! A downloaded installer is kept in the app's local data folder together
 //! with what the dialog shows about it, so it survives a restart. It is
@@ -17,15 +18,18 @@
 //! its version is installed.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::native_runtime::{Host, HostEvent, Url};
+use crate::update_signature::{SIGNATURE, Signatures, TrustedKeys, verify_update};
+use crate::update_state::{Inner, Ready};
+pub use crate::update_state::{InstallError, ReleaseEntry, UpdatePhase, UpdateStatus, Updates};
 use crate::update_transport::{Error, Update};
 use argus_core::tr;
+use argus_update_signature::{Arch, Artifact};
 use serde::{Deserialize, Serialize};
 
 use crate::settings::{UpdateChannel, UpdateRoute};
@@ -57,66 +61,15 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const MAX_NOTES_BYTES: usize = 512 * 1024;
 const MAX_RELEASES: usize = 50;
 
-/// One changelog entry, as changelog/zh-CN.md has it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReleaseEntry {
-    pub version: String,
-    /// `YYYY-MM-DD`.
-    pub date: String,
-    /// The entry's Markdown.
-    pub notes: String,
-    /// The entry in other languages, by locale (`de-DE`: changelog/de-DE.md).
-    /// Notes signed before 0.3 have none, those up to 0.4.0 English only.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub translations: BTreeMap<String, String>,
-}
-
-/// Lifecycle phase of the background updater.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum UpdatePhase {
-    Disabled,
-    #[default]
-    Idle,
-    Checking,
-    UpToDate,
-    Available,
-    Downloading,
-    Ready,
-    Installing,
-    Error,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct UpdateStatus {
-    pub state: UpdatePhase,
-    pub version: Option<String>,
-    /// Signed changelog entries of `version` and the releases before it,
-    /// newest first.
-    pub releases: Option<Vec<ReleaseEntry>>,
-    /// Release date, Unix ms.
-    pub date: Option<i64>,
-    pub received: u64,
-    /// The installer's size once known.
-    pub total: Option<u64>,
-    /// Why the last check failed, or why updates are disabled.
-    pub error: Option<String>,
-    /// Last finished check, Unix ms.
-    pub checked_at: Option<i64>,
-    /// Where the last answer came from: "GitHub" or the proxy's host.
-    pub source: Option<String>,
-    /// Not an installation (the standalone exe): updates are downloaded by hand.
-    pub portable: bool,
-}
-
 /// Release notes as a manifest carries them (`argus` in latest.json): the
-/// exact text that was signed, and its signature.
+/// exact text that was signed, and its signatures.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SignedNotes {
+pub(crate) struct SignedNotes {
     release_notes: String,
     signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pq_signature: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -134,140 +87,12 @@ struct Pending {
     /// The installer's file name in the updates folder.
     file: String,
     signature: String,
+    /// Kept by releases that check post-quantum signatures; older records have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pq_signature: Option<String>,
     date: Option<i64>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
-}
-
-/// The verified installer of `version`, on disk.
-#[derive(Clone)]
-struct Ready {
-    version: String,
-    path: PathBuf,
-    signature: String,
-}
-
-struct Inner {
-    status: UpdateStatus,
-    ready: Option<Ready>,
-    next_check: i64,
-    /// A check is running (`check`); there is never more than one.
-    checking: bool,
-    /// Bumped by `reset`: what a running check finds after that belongs to
-    /// the channel before, so it drops it and looks again.
-    generation: u64,
-}
-
-impl Inner {
-    fn new(status: UpdateStatus) -> Self {
-        Self {
-            status,
-            ready: None,
-            next_check: 0,
-            checking: false,
-            generation: 0,
-        }
-    }
-
-    /// Forgets the downloaded update (another channel), unless an installer
-    /// is starting. A check under way looks again once it ends, so meanwhile
-    /// the state says checking. Returns whether it forgot.
-    fn reset(&mut self) -> bool {
-        if matches!(
-            self.status.state,
-            UpdatePhase::Disabled | UpdatePhase::Installing
-        ) {
-            return false;
-        }
-        self.generation += 1;
-        self.ready = None;
-        self.next_check = 0;
-        self.status = UpdateStatus {
-            state: if self.checking {
-                UpdatePhase::Checking
-            } else {
-                UpdatePhase::Idle
-            },
-            portable: self.status.portable,
-            ..Default::default()
-        };
-        true
-    }
-
-    /// Starts a check unless one is running: its generation.
-    fn begin_check(&mut self) -> Option<u64> {
-        if self.checking {
-            return None;
-        }
-        self.checking = true;
-        Some(self.generation)
-    }
-
-    /// Ends a check of `generation`, or returns the generation to check again
-    /// for when a reset came meanwhile. Under the same lock as `reset`, so a
-    /// reset either reaches this check or finds none running and the caller
-    /// starts one.
-    fn end_check(&mut self, generation: u64) -> Option<u64> {
-        if self.generation != generation {
-            return Some(self.generation);
-        }
-        self.checking = false;
-        None
-    }
-
-    /// Whether what a check of `generation` found still applies: not after a
-    /// reset, and never while an installer is starting, whose state only the
-    /// install itself ends.
-    fn current(&self, generation: u64) -> bool {
-        self.generation == generation && self.status.state != UpdatePhase::Installing
-    }
-
-    /// Hands out the ready installer to run, now installing.
-    fn start_install(&mut self) -> Option<Ready> {
-        let ready = self
-            .ready
-            .clone()
-            .filter(|_| self.status.state == UpdatePhase::Ready)?;
-        self.status.state = UpdatePhase::Installing;
-        self.status.error = None;
-        Some(ready)
-    }
-
-    /// The installer did not start: offered again, with `error` unless the
-    /// administrator prompt was declined; or, `changed` on disk, dropped.
-    fn install_failed(&mut self, changed: bool, error: Option<String>) {
-        if self.status.state != UpdatePhase::Installing {
-            return;
-        }
-        if changed {
-            self.ready = None;
-            self.next_check = 0;
-            self.status.state = UpdatePhase::Error;
-        } else {
-            self.status.state = UpdatePhase::Ready;
-        }
-        self.status.error = error;
-    }
-}
-
-pub struct Updates(Mutex<Inner>);
-
-/// Why an update was not installed. `cancelled`: the administrator prompt
-/// was declined, which is no failure.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct InstallError {
-    pub cancelled: bool,
-    pub message: String,
-}
-
-impl InstallError {
-    fn failed(message: String) -> Self {
-        Self {
-            cancelled: false,
-            message,
-        }
-    }
 }
 
 fn now_ms() -> i64 {
@@ -276,12 +101,8 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-fn pubkey(_app: &Host) -> String {
-    argus_app::config::manifest()["updater"]["pubkey"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string()
-}
+/// What this machine's installer is signed as.
+const INSTALLER: Artifact = Artifact::Installer(Arch::current());
 
 /// Whether this image is a portable download rather than the installation:
 /// the installed argus.exe, or a copy made from it (an administrator start's,
@@ -513,8 +334,14 @@ fn sources(route: UpdateRoute, proxy: &str) -> Vec<ReleaseSource> {
     }
 }
 
+/// `url`, through the proxy prefix `source` if there is one. A prefix that
+/// makes no address was written into the settings by hand: Argus saves only
+/// those `normalize_proxy` accepts.
 fn via(url: &str, source: Option<&str>) -> Result<Url, String> {
-    Url::parse(&format!("{}{url}", source.unwrap_or_default())).map_err(|e| e.to_string())
+    Url::parse(&format!("{}{url}", source.unwrap_or_default())).map_err(|_| match source {
+        Some(_) => tr!("updater.proxyInvalid"),
+        None => tr!("updater.addressInvalid"),
+    })
 }
 
 /// Checks that a proxy prefix is an https URL the GitHub URL can follow.
@@ -540,14 +367,59 @@ fn describe(e: &Error) -> String {
             tr!("updater.signatureFailed")
         }
         Error::ReleaseNotFound => tr!("updater.notFound"),
-        Error::Reqwest(e) if e.is_timeout() => tr!("updater.timeout"),
-        Error::Reqwest(e) if e.is_connect() => tr!("updater.connectFailed"),
-        other => other.to_string(),
+        Error::Reqwest(e) => RequestFailure::of(e).text(),
     }
 }
 
-/// What the diagnostic log records for a failed signature check.
-const SIGNATURE: &str = "signature or certificate validation failed";
+/// What kept a request to a release source from its answer, as far as
+/// reqwest tells it: said in the interface's words, never in reqwest's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestFailure {
+    Timeout,
+    /// The server's name did not resolve.
+    Dns,
+    /// No connection, a failed TLS handshake included: reqwest tells the
+    /// two apart only through the TLS crate's own error type.
+    Connect,
+    /// The server answered with an error status.
+    Status(u16),
+    /// The answer broke off or could not be read.
+    Interrupted,
+    Redirects,
+    Other,
+}
+
+impl RequestFailure {
+    fn of(e: &reqwest::Error) -> Self {
+        if e.is_timeout() {
+            Self::Timeout
+        } else if e.is_dns() {
+            Self::Dns
+        } else if e.is_connect() {
+            Self::Connect
+        } else if let Some(status) = e.status() {
+            Self::Status(status.as_u16())
+        } else if e.is_body() || e.is_decode() {
+            Self::Interrupted
+        } else if e.is_redirect() {
+            Self::Redirects
+        } else {
+            Self::Other
+        }
+    }
+
+    fn text(self) -> String {
+        match self {
+            Self::Timeout => tr!("updater.timeout"),
+            Self::Dns => tr!("updater.dnsFailed"),
+            Self::Connect => tr!("updater.connectFailed"),
+            Self::Status(code) => tr!("updater.httpStatus", code = code),
+            Self::Interrupted => tr!("updater.interrupted"),
+            Self::Redirects => tr!("updater.redirects"),
+            Self::Other => tr!("updater.requestFailed"),
+        }
+    }
+}
 
 /// What the log records about an updater error: fixed English words, never
 /// the interface text from `describe` (in Chinese it classifies as nothing
@@ -605,60 +477,31 @@ fn signature_error(e: &Error) -> bool {
     matches!(e, Error::Minisign | Error::MissingSignedVersion)
 }
 
-/// Checks a minisign signature and the version it was signed for (the
-/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
-/// for the log only.
-pub(crate) fn verify_signed(
-    data: &[u8],
-    signature: &str,
-    pubkey: &str,
-    version: &str,
-) -> Result<(), &'static str> {
-    use base64::Engine;
-    use minisign_verify::{PublicKey, Signature};
-    let failed = || SIGNATURE;
-    // Tauri stores both as base64 of the minisign text files.
-    let text = |base64: &str| {
-        base64::engine::general_purpose::STANDARD
-            .decode(base64.trim())
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(failed)
-    };
-    let key = PublicKey::decode(&text(pubkey)?).map_err(|_| failed())?;
-    let signature = Signature::decode(&text(signature)?).map_err(|_| failed())?;
-    key.verify(data, &signature, true).map_err(|_| failed())?;
-    // Only now is the trusted comment, and the version in it, known to be signed.
-    let signed = signature
-        .trusted_comment()
-        .split('\t')
-        .find_map(|field| field.strip_prefix("version:"));
-    match signed {
-        Some(v) if v.trim_start_matches('v') == version.trim_start_matches('v') => Ok(()),
-        _ => Err(failed()),
-    }
-}
-
 /// The signed release notes a manifest carries, if any.
-fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
+pub(crate) fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
     raw.get("argus")
         .and_then(|value| serde_json::from_value(value.clone()).ok())
 }
 
-/// The changelog entries in signed notes, once they pass the signature. The
+/// The changelog entries in signed notes, once they pass the signatures. The
 /// error is for the log only.
-fn open_notes(
+pub(crate) fn open_notes(
     notes: &SignedNotes,
-    pubkey: &str,
+    keys: &TrustedKeys,
     version: &str,
 ) -> Result<Vec<ReleaseEntry>, &'static str> {
     if notes.release_notes.len() > MAX_NOTES_BYTES {
         return Err(SIGNATURE);
     }
-    verify_signed(
+    let signatures = Signatures {
+        minisign: &notes.signature,
+        pq: notes.pq_signature.as_deref(),
+    };
+    verify_update(
         notes.release_notes.as_bytes(),
-        &notes.signature,
-        pubkey,
+        signatures,
+        keys,
+        Artifact::ReleaseNotes,
         version,
     )?;
     let payload: NotesPayload =
@@ -675,11 +518,11 @@ fn open_notes(
 /// pass the signature.
 fn notes_for(
     signed: Option<&SignedNotes>,
-    pubkey: &str,
+    keys: &TrustedKeys,
     version: &str,
 ) -> Option<Vec<ReleaseEntry>> {
     let signed = signed?;
-    match open_notes(signed, pubkey, version) {
+    match open_notes(signed, keys, version) {
         Ok(releases) => Some(releases),
         Err(e) => {
             log::warn!("release notes rejected: {e}");
@@ -688,14 +531,10 @@ fn notes_for(
     }
 }
 
-async fn find(
-    app: &Host,
-    channel: UpdateChannel,
-    source: &ReleaseSource,
-) -> Result<Option<Update>, Failed> {
+async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<Update>, Failed> {
     crate::update_transport::check(
         source.manifest(channel).map_err(Failed::address)?,
-        &pubkey(app),
+        &TrustedKeys::embedded(),
         MANIFEST_TIMEOUT,
     )
     .await
@@ -755,7 +594,7 @@ async fn check_once(app: &Host, generation: u64) {
     let mut causes = Vec::new();
     let mut found = None;
     for (index, source) in sources.iter().enumerate() {
-        match find(app, settings.update_channel, source).await {
+        match find(settings.update_channel, source).await {
             Ok(update) => {
                 found = Some((index, update));
                 break;
@@ -808,9 +647,8 @@ async fn check_once(app: &Host, generation: u64) {
     };
 
     log::info!("update available");
-    let key = pubkey(app);
     let signed = signed_notes(&update.raw_json);
-    let releases = notes_for(signed.as_ref(), &key, &update.version);
+    let releases = notes_for(signed.as_ref(), &TrustedKeys::embedded(), &update.version);
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
     let mut already = false;
     let mut portable = false;
@@ -897,6 +735,7 @@ async fn check_once(app: &Host, generation: u64) {
                     channel: settings.update_channel,
                     file: String::new(),
                     signature: update.signature.clone(),
+                    pq_signature: update.pq_signature.clone(),
                     date,
                     signed_notes: signed.clone().filter(|_| releases.is_some()),
                     source: Some(host.clone()),
@@ -985,7 +824,7 @@ fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String>
     let name = file_name(&pending.version).ok_or_else(|| tr!("updater.invalidVersion"))?;
     fs::create_dir_all(&dir).map_err(|e| {
         argus_core::diagnostics::file_failure("update cache directory creation", &dir, &e);
-        e.to_string()
+        argus_core::os_message::io_error(&e)
     })?;
     let path = dir.join(&name);
     write_new(&path, bytes)?;
@@ -1005,6 +844,7 @@ fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String>
         version: pending.version,
         path,
         signature: pending.signature,
+        pq_signature: pending.pq_signature,
     })
 }
 
@@ -1028,7 +868,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
                 ),
             );
             let _ = fs::remove_file(&partial);
-            e.to_string()
+            argus_core::os_message::io_error(&e)
         })
 }
 
@@ -1076,14 +916,18 @@ fn restore(app: &Host) {
         return;
     };
     let path = dir.join(&pending.file);
-    let key = pubkey(app);
+    let keys = TrustedKeys::embedded();
+    let signatures = Signatures {
+        minisign: &pending.signature,
+        pq: pending.pq_signature.as_deref(),
+    };
     let size = match fs::read(&path)
         .map_err(|e| {
             argus_core::diagnostics::file_failure("kept update read", &path, &e);
             Cow::Owned(argus_core::diagnostics::io(&e))
         })
         .and_then(|bytes| {
-            verify_signed(&bytes, &pending.signature, &key, &pending.version)
+            verify_update(&bytes, signatures, &keys, INSTALLER, &pending.version)
                 .map(|_| bytes.len() as u64)
                 .map_err(Cow::from)
         }) {
@@ -1094,7 +938,7 @@ fn restore(app: &Host) {
             return;
         }
     };
-    let releases = notes_for(pending.signed_notes.as_ref(), &key, &pending.version);
+    let releases = notes_for(pending.signed_notes.as_ref(), &keys, &pending.version);
     update_status(app, |inner| {
         // A check that already got further wins, and a reset (another
         // channel) meanwhile removed the installer.
@@ -1105,6 +949,7 @@ fn restore(app: &Host) {
             version: pending.version.clone(),
             path,
             signature: pending.signature.clone(),
+            pq_signature: pending.pq_signature.clone(),
         });
         inner.status = UpdateStatus {
             state: UpdatePhase::Ready,
@@ -1197,19 +1042,21 @@ enum Failure {
 }
 
 impl Failure {
-    /// An io error's text carries its code ("(os error 5)") in any language.
+    /// Rust's text for an io error carries its code ("(os error 5)") in any
+    /// language. What it shows is looked up in the interface language where Windows has
+    /// it; what it logs keeps only the code.
     fn io(e: &std::io::Error) -> Self {
-        let shown = e.to_string();
         Self::Other {
-            logged: argus_core::diagnostics::failure(&shown),
-            shown,
+            logged: argus_core::diagnostics::failure(&e.to_string()),
+            shown: argus_core::os_message::io_error(e),
         }
     }
 
     /// A Windows error's message is in the system's language; its code is not.
     fn system(e: &windows::core::Error) -> Self {
+        let code = e.code().0 as u32;
         Self::Other {
-            shown: e.message(),
+            shown: argus_core::os_message::hresult_text(code),
             logged: argus_core::diagnostics::failure(&format!("{:#010x}", e.code().0 as u32)),
         }
     }
@@ -1249,7 +1096,12 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
         argus_core::diagnostics::file_failure("update installer read", &ready.path, &e);
         return Failure::io(&e);
     }
-    if verify_signed(&bytes, &ready.signature, &pubkey(app), &ready.version).is_err() {
+    let signatures = Signatures {
+        minisign: &ready.signature,
+        pq: ready.pq_signature.as_deref(),
+    };
+    let keys = TrustedKeys::embedded();
+    if verify_update(&bytes, signatures, &keys, INSTALLER, &ready.version).is_err() {
         return Failure::Changed;
     }
     drop(bytes);
@@ -1281,14 +1133,7 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
         };
     }
     drop(file);
-    // std::process::exit skips RunEvent::Exit.
-    crate::window_state::flush();
-    crate::disk_reads::finish();
-    crate::shutdown_all(app);
-    crate::stop_network_session();
-    crate::frontend::flush_preferences();
-    log::logger().flush();
-    std::process::exit(0);
+    crate::exit_now(app)
 }
 
 /// Whether the app was relaunched by an update started from the tray; clears the marker.
@@ -1379,6 +1224,85 @@ mod tests {
         assert_eq!(ReleaseSource::GitHub.label(), "GitHub");
     }
 
+    /// A proxy written into the settings by hand that makes no address is
+    /// told in the interface's words, not the URL parser's.
+    #[test]
+    fn a_proxy_that_makes_no_address_is_told_as_such() {
+        crate::catalog::register();
+        let source = ReleaseSource::Proxy("contoso proxy/".into());
+        let error = source.manifest(UpdateChannel::Stable).unwrap_err();
+        assert_eq!(error, tr!("updater.proxyInvalid"));
+        assert_ne!(error, "updater.proxyInvalid");
+        assert_eq!(source.label(), "proxy");
+    }
+
+    /// Every kind of failed request has a text of its own in the interface's
+    /// words, an error status with its code, never reqwest's English.
+    #[test]
+    fn a_failed_request_is_told_in_the_interfaces_words() {
+        crate::catalog::register();
+        let kinds = [
+            RequestFailure::Timeout,
+            RequestFailure::Dns,
+            RequestFailure::Connect,
+            RequestFailure::Status(404),
+            RequestFailure::Interrupted,
+            RequestFailure::Redirects,
+            RequestFailure::Other,
+        ];
+        let texts = kinds.map(RequestFailure::text);
+        for (i, (kind, text)) in kinds.iter().zip(&texts).enumerate() {
+            assert!(!text.starts_with("updater."), "{kind:?} has no text");
+            assert!(!texts[..i].contains(text), "{kind:?} is told like another");
+        }
+        assert!(RequestFailure::Status(503).text().contains("503"));
+        // A request that cannot be built fails at once, offline.
+        let error = reqwest::Client::new()
+            .get("not an address")
+            .build()
+            .unwrap_err();
+        assert_eq!(RequestFailure::of(&error), RequestFailure::Other);
+        let error = Error::Reqwest(error);
+        assert_ne!(describe(&error), error.to_string());
+    }
+
+    /// An error status from the server, as a proxy that lacks a file
+    /// answers, is told by its code.
+    #[test]
+    fn an_error_status_is_told_by_its_code() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+        });
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = runtime.block_on(async {
+            reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(format!("http://{address}/"))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(RequestFailure::of(&error), RequestFailure::Status(404));
+    }
+
     #[test]
     fn mirrored_manifests_and_installers_fall_back_to_the_same_upstream_version() {
         let version = "1.2.3-beta.1";
@@ -1455,11 +1379,9 @@ mod tests {
         assert_eq!(file_name(""), None);
     }
 
-    // Signed with a throwaway key (`tauri signer generate`), never a release key.
-    const TEST_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJDNkMyMzZCOTYwN0Q2MTAKUldRUTFnZVdheU5zTElwbGNISW5BM004RDlaYWhmZ1ZRNkFONXFqdmI0YnY1dnZTMnFhWWdiU3gK";
-    const DATA: &[u8] = b"argus signed data";
-    /// `DATA`, signed for version 1.2.3.
-    const DATA_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUTFnZVdheU5zTExIN1c3aUMxUE10KzNRblg5eWwvb1J3aFUyZ1VTR1AvdVdTVkxKU1NvL2VRSldYd1FuMjFOUCt6V1dZRmNMNllOM3dwOWdWM3Y2SDRFY2tPekxTM0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTg2NDc3CWZpbGU6ZGF0YS5iaW4JdmVyc2lvbjoxLjIuMwpqVW1oV3FjNEMvSnFqdHJ3bjFYOVVEMlQ3RnY4TVE4eUg2WVN4YXhQeGtTSWhkWXk5SkZ6cFlVaU1LQUNpSGZyYmUwLy9YWHRjYWFOYmhuM0Ixd2hBdz09Cg==";
+    // Signed with throwaway keys, never a release key.
+    use crate::update_signature::tests::{DATA, DATA_SIG, TEST_KEY, keys, pq_key};
+    use crate::update_signature::verify_signed;
     /// `DATA`, signed without a version.
     const DATA_SIG_UNVERSIONED: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUTFnZVdheU5zTEUvbURUZlN0SGlaRGdENVVoNkhHR0N2WDhFeTNQTXc4d2w1YWowTER1QmpvL0pNck51L3YxTmkwOUtid0ZWa0tmL1JxRFA2MlFXR3pBU3IwNGhXUWd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTg2NDgwCWZpbGU6ZGF0YS5iaW4KMW56UFRSTUlyNC9wcFI5aS8wd09xcVZPemp5K2c2VFVwU09CMWRpelpEMlFlSG0yc1ZEMnoxanNYcmROUUd4VFhKeTM2YkxhRTRyMjQyOUFuM0lHRGc9PQo=";
     const NOTES: &str = r####"{"version":"1.2.3","releases":[{"version":"1.2.3","date":"2026-10-20","notes":"### Fixes\n\n- A fix"},{"version":"1.2.2","date":"2026-10-01","notes":"- Older"}]}"####;
@@ -1477,26 +1399,29 @@ mod tests {
         assert!(verify_signed(DATA, "not base64", TEST_KEY, "1.2.3").is_err());
     }
 
+    fn notes(text: &str, pq_signature: Option<String>) -> SignedNotes {
+        SignedNotes {
+            release_notes: text.into(),
+            signature: NOTES_SIG.into(),
+            pq_signature,
+        }
+    }
+
     #[test]
     fn release_notes_show_only_when_signed() {
-        let signed = SignedNotes {
-            release_notes: NOTES.into(),
-            signature: NOTES_SIG.into(),
-        };
-        let releases = open_notes(&signed, TEST_KEY, "1.2.3").unwrap();
+        let keys = keys(None, false);
+        let signed = notes(NOTES, None);
+        let releases = open_notes(&signed, &keys, "1.2.3").unwrap();
         assert_eq!(releases.len(), 2);
         assert_eq!(releases[0].version, "1.2.3");
         assert_eq!(releases[1].notes, "- Older");
-        assert!(open_notes(&signed, TEST_KEY, "1.2.4").is_err());
+        assert!(open_notes(&signed, &keys, "1.2.4").is_err());
 
-        let altered = SignedNotes {
-            release_notes: NOTES.replace("A fix", "A fiX"),
-            signature: NOTES_SIG.into(),
-        };
-        assert!(open_notes(&altered, TEST_KEY, "1.2.3").is_err());
-        assert!(notes_for(Some(&signed), TEST_KEY, "1.2.3").is_some());
-        assert!(notes_for(Some(&altered), TEST_KEY, "1.2.3").is_none());
-        assert!(notes_for(None, TEST_KEY, "1.2.3").is_none());
+        let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
+        assert!(open_notes(&altered, &keys, "1.2.3").is_err());
+        assert!(notes_for(Some(&signed), &keys, "1.2.3").is_some());
+        assert!(notes_for(Some(&altered), &keys, "1.2.3").is_none());
+        assert!(notes_for(None, &keys, "1.2.3").is_none());
 
         let manifest = serde_json::json!({
             "version": "1.2.3",
@@ -1504,7 +1429,51 @@ mod tests {
         });
         let found = signed_notes(&manifest).unwrap();
         assert_eq!(found.release_notes, NOTES);
+        assert_eq!(found.pq_signature, None);
         assert!(signed_notes(&serde_json::json!({ "version": "1.2.3" })).is_none());
+    }
+
+    #[test]
+    fn release_notes_carry_their_post_quantum_signature() {
+        let pq = pq_key();
+        let required = keys(Some(&pq), true);
+        let signature = pq
+            .sign(Artifact::ReleaseNotes, "1.2.3", NOTES.as_bytes())
+            .unwrap();
+        let manifest = serde_json::json!({
+            "version": "1.2.3",
+            "argus": { "releaseNotes": NOTES, "signature": NOTES_SIG, "pqSignature": signature },
+        });
+        let found = signed_notes(&manifest).unwrap();
+        assert!(open_notes(&found, &required, "1.2.3").is_ok());
+        // An installer's signature does not vouch for the notes.
+        let installer = pq.sign(INSTALLER, "1.2.3", NOTES.as_bytes()).unwrap();
+        assert!(open_notes(&notes(NOTES, Some(installer)), &required, "1.2.3").is_err());
+        assert!(open_notes(&notes(NOTES, None), &required, "1.2.3").is_err());
+        // Until they are required, notes without one still show.
+        assert!(open_notes(&notes(NOTES, None), &keys(Some(&pq), false), "1.2.3").is_ok());
+    }
+
+    #[test]
+    fn kept_installer_records_keep_their_signatures() {
+        // Written by a release before post-quantum signatures: still read.
+        let old: Pending = serde_json::from_str(
+            r#"{"version":"1.2.3","channel":"stable","file":"Argus_1.2.3_x64-setup.exe","signature":"s","date":null,"signedNotes":null,"source":null}"#,
+        )
+        .unwrap();
+        assert_eq!(old.pq_signature, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("pqSignature"));
+        let kept = Pending {
+            pq_signature: Some("pq".into()),
+            signed_notes: Some(notes(NOTES, Some("notes pq".into()))),
+            ..old
+        };
+        let again: Pending = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
+        assert_eq!(again.pq_signature.as_deref(), Some("pq"));
+        assert_eq!(
+            again.signed_notes.unwrap().pq_signature.as_deref(),
+            Some("notes pq")
+        );
     }
 
     #[test]
@@ -1540,12 +1509,9 @@ mod tests {
             verify_signed(DATA, DATA_SIG, TEST_KEY, "1.2.4"),
             Err(SIGNATURE)
         );
-        let altered = SignedNotes {
-            release_notes: NOTES.replace("A fix", "A fiX"),
-            signature: NOTES_SIG.into(),
-        };
+        let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
         assert_eq!(
-            open_notes(&altered, TEST_KEY, "1.2.3").err(),
+            open_notes(&altered, &keys(None, false), "1.2.3").err(),
             Some(SIGNATURE)
         );
 
@@ -1573,6 +1539,7 @@ mod tests {
             version: version.into(),
             path: PathBuf::from(version),
             signature: String::new(),
+            pq_signature: None,
         });
         inner
     }

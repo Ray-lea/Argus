@@ -16,6 +16,7 @@
   },
   "devices": {
     "hide": "Hide {name}",
+    "switch": "Switch device",
     "shown": "Shown devices",
     "diskOrder": {
       "title": "Disk order",
@@ -567,6 +568,8 @@
     "noLimit": "Not active",
     "limitActive": "Active",
     "limitOccurred": "Previously active",
+    "limitDetail": "{reason}: {state}",
+    "limitDetailOccurred": "{reason}: {state} ({occurred})",
     "limitReasons": {
       "power": "Power limit",
       "thermal": "Thermal limit",

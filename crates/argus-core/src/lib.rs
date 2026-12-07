@@ -10,6 +10,7 @@ pub mod collector;
 pub mod connections;
 #[cfg(windows)]
 mod cpu;
+mod cycles;
 #[cfg(windows)]
 pub mod debugger;
 pub mod details;
@@ -18,6 +19,7 @@ pub mod diagnostics;
 pub mod disk_process;
 #[cfg(windows)]
 pub mod dump;
+mod error;
 pub mod filelock;
 pub mod gpu_process;
 pub mod handles;
@@ -33,6 +35,7 @@ pub mod monitors;
 pub mod net_process;
 #[cfg(windows)]
 mod nt;
+pub mod os_message;
 #[cfg(windows)]
 mod package;
 #[cfg(windows)]

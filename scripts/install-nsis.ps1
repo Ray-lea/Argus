@@ -50,26 +50,16 @@ for ($attempt = 1; $attempt -le 3; $attempt++) {
   }
 }
 
-if ($downloaded) {
-  $proc = Start-Process -FilePath $setup -ArgumentList "/S" -WindowStyle Hidden -Wait -PassThru
-  Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
-  if ($proc.ExitCode -ne 0) {
-    throw "NSIS silent installer exited with code $($proc.ExitCode)"
-  }
-} else {
-  Write-Warning "Falling back to package manager for NSIS 3.13..."
-  $installed = $false
-  if (Get-Command choco.exe -ErrorAction SilentlyContinue) {
-    choco install nsis --version=3.13 -y --no-progress
-    if ($LASTEXITCODE -eq 0) { $installed = $true }
-  }
-  if (-not $installed -and (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
-    winget install --id NSIS.NSIS --exact --version 3.13 --architecture x86 --accept-package-agreements --accept-source-agreements --silent
-    if ($LASTEXITCODE -eq 0) { $installed = $true }
-  }
-  if (-not $installed) {
-    throw "Failed to install NSIS 3.13 from SourceForge, Chocolatey, and WinGet."
-  }
+# No package-manager fallback: the NSIS stubs and plugins end up inside the
+# signed installer, so only the pinned bytes are installed. Chocolatey and
+# WinGet fetch the same file from SourceForge anyway.
+if (-not $downloaded) {
+  throw "Failed to download NSIS 3.13 with the pinned SHA-256 from SourceForge."
+}
+$proc = Start-Process -FilePath $setup -ArgumentList "/S" -WindowStyle Hidden -Wait -PassThru
+Remove-Item -LiteralPath $setup -Force -ErrorAction SilentlyContinue
+if ($proc.ExitCode -ne 0) {
+  throw "NSIS silent installer exited with code $($proc.ExitCode)"
 }
 
 $compiler = Find-Makensis

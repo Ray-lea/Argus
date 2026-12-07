@@ -133,6 +133,34 @@ impl ShapePool {
 pub(super) struct ShapePoolHandle(Rc<RefCell<ShapePool>>);
 
 impl ShapePoolHandle {
+    pub(super) fn run_buffer_bytes(
+        &self,
+        seen: &mut std::collections::HashSet<*const gpui_kit::gpui::LineLayout>,
+    ) -> usize {
+        let pool = self.0.borrow();
+        let mut bytes = 0;
+        for shape in pool.active.values().chain(pool.warm.values()) {
+            let line = &shape.line.unwrapped_layout;
+            if seen.insert(Arc::as_ptr(line)) {
+                bytes += line.runs.capacity() * size_of::<gpui_kit::gpui::ShapedRun>();
+                bytes += line
+                    .runs
+                    .iter()
+                    .map(|r| r.glyphs.capacity() * size_of::<gpui_kit::gpui::ShapedGlyph>())
+                    .sum::<usize>();
+            }
+        }
+        bytes
+    }
+
+    pub(super) fn generation_sizes(&self) -> [(usize, usize); 2] {
+        let pool = self.0.borrow();
+        [
+            (pool.active.len(), pool.active.capacity()),
+            (pool.warm.len(), pool.warm.capacity()),
+        ]
+    }
+
     pub(super) fn clear(&self) {
         self.0.borrow_mut().clear();
     }
@@ -167,6 +195,13 @@ pub(super) struct CachedTextLayout(Rc<RefCell<(Option<InlineStyleSig>, TextLayou
 impl Default for CachedTextLayout {
     fn default() -> Self {
         Self(Rc::new(RefCell::new((None, TextLayout::default()))))
+    }
+}
+
+#[cfg(test)]
+impl CachedTextLayout {
+    pub(super) fn ptr_eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -207,14 +242,6 @@ impl Prepainted for CachedInlineText {
 impl PlainStyled for CachedInlineText {
     fn plain_style(&mut self) -> &mut StyleRefinement {
         &mut self.style
-    }
-}
-
-impl IntoElement for CachedInlineText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
@@ -416,14 +443,6 @@ pub(super) struct Placed {
     /// The text's own box: its line is aligned within it.
     bounds: Bounds<Pixels>,
     align: TextAlign,
-}
-
-impl IntoElement for CellText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for CellText {

@@ -3,12 +3,13 @@
     "tray": "System tray",
     "desktop": "Desktop monitor",
     "taskbar": "Taskbar monitor",
+    "thresholds": "Thresholds",
     "planned": "More components"
   },
   "tray": {
     "icon": {
       "title": "Tray icon",
-      "desc": "Trend shows the latest CPU samples as columns, Share lights a grid of dots for the current usage, and Number shows the percentage; all three turn amber from 80%. Runner moves the cat at a pace set by CPU usage and colors it by memory use: amber from 70%, red from 90%.",
+      "desc": "Trend shows the latest CPU samples as columns, Share lights a grid of dots for the current usage, and Number shows the percentage; all three turn amber or red at the CPU usage thresholds, amber from 80% by default. Runner moves the cat at a pace set by CPU usage and colors it by memory use: amber from 70%, red from 90%.",
       "logo": "App icon",
       "load": "Trend",
       "share": "Share",
@@ -34,6 +35,7 @@
   "metrics": {
     "title": "Readings shown",
     "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
+    "taskbarDesc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device. To rename a chosen reading on the taskbar, point to it and click ⋯ beside it. For disk and network rates, ⇅ swaps which of the two is on top.",
     "group": {
       "cpu": "CPU",
       "memory": "Memory",
@@ -241,7 +243,7 @@
     },
     "color": {
       "title": "Value color",
-      "desc": "Values in Labels match the taskbar text by default, or use each device's color; high values still turn amber.",
+      "desc": "Values in Labels match the taskbar text by default, or use each device's color; high values still turn amber, and critical ones red.",
       "ink": "Plain",
       "tone": "Colored"
     },
@@ -255,6 +257,120 @@
     "opacity": {
       "title": "Opacity",
       "desc": "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through."
+    },
+    "format": {
+      "title": "Number format",
+      "desc": "How the taskbar monitor writes its values; the desktop monitor is not affected.",
+      "standard": {
+        "title": "Standard",
+        "desc": "As on the desktop monitor"
+      },
+      "compact": {
+        "title": "Compact",
+        "desc": "Rates by their unit's first letter"
+      },
+      "steady": {
+        "title": "Steady",
+        "desc": "Average of the latest 3 samples"
+      },
+      "custom": "Custom",
+      "unfold": "Show options",
+      "fold": "Hide options",
+      "brief": {
+        "title": "Rate style",
+        "desc": "Brief rates drop B and /s, keeping only the unit's first letter."
+      },
+      "megabytes": {
+        "title": "Smallest rate unit",
+        "desc": "With {unit}, rates below 1 {unit} show in {unit} too.",
+        "auto": "Auto"
+      },
+      "decimals": {
+        "title": "Decimals",
+        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
+        "auto": "Auto",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Percent sign",
+        "desc": "When hidden, percents show as numbers alone.",
+        "show": "Show",
+        "hide": "Hide"
+      },
+      "average": {
+        "title": "Smoothing",
+        "desc": "Shows the average of the latest samples; sampling, thresholds and history are unaffected.",
+        "off": "Off",
+        "two": "Average of 2",
+        "three": "Average of 3"
+      },
+      "summary": {
+        "brief": "Brief rates",
+        "megabytes": "At least {unit}",
+        "whole": "Whole numbers",
+        "tenths": "1 decimal",
+        "bare": "No % sign"
+      }
+    },
+    "name": {
+      "open": "Rename on the taskbar",
+      "label": "Name on the taskbar",
+      "hint": "Only for the taskbar monitor, up to {max} characters. Leave empty to use the default name.",
+      "preview": "Taskbar preview",
+      "reset": "Restore default name",
+      "shown": "“{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "No room on the taskbar for {count} more reading",
+        "other": "No room on the taskbar for {count} more readings"
+      },
+      "hint": "Right-click to reorder or remove readings",
+      "note": {
+        "one": "No room on the taskbar: {count} dashed reading is not shown",
+        "other": "No room on the taskbar: {count} dashed readings are not shown"
+      },
+      "tag": "Not shown"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperature",
+        "clock": "Clock",
+        "power": "Power",
+        "used": "In use",
+        "available": "Available",
+        "committed": "Committed",
+        "memory": "Memory",
+        "read": "Read",
+        "write": "Write",
+        "connection": "Connection",
+        "kind": "Type",
+        "link": "Link speed"
+      },
+      "received": "Received",
+      "sent": "Sent",
+      "busiestDisk": "Busiest: {disk}",
+      "rest": {
+        "one": "{count} more process",
+        "other": "{count} more processes"
+      },
+      "idle": "No process is using it",
+      "allDiskRates": "Application rates are totals across all disks.",
+      "allNetworkRates": "Application rates are totals across all network adapters.",
+      "networkUnavailable": "Per-process network traffic data is unavailable.",
+      "more": "More actions",
+      "performance": "Open in Performance",
+      "history": "View history"
+    },
+    "swap": {
+      "label": "Swap the order",
+      "undo": "Restore the default order"
+    },
+    "font": {
+      "title": "Font",
+      "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
+      "unsuitable": "The font {name} cannot show the readings. The default font is in use."
     }
   },
   "planned": {
@@ -279,5 +395,20 @@
     "rightPanel": "Right-click: open the quick panel",
     "rightMenu": "Right-click: open the menu",
     "update": "Version {version}"
+  },
+  "thresholds": {
+    "title": "High and critical",
+    "desc": "Values turn amber at High and red at Critical, on the desktop and taskbar monitors alike; the tray icon follows the CPU usage row. Hold: a value changes color only after staying past a threshold this long, and changes back once a little inside it again.",
+    "reading": "Reading",
+    "now": "Now",
+    "high": "High",
+    "critical": "Critical",
+    "hold": "Hold",
+    "atOnce": "At once",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Restore defaults",
+    "resetAll": "Restore all defaults",
+    "note": "Disk temperature follows the warning temperature the disk reports, or 70 °C without one; battery charge counts only on battery power; network rates have no threshold unless one is set."
   }
 }

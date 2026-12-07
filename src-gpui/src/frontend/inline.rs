@@ -58,14 +58,6 @@ pub(super) struct InlineText {
     slots: Vec<(Range<usize>, Size<Pixels>)>,
 }
 
-impl IntoElement for InlineText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for InlineText {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -309,7 +301,7 @@ fn room_word(width: Pixels, size: Pixels, font: &Font, window: &Window) -> Strin
             };
             let width = window
                 .text_system()
-                .layout_line(&c.to_string(), size, &[run], None)
+                .layout_line(c.to_string(), size, &[run], None)
                 .width;
             (c, f32::from(width))
         })

@@ -70,6 +70,7 @@
     "customMenu": "Custom…"
   },
   "now": "Now",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "Live",
     "onTitle": "Pause following the latest readings",
@@ -219,6 +220,7 @@
     "every": "Reading every {seconds} s",
     "frame": "5-second record",
     "average": "Average",
+    "allGpus": "Use across all GPUs (not recorded per GPU)",
     "hint": "Click to pin · Right-click for the latest · Esc to clear",
     "otherPrograms": {
       "one": "{count} other program",

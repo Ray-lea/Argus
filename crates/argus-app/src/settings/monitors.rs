@@ -1,6 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, MONITOR_OPACITIES, Metric, Reading,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle,
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
+    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat, font_family, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -125,12 +128,22 @@ pub struct TaskbarMonitorPatch {
     pub colored: Option<bool>,
     pub opacity: Option<u8>,
     pub display: Option<String>,
+    pub format: Option<ValueFormat>,
+    /// Every reading's own name, in place of those saved.
+    pub names: Option<BTreeMap<String, String>>,
+    /// Every pair of rates shown the other way up, in place of those saved.
+    pub swapped: Option<BTreeSet<String>>,
+    /// The family to set the text in; empty for the default.
+    pub font: Option<String>,
 }
 
 impl TaskbarMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .format
+                .is_none_or(|format| (1..=MAX_AVERAGE).contains(&format.average))
     }
 
     pub fn merge(&mut self, newer: Self) {
@@ -164,6 +177,18 @@ impl TaskbarMonitorPatch {
         if newer.display.is_some() {
             self.display = newer.display;
         }
+        if newer.format.is_some() {
+            self.format = newer.format;
+        }
+        if newer.names.is_some() {
+            self.names = newer.names;
+        }
+        if newer.swapped.is_some() {
+            self.swapped = newer.swapped;
+        }
+        if newer.font.is_some() {
+            self.font = newer.font;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -196,6 +221,66 @@ impl TaskbarMonitorPatch {
         }
         if let Some(display) = self.display {
             monitor.display = display;
+        }
+        if let Some(format) = self.format {
+            monitor.format = format.sanitized();
+        }
+        if let Some(names) = self.names {
+            monitor.names = taskbar_names(&names);
+        }
+        if let Some(swapped) = self.swapped {
+            monitor.swapped = taskbar_swapped(&swapped);
+        }
+        if let Some(font) = self.font {
+            monitor.font = font_family(&font).unwrap_or_default();
+        }
+    }
+}
+
+/// Changes to the limits: those of a metric (`Metric::name`) set, or put
+/// back to the built-in ones (none); `reset` first puts back all of them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ThresholdsPatch {
+    pub reset: bool,
+    pub limits: BTreeMap<String, Option<Limit>>,
+}
+
+impl ThresholdsPatch {
+    /// Only metrics with limits, and limits that can be used as given.
+    pub fn valid(&self) -> bool {
+        self.limits
+            .keys()
+            .all(|name| Metric::LIMITED.iter().any(|metric| metric.name() == *name))
+            && self
+                .limits
+                .values()
+                .flatten()
+                .all(|limit| limit.sanitized() == *limit)
+    }
+
+    pub fn merge(&mut self, newer: Self) {
+        if newer.reset {
+            // Putting all back makes the changes before it moot.
+            *self = newer;
+        } else {
+            self.limits.extend(newer.limits);
+        }
+    }
+
+    pub fn apply(self, thresholds: &mut Thresholds) {
+        if self.reset {
+            thresholds.0.clear();
+        }
+        for (name, limit) in self.limits {
+            match limit.filter(|limit| *limit != Limit::default()) {
+                Some(limit) => {
+                    thresholds.0.insert(name, limit);
+                }
+                None => {
+                    thresholds.0.remove(&name);
+                }
+            }
         }
     }
 }

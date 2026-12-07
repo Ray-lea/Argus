@@ -42,12 +42,13 @@ fn fraction(elapsed: Duration, length: Duration) -> f32 {
 /// `left` after it began to. A dialog closed while still coming in recedes
 /// from where its entrance had got to.
 pub(super) fn pose(entered: Duration, left: Option<Duration>) -> Pose {
+    let entered = entered.saturating_sub(left.unwrap_or_default());
     let mut scale = 1. - (1. - SMALL) * (1. - settle(fraction(entered, ENTER_SCALE)));
     let mut opacity = fraction(entered, ENTER_FADE);
     let mut settled = entered >= ENTER_SCALE;
     let mut gone = false;
     if let Some(left) = left {
-        scale *= 1. - (1. - SMALL) * settle(fraction(left, EXIT_SCALE));
+        scale -= (scale - SMALL) * settle(fraction(left, EXIT_SCALE));
         opacity *= 1. - fraction(left, EXIT_FADE);
         settled = false;
         gone = left >= EXIT_FADE;
@@ -95,7 +96,7 @@ mod tests {
         for entered in (0..400).step_by(7) {
             for left in [None, Some(0), Some(40), Some(90), Some(200)] {
                 let value = pose(ms(entered), left.map(ms)).value;
-                assert!(value.scale_x <= 1. && value.scale_x >= 0.96 * 0.96 - 1e-6);
+                assert!(value.scale_x <= 1. && value.scale_x >= 0.96 - 1e-6);
                 assert!((0. ..=1.).contains(&value.opacity));
             }
         }
@@ -103,9 +104,14 @@ mod tests {
 
     #[test]
     fn closing_during_the_entrance_starts_from_where_it_was() {
-        let entering = pose(ms(40), None).value;
-        let leaving = pose(ms(40), Some(ms(0))).value;
-        assert_eq!(entering.opacity, leaving.opacity);
-        assert_eq!(entering.scale_x, leaving.scale_x);
+        for close in [8, 40, 120] {
+            let mut previous = pose(ms(close), None).value;
+            assert_eq!(pose(ms(close), Some(ms(0))).value, previous);
+            for left in 1..=100 {
+                let next = pose(ms(close + left), Some(ms(left))).value;
+                assert!(next.opacity <= previous.opacity && next.scale_x <= previous.scale_x);
+                previous = next;
+            }
+        }
     }
 }

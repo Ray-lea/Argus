@@ -2,7 +2,7 @@
 
 本页是 Argus 全部文档的索引。初次使用从[快速入门](start/quick-start.md)开始；日常操作见[使用指南](guide/README.md)，参与开发见[开发指南](development/README.md)。
 
-项目介绍与下载指引：[简体中文](../README.md) · [繁體中文](../README.zh-TW.md) · [English](../README.en.md) · [Español](../README.es.md) · [Deutsch](../README.de.md) · [日本語](../README.ja.md) · [한국어](../README.ko.md) · [Français](../README.fr.md) · [Русский](../README.ru.md)。详细文档使用中文。
+项目介绍与下载指引：[简体中文](../README.md) · [繁體中文](../readme/README.zh-TW.md) · [English](../readme/README.en.md) · [Español](../readme/README.es.md) · [Deutsch](../readme/README.de.md) · [日本語](../readme/README.ja.md) · [한국어](../readme/README.ko.md) · [Français](../readme/README.fr.md) · [Русский](../readme/README.ru.md)。详细文档使用中文。
 
 ## 入门
 
@@ -29,6 +29,7 @@
   - [替换系统任务管理器](guide/settings/task-manager.md)：开启与恢复、安全软件的拦截、更新与卸载
   - [动画](guide/settings/animation.md)：窗口过渡、界面与曲线动画，以及硬件加速和渲染 GPU
   - [数据与历史](guide/settings/data.md)：刷新间隔、单位，以及历史记录的内容、上限与保存位置
+  - [AI 访问](guide/settings/ai-access.md)：AI 客户端经 MCP 只读查询、客户端配置、可查询与不提供的数据
   - [规则](guide/settings/rules.md)：程序启动时自动设置优先级或效率模式
   - [更新](guide/settings/updates.md)：检查与安装更新、新版本的提示、Star 提醒与旧版升级
 - [统计口径](guide/metrics.md)：内存、GPU、磁盘计数与电源使用情况的统计方法

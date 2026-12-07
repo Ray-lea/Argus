@@ -8,19 +8,19 @@ use gpui_kit::component::dialog::Dialog;
 use widgets::{Field, Tone};
 
 impl Desktop {
-    pub(in crate::frontend) fn visibility_rules(&self, page: &str) -> Option<Rules> {
-        (matches!(page, "processes" | "network") && self.prefs.get(preference(page), false))
+    pub(in crate::frontend) fn visibility_rules(&self, page: Page) -> Option<Rules> {
+        (matches!(page, Page::Processes | Page::Network) && self.prefs.get(preference(page), false))
             .then(|| Rules::load(&self.prefs))
     }
 
     pub(in crate::frontend) fn visibility_controls(&self, cx: &Context<Self>) -> AnyElement {
-        let active = self.prefs.get(preference(&self.nav.page), false);
-        let key = preference(&self.nav.page);
+        let active = self.prefs.get(preference(self.nav.page), false);
+        let key = preference(self.nav.page);
         let p = self.nav.palette;
         let title = label("processes.visibility.toggle");
         let hint = label(if active {
             "processes.visibility.show"
-        } else if self.nav.page == "network" {
+        } else if self.nav.page == Page::Network {
             "processes.visibility.networkHint"
         } else {
             "processes.visibility.processHint"

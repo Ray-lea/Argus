@@ -85,6 +85,7 @@ for (const dir of ["docs", "website", "resources", "."]) {
     if (!name) return dir === "docs" && schedule(false);
     const file = localPath(join(root, name));
     if (siteSources.has(file)) schedule(true);
-    else if (isDocument(file) || (dir === "docs" && !name.includes("."))) schedule(false);
+    else if (isDocument(file) || file.startsWith("docs/images/") || (dir === "docs" && !name.includes(".")))
+      schedule(false);
   });
 }

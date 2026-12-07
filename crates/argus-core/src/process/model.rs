@@ -99,8 +99,8 @@ pub struct ProcessRow {
     /// Efficiency mode (EcoQoS) is on, set by the app itself or by a user.
     pub efficiency: bool,
     /// None when the process can't be queried.
-    pub io_priority: Option<crate::actions::IoPriority>,
-    pub memory_priority: Option<crate::actions::MemoryPriority>,
+    pub io_priority: Option<super::priority::IoPriority>,
+    pub memory_priority: Option<super::priority::MemoryPriority>,
     /// Owns a taskbar window, which puts it under "Apps" (see `app_windows`).
     pub app_window: bool,
     /// Windows component identity for display grouping, not an action safety check.
@@ -169,60 +169,121 @@ impl Clone for ProcessRow {
         }
     }
 
+    // Every field is named and none may go unused, so a field added to the
+    // struct does not compile here until it is copied below. One left out
+    // would keep the previous row's value in a buffer that is reused (the
+    // tracker's last rows, the roster's saved rows).
+    #[deny(unused_variables)]
     fn clone_from(&mut self, source: &Self) {
-        self.listed_by_roster = source.listed_by_roster;
-        self.counters_pending = source.counters_pending;
-        self.sequence_number = source.sequence_number;
-        clone_arc_opt(&mut self.instance_key, &source.instance_key);
-        self.stale = source.stale;
-        self.sample_reused = source.sample_reused;
-        self.pid = source.pid;
-        self.ppid = source.ppid;
-        self.create_time = source.create_time;
-        if !Arc::ptr_eq(&self.name, &source.name) {
-            self.name = source.name.clone();
+        let Self {
+            listed_by_roster,
+            counters_pending,
+            sequence_number,
+            instance_key,
+            stale,
+            sample_reused,
+            pid,
+            ppid,
+            create_time,
+            name,
+            path,
+            description,
+            company,
+            version,
+            facts:
+                Facts {
+                    command_line,
+                    architecture,
+                    elevated,
+                },
+            icon,
+            web_view,
+            cpu,
+            cpu_time,
+            counters,
+            private_ws,
+            working_set,
+            commit,
+            io_read,
+            io_write,
+            io_other,
+            disk_read,
+            disk_write,
+            gpu,
+            gpu_engine,
+            gpu_engines,
+            gpu_dedicated,
+            gpu_shared,
+            net_sent,
+            net_received,
+            power,
+            power_trend,
+            threads,
+            handles,
+            session_id,
+            base_priority,
+            suspended,
+            frozen,
+            efficiency,
+            io_priority,
+            memory_priority,
+            app_window,
+            windows_process,
+            extra,
+        } = source;
+        self.listed_by_roster = *listed_by_roster;
+        self.counters_pending = *counters_pending;
+        self.sequence_number = *sequence_number;
+        clone_arc_opt(&mut self.instance_key, instance_key);
+        self.stale = *stale;
+        self.sample_reused = *sample_reused;
+        self.pid = *pid;
+        self.ppid = *ppid;
+        self.create_time = *create_time;
+        if !Arc::ptr_eq(&self.name, name) {
+            self.name = name.clone();
         }
-        clone_arc_opt(&mut self.path, &source.path);
-        clone_arc_opt(&mut self.description, &source.description);
-        clone_arc_opt(&mut self.company, &source.company);
-        clone_arc_opt(&mut self.version, &source.version);
-        clone_arc_opt(&mut self.facts.command_line, &source.facts.command_line);
-        self.facts.architecture = source.facts.architecture;
-        self.facts.elevated = source.facts.elevated;
-        self.icon = source.icon;
-        clone_arc_opt(&mut self.web_view, &source.web_view);
-        self.cpu = source.cpu;
-        self.cpu_time = source.cpu_time;
-        self.counters.clone_from(&source.counters);
-        self.private_ws = source.private_ws;
-        self.working_set = source.working_set;
-        self.commit = source.commit;
-        self.io_read = source.io_read;
-        self.io_write = source.io_write;
-        self.io_other = source.io_other;
-        self.disk_read = source.disk_read;
-        self.disk_write = source.disk_write;
-        self.gpu = source.gpu;
-        clone_arc_opt(&mut self.gpu_engine, &source.gpu_engine);
-        self.gpu_engines.clone_from(&source.gpu_engines);
-        self.gpu_dedicated = source.gpu_dedicated;
-        self.gpu_shared = source.gpu_shared;
-        self.net_sent = source.net_sent;
-        self.net_received = source.net_received;
-        self.power = source.power;
-        self.power_trend = source.power_trend;
-        self.threads = source.threads;
-        self.handles = source.handles;
-        self.session_id = source.session_id;
-        self.base_priority = source.base_priority;
-        self.suspended = source.suspended;
-        self.frozen = source.frozen;
-        self.efficiency = source.efficiency;
-        self.io_priority = source.io_priority;
-        self.memory_priority = source.memory_priority;
-        self.app_window = source.app_window;
-        self.windows_process = source.windows_process;
-        match (&mut self.extra, &source.extra) {
+        clone_arc_opt(&mut self.path, path);
+        clone_arc_opt(&mut self.description, description);
+        clone_arc_opt(&mut self.company, company);
+        clone_arc_opt(&mut self.version, version);
+        clone_arc_opt(&mut self.facts.command_line, command_line);
+        self.facts.architecture = *architecture;
+        self.facts.elevated = *elevated;
+        self.icon = *icon;
+        clone_arc_opt(&mut self.web_view, web_view);
+        self.cpu = *cpu;
+        self.cpu_time = *cpu_time;
+        self.counters.clone_from(counters);
+        self.private_ws = *private_ws;
+        self.working_set = *working_set;
+        self.commit = *commit;
+        self.io_read = *io_read;
+        self.io_write = *io_write;
+        self.io_other = *io_other;
+        self.disk_read = *disk_read;
+        self.disk_write = *disk_write;
+        self.gpu = *gpu;
+        clone_arc_opt(&mut self.gpu_engine, gpu_engine);
+        self.gpu_engines.clone_from(gpu_engines);
+        self.gpu_dedicated = *gpu_dedicated;
+        self.gpu_shared = *gpu_shared;
+        self.net_sent = *net_sent;
+        self.net_received = *net_received;
+        self.power = *power;
+        self.power_trend = *power_trend;
+        self.threads = *threads;
+        self.handles = *handles;
+        self.session_id = *session_id;
+        self.base_priority = *base_priority;
+        self.suspended = *suspended;
+        self.frozen = *frozen;
+        self.efficiency = *efficiency;
+        self.io_priority = *io_priority;
+        self.memory_priority = *memory_priority;
+        self.app_window = *app_window;
+        self.windows_process = *windows_process;
+        match (&mut self.extra, extra) {
             (Some(dst), Some(src)) => **dst = (**src).clone(),
             (None, None) => {}
             (dst, src) => *dst = src.clone(),
@@ -294,8 +355,8 @@ struct ProcessRowWire {
     suspended: bool,
     frozen: bool,
     efficiency: bool,
-    io_priority: Option<crate::actions::IoPriority>,
-    memory_priority: Option<crate::actions::MemoryPriority>,
+    io_priority: Option<super::priority::IoPriority>,
+    memory_priority: Option<super::priority::MemoryPriority>,
     app_window: bool,
     windows_process: bool,
     // 27 ProcessExtra fields:
@@ -617,4 +678,166 @@ pub struct Found {
     /// Whether the parent still runs. A process under that PID started after
     /// this one only reuses the number.
     pub parent_running: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::{Facts, ProcessCounters, ProcessExtra, ProcessRow};
+    use crate::gpu_process::GpuEngineUsage;
+    use crate::identity::ProcessBirthMs;
+    use crate::process::{IoPriority, MemoryPriority};
+    use crate::webview::WebViewInfo;
+
+    /// A row with no field at its default. Written out in full, so that a
+    /// field added to the struct has to be given a value here as well.
+    fn filled() -> ProcessRow {
+        ProcessRow {
+            listed_by_roster: true,
+            counters_pending: true,
+            sequence_number: Some(7),
+            instance_key: Some("412:1".into()),
+            stale: true,
+            sample_reused: true,
+            pid: 412,
+            ppid: 4,
+            create_time: ProcessBirthMs(1_700_000_000_000),
+            name: "contoso.exe".into(),
+            path: Some(r"C:\Program Files\Contoso\contoso.exe".into()),
+            description: Some("Contoso".into()),
+            company: Some("Contoso Ltd.".into()),
+            version: Some("1.2.3".into()),
+            facts: Facts {
+                command_line: Some("contoso.exe --quiet".into()),
+                architecture: Some("x64"),
+                elevated: Some(true),
+            },
+            icon: Some(3),
+            web_view: Some(Arc::new(WebViewInfo {
+                browser_pid: 400,
+                ..WebViewInfo::default()
+            })),
+            cpu: 12.5,
+            cpu_time: 9_000,
+            counters: ProcessCounters {
+                cpu_user_time: 6_000,
+                cpu_kernel_time: 3_000,
+                peak_working_set: 80 << 20,
+                virtual_size: 2 << 30,
+                page_faults: 1_234,
+                io_read_total: 10,
+                io_write_total: 20,
+                io_other_total: 30,
+            },
+            private_ws: 40 << 20,
+            working_set: 64 << 20,
+            commit: 50 << 20,
+            io_read: 1,
+            io_write: 2,
+            io_other: 3,
+            disk_read: Some(4),
+            disk_write: Some(5),
+            gpu: 6.5,
+            gpu_engine: Some("GPU 0 - 3D".into()),
+            gpu_engines: vec![GpuEngineUsage {
+                id: "0:3d".into(),
+                name: "GPU 0 - 3D".into(),
+                util: 6.5,
+            }],
+            gpu_dedicated: Some(7),
+            gpu_shared: Some(8),
+            net_sent: 9,
+            net_received: 10,
+            power: Some(0.5),
+            power_trend: Some(0.25),
+            threads: 11,
+            handles: 12,
+            session_id: 1,
+            base_priority: 8,
+            suspended: true,
+            frozen: true,
+            efficiency: true,
+            io_priority: Some(IoPriority::Low),
+            memory_priority: Some(MemoryPriority::BelowNormal),
+            app_window: true,
+            windows_process: true,
+            extra: Some(Box::new(ProcessExtra {
+                cpu_kernel: 1.5,
+                cpu_user: 11.0,
+                shared_ws: 13,
+                peak_commit: 14,
+                peak_virtual_size: 15,
+                paged_pool: 16,
+                non_paged_pool: 17,
+                hard_faults: 18,
+                page_fault_rate: 19,
+                hard_fault_rate: 20,
+                context_switch_rate: 21,
+                context_switches: 22,
+                io_read_ops: 23,
+                io_write_ops: 24,
+                io_other_ops: 25,
+                io_read_ops_total: 26,
+                io_write_ops_total: 27,
+                io_other_ops_total: 28,
+                disk_read_ops: Some(29),
+                disk_write_ops: Some(30),
+                disk_read_total: Some(31),
+                disk_write_total: Some(32),
+                disk_read_ops_total: Some(33),
+                disk_write_ops_total: Some(34),
+                peak_threads: 35,
+                children: 36,
+                runtime: Some(37),
+            })),
+        }
+    }
+
+    fn json(row: &ProcessRow) -> serde_json::Value {
+        serde_json::to_value(row).unwrap()
+    }
+
+    #[test]
+    fn copying_over_a_row_leaves_what_cloning_gives() {
+        let source = filled();
+        let empty = ProcessRow::default();
+        assert_ne!(json(&source), json(&empty));
+
+        let mut target = ProcessRow::default();
+        target.clone_from(&source);
+        assert_eq!(json(&target), json(&source.clone()));
+
+        // Nothing of the previous row is left behind.
+        let mut target = filled();
+        target.clone_from(&empty);
+        assert_eq!(json(&target), json(&empty));
+    }
+
+    #[test]
+    fn copying_over_a_row_shares_strings_and_reuses_the_extra_counters() {
+        let source = filled();
+        let mut target = filled();
+        target.extra.as_mut().unwrap().children = 0;
+        let extra = target.extra.as_deref().map(std::ptr::from_ref);
+        target.clone_from(&source);
+
+        assert!(Arc::ptr_eq(&target.name, &source.name));
+        assert!(Arc::ptr_eq(
+            target.path.as_ref().unwrap(),
+            source.path.as_ref().unwrap()
+        ));
+        assert!(Arc::ptr_eq(
+            target.web_view.as_ref().unwrap(),
+            source.web_view.as_ref().unwrap()
+        ));
+        assert_eq!(target.extra.as_deref().map(std::ptr::from_ref), extra);
+        assert_eq!(target.extra.as_ref().unwrap().children, 36);
+
+        // A row without them drops the box; one with them gets its own.
+        target.clone_from(&ProcessRow::default());
+        assert!(target.extra.is_none());
+        target.clone_from(&source);
+        assert_eq!(json(&target), json(&source));
+    }
 }

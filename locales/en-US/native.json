@@ -2,7 +2,19 @@
   "app": {
     "invalidRequest": "The request parameters are invalid.",
     "devTitle": "Argus Dev",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Error code {code}",
+    "sentences": "{first} {second}",
+    "unexplained": "The cause is unknown.",
+    "failed": "The operation couldn't be completed; the cause is unknown.",
+    "io": {
+      "notFound": "The file or folder wasn't found.",
+      "permissionDenied": "Access is denied.",
+      "invalidData": "The data is invalid.",
+      "unexpectedEof": "The data is incomplete.",
+      "timedOut": "The operation timed out."
+    }
   },
   "installer": {
     "title": "Argus Setup",
@@ -47,12 +59,14 @@
   },
   "host": {
     "desktopShellTerminate": "Desktop Explorer cannot be ended directly. Use Restart instead.",
-    "serviceReply": "The privileged service returned an unrecognized result; update the service",
-    "fileMissing": "The file doesn't exist",
-    "samplerStalled": "The sampling thread isn't responding",
+    "serviceReply": "The privileged service returned an unrecognized result; update the service.",
+    "fileMissing": "The file doesn't exist.",
+    "noLogFolder": "Couldn't find the log folder.",
+    "samplerStalled": "The sampling thread isn't responding.",
     "pickFolder": "Select a folder to check",
     "pickFile": "Select a file to check",
     "pickTask": "Choose an app or file to run",
+    "pickFailed": "Couldn't open the dialog for choosing a file or folder.",
     "invalidInterval": "This refresh interval isn't supported",
     "autostartNotInstalled": "This window was opened by the Task Manager replacement and no installed Argus was found, so starting at sign-in can't be turned on here. Quit Argus, run it directly, then turn this on."
   },
@@ -62,23 +76,29 @@
     "proxyInvalid": "Invalid proxy address",
     "proxyNotHttps": "The proxy address must start with https://",
     "proxyQuery": "The proxy address can't contain ? or #",
+    "addressInvalid": "Invalid update address",
     "signatureFailed": "The update failed signature verification and was discarded",
     "notFound": "No update information found",
     "timeout": "Connection timed out",
     "connectFailed": "Couldn't connect",
+    "dnsFailed": "Couldn't resolve the server address",
+    "httpStatus": "The server returned an error (HTTP {code})",
+    "interrupted": "The transfer was interrupted",
+    "redirects": "Too many redirects",
+    "requestFailed": "The request couldn't be completed",
     "sourceFailed": "{source}: {error}",
     "downloadFailed": "Couldn't download the update: {error}",
-    "nothingReady": "No update is ready to install",
+    "nothingReady": "No update is ready to install.",
     "installerFailed": "Couldn't start the installer: {error}",
     "invalidVersion": "Invalid version number",
     "noDataFolder": "Couldn't find the folder for downloaded updates",
     "saveFailed": "Couldn't save the downloaded update: {error}",
-    "keptChanged": "The downloaded update was changed or removed; it will be downloaded again",
-    "cancelled": "Administrator permission was declined; the update wasn't installed"
+    "keptChanged": "The downloaded update was changed or removed; it will be downloaded again.",
+    "cancelled": "Administrator permission was declined; the update wasn't installed."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Only IPv4 TCP connections can be closed"
+      "ipv4Only": "Only IPv4 TCP connections can be closed."
     },
     "fileLock": {
       "restartManagerFailed": "Couldn't finish checking the files; the results come only from a handle search"
@@ -123,7 +143,6 @@
     "canceled": "Administrator permission was canceled; the service wasn't changed",
     "timeout": "The privileged service didn't respond in time; refresh the status to confirm the result",
     "startDenied": "Windows refused to start the privileged service, usually because security software blocked it. Add “{path}” to the security software’s trusted list or exclusions, then try again",
-    "osError": "{error} ({code})",
     "damaged": {
       "directory": "The privileged service is still registered in Windows, but its folder no longer exists, so it can't start",
       "owner": "The privileged service is still registered in Windows, but its authorization record is missing or unreadable, so the authorized account can't be confirmed",
@@ -180,7 +199,6 @@
     "invalidDirectory": "Invalid folder",
     "launcherKept": "The recovery record of the Argus replacement is missing; the launcher wasn't deleted",
     "restoreNeedsAdmin": "Restoring requires administrator rights",
-    "everythingMissing": "The recovery record and launcher folder are missing; use the emergency recovery instructions",
     "devBuild": "Dev builds can't enable the replacement",
     "enableNeedsAdmin": "Enabling requires administrator rights",
     "ownerMismatch": "The service is authorized for a different account",
@@ -195,7 +213,6 @@
     "probeUnexpectedExit": "The launcher's self-test didn't exit successfully",
     "probeFallbackFailed": "The native fallback self-test failed",
     "probeRecordInvalid": "The startup self-test's recovery record is invalid",
-    "probeModified": "The self-test configuration was changed externally; the entry was kept for inspection",
     "probeTimeout": "The startup self-test timed out",
     "probeLeftoverFailed": "Temporary files or registry entries from an earlier startup self-test couldn't be removed: {error}",
     "probeFilesFailed": "The startup self-test couldn't prepare its temporary files: {error}",

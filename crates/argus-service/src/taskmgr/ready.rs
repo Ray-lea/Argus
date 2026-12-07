@@ -109,7 +109,7 @@ pub fn complete() -> Vec<Completion> {
 fn complete_one(request: Request) -> Result<Completion> {
     let expected = checked(
         "interface handshake: launcher directory",
-        crate::install::directory().map_err(|code| TaskmgrError::service_code(code, None)),
+        crate::layout::root().map_err(|code| TaskmgrError::service_code(code, None)),
     )?
     .join(super::LAUNCHER);
     complete_with(request, &expected)
@@ -246,7 +246,7 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
     let mut phase = "verify account";
     let mut child = None;
     let result = (|| -> Result<()> {
-        let install_dir = crate::install::directory().ok();
+        let install_dir = crate::layout::root().ok();
         let map_code = |code| TaskmgrError::service_code(code, install_dir.as_deref());
         if security::current_sid().map_err(map_code)? != owner {
             return Err(TaskmgrError::WrongAccount);

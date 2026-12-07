@@ -1,0 +1,563 @@
+//! Bounded background worker for PDH sensor queries.
+//!
+//! Windows PDH calls (`PdhAddEnglishCounterW`, `PdhCollectQueryData`) have no
+//! timeout and can stall for several seconds when a counter provider (such as
+//! the user-mode `Energy Meter` / `umpoext.dll` provider) blocks. Running each
+//! query on its own worker with a bounded wait keeps startup and the sampling
+//! cadence responsive while still delivering readings whenever the provider
+//! answers.
+
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError};
+use std::time::{Duration, Instant};
+
+use crate::diagnostics;
+
+pub(super) const WAIT_BUDGET: Duration = Duration::from_millis(50);
+pub(super) const INIT_WAIT_BUDGET: Duration = Duration::from_millis(800);
+pub(super) const STALE_AFTER: Duration = Duration::from_secs(10);
+const INIT_SLOW_LOG_THRESHOLD: Duration = Duration::from_millis(1000);
+const COLLECT_SLOW_LOG_THRESHOLD: Duration = Duration::from_millis(500);
+
+pub(super) struct SampleOutcome<Val> {
+    pub(super) value: Option<Val>,
+    pub(super) stop: bool,
+}
+
+impl<Val> SampleOutcome<Val> {
+    pub(super) fn keep(value: Option<Val>) -> Self {
+        Self { value, stop: false }
+    }
+
+    pub(super) fn stop(value: Option<Val>) -> Self {
+        Self { value, stop: true }
+    }
+}
+
+enum WorkerReply<Val> {
+    Ready {
+        elapsed: Duration,
+    },
+    Value {
+        value: Option<Val>,
+        elapsed: Duration,
+        stop: bool,
+    },
+    Stopped,
+}
+
+enum WorkerState {
+    InitInFlight,
+    InitDelayed,
+    Idle,
+    InFlight,
+    Delayed,
+    Stopped,
+}
+
+pub(super) struct BoundedWorker<Req, Val> {
+    label: &'static str,
+    init_budget: Duration,
+    wait_budget: Duration,
+    stale_after: Duration,
+    spawned_at: Instant,
+    requests: SyncSender<Req>,
+    replies: Receiver<WorkerReply<Val>>,
+    state: WorkerState,
+    latest: Option<(Instant, Val)>,
+}
+
+impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
+    pub(super) fn spawn<S>(
+        thread_name: &'static str,
+        label: &'static str,
+        init: impl FnOnce() -> Option<S> + Send + 'static,
+        sample: impl FnMut(&mut S, Req) -> SampleOutcome<Val> + Send + 'static,
+    ) -> Option<Self> {
+        Self::spawn_with_limits(
+            thread_name,
+            label,
+            INIT_WAIT_BUDGET,
+            WAIT_BUDGET,
+            STALE_AFTER,
+            init,
+            sample,
+        )
+        .inspect_err(|error| diagnostics::warn("cpu sensors pdh worker", diagnostics::io(error)))
+        .ok()
+    }
+
+    pub(super) fn spawn_with_limits<S>(
+        thread_name: &'static str,
+        label: &'static str,
+        init_budget: Duration,
+        wait_budget: Duration,
+        stale_after: Duration,
+        init: impl FnOnce() -> Option<S> + Send + 'static,
+        mut sample: impl FnMut(&mut S, Req) -> SampleOutcome<Val> + Send + 'static,
+    ) -> std::io::Result<Self> {
+        let (requests, request_rx) = mpsc::sync_channel::<Req>(1);
+        let (reply_tx, replies) = mpsc::sync_channel::<WorkerReply<Val>>(1);
+        std::thread::Builder::new()
+            .name(thread_name.into())
+            .spawn(move || {
+                let init_started = Instant::now();
+                let Some(mut state) = init() else {
+                    let _ = reply_tx.send(WorkerReply::Stopped);
+                    return;
+                };
+                if reply_tx
+                    .send(WorkerReply::Ready {
+                        elapsed: init_started.elapsed(),
+                    })
+                    .is_err()
+                {
+                    return;
+                }
+                while let Ok(req) = request_rx.recv() {
+                    let started = Instant::now();
+                    let outcome = sample(&mut state, req);
+                    let elapsed = started.elapsed();
+                    let stop = outcome.stop;
+                    if reply_tx
+                        .send(WorkerReply::Value {
+                            value: outcome.value,
+                            elapsed,
+                            stop,
+                        })
+                        .is_err()
+                        || stop
+                    {
+                        break;
+                    }
+                }
+            })?;
+        Ok(Self {
+            label,
+            init_budget,
+            wait_budget,
+            stale_after,
+            spawned_at: Instant::now(),
+            requests,
+            replies,
+            state: WorkerState::InitInFlight,
+            latest: None,
+        })
+    }
+
+    /// Starts or advances a background read without waiting. Call `finish_poll`
+    /// after any overlapping work (such as PCW clocks) to collect the reply
+    /// within the bounded wait budget.
+    pub(super) fn start_poll(&mut self, req: Req) {
+        let now = Instant::now();
+        match self.state {
+            WorkerState::Stopped | WorkerState::InFlight => {}
+            WorkerState::InitInFlight => match self.replies.try_recv() {
+                Ok(WorkerReply::Ready { elapsed }) => {
+                    self.log_slow("init", elapsed);
+                    self.dispatch(req, WorkerState::InFlight);
+                }
+                Ok(WorkerReply::Stopped | WorkerReply::Value { .. })
+                | Err(TryRecvError::Disconnected) => {
+                    self.stop();
+                }
+                Err(TryRecvError::Empty) => {}
+            },
+            WorkerState::InitDelayed => match self.replies.try_recv() {
+                Ok(WorkerReply::Ready { elapsed }) => {
+                    self.log_slow("init", elapsed);
+                    // Init already exceeded the wait budget; queue the first
+                    // collection asynchronously without waiting another budget.
+                    self.dispatch(req, WorkerState::Delayed);
+                }
+                Ok(WorkerReply::Stopped | WorkerReply::Value { .. })
+                | Err(TryRecvError::Disconnected) => {
+                    self.stop();
+                }
+                Err(TryRecvError::Empty) => {}
+            },
+            WorkerState::Idle => {
+                self.dispatch(req, WorkerState::InFlight);
+            }
+            WorkerState::Delayed => match self.replies.try_recv() {
+                Ok(WorkerReply::Value {
+                    value,
+                    elapsed,
+                    stop,
+                }) => {
+                    self.accept(now, value, elapsed, stop);
+                    if !stop {
+                        // A slow provider starts the next asynchronous read
+                        // immediately so the next tick does not burn
+                        // WAIT_BUDGET; a fast provider returns to Idle so we
+                        // never issue two back-to-back zero-interval reads.
+                        if elapsed > self.wait_budget {
+                            self.dispatch(req, WorkerState::Delayed);
+                        } else {
+                            self.state = WorkerState::Idle;
+                        }
+                    }
+                }
+                Ok(WorkerReply::Stopped | WorkerReply::Ready { .. })
+                | Err(TryRecvError::Disconnected) => {
+                    self.stop();
+                }
+                Err(TryRecvError::Empty) => {}
+            },
+        }
+    }
+
+    /// Waits at most `wait_budget` from `poll_started` for an in-flight read
+    /// and returns the freshest value within `stale_after`.
+    pub(super) fn finish_poll(
+        &mut self,
+        poll_started: Instant,
+        req_if_ready: impl FnOnce() -> Req,
+    ) -> Option<&Val> {
+        let mut req_if_ready = Some(req_if_ready);
+        let mut collect_started = poll_started;
+        loop {
+            match self.state {
+                WorkerState::Stopped => return None,
+                WorkerState::InitInFlight => {
+                    // Normal PDH initialization takes ~100-350 ms on the first
+                    // process query, most of which overlaps disk/GPU discovery.
+                    // Bound total elapsed init wait by `init_budget` from spawn
+                    // (at least `wait_budget` if spawn was long ago).
+                    let from_spawn = self.init_budget.saturating_sub(self.spawned_at.elapsed());
+                    let wait =
+                        from_spawn.max(self.wait_budget.saturating_sub(poll_started.elapsed()));
+                    match self.replies.recv_timeout(wait) {
+                        Ok(WorkerReply::Ready { elapsed }) => {
+                            self.log_slow("init", elapsed);
+                            if let Some(make_req) = req_if_ready.take() {
+                                collect_started = Instant::now();
+                                self.dispatch(make_req(), WorkerState::InFlight);
+                                continue;
+                            }
+                            self.state = WorkerState::Idle;
+                        }
+                        Ok(WorkerReply::Stopped | WorkerReply::Value { .. })
+                        | Err(RecvTimeoutError::Disconnected) => {
+                            self.stop();
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            self.state = WorkerState::InitDelayed;
+                            diagnostics::warn(
+                                "cpu sensors pdh",
+                                format!(
+                                    "query={}; stage=init; exceeded {} ms; continuing asynchronously",
+                                    self.label,
+                                    self.init_budget.as_millis()
+                                ),
+                            );
+                        }
+                    }
+                    break;
+                }
+                WorkerState::InFlight => {
+                    let wait = self.wait_budget.saturating_sub(collect_started.elapsed());
+                    match self.replies.recv_timeout(wait) {
+                        Ok(WorkerReply::Value {
+                            value,
+                            elapsed,
+                            stop,
+                        }) => {
+                            self.accept(Instant::now(), value, elapsed, stop);
+                            if !stop {
+                                self.state = WorkerState::Idle;
+                            }
+                        }
+                        Ok(WorkerReply::Stopped | WorkerReply::Ready { .. })
+                        | Err(RecvTimeoutError::Disconnected) => {
+                            self.stop();
+                        }
+                        Err(RecvTimeoutError::Timeout) => {
+                            self.state = WorkerState::Delayed;
+                            diagnostics::warn(
+                                "cpu sensors pdh",
+                                format!(
+                                    "query={}; stage=collect; exceeded {} ms; retaining reply for next poll",
+                                    self.label,
+                                    self.wait_budget.as_millis()
+                                ),
+                            );
+                        }
+                    }
+                    break;
+                }
+                WorkerState::InitDelayed | WorkerState::Idle | WorkerState::Delayed => break,
+            }
+        }
+        self.fresh_value(Instant::now())
+    }
+
+    pub(super) fn is_stopped(&self) -> bool {
+        matches!(self.state, WorkerState::Stopped)
+    }
+
+    fn dispatch(&mut self, req: Req, next_state: WorkerState) {
+        match self.requests.try_send(req) {
+            Ok(()) => self.state = next_state,
+            Err(mpsc::TrySendError::Full(_)) => self.state = WorkerState::Delayed,
+            Err(mpsc::TrySendError::Disconnected(_)) => self.stop(),
+        }
+    }
+
+    fn accept(&mut self, now: Instant, value: Option<Val>, elapsed: Duration, stop: bool) {
+        self.log_slow("collect", elapsed);
+        if stop {
+            self.stop();
+            return;
+        }
+        match value {
+            Some(val) => self.latest = Some((now, val)),
+            None => self.latest = None,
+        }
+    }
+
+    fn stop(&mut self) {
+        self.state = WorkerState::Stopped;
+        self.latest = None;
+    }
+
+    fn log_slow(&self, stage: &'static str, elapsed: Duration) {
+        let threshold = if stage == "init" {
+            INIT_SLOW_LOG_THRESHOLD
+        } else {
+            COLLECT_SLOW_LOG_THRESHOLD
+        };
+        if elapsed >= threshold {
+            diagnostics::warn_with_detail(
+                "cpu sensors pdh",
+                format_args!("query={}; stage={stage}", self.label),
+                format_args!("; elapsed_ms={}", elapsed.as_millis()),
+            );
+        }
+    }
+
+    fn fresh_value(&mut self, now: Instant) -> Option<&Val> {
+        if self.is_stopped() {
+            return None;
+        }
+        let expired = self
+            .latest
+            .as_ref()
+            .is_some_and(|(at, _)| now.saturating_duration_since(*at) > self.stale_after);
+        if expired {
+            self.latest = None;
+        }
+        self.latest.as_ref().map(|(_, val)| val)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BoundedWorker, SampleOutcome};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn slow_query_warnings_keep_one_elapsed_time_per_stage() {
+        const LABEL: &str = "test-pdh-dedup";
+        crate::diagnostics::capture_helper_failures();
+        let worker = BoundedWorker::spawn(
+            LABEL,
+            LABEL,
+            || Some(()),
+            |_, ()| SampleOutcome::keep(Some(())),
+        )
+        .unwrap();
+        worker.log_slow("collect", Duration::from_millis(510));
+        worker.log_slow("collect", Duration::from_millis(517));
+        worker.log_slow("init", Duration::from_millis(1200));
+        let logs = crate::diagnostics::captured_failures();
+        let matching: Vec<_> = logs
+            .iter()
+            .filter(|entry| entry.message.contains(LABEL))
+            .collect();
+        assert_eq!(matching.len(), 2);
+        assert!(matching[0].message.contains("elapsed_ms=510"));
+        assert!(matching[1].message.contains("elapsed_ms=1200"));
+    }
+
+    #[test]
+    fn fast_worker_delivers_fresh_values_synchronously() {
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-fast",
+            "fast",
+            Duration::from_millis(100),
+            Duration::from_millis(100),
+            Duration::from_secs(5),
+            || Some(0u32),
+            |state, add: u32| {
+                *state += add;
+                SampleOutcome::keep(Some(*state))
+            },
+        )
+        .unwrap();
+
+        for expected in [1, 3, 6] {
+            let started = Instant::now();
+            let add = if expected == 1 {
+                1
+            } else if expected == 3 {
+                2
+            } else {
+                3
+            };
+            worker.start_poll(add);
+            let value = worker.finish_poll(started, || add).copied();
+            assert_eq!(value, Some(expected));
+            assert!(started.elapsed() < Duration::from_millis(100));
+        }
+    }
+
+    #[test]
+    fn slow_init_and_collect_never_block_caller_and_deliver_late_values() {
+        let (release_init, init_gate) = mpsc::channel();
+        let (release_sample, sample_gate) = mpsc::channel();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = calls.clone();
+
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-slow",
+            "slow",
+            Duration::from_millis(30),
+            Duration::from_millis(30),
+            Duration::from_secs(5),
+            move || {
+                let _ = init_gate.recv_timeout(Duration::from_secs(3));
+                Some(())
+            },
+            move |_, ()| {
+                let n = calls_ref.fetch_add(1, Ordering::SeqCst) + 1;
+                if n == 1 {
+                    let _ = sample_gate.recv_timeout(Duration::from_secs(3));
+                }
+                SampleOutcome::keep(Some(n))
+            },
+        )
+        .unwrap();
+
+        // First poll exceeds the 30 ms budget while init is blocked.
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(worker.finish_poll(started, || ()), None);
+        assert!(started.elapsed() < Duration::from_millis(150));
+
+        // Subsequent polls during blocked init return immediately without waiting.
+        let started = Instant::now();
+        for _ in 0..10 {
+            worker.start_poll(());
+            assert_eq!(worker.finish_poll(started, || ()), None);
+        }
+        assert!(started.elapsed() < Duration::from_millis(50));
+
+        // Release init; the first collection is queued asynchronously and blocks.
+        release_init.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while calls.load(Ordering::SeqCst) == 0 {
+            assert!(Instant::now() < deadline);
+            worker.start_poll(());
+            let _ = worker.finish_poll(Instant::now(), || ());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // Release first sample; a later poll picks it up and keeps it warm.
+        release_sample.send(()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut seen = None;
+        while seen != Some(1) {
+            assert!(Instant::now() < deadline);
+            let started = Instant::now();
+            worker.start_poll(());
+            seen = worker.finish_poll(started, || ()).copied();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(seen, Some(1));
+    }
+
+    #[test]
+    fn stopped_worker_clears_cached_value_and_stops_polling() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = calls.clone();
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-stop",
+            "energy-meter",
+            Duration::from_millis(100),
+            Duration::from_millis(100),
+            Duration::from_secs(5),
+            || Some(()),
+            move |_, ()| {
+                let n = calls_ref.fetch_add(1, Ordering::SeqCst) + 1;
+                if n < 2 {
+                    SampleOutcome::keep(Some(n))
+                } else {
+                    SampleOutcome::stop(None)
+                }
+            },
+        )
+        .unwrap();
+
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(worker.finish_poll(started, || ()).copied(), Some(1));
+        assert!(!worker.is_stopped());
+
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(worker.finish_poll(started, || ()), None);
+        assert!(worker.is_stopped());
+
+        for _ in 0..5 {
+            let started = Instant::now();
+            worker.start_poll(());
+            assert_eq!(worker.finish_poll(started, || ()), None);
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn retained_value_expires_after_stale_after_and_drop_is_non_blocking() {
+        let (release, gate) = mpsc::channel();
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-stale",
+            "stale",
+            Duration::from_millis(20),
+            Duration::from_millis(20),
+            Duration::from_millis(80),
+            || Some(0u32),
+            move |state, ()| {
+                *state += 1;
+                if *state == 2 {
+                    let _ = gate.recv_timeout(Duration::from_secs(3));
+                }
+                SampleOutcome::keep(Some(*state))
+            },
+        )
+        .unwrap();
+
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(worker.finish_poll(started, || ()).copied(), Some(1));
+
+        // Second call blocks; first value is still retained within stale_after.
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(worker.finish_poll(started, || ()).copied(), Some(1));
+
+        std::thread::sleep(Duration::from_millis(100));
+        let started = Instant::now();
+        worker.start_poll(());
+        assert_eq!(worker.finish_poll(started, || ()), None);
+
+        // Dropping while the worker is blocked returns immediately.
+        let drop_started = Instant::now();
+        drop(worker);
+        assert!(drop_started.elapsed() < Duration::from_millis(100));
+        let _ = release.send(());
+    }
+}

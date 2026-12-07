@@ -484,7 +484,7 @@ fn flush_tasks() -> bool {
 /// Writes this build's launcher into `dir` in place of the one there.
 fn put_launcher(dir: &Path, bytes: &[u8]) -> Result<()> {
     let pending = dir.join(format!("launcher-{}.exe", guid()?));
-    let mut file = crate::install::new_protected_file(&pending)?;
+    let mut file = crate::layout::new_protected_file(&pending)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     let result = written
@@ -641,7 +641,7 @@ fn revoke(dir: &Path, mut remove_task: impl FnMut() -> Result<()>) -> Result<()>
 }
 fn write_launch(dir: &Path, record: &Grant) -> Result<()> {
     let path = dir.join(format!("launch-{}.json", guid()?));
-    let mut file = crate::install::new_protected_file(&path)?;
+    let mut file = crate::layout::new_protected_file(&path)?;
     file.write_all(&serde_json::to_vec(record).map_err(|_| 13u32)?)
         .map_err(io)?;
     file.sync_all().map_err(io)?;
@@ -733,18 +733,11 @@ fn sweep(dir: &Path, keep: Option<&str>) {
         }
     }
 }
+/// Puts the file just written at `from` in place of `to`. Security software
+/// that opened either a moment ago refuses the rename for as long as it
+/// reads: `layout::rename` waits that out, as for the files of the service.
 fn replace(from: &Path, to: &Path) -> Result<()> {
-    use windows::Win32::Storage::FileSystem::{
-        MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW,
-    };
-    unsafe {
-        MoveFileExW(
-            PCWSTR(wide(&from.to_string_lossy()).as_ptr()),
-            PCWSTR(wide(&to.to_string_lossy()).as_ptr()),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    }
-    .map_err(win)
+    crate::layout::rename(from, to)
 }
 fn guid() -> Result<String> {
     Ok(format!("{:?}", unsafe { CoCreateGuid() }.map_err(win)?)

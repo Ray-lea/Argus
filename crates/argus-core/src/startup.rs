@@ -366,32 +366,61 @@ mod native {
     /// The executable a command line runs, resolved the way CreateProcess does
     /// for unquoted paths containing spaces.
     pub(super) fn exe_from_command(command: &str) -> Option<String> {
+        exe_from_command_with_path(command, std::env::var_os("PATH").as_deref())
+    }
+
+    pub(super) fn exe_from_command_with_path(
+        command: &str,
+        search_path: Option<&std::ffi::OsStr>,
+    ) -> Option<String> {
         let cmd = command.trim();
-        if let Some(rest) = cmd.strip_prefix('"') {
-            return rest
-                .split('"')
-                .next()
-                .map(str::to_owned)
-                .filter(|s| !s.is_empty());
-        }
-        let mut candidates: Vec<&str> = cmd.match_indices(' ').map(|(i, _)| &cmd[..i]).collect();
-        candidates.push(cmd);
-        for c in &candidates {
-            if Path::new(c).is_file() {
-                return Some((*c).to_owned());
+        let quoted = cmd.strip_prefix('"');
+        let first = if let Some(rest) = quoted {
+            rest.split('"').next().filter(|s| !s.is_empty())?
+        } else {
+            let mut candidates = cmd
+                .match_indices([' ', '\t'])
+                .map(|(i, _)| &cmd[..i])
+                .chain(std::iter::once(cmd))
+                .peekable();
+            let first = *candidates.peek()?;
+            for candidate in candidates {
+                if Path::new(candidate).is_file() {
+                    return Some(candidate.to_owned());
+                }
+                let with_exe = format!("{candidate}.exe");
+                if !candidate.to_ascii_lowercase().ends_with(".exe")
+                    && Path::new(&with_exe).is_file()
+                {
+                    return Some(with_exe);
+                }
             }
-            let with_exe = format!("{c}.exe");
-            if !c.to_lowercase().ends_with(".exe") && Path::new(&with_exe).is_file() {
-                return Some(with_exe);
-            }
-        }
-        // A bare program name such as `ctfmon.exe`: look in System32.
-        let first = candidates.first().copied().unwrap_or(cmd);
-        if !first.contains('\\') {
+            first
+        };
+        if !first.contains(['\\', '/', ':']) {
             let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-            let in_system = Path::new(&root).join("System32").join(first);
-            if in_system.is_file() {
-                return Some(in_system.to_string_lossy().into_owned());
+            // The unquoted candidates have already been tried in the current directory.
+            let dirs = quoted
+                .map(|_| std::path::PathBuf::new())
+                .into_iter()
+                .chain(std::iter::once(Path::new(&root).join("System32")))
+                .chain(search_path.into_iter().flat_map(std::env::split_paths));
+            let with_exe = Path::new(first)
+                .extension()
+                .is_none()
+                .then(|| format!("{first}.exe"));
+            for dir in dirs {
+                for name in std::iter::once(first).chain(with_exe.as_deref()) {
+                    let file = dir.join(name);
+                    if file.is_file() {
+                        return Some(
+                            std::path::absolute(&file)
+                                .unwrap_or(file)
+                                .to_string_lossy()
+                                .into_owned(),
+                        );
+                    }
+                }
             }
         }
         Some(first.to_owned())
@@ -586,7 +615,7 @@ mod native {
             return Err(match error.kind() {
                 ErrorKind::PermissionDenied => ActionError::AccessDenied,
                 ErrorKind::NotFound => ActionError::NotFound,
-                _ => ActionError::Os(error.to_string()),
+                _ => ActionError::io(&error),
             });
         }
         // The paths, each ended by a NUL, and the list by another.
@@ -628,7 +657,7 @@ mod native {
             // DE_INVALIDFILES
             2 | 3 | 0x7C => ActionError::NotFound,
             1..0x71 => windows::core::Error::from(WIN32_ERROR(code).to_hresult()).into(),
-            _ => ActionError::Os(format!("SHFileOperation 0x{code:X}")),
+            _ => ActionError::Shell { code },
         }
     }
 }
@@ -648,6 +677,53 @@ mod tests {
         HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ, RegQueryValueExW, RegSetValueExW,
     };
     use windows::core::PCWSTR;
+
+    #[test]
+    fn command_separators_preserve_quoted_and_unquoted_paths() {
+        let dir = std::env::temp_dir().join(unique("argus startup "));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("Contoso Tool.exe");
+        std::fs::write(&path, []).unwrap();
+        let exe = path.to_str().unwrap();
+        let quoted = exe_from_command_with_path(&format!("\"{exe}\" /arg"), None);
+        let spaced = exe_from_command_with_path(&format!("{exe} /arg"), None);
+        let tabbed = exe_from_command_with_path(&format!("{exe}\t/arg"), None);
+        std::fs::remove_dir_all(dir).unwrap();
+        for result in [quoted, spaced, tabbed] {
+            assert_eq!(result.as_deref(), Some(exe));
+        }
+        assert_eq!(
+            exe_from_command_with_path("ContosoMissing.exe\t/arg", None).as_deref(),
+            Some("ContosoMissing.exe")
+        );
+    }
+
+    #[test]
+    fn bare_commands_search_path_in_order_with_optional_exe_extension() {
+        let dir = std::env::temp_dir().join(unique("argus-path-"));
+        let first = dir.join("first");
+        let second = dir.join("second");
+        for folder in [&first, &second] {
+            std::fs::create_dir_all(folder).unwrap();
+            std::fs::write(folder.join("ContosoTool.exe"), []).unwrap();
+        }
+        let search = std::env::join_paths([first.clone(), second]).unwrap();
+        let found = [
+            "ContosoTool",
+            "ContosoTool.exe /arg",
+            "\"ContosoTool.exe\" /arg",
+        ]
+        .map(|cmd| exe_from_command_with_path(cmd, Some(&search)));
+        let missing = exe_from_command_with_path("ContosoMissing.exe /arg", Some(&search));
+        std::fs::remove_dir_all(dir).unwrap();
+        for result in found {
+            assert_eq!(
+                result.as_deref().map(std::path::Path::new),
+                Some(first.join("ContosoTool.exe").as_path())
+            );
+        }
+        assert_eq!(missing.as_deref(), Some("ContosoMissing.exe"));
+    }
 
     #[test]
     fn startup_names_prefer_program_metadata_without_losing_shortcut_names() {

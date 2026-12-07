@@ -4,13 +4,15 @@ use super::*;
 
 pub(in crate::frontend) struct NativeTable {
     pub(super) owner: WeakEntity<Desktop>,
-    pub(super) page: String,
+    pub(super) page: Page,
     pub(super) rows: Arc<Vec<Row>>,
     pub(super) fields: Vec<Field>,
     pub(super) columns: Vec<Column>,
     pub(super) available: Pixels,
     pub(super) process_columns: columns::Preferences,
     pub(super) font_size: Pixels,
+    /// The families in use when the widths were measured (`theme::font_epoch`).
+    pub(super) font_epoch: u32,
     pub(super) locale: argus_core::i18n::Locale,
     pub(super) byte_unit: ByteUnit,
     pub(super) bits: bool,
@@ -22,7 +24,7 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) measured: Arc<Vec<WidthRow>>,
     /// Fixed column widths of the other tables for the current language and
     /// text size, by page and column (`fit_fixed`).
-    pub(super) fitted: HashMap<(String, &'static str), f32>,
+    pub(super) fitted: HashMap<(Page, &'static str), f32>,
     /// How a service or startup list's columns share the room before any
     /// is dragged to a width (`widths::fill`), and the widths they were
     /// dragged to (`fills`).
@@ -113,13 +115,14 @@ impl NativeTable {
             edge_fitted: None,
             group_view: Default::default(),
             context_column: None,
-            page: String::new(),
+            page: Page::default(),
             rows: Arc::new(vec![]),
             fields: vec![],
             columns: vec![],
             available: px(0.),
             process_columns: columns::Preferences::default(),
             font_size: px(0.),
+            font_epoch: 0,
             locale: argus_core::i18n::locale(),
             byte_unit: ByteUnit::current(),
             bits: false,
@@ -152,20 +155,20 @@ impl TableDelegate for NativeTable {
         cx: &mut Context<TableState<Self>>,
     ) -> Option<Pixels> {
         // A list column dragged to a width follows its contents again.
-        if fills(&self.page) {
+        if fills(self.page) {
             let key = self.fields.get(col_ix)?.key;
             if self.list_widths.contains_key(key) {
                 self.mark_restored(key);
                 cx.notify();
             }
             self.edge_fitted = Some(key);
-            let (owner, page) = (self.owner.clone(), self.page.clone());
+            let (owner, page) = (self.owner.clone(), self.page);
             window.defer(cx, move |_, cx| {
-                let _ = owner.update(cx, |this, cx| this.restore_list_column(&page, key, cx));
+                let _ = owner.update(cx, |this, cx| this.restore_list_column(page, key, cx));
             });
             return self.columns.get(col_ix).map(|column| column.width);
         }
-        if self.page != "processes" {
+        if self.page != Page::Processes {
             return None;
         }
         let key = self.fields.get(col_ix)?.key;
@@ -194,7 +197,7 @@ impl TableDelegate for NativeTable {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) {
-        if self.page != "processes"
+        if self.page != Page::Processes
             || from == 0
             || to == 0
             || from >= self.fields.len()
@@ -225,20 +228,16 @@ impl TableDelegate for NativeTable {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) {
-        let key = self.fields[index].key.to_owned();
-        if !sortable(&self.page, &key) {
+        let Some(key) = SortColumn::of(self.page, self.fields[index].key) else {
             return;
-        }
+        };
         let owner = self.owner.clone();
         window.defer(cx, move |_, cx| {
             let _ = owner.update(cx, |this, cx| {
-                this.process.sort = key;
-                this.process.descending = sort == ColumnSort::Descending;
-                if let Some((key, value)) =
-                    sort_preference(&this.nav.page, &this.process.sort, this.process.descending)
-                {
-                    this.prefs.set(&key, value);
-                }
+                this.set_sort(Sort {
+                    key,
+                    descending: sort == ColumnSort::Descending,
+                });
                 this.rebuild_rows(false, cx);
                 cx.notify();
             });
@@ -261,7 +260,7 @@ impl TableDelegate for NativeTable {
         // A search narrows the process list: an accent header with the card's
         // accent ring (`.workspace.filtered .thead`), rounded into the card's
         // corner, and the right one too while the details are closed.
-        let filtered = (self.page == "processes")
+        let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
@@ -287,8 +286,8 @@ impl TableDelegate for NativeTable {
         let band = self.header_band.clone();
         let strip = self.lifted_strip(now, cx);
         // Column edges show where they can be dragged (`header::edge_probe`).
-        let processes = self.page == "processes";
-        let edges = processes || fills(&self.page);
+        let processes = self.page == Page::Processes;
+        let edges = processes || fills(self.page);
         let guide = edges.then(|| self.restore_wash(now, cx)).flatten();
         let probe = edges.then(|| self.edge_probe(cx));
         // The process header band ends in its own separator row, so the 4 px
@@ -314,7 +313,7 @@ impl TableDelegate for NativeTable {
                     .settle_header_drag(animate, Instant::now());
                 cx.notify();
             }))
-            .when(self.page == "processes", |d| {
+            .when(self.page == Page::Processes, |d| {
                 let owner = self.owner.clone();
                 d.on_mouse_down(MouseButton::Right, move |event, window, cx| {
                     cx.stop_propagation();
@@ -402,13 +401,13 @@ impl TableDelegate for NativeTable {
                             let owner = owner.clone();
                             window.defer(cx, move |window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
-                                    if matches!(this.nav.page.as_str(), "processes" | "network") {
+                                    if matches!(this.nav.page, Page::Processes | Page::Network) {
                                         this.prefs
-                                            .set(visibility::preference(&this.nav.page), false);
+                                            .set(visibility::preference(this.nav.page), false);
                                     }
                                     this.clear_search(window, cx);
-                                    let page = this.nav.page.clone();
-                                    this.clear_filters(&page, cx);
+                                    let page = this.nav.page;
+                                    this.clear_filters(page, cx);
                                 });
                             });
                         }),
@@ -427,7 +426,7 @@ impl TableDelegate for NativeTable {
         let end = field.end;
         // Process headers: the interface's 4 px cell padding inside its 4 px
         // header padding below the label, which the header band leaves out.
-        let processes = self.page == "processes";
+        let processes = self.page == Page::Processes;
         let filter = self.header_filter(index, cx);
         // The table keeps its own inset at the right of a header's content
         // (`widths::HEADER_INSET`): a process header leaves out as much of its
@@ -450,10 +449,10 @@ impl TableDelegate for NativeTable {
             .justify_end()
             .when(end, |d| d.items_end())
             .when(!end, |d| d.items_start());
-        if self.page != "processes" {
+        if self.page != Page::Processes {
             cell = cell.justify_center();
         }
-        if self.page == "processes"
+        if self.page == Page::Processes
             && let Some(owner) = self.owner.upgrade()
         {
             let app = owner.read(cx);
@@ -509,7 +508,7 @@ impl TableDelegate for NativeTable {
                     .gap_1()
                     .text_size(theme::font(15.))
                     .line_height(relative(1.25))
-                    .font_family(theme::display_font(cx))
+                    .font_family(theme::display_font())
                     .text_color(p.ink)
                     .whitespace_nowrap()
                     .max_w_full()
@@ -536,13 +535,18 @@ impl TableDelegate for NativeTable {
         }
         let owner = self.owner.clone();
         let key = field.key.to_owned();
+        // The column a click orders the list by; none for a column the table
+        // does not sort by.
+        let sort_key = SortColumn::of(self.page, field.key);
+        let page = self.page;
         let sort = owner
             .upgrade()
             .map(|owner| {
                 let app = owner.read(cx);
+                let order = app.sort_of(page);
                 (
-                    app.process.sort == key,
-                    app.process.descending,
+                    order.is_some_and(|order| Some(order.key) == sort_key),
+                    order.is_some_and(|order| order.descending),
                     app.table_chrome.held_order,
                 )
             })
@@ -590,7 +594,7 @@ impl TableDelegate for NativeTable {
         let measured_key = key.clone();
         // A column the table cannot sort by has a disabled header: no
         // hover or press fill, and a click does nothing (`.th:disabled`).
-        let sortable = sortable(&self.page, &key);
+        let sortable = sort_key.is_some();
         // While a column edge is dragged, the headers it passes over stay
         // quiet: no hover fill and no description.
         let resizing = self.resizing.is_some();
@@ -611,7 +615,7 @@ impl TableDelegate for NativeTable {
             })
             .disabled(!sortable)
             .accessibility_label(field.label.clone())
-            .when(self.page == "processes" && !resizing, |button| {
+            .when(self.page == Page::Processes && !resizing, |button| {
                 // The memory header's figure is whole-system usage, its rows
                 // private working sets: the hint names both.
                 let title = theme::label(&if key == "mem" {
@@ -626,8 +630,10 @@ impl TableDelegate for NativeTable {
             })
             .child(cell.child(label))
             .on_click(move |_, window, cx| {
+                let Some(key) = sort_key else {
+                    return;
+                };
                 let owner = owner.clone();
-                let key = key.clone();
                 window.defer(cx, move |window, cx| {
                     let _ = owner.update(cx, |this, cx| {
                         this.act(FrontendAction::Sort(key), window, cx)
@@ -700,7 +706,7 @@ impl TableDelegate for NativeTable {
                         .selected
                         .get(&self.page)
                         .is_some_and(|key| *key == row.key),
-                    self.page == "processes" && app.is_fresh(row),
+                    self.page == Page::Processes && app.is_fresh(row),
                     !app.process.query.trim().is_empty(),
                 )
             })
@@ -729,7 +735,7 @@ impl TableDelegate for NativeTable {
         // time passed: every completed pair folds again. A category heading
         // folds on every press instead (its select event), as the interface's
         // `onClick`: no pair folds it again.
-        let folds = matches!(self.page.as_str(), "processes" | "network");
+        let folds = matches!(self.page, Page::Processes | Page::Network);
         let refold = (folds && row.expandable && row.section.is_none()).then(|| {
             let owner = self.owner.clone();
             let key = row.key.clone();

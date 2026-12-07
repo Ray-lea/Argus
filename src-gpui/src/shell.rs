@@ -5,11 +5,11 @@ pub(crate) mod displays;
 pub(crate) mod flyout;
 mod foreground;
 mod gdi_icon;
+pub(crate) mod hotkey;
 mod main_wndproc;
 mod taskbar;
 mod taskbar_draw;
 mod tray;
-mod tray_anchor;
 mod tray_icon;
 mod tray_identity;
 
@@ -31,9 +31,11 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Settings, TaskbarMonitor, Theme},
+    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat},
 };
 
+use crate::tray_anchor;
+pub(crate) use argus_view_logic::taskbar_layout::Target as TaskbarTarget;
 pub use foreground::{
     dismiss_on_foreground, follow_visibility, open_url, resync_visibility, show_main,
     started_hidden, toggle_main, window_state,
@@ -42,11 +44,12 @@ pub(crate) use foreground::{ignored_pointer, ignores_pointer};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
+pub(crate) use taskbar_draw::default_family as taskbar_default_family;
 pub(crate) use tray_anchor::Anchor;
 
 use foreground::unhook_foreground;
 use gdi_icon::NativeTray;
-use main_wndproc::{anchor_around, taskbar_created_message};
+use main_wndproc::{anchor_around, anchor_beside, taskbar_created_message};
 
 pub(super) const TRAY_MESSAGE: u32 = WM_APP + 82;
 
@@ -66,6 +69,9 @@ struct ShellRuntime {
     pub(super) right_press: Mutex<Option<Instant>>,
     pub(super) card_due: Mutex<Option<Anchor>>,
     pub(super) card_open: AtomicBool,
+    /// The card of the readings the taskbar monitor has no room for was
+    /// asked for, and not sent away since.
+    pub(super) taskbar_card: AtomicBool,
     pub(super) tray_delay: OnceLock<Option<Duration>>,
     pub(super) active_app: AtomicIsize,
     pub(super) active_app_hook: AtomicIsize,
@@ -96,6 +102,7 @@ impl ShellRuntime {
             right_press: Mutex::new(None),
             card_due: Mutex::new(None),
             card_open: AtomicBool::new(false),
+            taskbar_card: AtomicBool::new(false),
             tray_delay: OnceLock::new(),
             active_app: AtomicIsize::new(0),
             active_app_hook: AtomicIsize::new(0),
@@ -365,6 +372,7 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     let _ = RUNTIME.tray_id.set(guid);
     let mut native = NativeTray::new(hwnd, guid);
     let settings = app.settings().get();
+    apply_thresholds(&settings.thresholds);
     let initial = tray::Update {
         title: app_title(),
         look: settings.tray_icon,
@@ -411,14 +419,26 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     }
     let look = TaskbarLook::from(monitor);
     if let Some(running) = running.as_ref() {
-        running.place(monitor.place, look, monitor.display.clone());
+        running.place(
+            monitor.place,
+            look,
+            monitor.display.clone(),
+            monitor.font.clone(),
+        );
         return;
     }
     let Some(main) = app.get_window("main").and_then(|window| window.hwnd().ok()) else {
         return;
     };
     let test = std::env::args().any(|arg| arg == "--test");
-    match taskbar::Monitor::spawn(main, monitor.place, look, monitor.display.clone(), test) {
+    match taskbar::Monitor::spawn(
+        main,
+        monitor.place,
+        look,
+        monitor.display.clone(),
+        monitor.font.clone(),
+        test,
+    ) {
         Ok(started) => *running = Some(started),
         Err(error) => argus_core::diagnostics::warn(
             "taskbar monitor creation",
@@ -446,29 +466,123 @@ pub fn set_test_taskbar_edge(edge: &str) -> bool {
     true
 }
 
-/// New readings for the taskbar monitor, one group per metric it shows.
-pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>) {
+/// Makes a test instance's stand-in taskbars `length` logical pixels long
+/// along their edge, or as long as before for none, and the taskbar monitor
+/// looks for its room on them again.
+pub fn set_test_taskbar_length(length: Option<i32>) {
+    taskbar::set_test_length(length);
     if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
-        monitor.readings(groups);
+        monitor.look();
+    }
+}
+
+/// The readings the taskbar monitor has no room for, by their keys as
+/// saved, in its order: all of them while none fits, none while it is not
+/// on a taskbar.
+pub fn taskbar_cut() -> Vec<String> {
+    taskbar::cut()
+}
+
+/// New readings for the taskbar monitor, one group per metric it shows.
+pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>, format: ValueFormat) {
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.readings(groups, format);
     }
 }
 
 /// Where the taskbar monitor's panel opens: over the monitor, as a tray
 /// flyout over the tray icon; none while the monitor does not show.
 pub fn taskbar_monitor_anchor() -> Option<Anchor> {
-    let [left, top, right, bottom] = taskbar::shown_rect()?;
-    Some(anchor_around(RECT {
-        left,
-        top,
-        right,
-        bottom,
-    }))
+    taskbar::shown_rect().map(anchor_of)
 }
 
 /// The taskbar monitor's window on screen, physical pixels (left, top,
 /// right, bottom), while it shows.
 pub fn taskbar_monitor_rect() -> Option<[i32; 4]> {
     taskbar::shown_rect()
+}
+
+/// What the pointer rests on in the taskbar monitor (a block of readings
+/// of one device, by its first, or the mark counting those cut), and where
+/// the card about it opens: beside it, as a tray flyout beside the tray
+/// icon.
+pub fn taskbar_hovered() -> Option<(TaskbarTarget, Anchor)> {
+    let hovered = taskbar::hovered()?;
+    Some((hovered.target, anchor_of(hovered.rect)))
+}
+
+/// The block `target` is in and where the card about it opens while the
+/// taskbar monitor shows it, as if the pointer rested there: for tests,
+/// whose instances do not receive the system's pointer (`taskbarCard`).
+pub fn rest_on_test_taskbar(target: TaskbarTarget) -> Option<(TaskbarTarget, Anchor)> {
+    let spot = taskbar::spot(&target)
+        .map(|(block, rect)| (block, anchor_of(rect)))
+        .or_else(|| taskbar_monitor_anchor().map(|anchor| (target, anchor)))?;
+    // Synthetic rests bypass the native Rest message that arms the close event.
+    RUNTIME.taskbar_card.store(true, Ordering::Relaxed);
+    Some(spot)
+}
+
+/// A test's pointer on `target` of the taskbar monitor, or off the monitor
+/// for none: what it is on lights up as under the system's pointer
+/// (`taskbarHover`).
+pub fn set_test_taskbar_hover(target: Option<TaskbarTarget>) {
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.test_hover(target);
+    }
+}
+
+/// What lit up under the pointer as the taskbar monitor was last drawn
+/// (a block of readings, by its first, or the mark), and where in its
+/// window, physical pixels (left, top, right, bottom): all of it, and each
+/// part (`Glow::rects`).
+pub fn taskbar_lit() -> Option<(TaskbarTarget, [i32; 4], Vec<[i32; 4]>)> {
+    taskbar::lit().map(|lit| (lit.target.clone(), lit.bounds(), lit.rects))
+}
+
+fn anchor_of(rect: [i32; 4]) -> Anchor {
+    anchor_around(rect_of(rect))
+}
+
+/// What the pointer rests on in the desktop monitor (a group, by its first
+/// reading's key), and where the card about it opens: beside the monitor,
+/// level with the group.
+pub fn desk_hovered() -> Option<(String, Anchor)> {
+    let hovered = desk::hovered()?;
+    Some((hovered.reading.clone(), anchor_beside_desk(&hovered)))
+}
+
+/// Where the card of the desktop monitor's group whose first reading is
+/// `reading` opens while the monitor shows it, as if the pointer rested
+/// there: for tests (`desktopCard`).
+pub fn desk_spot(reading: &str) -> Option<Anchor> {
+    desk::spot(reading).map(|placed| anchor_beside_desk(&placed))
+}
+
+/// The desktop monitor's client area on screen, physical pixels (left,
+/// top, right, bottom), while it shows.
+pub fn desk_monitor_rect() -> Option<[i32; 4]> {
+    desk::shown_rect()
+}
+
+fn anchor_beside_desk(placed: &desk::Placed) -> Anchor {
+    anchor_beside(rect_of(placed.part), rect_of(placed.window))
+}
+
+fn rect_of([left, top, right, bottom]: [i32; 4]) -> RECT {
+    RECT {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
+/// Where the pointer is on screen, physical pixels.
+pub fn cursor() -> [i32; 2] {
+    let mut point = POINT::default();
+    let _ = unsafe { GetCursorPos(&mut point) };
+    [point.x, point.y]
 }
 
 /// The display the taskbar monitor was put on (empty for the primary one)
@@ -519,10 +633,43 @@ pub fn sampling_state(hwnd: HWND) -> WindowState {
     }
 }
 
+/// The limits the tray icon colours the CPU load by, as the settings last
+/// said (`apply_thresholds`).
+static TRAY_LIMITS: Mutex<Thresholds> = Mutex::new(Thresholds(std::collections::BTreeMap::new()));
+/// How long the tray's CPU load has been past its limits, for a hold.
+static TRAY_HEAT: std::sync::LazyLock<Mutex<argus_view_logic::heat::Heat>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// The limits that colour the readings, as saved: the tray icon follows
+/// them with its next sample (the monitors follow the interface's copy).
+pub fn apply_thresholds(thresholds: &Thresholds) {
+    *TRAY_LIMITS.lock().unwrap() = thresholds.clone();
+}
+
+/// How the tray's CPU `load` stands against the CPU's limits, held as they
+/// say: 0 normal, 1 high, 2 critical.
+fn tray_level(load: f64) -> u8 {
+    use argus_view_logic::heat::{Bounds, HIGH, Level};
+    let bounds = Bounds::of(Metric::Cpu, &TRAY_LIMITS.lock().unwrap(), Some(HIGH));
+    let Some(bounds) = bounds else {
+        return 0;
+    };
+    match TRAY_HEAT
+        .lock()
+        .unwrap()
+        .settle("cpu", Some(load), &bounds, Instant::now())
+    {
+        Level::Normal => 0,
+        Level::High => 1,
+        Level::Critical => 2,
+    }
+}
+
 /// A new sample for the tray: its tooltip, CPU load and memory use.
 pub fn set_tray_reading(_app: &Host, text: &str, cpu: f64, memory: u8) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        worker.reading(text, cpu.round().clamp(0., 100.) as u8, memory);
+        let load = cpu.round().clamp(0., 100.);
+        worker.reading(text, load as u8, tray_level(load), memory);
     }
 }
 

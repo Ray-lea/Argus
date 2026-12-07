@@ -74,5 +74,18 @@
     "refused": "Argus can't change service {name}.",
     "serviceOutdated": "Couldn't change service {name}: access denied. The privileged service version is incompatible; update the service and try again.",
     "accessDeniedPrivileged": "Windows denied the change to service “{name}”. Windows or security software may protect this service."
+  },
+  "failed": {
+    "start": "Couldn't start service {name}: {error}",
+    "stop": "Couldn't stop service {name}: {error}",
+    "restart": "Couldn't restart service {name}: {error}",
+    "startType": "Couldn't change the startup type of service {name}: {error}"
+  },
+  "cause": {
+    "accessDenied": "Permission denied. Enable the privileged service in Settings or run Argus as administrator.",
+    "notFound": "The service wasn't found.",
+    "refused": "Argus doesn't allow this operation on the service.",
+    "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
+    "accessDeniedPrivileged": "Windows denied the operation. Windows or security software may protect this service."
   }
 }

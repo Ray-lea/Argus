@@ -18,7 +18,7 @@ pub(super) fn recover(dir: &Path) -> io::Result<()> {
 }
 
 fn record_name(name: &OsStr) -> bool {
-    owned_day(name).is_some() || name == crate::watch::FILE_NAME
+    owned_day(name).is_some() || name == super::watch::FILE_NAME
 }
 
 fn record_names(dir: &Path) -> io::Result<Vec<std::ffi::OsString>> {

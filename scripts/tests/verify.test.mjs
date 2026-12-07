@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { RUST_PACKAGE_PATHS, STEP_RULES, changedPaths, dependentsOf, plan, stepFilesFor } from "../lib/verify.mjs";
+import { PORTABLE_PACKAGES, RUST_PACKAGE_PATHS, STEP_RULES, changedPaths, dependentsOf, plan, stepFilesFor } from "../lib/verify.mjs";
 
 const root = join(import.meta.dirname, "..", "..");
 const stepFiles = readdirSync(join(root, "tools/window-probe/steps"))
@@ -34,22 +34,59 @@ test("locale texts are linted, checked for translations, and seen on every page"
   assert.deepEqual(names(plan(["locales/zh-CN/app.json"], { ui: false })), ["biome", "translations"]);
 });
 
-test("a script gets a syntax check and the script tests", () => {
+test("a script or scenario gets a syntax check and the script tests", () => {
   const result = plan(["scripts/lib/ui-shots.mjs"]);
   assert.deepEqual(names(result), ["syntax scripts/lib/ui-shots.mjs", "script tests"]);
   assert.deepEqual(find(result, "syntax scripts/lib/ui-shots.mjs").args, ["--check", "scripts/lib/ui-shots.mjs"]);
+  const scenarioGen = plan(["tools/window-probe/scenarios/chart-memory.mjs"]);
+  assert.deepEqual(names(scenarioGen), ["syntax tools/window-probe/scenarios/chart-memory.mjs", "script tests"]);
+  assert.deepEqual(names(plan(["tools/window-probe/scenarios/high-speed-scroll.json"])), ["script tests"]);
 });
 
 test("a Rust change formats and tests its package and lints what depends on it", () => {
   const dependents = { "argus-core": ["argus", "argus-app", "argus-service"] };
   const result = plan(["crates/argus-core/src/util.rs"], { dependents });
-  assert.deepEqual(names(result), ["rustfmt", "clippy", "rust tests"]);
+  assert.deepEqual(names(result), ["module cycles", "rustfmt", "clippy", "portable clippy", "rust tests"]);
   assert.deepEqual(find(result, "rustfmt").args, ["fmt", "--check", "-p", "argus-core"]);
   const clippy = find(result, "clippy").args;
   for (const p of ["argus-core", "argus", "argus-app", "argus-service"]) assert(clippy.includes(p), p);
   const tests = find(result, "rust tests");
   assert.deepEqual(tests.args.slice(0, 4), ["test", "--locked", "-p", "argus-core"]);
   assert.equal(tests.env.ARGUS_LOCALE, "en-US", "as on CI's English Windows");
+});
+
+test("a change to a package held to compile off Windows lints all of them for a macOS target", () => {
+  const args = ["clippy", "--locked", "--target", "aarch64-apple-darwin", ...PORTABLE_PACKAGES.flatMap((p) => ["-p", p])];
+  for (const file of ["crates/argus-core/src/units.rs", "crates/argus-view-logic/src/model.rs", "crates/argus-app/src/commands.rs", "crates/argus-app/Cargo.toml"]) {
+    const check = find(plan([file], { ui: false }), "portable clippy");
+    assert.deepEqual(check.args.slice(0, args.length), args, file);
+    assert.deepEqual(check.args.slice(-2), ["-D", "warnings"], file);
+    assert.deepEqual(check.why, [file]);
+  }
+  // The host, the service and the tools are Windows code throughout.
+  for (const file of ["src-gpui/src/shell.rs", "crates/argus-service/src/pipe.rs", "tools/window-probe/src/main.rs"])
+    assert(!names(plan([file], { ui: false })).includes("portable clippy"), file);
+  // `pnpm check:portable` and the workflow's step lint the same packages for the same target.
+  const script = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["check:portable"];
+  const workflow = readFileSync(join(root, ".github/workflows/check.yml"), "utf8");
+  const step = /^ +run: (cargo clippy --target aarch64-apple-darwin .*)$/m.exec(workflow)?.[1];
+  assert(step, "check.yml has no step for the macOS target");
+  for (const command of [script, step])
+    for (const part of ["--target aarch64-apple-darwin", "-- -D warnings", ...PORTABLE_PACKAGES.map((p) => `-p ${p}`)]) assert(command.includes(part), `${part}: ${command}`);
+  assert.match(workflow, /--target aarch64-pc-windows-msvc,aarch64-apple-darwin/, "the runner installs the target");
+});
+
+test("a source file of a crate held to the cycle baseline runs the cycle check first", () => {
+  for (const file of ["crates/argus-service/src/pipe.rs", "src-gpui/src/shell.rs", "crates/argus-view-logic/src/model.rs"]) {
+    const result = plan([file], { ui: false });
+    assert.equal(names(result)[0], "module cycles", file);
+    assert.deepEqual(find(result, "module cycles").args, ["scripts/module-cycles.mjs"]);
+  }
+  for (const file of ["tools/window-probe/src/main.rs", "vendor/gpui-pre/src/window.rs", "crates/argus-core/examples/dump.rs", "Cargo.lock"])
+    assert(!names(plan([file], { ui: false })).includes("module cycles"), file);
+  // The baseline and the script are checked by the script tests, which hold the repository to it.
+  assert.deepEqual(names(plan(["scripts/module-cycles.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["scripts/module-cycles.mjs"])), ["syntax scripts/module-cycles.mjs", "script tests"]);
 });
 
 test("vendored GPUI is checked through Argus and the step files that cover it", () => {
@@ -67,11 +104,28 @@ test("a frontend file runs its step files; one no rule names runs localization",
   // Every file of a page split into a folder runs that page's step files.
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/hotkey.rs"), ["section-rail", "service-damaged", "hardware-acceleration", "history-settings"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/update_reader.rs"), ["update-reader"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/onboarding.rs"), ["portable-notice"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/onboarding.rs"), ["portable-notice", "onboarding-steps"]);
+  // The onboarding's steps and texts run the walk through every step.
+  assert.deepEqual(stepFilesFor("resources/desktop.json"), ["onboarding-steps"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/command_backend.rs"), ["localization", "process-order-held", "nav-icons"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "monitor-order", "column-drag"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/test_control/memory.rs"), ["localization"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/shell.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
+  assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("tray-icon"));
+  assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("monitor-metrics"));
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
+  // The desktop monitor's hover, beside the files it shares with the rest of the monitor.
+  assert.deepEqual(stepFilesFor("src-gpui/src/shell/desk/hover.rs"), ["desk-detail"]);
+  assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-looks"));
+  assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-detail"));
+  assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/disk_reads.rs"), ["disk-details-held"]);
+  assert.deepEqual(stepFilesFor("crates/argus-app/src/read_marker.rs"), ["disk-details-held"]);
   // The byte unit setting is a card of the data section.
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/data.rs"), ["section-rail", "service-damaged", "hardware-acceleration", "history-settings", "byte-units"]);
   assert.deepEqual(stepFilesFor("tools/window-probe/steps/header-menu.json"), ["header-menu"]);
@@ -88,12 +142,24 @@ test("the interface's logic outside GPUI runs the step files of the module that 
     ["crates/argus-view-logic/src/history_series.rs", "src-gpui/src/frontend/pages/history/series.rs"],
     ["crates/argus-view-logic/src/taskbar_layout.rs", "src-gpui/src/shell/taskbar_draw.rs"],
     ["crates/argus-view-logic/src/model.rs", "src-gpui/src/frontend/model.rs"],
-    ["crates/argus-view-logic/src/model/sensor_layout.rs", "src-gpui/src/frontend/model.rs"],
     ["crates/argus-view-logic/src/prefs.rs", "src-gpui/src/frontend/prefs.rs"],
+    ["crates/argus-view-logic/src/catalog.rs", "src-gpui/src/catalog.rs"],
+    ["crates/argus-view-logic/src/regional.rs", "src-gpui/src/regional.rs"],
+    ["crates/argus-view-logic/src/update_notice.rs", "src-gpui/src/frontend/release_notes.rs"],
     ["crates/argus-view-logic/src/monitor_projection.rs", "src-gpui/src/frontend/monitors.rs"],
     ["crates/argus-view-logic/src/units.rs", "src-gpui/src/frontend/units.rs"],
   ])
     assert.deepEqual(stepFilesFor(moved), stepFilesFor(old), moved);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/core_grid.rs"), ["cpu-cores"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/process_tree.rs"), ["process-tree"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/user_groups.rs"), ["process-users"]);
+  assert.deepEqual(
+    stepFilesFor("crates/argus-view-logic/src/model/process_rows.rs"),
+    ["process-groups", "process-facts", "process-counters", "power-columns"],
+  );
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/timeline.rs"), ["performance-menus", "desk-live"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/future_logic.rs"), ["localization"]);
   assert.deepEqual(
     stepFilesFor("crates/argus-view-logic/src/disk_health_sheet.rs"),
     ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"],
@@ -102,7 +168,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
 
 test("the lock file checks the whole workspace and the notices", () => {
   const result = plan(["Cargo.lock"]);
-  assert.deepEqual(names(result), ["rustfmt", "clippy", "rust tests", "third-party notices"]);
+  assert.deepEqual(names(result), ["rustfmt", "clippy", "portable clippy", "rust tests", "third-party notices"]);
   assert(find(result, "clippy").args.includes("--workspace"));
   assert(names(plan(["resources/tray/runner/manifest.json"])).includes("third-party notices"));
 });

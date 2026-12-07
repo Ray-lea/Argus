@@ -4,7 +4,7 @@
 
 ## 代码签名策略
 
-对外公开的 [Code signing policy](../../README.md#code-signing-policy) 与[英文版](../../README.en.md#code-signing-policy)说明签名状态、负责成员及[隐私策略](../../PRIVACY.md)。首页、下载区域及 GitHub Release 正文均须提供该策略的入口；签名状态变化时，同步更新中英文说明。
+对外公开的 [Code signing policy](../../README.md#code-signing-policy) 与[英文版](../../readme/README.en.md#code-signing-policy)说明签名状态、负责成员及[隐私策略](../../PRIVACY.md)。首页、下载区域及 GitHub Release 正文均须提供该策略的入口；签名状态变化时，同步更新中英文说明。
 
 ## SignPath 配置
 
@@ -62,7 +62,7 @@ SignPath 测试流程使用组织提供的自签名证书，在隔离的 Windows
 
 获准使用正式证书后，才将经过验证的流程接入发布工作流，并使用 `release-signing` 策略。
 
-Windows Authenticode 标识可执行文件的签名者，Minisign 供 Argus 客户端验证更新包和更新说明。正式流程先完成 Authenticode 签名，再对最终安装包生成 Minisign 签名和下载哈希。保留客户端信任的更新公钥和 `requireSignedVersion` 校验。
+Windows Authenticode 标识可执行文件的签名者，Minisign 供 Argus 客户端验证更新包和更新说明。正式流程先完成 Authenticode 签名，再对最终安装包生成 Minisign 签名和下载哈希。保留客户端信任的更新公钥。`src-gpui/src/update_signature.rs` 的 `verify_signed` 须核对受签名保护的版本号，后量子签名的启用阶段见[后量子签名](release.md#后量子签名)。
 
 ### 基金会的要求
 

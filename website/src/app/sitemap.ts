@@ -17,7 +17,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     languages.map(({ id }) => ({
       url: origin + languagePath(id, path),
       lastModified,
-      alternates: { languages: Object.fromEntries(languages.map(item => [item.tag, origin + languagePath(item.id, path)])) },
+      // The same alternates as the pages' own heads (lib/page.ts), x-default included.
+      alternates: {
+        languages: {
+          ...Object.fromEntries(languages.map((item) => [item.tag, origin + languagePath(item.id, path)])),
+          "x-default": origin + path,
+        },
+      },
     })),
   );
   const docs = source

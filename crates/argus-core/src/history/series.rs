@@ -2,13 +2,21 @@
 //! absolute time, and the gaps between recordings.
 use super::*;
 
-#[derive(Debug, Clone, Default, Serialize)]
+/// Bucket widths accepted by the history reader, in ascending milliseconds.
+pub const SERIES_BUCKETS_MS: [i64; 16] = [
+    1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000, 900_000,
+    1_800_000, 3_600_000, 7_200_000, 10_800_000, 21_600_000,
+];
+
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Column {
     pub mean: Vec<Option<f64>>,
     pub low: Vec<Option<f64>>,
     pub high: Vec<Option<f64>>,
 }
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct HistorySeries {
     /// UTC midnight of each sealed day contributing to this query, independent of bucket width.
     #[serde(rename = "mergedDays")]
@@ -251,27 +259,7 @@ pub fn series(
             .collect(),
         ..Default::default()
     };
-    if to < from
-        || !matches!(
-            bucket,
-            1_000
-                | 2_000
-                | 5_000
-                | 10_000
-                | 15_000
-                | 30_000
-                | 60_000
-                | 120_000
-                | 300_000
-                | 600_000
-                | 900_000
-                | 1_800_000
-                | 3_600_000
-                | 7_200_000
-                | 10_800_000
-                | 21_600_000
-        )
-    {
+    if to < from || !SERIES_BUCKETS_MS.contains(&bucket) {
         return out;
     }
     let first = align(from, origin, bucket);

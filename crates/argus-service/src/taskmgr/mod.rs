@@ -25,7 +25,9 @@ pub use errors::{
     ConflictDebugger, ConflictFound, ConflictKind, ManageTaskmgrAction, TaskmgrDetail,
     TaskmgrError as Error, TaskmgrState,
 };
-pub(crate) use follow::{follow_update, maintenance_error, restore_for_maintenance, sweep};
+pub(crate) use follow::{
+    follow_update, maintenance_error, recovery_files_unused, restore_for_maintenance, sweep,
+};
 pub use status::{Cause, Failure, Status, Step, status};
 pub(crate) use status::{image_version, older};
 
@@ -36,6 +38,8 @@ pub const RECOVER: &str = "argus-taskmgr-recover.exe";
 pub const INTERFACE: &str = "argus-taskmgr-ui.exe";
 const INTERFACE_STEM: &str = "argus-taskmgr-ui";
 const RECOVERY_TEXT: &str = "taskmgr-recovery.txt";
+/// Removal keeps the journal until the other recovery files are gone.
+pub(crate) const RECOVERY_FILES: [&str; 4] = [LAUNCHER, RECOVER, RECOVERY_TEXT, registry::JOURNAL];
 const MANAGE: &str = "--argus-taskmgr-manage";
 pub type Assets = (&'static [u8], &'static [u8]);
 
@@ -72,7 +76,7 @@ pub fn is_interface_name(name: &str) -> bool {
 /// build's protected folder. An Argus opened by the replacement runs one, and
 /// the uninstaller's Restart Manager check knows only the installed argus.exe.
 pub fn is_interface_copy(path: &Path) -> bool {
-    let Ok(dir) = crate::install::directory() else {
+    let Ok(dir) = crate::layout::root() else {
         return false;
     };
     path.file_name()
@@ -94,7 +98,7 @@ fn replacement(dir: &Path) -> Value {
 
 fn machine() -> Result<registry::Machine> {
     Ok(registry::Machine::new(
-        crate::install::directory().map_err(|code| TaskmgrError::service_code(code, None))?,
+        crate::layout::root().map_err(|code| TaskmgrError::service_code(code, None))?,
     ))
 }
 
@@ -117,7 +121,7 @@ mod tests {
     use super::errors::{
         ConflictDebugger, ConflictFound, TaskmgrDetail, TaskmgrError, TaskmgrState,
     };
-    use super::follow::{Files, follow, remove_images};
+    use super::follow::{Files, can_discard_recovery, follow, remove_images};
     use super::state::{Journal, Observation, Phase, Store};
     use super::status::{
         conflict_found, found_log, held_by_other, journal_state, make_failure, make_status,
@@ -360,7 +364,7 @@ mod tests {
 
     #[test]
     fn interface_copies_are_named_ones_in_the_protected_folder() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         let legacy = format!("argus-taskmgr-ui-{}.exe", id().unwrap());
         for copy in [
             INTERFACE,
@@ -426,6 +430,49 @@ mod tests {
         };
         assert!(held_by_other(&foreign, &ours) && held_by_other(&filtered, &ours));
         assert!(!held_by_other(&argus, &ours) && !held_by_other(&clean, &ours));
+    }
+
+    #[test]
+    fn uninstall_discards_recovery_only_with_a_settled_journal_and_an_empty_entry() {
+        let empty = Observation::default();
+        let restored = journal(Phase::Restored);
+        assert!(can_discard_recovery(Ok(None), Ok(empty.clone())));
+        assert!(can_discard_recovery(
+            Ok(Some(restored.clone())),
+            Ok(empty.clone())
+        ));
+        for phase in [Phase::Prepared, Phase::Active, Phase::Restoring] {
+            assert!(!can_discard_recovery(
+                Ok(Some(journal(phase))),
+                Ok(empty.clone())
+            ));
+        }
+        for entry in [
+            Observation {
+                debugger: Some(restored.replacement.clone()),
+                filtered: false,
+            },
+            Observation {
+                debugger: Some(Value::string("other.exe")),
+                filtered: false,
+            },
+            Observation {
+                debugger: None,
+                filtered: true,
+            },
+        ] {
+            for journal in [None, Some(restored.clone())] {
+                assert!(!can_discard_recovery(Ok(journal), Ok(entry.clone())));
+            }
+        }
+        assert!(!can_discard_recovery(
+            Err(TaskmgrError::RecordCorrupt),
+            Ok(empty)
+        ));
+        assert!(!can_discard_recovery(
+            Ok(Some(restored)),
+            Err(TaskmgrError::NotAllowed)
+        ));
     }
 
     #[test]

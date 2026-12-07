@@ -21,6 +21,7 @@
   "copyName": "Copier le nom",
   "copyPath": "Copier le chemin",
   "openFileLocation": "Ouvrir l’emplacement du fichier",
+  "openFileLocationFailed": "Impossible d’ouvrir l’emplacement du fichier : {error}",
   "goToProcess": "Accéder au processus",
   "endProcess": "Fin de tâche",
   "endProcessTree": "Terminer l’arborescence",

@@ -91,8 +91,14 @@ fn adapter_name(description: &[u16]) -> String {
     if text.is_empty() { "GPU".into() } else { text }
 }
 
-fn luid_key(luid: LUID) -> u64 {
+pub(super) fn luid_key(luid: LUID) -> u64 {
     (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart)
+}
+
+/// Whether the adapter `desc` describes is one of the `excluded` LUIDs. An
+/// adapter without a description is tried.
+pub(super) fn is_excluded(desc: Option<&DXGI_ADAPTER_DESC1>, excluded: &[u64]) -> bool {
+    desc.is_some_and(|desc| excluded.contains(&luid_key(desc.AdapterLuid)))
 }
 
 pub(crate) fn adapter_target(adapter: &IDXGIAdapter1) -> Option<gpui::WindowsAdapterTarget> {
@@ -132,6 +138,7 @@ pub(super) fn select_adapter(
     dxgi_factory: &IDXGIFactory6,
     debug_layer_available: bool,
     request: gpui::WindowsGraphicsRequest,
+    excluded: &[u64],
 ) -> Result<(
     IDXGIAdapter1,
     ID3D11Device,
@@ -140,12 +147,12 @@ pub(super) fn select_adapter(
 )> {
     match request {
         gpui::WindowsGraphicsRequest::Software => {
-            get_adapter(dxgi_factory, debug_layer_available, true).or_else(|_| {
+            get_adapter(dxgi_factory, debug_layer_available, true, excluded).or_else(|_| {
                 log::warn!(
                     target: "argus::graphics",
                     "DirectX software adapter unavailable; using the hardware adapters",
                 );
-                get_adapter(dxgi_factory, debug_layer_available, false)
+                get_adapter(dxgi_factory, debug_layer_available, false, excluded)
             })
         }
         gpui::WindowsGraphicsRequest::Adapter(preferred) => {
@@ -159,7 +166,8 @@ pub(super) fn select_adapter(
                     continue;
                 };
                 let (hardware, target) = target_of(&desc);
-                if !hardware {
+                // A left-out adapter is unavailable, as a missing one is.
+                if !hardware || is_excluded(Some(&desc), excluded) {
                     continue;
                 }
                 entries.push((index, adapter, desc));
@@ -179,10 +187,10 @@ pub(super) fn select_adapter(
                 preferred.vendor_id,
                 preferred.device_id,
             );
-            get_adapter(dxgi_factory, debug_layer_available, false)
+            get_adapter(dxgi_factory, debug_layer_available, false, excluded)
         }
         gpui::WindowsGraphicsRequest::Auto => {
-            get_adapter(dxgi_factory, debug_layer_available, false)
+            get_adapter(dxgi_factory, debug_layer_available, false, excluded)
         }
     }
 }

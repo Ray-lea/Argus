@@ -37,6 +37,11 @@ pub const ORPHANED: u32 = 0x2000_000B;
 pub const START_DENIED: u32 = 0x2000_000C;
 const UNSAFE_PATH_BASE: u32 = 0x2000_0020;
 
+/// Where Argus 0.5 and earlier kept administrator startup, beside the
+/// service's folder in Program Files (`layout`). Here because the issue for
+/// an unsafe path names it, and the folders' module is built on this one.
+pub(crate) const LEGACY_RUNTIME: &str = "Argus Runtime";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnsafeTarget {
     ProgramFiles,
@@ -76,7 +81,7 @@ impl UnsafeTarget {
             Self::LegacyRuntimeDir | Self::LegacyRuntimeItem => install_dir
                 .parent()
                 .ok_or(87)
-                .map(|parent| parent.join(crate::layout::LEGACY_RUNTIME)),
+                .map(|parent| parent.join(LEGACY_RUNTIME)),
         }
     }
 
@@ -364,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_refused_start_names_the_folder_to_trust() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         let folder = dir.display().to_string();
         assert_eq!(
             issue(START_DENIED, Some(&dir)),
@@ -375,7 +380,7 @@ mod tests {
 
     #[test]
     fn unsafe_path_codes_round_trip_and_name_their_directory_and_cause() {
-        let dir = crate::install::directory().unwrap();
+        let dir = crate::layout::root().unwrap();
         assert!(is_unsafe_path(UNSAFE_PATH));
         assert!(!is_unsafe_path(5));
         assert_eq!(decode_unsafe_path(UNSAFE_PATH), None);

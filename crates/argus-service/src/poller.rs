@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+mod cadence;
+
 #[derive(Clone)]
 pub(crate) struct CachedSnapshot<T> {
     pub value: T,
@@ -67,7 +69,7 @@ impl<T: Send + 'static> HostSnapshotPoller<T> {
         let thread = std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {
-                crate::sensors::poll::run(rx, || {
+                cadence::run(rx, || {
                     let value = read();
                     if let Ok(mut guard) = shared.lock() {
                         *guard = Some(CachedSnapshot {

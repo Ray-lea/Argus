@@ -10,8 +10,9 @@ use windows::Win32::Foundation::{
     WAIT_EVENT, WAIT_OBJECT_0,
 };
 use windows::Win32::Security::{
-    GetTokenInformation, TOKEN_ACCESS_MASK, TOKEN_DUPLICATE, TOKEN_ELEVATION_TYPE, TOKEN_QUERY,
-    TokenElevationType, TokenElevationTypeFull, TokenElevationTypeLimited,
+    GetTokenInformation, TOKEN_ACCESS_MASK, TOKEN_DUPLICATE, TOKEN_ELEVATION, TOKEN_ELEVATION_TYPE,
+    TOKEN_QUERY, TokenElevation, TokenElevationType, TokenElevationTypeFull,
+    TokenElevationTypeLimited,
 };
 use windows::Win32::System::Diagnostics::Debug::{
     DebugActiveProcessStop, DebugSetProcessKillOnExit,
@@ -19,7 +20,10 @@ use windows::Win32::System::Diagnostics::Debug::{
 use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::*;
-use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetShellWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
+};
 use windows::core::{PCWSTR, PWSTR};
 
 #[link(name = "kernel32")]
@@ -60,12 +64,13 @@ pub fn spawn(exe: &Path, args: &[String], bypass: bool) -> Result<Handle> {
 }
 
 /// Starts the interface with the account's standard rights. A launcher that
-/// is not elevated, or whose account has no split token (UAC off, the
+/// is not elevated (a token filtered from an elevated one included, see
+/// `split_elevated`), or whose account has no split token (UAC off, the
 /// built-in Administrator), starts it directly; an elevated one starts it
 /// under the desktop shell. The environment is rebuilt for this account: the
 /// launcher may have inherited an administrator's (see `probe_as_caller`).
 pub fn standard_spawn(exe: &Path, args: &[String]) -> Result<Handle> {
-    let shell = if elevation_type(own_token(TOKEN_QUERY)?.0)? == TokenElevationTypeFull {
+    let shell = if split_elevated(own_token(TOKEN_QUERY)?.0)? {
         Some(shell()?)
     } else {
         None
@@ -91,7 +96,7 @@ pub fn probe_as_caller(
         return Err(super::errors::TaskmgrError::CallerExited);
     }
     let token = process_token(process.0, TOKEN_QUERY)?;
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     if token_user(token.0)
         .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))?
         != owner
@@ -148,18 +153,53 @@ fn shell() -> Result<Handle> {
     }
     let process = open_parent(pid)?;
     let token = process_token(process.0, TOKEN_QUERY)?;
-    let own = own_token(TOKEN_QUERY)?;
-    let install_dir = crate::install::directory().ok();
-    if token_user(token.0)
-        .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))?
-        != token_user(own.0).map_err(|code| {
-            super::errors::TaskmgrError::service_code(code, install_dir.as_deref())
-        })?
-        || elevation_type(token.0)? == TokenElevationTypeFull
-    {
+    standard_shell_token(token.0, own_token(TOKEN_QUERY)?.0)?;
+    Ok(process)
+}
+
+/// Whether a shell with `token` may start the interface for a launcher with
+/// `own`: the same account, and not elevated. A shell with a token filtered
+/// from an elevated one passes: the interface then runs like every program
+/// started from that desktop.
+fn standard_shell_token(token: HANDLE, own: HANDLE) -> Result<()> {
+    let install_dir = crate::layout::root().ok();
+    let user = |token| {
+        token_user(token)
+            .map_err(|code| super::errors::TaskmgrError::service_code(code, install_dir.as_deref()))
+    };
+    if user(token)? != user(own)? || split_elevated(token)? {
         return Err(super::errors::TaskmgrError::NoStandardToken);
     }
-    Ok(process)
+    Ok(())
+}
+
+/// Whether `token` is the elevated token of an account that UAC splits.
+///
+/// The elevation type alone does not say so. An elevated program that starts
+/// a task with standard rights while no desktop shell runs filters its own
+/// token (`CreateRestrictedToken` with `LUA_TOKEN`, as Argus's Run new task
+/// does): that token still reports `TokenElevationTypeFull` but is not
+/// elevated. Explorer started with it usually hands itself over to a copy
+/// with the standard token; where it does not (`/NoUACCheck`), it stays the
+/// shell with the filtered token, and so does everything it starts, Task
+/// Manager from its menus included. Accounts without a split token report
+/// `TokenElevationTypeDefault`.
+fn split_elevated(token: HANDLE) -> Result<bool> {
+    if elevation_type(token)? != TokenElevationTypeFull {
+        return Ok(false);
+    }
+    let mut elevation = TOKEN_ELEVATION::default();
+    let mut size = 0;
+    unsafe {
+        GetTokenInformation(
+            token,
+            TokenElevation,
+            Some((&raw mut elevation).cast()),
+            size_of::<TOKEN_ELEVATION>() as u32,
+            &mut size,
+        )
+    }?;
+    Ok(elevation.TokenIsElevated != 0)
 }
 
 fn process_token(process: HANDLE, access: TOKEN_ACCESS_MASK) -> Result<Handle> {
@@ -423,6 +463,26 @@ pub fn native() -> Result<Native> {
     Ok(Native { process, marker })
 }
 
+/// Starts Windows Task Manager through the shell when no IFEO debugger is
+/// active. On Windows 10, `taskmgr.exe` carries `highestAvailable` and
+/// `autoElevate`, so `CreateProcessW` from a limited split token fails with
+/// `ERROR_ELEVATION_REQUIRED` (740), while the shell honors `autoElevate`.
+pub fn shell_open_native() -> Result<()> {
+    let dir = system_directory()?;
+    let exe = wide(&dir.join("taskmgr.exe").to_string_lossy());
+    let directory = wide(&dir.to_string_lossy());
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR::null(),
+        lpFile: PCWSTR(exe.as_ptr()),
+        lpDirectory: PCWSTR(directory.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(super::errors::TaskmgrError::win)
+}
+
 impl Native {
     /// Keeps the marker until the launcher answers it, until `ANSWER_WAIT`
     /// after Task Manager exits, or until it has run for `RELAUNCH_WAIT`.
@@ -532,9 +592,10 @@ mod tests {
     use super::*;
     use windows::Win32::Security::Authorization::ConvertStringSidToSidW;
     use windows::Win32::Security::{
-        DuplicateTokenEx, GetLengthSid, GetSidSubAuthority, GetSidSubAuthorityCount, PSID,
-        SID_AND_ATTRIBUTES, SecurityImpersonation, SetTokenInformation, TOKEN_ADJUST_DEFAULT,
-        TOKEN_ASSIGN_PRIMARY, TOKEN_MANDATORY_LABEL, TokenIntegrityLevel, TokenPrimary,
+        CreateRestrictedToken, DuplicateTokenEx, GetLengthSid, GetSidSubAuthority,
+        GetSidSubAuthorityCount, LUA_TOKEN, PSID, SID_AND_ATTRIBUTES, SecurityImpersonation,
+        SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_LINKED_TOKEN,
+        TOKEN_MANDATORY_LABEL, TokenIntegrityLevel, TokenLinkedToken, TokenPrimary,
     };
     use windows::Win32::System::SystemServices::SE_GROUP_INTEGRITY;
 
@@ -627,6 +688,55 @@ mod tests {
         assert!(mark(unsafe { GetProcessId(parent.0) }).is_none());
         // No marker carries the name of this test's own parent.
         assert!(!relaunched_native());
+    }
+
+    /// This account's elevated token: the process's own when it runs
+    /// elevated, otherwise its linked token, which a standard process may
+    /// query and filter but not start anything with (identification level).
+    fn elevated_token() -> Option<Handle> {
+        let own = own_token(TOKEN_QUERY | TOKEN_DUPLICATE).unwrap();
+        if split_elevated(own.0).unwrap() {
+            return Some(own);
+        }
+        let mut linked = TOKEN_LINKED_TOKEN::default();
+        let mut size = 0;
+        unsafe {
+            GetTokenInformation(
+                own.0,
+                TokenLinkedToken,
+                Some((&raw mut linked).cast()),
+                size_of::<TOKEN_LINKED_TOKEN>() as u32,
+                &mut size,
+            )
+        }
+        .ok()?;
+        let linked = Handle(linked.LinkedToken);
+        split_elevated(linked.0).unwrap().then_some(linked)
+    }
+
+    /// A token filtered from the elevated one, as an elevated program starts a
+    /// standard task with while no desktop shell runs, keeps
+    /// TokenElevationTypeFull. A launcher with it starts the interface itself,
+    /// and a shell with it may start the interface; only the elevated token is
+    /// refused.
+    #[test]
+    fn a_token_filtered_from_the_elevated_one_counts_as_standard() {
+        let Some(elevated) = elevated_token() else {
+            eprintln!("This account has no split token");
+            return;
+        };
+        let mut filtered = HANDLE::default();
+        unsafe { CreateRestrictedToken(elevated.0, LUA_TOKEN, None, None, None, &mut filtered) }
+            .unwrap();
+        let filtered = Handle(filtered);
+        assert_eq!(elevation_type(filtered.0).unwrap(), TokenElevationTypeFull);
+        assert!(!split_elevated(filtered.0).unwrap());
+        let own = own_token(TOKEN_QUERY).unwrap();
+        standard_shell_token(filtered.0, own.0).unwrap();
+        assert!(matches!(
+            standard_shell_token(elevated.0, own.0),
+            Err(crate::taskmgr::errors::TaskmgrError::NoStandardToken)
+        ));
     }
 
     #[test]

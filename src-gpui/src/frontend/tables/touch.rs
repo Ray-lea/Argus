@@ -4,7 +4,7 @@ use super::*;
 
 #[derive(Clone)]
 pub(in crate::frontend) struct Target {
-    page: String,
+    page: Page,
     row: Option<String>,
     column: Option<String>,
 }
@@ -44,7 +44,7 @@ impl Desktop {
                                 )
                             })
                             .map(|index| app.process.rows[index].key.clone());
-                        let column = (app.nav.page == "processes")
+                        let column = (app.nav.page == Page::Processes)
                             .then(|| {
                                 app.table_chrome
                                     .header_bounds
@@ -55,7 +55,7 @@ impl Desktop {
                             })
                             .flatten();
                         *target.borrow_mut() = Some(Target {
-                            page: app.nav.page.clone(),
+                            page: app.nav.page,
                             row,
                             column,
                         });

@@ -3,6 +3,64 @@
 //! compose the cached prefix behind themselves.
 use super::*;
 
+/// At one spatial draw order GPUI emits solid geometry and glyphs before
+/// polychrome sprites. Keep those pixels under a moving image, even where
+/// its clip extends beyond the ink currently drawn by that image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct ChartBoundary {
+    pub order: DrawOrder,
+    images_first: bool,
+}
+
+impl ChartBoundary {
+    pub(super) fn for_scene(scene: &Scene) -> Option<Self> {
+        // A full interaction paint can precede its first bounds-only update.
+        let order = scene.animated_order.or_else(|| {
+            if !scene
+                .polychrome_sprites
+                .iter()
+                .any(|s| s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER)
+            {
+                return None;
+            }
+            scene
+                .polychrome_sprites
+                .iter()
+                .filter(|s| s.has_retained_bounds())
+                .map(|s| s.order)
+                .chain(scene.retained_bars.keys().map(|&i| scene.quads[i].order))
+                .min()
+        })?;
+        Some(Self::new(scene, order))
+    }
+
+    pub(super) fn new(scene: &Scene, order: DrawOrder) -> Self {
+        let images_first = scene
+            .polychrome_sprites
+            .iter()
+            .any(|s| s.order == order && s.has_retained_bounds())
+            && !scene
+                .retained_bars
+                .keys()
+                .any(|&i| scene.quads.get(i).is_some_and(|q| q.order <= order));
+        Self {
+            order,
+            images_first,
+        }
+    }
+
+    pub(super) fn starts_suffix(self, scene: &Scene, batch: &PrimitiveBatch) -> bool {
+        let last = batch_last_order(scene, batch);
+        last > self.order
+            || (last == self.order
+                && (!self.images_first
+                    || matches!(
+                        batch,
+                        PrimitiveBatch::PolychromeSprites { .. } | PrimitiveBatch::Surfaces(_)
+                    )))
+    }
+}
+
 pub(super) fn split_batches(scene: &Scene, boundary: Option<DrawOrder>) -> Vec<PrimitiveBatch> {
     split_primitive_batches(scene, scene.batches(), boundary)
 }
@@ -36,6 +94,9 @@ pub(super) fn split_primitive_batches(
             PrimitiveBatch::Paths(range) => split!(scene.paths, range, PrimitiveBatch::Paths),
             PrimitiveBatch::Underlines(range) => {
                 split!(scene.underlines, range, PrimitiveBatch::Underlines)
+            }
+            PrimitiveBatch::NativeViews(range) => {
+                split!(scene.native_views, range, PrimitiveBatch::NativeViews)
             }
             PrimitiveBatch::Surfaces(range) => {
                 split!(scene.surfaces, range, PrimitiveBatch::Surfaces)
@@ -84,17 +145,25 @@ pub(super) fn suffix_damage(
     for batch in batches {
         match batch {
             // Shadows can extend beyond primitive bounds; use full presentation.
-            PrimitiveBatch::Shadows(_) | PrimitiveBatch::Surfaces(_) => return None,
+            PrimitiveBatch::Shadows(_)
+            | PrimitiveBatch::NativeViews(_)
+            | PrimitiveBatch::Surfaces(_) => return None,
             PrimitiveBatch::Quads(range) => {
-                for item in &scene.quads[range.clone()] {
-                    // Animated bars can shrink, including to zero. Restore the
-                    // whole mask so pixels from previous frames are erased.
-                    include(item.content_mask.bounds, item.content_mask);
+                for i in range.clone() {
+                    let item = &scene.quads[i];
+                    // A retained bar can shrink to zero between paints. A
+                    // stationary quad only covers its actual clipped ink.
+                    let bounds = if scene.retained_bars.contains_key(&i) {
+                        item.content_mask.bounds
+                    } else {
+                        item.bounds
+                    };
+                    include(bounds, item.content_mask);
                 }
             }
             PrimitiveBatch::Paths(range) => {
                 for item in &scene.paths[range.clone()] {
-                    include(item.bounds, item.content_mask);
+                    include(item.bounds, item.content_mask());
                 }
             }
             PrimitiveBatch::Underlines(range) => {
@@ -104,16 +173,24 @@ pub(super) fn suffix_damage(
             }
             PrimitiveBatch::MonochromeSprites { range, .. } => {
                 for item in &scene.monochrome_sprites[range.clone()] {
-                    include(item.bounds, item.content_mask);
+                    include(
+                        scene_cache::glyph_bounds(item.bounds, item.transformation),
+                        item.content_mask,
+                    );
                 }
             }
             PrimitiveBatch::SubpixelSprites { range, .. } => {
                 for item in &scene.subpixel_sprites[range.clone()] {
-                    include(item.bounds, item.content_mask);
+                    include(
+                        scene_cache::glyph_bounds(item.bounds, item.transformation),
+                        item.content_mask,
+                    );
                 }
             }
             PrimitiveBatch::PolychromeSprites { range, .. } => {
                 for item in &scene.polychrome_sprites[range.clone()] {
+                    // A composed sprite may restore its entire mask in the
+                    // shader, even outside its own bounds.
                     include(item.content_mask.bounds, item.content_mask);
                 }
             }
@@ -145,6 +222,7 @@ pub(super) fn batch_last_order(scene: &Scene, batch: &PrimitiveBatch) -> DrawOrd
         PrimitiveBatch::PolychromeSprites { range, .. } => {
             scene.polychrome_sprites[range.end - 1].order
         }
+        PrimitiveBatch::NativeViews(range) => scene.native_views[range.end - 1].order,
         PrimitiveBatch::Surfaces(range) => scene.surfaces[range.end - 1].order,
     }
 }

@@ -7,9 +7,16 @@
 use crate::diagnostics::{startup_native, startup_phase};
 use std::ffi::c_void;
 
+use windows::Win32::Foundation::HMODULE;
 use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+    GetModuleFileNameW, GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+use windows::Win32::System::Memory::{
+    MEM_COMMIT, MEM_IMAGE, MEMORY_BASIC_INFORMATION, PAGE_READWRITE, PAGE_WRITECOPY, VirtualQuery,
+    VirtualUnlock,
+};
+use windows::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleInformation, MODULEINFO};
+use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::{PCSTR, s, w};
 
 type Device = *mut c_void;
@@ -108,6 +115,8 @@ impl Nvml {
                     Some((pci.bus, pci.device, function, device))
                 })
                 .collect::<Vec<_>>();
+            let released = startup_phase("nvml.release-startup-pages", release_startup_pages);
+            log::info!(target: "argus_startup", "phase=nvml.released-pages; kib={}", released / 1024);
             (!devices.is_empty()).then_some(Self {
                 power_usage,
                 power_limit,
@@ -168,6 +177,79 @@ impl Nvml {
             read("nvml.power-limit", self.power_limit, false),
         )
     }
+}
+
+/// Removes the writable pages of NVML's images from the working set, once
+/// NVML has started. Returns the size of the regions released.
+///
+/// The NVML that `System32\nvml.dll` loads from the driver store has a data
+/// section of 20 MiB that `nvmlInit_v2` writes through: 20 MiB of private
+/// working set, all but about 0.3 MiB of it zeros. The power and utilization
+/// queries made afterwards come back to 48 KiB of it in ten minutes of
+/// queries once a second (driver 32.0.16.2140, RTX 4060 Laptop), so the rest
+/// would stay resident, unused, for the life of the process. `VirtualUnlock`
+/// on pages that are not locked takes them out of the working set; Windows
+/// compresses or pages them out, and a page touched again comes back.
+fn release_startup_pages() -> usize {
+    let process = unsafe { GetCurrentProcess() };
+    let mut modules = [HMODULE::default(); 1024];
+    let mut needed = 0;
+    if unsafe {
+        EnumProcessModules(
+            process,
+            modules.as_mut_ptr(),
+            size_of_val(&modules) as u32,
+            &mut needed,
+        )
+    }
+    .is_err()
+    {
+        return 0;
+    }
+    let count = (needed as usize / size_of::<HMODULE>()).min(modules.len());
+    let mut released = 0;
+    for &module in &modules[..count] {
+        let mut name = [0u16; 1024];
+        let length = unsafe { GetModuleFileNameW(Some(module), &mut name) } as usize;
+        let name = String::from_utf16_lossy(&name[..length.min(name.len())]);
+        if !name.to_ascii_lowercase().ends_with("\\nvml.dll") {
+            continue;
+        }
+        let mut info = MODULEINFO::default();
+        if unsafe {
+            GetModuleInformation(process, module, &mut info, size_of::<MODULEINFO>() as u32)
+        }
+        .is_err()
+        {
+            continue;
+        }
+        let start = info.lpBaseOfDll as usize;
+        let end = start + info.SizeOfImage as usize;
+        let mut at = start;
+        while at < end {
+            let mut region = MEMORY_BASIC_INFORMATION::default();
+            if unsafe { VirtualQuery(Some(at as *const c_void), &mut region, size_of_val(&region)) }
+                == 0
+            {
+                break;
+            }
+            if region.State == MEM_COMMIT
+                && region.Type == MEM_IMAGE
+                && (region.Protect == PAGE_READWRITE || region.Protect == PAGE_WRITECOPY)
+            {
+                // Reports ERROR_NOT_LOCKED once the pages have left the
+                // working set: that is the expected outcome here.
+                let _ = unsafe { VirtualUnlock(region.BaseAddress, region.RegionSize) };
+                released += region.RegionSize;
+            }
+            let next = region.BaseAddress as usize + region.RegionSize;
+            if next <= at {
+                break;
+            }
+            at = next;
+        }
+    }
+    released
 }
 
 fn pci_key(bus: u32, device: u32, function: u32) -> u64 {

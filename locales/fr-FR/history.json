@@ -70,6 +70,7 @@
     "customMenu": "Personnalisée…"
   },
   "now": "Maintenant",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "En direct",
     "onTitle": "Suspendre le suivi des dernières mesures",
@@ -221,6 +222,7 @@
     "every": "Mesure toutes les {seconds} s",
     "frame": "Enregistrement de 5 secondes",
     "average": "Moyenne",
+    "allGpus": "Tous GPU confondus (non enregistré par GPU)",
     "hint": "Cliquer pour épingler · Clic droit pour le plus récent · Échap pour effacer",
     "otherPrograms": {
       "one": "{count} autre programme",

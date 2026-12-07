@@ -350,12 +350,18 @@ impl Drop for TextScratch {
 }
 
 std::thread_local! {
-    static PREVIEW_PAINTER: std::cell::RefCell<Option<taskbar_draw::Painter>> =
-        const { std::cell::RefCell::new(None) };
+    /// The painters of the latest previews, the newest last: the components
+    /// page draws its previews in the saved family, the font dialog in the
+    /// one picked, sizes apart.
+    static PREVIEW_PAINTERS: std::cell::RefCell<Vec<taskbar_draw::Painter>> =
+        const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// How many painters `PREVIEW_PAINTERS` keeps.
+const PREVIEW_PAINTERS_KEPT: usize = 3;
+
 pub(crate) fn clear_preview_painter() {
-    PREVIEW_PAINTER.with_borrow_mut(|painter| *painter = None);
+    PREVIEW_PAINTERS.with_borrow_mut(Vec::clear);
 }
 
 /// A taskbar's colour, as `0x00bbggrr`: the test stand-in's, and the
@@ -364,31 +370,40 @@ pub fn taskbar_color(light: bool) -> u32 {
     if light { 0x00f3_f3f3 } else { 0x0020_2020 }
 }
 
-/// The taskbar monitor's look in `look` with `groups`, as it would show
-/// on the taskbar at `scale` (light or dark, `light`): an opaque image on
-/// the taskbar's colour, straight BGRA, its width and height in pixels.
+/// The taskbar monitor's look in `look` with `groups`, its text in `family`
+/// (`TaskbarMonitor::font`), as it would show on the taskbar at `scale`
+/// (light or dark, `light`): an opaque image on the taskbar's colour,
+/// straight BGRA, its width and height in pixels.
 pub fn taskbar_preview(
     groups: &[TaskbarGroup],
     look: TaskbarLook,
+    family: &str,
     light: bool,
     scale: f32,
 ) -> Option<(u32, u32, Vec<u8>)> {
     let font = taskbar_draw::font_size(scale * look.size.factor());
     let locale = argus_core::i18n::locale().tag();
-    PREVIEW_PAINTER.with_borrow_mut(|painter| {
-        if painter
-            .as_ref()
-            .is_none_or(|painter| painter.font != font || painter.locale_tag != locale)
-        {
-            *painter = taskbar_draw::Painter::new(font);
+    let chosen = argus_core::monitors::font_family(family).unwrap_or_default();
+    PREVIEW_PAINTERS.with_borrow_mut(|painters| {
+        painters.retain(|painter| painter.locale_tag == locale);
+        let found = painters
+            .iter()
+            .position(|painter| painter.font == font && painter.chosen == chosen);
+        let painter = match found {
+            Some(index) => painters.remove(index),
+            None => taskbar_draw::Painter::new(font, &chosen)?,
+        };
+        painters.push(painter);
+        if painters.len() > PREVIEW_PAINTERS_KEPT {
+            painters.remove(0);
         }
-        let painter = painter.as_ref()?;
+        let painter = painters.last()?;
         // Laid out as on Windows 11's 48 px taskbar, then cut to the middle
         // band where every style's readings lie (44 px at Large so its 44 px
         // curve tiles and two rows stay whole, 40 px otherwise).
         let height = (48. * scale).round() as i32;
         let layout = taskbar_draw::lay_out(groups, height, scale, look, painter, None);
-        let pixels = painter.paint(&layout, light, false, scale)?;
+        let pixels = painter.paint(&layout, light, None, scale)?;
         let trim = if look.size == crate::settings::TaskbarSize::Large {
             2.
         } else {
@@ -657,6 +672,7 @@ impl NativeTray {
                 look,
                 load: update.load,
                 recent: update.recent,
+                level: update.level,
                 memory: update.memory,
                 frame: slot as u8,
                 light: update.light,
@@ -672,6 +688,7 @@ impl NativeTray {
             look,
             load: update.load,
             recent: update.recent,
+            level: update.level,
             memory: update.memory,
             frame: update.frame,
             light: update.light,

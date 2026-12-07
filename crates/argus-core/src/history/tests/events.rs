@@ -482,3 +482,64 @@ fn cold_and_cached_dense_days_preserve_order_and_midnight_runs() {
     assert_eq!(query(&dir, BASE, BASE + 4 * DAY_MS), cold);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn events_read_back_as_they_are_told() {
+    let told = HistoryEvents {
+        events: vec![
+            HistoryEvent::Resource {
+                kind: ResourceKind::Temp,
+                from: BASE,
+                to: BASE + 3 * M,
+                peak: 96.5,
+                peak_at: BASE + M,
+                top: Some(HistoryTop {
+                    name: "x.exe".into(),
+                    share: 0.5,
+                    mean: 40.,
+                }),
+            },
+            HistoryEvent::Resource {
+                kind: ResourceKind::Net,
+                from: BASE,
+                to: BASE + M,
+                peak: 1.,
+                peak_at: BASE,
+                top: None,
+            },
+            HistoryEvent::Gap {
+                kind: "gap",
+                gap: Gap {
+                    from: BASE,
+                    to: BASE + 10 * M,
+                    reason: "sleep",
+                },
+            },
+        ],
+        truncated: true,
+    };
+    let json = serde_json::to_value(&told).unwrap();
+    assert_eq!(serde_json::from_value::<HistoryEvents>(json).unwrap(), told);
+    for reason in [
+        "off",
+        "unknown",
+        "shutdown",
+        "sleep",
+        "notRunning",
+        "missing",
+    ] {
+        let gap: Gap =
+            serde_json::from_value(json!({"from": 1, "to": 2, "reason": reason})).unwrap();
+        assert_eq!(gap.reason, reason);
+    }
+    // A reason or a kind nothing is told with is no gap and no event.
+    assert!(
+        serde_json::from_value::<Gap>(json!({"from": 1, "to": 2, "reason": "asleep"})).is_err()
+    );
+    assert!(
+        serde_json::from_value::<HistoryEvent>(
+            json!({"kind": "pause", "from": 1, "to": 2, "reason": "sleep"})
+        )
+        .is_err()
+    );
+}

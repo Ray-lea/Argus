@@ -11,8 +11,8 @@ import {
 import { Icon, type UiIcon } from "./icons";
 import { playIcon } from "./iconMotion";
 
-// The window may be drawn scaled: the home page shows a 1920 × 1080 desktop at
-// the width of the page, and the interface scale zooms the window's content.
+// The window may be drawn scaled: the home page draws its desktop scaled to the
+// width of the page, and the interface scale zooms the window's content.
 // The browser measures in screen pixels; these convert a measurement to the
 // window's own. A zoomed element's offset size is in its own pixels.
 export function scaleOf(el: Element) {
@@ -73,8 +73,11 @@ function enterEase(t: number) {
  * settles with a jump. These keyframes hold each step on a whole screen
  * pixel; the compositor plays them as it plays a CSS animation.
  */
+const activeSlide = new WeakMap<HTMLElement, Animation>();
+
 export function slideIn(el: HTMLElement | null, { x = 0, y = 0, duration = 250, fade = false }) {
   if (!el || el.closest("[data-motion-off]") || (!x && !y && !fade) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  activeSlide.get(el)?.cancel();
   const box = el.getBoundingClientRect(),
     s = el.offsetWidth ? (box.width * devicePixelRatio) / el.offsetWidth : devicePixelRatio;
   const steps = Math.max(1, Math.round(duration / 4)),
@@ -89,7 +92,7 @@ export function slideIn(el: HTMLElement | null, { x = 0, y = 0, duration = 250, 
     if (fade) frame.opacity = 1 - left;
     frames.push(frame);
   }
-  el.animate(frames, { duration, easing: "linear" });
+  activeSlide.set(el, el.animate(frames, { duration, easing: "linear" }));
 }
 
 // Roll away the existing pixels while releasing focus and invoking the command.
@@ -204,6 +207,15 @@ export function Segments<T extends string>({
 export interface Choice<T extends string | number> {
   value: T;
   label: string;
+}
+
+export function revealMenuRow(list: HTMLElement | null, index: number) {
+  const row = list?.children[index];
+  if (!list || !(row instanceof HTMLElement)) return;
+  const top = row.offsetTop;
+  const bottom = top + row.offsetHeight;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
 }
 
 /*

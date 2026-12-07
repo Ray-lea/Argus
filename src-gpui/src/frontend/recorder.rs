@@ -4,6 +4,7 @@
 //! keys and modifiers; synthetic input uses the layout-aware character fallback.
 //! Modifiers precede the main key; release commits the chord so auto-repeat
 //! cannot trigger a newly registered hotkey while the key is still held.
+use crate::hotkey::HotkeyError;
 use serde::Deserialize;
 use std::sync::LazyLock;
 
@@ -479,32 +480,38 @@ pub(in crate::frontend) fn issue_text(issue: &str, shortcut: &str) -> String {
 }
 
 /// Why the hotkey is not active or was not changed.
-pub(in crate::frontend) fn hotkey_error_text(error: &serde_json::Value) -> Option<String> {
+pub(in crate::frontend) fn hotkey_error_text(error: &HotkeyError) -> String {
+    match error {
+        HotkeyError::Invalid { shortcut, issue } => argus_core::tr!(
+            "settings.hotkey.error.invalid",
+            shortcut = shortcut_text(shortcut),
+            reason = issue_text(issue.as_str(), shortcut)
+        ),
+        HotkeyError::Taken { shortcut } => argus_core::tr!(
+            "settings.hotkey.error.taken",
+            shortcut = shortcut_text(shortcut)
+        ),
+        HotkeyError::Failed { shortcut, code } => argus_core::tr!(
+            "settings.hotkey.error.failed",
+            shortcut = shortcut_text(shortcut),
+            code = code
+        ),
+        HotkeyError::SaveFailed => super::theme::label("settings.hotkey.error.saveFailed"),
+    }
+}
+
+/// Why a change to the hotkey failed, from the error of the command that
+/// made it: the host's own words where it gave some, else what the error
+/// says of the hotkey. A failure of another kind reads as a save that failed.
+pub(in crate::frontend) fn hotkey_failure_text(error: &serde_json::Value) -> Option<String> {
     if error.is_null() {
         return None;
     }
-    let Some(kind) = error["kind"].as_str() else {
+    if !error["kind"].is_string() {
         return error.as_str().map(str::to_owned);
-    };
-    let shortcut = shortcut_text(value_text(error, "shortcut"));
-    Some(match kind {
-        "invalid" => argus_core::tr!(
-            "settings.hotkey.error.invalid",
-            shortcut = shortcut,
-            reason = issue_text(value_text(error, "issue"), value_text(error, "shortcut"))
-        ),
-        "taken" => argus_core::tr!("settings.hotkey.error.taken", shortcut = shortcut),
-        "failed" => argus_core::tr!(
-            "settings.hotkey.error.failed",
-            shortcut = shortcut,
-            code = error["code"]
-        ),
-        _ => super::theme::label("settings.hotkey.error.saveFailed"),
-    })
-}
-
-fn value_text<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
-    value[key].as_str().unwrap_or_default()
+    }
+    let error = HotkeyError::deserialize(error).unwrap_or(HotkeyError::SaveFailed);
+    Some(hotkey_error_text(&error))
 }
 
 #[cfg(test)]

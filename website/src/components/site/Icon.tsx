@@ -37,6 +37,11 @@ const paths = {
   replace: "M4 7h13m-4-4 4 4-4 4M20 17H7m4-4-4 4 4 4",
   rss: "M5 19h.01M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16",
   alert: "M12 3.5 2.5 20h19zM12 10v4.5m0 3v.01",
+  // The AI access cell: read-only, off by default, what is left out, and the client.
+  lock: "M5.5 11h13v10h-13zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11",
+  toggle: "M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7Zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
+  hidden: "M3 3l18 18M10.6 5.1Q11.3 5 12 5c5.5 0 9 7 9 7a15.6 15.6 0 0 1-2.6 3.4M6.6 6.6C4.1 8.2 3 12 3 12s3.5 7 9 7a8.7 8.7 0 0 0 4.4-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2",
+  chat: "M5 4.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4.5 3.5v-3.5H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Z",
 };
 export type IconName = keyof typeof paths;
 

@@ -8,7 +8,7 @@ import { put } from "./paths.mjs";
 export async function writeDistribution(root, dir, release) {
   const { tag, version, files } = release;
   const protect =
-    "  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n";
+    "  Strict-Transport-Security: max-age=31536000; includeSubDomains\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n";
   await put(
     dir.updates,
     "_headers",

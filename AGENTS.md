@@ -6,7 +6,7 @@
 - `crates/argus-app/AGENTS.md`：以普通权限启动程序、加速代理预设
 - `src-gpui/AGENTS.md`：原生宿主、窗口与界面
 - `vendor/AGENTS.md`：vendored GPUI 的补丁与升级
-- `tools/window-probe/AGENTS.md`：测试实例的启动方式、步骤文件、模拟快照与测量场景
+- `tools/window-probe/AGENTS.md`：测试实例的启动方式、步骤文件、模拟快照、测量场景与性能测量
 - `scripts/AGENTS.md`：脚本的写法与发布脚本的验证
 - `changelog/AGENTS.md`：更新日志的内容、译文与格式；发布或整理更新日志前必读
 - `.github/AGENTS.md`：工作流的触发方式、action 版本与发布标签
@@ -26,7 +26,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - 不要在开发机上自己提权。需要管理员环境的代码（特权服务、任务管理器替换）先在普通权限下用等价实验验证关键假设（例如令牌行为可以对受限令牌的关联令牌、低完整性进程做同样的操作），再到一次性的环境里实测：nightly 工作流的运行器（管理员、UAC 关闭）和实验虚拟机（`scripts/lab-vm.mjs`）里的管理员操作、安装程序与系统设置改动无需另行征得同意。在回复里说明哪些部分仍未经实测、需要在什么环境下检查。
 - 破坏性变更（不再读取旧的数据格式、移除兼容代码、删除功能）每次都要先征得用户同意，并说明收益与维护负担；一次同意只对那一项有效。默认保持已有的数据与行为可用。读取或迁移 0.5 及之后版本写下的设置与数据的代码是升级兼容，不要当作遗留代码清理。
 - 推送、打标签和发布要等用户明确要求。版本号只通过 `pnpm release` 修改，不要手改 `Cargo.toml`、`Cargo.lock`、`package.json`、`resources/app.json` 里的版本；只在用户要求发布时运行它，推送 `v*` 标签就是正式发布。
-- 更新签名公钥在 `resources/app.json` 的 `updater.pubkey`。不要生成新密钥替换它（已安装的版本只认旧公钥，用户会收不到更新），不要取消签名对版本号的校验；私钥只在 GitHub Secrets 和维护者本机，不要读取或要求用户提供。
+- 更新签名公钥在 `resources/app.json` 的 `updater.pubkey`。不要生成新密钥替换它（已安装的版本只认旧公钥，用户会收不到更新），不要取消签名对版本号的校验；私钥只在 GitHub Secrets 和维护者本机，不要读取或要求用户提供。后量子公钥 `updater.pqPubkeys` 与 `pqRequired` 同样只由维护者按 `docs/development/release.md#后量子签名` 的阶段改动；测试与模拟只在一次性的工作树或临时克隆里换用临时密钥，不提交。
 - 不要在开发机上运行打包出来的安装程序：它会覆盖已安装 Argus 的卸载项和快捷方式（见 `packaging/AGENTS.md`）。
 
 ## 不要打扰正在使用的桌面
@@ -43,10 +43,8 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 
 ## 构建与界面核对
 
-- 核对界面用开发构建（`cargo build -p argus --bin argus`，界面与采集 crate 为 opt-level 2，改一处约 1 分钟）。发布构建是 fat LTO 加单个 codegen unit，界面改动重编约 8–10 分钟，只用于性能测量和交付前的最终确认；从全新的工作树构建时用 `node scripts/build.mjs`，它先构建要嵌入的辅助程序。
-- 需要发布构建的行为、又不需要最终数值时用快速构建（`node scripts/build.mjs --quick`，输出 `target/quick/argus.exe`，重编约 2 分钟）：开发过程中的性能对照、带符号的调用栈采样，以及交给用户在其他机器上试用的测试程序（开发构建换一台机器无法运行）。
-- 截图、录制和检查用 `node scripts/ui-shots.mjs <标签> <步骤文件>`，用法见 `docs/development/gpui/verification.md`，全部测试控制见 `docs/development/gpui/test-controls.md`。测试实例的诊断日志在清理前复制到输出目录的 `logs/`：实例以 `0xc0000409` 退出是 panic，位置在其中的 `panic at` 一行。
-- 改动界面后用 `node scripts/ui-steps.mjs [名称…]` 运行受影响的步骤文件；不应改变画面的改动，用 `node scripts/compare-shots.mjs <新> <旧>…` 逐像素对照改动前后的截图。
+- 核对界面用开发构建（`cargo build -p argus --bin argus`，改一处约 1 分钟）。需要发布构建的行为、又不需要最终数值时用快速构建（`node scripts/build.mjs --quick`，约 2 分钟）：开发过程中的性能对照、带符号的调用栈采样，以及交给用户在其他机器上试用的程序（开发构建换一台机器无法运行）。发布构建重编约 8–10 分钟，只用于性能测量和交付前的最终确认；从全新的工作树构建时用 `node scripts/build.mjs`，它先构建要嵌入的辅助程序。各配置与耗时见 `docs/development/build.md`。
+- 截图、录制和检查用 `node scripts/ui-shots.mjs <标签> <步骤文件>`；改动界面后用 `node scripts/ui-steps.mjs [名称…]` 运行受影响的步骤文件，不应改变画面的改动用 `node scripts/compare-shots.mjs` 对照改动前后的截图。用法见 `docs/development/gpui/verification.md`，判读结果（含 panic 的退出码与位置）见 `tools/window-probe/AGENTS.md`。
 - `start.bat check`（即 `pnpm check`）是完整检查入口，按下节决定是否运行；包含的步骤与其他命令见 `docs/development/README.md`。在部分代理沙箱里 cmd 不会在当前目录查找批处理文件，用绝对路径运行 `start.bat`。
 - 改链接器、工具链或 `RUSTFLAGS` 会让整个依赖缓存失效，不要随手试。增删或升级依赖后运行 `node scripts/notices.mjs` 并提交 `THIRD-PARTY-NOTICES.txt`，CI 会检查它是否最新。
 
@@ -88,13 +86,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 
 ## 性能测量
 
-方法与测量条件（启动参数、等待时间、交替测量）见 `docs/development/performance.md`，要点：
-
-- 修改帧调度、动画、绘制路径、缓存或采样频率等影响持续开销的逻辑时，使用窗口探针测量实际呈现帧率、CPU、GPU 与内存；其他桌面负载会干扰读数。静态布局、字体、数值格式与文案变更默认只核对相关画面，出现性能回归迹象时再测量。
-- 前后对照用 `node scripts/perf-ab.mjs <标签> <基准EXE> <新EXE> -- <perf-native 的参数>`：它交替运行两侧、限定性能核、按呈现帧折算进程周期数，并给出各对结果是否一致。结论以各对一致为准；只有一对、各对方向不一或帧率不匹配时，不要下结论。常用场景在 `tools/window-probe/scenarios`。
-- 迭代时两侧可以都用快速构建；它只说明方向和明显差异的大致幅度，一成以内的差异、基线和写进提交信息的数值用发布构建重测，两侧不混用不同配置的构建。正在编译要拿去测量的构建时不要改源文件。
-- 详细的测量结果按需在回复中说明，不追加到 `docs/`：文档只保留基线、方法和有依据的设计结论。
-- 验证环境的显示器是 165 Hz。实际呈现帧率以窗口探针的 QPC / WGC 时间间隔为准，不用动画回调频率代替。
+修改帧调度、动画、绘制路径、缓存或采样频率等影响持续开销的逻辑时，用窗口探针测量实际呈现帧率、CPU、GPU 与内存，前后对照用 `node scripts/perf-ab.mjs`。静态布局、字体、数值格式与文案变更默认只核对相关画面，出现性能回归迹象时再测量。测量前先读 `docs/development/performance.md`（条件、方法与判读）和 `tools/window-probe/AGENTS.md` 的“性能测量”一节。
 
 ## 约定
 
@@ -104,7 +96,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - Rust 测试不要断言具体文案，也不要调用 `set_locale`（测试并行、语言是进程级的）。CI 在英文 Windows 上运行，屏幕为 1024×768：本地用 `ARGUS_LOCALE=en-US cargo test --workspace` 模拟，测试不要请求更大的真实窗口。
 - 改了行为（快捷键、设置项、默认值、模块职责）要同步对应文档，规则见 `docs/AGENTS.md`。
 - 改设置或界面偏好的默认值不写迁移：`settings.json` 只保存与默认值不同的项（分组内同样，分组的结构体要 `#[serde(default)]`），界面偏好只在选择时写入，从未改动的用户直接换用新默认值。已保存的值也须随升级改变时（重新设计后旧选择失去意义；新版开始恢复旧版只写不读的键），在 `crates/argus-view-logic/src/prefs.rs` 的 `MIGRATIONS` 末尾追加一步，每个配置只执行一次；值的格式或含义改变时在读取处转换旧值。`Settings::migrate` 每次加载都运行，只放幂等的修正。
-- 新功能的逻辑放进自己的模块并带测试；参数一多就收进结构体，文件在膨胀之前拆分，避免模块之间过度耦合。
+- 新功能的逻辑放进自己的模块并带测试；参数一多就收进结构体，文件在膨胀之前拆分，避免模块之间过度耦合。各 crate 顶层模块之间不新增依赖环（脚本测试会拒绝）：出现环时按 `docs/development/README.md` 的“模块依赖环”一节解开其中一个方向的引用，不要把环写进基线。
 - 从管理员权限的进程以普通权限启动程序，只经 `argus_app::tasks`（原因与排查见 `crates/argus-app/AGENTS.md`）。
 
 ## 环境与工具

@@ -56,12 +56,13 @@ fn hex(value: u32) -> Rgb {
 
 /// The taskbar's colours: text as the system's own (`tray_icon`), names a
 /// step quieter than values and units quieter still, amber for high
-/// values, the fill a taskbar button shows under the pointer, a tile's
-/// fill, and the devices' colours as the interface's
-/// (`resources/theme.json`).
+/// values and red for critical ones (the tray icon's), the fill a taskbar
+/// button shows under the pointer, a tile's fill, and the devices' colours
+/// as the interface's (`resources/theme.json`).
 struct Colors {
     ink: Rgb,
     high: Rgb,
+    critical: Rgb,
     name: f32,
     unit: f32,
     hover: (Rgb, f32),
@@ -78,6 +79,7 @@ fn colors(light: bool) -> Colors {
         Colors {
             ink: hex(0x1a1a1a),
             high: hex(0xc27a00),
+            critical: hex(0xc42b1c),
             name: 0.72,
             unit: 0.6,
             hover: (hex(0x000000), 0.05),
@@ -90,6 +92,7 @@ fn colors(light: bool) -> Colors {
         Colors {
             ink: hex(0xffffff),
             high: hex(0xf4b446),
+            critical: hex(0xff6b6b),
             name: 0.78,
             unit: 0.6,
             hover: (hex(0xffffff), 0.08),
@@ -119,6 +122,7 @@ impl Colors {
         match paint {
             Paint::Ink => self.ink,
             Paint::High => self.high,
+            Paint::Critical => self.critical,
             Paint::Tone(tone) => self.tone(tone),
         }
     }
@@ -152,6 +156,193 @@ fn fill(pixels: &mut [[f32; 4]], width: i32, rect: [f32; 4], radius: f32, color:
         for x in (left.floor() as i32).max(0)..(right.ceil() as i32).min(width) {
             let a = alpha * rounded(x as f32 + 0.5, y as f32 + 0.5, rect, radius);
             blend(&mut pixels[(y * width + x) as usize], color, a);
+        }
+    }
+}
+
+/// Fills what lights up under the pointer (`glow`) in premultiplied
+/// `pixels` of a monitor `size` pixels wide and high at `scale`: each tile
+/// or capsule in its own shape; a button's parts, kept clear of the
+/// taskbar's edges across it as the taskbar's own buttons' fill is, as one
+/// shape (`fill_joined`).
+fn fill_glow(
+    pixels: &mut [[f32; 4]],
+    glow: &Glow,
+    size: [i32; 2],
+    vertical: bool,
+    scale: f32,
+    (color, alpha): (Rgb, f32),
+) {
+    let [width, height] = size.map(|v| v as f32);
+    let rects = glow.rects.iter().map(|rect| rect.map(|v| v as f32));
+    match glow.shape {
+        Shape::Tile => {
+            for rect in rects {
+                fill(pixels, size[0], rect, 6. * scale, color, alpha);
+            }
+        }
+        Shape::Pill => {
+            for rect in rects {
+                fill(
+                    pixels,
+                    size[0],
+                    rect,
+                    (rect[3] - rect[1]) / 2.,
+                    color,
+                    alpha,
+                );
+            }
+        }
+        Shape::Button => {
+            let inset = (2. * scale).round();
+            let rects = rects
+                .map(|[left, top, right, bottom]| {
+                    if vertical {
+                        [left.max(inset), top, right.min(width - inset), bottom]
+                    } else {
+                        [left, top.max(inset), right, bottom.min(height - inset)]
+                    }
+                })
+                .collect::<Vec<_>>();
+            fill_joined(pixels, size[0], &rects, 4. * scale, color, alpha);
+        }
+    }
+}
+
+/// A corner of a shape `fill_joined` fills: where it is, which way its
+/// cell lies from there (±1 across and down), how far it rounds, and
+/// whether it is an outer corner, whose cell is in the shape, or an inner
+/// one, whose cell is out of it between two that are in.
+struct Corner {
+    at: [f32; 2],
+    toward: [f32; 2],
+    radius: f32,
+    outer: bool,
+}
+
+/// Fills the shape `rects` make together in premultiplied `pixels`, `width`
+/// wide: rectangles on whole pixels that touch or overlap where they meet
+/// (the lines of a block's readings and the gaps between them). Its outer
+/// corners round `radius`, as `fill` rounds one rectangle's, and its inner
+/// corners (where a row reaches past the one beside it) curve as much, so
+/// that it reads as one fill rather than several.
+fn fill_joined(
+    pixels: &mut [[f32; 4]],
+    width: i32,
+    rects: &[[f32; 4]],
+    radius: f32,
+    color: Rgb,
+    alpha: f32,
+) {
+    let height = pixels.len() as i32 / width.max(1);
+    let Some([left, top, right, bottom]) = rects.iter().copied().reduce(|a, b| {
+        [
+            a[0].min(b[0]),
+            a[1].min(b[1]),
+            a[2].max(b[2]),
+            a[3].max(b[3]),
+        ]
+    }) else {
+        return;
+    };
+    let inside = |x: f32, y: f32| {
+        rects.iter().any(|&[left, top, right, bottom]| {
+            (left..right).contains(&x) && (top..bottom).contains(&y)
+        })
+    };
+    // The grid of every edge: each cell lies wholly in the shape or out.
+    let lines = |ends: fn(&[f32; 4]) -> [f32; 2]| {
+        let mut lines = rects.iter().flat_map(ends).collect::<Vec<_>>();
+        lines.sort_by(f32::total_cmp);
+        lines.dedup();
+        lines
+    };
+    let (xs, ys) = (lines(|r| [r[0], r[2]]), lines(|r| [r[1], r[3]]));
+    let cell = |i: isize, j: isize| {
+        let (i, j) = (usize::try_from(i).ok()?, usize::try_from(j).ok()?);
+        Some([*xs.get(i)?, *ys.get(j)?, *xs.get(i + 1)?, *ys.get(j + 1)?])
+    };
+    let filled = |i: isize, j: isize| {
+        cell(i, j).is_some_and(|[left, top, right, bottom]| {
+            inside((left + right) / 2., (top + bottom) / 2.)
+        })
+    };
+    // How far the edge from the grid's point (i, j) runs on beside the cell
+    // at offset (di, dj) from it (-1 or 0 each), across or down: as long as
+    // the cells on its side stay as that one is (`here`, in the shape or
+    // out) and those on the other side the other way.
+    let run = |(i, j): (isize, isize), (di, dj): (isize, isize), here: bool, across: bool| {
+        let mut length = 0.;
+        for k in 0.. {
+            let (side, other) = if across {
+                let column = if di < 0 { i - 1 - k } else { i + k };
+                ((column, j + dj), (column, j - 1 - dj))
+            } else {
+                let row = if dj < 0 { j - 1 - k } else { j + k };
+                ((i + di, row), (i - 1 - di, row))
+            };
+            let Some([left, top, right, bottom]) = cell(side.0, side.1) else {
+                break;
+            };
+            if filled(side.0, side.1) != here || filled(other.0, other.1) == here {
+                break;
+            }
+            length += if across { right - left } else { bottom - top };
+        }
+        length
+    };
+    let mut corners = Vec::new();
+    for i in 0..xs.len() as isize {
+        for j in 0..ys.len() as isize {
+            // The four cells around this point of the grid, by offset.
+            for (di, dj) in [(-1, -1), (0, -1), (-1, 0), (0, 0)] {
+                let here = filled(i + di, j + dj);
+                // The cells beside it across and down, and the one facing it.
+                let across = filled(i - 1 - di, j + dj);
+                let down = filled(i + di, j - 1 - dj);
+                let facing = filled(i - 1 - di, j - 1 - dj);
+                let outer = here && !across && !down;
+                let inner = !here && across && down && facing;
+                if outer || inner {
+                    // No more than half of either edge, as `fill` keeps a
+                    // rectangle's corners apart.
+                    let room = |across| run((i, j), (di, dj), here, across) / 2.;
+                    let sign = |offset: isize| if offset < 0 { -1. } else { 1. };
+                    corners.push(Corner {
+                        at: [xs[i as usize], ys[j as usize]],
+                        toward: [sign(di), sign(dj)],
+                        radius: radius.min(room(true)).min(room(false)),
+                        outer,
+                    });
+                }
+            }
+        }
+    }
+    let rows = (top.floor() as i32).max(0)..(bottom.ceil() as i32).min(height);
+    for y in rows {
+        for x in (left.floor() as i32).max(0)..(right.ceil() as i32).min(width) {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let mut cover = if inside(px, py) { 1f32 } else { 0. };
+            for corner in &corners {
+                let r = corner.radius;
+                let [ax, ay] = corner.at;
+                let [sx, sy] = corner.toward;
+                // Within the square of the round, between the corner and
+                // the round's centre?
+                let (u, v) = ((px - ax) * sx, (py - ay) * sy);
+                if !(0. ..=r).contains(&u) || !(0. ..=r).contains(&v) {
+                    continue;
+                }
+                let distance = (r - u).hypot(r - v);
+                cover = if corner.outer {
+                    cover.min((r - distance + 0.5).clamp(0., 1.))
+                } else {
+                    cover.max((distance - r + 0.5).clamp(0., 1.))
+                };
+            }
+            if cover > 0. {
+                blend(&mut pixels[(y * width + x) as usize], color, alpha * cover);
+            }
         }
     }
 }
@@ -199,10 +390,22 @@ fn sparkline(
 const NAME_WEIGHT: f32 = 400.;
 const VALUE_WEIGHT: f32 = 500.;
 
-/// The faces tried in turn, as the interface's (`resources/theme.json`
-/// `fonts.sans`); Chinese, Japanese and other scripts fall back by the
-/// interface language.
+/// The faces tried in turn after the one chosen (`TaskbarMonitor::font`), as
+/// the interface's (`resources/theme.json` `fonts.sans`); Chinese, Japanese
+/// and other scripts fall back by the interface language.
 const FAMILIES: [&str; 2] = ["Segoe UI Variable Text", "Segoe UI"];
+
+/// The family the text is set in when none is chosen: the first of
+/// `FAMILIES` the system has.
+pub(crate) fn default_family() -> &'static str {
+    static FOUND: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| {
+        FAMILIES
+            .into_iter()
+            .find(|name| crate::system_fonts::family_usable(name) == Some(true))
+            .unwrap_or(FAMILIES[0])
+    })
+}
 
 /// Sets text with DirectWrite and composes the image: premultiplied BGRA,
 /// `width` × `height`. The factory, the face, the text formats of each size
@@ -229,14 +432,20 @@ pub(crate) struct Painter {
     weights: [u16; 3],
     /// The labels' size it was made for.
     pub font: i32,
+    /// The family it was asked for (`TaskbarMonitor::font`), whether or not
+    /// the text is set in it.
+    pub chosen: String,
 }
 
 impl Painter {
-    pub fn new(font: i32) -> Option<Self> {
-        Self::with_weight(font, VALUE_WEIGHT)
+    /// A painter for labels `font` pixels high, set in the family `chosen`
+    /// when the system has it and it can show the readings, else in the
+    /// default (`FAMILIES`).
+    pub fn new(font: i32, chosen: &str) -> Option<Self> {
+        Self::with_weight(font, chosen, VALUE_WEIGHT)
     }
 
-    fn with_weight(font: i32, value_weight: f32) -> Option<Self> {
+    fn with_weight(font: i32, chosen: &str, value_weight: f32) -> Option<Self> {
         unsafe {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let params: IDWriteRenderingParams1 =
@@ -246,17 +455,35 @@ impl Painter {
                 DWRITE_PIXEL_GEOMETRY_BGR => [19, 183, 54],
                 _ => [37, 182, 37],
             };
-            let mut collection = None;
-            factory
-                .GetSystemFontCollection(false, &mut collection, false)
-                .ok()?;
-            let collection = collection?;
-            let (family, index) = FAMILIES.iter().find_map(|name| {
-                let (mut index, mut exists) = (0, BOOL(0));
-                collection
-                    .FindFamilyName(&HSTRING::from(*name), &mut index, &mut exists)
+            let chosen = argus_core::monitors::font_family(chosen);
+            let read = |fresh: bool| {
+                let mut collection = None;
+                factory
+                    .GetSystemFontCollection(false, &mut collection, fresh)
                     .ok()?;
-                exists.as_bool().then(|| (HSTRING::from(*name), index))
+                collection
+            };
+            let mut collection = read(false)?;
+            // A chosen family not found may have been installed since the
+            // collection was last read.
+            if let Some(name) = chosen.as_deref()
+                && crate::system_fonts::find_family(&collection, name).is_none()
+            {
+                collection = read(true).unwrap_or(collection);
+            }
+            let picked = chosen.as_deref().and_then(|name| {
+                crate::system_fonts::find_family(&collection, name)
+                    .filter(|(_, usable)| *usable)
+                    .map(|(index, _)| (HSTRING::from(name), index))
+            });
+            let (family, index) = picked.or_else(|| {
+                FAMILIES.iter().find_map(|name| {
+                    let (mut index, mut exists) = (0, BOOL(0));
+                    collection
+                        .FindFamilyName(&HSTRING::from(*name), &mut index, &mut exists)
+                        .ok()?;
+                    exists.as_bool().then(|| (HSTRING::from(*name), index))
+                })
             })?;
             let typography = factory.CreateTypography().ok()?;
             typography
@@ -293,6 +520,7 @@ impl Painter {
                 weights,
                 factory,
                 font,
+                chosen: chosen.unwrap_or_default(),
             })
         }
     }
@@ -397,13 +625,20 @@ impl Painter {
         }
     }
 
-    /// The image of `layout` on a light or dark taskbar, with the pointer's
-    /// fill when `hover`. Every pixel keeps a trace of alpha so that the
-    /// whole window answers the pointer, not only its glyphs.
-    pub fn paint(&self, layout: &Layout, light: bool, hover: bool, scale: f32) -> Option<Vec<u8>> {
+    /// The image of `layout` on a light or dark taskbar, with what the
+    /// pointer is on lit up (`Layout::lit`). Every pixel keeps a trace of
+    /// alpha so that the whole window answers the pointer, not only its
+    /// glyphs.
+    pub fn paint(
+        &self,
+        layout: &Layout,
+        light: bool,
+        lit: Option<&Glow>,
+        scale: f32,
+    ) -> Option<Vec<u8>> {
         let mut scratch = PaintScratch::default();
         let mut bytes = Vec::new();
-        self.paint_into(layout, light, hover, scale, &mut scratch, &mut bytes)
+        self.paint_into(layout, light, lit, scale, &mut scratch, &mut bytes)
             .then_some(bytes)
     }
 
@@ -411,7 +646,7 @@ impl Painter {
         &self,
         layout: &Layout,
         light: bool,
-        hover: bool,
+        lit: Option<&Glow>,
         scale: f32,
         scratch: &mut PaintScratch,
         bytes: &mut Vec<u8>,
@@ -463,7 +698,20 @@ impl Painter {
                 );
             }
         }
-        for run in &layout.runs {
+        // The mark counting the readings with no room: a capsule's fill on
+        // a button's corners, its text a name's.
+        if let Some(more) = &layout.more {
+            fill(
+                &mut scratch.pixels,
+                width,
+                more.rect.map(|v| v as f32),
+                4. * scale,
+                colors.ink,
+                colors.pill,
+            );
+        }
+        let mark = layout.more.as_ref().map(|more| &more.run);
+        for run in layout.runs.iter().chain(mark) {
             self.draw(
                 &mut scratch.pixels,
                 &mut scratch.samples,
@@ -488,25 +736,20 @@ impl Painter {
                 }
             }
         }
-        if hover {
-            // Inset across the taskbar, as its buttons' fill, behind the
-            // monitor's content.
+        if let Some(lit) = lit {
+            // The taskbar buttons' fill under the pointer, behind the
+            // monitor's content: over a tile or a capsule, it brightens
+            // that one's own fill.
             scratch.backdrop.clear();
             scratch.backdrop.resize(len, [0f32; 4]);
-            let inset = (2. * scale).round();
-            let (w, h) = (width as f32, height as f32);
-            let (color, alpha) = colors.hover;
-            fill(
+            let size = [width, height];
+            fill_glow(
                 &mut scratch.backdrop,
-                width,
-                if layout.vertical {
-                    [inset, 0., w - inset, h]
-                } else {
-                    [0., inset, w, h - inset]
-                },
-                4. * scale,
-                color,
-                alpha,
+                lit,
+                size,
+                layout.vertical,
+                scale,
+                colors.hover,
             );
             for (fg, bg) in scratch.pixels.iter_mut().zip(&scratch.backdrop) {
                 let clear = 1. - fg[3];
@@ -801,8 +1044,47 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cell, Fonts, Group, Look, Painter, Run, Tone, lay_out};
+    use super::{Cell, Fonts, Group, Look, Painter, Run, Tone, fill, fill_joined, lay_out};
     use crate::settings::TaskbarStyle as Style;
+    use argus_view_logic::heat::Level;
+
+    #[test]
+    fn joined_parts_fill_as_one_shape_with_round_corners() {
+        let white = [1., 1., 1.];
+        let (width, height) = (48, 24);
+        let image = |rects: &[[f32; 4]]| {
+            let mut pixels = vec![[0f32; 4]; (width * height) as usize];
+            fill_joined(&mut pixels, width, rects, 4., white, 1.);
+            move |x: i32, y: i32| pixels[(y * width + x) as usize][3]
+        };
+        // One rectangle: as `fill` rounds it.
+        let one = [4., 2., 30., 20.];
+        let mut alone = vec![[0f32; 4]; (width * height) as usize];
+        fill(&mut alone, width, one, 4., white, 1.);
+        let joined = image(&[one]);
+        for y in 0..height {
+            for x in 0..width {
+                let expected = alone[(y * width + x) as usize][3];
+                assert!((joined(x, y) - expected).abs() < 1e-5, "{x} {y}");
+            }
+        }
+        // An L: a column whole, the top row on into the next column, the
+        // gap between them filled.
+        let l = image(&[[4., 2., 20., 22.], [20., 2., 24., 12.], [24., 2., 40., 12.]]);
+        // Straight edges are whole pixels in or out; the gap is filled.
+        assert_eq!((l(10, 12), l(21, 6), l(30, 6)), (1., 1., 1.));
+        assert_eq!((l(30, 12), l(41, 6), l(10, 22)), (0., 0., 0.));
+        // Outer corners round: the shape's own and the end of the top row.
+        assert_eq!((l(4, 2), l(39, 2), l(39, 11), l(4, 21)), (0., 0., 0., 0.));
+        assert!(l(6, 4) > 0.5 && l(37, 9) > 0.5);
+        // No corner where the parts meet along the top.
+        assert_eq!((l(20, 2), l(24, 2)), (1., 1.));
+        // The inner corner, under the top row beside the column, curves
+        // into the space below it.
+        assert_eq!(l(20, 12), 1.);
+        assert!(l(21, 12) > 0.5 && l(20, 13) > 0.5);
+        assert_eq!(l(23, 15), 0.);
+    }
 
     fn look(style: Style) -> Look {
         Look {
@@ -825,9 +1107,32 @@ mod tests {
         }
     }
 
+    /// The chosen family sets the text (Consolas: narrow and wide letters of
+    /// one advance); one the system lacks, or a symbol font, gives way to the
+    /// default.
+    #[test]
+    fn text_is_set_in_the_chosen_family_or_else_the_default() {
+        let Some(usual) = Painter::new(16, "") else {
+            return;
+        };
+        let widths =
+            |painter: &Painter| ["iiii", "MMMM"].map(|text| painter.width(text, 16, false));
+        let [narrow, wide] = widths(&usual);
+        assert!(narrow < wide, "{narrow} {wide}");
+        let mono = Painter::new(16, " Consolas ").unwrap();
+        assert_eq!(mono.chosen, "Consolas");
+        let [narrow, wide] = widths(&mono);
+        assert_eq!(narrow, wide);
+        for missing in ["Contoso Sans", "Wingdings"] {
+            let painter = Painter::new(16, missing).unwrap();
+            assert_eq!(painter.chosen, missing);
+            assert_eq!(widths(&painter), widths(&usual), "{missing}");
+        }
+    }
+
     #[test]
     fn text_shows_in_its_runs_and_the_rest_keeps_a_trace_of_alpha() {
-        let Some(painter) = Painter::new(16) else {
+        let Some(painter) = Painter::new(16, "") else {
             return;
         };
         let groups = vec![Group {
@@ -835,13 +1140,13 @@ mod tests {
                 label: "CPU".into(),
                 value: "88%".into(),
                 widest: "100%".into(),
-                high: true,
+                level: Level::High,
                 ..Cell::default()
             }],
             ..Group::default()
         }];
         let layout = lay_out(&groups, 48, 1.25, look(Style::Labels), &painter, None);
-        let pixels = painter.paint(&layout, false, false, 1.25).unwrap();
+        let pixels = painter.paint(&layout, false, None, 1.25).unwrap();
         assert_eq!(pixels.len(), (layout.width * layout.height * 4) as usize);
         let at = |x: i32, y: i32| {
             let index = ((y * layout.width + x) * 4) as usize;
@@ -869,7 +1174,8 @@ mod tests {
         let name = strongest(&layout.runs[0]);
         assert!(name[3] > 120 && name[0] == name[2], "{name:?}");
         // Lower opacity dims premultiplied content while keeping both the
-        // 1/255 hit-test floor and the taskbar's native hover fill intact.
+        // 1/255 hit-test floor and the taskbar's native hover fill intact:
+        // the fill lights up the reading's line, and nothing else.
         let dim = lay_out(
             &groups,
             48,
@@ -881,7 +1187,7 @@ mod tests {
             &painter,
             None,
         );
-        let faded = painter.paint(&dim, false, false, 1.25).unwrap();
+        let faded = painter.paint(&dim, false, None, 1.25).unwrap();
         let faded_at = |x: i32, y: i32| {
             let index = ((y * dim.width + x) * 4) as usize;
             [
@@ -901,13 +1207,20 @@ mod tests {
         };
         assert!(bright[3] > 60 && bright[3] < value[3], "{bright:?}");
         assert_eq!(faded_at(0, 0), [0, 0, 0, 1]);
-        let hover_opaque = painter.paint(&layout, false, true, 1.25).unwrap();
-        let hover_dim = painter.paint(&dim, false, true, 1.25).unwrap();
-        let sample = ((10 * layout.width + 2) * 4) as usize;
+        let target = &layout.lit[0].target;
+        let (lit, lit_dim) = (layout.lit(target).unwrap(), dim.lit(target).unwrap());
+        assert_eq!(lit, lit_dim);
+        let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
+        let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
+        // Before the text, halfway down the line.
+        let [left, top, _, bottom] = lit.bounds();
+        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]
         );
+        assert!(hover_opaque[sample + 3] > 1);
+        assert_eq!(hover_opaque[..4], [0, 0, 0, 1]);
     }
 
     /// Readings as the taskbar shows them, for looking at the text and the
@@ -935,7 +1248,7 @@ mod tests {
                 label: label.into(),
                 value: value.into(),
                 widest: widest.into(),
-                high,
+                level: if high { Level::High } else { Level::Normal },
                 ..Cell::default()
             }],
             tone,
@@ -971,7 +1284,7 @@ mod tests {
             ),
             network,
         ];
-        let painter = Painter::new(15).unwrap();
+        let painter = Painter::new(15, "").unwrap();
         let mut strips = Vec::new();
         for (height, style) in [48, 40].into_iter().flat_map(|height| {
             [
@@ -984,7 +1297,7 @@ mod tests {
         }) {
             let layout = lay_out(&groups, height, 1., look(style), &painter, None);
             for (light, background) in [(false, [28u8, 28, 30]), (true, [238, 238, 240])] {
-                let image = painter.paint(&layout, light, false, 1.).unwrap();
+                let image = painter.paint(&layout, light, None, 1.).unwrap();
                 strips.push((layout.width, layout.height, image, background));
             }
         }

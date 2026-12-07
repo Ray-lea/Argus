@@ -6,6 +6,7 @@
     "privilege": "Autorisations",
     "motion": "Animations",
     "data": "Données et historique",
+    "ai": "Accès IA",
     "rules": "Règles",
     "update": "Mises à jour"
   },
@@ -38,14 +39,14 @@
   },
   "language": {
     "title": "Langue d’affichage",
-    "error": "Impossible de changer la langue : {error}"
+    "notSaved": "La langue a été changée, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être à la langue précédente au prochain démarrage. {error}"
   },
   "theme": {
     "title": "Thème",
     "system": "Comme Windows",
     "light": "Clair",
     "dark": "Sombre",
-    "error": "Impossible de changer le thème : {error}"
+    "notSaved": "Le thème a été changé, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être au thème précédent au prochain démarrage. {error}"
   },
   "navigation": {
     "title": "Position de navigation",
@@ -674,6 +675,13 @@
     "scaleDesc": "Redimensionnez le texte, les icônes et les contrôles de 80 % à 150 %.",
     "fontTitle": "Taille de la police",
     "fontDesc": "Taille de police de base : 11 à 20 px. Les titres et le texte secondaire sont mis à l’échelle proportionnellement.",
+    "familyTitle": "Police de l’interface",
+    "familyDesc": "Utilisée pour tout le texte de l’interface. Les caractères absents de la police s’affichent avec les polices du système.",
+    "monoTitle": "Police à chasse fixe",
+    "monoDesc": "Utilisée pour les chemins, les lignes de commande, les adresses réseau et les ports.",
+    "fontDefault": "Par défaut ({name})",
+    "fontMissing": "La police {name} n’est pas installée. La police par défaut est utilisée.",
+    "fontUnsuitable": "La police {name} ne peut pas afficher le texte de l’interface. La police par défaut est utilisée.",
     "reset": "Réinitialiser",
     "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture."
   },
@@ -685,5 +693,55 @@
       "many": "Rétablir {count} programmes ignorés",
       "other": "Rétablir {count} programmes ignorés"
     }
+  },
+  "ai": {
+    "title": "Autoriser les clients IA",
+    "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent ni arrêter de processus ni modifier les paramètres.",
+    "scope": "Les lignes de commande, titres de fenêtre, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
+    "guide": "Guide",
+    "error": "Impossible d’enregistrer le paramètre : {error}",
+    "state": {
+      "on": "Activé",
+      "off": "Désactivé",
+      "failed": "Échec",
+      "checking": "Vérification"
+    },
+    "status": {
+      "title": "État de l’accès",
+      "off": "Désactivé ; les clients IA ne peuvent pas se connecter.",
+      "waiting": "En attente de la connexion d’un client IA.",
+      "last": "Dernier accès : {client}, {time}",
+      "unknownClient": "client IA",
+      "failed": "Impossible de créer le canal local (erreur {code}). Désactivez puis réactivez l’option pour réessayer."
+    },
+    "client": {
+      "title": "Configuration du client",
+      "desc": "Ajoutez cette commande aux paramètres MCP du client IA (stdio). Argus doit être en cours d’exécution pendant que le client lit les données.",
+      "copyConfig": "Copier la configuration",
+      "copyCommand": "Copier la commande",
+      "config": "configuration MCP",
+      "command": "commande"
+    },
+    "prompt": {
+      "title": "Configuration par le client IA",
+      "desc": "Copiez cette instruction et envoyez-la à un client IA capable d’exécuter des commandes ou de modifier des fichiers ; le client ajoute Argus à sa propre configuration MCP.",
+      "copy": "Copier l’instruction",
+      "what": "instruction",
+      "text": "Ajoutez Argus comme serveur MCP local (nom argus, transport stdio, commande `{program}`, arguments `{args}`) à la configuration MCP de ce client IA, puis expliquez comment la recharger pour que la modification prenne effet."
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "Choisissez la police du texte de l’interface. Elle s’applique dès que vous cliquez sur Appliquer.",
+    "monoDesc": "Choisissez la police des chemins, des lignes de commande et des adresses réseau. Seules les polices à chasse fixe sont proposées.",
+    "taskbarDesc": "Choisissez la police du texte du moniteur de barre des tâches. Elle s’applique dès que vous cliquez sur Appliquer.",
+    "search": "Rechercher des polices",
+    "loading": "Lecture des polices installées…",
+    "noMatch": "Aucune police correspondante",
+    "sampleTitle": "Processus et performances",
+    "sample": "Suivez en temps réel les processus, les performances et l’historique, et repérez les programmes qui consomment des ressources.",
+    "lacksScript": "Il manque à cette police certains caractères de la langue de l’interface. Ils s’affichent avec les polices du système.",
+    "proportionalDigits": "Les chiffres de cette police n’ont pas tous la même largeur : les valeurs qui changent peuvent se décaler.",
+    "notMonospaced": "Cette police n’est pas à chasse fixe : les caractères des chemins et des adresses ne s’alignent pas en colonnes.",
+    "apply": "Appliquer"
   }
 }

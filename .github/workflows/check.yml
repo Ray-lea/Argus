@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Conventional Commits
@@ -53,16 +53,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.18.0
+          version: 12.26.0
           cache: true
       - name: Install Rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt,clippy --target aarch64-pc-windows-msvc --no-self-update
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --component rustfmt,clippy --target aarch64-pc-windows-msvc,aarch64-apple-darwin --no-self-update
           rustup default stable-x86_64-pc-windows-msvc
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: pnpm install --frozen-lockfile
@@ -99,3 +99,7 @@ jobs:
         run: node scripts/notices.mjs --check
       - name: Clippy (ARM64)
         run: cargo clippy --workspace --all-targets --target aarch64-pc-windows-msvc --locked -- -D warnings
+      # The domain model, the interface's logic and the use cases compile
+      # off Windows; only this keeps Windows code from slipping into them.
+      - name: Clippy (portable crates, macOS target)
+        run: cargo clippy --target aarch64-apple-darwin -p argus-core -p argus-view-logic -p argus-app --locked -- -D warnings

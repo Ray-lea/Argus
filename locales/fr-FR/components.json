@@ -3,12 +3,13 @@
     "tray": "Zone de notification",
     "desktop": "Moniteur de bureau",
     "taskbar": "Moniteur de barre des tâches",
+    "thresholds": "Seuils",
     "planned": "Autres composants"
   },
   "tray": {
     "icon": {
       "title": "Icône de la zone de notification",
-      "desc": "Tendance affiche les dernières mesures du CPU en colonnes, Part allume une grille de points selon l’utilisation actuelle et Chiffre affiche le pourcentage ; les trois passent à l’ambre à partir de 80 %. Coureur fait courir le chat au rythme de l’utilisation du CPU et le colore selon la mémoire utilisée : ambre à partir de 70 %, rouge à partir de 90 %.",
+      "desc": "Tendance affiche les dernières mesures du CPU en colonnes, Part allume une grille de points selon l’utilisation actuelle et Chiffre affiche le pourcentage ; les trois passent à l’ambre ou au rouge selon les seuils d’utilisation du CPU, à l’ambre dès 80 % par défaut. Coureur fait courir le chat au rythme de l’utilisation du CPU et le colore selon la mémoire utilisée : ambre à partir de 70 %, rouge à partir de 90 %.",
       "logo": "Icône de l’application",
       "load": "Tendance",
       "share": "Part",
@@ -34,6 +35,7 @@
   "metrics": {
     "title": "Mesures affichées",
     "desc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
+    "taskbarDesc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique. Pour renommer une mesure choisie dans la barre des tâches, placez le pointeur dessus et cliquez sur ⋯ à côté. Pour les débits disque et réseau, ⇅ intervertit les deux valeurs.",
     "group": {
       "cpu": "CPU",
       "memory": "Mémoire",
@@ -241,7 +243,7 @@
     },
     "color": {
       "title": "Couleur des valeurs",
-      "desc": "Dans Étiquettes, les valeurs prennent par défaut la couleur du texte de la barre, ou celle de l’appareil ; les valeurs élevées restent ambre.",
+      "desc": "Dans Étiquettes, les valeurs prennent par défaut la couleur du texte de la barre, ou celle de l’appareil ; les valeurs élevées restent ambre, et les valeurs critiques rouges.",
       "ink": "Unie",
       "tone": "Couleur"
     },
@@ -255,6 +257,123 @@
     "opacity": {
       "title": "Opacité",
       "desc": "Opacité du texte et des tuiles du moniteur ; la fenêtre ne dessine pas de fond, la barre des tâches reste donc visible."
+    },
+    "format": {
+      "title": "Format des valeurs",
+      "desc": "Façon dont le moniteur de barre des tâches écrit les valeurs ; le moniteur de bureau n’est pas modifié.",
+      "standard": {
+        "title": "Standard",
+        "desc": "Comme sur le moniteur de bureau"
+      },
+      "compact": {
+        "title": "Compact",
+        "desc": "Débits avec la seule initiale de l’unité"
+      },
+      "steady": {
+        "title": "Stable",
+        "desc": "Moyenne des 3 dernières mesures"
+      },
+      "custom": "Personnalisé",
+      "unfold": "Afficher les options",
+      "fold": "Masquer les options",
+      "brief": {
+        "title": "Écriture des débits",
+        "desc": "La forme courte omet B et /s et ne garde que l’initiale de l’unité."
+      },
+      "megabytes": {
+        "title": "Plus petite unité des débits",
+        "desc": "Avec {unit}, les débits inférieurs à 1 {unit} s’affichent aussi en {unit}.",
+        "auto": "Automatique"
+      },
+      "decimals": {
+        "title": "Décimales",
+        "desc": "Décimales des pourcentages, températures et débits ; Automatique reprend le moniteur de bureau.",
+        "auto": "Automatique",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Signe pour cent",
+        "desc": "Masqué, les pourcentages s’affichent comme de simples nombres.",
+        "show": "Afficher",
+        "hide": "Masquer"
+      },
+      "average": {
+        "title": "Lissage",
+        "desc": "Affiche la moyenne des dernières mesures ; les mesures, les seuils et l’historique ne changent pas.",
+        "off": "Désactivé",
+        "two": "Moyenne de 2",
+        "three": "Moyenne de 3"
+      },
+      "summary": {
+        "brief": "Débits courts",
+        "megabytes": "Au moins {unit}",
+        "whole": "Nombres entiers",
+        "tenths": "1 décimale",
+        "bare": "Sans signe %"
+      }
+    },
+    "name": {
+      "open": "Renommer dans la barre des tâches",
+      "label": "Nom dans la barre des tâches",
+      "hint": "Uniquement pour le moniteur de barre des tâches, {max} caractères au plus. Laissez vide pour utiliser le nom par défaut.",
+      "preview": "Aperçu",
+      "reset": "Rétablir le nom par défaut",
+      "shown": "« {name} »"
+    },
+    "cut": {
+      "title": {
+        "one": "Pas de place dans la barre des tâches pour {count} autre mesure",
+        "many": "Pas de place dans la barre des tâches pour {count} autres mesures",
+        "other": "Pas de place dans la barre des tâches pour {count} autres mesures"
+      },
+      "hint": "Clic droit pour réorganiser ou retirer des mesures",
+      "note": {
+        "one": "Pas de place dans la barre des tâches : {count} mesure en pointillés n’est pas affichée",
+        "many": "Pas de place dans la barre des tâches : {count} mesures en pointillés ne sont pas affichées",
+        "other": "Pas de place dans la barre des tâches : {count} mesures en pointillés ne sont pas affichées"
+      },
+      "tag": "Non affichée"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Température",
+        "clock": "Fréquence",
+        "power": "Puissance",
+        "used": "Utilisée",
+        "available": "Disponible",
+        "committed": "Validée",
+        "memory": "Mémoire",
+        "read": "Lecture",
+        "write": "Écriture",
+        "connection": "Connexion",
+        "kind": "Type",
+        "link": "Vitesse"
+      },
+      "received": "Réception",
+      "sent": "Envoi",
+      "busiestDisk": "Le plus actif : {disk}",
+      "rest": {
+        "one": "{count} autre processus",
+        "many": "{count} autres processus",
+        "other": "{count} autres processus"
+      },
+      "idle": "Aucun processus ne l’utilise",
+      "allDiskRates": "Les débits par application cumulent tous les disques.",
+      "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
+      "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
+      "more": "Plus d’actions",
+      "performance": "Ouvrir dans Performances",
+      "history": "Voir l’historique"
+    },
+    "swap": {
+      "label": "Intervertir l’ordre",
+      "undo": "Rétablir l’ordre par défaut"
+    },
+    "font": {
+      "title": "Police",
+      "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
+      "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
     }
   },
   "planned": {
@@ -279,5 +398,20 @@
     "rightPanel": "Clic droit : ouvrir le panneau rapide",
     "rightMenu": "Clic droit : ouvrir le menu",
     "update": "Version {version}"
+  },
+  "thresholds": {
+    "title": "Élevé et critique",
+    "desc": "Les valeurs passent à l’ambre au seuil Élevé et au rouge au seuil Critique, sur le moniteur de bureau comme sur celui de la barre des tâches ; l’icône de la zone de notification suit la ligne Utilisation du CPU. Durée : une valeur ne change de couleur qu’après avoir dépassé un seuil pendant ce temps, et reprend sa couleur une fois un peu en deçà.",
+    "reading": "Mesure",
+    "now": "Actuel",
+    "high": "Élevé",
+    "critical": "Critique",
+    "hold": "Durée",
+    "atOnce": "Immédiat",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Rétablir les valeurs par défaut",
+    "resetAll": "Tout rétablir",
+    "note": "La température du disque suit la température d’alerte signalée par le disque, ou 70 °C à défaut ; la charge de la batterie ne compte que sur batterie ; les débits réseau n’ont pas de seuil sauf s’il est défini."
   }
 }

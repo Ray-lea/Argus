@@ -75,9 +75,15 @@ pub(in crate::frontend::dialogs) fn valid_task(command: &str) -> bool {
 }
 
 pub(in crate::frontend::dialogs) fn hex_code(code: &Value) -> Option<String> {
-    code.as_i64()
-        .filter(|code| *code != 0)
-        .map(|code| tr!("tasks.code", code = format!("0x{:08X}", code as u32)))
+    code.as_i64().filter(|code| *code != 0).map(|code| {
+        let code = code as u32;
+        let hresult = if code <= u32::from(u16::MAX) {
+            argus_core::os_message::win32_to_hresult(code)
+        } else {
+            code
+        };
+        tr!("tasks.code", code = format!("0x{hresult:08X}"))
+    })
 }
 
 /// The executable name as the processes report it, else as given.
@@ -145,8 +151,8 @@ impl Desktop {
                     }
                     // A folder for the history, from its settings card.
                     None if self.overlay.busy.remove("pickHistory") => {
-                        self.data.insert("historyMoveTo".into(), json!(path));
-                        self.data.insert("historyMoveRecords".into(), json!(true));
+                        self.perf.history_move_to = Some(path.to_owned());
+                        self.perf.history_move_records = true;
                     }
                     _ => {}
                 }
@@ -250,13 +256,11 @@ impl Desktop {
                 {
                     input.update(cx, |state, cx| state.focus(window, cx));
                 }
-                if let Some(modal) = self.task_modal_mut() {
-                    modal.args["failure"] = if matches!(error, HostActionError::Message(_)) {
-                        json!({"kind": "os"})
-                    } else {
-                        error.to_value()
-                    };
-                }
+                self.show_task_failure(if matches!(error, HostActionError::Message(_)) {
+                    json!({"kind": "os"})
+                } else {
+                    error.to_value()
+                });
             }
             PendingCommand::Unit("pick_path") => {
                 self.overlay.busy.remove("pick");
@@ -266,7 +270,7 @@ impl Desktop {
             PendingCommand::Unit("find_lockers") => {
                 let text_error = if error.kind() == "notFound" {
                     label("fileLock.error.notFound")
-                } else if error.kind() == "os" {
+                } else if error.cause().is_some() {
                     message
                 } else {
                     tr!("fileLock.error.failed", error = message)
@@ -298,6 +302,13 @@ impl Desktop {
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            // The host's message is Windows's words alone: say what failed.
+            PendingCommand::Unit("reveal_in_explorer") => {
+                self.notify_toast(
+                    ToastKind::Error,
+                    tr!("common.openFileLocationFailed", error = message.trim()),
+                );
+            }
             PendingCommand::Unit("open_user_accounts") => {
                 self.notify_toast(ToastKind::Error, label("processes.user.manageFailed"));
             }
@@ -352,6 +363,23 @@ impl Desktop {
 #[cfg(test)]
 mod delete_tests {
     use super::runs_from_windows;
+
+    #[test]
+    fn task_codes_normalize_win32_and_preserve_hresult() {
+        use super::hex_code;
+        use serde_json::json;
+        crate::catalog::register();
+        let hresult = |bits: u32| {
+            Some(argus_core::tr!(
+                "tasks.code",
+                code = format!("0x{bits:08X}")
+            ))
+        };
+        assert_eq!(hex_code(&json!(2)), hresult(0x8007_0002));
+        assert_eq!(hex_code(&json!(0x8000_4005u32)), hresult(0x8000_4005));
+        assert_eq!(hex_code(&json!(-2147467259i32)), hresult(0x8000_4005));
+        assert_eq!(hex_code(&json!(0)), None);
+    }
 
     #[test]
     fn services_of_windows_are_told_by_their_program() {

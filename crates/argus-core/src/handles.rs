@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::actions::ActionError;
+use crate::error::ActionError;
 use crate::identity::ProcessBirthMs;
 
 pub const MAX_LOCKERS: usize = 128;
@@ -33,33 +33,7 @@ pub enum PathValidationError {
     LocalPathsOnly,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum HandleScanIssue {
-    TooManyPaths,
-    LocalPathsOnly,
-    ReparsePoint,
-    NtStatus(u32),
-    LocalDisksOnly,
-    UnresolvedName,
-    UnknownTable,
-    UnknownFileType,
-}
-
-impl HandleScanIssue {
-    pub fn diagnostic(&self) -> std::borrow::Cow<'static, str> {
-        match self {
-            Self::TooManyPaths => "too many handle paths".into(),
-            Self::LocalPathsOnly => "local disk paths only".into(),
-            Self::ReparsePoint => "reparse point target refused".into(),
-            Self::NtStatus(status) => format!("NTSTATUS 0x{status:08X}").into(),
-            Self::LocalDisksOnly => "local fixed disks only".into(),
-            Self::UnresolvedName => "target object name unresolved".into(),
-            Self::UnknownTable => "unrecognized system handle table".into(),
-            Self::UnknownFileType => "unrecognized file object type".into(),
-        }
-    }
-}
+pub use crate::error::HandleScanIssue;
 
 impl From<PathValidationError> for HandleScanIssue {
     fn from(error: PathValidationError) -> Self {
@@ -159,7 +133,7 @@ impl HandleFailure {
         match error {
             ActionError::AccessDenied => Self::AccessDenied,
             ActionError::NotFound => Self::TargetGone,
-            other @ (ActionError::HandleScan(_) | ActionError::Os(_)) => {
+            other @ (ActionError::HandleScan(_) | ActionError::Os { .. }) => {
                 Self::Action { error: other }
             }
             _ => Self::Failed,
@@ -250,7 +224,7 @@ mod native {
         Cursor, HandleLocker, HandleScanIssue, HandleSummary, MAX_HANDLES, MAX_LOCKERS,
         MAX_PATH_BYTES, PathValidationError, ScanEvent,
     };
-    use crate::actions::ActionError;
+    use crate::error::ActionError;
     use crate::identity::NtBirthTicks;
     use crate::nt::{self, ProcessIter, UnicodeString};
     use crate::paths::PathResolver;

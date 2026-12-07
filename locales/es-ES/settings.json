@@ -6,6 +6,7 @@
     "privilege": "Permisos",
     "motion": "Animaciones",
     "data": "Datos e historial",
+    "ai": "Acceso de IA",
     "rules": "Reglas",
     "update": "Actualizaciones"
   },
@@ -38,14 +39,14 @@
   },
   "language": {
     "title": "Idioma de la interfaz",
-    "error": "No se pudo cambiar el idioma: {error}"
+    "notSaved": "Se cambió el idioma, pero no se pudo guardar; es posible que Argus vuelva al idioma anterior la próxima vez que se inicie. {error}"
   },
   "theme": {
     "title": "Tema",
     "system": "Igual que Windows",
     "light": "Claro",
     "dark": "Oscuro",
-    "error": "No se pudo cambiar el tema: {error}"
+    "notSaved": "Se cambió el tema, pero no se pudo guardar; es posible que Argus vuelva al tema anterior la próxima vez que se inicie. {error}"
   },
   "navigation": {
     "title": "Posición de navegación",
@@ -674,6 +675,13 @@
     "scaleDesc": "Cambiar el tamaño del texto, los iconos y los controles del 80 % al 150 %.",
     "fontTitle": "Tamaño de fuente",
     "fontDesc": "Tamaño de fuente base: 11–20 px. Los títulos y el texto secundario escalan proporcionalmente.",
+    "familyTitle": "Fuente de la interfaz",
+    "familyDesc": "Se usa en todo el texto de la interfaz. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
+    "monoTitle": "Fuente monoespaciada",
+    "monoDesc": "Se usa en rutas, líneas de comandos, direcciones de red y puertos.",
+    "fontDefault": "Predeterminada ({name})",
+    "fontMissing": "La fuente {name} no está instalada. Se usa la fuente predeterminada.",
+    "fontUnsuitable": "La fuente {name} no puede mostrar el texto de la interfaz. Se usa la fuente predeterminada.",
     "reset": "Restablecer",
     "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración."
   },
@@ -685,5 +693,55 @@
       "many": "Restablecer {count} programas omitidos",
       "other": "Restablecer {count} programas omitidos"
     }
+  },
+  "ai": {
+    "title": "Permitir clientes de IA",
+    "desc": "Los clientes de IA de este equipo pueden consultar, solo en lectura, procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP. No pueden finalizar procesos ni cambiar la configuración.",
+    "scope": "No se facilitan líneas de comandos, títulos de ventana, nombres de cuenta, conexiones de red ni direcciones; las carpetas de usuario de las rutas aparecen como variables de entorno.",
+    "guide": "Guía",
+    "error": "No se pudo guardar la configuración: {error}",
+    "state": {
+      "on": "Activado",
+      "off": "Desactivado",
+      "failed": "Error",
+      "checking": "Comprobando"
+    },
+    "status": {
+      "title": "Estado del acceso",
+      "off": "Desactivado; los clientes de IA no pueden conectarse.",
+      "waiting": "Esperando a que se conecte un cliente de IA.",
+      "last": "Último acceso: {client}, {time}",
+      "unknownClient": "cliente de IA",
+      "failed": "No se pudo crear la canalización local (error {code}). Desactive y vuelva a activar la opción para reintentarlo."
+    },
+    "client": {
+      "title": "Configuración del cliente",
+      "desc": "Añada este comando a la configuración de MCP del cliente de IA (stdio). Argus debe estar en ejecución mientras el cliente lee datos.",
+      "copyConfig": "Copiar configuración",
+      "copyCommand": "Copiar comando",
+      "config": "configuración de MCP",
+      "command": "comando"
+    },
+    "prompt": {
+      "title": "Configuración por el cliente de IA",
+      "desc": "Copie esta instrucción y envíela a un cliente de IA que pueda ejecutar comandos o editar archivos; el cliente añadirá Argus a su propia configuración de MCP.",
+      "copy": "Copiar instrucción",
+      "what": "instrucción",
+      "text": "Añada Argus como servidor MCP local (nombre argus, transporte stdio, comando `{program}`, argumentos `{args}`) a la configuración de MCP de este cliente de IA y explique cómo recargarla para que el cambio surta efecto."
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "Elija la fuente del texto de la interfaz. Se aplica al hacer clic en Aplicar.",
+    "monoDesc": "Elija la fuente de las rutas, las líneas de comandos y las direcciones de red. Solo se muestran fuentes monoespaciadas.",
+    "taskbarDesc": "Elija la fuente del texto del monitor en la barra de tareas. Se aplica al hacer clic en Aplicar.",
+    "search": "Buscar fuentes",
+    "loading": "Leyendo las fuentes instaladas…",
+    "noMatch": "No hay fuentes coincidentes",
+    "sampleTitle": "Procesos y rendimiento",
+    "sample": "Siga en tiempo real los procesos, el rendimiento y el historial, y localice los programas que consumen recursos.",
+    "lacksScript": "A esta fuente le faltan caracteres del idioma de la interfaz. Se muestran con las fuentes del sistema.",
+    "proportionalDigits": "Los dígitos de esta fuente tienen anchos distintos, por lo que las lecturas pueden desplazarse al cambiar.",
+    "notMonospaced": "Esta fuente no es monoespaciada, por lo que los caracteres de rutas y direcciones no se alinean en columnas.",
+    "apply": "Aplicar"
   }
 }

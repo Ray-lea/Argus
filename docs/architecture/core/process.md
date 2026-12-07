@@ -4,13 +4,15 @@
 
 ## 进程快照
 
-`process.rs` 用一次 `NtQuerySystemInformation(SystemProcessInformation)` 取得全部进程与线程，并复用进程表。CPU 占用按周期计数的差量计算（见 [CPU 占用](#cpu-占用)），I/O 速率按字节差量计算。
+进程模块分为无平台依赖的模型（`process/model.rs`）与 Windows 采集实现（`process/{rates,query,roster,handles,facts,on_demand}.rs`）。`ProcessTracker` 经一次 `SystemProcessInformation` 取得全部进程与线程，计算 CPU 占用（见 [CPU 占用](#cpu-占用)）和 I/O 速率，并通过 `last_rows.clone_from` 原地复用行缓冲。按需查询复用 `nt.rs` 的线程局部对齐缓冲。
 
-`collector.rs` 把系统与进程采样合成一份快照，为进程附上 GPU 占用和任务栏窗口标记，并在快照中附带泄漏检测的结果。
+`collector.rs` 通过 `CollectorWith<S, P, G, H>` 泛化系统、进程、每进程 GPU 与硬件四类数据源端口。每轮采样在读取系统计数后立即调用 `ProcessSource::prefetch`，使后台线程上的内核进程查询与采样线程上的 GPU、硬件查询并行执行。随后将活跃 GPU 的 LUID 整理为 `BusyGpuSet` 传给硬件采样，附上任务栏窗口标记与泄漏检测结果，最后经 `SnapshotBuilder::seal` 在外部内核传感器补充完成后合并单插槽核显读数。
+
+`identity.rs` 将原始 NT 100 ns 时间戳 `NtBirthTicks` 与快照传输所用的毫秒值 `ProcessBirthMs`（透传 `i64`）分离。`BirthTime` 区分待确认（`Pending`）、内核启动（`KernelBoot`）与已核验的正时间戳（`Verified(UnixBirthMs)`）。进程突发退出后，跟踪表与缓冲自动按当前规模回缩高水位容量。
 
 ### 查询线程与等待
 
-进程的原生查询在独立线程执行，每轮采样最多等待 50 ms。同一时间最多有一个查询，使用两个交替的缓冲区。
+`process/query.rs`（`argus-process-query` 线程）执行有时限的原生进程查询，每轮采样从 `prefetch` 起最多等待 50 ms。同一时间最多有一个在途查询。常规采样复用一个对齐缓冲区。迟到的结果需要保留到新查询结束时，临时启用第二个缓冲区。连续一分钟无需保留迟到结果后释放备用缓冲区。进程数量回落后，查询线程也会收缩过大的缓冲区。
 
 稍后完成的成功回复在下次采样时接收。时钟与系统周期计数随原始回复保存，速率按两次实际采集的时间间隔计算。
 
@@ -20,23 +22,23 @@
 
 ### 轻量名单
 
-支持 `SystemBasicProcessInformation` 的系统上，另一个独立线程更新进程的 PID、父 PID、实例序号和名称，每轮采样最多等待 5 ms。该接口不可用时，自动沿用完整快照。
+支持 `SystemBasicProcessInformation` 的系统上，`process/roster.rs`（`argus-process-roster` 线程）更新进程的 PID、父 PID、实例序号和名称，每轮采样最多等待 5 ms。解码时按 `(pid, sequence)` 缓存 `Arc<str>` 进程名并原地合并行列表；该接口不可用时，自动沿用完整快照。
 
 名单按实例序号识别 PID 复用。完整快照的计数通过已校验句柄的实例序号合并；受限进程则要求轻量名单在查询前后确认同一实例存活。迟到的快照不会恢复已退出的行，也不会将旧实例的计数移给新实例。
 
 ### 查询句柄与按需读取
 
-进程的查询句柄按运行实例缓存，每个实例一个。句柄用于读取效率模式、I/O 与内存优先级，以及进程退出后的最终周期读数，并校验创建时间以防止 PID 复用。
+`process/handles.rs` 按运行实例缓存轻量查询句柄，每个实例一个，打开时按 `NtBirthTicks` 核对 `GetProcessTimes` 以防止 PID 复用。句柄用于读取效率模式、I/O 与内存优先级及进程退出后的最终周期读数；挂起进程仅在全部线程处于挂起状态时才查询冻结标记（`frozen`）。窗口最小化或隐藏到托盘期间（`Collector::set_background(true)`），已读取过优先级与效率模式的运行实例直接复用缓存属性，省去后台轮询的逐进程内核查询。
 
 完整快照中的线程数归零时，立即释放句柄；首次发现的零线程记录也不建立缓存句柄。这样，采集器持有的引用不会让已退出的进程长期驻留。退出前最后一段 CPU 与 I/O 计数仍从该快照计算。挂起的进程保留线程和查询句柄。
 
-可选列所需的命令行、架构与提升状态，由独立线程按 PID 与创建时间重新打开实例读取，不占用采样线程。读取不完整时最多再读两次，结果随实例缓存。
+可选列所需的命令行、架构与提升状态由 `process/facts.rs` 的独立线程按 `(pid, NtBirthTicks)` 重新打开实例读取，不占用采样线程。读取不完整时最多再读两次，结果随实例缓存，队列容量在峰值过后自动回缩。
 
 ### 新进程
 
-新进程先于完整计数出现时，以 `countersPending` 标记：先显示身份信息，等待完整计数。界面、选择与进程曲线使用稳定的 `instanceKey`，计数到达后补齐同一行。
+新进程先于完整计数出现时，以 `countersPending` 标记：先显示身份信息，等待完整计数。`ProcessTracker` 在运行实例上缓存一次 `instanceKey`，供界面、选择、历史与进程曲线稳定关联同一行。
 
-创建时间尚未确认时记为负值，此时暂停进程操作与规则提交。
+创建时间尚未确认时记为 `ProcessBirthMs::PENDING`（`-1`），此时暂停进程操作与规则提交。
 
 历史按各进程的缺测次数计算分母，计数待补齐的行不产生虚假的零值，也不放大其他进程的平均值；文件格式保持兼容。整机线程与句柄数直接来自已有的 `GetPerformanceInfo` 读取。
 
@@ -52,7 +54,7 @@
 
 ## 进程附加计数
 
-进程列的附加计数来自进程快照所用的同一次 `SystemProcessInformation`，采样不增加逐进程的系统调用。`ProcessCounters` 展平到进程 JSON 中，界面仍以 PID 与创建时间关联进程实例。
+进程列的附加计数来自进程快照所用的同一次 `SystemProcessInformation`，采样不增加逐进程的系统调用。`ProcessCounters` 内联在 `ProcessRow` 中（序列化为扁平 JSON 字段），界面直接通过共享的 `Arc<Snapshot>` 读取，并以 PID 与 `ProcessBirthMs` 关联进程实例。
 
 各计数的单位如下：
 
@@ -80,7 +82,7 @@
 
 ### 按需输出
 
-`ProcessExtra` 按需输出（`ExtraCounters`），因为为每个进程序列化这些字段，会让每次采样转换快照的开销增加约一半。在 i5-13500HX、发布构建、约 590 个进程的条件下，整份快照约 8 ms，带上这些字段后约 11–14 ms。
+`ProcessExtra` 以 `Option<Box<ProcessExtra>>` 按需构造（`ExtraCounters`），避免在未展示可选列时为每个进程分配扩展结构、统计子进程系谱或在夹具序列化时放大体积。历史测量中（i5-13500HX、发布构建、约 590 个进程），为全部进程附带并序列化这些字段会使单次快照耗时从约 8 ms 增至 11–14 ms。
 
 输出的范围如下：
 
@@ -88,7 +90,7 @@
 - 否则只为详细信息面板所示的进程（或应用组的成员）输出。
 - 两者都没有时不输出。
 
-界面经 `Control::SetExtraCounters` 通知采样线程。没有输出的行 `ProcessExtra` 为空，JSON 中不出现这些键。
+界面经 `Control::SetExtraCounters` 通知采样线程。没有输出的行 `extra` 为 `None`，序列化为 JSON 时不出现这些键；反序列化夹具时也仅在存在扩展键时分配 `ProcessExtra`。
 
 各实例的累计值始终保留，开始输出的那次采样即有速率。新增的列或新选中的进程会立即触发一次采样，受最小采样间隔限制；暂停时选中进程不触发，以免列表变动。应用组新增的成员从下一次采样起输出。
 
@@ -185,7 +187,9 @@
 
 ### GPU 占用
 
-`gpu_process.rs` 每次采样执行一个 PDH 查询，读出各引擎的占用。只统计性能页列出的适配器，计数器同样覆盖的 Microsoft Basic Render Driver（以 CPU 渲染）等不计入。性能页没有列出任何适配器时，不建立查询。
+`gpu_process.rs` 每次采样执行一个 PDH 查询，只统计性能页列出的适配器，Microsoft Basic Render Driver 等软件渲染器不计入；性能页没有列出任何适配器时不建立查询。
+
+读取 `GPU Engine` 通配计数器时，`pdh::each_where` 先按正利用率过滤数值，跳过空闲引擎实例的 UTF-16 名称扫描与解码。与 `GPU Process Memory` 共用的对齐缓冲区按连续 16 次非扩容读取的窗口峰值判断是否缩容（`AlignedBuf::fit_windowed`，下限 256 KiB），避免大小计数器交替读取触发反复重分配。
 
 计数器出现枚举未返回的 LUID 时，`collector.rs` 重新枚举适配器，至多每 10 秒一次，性能页与进程页从下一次采样起随之更新。驱动更新后适配器以新 LUID 重启，或之后接入了显卡，都会出现这种情况。
 

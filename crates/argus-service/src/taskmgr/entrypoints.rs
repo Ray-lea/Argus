@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use argus_core::i18n::{Locale, text_in};
 use argus_core::tr;
+use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED};
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
 use windows::core::PCWSTR;
 
@@ -21,7 +22,7 @@ use super::{
     replacement, valid_image,
 };
 use crate::security;
-use crate::util::wide;
+use crate::util::{ServiceIssue, wide};
 
 /// The launcher and recovery program this build carries, kept by `run_mode`
 /// for a service update to bring an enabled replacement along (`follow_update`).
@@ -96,7 +97,7 @@ fn enable(
     if !argus_core::privilege::is_elevated() {
         return Err(check(TaskmgrError::EnableNeedsAdmin));
     }
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     security::validate_sid(owner)
         .map_err(|code| TaskmgrError::service_code(code, install_dir.as_deref()))
         .map_err(check)?;
@@ -108,7 +109,7 @@ fn enable(
     let _dir = security::protect_directory(&machine.dir, &machine.dir)
         .map_err(map_code)
         .map_err(check)?;
-    if crate::install::owner(&machine.dir)
+    if crate::owner::owner(&machine.dir)
         .map_err(map_code)
         .map_err(check)?
         != owner
@@ -210,13 +211,87 @@ fn finish_enable(
     Ok(())
 }
 
+const NATIVE_MODE: &str = "--argus-taskmgr-native";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NativeFallbackPlan {
+    ReturnError,
+    ShellOpen,
+    ElevateSelf,
+}
+
+fn native_fallback_plan(
+    error: &TaskmgrError,
+    elevated: bool,
+    has_debugger: bool,
+) -> NativeFallbackPlan {
+    if elevated || error.os_code() != Some(ERROR_ELEVATION_REQUIRED.0) {
+        return NativeFallbackPlan::ReturnError;
+    }
+    if has_debugger {
+        NativeFallbackPlan::ElevateSelf
+    } else {
+        NativeFallbackPlan::ShellOpen
+    }
+}
+
+fn has_ifeo_debugger() -> bool {
+    registry::observe(registry::KEY).map_or(true, |found| found.debugger.is_some())
+}
+
+fn map_uac_error(err: crate::uac::Error) -> TaskmgrError {
+    match err {
+        crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => {
+            TaskmgrError::Service {
+                issue: ServiceIssue::Os { code },
+            }
+        }
+        crate::uac::Error::NoProcessHandle => TaskmgrError::HelperNotStarted,
+        crate::uac::Error::Timeout => TaskmgrError::HelperBusy,
+    }
+}
+
+/// Elevates `exe` with `flag` so the elevated child can start `taskmgr.exe`
+/// past IFEO via `CreateProcessW(DEBUG_ONLY_THIS_PROCESS)` on Windows 10.
+fn elevate_native(exe: &Path, flag: &str) -> Result<u32> {
+    let directory = launch::system_directory()?;
+    crate::uac::run(&crate::uac::Request {
+        exe,
+        parameters: flag,
+        directory: Some(&directory),
+        timeout_ms: 30_000,
+        shell_stage: "taskManager native ShellExecuteExW (UAC)",
+        exit_stage: None,
+        collect_label: None,
+    })
+    .map_err(map_uac_error)
+}
+
 /// Opens the fixed Windows executable once, preserving replacement settings.
 /// Runs locally, independently of service installation or authorization.
 pub fn open_native() -> Result<()> {
-    let native = launch::native()?;
-    // The marker for its elevated copy outlives the command.
-    std::thread::spawn(move || native.wait());
-    Ok(())
+    match launch::native() {
+        Ok(native) => {
+            // The marker for its elevated copy outlives the command.
+            std::thread::spawn(move || native.wait());
+            Ok(())
+        }
+        Err(error) => match native_fallback_plan(
+            &error,
+            argus_core::privilege::is_elevated(),
+            has_ifeo_debugger(),
+        ) {
+            NativeFallbackPlan::ReturnError => Err(error),
+            NativeFallbackPlan::ShellOpen => launch::shell_open_native(),
+            NativeFallbackPlan::ElevateSelf => {
+                let exe = std::env::current_exe()?;
+                match elevate_native(&exe, NATIVE_MODE)? {
+                    0 => Ok(()),
+                    code => Err(TaskmgrError::HelperExited { code }),
+                }
+            }
+        },
+    }
 }
 
 /// Windows Task Manager from the launcher, which stays until its elevated
@@ -225,9 +300,68 @@ fn launch_native() -> Result<()> {
     launch::native().map(launch::Native::wait)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum LauncherNativeOutcome {
+    Started,
+    SilentFailure,
+    Alert(TaskmgrError),
+}
+
+fn classify_elevated_native(result: Result<u32>) -> LauncherNativeOutcome {
+    match result {
+        Ok(0) => LauncherNativeOutcome::Started,
+        // The elevated launcher already logged and alerted on its own failure.
+        Ok(_) => LauncherNativeOutcome::SilentFailure,
+        Err(error) if error.os_code() == Some(ERROR_CANCELLED.0) => {
+            LauncherNativeOutcome::SilentFailure
+        }
+        Err(error) => LauncherNativeOutcome::Alert(error),
+    }
+}
+
+/// Runs native Task Manager from `argus-taskmgr-launcher.exe`, elevating
+/// `--native` when Windows 10 rejects a limited-token `CreateProcessW` with
+/// `ERROR_ELEVATION_REQUIRED` (740).
+fn run_launcher_native() -> i32 {
+    let outcome = match launch_native() {
+        Ok(()) => LauncherNativeOutcome::Started,
+        Err(error) => {
+            if matches!(
+                native_fallback_plan(&error, argus_core::privilege::is_elevated(), true),
+                NativeFallbackPlan::ElevateSelf
+            ) {
+                log_fixed(
+                    "Windows Task Manager requires elevation",
+                    "elevating native launcher",
+                );
+                match std::env::current_exe().map_err(TaskmgrError::io) {
+                    Ok(exe) => classify_elevated_native(elevate_native(&exe, "--native")),
+                    Err(exe_error) => LauncherNativeOutcome::Alert(exe_error),
+                }
+            } else {
+                LauncherNativeOutcome::Alert(error)
+            }
+        }
+    };
+    match outcome {
+        LauncherNativeOutcome::Started => 0,
+        LauncherNativeOutcome::SilentFailure => {
+            log_fixed(
+                "Windows Task Manager launch did not complete",
+                "cancelled or reported by elevated launcher",
+            );
+            1
+        }
+        LauncherNativeOutcome::Alert(error) => {
+            log_line("Windows Task Manager launch failed", &error);
+            code(Err(error))
+        }
+    }
+}
+
 pub fn manage(action: ManageTaskmgrAction) -> std::result::Result<Status, Box<Failure>> {
     let check = |error| Box::new(Failure::new(Step::Check, error));
-    let install_dir = crate::install::directory().ok();
+    let install_dir = crate::layout::root().ok();
     match action {
         ManageTaskmgrAction::Restore => {
             if let Ok(Some(crate::Reply::Done)) =
@@ -294,7 +428,6 @@ pub(super) fn read_failure(path: &Path, since: SystemTime) -> Option<Failure> {
 
 fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>> {
     let helper = |error| Box::new(Failure::new(Step::Helper, error));
-    let install_dir = crate::install::directory().ok();
     let started = SystemTime::now();
     let params = args
         .iter()
@@ -312,11 +445,13 @@ fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>>
         collect_label: None,
     })
     .map_err(|err| match err {
-        crate::uac::Error::ShellMessage(message) | crate::uac::Error::ExitCodeMessage(message) => {
-            helper(TaskmgrError::Text { message })
-        }
+        // Windows's words for the code, as the system message this used to
+        // carry said (a declined prompt included), but in the interface
+        // language.
         crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => {
-            helper(TaskmgrError::service_code(code, install_dir.as_deref()))
+            helper(TaskmgrError::Service {
+                issue: ServiceIssue::Os { code },
+            })
         }
         crate::uac::Error::NoProcessHandle => helper(TaskmgrError::HelperNotStarted),
         crate::uac::Error::Timeout => helper(TaskmgrError::HelperBusy),
@@ -443,6 +578,13 @@ pub fn run_mode(assets: Option<Assets>) -> Option<i32> {
             })))
         }
         [mode] if mode == "--argus-taskmgr-uninstall" => Some(code(uninstall_guard())),
+        [mode] if mode == NATIVE_MODE => Some(match launch_native() {
+            Ok(()) => 0,
+            Err(error) => {
+                log_line("Windows Task Manager launch failed", &error);
+                1
+            }
+        }),
         _ if args.first().is_some_and(|s| s == MANAGE) => Some(87),
         _ => None,
     }
@@ -493,16 +635,12 @@ pub fn launcher_main() -> i32 {
                 }
             }
         }
-        Some("--native") if args.len() == 1 => code(launch_native()),
+        Some("--native") if args.len() == 1 => run_launcher_native(),
         // The elevated copy that a Task Manager from `native` asked for. This
         // launcher is elevated too, so the Task Manager it starts stays.
         Some("--task-manager") if launch::relaunched_native() => {
             log_fixed("Windows Task Manager restarted elevated", "opening it");
-            let native = launch_native();
-            if let Err(error) = &native {
-                log_line("Windows Task Manager launch failed", error);
-            }
-            code(native)
+            run_launcher_native()
         }
         Some("--task-manager") => {
             let result = (|| {
@@ -522,11 +660,7 @@ pub fn launcher_main() -> i32 {
                 Ok(()) => 0,
                 Err(error) => {
                     log_line("Argus launch failed; opening Windows Task Manager", &error);
-                    let native = launch_native();
-                    if let Err(error) = &native {
-                        log_line("Windows Task Manager launch failed", error);
-                    }
-                    code(native)
+                    run_launcher_native()
                 }
             }
         }
@@ -577,4 +711,68 @@ pub(super) fn recovery_text() -> String {
         .map(|&locale| text_in(locale, "taskManager.recoveryFile"))
         .collect::<Vec<_>>()
         .join("\r\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn os_error(code: u32) -> TaskmgrError {
+        TaskmgrError::Service {
+            issue: ServiceIssue::Os { code },
+        }
+    }
+
+    #[test]
+    fn elevation_required_routes_by_elevation_and_ifeo_state() {
+        let err740 = os_error(ERROR_ELEVATION_REQUIRED.0);
+        let err5 = os_error(5);
+
+        assert_eq!(
+            native_fallback_plan(&err740, false, false),
+            NativeFallbackPlan::ShellOpen
+        );
+        assert_eq!(
+            native_fallback_plan(&err740, false, true),
+            NativeFallbackPlan::ElevateSelf
+        );
+        // Never recurse once elevated, and never elevate on unrelated errors.
+        assert_eq!(
+            native_fallback_plan(&err740, true, true),
+            NativeFallbackPlan::ReturnError
+        );
+        assert_eq!(
+            native_fallback_plan(&err740, true, false),
+            NativeFallbackPlan::ReturnError
+        );
+        assert_eq!(
+            native_fallback_plan(&err5, false, true),
+            NativeFallbackPlan::ReturnError
+        );
+        assert_eq!(
+            native_fallback_plan(&TaskmgrError::NoSystemDirectory, false, true),
+            NativeFallbackPlan::ReturnError
+        );
+    }
+
+    #[test]
+    fn launcher_native_suppresses_duplicate_alert_on_cancel_or_child_error() {
+        assert_eq!(
+            classify_elevated_native(Ok(0)),
+            LauncherNativeOutcome::Started
+        );
+        assert_eq!(
+            classify_elevated_native(Ok(1)),
+            LauncherNativeOutcome::SilentFailure
+        );
+        assert_eq!(
+            classify_elevated_native(Err(os_error(ERROR_CANCELLED.0))),
+            LauncherNativeOutcome::SilentFailure
+        );
+        let access_denied = os_error(5);
+        assert_eq!(
+            classify_elevated_native(Err(access_denied.clone())),
+            LauncherNativeOutcome::Alert(access_denied)
+        );
+    }
 }

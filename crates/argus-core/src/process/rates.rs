@@ -188,8 +188,8 @@ pub(super) struct Tracked {
     fact_pending: bool,
     priorities_read: bool,
     efficiency: bool,
-    io_priority: Option<crate::actions::IoPriority>,
-    memory_priority: Option<crate::actions::MemoryPriority>,
+    io_priority: Option<super::priority::IoPriority>,
+    memory_priority: Option<super::priority::MemoryPriority>,
     web_view: Option<Box<webview::State>>,
     package: Option<Box<Package>>,
 }
@@ -502,11 +502,11 @@ impl ProcessTracker {
                 entry.io_priority = entry
                     .handle
                     .as_ref()
-                    .and_then(|h| crate::actions::io_priority(h.0));
+                    .and_then(|h| super::priority::io_priority(h.0));
                 entry.memory_priority = entry
                     .handle
                     .as_ref()
-                    .and_then(|h| crate::actions::memory_priority(h.0));
+                    .and_then(|h| super::priority::memory_priority(h.0));
                 entry.priorities_read = true;
             }
             if let Some(runtime) = entry.web_view.as_mut() {
@@ -637,7 +637,7 @@ impl ProcessTracker {
                     .covers(pid)
                     .then(|| Box::new(ProcessExtra::of(p, &totals, &rates, private_ws))),
             };
-            crate::disk_process::fill(&mut row, disk, disk_rates);
+            super::disk::fill(&mut row, disk, disk_rates);
             rows.push(row);
         }
         // A retained handle keeps the old instance queryable after exit and PID

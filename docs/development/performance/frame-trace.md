@@ -34,7 +34,7 @@
 - `renderUs`：视图 `render` 调用的总耗时。
 - `reused`：重放的缓存视图数。
 - `rendered`：本帧重新渲染的视图。
-- `views`：各视图在各阶段自身的耗时。视图以不含模块路径的类型名记录，各区域为 `Region<Page>`、`Region<Vitals>`、`Region<Details>`、`Region<Toolbar>` 和 `Region<Navigation>`。
+- `views`：各视图在各阶段自身的耗时，以不含模块路径的类型名记录。通用区域为 `Region<Page>`、`Region<Details>`、`Region<Vitals>`、`Region<Toolbar>`、`Region<Navigation>` 与 `Region<Header>`。历史页另有 `Region<HistoryChart>` 和 `Region<HistoryTable>`。
 
 按 `atQpc` 可将这些记录与窗口捕获的呈现时刻对齐，区分慢在绘制的哪一阶段、哪个视图，还是绘制之外。
 
@@ -66,7 +66,7 @@
 
 逐秒的 GPU 波动可用[场景文件](../performance.md#场景文件)中的 `probe: "mark tick"` 与一秒等待取样，再按相邻的 QPC 时间和累计引擎时间计算；同时保留显卡频率和 DWM 计数。
 
-`gpu-window-surface` 记录实际创建的交换链类型、格式和 Alpha 模式。
+`gpu-window-surface` 记录实际创建的交换链类型、格式和 Alpha 模式。窗口尺寸变化后，`gpu-flip-buffers` 记录客户区的设备像素宽高和交换链的实际缓冲区数。
 
 ## 图表合成图层
 
@@ -90,6 +90,18 @@
 | `sparseImages` | 使用虚拟表面修正局部背景的曲线数 |
 | `foregroundBytes` | 前景缓存空间 |
 | `foregroundGrouped` | 标识同组合成路径 |
+
+## 前景与表面回收
+
+`ARGUS_GPUI_CHART_DECISIONS=1` 和完整渲染器诊断均输出 `gpu-chart-admission`。状态变化时，`reason` 给出运动检测、滚动、前缀准备、背景扫描、预算拒绝或成功安装等结果。`installed` 和 `tree-budget` 附整树估算与设备预算（字节）。`gpu-chart-charge` 按阶段记录适配器节点 0 上本进程的 DXGI 本地与非本地用量（字节）。
+
+完整诊断中的 `gpu-chart-scan-rows` 给出复杂背景行的纵向范围与水平列变化数。`gpu-chart-row-bands` 给出实际采用的分带数量和图面字节数。`gpu-chart-window-copy` 的 `stage` 区分换入图层与交还完整帧，`full` 标记整窗复制，`pixels` 为背景更新像素数。
+
+`gpu-chart-static-island` 的 `rect` 是从完整帧复制到背景的静态前景矩形（客户区设备像素），`revision` 对应同帧的图层记录。
+
+硬件渲染比较两种前景布局时，`gpu-chart-foreground-cost` 记录条带内合成的整树估算 `inlineBytes`、单独前景图层的估算 `overlayBytes`、预算 `budget` 和选择 `preferOverlay`。在隔离测试实例上设置 `ARGUS_GPUI_TEST_MAX_CHART_BUDGET=1` 可用 256 MiB 预算复测两种布局均能容纳的场景。
+
+调整窗口大小时，`gpu-chart-surface-pool` 的 `create`、`release`、`submitted` 分别记录图表表面工厂的建立、应用引用释放和释放事务提交。`separate` 标明是否取得独立工厂，`oldFrameAttached` 记录释放工厂引用时旧画面是否仍挂在窗口上。`gpu-chart-detached` 记录切回交换链画面的提交。`gpu-scroll-texture` 记录整窗滚动备份的创建和空闲到期。将这些事件与窗口探针同一进程的本地显存驻留时间点对照，可观察资源归还的时序。
 
 设置 `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE=1` 可对照填充曲线在窗口内逐帧合成的开销。对照时使用同一发行程序，分别以默认模式和 `--opaque-window` 启动。资源对照关闭窗口捕获和跟踪，实际帧率另外通过窗口捕获测量。单独开启 `ARGUS_GPUI_FRAME_TRACE=1` 可比较同一场景的绘制次数与 Present1 次数。
 
@@ -124,7 +136,7 @@
 
 每组时间戳均使用该组查询的 `Frequency` 换算。时间戳与 [TIMESTAMP_DISJOINT](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint) 配合使用，结果与呈现 FPS 分别解读。
 
-渲染样本还记录实际绘制、背景复制、清屏、MSAA 解析的调用数与像素量，以及实例和纹理上传字节数、脏区面积与缓存分支。纹理计数是相邻渲染调用之间的增量，包含该帧之前准备的资源；纹理上传独立抽样。
+渲染样本还记录实际绘制、背景复制、清屏的调用数与像素量，以及实例和纹理上传字节数、脏区面积与缓存分支。纹理计数是相邻渲染调用之间的增量，包含该帧之前准备的资源；纹理上传独立抽样。
 
 首段包含渲染目标与管线状态的准备。时间戳间隔会包含 GPU 队列停顿和资源依赖等待，需结合实际命令数量与引擎忙碌时间分析。例如零复制、零清屏时首段的长间隔，应继续检查交换链和调度等待。
 

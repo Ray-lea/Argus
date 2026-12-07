@@ -121,25 +121,15 @@ impl VisualTransform {
     /// snapped them; scaled ones keep their exact place, so that they do not
     /// jump a pixel at a time while the scale changes.
     pub(super) fn apply(&self, primitive: &Primitive) -> Primitive {
-        let snapped = if self.scaled() {
-            *self
-        } else {
-            VisualTransform {
-                offset: point(
-                    ScaledPixels(self.offset.x.0.round()),
-                    ScaledPixels(self.offset.y.0.round()),
-                ),
-                ..*self
-            }
-        };
+        let snapped = self.snapped();
         let opacity = self.opacity;
         match primitive {
             Primitive::Shadow(shadow) => Primitive::Shadow(Shadow {
                 bounds: self.bounds(shadow.bounds),
                 content_mask: self.mask(shadow.content_mask),
-                element_bounds: self.bounds(shadow.element_bounds),
+                shape_bounds: self.bounds(shadow.shape_bounds),
                 corner_radii: self.corners(shadow.corner_radii),
-                element_corner_radii: self.corners(shadow.element_corner_radii),
+                shape_corner_radii: self.corners(shadow.shape_corner_radii),
                 blur_radius: self.length(shadow.blur_radius),
                 color: shadow.color.opacity(opacity),
                 ..*shadow
@@ -165,12 +155,27 @@ impl VisualTransform {
             Primitive::Path(path) => {
                 let mut path = path.clone();
                 path.bounds = self.bounds(path.bounds);
-                path.content_mask = self.mask(path.content_mask);
-                for vertex in &mut path.vertices {
-                    vertex.xy_position = self.point(vertex.xy_position);
-                    vertex.content_mask = self.mask(vertex.content_mask.clone());
+                let map_vector = |p: Point<f32>| point(self.scale_x * p.x, self.scale_y * p.y);
+                let map_point = |p: Point<f32>| {
+                    map_vector(p)
+                        + point(
+                            self.offset.x.0 / path.scale_factor,
+                            self.offset.y.0 / path.scale_factor,
+                        )
+                };
+                for curve in std::sync::Arc::make_mut(&mut path.source.curves) {
+                    curve.p0 = map_point(curve.p0);
+                    curve.p1 = map_point(curve.p1);
+                    curve.a = map_vector(curve.a);
+                    curve.b = map_vector(curve.b);
                 }
-                path.color = path.color.opacity(opacity);
+                let mut tiles = path.source.bin(path.scale_factor);
+                path.paint.content_mask = self.mask(path.paint.content_mask);
+                tiles.retain_visible(path.paint.content_mask.bounds);
+                path.bounds = tiles.painted_bounds();
+                path.paint.bounds = tiles.bounds();
+                path.tiles = Rc::new(tiles);
+                path.paint.color = path.paint.color.opacity(opacity);
                 Primitive::Path(path)
             }
             Primitive::Underline(underline) => Primitive::Underline(Underline {
@@ -201,6 +206,11 @@ impl VisualTransform {
                 opacity: sprite.opacity * opacity,
                 ..*sprite
             }),
+            Primitive::NativeView(view) => Primitive::NativeView(PaintNativeView {
+                bounds: self.bounds(view.bounds),
+                content_mask: self.mask(view.content_mask),
+                ..*view
+            }),
             Primitive::Surface(surface) => {
                 let mut surface = surface.clone();
                 surface.bounds = snapped.bounds(surface.bounds);
@@ -215,6 +225,24 @@ impl VisualTransform {
     /// them, so its translation takes the scale and absorbs the move it would
     /// rotate: drawn, `p` lands at `(p * rotation_scale + translation) * scale
     /// + offset` (exactly for unrotated sprites, the only ones scaled unevenly).
+    pub(super) fn sprite_matrix(&self, matrix: TransformationMatrix) -> TransformationMatrix {
+        self.snapped().matrix(matrix)
+    }
+
+    fn snapped(&self) -> Self {
+        if self.scaled() {
+            *self
+        } else {
+            VisualTransform {
+                offset: point(
+                    ScaledPixels(self.offset.x.0.round()),
+                    ScaledPixels(self.offset.y.0.round()),
+                ),
+                ..*self
+            }
+        }
+    }
+
     fn matrix(&self, matrix: TransformationMatrix) -> TransformationMatrix {
         let [[a, b], [c, d]] = matrix.rotation_scale;
         let (x, y) = (self.offset.x.0, self.offset.y.0);

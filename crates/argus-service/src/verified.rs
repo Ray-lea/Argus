@@ -2,16 +2,21 @@
 //! `PROCESS_SYNCHRONIZE` handle so periodic pollers avoid repeating SCM,
 //! binary, and ownership checks or reopening the process handle every cycle.
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::WAIT_TIMEOUT;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
 
 use crate::protocol::{Operation, Reply, RpcOperation};
-use crate::util::{Handle, Result, win};
+use crate::util::{Handle, INCOMPATIBLE, Result, win};
 
-const TTL: Duration = Duration::from_secs(5);
+/// How long a verified service stays pinned before it is verified again.
+pub(crate) const TTL: Duration = Duration::from_secs(5);
+
+fn alive(process: &Handle) -> bool {
+    unsafe { WaitForSingleObject(process.0, 0) == WAIT_TIMEOUT }
+}
 
 #[derive(Clone)]
 pub(crate) struct PinnedService {
@@ -22,32 +27,75 @@ pub(crate) struct PinnedService {
 
 impl PinnedService {
     fn is_alive(&self) -> bool {
-        unsafe { WaitForSingleObject(self.process.0, 0) == WAIT_TIMEOUT }
+        alive(&self.process)
     }
+}
+
+/// What a Ping told about the protocol of one service process. The handle
+/// keeps the answer from passing to another process that reuses the PID.
+struct Probed {
+    pid: u32,
+    process: Arc<Handle>,
+    another_protocol: bool,
 }
 
 pub(crate) struct VerifiedService {
     cached: Mutex<Option<PinnedService>>,
+    /// The running service's answer once it has left a request without a
+    /// reply. One that speaks another protocol is sent nothing but Ping from
+    /// then on: its refusals would unpin it on every periodic read, and each
+    /// read would verify it again.
+    probed: Mutex<Option<Probed>>,
     ttl: Duration,
     resolve_pid: fn() -> Result<Option<u32>>,
 }
 
 impl VerifiedService {
-    const fn new(ttl: Duration, resolve_pid: fn() -> Result<Option<u32>>) -> Self {
+    /// A cache that finds the running service with `resolve_pid`: the caller
+    /// gives the check that tells whose service it is.
+    pub(crate) const fn new(ttl: Duration, resolve_pid: fn() -> Result<Option<u32>>) -> Self {
         Self {
             cached: Mutex::new(None),
+            probed: Mutex::new(None),
             ttl,
             resolve_pid,
         }
     }
 
-    pub(crate) fn global() -> &'static Self {
-        static GLOBAL: OnceLock<VerifiedService> = OnceLock::new();
-        GLOBAL.get_or_init(|| Self::new(TTL, crate::install::running_pid))
-    }
-
+    /// Forgets the pinned process and what it answered: after an install or
+    /// an update another build serves.
     pub(crate) fn invalidate(&self) {
         *self.cached.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *self.probed.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    /// Whether the service process `pid` has been asked for its protocol,
+    /// and whether it is another than this build's.
+    fn protocol_of(&self, pid: u32) -> Option<bool> {
+        let guard = self.probed.lock().unwrap_or_else(|p| p.into_inner());
+        guard
+            .as_ref()
+            .filter(|known| known.pid == pid && alive(&known.process))
+            .map(|known| known.another_protocol)
+    }
+
+    /// Whether the running service `pid` is known to speak another protocol.
+    pub(crate) fn outdated(&self, pid: u32) -> bool {
+        self.protocol_of(pid) == Some(true)
+    }
+
+    /// Records that the service `pid` refused a request as one of another
+    /// protocol.
+    pub(crate) fn mark_outdated(&self, pid: u32, process: &Arc<Handle>) {
+        self.remember(pid, process, true);
+    }
+
+    fn remember(&self, pid: u32, process: &Arc<Handle>, another_protocol: bool) {
+        *self.probed.lock().unwrap_or_else(|p| p.into_inner()) = Some(Probed {
+            pid,
+            process: process.clone(),
+            another_protocol,
+        });
     }
 
     pub(crate) fn invalidate_pid(&self, pid: u32) {
@@ -82,23 +130,56 @@ impl VerifiedService {
         Ok(Some((pid, process)))
     }
 
+    /// Sends `operation` to the pinned service: its reply and its PID, or
+    /// None without a service. `Err(INCOMPATIBLE)` means the service speaks
+    /// another protocol and ran nothing; once that is known, only Ping still
+    /// reaches the pipe.
+    fn exchange(
+        &self,
+        pipe_name: &str,
+        operation: Operation,
+        timeout: Duration,
+    ) -> Result<Option<(u32, Reply)>> {
+        let Some((pid, process)) = self.pinned()? else {
+            return Ok(None);
+        };
+        let ping = matches!(operation, Operation::Ping);
+        if !ping && self.outdated(pid) {
+            return Err(INCOMPATIBLE);
+        }
+        // The pipe follows most requests left without a reply with the Ping
+        // that tells an old service from a failed one, but not the periodic
+        // reads. For those the service is asked here, once for as long as it
+        // runs.
+        let unprobed = !ping && !crate::pipe::probed(&operation);
+        let code = match crate::pipe::request_with_timeout_pinned(
+            pipe_name, &process, pid, operation, timeout,
+        ) {
+            Ok(reply) => return Ok(Some((pid, reply))),
+            Err(code @ (109 | 232 | 233)) if unprobed && self.protocol_of(pid).is_none() => {
+                let another = crate::pipe::speaks_another_protocol(pipe_name, &process, pid);
+                self.remember(pid, &process, another);
+                if another { INCOMPATIBLE } else { code }
+            }
+            Err(code) => code,
+        };
+        if code == INCOMPATIBLE {
+            self.mark_outdated(pid, &process);
+        } else if should_invalidate(code) {
+            self.invalidate_pid(pid);
+        }
+        Err(code)
+    }
+
     pub(crate) fn request(
         &self,
         pipe_name: &str,
         operation: Operation,
         timeout: Duration,
     ) -> Result<Option<Reply>> {
-        let Some((pid, process)) = self.pinned()? else {
-            return Ok(None);
-        };
-        let result =
-            crate::pipe::request_with_timeout_pinned(pipe_name, &process, pid, operation, timeout);
-        if let Err(code) = result
-            && should_invalidate(code)
-        {
-            self.invalidate_pid(pid);
-        }
-        result.map(Some)
+        Ok(self
+            .exchange(pipe_name, operation, timeout)?
+            .map(|(_, reply)| reply))
     }
 
     pub(crate) fn call<O: RpcOperation>(
@@ -107,16 +188,9 @@ impl VerifiedService {
         operation: O,
         timeout: Duration,
     ) -> Result<Option<O::Output>> {
-        let Some((pid, process)) = self.pinned()? else {
-            return Ok(None);
-        };
-        let result = crate::pipe::call_pinned(pipe_name, &process, pid, operation, timeout);
-        if let Err(code) = result
-            && should_invalidate(code)
-        {
-            self.invalidate_pid(pid);
-        }
-        result.map(Some)
+        Ok(self
+            .call_with_pid(pipe_name, operation, timeout)?
+            .map(|(_, output)| output))
     }
 
     /// Calls `operation` and also returns the verified server PID used.
@@ -126,21 +200,12 @@ impl VerifiedService {
         operation: O,
         timeout: Duration,
     ) -> Result<Option<(u32, O::Output)>> {
-        let Some((pid, process)) = self.pinned()? else {
+        let Some((pid, reply)) = self.exchange(pipe_name, operation.into_operation(), timeout)?
+        else {
             return Ok(None);
         };
-        let result = crate::pipe::call_pinned(pipe_name, &process, pid, operation, timeout);
-        if let Err(code) = result
-            && should_invalidate(code)
-        {
-            self.invalidate_pid(pid);
-        }
-        result.map(|out| Some((pid, out)))
+        Ok(Some((pid, O::parse_reply(reply)?)))
     }
-}
-
-pub(crate) fn global() -> &'static VerifiedService {
-    VerifiedService::global()
 }
 
 pub(crate) fn should_invalidate(code: u32) -> bool {
@@ -196,6 +261,98 @@ mod tests {
         TARGET_PID.store(0, Ordering::SeqCst);
         assert!(verified.pinned().unwrap().is_none());
         assert_eq!(RESOLVE_CALLS.load(Ordering::SeqCst), 3);
+    }
+
+    const READ_TIMEOUT: Duration = Duration::from_secs(2);
+    static OLD_SERVICE_RESOLVES: AtomicUsize = AtomicUsize::new(0);
+    static FAILED_READ_RESOLVES: AtomicUsize = AtomicUsize::new(0);
+
+    // This process serves the test pipes, so it is the service to pin.
+    fn resolve_for_old_service() -> Result<Option<u32>> {
+        OLD_SERVICE_RESOLVES.fetch_add(1, Ordering::SeqCst);
+        Ok(Some(std::process::id()))
+    }
+
+    fn resolve_for_failed_read() -> Result<Option<u32>> {
+        FAILED_READ_RESOLVES.fetch_add(1, Ordering::SeqCst);
+        Ok(Some(std::process::id()))
+    }
+
+    #[test]
+    fn an_old_service_is_asked_once_and_then_sent_nothing_but_ping() {
+        use crate::protocol::{DiskSnapshotOp, NetworkSnapshotOp, PingOp};
+        let verified = VerifiedService::new(Duration::from_secs(60), resolve_for_old_service);
+        let service = std::process::id();
+        let pipe = crate::pipe_server::tests::name();
+        // Serves the dropped read, the Ping that explains it and the Ping at
+        // the end: a request sent in between would find no listener.
+        let server = crate::pipe_server::tests::dropping_server(&pipe, crate::PROTOCOL - 1, 3);
+
+        assert!(matches!(
+            verified.call(&pipe, DiskSnapshotOp, READ_TIMEOUT),
+            Err(INCOMPATIBLE)
+        ));
+        assert!(verified.outdated(service));
+        for _ in 0..3 {
+            assert!(matches!(
+                verified.call(&pipe, NetworkSnapshotOp, READ_TIMEOUT),
+                Err(INCOMPATIBLE)
+            ));
+            assert!(matches!(
+                verified.call_with_pid(&pipe, DiskSnapshotOp, READ_TIMEOUT),
+                Err(INCOMPATIBLE)
+            ));
+            let terminate = Operation::Terminate {
+                pid: 5,
+                create_time: argus_core::identity::ProcessBirthMs::from_raw(1),
+            };
+            assert!(matches!(
+                verified.request(&pipe, terminate, READ_TIMEOUT),
+                Err(INCOMPATIBLE)
+            ));
+        }
+        // The service stays pinned: nothing verified it a second time.
+        assert_eq!(OLD_SERVICE_RESOLVES.load(Ordering::SeqCst), 1);
+        // Ping still reaches it, as the settings page reads its version.
+        assert!(matches!(
+            verified.call(&pipe, PingOp, READ_TIMEOUT),
+            Err(INCOMPATIBLE)
+        ));
+        assert_eq!(server.join().unwrap(), ["DiskSnapshot", "Ping", "Ping"]);
+
+        // After an install or update the next read goes to the pipe again.
+        verified.invalidate();
+        assert!(!verified.outdated(service));
+        assert!(matches!(
+            verified.call(&pipe, NetworkSnapshotOp, READ_TIMEOUT),
+            Err(code) if code != INCOMPATIBLE
+        ));
+        assert_eq!(OLD_SERVICE_RESOLVES.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_current_service_that_drops_a_read_is_probed_once_and_verified_again() {
+        use crate::protocol::{DiskSnapshotOp, NetworkSnapshotOp};
+        let verified = VerifiedService::new(Duration::from_secs(60), resolve_for_failed_read);
+        let pipe = crate::pipe_server::tests::name();
+        let server = crate::pipe_server::tests::dropping_server(&pipe, crate::PROTOCOL, 3);
+
+        assert!(matches!(
+            verified.call(&pipe, NetworkSnapshotOp, READ_TIMEOUT),
+            Err(109 | 232 | 233)
+        ));
+        assert!(!verified.outdated(std::process::id()));
+        assert!(matches!(
+            verified.call(&pipe, DiskSnapshotOp, READ_TIMEOUT),
+            Err(109 | 232 | 233)
+        ));
+        // One Ping for the process, however many reads it drops; each failed
+        // read unpins it, so the next one verifies it again.
+        assert_eq!(
+            server.join().unwrap(),
+            ["NetworkSnapshot", "Ping", "DiskSnapshot"]
+        );
+        assert_eq!(FAILED_READ_RESOLVES.load(Ordering::SeqCst), 2);
     }
 
     #[test]

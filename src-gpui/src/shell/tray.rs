@@ -18,6 +18,9 @@ pub(super) struct Update {
     /// The recent loads, oldest first, ending with `load`: the columns of the
     /// live icon that shows them.
     pub recent: [Option<u8>; super::tray_icon::RECENT],
+    /// How `load` stands against the CPU's limits: 0 normal, 1 high, 2
+    /// critical (`tray_icon::Spec::level`).
+    pub level: u8,
     /// Memory in use in percent; the runner's colour.
     pub memory: Option<u8>,
     /// The taskbar is light (`SystemUsesLightTheme`).
@@ -155,17 +158,19 @@ impl Worker {
         });
     }
 
-    /// A new sample: the tooltip, the load a live icon shows, and the memory
-    /// use that colours the runner. Skips waking the worker and calling
-    /// `Shell_NotifyIconW` when the shell has already accepted an identical
-    /// tooltip and visual icon state.
-    pub fn reading(&self, title: &str, load: u8, memory: u8) {
+    /// A new sample: the tooltip, the load a live icon shows and how it
+    /// stands against its limits (`level`), and the memory use that colours
+    /// the runner. Skips waking the worker and calling `Shell_NotifyIconW`
+    /// when the shell has already accepted an identical tooltip and visual
+    /// icon state.
+    pub fn reading(&self, title: &str, load: u8, level: u8, memory: u8) {
         let mut state = self.shared.0.lock().unwrap();
         if state.update.closed {
             return;
         }
         let before_load = state.update.load;
         let before_recent = state.update.recent;
+        let before_level = state.update.level;
         let before_tier = super::tray_icon::memory_tier(state.update.memory);
         let before_interval = frame_interval(&state.update);
 
@@ -174,15 +179,18 @@ impl Worker {
             state.update.title = title.to_owned();
         }
         state.update.load = Some(load);
+        state.update.level = level;
         state.update.memory = Some(memory);
         state.update.recent.rotate_left(1);
         *state.update.recent.last_mut().unwrap() = Some(load);
 
         let icon_changed = match state.update.look {
             crate::settings::TrayIcon::Logo => false,
-            crate::settings::TrayIcon::Load => state.update.recent != before_recent,
+            crate::settings::TrayIcon::Load => {
+                state.update.recent != before_recent || level != before_level
+            }
             crate::settings::TrayIcon::Share | crate::settings::TrayIcon::Number => {
-                state.update.load != before_load
+                state.update.load != before_load || level != before_level
             }
             crate::settings::TrayIcon::Runner => {
                 super::tray_icon::memory_tier(state.update.memory) != before_tier
@@ -338,7 +346,7 @@ mod tests {
             worker.title(&i.to_string());
         }
         for load in 0..=100 {
-            worker.reading("19999", load, load);
+            worker.reading("19999", load, 0, load);
         }
         worker.style(TrayIcon::Number, true);
         worker.taskbar(true);
@@ -479,7 +487,7 @@ mod tests {
         .unwrap();
         for tick in 0..16 {
             std::thread::sleep(Duration::from_millis(12));
-            worker.reading(&format!("tick {tick}"), 50, 40);
+            worker.reading(&format!("tick {tick}"), 50, 0, 40);
         }
         worker.shutdown(Duration::from_secs(1));
         let mut distinct: Vec<u8> = Vec::new();
@@ -543,7 +551,7 @@ mod tests {
             "Argus\nCPU 2% · Mem 45%"
         );
         accept.store(true, std::sync::atomic::Ordering::Relaxed);
-        worker.reading("Argus\nCPU 2% · Mem 45%", 2, 45);
+        worker.reading("Argus\nCPU 2% · Mem 45%", 2, 0, 45);
         assert_eq!(
             writes.recv_timeout(Duration::from_secs(2)).unwrap(),
             "Argus\nCPU 2% · Mem 45%"
@@ -552,12 +560,12 @@ mod tests {
         // identical Logo readings (even with varying CPU/memory) do not wake it.
         std::thread::sleep(Duration::from_millis(20));
         for (cpu, mem) in [(2, 45), (5, 46), (12, 47)] {
-            worker.reading("Argus\nCPU 2% · Mem 45%", cpu, mem);
+            worker.reading("Argus\nCPU 2% · Mem 45%", cpu, 0, mem);
         }
         worker.title("Argus\nCPU 2% · Mem 45%");
         assert!(writes.recv_timeout(Duration::from_millis(120)).is_err());
         // Changing the tooltip wakes it immediately.
-        worker.reading("Argus\nCPU 3% · Mem 45%", 3, 45);
+        worker.reading("Argus\nCPU 3% · Mem 45%", 3, 0, 45);
         assert_eq!(
             writes.recv_timeout(Duration::from_secs(2)).unwrap(),
             "Argus\nCPU 3% · Mem 45%"

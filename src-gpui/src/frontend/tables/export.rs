@@ -1,5 +1,7 @@
 //! CSV snapshots of the rows and columns currently presented by a table.
-use super::{CellKind, Desktop, Field, NativeTable, Row, copied_cell, label, widgets::ToastKind};
+use super::{
+    CellKind, Desktop, Field, NativeTable, Page, Row, copied_cell, label, widgets::ToastKind,
+};
 use gpui_kit::{App, Context, Window};
 use std::{
     io::{self, BufWriter, Write},
@@ -76,9 +78,9 @@ fn write_record(
     out.write_all(b"\r\n")
 }
 
-fn suggested_name(page: &str, view: &str, rows: usize, now: OffsetDateTime) -> String {
+fn suggested_name(page: Page, view: &str, rows: usize, now: OffsetDateTime) -> String {
     let mut name = label(&format!("shell.page.{page}"));
-    if page == "processes" {
+    if page == Page::Processes {
         name.push('-');
         name.push_str(&label(&format!("shell.viewMode.{view}.label")));
     }
@@ -115,15 +117,12 @@ impl Desktop {
             bits: table.bits,
         };
         let now = OffsetDateTime::now_local().unwrap_or_else(|_| OffsetDateTime::now_utc());
-        let name = suggested_name(&table.page, &table.scope.0, export.rows.len(), now);
+        let name = suggested_name(table.page, &table.scope.0, export.rows.len(), now);
         if self.options.fixture.is_some() {
             let mut bytes = Vec::new();
             export.write_to(&mut bytes).expect("write CSV to memory");
             let content = String::from_utf8(bytes).expect("CSV is UTF-8");
-            self.data.insert(
-                "tableCsv".into(),
-                serde_json::json!({ "name": name, "content": content }),
-            );
+            self.trace.table_csv = Some(serde_json::json!({ "name": name, "content": content }));
             return;
         }
         let picker = rfd::AsyncFileDialog::new()
@@ -152,7 +151,7 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{CellKind, CsvTable, Field, Row, suggested_name};
+    use super::{CellKind, CsvTable, Field, Page, Row, suggested_name};
     use crate::frontend::tables::Track;
     use argus_core::{connections::Connection, startup::StartupItem};
     use std::sync::Arc;
@@ -164,14 +163,17 @@ mod tests {
             .unwrap()
             .to_offset(time::UtcOffset::from_hms(-8, 0, 0).unwrap());
         let name = |page, view, count| suggested_name(page, view, count, now);
-        let list = name("processes", "list", 12);
+        let list = name(Page::Processes, "list", 12);
         assert!(list.contains("1969-12-31_16-00-00"));
         assert!(list.ends_with(".csv"));
         assert!(!list.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*']));
-        assert_ne!(list, name("processes", "tree", 12));
-        assert_ne!(list, name("processes", "list", 0));
-        assert_ne!(list, name("startup", "list", 12));
-        assert_eq!(name("network", "apps", 12), name("network", "tree", 12));
+        assert_ne!(list, name(Page::Processes, "tree", 12));
+        assert_ne!(list, name(Page::Processes, "list", 0));
+        assert_ne!(list, name(Page::Startup, "list", 12));
+        assert_eq!(
+            name(Page::Network, "apps", 12),
+            name(Page::Network, "tree", 12)
+        );
     }
 
     #[test]

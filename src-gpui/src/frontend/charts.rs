@@ -6,7 +6,7 @@ mod rate;
 mod sprites;
 mod worker;
 pub(in crate::frontend) use raster::{
-    paint_fade, release_all as release_textures, sparkline_image,
+    memory_snapshot, release_all as release_textures, sparkline_image,
 };
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,
@@ -157,9 +157,8 @@ pub(in crate::frontend) struct Look {
 pub(in crate::frontend) struct Overlay {
     /// Where the plot's edges sit inside the box.
     pub inset: Edges<Pixels>,
-    /// How far across the box the overlay hides the curve: the curve is
-    /// clipped there, so that Windows composes only what shows of it.
-    pub covers: f32,
+    /// Fractions of the plot where ink starts to appear and reaches full opacity.
+    pub curve_fade: (f32, f32),
     pub build: Box<dyn Fn() -> AnyElement>,
 }
 impl Look {
@@ -401,7 +400,10 @@ pub struct TimePlot {
     /// Grid lines in the first series' color.
     pub grid: bool,
     pub fill: bool,
+    pub(in crate::frontend) curve_fade: Option<(f32, f32)>,
     pub(in crate::frontend) background_separate: bool,
+    /// The visible charts in the layer together cover a large device area.
+    pub(in crate::frontend) large_chart_layer: bool,
     /// Smooth monotone curves; history charts join their points with straight lines.
     pub smooth: bool,
     /// Vertical lines at these times, in this colour, drawn into the curve's
@@ -900,7 +902,20 @@ impl Render for ChartLayer {
                     let clock = clock.borrow();
                     let now = clock.end(Instant::now());
                     let mut elements = Vec::new();
-                    for key in active.borrow().iter() {
+                    let active = active.borrow();
+                    let large_chart_layer = cfg!(target_os = "windows") && {
+                        let area: f32 = active
+                            .iter()
+                            .filter_map(|key| placements.get(key))
+                            .map(|p| {
+                                let visible = p.bounds.intersect(&p.mask).intersect(&bounds);
+                                f32::from(visible.size.width).max(0.)
+                                    * f32::from(visible.size.height).max(0.)
+                            })
+                            .sum();
+                        area * window.scale_factor().powi(2) >= geometry::LARGE_PLOT_PIXELS
+                    };
+                    for key in active.iter() {
                         let Some(placement) = placements.get(key) else {
                             continue;
                         };
@@ -928,7 +943,7 @@ impl Render for ChartLayer {
                             let left = plot_bounds.left() - overlay.inset.left;
                             let width =
                                 plot_bounds.size.width + overlay.inset.left + overlay.inset.right;
-                            let hidden = (left + width * overlay.covers).min(clip.right());
+                            let hidden = (left + width * overlay.curve_fade.0).min(clip.right());
                             if hidden > clip.left() {
                                 clip = Bounds::from_corners(
                                     point(hidden, clip.top()),
@@ -944,10 +959,15 @@ impl Render for ChartLayer {
                         let translation = plot_bounds.origin - placement.bounds.origin;
                         let mut plot = placement.plot.borrow().clone();
                         plot.captions = placement.captions.clone();
+                        plot.curve_fade =
+                            placement.overlay.as_ref().map(|overlay| overlay.curve_fade);
                         let span = plot.end - plot.start;
                         plot.end = plot_end(&plot, &clock, now);
                         plot.start = plot.end - span;
                         plot.background_separate = true;
+                        // The overview strip is shallow even on a 4K desktop. Apply the
+                        // grid's per-tile density threshold to its individual cards.
+                        plot.large_chart_layer = large_chart_layer || placement.overlay.is_some();
                         let background = plot.clone();
                         let mut element = div()
                             .size_full()
@@ -1014,7 +1034,24 @@ impl Render for ChartLayer {
                         });
                     }
                     let mut overlays = Vec::new();
-                    window.paint_layer(bounds, |window| {
+                    // Only overlapping ink participates in GPUI's draw orders.
+                    // A scrolling pane beside the charts must not change their
+                    // shared order as rows enter or leave its viewport. A live
+                    // transform can move a replayed plot beyond its layout clip.
+                    let curve_bounds = elements
+                        .iter()
+                        .map(|drawn| {
+                            if drawn.lives.is_empty() {
+                                drawn.clip
+                            } else {
+                                bounds
+                            }
+                        })
+                        .reduce(|area, clip| area.union(&clip));
+                    let Some(curve_bounds) = curve_bounds else {
+                        return;
+                    };
+                    window.paint_reserved_layer(curve_bounds, |window| {
                         for mut drawn in elements {
                             with_lives(&drawn.lives, drawn.translation, window, |window| {
                                 window.with_content_mask(
@@ -1284,7 +1321,7 @@ impl Plot for TimePlot {
             } else {
                 tr!("performance.chart.ago", seconds = age)
             }));
-        // The dots sit exactly on the curve as this frame draws it: at the
+        // The dots follow the curve as this frame draws it: at the
         // height the texture places it (`ImageSurface::curve_y`, read in
         // paint, after the plot placed its texture), at fractional pixels.
         let plot = self.clone();
@@ -1832,7 +1869,9 @@ impl Desktop {
             interactive: look.tooltip,
             grid: look.frame,
             fill: true,
+            curve_fade: None,
             background_separate: false,
+            large_chart_layer: false,
             smooth: true,
             ticks: None,
             geometry_start: start,
@@ -1915,7 +1954,7 @@ impl Desktop {
     ) {
         // The history page's curves glide on a tick of their own.
         self.schedule_history_glide(window, cx);
-        let active = matches!(self.nav.page.as_str(), "processes" | "performance")
+        let active = matches!(self.nav.page, Page::Processes | Page::Performance)
             && self.overlay.modal.is_none()
             && (self.options.fixture.is_none() || self.fixture_samples)
             && self.host.get_window("main").is_some_and(|w| {
@@ -2237,7 +2276,9 @@ mod tests {
             interactive: true,
             grid: false,
             fill: false,
+            curve_fade: None,
             background_separate: false,
+            large_chart_layer: false,
             smooth: true,
             ticks: None,
             geometry_start: 0.,

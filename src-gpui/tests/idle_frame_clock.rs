@@ -5,6 +5,8 @@
 //! drawn at the next vblank, and an animation draws every vblank without
 //! waking the windows beside it. The clock once invalidated every shown window
 //! on every vblank, so an idle window woke the UI thread at the refresh rate.
+//! A cloaked window, as on another virtual desktop, counts as hidden, and
+//! uncloaking it wakes an idle clock at once.
 
 use std::{
     cell::Cell,
@@ -14,13 +16,15 @@ use std::{
 };
 
 use gpui_kit::gpui::{
-    AppContext, Context, IntoElement, Render, Styled, Window, WindowKind, WindowOptions, div,
+    AppContext, Context, IntoElement, Render, Styled, Window, WindowKind, WindowOptions,
+    WindowVisibility, div,
 };
 // The native Windows backend, which owns the frame clock.
 use gpui_windows as _;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, WPARAM},
+    Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute},
     UI::{
         Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
         WindowsAndMessaging::{
@@ -77,6 +81,23 @@ struct Readings {
     animation_paints: u32,
     neighbour_paints: u32,
     paints_after_animation: u32,
+    hidden_after_cloak: Option<Duration>,
+    visible_after_uncloak: Option<Duration>,
+}
+
+/// Cloaks the window as switching to another virtual desktop does; DWM sends
+/// the window no message either way.
+fn set_cloaked(hwnd: HWND, cloaked: bool) {
+    let value = u32::from(cloaked);
+    unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAK,
+            (&raw const value).cast(),
+            size_of::<u32>() as u32,
+        )
+    }
+    .unwrap();
 }
 
 fn hwnd(window: &Window) -> HWND {
@@ -136,9 +157,19 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
             (probe, handle, hwnd, refresh)
         };
         let (animated, animated_view, animated_hwnd, refresh) = open(&ANIMATED_PAINTS, 0);
-        let (_idle, _idle_view, idle_hwnd, _) = open(&IDLE_PAINTS, 400);
+        let (_idle, idle_view, idle_hwnd, _) = open(&IDLE_PAINTS, 400);
+        let changes = Rc::new(Cell::new(None::<(WindowVisibility, Instant)>));
+        let observed = changes.clone();
+        let visibility = idle_view
+            .update(cx, |_, window, _| {
+                window.observe_window_visibility(move |visibility, _, _| {
+                    observed.set(Some((visibility, Instant::now())));
+                })
+            })
+            .unwrap();
 
         cx.spawn(async move |cx| {
+            let _visibility = visibility;
             let executor = cx.background_executor().clone();
             let wait = |ms| executor.timer(Duration::from_millis(ms));
             let paints =
@@ -182,6 +213,22 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
             wait(600).await;
             readings.paints_after_animation = paints() - paints_before;
 
+            // Both windows are idle now: only a wake makes the clock see the
+            // change before its one-second timeout.
+            let since = |cloaked: Instant, wanted| {
+                changes.get().and_then(|(visibility, at)| {
+                    (visibility == wanted).then(|| at.saturating_duration_since(cloaked))
+                })
+            };
+            let cloaked = Instant::now();
+            set_cloaked(idle_hwnd, true);
+            wait(400).await;
+            readings.hidden_after_cloak = since(cloaked, WindowVisibility::Hidden);
+            let uncloaked = Instant::now();
+            set_cloaked(idle_hwnd, false);
+            wait(400).await;
+            readings.visible_after_uncloak = since(uncloaked, WindowVisibility::Visible);
+
             unsafe {
                 let _ = RemoveWindowSubclass(animated_hwnd, Some(count_paints), 1);
                 let _ = RemoveWindowSubclass(idle_hwnd, Some(count_paints), 1);
@@ -224,5 +271,11 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
     assert!(
         readings.paints_after_animation <= 2,
         "the clock kept painting after the animation ended: {readings:?}"
+    );
+    let prompt =
+        |latency: Option<Duration>| latency.is_some_and(|l| l < Duration::from_millis(200));
+    assert!(
+        prompt(readings.hidden_after_cloak) && prompt(readings.visible_after_uncloak),
+        "a cloaked or uncloaked window was noticed late or not at all: {readings:?}"
     );
 }

@@ -28,7 +28,7 @@ use argus_core::services::{ServiceAction, ServiceCatalog, ServiceInfo, StartType
 #[cfg(windows)]
 use argus_core::startup;
 use argus_core::startup::StartupItem;
-use argus_core::{ProcessBirthMs, tr};
+use argus_core::{ProcessBirthMs, os_message, tr};
 
 use crate::config::{BuildKind, manifest};
 use crate::explorer::{self, RestartError};
@@ -38,7 +38,7 @@ use crate::ports::{
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language,
-    SettingsStore, TaskbarMonitorPatch, Theme, TrayIcon, TrayMenu,
+    SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -53,6 +53,9 @@ pub enum AppActionError {
     AccessDeniedPrivileged,
     Task(TaskError),
     Restart(RestartError),
+    /// The privileged service could not be asked: why, in the words the host
+    /// has for it.
+    Routing(String),
     Message(String),
 }
 
@@ -88,21 +91,25 @@ impl AppActionError {
             Self::AccessDeniedPrivileged => "access denied with administrator rights".into(),
             Self::Task(error) => format!("task error {:?} ({})", error.kind, error.code).into(),
             Self::Restart(_) => "explorer restart error".into(),
-            Self::Message(message) => argus_core::diagnostics::failure(message),
+            Self::Routing(message) | Self::Message(message) => {
+                argus_core::diagnostics::failure(message)
+            }
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// What the application is, which the host knows of itself. The strings are
+/// owned: a test's fixture names a version and a system of its own.
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     /// The release version, for comparisons.
-    pub version: &'static str,
+    pub version: String,
     /// The version shown: a build that is not of a release adds its commit
     /// (`build-support/build-version.rs`).
-    pub build: &'static str,
+    pub build: String,
     pub build_kind: BuildKind,
-    pub windows: Option<&'static str>,
+    pub windows: Option<String>,
     pub elevated: bool,
     /// Relaunched by the installer of an update.
     pub updated: bool,
@@ -127,8 +134,8 @@ pub struct ServiceDeletion {
 
 /// What the history keeps, and where: the settings show the folder and
 /// whether it is the default one.
-#[derive(serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct HistoryUsageView {
     #[serde(flatten)]
     pub usage: HistoryUsage,
@@ -198,7 +205,7 @@ pub fn sign_out_user(
     #[cfg(not(windows))]
     let raw = {
         let _ = (user, domain, sessions);
-        Err(ActionError::Os("unsupported".into()))
+        unsupported()
     };
     let result = action_result("sign out user", "local", raw.map_err(AppActionError::from));
     sampler.send(Control::Refresh);
@@ -248,8 +255,7 @@ pub fn settle<T>(
         }
         PrivilegedRoute::Replied(reply) => match *reply {
             PrivilegedReply::Error(e) => Err(AppActionError::from(e)),
-            reply => replied(reply)
-                .ok_or_else(|| AppActionError::Action(ActionError::Os(tr!("host.serviceReply")))),
+            reply => replied(reply).ok_or(AppActionError::Action(ActionError::UnexpectedReply)),
         },
     }
 }
@@ -296,23 +302,15 @@ pub fn privileged<T>(
     local: impl FnOnce() -> Result<T, ActionError>,
 ) -> Result<T, AppActionError> {
     let name = operation_name(&operation);
-    let service = matches!(
-        operation,
-        PrivilegedOperation::ControlService { .. }
-            | PrivilegedOperation::DeleteService { .. }
-            | PrivilegedOperation::ServiceStartType { .. }
-            | PrivilegedOperation::ServiceStartTypeRegistry { .. }
-    );
+    let guards = guards_itself(&operation);
     if elevated {
         return action_result(
             name,
             "local elevated",
-            guarded(service, local().map_err(AppActionError::from)),
+            guarded(guards, local().map_err(AppActionError::from)),
         );
     }
-    let routed = router
-        .route(&operation)
-        .map_err(|e| AppActionError::Action(ActionError::Os(e)));
+    let routed = router.route(&operation).map_err(AppActionError::Routing);
     let routed = action_result(name, "service routing", routed)?;
     let (source, with_rights) = match &routed {
         PrivilegedRoute::Absent => ("local fallback (no service)", false),
@@ -320,12 +318,35 @@ pub fn privileged<T>(
         PrivilegedRoute::Replied(_) => ("privileged service", true),
     };
     let result = settle(routed, replied, local);
-    action_result(name, source, guarded(service && with_rights, result))
+    action_result(name, source, guarded(guards && with_rights, result))
 }
 
+/// Whether a denial of `operation` with administrator rights (elevated, or
+/// through the service) means the target guards itself
+/// ([`AppActionError::AccessDeniedPrivileged`]): processes and services,
+/// which have texts that say so instead of suggesting rights already held.
+/// Closing a connection keeps the general denial.
+fn guards_itself(operation: &PrivilegedOperation) -> bool {
+    match operation {
+        PrivilegedOperation::Terminate { .. }
+        | PrivilegedOperation::Priority { .. }
+        | PrivilegedOperation::Efficiency { .. }
+        | PrivilegedOperation::IoPriority { .. }
+        | PrivilegedOperation::MemoryPriority { .. }
+        | PrivilegedOperation::Suspend { .. }
+        | PrivilegedOperation::ControlService { .. }
+        | PrivilegedOperation::ServiceStartType { .. }
+        | PrivilegedOperation::DeleteService { .. }
+        | PrivilegedOperation::ServiceStartTypeRegistry { .. } => true,
+        PrivilegedOperation::CloseConnection { .. } => false,
+    }
+}
+
+/// What an action answers where nothing carries it out: never a success,
+/// and the variant the interface can tell from a failed attempt.
 #[cfg(not(windows))]
 fn unsupported<T>() -> Result<T, ActionError> {
-    Err(ActionError::Os("unsupported".into()))
+    Err(ActionError::UnsupportedPlatform)
 }
 
 fn terminate(
@@ -664,46 +685,46 @@ pub fn reveal_in_explorer(shell: &dyn ShellPort, path: String) -> Result<(), Str
     shell.reveal_in_explorer(&path)
 }
 
+/// Switches the language at once; the change is left to save
+/// (`SettingsStore::save`) off the interface thread.
 pub fn set_language(
     store: &SettingsStore,
     shell: &dyn ShellPort,
     language: Language,
     apply_catalog: impl FnOnce(Locale),
-) -> Result<(), String> {
-    store
-        .update(|s| s.language = language)
-        .map_err(|e| e.to_string())?;
+) -> Unsaved {
+    let unsaved = store.change(move |s| s.language = language);
     apply_catalog(language.resolve());
     shell.apply_language();
-    Ok(())
+    unsaved
 }
 
-pub fn set_theme(store: &SettingsStore, shell: &dyn ShellPort, theme: Theme) -> Result<(), String> {
-    store
-        .update(|s| s.theme = theme)
-        .map_err(|e| e.to_string())?;
+/// Switches the theme at once; the change is left to save
+/// (`SettingsStore::save`) off the interface thread.
+pub fn set_theme(store: &SettingsStore, shell: &dyn ShellPort, theme: Theme) -> Unsaved {
+    let unsaved = store.change(move |s| s.theme = theme);
     shell.apply_theme(theme);
-    Ok(())
+    unsaved
 }
 
 pub fn complete_onboarding(store: &SettingsStore, version: u32) -> Result<(), String> {
     store
         .update(|s| s.onboarding = s.onboarding.max(version))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
 pub fn set_whats_new(store: &SettingsStore, enabled: bool) -> Result<(), String> {
     store
         .update(|s| s.whats_new = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
 pub fn set_update_notify(store: &SettingsStore, enabled: bool) -> Result<(), String> {
     store
         .update(|s| s.update_notify = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
@@ -714,7 +735,7 @@ pub fn set_hardware_acceleration(
 ) -> Result<(), String> {
     let updated = store
         .update(|s| s.hardware_acceleration = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     log::info!("hardware acceleration set; enabled={enabled}");
     graphics.apply(&updated);
     Ok(())
@@ -728,7 +749,7 @@ pub fn set_graphics_adapter(
 ) -> Result<(), String> {
     let updated = store
         .update(|s| s.graphics_adapter = adapter)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     log::info!("graphics adapter set; adapter={log_id}");
     graphics.apply(&updated);
     Ok(())
@@ -738,7 +759,7 @@ pub fn note_version_seen(store: &SettingsStore, version: &str) -> Result<(), Str
     if store.get().seen_version != version {
         store
             .update(|s| s.seen_version = version.into())
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| os_message::io_error(&e))?;
     }
     Ok(())
 }
@@ -746,7 +767,20 @@ pub fn note_version_seen(store: &SettingsStore, version: &str) -> Result<(), Str
 pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), String> {
     store
         .update(|s| s.close_to_tray = value)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
+    Ok(())
+}
+
+/// Saves whether AI clients are answered; `apply` opens or closes the pipe.
+pub fn set_ai_access(
+    store: &SettingsStore,
+    value: bool,
+    apply: impl FnOnce(bool),
+) -> Result<(), String> {
+    store
+        .update(|s| s.ai_access = value)
+        .map_err(|e| os_message::io_error(&e))?;
+    apply(value);
     Ok(())
 }
 
@@ -769,7 +803,7 @@ pub fn set_tray(
                 s.tray_menu = menu;
             }
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     shell.apply_tray(&saved);
     Ok(())
 }
@@ -783,7 +817,7 @@ pub fn set_desktop_monitor(
     }
     store
         .update(|s| patch.apply(&mut s.desktop_monitor))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
@@ -797,8 +831,21 @@ pub fn set_taskbar_monitor(
     }
     let saved = store
         .update(|s| patch.apply(&mut s.taskbar_monitor))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     shell.apply_taskbar_monitor(&saved.taskbar_monitor);
+    Ok(())
+}
+
+/// The limits that colour the monitors' readings and the tray icon. The
+/// interface colours the monitors from the settings returned; the tray icon
+/// follows with its next sample.
+pub fn set_thresholds(store: &SettingsStore, patch: ThresholdsPatch) -> Result<(), String> {
+    if !patch.valid() {
+        return Err(tr!("app.invalidRequest"));
+    }
+    store
+        .update(|s| patch.apply(&mut s.thresholds))
+        .map_err(|e| os_message::io_error(&e))?;
     Ok(())
 }
 
@@ -819,7 +866,7 @@ pub fn set_background_intervals(
             s.minimized_interval = minimized;
             s.tray_interval = tray;
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     sampler.send(saved.background_intervals());
     Ok(())
 }
@@ -832,7 +879,7 @@ pub fn set_rules(
 ) -> Result<(), String> {
     store
         .update(|s| s.rules = rules.clone())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     apply_rules(rules);
     sampler.send(Control::Refresh);
     Ok(())
@@ -912,14 +959,16 @@ pub enum HistoryCommandError {
 
 pub fn watch_process(
     sampler: &Sampler,
-    history_dir: PathBuf,
+    location: &HistoryLocation<'_>,
     action: argus_core::watch::WatchAction,
 ) -> Result<Option<argus_core::watch::WatchView>, WatchCommandError> {
+    let history_dir = location.read();
     let (tx, rx) = std::sync::mpsc::channel();
-    sampler.send(Control::Watch(history_dir, action, tx));
+    sampler.send(Control::Watch(history_dir.clone(), action, tx));
     let result = rx
         .recv_timeout(Duration::from_secs(5))
         .map_err(|_| WatchCommandError::Unavailable)?;
+    drop(history_dir);
     result.map_err(WatchCommandError::Watch)
 }
 
@@ -956,7 +1005,7 @@ pub fn set_history_enabled(
     let path = location.write();
     store
         .update(|s| s.history = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     sampler.send(Control::SetHistoryDir(
         (enabled && location.recording_allowed).then(|| path.clone()),
     ));
@@ -1010,10 +1059,14 @@ pub fn history_move(
         argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
         HistoryCommandError::Directory
     })?;
-    if location.recording_allowed {
-        StorageController::pause_history(sampler, &current, saved.history, saved.history_options())
-            .map_err(|_| HistoryCommandError::SamplerStalled)?;
-    }
+    StorageController::pause_history(
+        sampler,
+        &current,
+        location.recording_allowed,
+        saved.history,
+        saved.history_options(),
+    )
+    .map_err(|_| HistoryCommandError::SamplerStalled)?;
     let requested = requested.map(|_| destination.clone());
     let mut save_failed = false;
     let save = || {
@@ -1029,15 +1082,14 @@ pub fn history_move(
     if result.is_ok() {
         *current = destination;
     }
-    if location.recording_allowed {
-        StorageController::resume_history(
-            sampler,
-            &current,
-            saved.history,
-            saved.history_options(),
-            move_records || result.is_err(),
-        );
-    }
+    StorageController::resume_history(
+        sampler,
+        &current,
+        location.recording_allowed,
+        saved.history,
+        saved.history_options(),
+        move_records || result.is_err(),
+    );
     result.map_err(|e| {
         argus_core::diagnostics::file_failure("history move", &current, &e);
         if save_failed {
@@ -1085,7 +1137,7 @@ pub fn set_kernel_sensors(
     }
     store
         .update(|s| s.kernel_sensors = enabled)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| os_message::io_error(&e))?;
     sampler.send(Control::SetKernelSensors(enabled));
     Ok(())
 }
@@ -1152,6 +1204,10 @@ pub fn project_page(
         // The guide is written in Simplified Chinese alone; the website's
         // own navigation links it from every language.
         "guide" => format!("{}/docs/guide/", homepage.trim_end_matches('/')),
+        "aiAccess" => format!(
+            "{}/docs/guide/settings/ai-access/",
+            homepage.trim_end_matches('/')
+        ),
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
@@ -1541,6 +1597,118 @@ mod tests {
         assert!(matches!(guarded(true, Ok(())), Ok(())));
     }
 
+    /// A router that answers every operation with `route`.
+    struct Routes(PrivilegedRoute);
+
+    impl PrivilegeRouter for Routes {
+        fn is_own_service(&self, _: &str) -> bool {
+            false
+        }
+        fn validate_operation(&self, _: &PrivilegedOperation) -> Result<(), ActionError> {
+            Ok(())
+        }
+        fn route(&self, _: &PrivilegedOperation) -> Result<PrivilegedRoute, String> {
+            Ok(self.0.clone())
+        }
+        fn ensure_kernel_sensors_ready(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn kernel_sensors_diagnostic_status(&self) -> String {
+            String::new()
+        }
+        fn find_handle_lockers(&self, _: Vec<String>) -> argus_core::handles::HandleReport {
+            argus_core::handles::HandleReport::default()
+        }
+    }
+
+    /// A process action denied with administrator rights in hand, elevated
+    /// or through the service, says the target guards itself; without them,
+    /// or with an outdated service, the usual guidance stands.
+    #[test]
+    fn a_process_action_denied_with_administrator_rights_says_so() {
+        let birth = ProcessBirthMs::from_raw(1);
+        let operations = [
+            PrivilegedOperation::Terminate {
+                pid: 4,
+                create_time: birth,
+            },
+            PrivilegedOperation::Priority {
+                pid: 4,
+                create_time: birth,
+                priority: Priority::High,
+            },
+            PrivilegedOperation::Efficiency {
+                pid: 4,
+                create_time: birth,
+                on: true,
+            },
+            PrivilegedOperation::IoPriority {
+                pid: 4,
+                create_time: birth,
+                priority: IoPriority::Low,
+            },
+            PrivilegedOperation::MemoryPriority {
+                pid: 4,
+                create_time: birth,
+                priority: MemoryPriority::Low,
+            },
+            PrivilegedOperation::Suspend {
+                pid: 4,
+                create_time: birth,
+                suspend: false,
+            },
+        ];
+        let replied_denial = || {
+            Routes(PrivilegedRoute::Replied(Box::new(PrivilegedReply::Error(
+                ActionError::AccessDenied,
+            ))))
+        };
+        for operation in operations {
+            let run = |elevated: bool, router: &dyn PrivilegeRouter| {
+                privileged(elevated, router, operation.clone(), done, denied)
+            };
+            assert!(
+                matches!(
+                    run(false, &replied_denial()),
+                    Err(AppActionError::AccessDeniedPrivileged)
+                ),
+                "{operation:?} through the service"
+            );
+            assert!(
+                matches!(
+                    run(true, &Routes(PrivilegedRoute::Absent)),
+                    Err(AppActionError::AccessDeniedPrivileged)
+                ),
+                "{operation:?} elevated"
+            );
+            assert!(
+                matches!(
+                    run(false, &Routes(PrivilegedRoute::Absent)),
+                    Err(AppActionError::Action(ActionError::AccessDenied))
+                ),
+                "{operation:?} without the service"
+            );
+            assert!(
+                matches!(
+                    run(false, &Routes(PrivilegedRoute::Outdated)),
+                    Err(AppActionError::ServiceOutdated)
+                ),
+                "{operation:?} with an outdated service"
+            );
+        }
+        // Closing a connection keeps the general denial.
+        let close = PrivilegedOperation::CloseConnection {
+            local_address: "192.0.2.1".into(),
+            local_port: 1,
+            remote_address: "198.51.100.1".into(),
+            remote_port: 2,
+        };
+        assert!(matches!(
+            privileged(false, &replied_denial(), close, done, denied),
+            Err(AppActionError::Action(ActionError::AccessDenied))
+        ));
+    }
+
     #[test]
     fn other_denials_stay_plain() {
         // Without a service, updating one would not help.
@@ -1605,5 +1773,384 @@ mod tests {
         // Nothing else, so a request cannot name an address of its own.
         assert_eq!(page(Locale::ZhCn, "https://example.com"), None);
         assert_eq!(page(Locale::ZhCn, ""), None);
+    }
+
+    #[cfg(windows)]
+    fn own_watch_start() -> argus_core::watch::WatchAction {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        let handle =
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, std::process::id()) }
+                .unwrap();
+        let (mut created, mut exited, mut kernel, mut user) = Default::default();
+        unsafe { GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) }
+            .unwrap();
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        let ticks =
+            ((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)) as i64;
+        argus_core::watch::WatchAction::Start {
+            pid: std::process::id(),
+            create_time: ProcessBirthMs::from_raw(ticks / 10_000 - 11_644_473_600_000),
+            name: "watch-race-self.exe".into(),
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn start_watch_and_move_history_interleavings_never_write_to_old_directory() {
+        use crate::sampler::WatchSlot;
+        use argus_core::watch::{FILE_NAME, WatchAction};
+        use std::sync::{Arc, mpsc};
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-watch-move-race-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let default_dir = root.join("default-history");
+        let moved_dir_1 = root.join("moved-history-1");
+        let moved_dir_2 = root.join("moved-history-2");
+        history::prepare_directory(&default_dir, None).unwrap();
+
+        let store = Arc::new(SettingsStore::load(root.join("settings.json")));
+        let path_lock = Arc::new(RwLock::new(default_dir.clone()));
+
+        let (ctrl_tx, ctrl_rx) = mpsc::channel::<Control>();
+        let (watch_entered_tx, watch_entered_rx) = mpsc::channel::<()>();
+        let (watch_release_tx, watch_release_rx) = mpsc::channel::<()>();
+        let (pause_entered_tx, pause_entered_rx) = mpsc::channel::<()>();
+        let (pause_release_tx, pause_release_rx) = mpsc::channel::<()>();
+
+        let sampler_worker = std::thread::spawn(move || {
+            let mut slot = WatchSlot::default();
+            let mut gate_first_watch = true;
+            let mut gate_second_pause = false;
+            let mut pause_count = 0usize;
+            while let Ok(control) = ctrl_rx.recv() {
+                match control {
+                    Control::SetHistoryOptions(dir, _) => slot.set_active_dir(dir),
+                    Control::SetHistoryDir(Some(dir)) => slot.set_active_dir(dir),
+                    Control::SetHistoryDir(None) => {}
+                    Control::PauseHistory(reply) => {
+                        pause_count += 1;
+                        if pause_count == 2 {
+                            gate_second_pause = true;
+                        }
+                        slot.pause();
+                        if gate_second_pause {
+                            gate_second_pause = false;
+                            let _ = pause_entered_tx.send(());
+                            let _ = pause_release_rx.recv_timeout(Duration::from_secs(5));
+                        }
+                        let _ = reply.send(());
+                    }
+                    Control::ResumeWatch {
+                        dir,
+                        keep_observation,
+                    } => {
+                        slot.resume(dir, keep_observation);
+                    }
+                    Control::Watch(dir, action, reply) => {
+                        if gate_first_watch {
+                            gate_first_watch = false;
+                            let _ = watch_entered_tx.send(());
+                            let _ = watch_release_rx.recv_timeout(Duration::from_secs(5));
+                        }
+                        let _ = reply.send(slot.action(dir, action));
+                    }
+                    Control::Shutdown(reply) => {
+                        let _ = reply.send(());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+
+        let sampler = Arc::new(Sampler::from_sender(ctrl_tx));
+        sampler.send(Control::SetHistoryOptions(
+            default_dir.clone(),
+            Default::default(),
+        ));
+
+        // Interleaving A: `watch_process(Start)` enters first and waits for sampler
+        // confirmation while `history_move(..., move_records=true)` starts concurrently.
+        let watch_thread = {
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                watch_process(&sampler, &loc, own_watch_start())
+            })
+        };
+        watch_entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+
+        let (move_started_tx, move_started_rx) = mpsc::channel();
+        let move_thread = {
+            let store = Arc::clone(&store);
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            let target = moved_dir_1.to_string_lossy().into_owned();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                let _ = move_started_tx.send(());
+                history_move(&store, &sampler, &loc, target, true)
+            })
+        };
+        move_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        // Give `history_move` a moment to contend on `location.write()` while `watch_process` holds `read()`.
+        std::thread::sleep(Duration::from_millis(25));
+        let _ = watch_release_tx.send(());
+
+        let started_view = watch_thread.join().unwrap().unwrap().unwrap();
+        assert_eq!(started_view.pid, std::process::id());
+        move_thread.join().unwrap().unwrap();
+
+        assert_eq!(*path_lock.read().unwrap(), moved_dir_1);
+        assert!(
+            !default_dir.join(FILE_NAME).exists(),
+            "old directory must not retain or receive watch file after migration"
+        );
+        assert!(
+            moved_dir_1.join(FILE_NAME).exists(),
+            "migrated directory must hold the active watch file"
+        );
+
+        // Delete the first watch cleanly before testing the reverse interleaving.
+        {
+            let loc = HistoryLocation {
+                path: &path_lock,
+                default: &default_dir,
+                recording_allowed: true,
+            };
+            assert!(
+                watch_process(&sampler, &loc, WatchAction::Delete)
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert!(!moved_dir_1.join(FILE_NAME).exists());
+
+        // Interleaving B: `history_move(..., move_records=false)` holds `location.write()`
+        // mid-migration while `watch_process(Start)` races concurrently.
+        let move_thread_2 = {
+            let store = Arc::clone(&store);
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            let target = moved_dir_2.to_string_lossy().into_owned();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                history_move(&store, &sampler, &loc, target, false)
+            })
+        };
+        pause_entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+
+        let (watch_started_tx, watch_started_rx) = mpsc::channel();
+        let watch_thread_2 = {
+            let sampler = Arc::clone(&sampler);
+            let path_lock = Arc::clone(&path_lock);
+            let default_dir = default_dir.clone();
+            std::thread::spawn(move || {
+                let loc = HistoryLocation {
+                    path: &path_lock,
+                    default: &default_dir,
+                    recording_allowed: true,
+                };
+                let _ = watch_started_tx.send(());
+                watch_process(&sampler, &loc, own_watch_start())
+            })
+        };
+        watch_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+        let _ = pause_release_tx.send(());
+
+        move_thread_2.join().unwrap().unwrap();
+        let started_view_2 = watch_thread_2.join().unwrap().unwrap().unwrap();
+        assert_eq!(started_view_2.pid, std::process::id());
+        assert_eq!(*path_lock.read().unwrap(), moved_dir_2);
+        assert!(
+            !moved_dir_1.join(FILE_NAME).exists(),
+            "superseded directory must not receive a concurrent StartWatch write"
+        );
+        assert!(
+            moved_dir_2.join(FILE_NAME).exists(),
+            "concurrent StartWatch must bind the newly migrated directory"
+        );
+
+        sampler.shutdown();
+        sampler_worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn watch_status_and_folder_move_stay_functional_when_background_recording_is_disallowed() {
+        use crate::sampler::WatchSlot;
+        use argus_core::watch::{FILE_NAME, WatchAction, WatchError};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        };
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-watch-no-bg-record-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+
+        let default_dir = root.join("default-history");
+        let moved_dir = root.join("moved-history");
+        history::prepare_directory(&default_dir, None).unwrap();
+
+        let store = SettingsStore::load(root.join("settings.json"));
+        let path_lock = RwLock::new(default_dir.clone());
+
+        // Fixture / inactive sampler: `watch_process` fails immediately with `Unavailable`
+        // and `history_move(..., recording_allowed=false)` succeeds without waiting on `_rx`.
+        let inactive = Sampler::inactive();
+        {
+            let loc = HistoryLocation {
+                path: &path_lock,
+                default: &default_dir,
+                recording_allowed: false,
+            };
+            assert!(matches!(
+                watch_process(&inactive, &loc, WatchAction::Status),
+                Err(WatchCommandError::Unavailable)
+            ));
+        }
+
+        // Live `--test` sampler (`recording_allowed == false`): `WatchAction::Status` returns
+        // `Ok(None)`, and `history_move` updates `WatchSlot::active_dir` via `ResumeWatch`
+        // without ever dispatching `SetHistoryOptions` or `SetHistoryDir`.
+        let (ctrl_tx, ctrl_rx) = mpsc::channel::<Control>();
+        let history_recorder_started = Arc::new(AtomicBool::new(false));
+        let started_flag = Arc::clone(&history_recorder_started);
+
+        let worker = std::thread::spawn(move || {
+            let mut slot = WatchSlot::default();
+            while let Ok(control) = ctrl_rx.recv() {
+                match control {
+                    Control::SetHistoryOptions(_, _) | Control::SetHistoryDir(_) => {
+                        started_flag.store(true, Ordering::SeqCst);
+                    }
+                    Control::PauseHistory(reply) => {
+                        slot.pause();
+                        let _ = reply.send(());
+                    }
+                    Control::ResumeWatch {
+                        dir,
+                        keep_observation,
+                    } => {
+                        slot.resume(dir, keep_observation);
+                    }
+                    Control::Watch(dir, action, reply) => {
+                        let _ = reply.send(slot.action(dir, action));
+                    }
+                    Control::Shutdown(reply) => {
+                        let _ = reply.send(());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+
+        let sampler = Sampler::from_sender(ctrl_tx);
+        let loc = HistoryLocation {
+            path: &path_lock,
+            default: &default_dir,
+            recording_allowed: false,
+        };
+
+        assert!(
+            watch_process(&sampler, &loc, WatchAction::Status)
+                .unwrap()
+                .is_none()
+        );
+
+        history_move(
+            &store,
+            &sampler,
+            &loc,
+            moved_dir.to_string_lossy().into_owned(),
+            true,
+        )
+        .unwrap();
+        assert!(!history_recorder_started.load(Ordering::SeqCst));
+        assert_eq!(*path_lock.read().unwrap(), moved_dir);
+
+        // Stale command against the superseded `default_dir` is rejected by `WatchSlot::active_dir`.
+        let (stale_tx, stale_rx) = mpsc::channel();
+        sampler.send(Control::Watch(
+            default_dir.clone(),
+            own_watch_start(),
+            stale_tx,
+        ));
+        assert!(matches!(
+            stale_rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Err(WatchError::Storage)
+        ));
+        assert!(!default_dir.join(FILE_NAME).exists());
+
+        // Current migrated directory works for both Status and Start even with `recording_allowed == false`.
+        assert!(
+            watch_process(&sampler, &loc, WatchAction::Status)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            watch_process(&sampler, &loc, own_watch_start())
+                .unwrap()
+                .is_some()
+        );
+        assert!(moved_dir.join(FILE_NAME).exists());
+
+        clear_history(&store, &sampler, &loc).unwrap();
+        assert!(!history_recorder_started.load(Ordering::SeqCst));
+        assert!(!moved_dir.join(FILE_NAME).exists());
+
+        sampler.shutdown();
+        worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

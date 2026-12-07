@@ -236,9 +236,9 @@ mod native {
             0 => Ok(()),
             // 317 is what SetTcpEntry returns without elevation.
             5 | 317 => Err(ActionError::AccessDenied),
-            code => {
-                Err(windows::core::Error::from(windows::core::HRESULT::from_win32(code)).into())
-            }
+            code => Err(
+                windows::core::Error::from(windows::core::WIN32_ERROR(code).to_hresult()).into(),
+            ),
         }
     }
 }

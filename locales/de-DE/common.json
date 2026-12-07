@@ -21,6 +21,7 @@
   "copyName": "Namen kopieren",
   "copyPath": "Pfad kopieren",
   "openFileLocation": "Dateipfad öffnen",
+  "openFileLocationFailed": "Der Dateipfad konnte nicht geöffnet werden: {error}",
   "goToProcess": "Zum Prozess wechseln",
   "endProcess": "Task beenden",
   "endProcessTree": "Prozessstruktur beenden",

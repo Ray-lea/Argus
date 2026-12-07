@@ -7,6 +7,7 @@ export const INSPECTIONS = {
   columns: ["inspectColumns", "ui-process-columns"],
   menu: ["inspectMenu", "ui-menu"],
   layout: ["inspectLayout", "ui-layout"],
+  charts: ["inspectLayout", "ui-chart-states"],
   vitals: ["inspectVitals", "ui-vitals"],
 };
 
@@ -44,6 +45,14 @@ export function settles(step, live) {
   return !live && ["control", "probe", "record", "wait"].some((kind) => kind in step);
 }
 
+/**
+ * Whether a step resizes the window with the probe's `size`: logical pixels
+ * like the file's `window`, which only a probe that says `logicalSize` takes.
+ */
+export function resizes(step) {
+  return /^size\b/.test(step.probe ?? "");
+}
+
 const region = (value, where) => {
   assert(
     Array.isArray(value) && value.length === 4 && value.every((n) => Number.isInteger(n) && n >= 0),
@@ -75,6 +84,8 @@ export function parseSteps(value) {
     const step = { ...raw };
     if ("control" in step) assert(step.control && typeof step.control === "object", `${where}: control must be an object`);
     if ("probe" in step) assert(typeof step.probe === "string" && !/^(stop|record)\b/.test(step.probe), `${where}: probe takes a command other than stop or record`);
+    if (resizes(step))
+      assert(/^size [1-9]\d* [1-9]\d*( px)?$/.test(step.probe), `${where}: size takes a width and a height in logical pixels, or in physical ones followed by px`);
     if ("wait" in step) assert(Number.isFinite(step.wait) && step.wait >= 0, `${where}: wait is milliseconds`);
     if ("settle" in step) assert(typeof step.settle === "boolean", `${where}: settle is true or false`);
     if ("inspect" in step) {
@@ -227,6 +238,21 @@ export function unlike(event, expectSame, earlier) {
     .map(([path, label]) => [path, label, valueAt(earlier.get(label), path), valueAt(event, path)])
     .filter(([, , want, got]) => want === undefined || !isDeepStrictEqual(got, want))
     .map(([path, label, want, got]) => `${path}: expected ${JSON.stringify(want)} as in ${label}, got ${JSON.stringify(got)}`);
+}
+
+/**
+ * What the instance refused of what it was given, as messages: an entry of
+ * the fixture or of a `data` control it could not take (`key`), or a command
+ * of a `hold` or `resolve` it could not build (`command`). The steps after
+ * such a refusal ran without it, so the run fails even where they passed.
+ */
+export function refusals(events) {
+  return events
+    .filter((event) => event.event === "ui-control-refused")
+    .map(({ control, key, command, reason, detail }) => {
+      const why = [reason, detail].filter(Boolean).join(": ");
+      return `${control} refused ${JSON.stringify(key ?? command)}${why ? ` (${why})` : ""}`;
+    });
 }
 
 /** Which of `count` frames a sheet shows: every `every`th, the last always, at most `limit`. */

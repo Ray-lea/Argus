@@ -28,7 +28,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 | --- | --- |
 | `start.bat`、`start.bat dev` | 启动原生 GPUI 开发版，监听 Rust 与资源的变更 |
 | `start-website.bat` | 启动官网开发服务器，实时预览页面、组件、样式与开发版文档 |
-| `start.bat check` | 完整检查：文案、格式、生成代码、文档、脚本测试、Clippy 与 Rust 测试 |
+| `start.bat check` | 完整检查：文案、格式、文档、脚本测试、Clippy 与 Rust 测试 |
 | `pnpm verify [文件…]` | 只运行改动涉及的检查，见[按改动运行检查](#按改动运行检查) |
 | `pnpm docs:lint [文件…]` | 检查文档，见[文档规范](docs-style.md#检查工具) |
 | `start.bat build` | 构建原生程序 `target/release/argus.exe`，内含任务管理器辅助程序 |
@@ -47,7 +47,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 
 - 文案：Biome 与译文检查。
 - 脚本：语法检查与脚本测试。
-- Rust：格式检查、Clippy 与测试。Clippy 连同依赖改动包的包一起检查；测试使用与 CI 相同的英文环境。
+- Rust：格式检查、Clippy 与测试。Clippy 连同依赖改动包的包一起检查；测试使用与 CI 相同的英文环境。`argus-core`、`argus-view-logic` 或 `argus-app` 有改动时，另以 macOS 目标运行 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)。
 - 界面：受影响的界面步骤文件。
 - 文档：文档检查。
 
@@ -60,6 +60,18 @@ rustup override set stable-x86_64-pc-windows-msvc
 | `--plan` | 只列出要运行的检查，不运行 |
 
 路径与检查的对应关系在 `scripts/lib/verify.mjs` 中定义。
+
+## 模块依赖环
+
+`node scripts/module-cycles.mjs` 列出各 crate 顶层模块之间的依赖环，以及构成每个环的引用所在的文件与行。各 crate 目前均无依赖环，基线 `scripts/module-cycles.json` 为空。脚本测试据此检查，`pnpm verify` 在这些 crate 的源文件有改动时运行该脚本。
+
+有模块进入依赖环时，检查失败并列出相关的引用。解开其中一个方向的引用，不把环写进基线，常用的办法有三种：
+
+- 两个模块共用的类型移到二者都依赖的模块，原路径保留重导出，如 `argus-core` 的 `error.rs`。
+- 下层模块需要通知上层时，由上层在安装时传入回调（如 `window_motion::install`）；跨多个模块的流程放在 crate 根，如宿主的 `exit_now`。
+- 持有全部状态的对象只引用不依赖它的状态类型：宿主的 `Host` 引用 `hotkey.rs` 与 `update_state.rs`，用到 `Host` 的系统接入放在 `shell/hotkey.rs` 与 `updater.rs`。
+
+脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。经 `use super::*` 引入后直接使用的名称不计入，结果是实际依赖的下限。
 
 ## 开发版
 
@@ -115,15 +127,20 @@ set ARGUS_LOCALE=zh-CN
 
 ## README 素材
 
-以下命令生成根目录各语言 README 中的图片：
+以下命令生成各语言 README（根目录 `README.md` 与 `readme/`）中的图片：
 
 | 命令 | 生成的内容 |
 | --- | --- |
 | `node scripts/readme-previews.mjs` | 中英文 README 的浅色与深色进程页截图，取自当前发行构建 |
 | `node scripts/readme-features.mjs` | 各语言 README 特性区的浅色与深色操作演示，界面文字取自 `locales/` |
 | `node scripts/supporters.mjs` | 各语言的支持者与致谢卡片，数据取自 `website/src/data/supporters.json` |
+| `node scripts/site-badge.mjs` | 各语言 README 顶部官网链接的浅色与深色磁贴，文案取自 `scripts/lib/site-badge.mjs` |
 
-操作演示保存在 `docs/images/features/`。`supporters.mjs` 同时更新 README 中的卡片区块。
+操作演示保存在 `docs/images/features/`，官网链接保存在 `docs/images/website/`。`supporters.mjs` 同时更新 README 中的卡片区块，`site-badge.mjs` 同时改写 README 中的官网链接。
+
+## 使用指南截图
+
+`node scripts/guide-shots.mjs` 用快速构建和 README 预览图的模拟桌面，按深浅两种主题截取使用指南中的界面，保存在 `docs/images/guide/`。窗口为 1280 × 800，像素尺寸随显示器的缩放比例；截取的页面与操作写在 `scripts/lib/guide-shots.mjs`。页面中的写法见[截图](docs-style.md#截图)。
 
 ## README 预览图的生成方式
 

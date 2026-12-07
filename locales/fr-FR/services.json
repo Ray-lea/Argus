@@ -74,5 +74,18 @@
     "refused": "Argus ne peut pas modifier le service {name}.",
     "serviceOutdated": "Impossible de modifier le service {name} : accès refusé. La version du service privilégié n’est pas compatible ; mettez le service à jour et réessayez.",
     "accessDeniedPrivileged": "Windows a refusé la modification du service « {name} ». Ce service est peut-être protégé par Windows ou par un logiciel de sécurité."
+  },
+  "failed": {
+    "start": "Impossible de démarrer le service {name} : {error}",
+    "stop": "Impossible d’arrêter le service {name} : {error}",
+    "restart": "Impossible de redémarrer le service {name} : {error}",
+    "startType": "Impossible de modifier le type de démarrage du service {name} : {error}"
+  },
+  "cause": {
+    "accessDenied": "Droits insuffisants. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur.",
+    "notFound": "Le service est introuvable.",
+    "refused": "Argus n’autorise pas cette opération sur le service.",
+    "serviceOutdated": "Accès refusé. La version du service privilégié n’est pas compatible ; mettez le service à jour et réessayez.",
+    "accessDeniedPrivileged": "Windows a refusé l’opération. Ce service est peut-être protégé par Windows ou par un logiciel de sécurité."
   }
 }

@@ -2,8 +2,8 @@
 use super::*;
 
 /// What the recorded history takes on disk.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct HistoryUsage {
     /// Size of all day files.
     pub bytes: u64,
@@ -15,8 +15,8 @@ pub struct HistoryUsage {
     pub estimate: HistoryEstimate,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct HistoryEstimate {
     pub bytes_per_day: u64,
 }
@@ -46,7 +46,8 @@ impl Measurement {
     }
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct Breakdown {
     pub system: u64,
     pub processes: u64,
@@ -134,7 +135,7 @@ pub fn usage_with(dir: &Path, options: HistoryOptions) -> HistoryUsage {
             / measurement.recording.fallback_frame_bytes() as f64
     };
     u.estimate.bytes_per_day = (frame_bytes * 17_280.).round() as u64;
-    u.breakdown.watch = crate::watch::WatchRecorder::storage_bytes(dir);
+    u.breakdown.watch = super::watch::WatchRecorder::storage_bytes(dir);
     u.bytes = u
         .breakdown
         .system

@@ -44,6 +44,9 @@ use gpui::*;
 struct TrackedWindow {
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
+    /// Whether the window was presentable at the last vsync. Only the vsync
+    /// thread uses it.
+    presentable: Arc<AtomicBool>,
     frame_demand: Arc<FrameDemand>,
 }
 
@@ -69,7 +72,7 @@ impl TrackedWindow {
 
     /// Shown and not minimized: the frame clock serves only these.
     fn is_presented(&self) -> bool {
-        unsafe { IsWindowVisible(self.as_raw()).as_bool() && !IsIconic(self.as_raw()).as_bool() }
+        self.presentable.load(Ordering::Relaxed)
     }
 }
 
@@ -443,6 +446,21 @@ impl WindowsPlatform {
         Ok(())
     }
 
+    /// Makes the devices a window moved to (`device_fallback`) those of the
+    /// next windows, and has the frame clock move every window to a device
+    /// chosen the same way, as after a device loss: the clock's own device
+    /// may be the one that failed.
+    fn adopt_replacement_devices(&self, devices: DirectXDevices) {
+        let mut current = self.inner.state.directx_devices.borrow_mut();
+        if current.is_none() {
+            return;
+        }
+        *current = Some(devices);
+        drop(current);
+        self.invalidate_devices.store(true, Ordering::Release);
+        self.inner.state.frame_wake.wake();
+    }
+
     /// Stops vsync and releases the DirectX devices. No window may be open.
     fn detach_gpu(&self) {
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
@@ -466,6 +484,7 @@ impl WindowsPlatform {
         let all_windows = Arc::downgrade(&self.raw_window_handles);
         let invalidate_devices = self.invalidate_devices.clone();
         let frame_wake = self.inner.state.frame_wake.clone();
+        crate::frame_clock::wake_on_cloaking(&frame_wake);
 
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
@@ -481,8 +500,9 @@ impl WindowsPlatform {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
-                    let lost = check_device_lost(&directx_device.device)
-                        || invalidate_devices.fetch_and(false, Ordering::Acquire);
+                    let lost = frame_clock::device_needs_recovery(&invalidate_devices, || {
+                        check_device_lost(&directx_device.device)
+                    });
                     // The application asked for another graphics adapter or
                     // software rendering (`gpui::set_windows_graphics_request`):
                     // the windows move to a new device as they do after a loss.
@@ -504,6 +524,20 @@ impl WindowsPlatform {
                     let Some(windows) = all_windows.upgrade() else {
                         break;
                     };
+                    for window in windows.read().iter() {
+                        let shown = is_window_presentable(window.as_raw());
+                        if window.presentable.swap(shown, Ordering::Relaxed) != shown {
+                            unsafe {
+                                PostMessageW(
+                                    Some(window.as_raw()),
+                                    WM_GPUI_PRESENTABILITY_CHANGED,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                            }
+                            .log_err();
+                        }
+                    }
                     let demand = invalidated
                         || windows.read().iter().any(|window| {
                             window.is_presented() && window.frame_demand.is_pending()
@@ -813,13 +847,23 @@ impl Platform for WindowsPlatform {
         if !self.is_windowed() {
             return Err(anyhow!("cannot open windows while headless"));
         }
-        let window = WindowsWindow::new(handle, options, self.generate_creation_info())?;
+        let window = WindowsWindow::new(handle, options, self.generate_creation_info());
+        let replaced = crate::device_fallback::take_replacement();
+        let window = window.inspect_err(|_| {
+            if let Some(devices) = replaced.clone() {
+                self.adopt_replacement_devices(devices);
+            }
+        })?;
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
             frame_demand: window.state.frame_demand.clone(),
+            presentable: Arc::new(AtomicBool::new(false)),
         });
+        if let Some(devices) = replaced {
+            self.adopt_replacement_devices(devices);
+        }
         self.inner.state.frame_wake.wake();
 
         Ok(Box::new(window))
@@ -995,8 +1039,9 @@ impl Platform for WindowsPlatform {
             .log_err();
     }
 
-    fn dismiss_system_notification(&self, tag: &str) {
+    fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
         self.system_notifications.borrow_mut().dismiss(tag);
+        Task::ready(())
     }
 
     fn on_system_notification_response(
@@ -1332,9 +1377,11 @@ impl WindowsPlatformInner {
         let Some(windows) = self.raw_window_handles.upgrade() else {
             return;
         };
-        if windows.read().iter().any(|window| unsafe {
-            IsWindowVisible(window.as_raw()).as_bool() && !IsIconic(window.as_raw()).as_bool()
-        }) {
+        if windows
+            .read()
+            .iter()
+            .any(|window| is_window_presentable(window.as_raw()))
+        {
             return;
         }
         let devices = self.state.directx_devices.borrow();
@@ -2040,6 +2087,7 @@ unsafe fn username_and_password(credential: &CREDENTIALW) -> Result<(String, Vec
 mod tests {
     use std::ffi::{OsStr, OsString};
 
+    use crate::clipboard::read_raw_clipboard_text;
     use crate::{read_from_clipboard, write_to_clipboard};
     use gpui::ClipboardItem;
     use windows::Win32::Security::Credentials::{
@@ -2142,6 +2190,23 @@ mod tests {
             Some(ClipboardItem::new_string_with_json_metadata(
                 "before after".to_string(),
                 vec![12],
+            )),
+        );
+
+        let item = ClipboardItem::new_string_with_json_metadata("a\nb\nc".to_string(), vec![5]);
+        write_to_clipboard(item.clone());
+        assert_eq!(read_raw_clipboard_text().as_deref(), Some("a\r\nb\r\nc"));
+        assert_eq!(read_from_clipboard(), Some(item));
+
+        let item =
+            ClipboardItem::new_string_with_json_metadata("a\r\nb\nc\rd".to_string(), vec![6]);
+        write_to_clipboard(item);
+        assert_eq!(read_raw_clipboard_text().as_deref(), Some("a\r\nb\r\nc\rd"));
+        assert_eq!(
+            read_from_clipboard(),
+            Some(ClipboardItem::new_string_with_json_metadata(
+                "a\nb\nc\rd".to_string(),
+                vec![6],
             )),
         );
     }

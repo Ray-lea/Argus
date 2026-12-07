@@ -81,7 +81,7 @@ unsafe extern "system" fn main(_: u32, _: *mut PWSTR) {
     let result = (|| {
         let stop = Arc::new(crate::pipe::event()?);
         let _ = STOP.set(stop.clone());
-        let dir = crate::install::directory()?;
+        let dir = crate::layout::root()?;
         let _parent = crate::security::protect_directory(dir.parent().ok_or(87u32)?, &dir)?;
         let _guard = crate::security::protect_directory(&dir, &dir)?;
         let owner = crate::install::owner(&dir)?;
@@ -91,7 +91,7 @@ unsafe extern "system" fn main(_: u32, _: *mut PWSTR) {
         argus_core::privilege::enable_debug_privilege();
         // ETW sessions survive crashes; this build owns only this service name.
         argus_core::net_process::stop_session(crate::network::SESSION);
-        crate::pipe::serve(crate::PIPE_NAME, owner, stop, || {
+        crate::pipe_server::serve(crate::PIPE_NAME, owner, stop, || {
             report(handle, SERVICE_RUNNING, 0)
         })
     })();

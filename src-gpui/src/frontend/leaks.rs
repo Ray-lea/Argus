@@ -250,7 +250,7 @@ impl Desktop {
             Some(snapshot) => LeakAnnotations::compute(snapshot, &filter),
             None => LeakAnnotations::default(),
         });
-        if self.nav.page == "processes" {
+        if self.nav.page == Page::Processes {
             self.rebuild_rows(false, cx);
         }
         cx.notify();

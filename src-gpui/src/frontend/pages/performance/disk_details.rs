@@ -3,11 +3,14 @@
 //! After a session that ended with a read pending, the page waits to be asked
 //! instead (`disk_reads`).
 use super::*;
+use argus_core::hardware::disk_details::{
+    DiskCounter, DiskDetails, DiskQuery, DiskQueryState, DiskQueryStatus, NvmeHealth, SmartHealth,
+};
 use argus_view_logic::disk_health_sheet::{
-    Arrangement, Attribute, CELL_GAP, Condition, GROUP_GAP, SPLIT_ROWS, SPLIT_TABLES, Sheet,
-    arrange, assess, assess_legacy, ata_name, ata_standard, attributes, counter, grouped,
-    identity_text, interface, link, missing, raw_bytes, reason_list, sata_link, sector, source,
-    temperature_condition, time_of_day, udma_link,
+    Arrangement, Attribute, CELL_GAP, Condition, GROUP_GAP, IdentityText, SPLIT_ROWS, SPLIT_TABLES,
+    Sheet, arrange, assess, assess_legacy, ata_name, ata_standard, attributes, counter, grouped,
+    grouped_known, identity_text, interface, link, missing, raw_bytes, reason_list, sata_link,
+    sector, source, temperature_condition, time_of_day, udma_link,
 };
 use widgets::ButtonExt as _;
 mod legacy;
@@ -43,9 +46,9 @@ impl ConditionExt for Condition {
     }
 }
 
-/// Where a disk's details are kept in `data`, by PhysicalDrive number.
-fn key(index: u64) -> String {
-    format!("diskDetails.{index}")
+/// The answer a disk's details are asked for as, by PhysicalDrive number.
+fn key(index: u64) -> Answer {
+    Answer::DiskDetails(index)
 }
 
 /// The widest of `texts` as one line of interface text, with a pixel to
@@ -103,7 +106,7 @@ impl Desktop {
             crate::app_command::AppCommand::DiskDetails {
                 index: index as u32,
             },
-            Some(&key(index)),
+            Some(key(index)),
             crate::app_command::RequestMeta::default(),
             window,
             cx,
@@ -111,17 +114,14 @@ impl Desktop {
     }
     /// Whether a read of the disk's details is in flight.
     fn reading_disk_details(&self, index: u64) -> bool {
-        let key = key(index);
-        self.pending
-            .values()
-            .any(|pending| pending.cache.as_deref() == Some(key.as_str()))
+        self.awaits(&key(index))
     }
     /// Whether details pages wait for a request instead of reading when they
     /// open: the last session ended with a read pending (`disk_reads`). A
     /// fixture reads nothing; a test sets `diskReadsHeld` to see the page so.
     fn disk_reads_held(&self) -> bool {
         if self.options.fixture.is_some() {
-            self.data.get("diskReadsHeld").and_then(Value::as_bool) == Some(true)
+            self.trace.disk_reads_held
         } else {
             crate::disk_reads::held()
         }
@@ -136,7 +136,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let index = device
-            .filter(|device| device.kind == "disk" && self.perf.disk_page == "details")
+            .filter(|device| device.kind == "disk" && self.perf.disk_page == DevicePage::Details)
             .and_then(|device| {
                 self.snapshot
                     .as_deref()
@@ -223,53 +223,59 @@ impl Desktop {
             return div().into_any_element();
         };
         let index = u64::from(disk.info.index);
-        let Some(details) = self.data.get(&key(index)) else {
+        let Some(details) = self.held.disk_details.get(&index) else {
             return self.disk_details_waiting(index, cx);
         };
-        let mut read_at = details["queriedAt"]
-            .as_u64()
-            .map(|ms| tr!("performance.disk.readAt", time = time_of_day(ms)));
-        let failure = |query: &str| {
-            values(&details["queries"])
+        let mut read_at = Some(tr!(
+            "performance.disk.readAt",
+            time = time_of_day(details.queried_at)
+        ));
+        let failure = |query: DiskQuery| {
+            details
+                .queries
                 .iter()
-                .find(|status| text(status, "query") == query)
-                .filter(|status| text(status, "state") != "ready")
-                .cloned()
+                .find(|status| status.query == query)
+                .filter(|status| status.state != DiskQueryState::Ready)
         };
-        if let Some(status) = failure("open") {
+        if let Some(status) = failure(DiskQuery::Open) {
             return self.card(
                 label("performance.disk.device"),
                 None,
                 read_at,
                 false,
-                self.disk_note(label("performance.disk.openFailed"), &status),
+                self.disk_note(label("performance.disk.openFailed"), Some(status)),
             );
         }
         // The card's content box: its padding and border.
         let width = (self.detail_width(window) - 34.).max(160.);
-        let health = &details["nvmeHealth"];
         let mut cards = Vec::new();
-        if health.is_object() {
-            cards.push(self.disk_health(disk, details, read_at.take(), width, cx));
-        } else if details["smartHealth"].is_object() {
-            cards.push(self.disk_legacy_health(disk, details, read_at.take(), width));
+        if let Some(health) = &details.nvme_health {
+            cards.push(self.disk_health(disk, details, health, read_at.take(), width));
+        } else if let Some(health) = &details.smart_health {
+            cards.push(self.disk_legacy_health(disk, details, health, read_at.take(), width));
         } else {
-            let nvme = text(&details["identity"], "bus") == "nvme";
+            let nvme = details
+                .identity
+                .as_ref()
+                .is_some_and(|identity| identity.bus == "nvme");
             let status = if nvme {
-                failure("nvmeHealth")
+                failure(DiskQuery::NvmeHealth)
             } else {
-                failure("service")
-                    .or_else(|| failure("smartAccess"))
-                    .or_else(|| failure("ataAttributes"))
-                    .or_else(|| failure("scsiHealth"))
-                    .or_else(|| failure("failurePrediction"))
+                failure(DiskQuery::Service)
+                    .or_else(|| failure(DiskQuery::SmartAccess))
+                    .or_else(|| failure(DiskQuery::AtaAttributes))
+                    .or_else(|| failure(DiskQuery::ScsiHealth))
+                    .or_else(|| failure(DiskQuery::FailurePrediction))
             };
+            let smart_enabled = details
+                .ata_identity
+                .as_ref()
+                .and_then(|identity| identity.smart_enabled);
             let message = label(&format!(
                 "performance.disk.healthMissing.{}",
-                match &status {
-                    _ if details["ataIdentity"]["smartEnabled"].as_bool() == Some(false) =>
-                        "smartDisabled",
-                    Some(status) => text(status, "state"),
+                match status {
+                    _ if smart_enabled == Some(false) => "smartDisabled",
+                    Some(status) => status.state.as_str(),
                     None => "unsupported",
                 }
             ));
@@ -278,11 +284,11 @@ impl Desktop {
                 None,
                 read_at.take(),
                 false,
-                self.disk_note(message, status.as_ref().unwrap_or(&Value::Null)),
+                self.disk_note(message, status),
             ));
         }
         cards.push(self.disk_device(details, index, width, window, cx));
-        if health.is_object() {
+        if let Some(health) = &details.nvme_health {
             let body = self.disk_attributes(health, width, window, cx);
             cards.push(self.card_with_control(
                 label("performance.disk.smart"),
@@ -290,8 +296,8 @@ impl Desktop {
                 self.disk_raw_switch(cx),
                 body,
             ));
-        } else if details["smartHealth"].is_object() {
-            cards.extend(self.disk_legacy_attributes(details, width, window, cx));
+        } else if let Some(health) = &details.smart_health {
+            cards.extend(self.disk_legacy_attributes(details, health, width, window, cx));
         }
         div()
             .flex()
@@ -425,8 +431,9 @@ impl Desktop {
             )
             .into_any_element()
     }
-    /// Why a part of the details is missing, with the Windows error code if any.
-    fn disk_note(&self, message: String, status: &Value) -> AnyElement {
+    /// Why a part of the details is missing, with the Windows error code of
+    /// the query that failed, if one did and has any.
+    fn disk_note(&self, message: String, status: Option<&DiskQueryStatus>) -> AnyElement {
         let p = self.nav.palette;
         div()
             .flex()
@@ -434,7 +441,7 @@ impl Desktop {
             .gap(px(2.))
             .text_color(p.muted)
             .child(message)
-            .when_some(status["win32Error"].as_u64(), |d, code| {
+            .when_some(status.and_then(|status| status.win32_error), |d, code| {
                 d.child(
                     div()
                         .text_size(theme::font(12.))
@@ -515,17 +522,16 @@ impl Desktop {
     fn disk_health(
         &self,
         disk: &argus_core::hardware::DiskStats,
-        details: &Value,
+        details: &DiskDetails,
+        health: &NvmeHealth,
         read_at: Option<String>,
         width: f32,
-        cx: &App,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let health = &details["nvmeHealth"];
-        let identity = &details["nvmeIdentity"];
+        let identity = details.nvme_identity.as_ref();
         let (condition, reasons) = assess(health);
         let tone = condition.color(p);
-        let life = health["remainingLifePercent"].as_u64().unwrap_or(0);
+        let life = health.remaining_life_percent;
         let state = div()
             .flex()
             .items_center()
@@ -537,8 +543,8 @@ impl Desktop {
             )))
             .into_any_element();
         let mut tiles = vec![self.disk_tile(
-            self.stat_element(label("common.status"), state, None, cx),
-            self.disk_meter(life as f64 / 100., None, tone),
+            self.stat_element(label("common.status"), state, None),
+            self.disk_meter(f64::from(life) / 100., None, tone),
             Some(tr!("performance.disk.lifeLeft", percent = life)),
             (!reasons.is_empty()).then(|| {
                 (
@@ -556,9 +562,13 @@ impl Desktop {
             .temperature
             .map(f64::from)
             .filter(|v| *v != 0.)
-            .or_else(|| health["temperature"]["celsius"].as_f64());
-        let warning = identity["warningTemperatureCelsius"].as_f64();
-        let critical = identity["criticalTemperatureCelsius"].as_f64();
+            .or_else(|| health.temperature.celsius.map(f64::from));
+        let warning = identity
+            .and_then(|identity| identity.warning_temperature_celsius)
+            .map(f64::from);
+        let critical = identity
+            .and_then(|identity| identity.critical_temperature_celsius)
+            .map(f64::from);
         let top = critical.or(warning).unwrap_or(100.).max(1.);
         let temperature_color = temperature_condition(temperature, warning, critical)
             .map(|condition| condition.color(p))
@@ -579,7 +589,6 @@ impl Desktop {
                         .unwrap_or_else(missing),
                     Some("°C".into()),
                     None,
-                    cx,
                 ),
                 self.disk_meter(
                     temperature.unwrap_or(0.) / top,
@@ -590,8 +599,8 @@ impl Desktop {
                 None,
             ),
         );
-        let spare = health["availableSparePercent"].as_u64();
-        let threshold = health["spareThresholdPercent"].as_u64();
+        let spare = health.available_spare_percent;
+        let threshold = health.spare_threshold_percent;
         let low = spare
             .zip(threshold)
             .is_some_and(|(spare, threshold)| spare < threshold);
@@ -601,11 +610,10 @@ impl Desktop {
                 spare.map(|v| v.to_string()).unwrap_or_else(missing),
                 Some("%".into()),
                 None,
-                cx,
             ),
             self.disk_meter(
-                spare.unwrap_or(0) as f64 / 100.,
-                threshold.map(|v| v as f64 / 100.),
+                f64::from(spare.unwrap_or(0)) / 100.,
+                threshold.map(|v| f64::from(v) / 100.),
                 if low {
                     p.danger
                 } else {
@@ -620,19 +628,19 @@ impl Desktop {
         } else {
             1
         };
-        let total = |key: &str, title: &str| {
+        let total = |bytes: Option<DiskCounter>, title: &str| {
             let (value, unit) = split(
-                counter(&health[key])
-                    .map(fmt_capacity)
+                bytes
+                    .map(|bytes| fmt_capacity(counter(bytes)))
                     .unwrap_or_else(missing),
             );
             self.sensor_reading(label(title), value, unit.as_deref().unwrap_or(""))
                 .into_any_element()
         };
-        let count = |key: &str, title: &str, unit: Option<&str>| {
+        let count = |count: DiskCounter, title: &str, unit: Option<&str>| {
             self.sensor_reading(
                 label(title),
-                grouped(&health[key]),
+                grouped(count.0),
                 &unit
                     .map(|unit| label(&format!("performance.disk.unit.{unit}")))
                     .unwrap_or_default(),
@@ -640,16 +648,20 @@ impl Desktop {
             .into_any_element()
         };
         let readings = vec![
-            total("hostReadBytes", "performance.disk.totalRead"),
-            total("hostWrittenBytes", "performance.disk.totalWritten"),
+            total(health.host_read_bytes, "performance.disk.totalRead"),
+            total(health.host_written_bytes, "performance.disk.totalWritten"),
             count(
-                "powerOnHours",
+                health.power_on_hours,
                 "performance.disk.powerOnHours",
                 Some("hours"),
             ),
-            count("powerCycles", "performance.disk.powerCycles", None),
-            count("unsafeShutdowns", "performance.disk.unsafeShutdowns", None),
-            count("mediaErrors", "performance.disk.mediaErrors", None),
+            count(health.power_cycles, "performance.disk.powerCycles", None),
+            count(
+                health.unsafe_shutdowns,
+                "performance.disk.unsafeShutdowns",
+                None,
+            ),
+            count(health.media_errors, "performance.disk.mediaErrors", None),
         ];
         let body = div()
             .flex()
@@ -681,24 +693,23 @@ impl Desktop {
     /// Identity, link, standard and capabilities, in two lists where they fit.
     fn disk_device(
         &self,
-        details: &Value,
+        details: &DiskDetails,
         index: u64,
         width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let identity = &details["identity"];
-        let nvme = &details["nvmeIdentity"];
-        let ata = &details["ataIdentity"];
+        let nvme = details.nvme_identity.as_ref();
+        let ata = details.ata_identity.as_ref();
         let plain = |value: String| div().child(value).into_any_element();
-        let either = |key: &str| {
-            identity_text(details, key)
+        let either = |text: IdentityText| {
+            identity_text(details, text)
                 .map(String::from)
                 .unwrap_or_else(missing)
         };
-        let capacity = details["capacityBytes"]
-            .as_u64()
+        let capacity = details
+            .capacity_bytes
             .filter(|bytes| *bytes > 0)
             .map(|bytes| {
                 let exact = theme::counted("performance.disk.bytes", bytes, &[]);
@@ -709,20 +720,24 @@ impl Desktop {
                 )
             })
             .unwrap_or_else(missing);
-        let volumes = values(&details["volumes"])
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" ");
+        let volumes = details.volumes.join(" ");
         let identity_rows = vec![
-            (label("performance.disk.model"), plain(either("model"))),
+            (
+                label("performance.disk.model"),
+                plain(either(IdentityText::Model)),
+            ),
             (
                 label("performance.disk.firmware"),
-                plain(either("firmwareRevision")),
+                plain(either(IdentityText::FirmwareRevision)),
             ),
             (
                 label("performance.disk.serial"),
-                self.disk_serial(identity_text(details, "serialNumber"), index, window, cx),
+                self.disk_serial(
+                    identity_text(details, IdentityText::SerialNumber),
+                    index,
+                    window,
+                    cx,
+                ),
             ),
             (label("performance.disk.capacity"), plain(capacity)),
             (
@@ -734,22 +749,23 @@ impl Desktop {
                 }),
             ),
         ];
-        let mut link_rows = vec![(
-            label("performance.disk.interface"),
-            plain(interface(text(identity, "bus"))),
-        )];
-        let pcie = &details["pcieLink"];
-        let (current, maximum) = if pcie.is_object() {
-            (link(&pcie["current"]), link(&pcie["maximum"]))
-        } else if ata["sataCurrentGbps"].is_number() || ata["sataMaximumGbps"].is_number() {
-            (
-                sata_link(&ata["sataCurrentGbps"]),
-                sata_link(&ata["sataMaximumGbps"]),
-            )
+        let bus = details
+            .identity
+            .as_ref()
+            .map_or("", |identity| identity.bus.as_str());
+        let mut link_rows = vec![(label("performance.disk.interface"), plain(interface(bus)))];
+        let sata = (
+            ata.and_then(|ata| ata.sata_current_gbps),
+            ata.and_then(|ata| ata.sata_maximum_gbps),
+        );
+        let (current, maximum) = if let Some(pcie) = &details.pcie_link {
+            (link(pcie.current), link(pcie.maximum))
+        } else if sata.0.is_some() || sata.1.is_some() {
+            (sata_link(sata.0), sata_link(sata.1))
         } else {
             (
-                udma_link(&ata["udmaCurrentMode"]),
-                udma_link(&ata["udmaMaximumMode"]),
+                udma_link(ata.and_then(|ata| ata.udma_current_mode)),
+                udma_link(ata.and_then(|ata| ata.udma_maximum_mode)),
             )
         };
         if let Some(transfer) = match (current, maximum) {
@@ -763,49 +779,51 @@ impl Desktop {
         } {
             link_rows.push((label("performance.disk.transfer"), plain(transfer)));
         }
-        if let Some(version) = nvme["version"].as_object() {
-            let part = |key: &str| version.get(key).and_then(Value::as_u64).unwrap_or(0);
-            let tertiary = part("tertiary");
+        if let Some(version) = nvme.and_then(|nvme| nvme.version) {
+            let (major, minor, tertiary) = (version.major, version.minor, version.tertiary);
             link_rows.push((
                 label("performance.disk.standard"),
                 plain(if tertiary > 0 {
-                    format!("NVMe {}.{}.{tertiary}", part("major"), part("minor"))
+                    format!("NVMe {major}.{minor}.{tertiary}")
                 } else {
-                    format!("NVMe {}.{}", part("major"), part("minor"))
+                    format!("NVMe {major}.{minor}")
                 }),
             ));
-        } else if let Some(standard) = ata_standard(&ata["majorVersion"]) {
+        } else if let Some(standard) = ata_standard(ata.and_then(|ata| ata.major_version)) {
             link_rows.push((label("performance.disk.standard"), plain(standard)));
         }
-        if let (Some(logical), Some(physical)) = (
-            details["logicalSectorBytes"].as_u64(),
-            details["physicalSectorBytes"].as_u64(),
-        ) {
+        if let (Some(logical), Some(physical)) =
+            (details.logical_sector_bytes, details.physical_sector_bytes)
+        {
             link_rows.push((
                 label("performance.disk.sectors"),
                 plain(tr!(
                     "performance.disk.sectorSizes",
-                    logical = sector(logical),
-                    physical = sector(physical)
+                    logical = sector(u64::from(logical)),
+                    physical = sector(u64::from(physical))
                 )),
             ));
         }
+        // What the drive is known to have: a capability it does not tell of
+        // is not listed.
+        let told = |capability: Option<bool>| capability == Some(true);
         let features = [
             (
-                details["nvmeHealth"].is_object()
-                    || details["smartHealth"].is_object()
-                    || boolean(&details["ataIdentity"], "smartSupported"),
+                details.nvme_health.is_some()
+                    || details.smart_health.is_some()
+                    || told(ata.and_then(|ata| ata.smart_supported)),
                 "smart",
             ),
             (
-                boolean(details, "trimEnabled") || boolean(nvme, "datasetManagement"),
+                told(details.trim_enabled) || nvme.is_some_and(|nvme| nvme.dataset_management),
                 "trim",
             ),
             (
-                boolean(nvme, "volatileWriteCache") || boolean(ata, "writeCacheSupported"),
+                nvme.is_some_and(|nvme| nvme.volatile_write_cache)
+                    || told(ata.and_then(|ata| ata.write_cache_supported)),
                 "writeCache",
             ),
-            (boolean(ata, "ncqSupported"), "ncq"),
+            (told(ata.and_then(|ata| ata.ncq_supported)), "ncq"),
         ]
         .into_iter()
         .filter(|(present, _)| *present)
@@ -833,7 +851,7 @@ impl Desktop {
                     .into_any_element(),
             ));
         }
-        if let Some(rpm) = details["ataIdentity"]["rotationRpm"].as_u64() {
+        if let Some(rpm) = ata.and_then(|ata| ata.rotation_rpm) {
             link_rows.push((
                 label("performance.disk.rotation"),
                 plain(tr!("performance.disk.rpm", value = rpm)),
@@ -984,7 +1002,13 @@ impl Desktop {
     /// The SMART/health log as tables, one per group: side by side where
     /// that leaves the columns about even, otherwise one under another with
     /// each group's rows across the width.
-    fn disk_attributes(&self, health: &Value, width: f32, window: &Window, cx: &App) -> AnyElement {
+    fn disk_attributes(
+        &self,
+        health: &NvmeHealth,
+        width: f32,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
         let p = self.nav.palette;
         let size = theme::font(12.);
         let title_size = theme::font(13.);

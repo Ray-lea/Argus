@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use argus_core::tr;
+use argus_core::{os_message, tr};
 use windows::Win32::Foundation::WIN32_ERROR;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_BINARY, REG_SZ, RRF_RT_REG_SZ,
@@ -139,8 +139,7 @@ pub fn enable_installed(product: &str) -> Result<(), String> {
     enable_path(product, &exe)
 }
 pub fn enable_path(product: &str, exe: &Path) -> Result<(), String> {
-    write(HKEY_CURRENT_USER, RUN, product, &command(exe, ARGS))
-        .map_err(|e| windows::core::Error::from(e.to_hresult()).message())?;
+    write(HKEY_CURRENT_USER, RUN, product, &command(exe, ARGS)).map_err(os_text)?;
     approve(product);
     Ok(())
 }
@@ -155,7 +154,7 @@ pub fn enable_admin(app: &crate::native_runtime::Host, path: &Path) -> Result<()
         &app.package_info().name,
         &command(path, args.trim()),
     )
-    .map_err(|e| windows::core::Error::from(e.to_hresult()).message())?;
+    .map_err(os_text)?;
     approve(&app.package_info().name);
     Ok(())
 }
@@ -189,9 +188,8 @@ pub fn enabled(product: &str) -> bool {
 }
 
 pub fn enable_current(product: &str) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    write(HKEY_CURRENT_USER, RUN, product, &command(&exe, ARGS))
-        .map_err(|e| std::io::Error::from_raw_os_error(e.0 as i32).to_string())?;
+    let exe = std::env::current_exe().map_err(|e| os_message::io_error(&e))?;
+    write(HKEY_CURRENT_USER, RUN, product, &command(&exe, ARGS)).map_err(os_text)?;
     approve(product);
     Ok(())
 }
@@ -203,8 +201,14 @@ pub fn disable(product: &str) -> Result<(), String> {
     if result.is_ok() || result.0 == 2 {
         Ok(())
     } else {
-        Err(std::io::Error::from_raw_os_error(result.0 as i32).to_string())
+        Err(os_text(result))
     }
+}
+
+/// A failed registry call as the interface shows it: Windows's words in the
+/// interface language where it has them, and the code.
+fn os_text(code: WIN32_ERROR) -> String {
+    os_message::io_error(&std::io::Error::from_raw_os_error(code.0 as i32))
 }
 
 #[cfg(test)]

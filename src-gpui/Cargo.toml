@@ -18,7 +18,7 @@ argus-core = { path = "../crates/argus-core" }
 argus-service = { path = "../crates/argus-service" }
 argus-app = { path = "../crates/argus-app" }
 argus-view-logic = { path = "../crates/argus-view-logic" }
-gpui-kit = { version = "=0.10.0", features = ["profiler"] }
+gpui-kit = { version = "=0.12.0", features = ["profiler"] }
 anyhow = "1"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -26,10 +26,11 @@ tiny-skia = "0.12.0"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 windows.workspace = true
 # `#[implement]` (the taskbar monitor's DirectWrite text renderer) names it.
-windows-core = "0.62"
+windows-core = "0.101"
 raw-window-handle = "0.6"
 smol = "2"
 log = { version = "0.4", features = ["std"] }
+argus-update-signature = { path = "../crates/argus-update-signature" }
 base64 = "0.23.1"
 minisign-verify = "0.3"
 semver = "1"
@@ -43,10 +44,11 @@ rfd = "0.18"
 tempfile = "3"
 
 [dev-dependencies]
-gpui_test = { package = "gpui-pre", version = "=0.3.12", features = ["test-support"] }
+argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }
+gpui_test = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }
 
 [target.'cfg(windows)'.dev-dependencies]
-gpui_windows = { package = "gpui-pre-windows", version = "=0.3.12", features = ["test-support"] }
+gpui_windows = { package = "gpui-pre-windows", version = "=0.3.15", features = ["test-support"] }
 
 [build-dependencies]
 embed-resource = "3"

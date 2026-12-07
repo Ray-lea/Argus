@@ -37,15 +37,19 @@ export const pageDescription = (page: DocsPage) =>
   page.data.source === "docs/README.md" ? editionSummary(editionOf(page)) : page.data.description;
 
 // The page's Markdown below its title, for language models and "Copy Markdown":
-// links resolved to absolute addresses, headings without the [#id] that sets their anchors.
+// links resolved to absolute addresses, headings without the [#id] that sets their anchors,
+// and a <picture> (an image for each theme) as its light image.
 export async function markdownBody(page: DocsPage) {
   const edition = editionOf(page);
   return (await page.data.getText("processed"))
     .replace(/^(#{1,6} .*?) \[#[^\]\n]+\]$/gm, "$1")
-    .replace(/(\]\()([^)\s]+)(\))/g, (_, open, href: string, close) => {
+    .replace(/<picture>\s*<source [^>]*>\s*<img src="([^"]+)" alt="([^"]*)">\s*<\/picture>/g, "![$2]($1)")
+    .replace(/(!\[[^\]\n]*)?(\]\()([^)\s]+)(\))/g, (_, image = "", open, href: string, close) => {
       let resolved = resolveHref(edition, page.data.source, href) ?? href;
       if (resolved.startsWith("#")) resolved = pathOf(page) + resolved;
-      return open + (resolved.startsWith("/") ? origin + resolved : resolved) + close;
+      // An image links to the file itself rather than its page on GitHub.
+      if (image) resolved = resolved.replace(repo + "/blob/", repo + "/raw/");
+      return image + open + (resolved.startsWith("/") ? origin + resolved : resolved) + close;
     });
 }
 

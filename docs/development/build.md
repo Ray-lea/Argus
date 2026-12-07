@@ -8,6 +8,15 @@ Windows 构建使用 `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-wind
 
 发行配置启用 LTO，静态链接 VC 运行库，使用系统的 Universal CRT。`build-support/windows-runtime.rs` 按目标架构（x64 或 ARM64）为应用、服务和测试配置运行库。
 
+`argus-core`、`argus-view-logic` 与 `argus-app` 将跨平台数据模型、接口与 `#[cfg(windows)]` 实现分离。以下命令以 macOS 目标对这三个包运行 Clippy，核对平台边界：
+
+```powershell
+rustup target add aarch64-apple-darwin   # 仅首次需要
+pnpm check:portable
+```
+
+CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改动时运行它。
+
 ## 构建脚本
 
 `scripts/build.mjs` 先构建任务管理器启动器与恢复程序，再将它们嵌入 `argus.exe`。`scripts/bundle.mjs` 调用 NSIS 生成安装包，并校验主程序 PE 架构，以及主程序从 `comctl32.dll` 导入的函数在系统自带的 5.82 版中均存在（原因见[程序资源与图标](#程序资源与图标)）。

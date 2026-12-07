@@ -10,11 +10,12 @@ use windows::Win32::System::Threading::INFINITE;
 use windows::core::PCWSTR;
 
 use super::health::{Health, OwnerStore, Record, ServiceStatus, directory, examine, status};
-use super::scm::{Machine, ScmControl, binary, open, scm, unless_orphaned};
+use super::scm::{Machine, ScmControl, binary, unless_orphaned};
 use super::tx::{
-    clean, install_or_update, prepare_task_manager_update, restore_for_removal,
-    restore_task_manager, unregister,
+    clean, install_or_update, prepare_task_manager_update, replacement_failure,
+    restore_for_removal, restore_task_manager, unregister,
 };
+use crate::registration::{open, scm};
 use crate::security;
 use crate::util::{
     DAMAGED, OTHER_OWNER, Result, ServiceIssue, TASK_MANAGER_FOLLOW, io, issue, wide, win,
@@ -151,7 +152,12 @@ pub(crate) fn run_helper(action: &str, sid: &str) -> Result<()> {
             prepare_task_manager_update(
                 action,
                 &dir,
-                |d| crate::taskmgr::follow_update(d).map_err(|_| TASK_MANAGER_FOLLOW),
+                |d| {
+                    crate::taskmgr::follow_update(d).map_err(|error| {
+                        replacement_failure("service update: task manager follow", &error);
+                        TASK_MANAGER_FOLLOW
+                    })
+                },
                 restore_task_manager,
             )?;
         }
@@ -210,7 +216,10 @@ fn uninstall() -> Result<()> {
     if lock.is_some() {
         restore_for_removal(&dir)?;
     } else {
-        crate::taskmgr::restore().map_err(|_| crate::taskmgr::maintenance_error(&dir))?;
+        crate::taskmgr::restore().map_err(|error| {
+            replacement_failure("service removal: task manager restore", &error);
+            crate::taskmgr::maintenance_error(&dir)
+        })?;
     }
     let mut machine = Machine {
         manager: &manager,
@@ -227,7 +236,8 @@ fn uninstall() -> Result<()> {
     let Some(directory) = crate::cleanup::Directory::open(&dir)? else {
         return Ok(());
     };
-    let removed = clean(&directory);
+    let recovery_files_unused = lock.is_some() && crate::taskmgr::recovery_files_unused(&dir);
+    let removed = clean(&directory, recovery_files_unused);
     drop(lock);
     drop(pins);
     directory.remove_file(LOCK_FILE)?;
@@ -288,7 +298,7 @@ pub fn manage(action: ManageServiceAction) -> std::result::Result<ServiceStatus,
     struct Busy;
     impl Drop for Busy {
         fn drop(&mut self) {
-            crate::verified::global().invalidate();
+            crate::service().invalidate();
             MANAGING.store(false, Ordering::Release);
         }
     }
@@ -332,8 +342,6 @@ pub fn manage(action: ManageServiceAction) -> std::result::Result<ServiceStatus,
         .map_err(|err| match err {
             crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
             crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
-            crate::uac::Error::ShellMessage(message)
-            | crate::uac::Error::ExitCodeMessage(message) => ServiceIssue::Text { message },
         })?;
         if exit != 0 {
             return Err(map_code(exit));

@@ -22,8 +22,9 @@
 
 - 提交信息的格式，仅在拉取请求中检查，包括拉取请求的标题
 - 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`
-- Biome、文档检查（`pnpm docs:lint`）、文案检查、生成代码检查与脚本测试
+- Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
+- `argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
 - 第三方许可声明是否最新
 
 ### package
@@ -111,10 +112,12 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 - 核对标签、版本号、`changelog/zh-CN.md`、其他语言已译完的条目与更新公钥，并确认标签在 `main` 上。
 - 运行 `check.yml` 的检查。
-- 在 x64 与 ARM64 运行器上分别构建，并为应用内更新签名，再用仓库里的公钥校验签名和其中的版本号。
+- 在 x64 与 ARM64 运行器上分别构建，并为应用内更新签名，再用仓库里的公钥校验签名和其中的版本号。配置了[后量子公钥](#后量子签名)时，同时生成并校验 ML-DSA 签名。
 - 在各架构的原生系统上静默安装，核对卸载项，以及安装文件、运行副本与免安装下载的更新类型，再静默卸载。
 - 为更新对话框显示的更新内容签名并校验。
-- 生成双架构的更新清单，发布 GitHub Release。
+- 生成双架构的更新清单。
+- 在两种架构上，由新构建和更新通道当前提供的版本分别核对清单与安装包，见[发布前的接受检查](#发布前的接受检查)。
+- 全部通过后，发布 GitHub Release。
 
 ### website
 
@@ -248,6 +251,8 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 - 只收录应用内的功能与其他用户可明显感知的变化。官网、CI、构建脚本、测试和仅影响诊断日志的改动不列入。
 - 以上一个版本为基准：本周期新增的功能在之后又有修复或调整时，并入该功能条目，只写最终行为，不再单列修复。“修复”只列上一个版本已存在的问题。
 - 同一类型的功能或修复可合并为一条。
+- 主要依赖的升级列入“其他”：随应用发布的依赖（界面框架 GPUI 与 GPUI Kit、`windows` crate 等）或 Rust 工具链升级了主版本或次版本，或者为修复安全公告而升级。写明升级到的版本，以及用户能感知的影响；没有影响时写明无需操作。只影响官网、CI 或开发工具的依赖不列入。
+- 重构带来的性能改进列入“性能”，写明改进的场景与测量结论，不写重构本身的实现细节。既不改变行为、也没有可测量改进的重构不列入。
 - 用书面语，按 ASD-STE100 的原则写：短句，一句只说一件事，主动语态，术语与 `locales/` 的界面文案一致。
 - 单条控制在两三句，避免过长。
 
@@ -290,11 +295,12 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 
 1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。
 2. 更新文档：`docs/guide/` 与 `docs/architecture/` 按本周期的行为变化更新，包括快捷键、设置项、默认值与模块职责；`docs/known-issues.md` 与 `docs/roadmap.md` 去掉已解决的条目。
-3. 核对 README：九种语言的特性列表、快捷键表与系统要求保持一致。界面有明显变化时，重新生成预览图与特性演示，并逐张核对各语言：
+3. 核对 README：九种语言的特性列表、快捷键表与系统要求保持一致。界面有明显变化时，重新生成预览图、特性演示与使用指南截图，并逐张核对各语言：
 
    ```powershell
    node scripts/readme-previews.mjs
    node scripts/readme-features.mjs
+   node scripts/guide-shots.mjs
    ```
 
 4. 同步官网：演示程序与开发版的界面、文案和交互保持同步，按[官网与发行镜像](website.md)构建并核对受影响的页面。
@@ -368,7 +374,7 @@ git push --atomic origin main vX.Y.Z
 
 推送标签后，`release.yml` 先运行 `check.yml`。此时失败，需要修复后覆盖标签重新发布，见[发布工作流失败时](#发布工作流失败时)。
 
-`start.bat check` 不含依赖安全审计、ARM64 的 Clippy、许可声明检查和发行构建，也不在 CI 的环境里运行：CI 使用英文 Windows、管理员账户和当时最新的 stable Rust，Clippy 与测试带 `--locked`。因此，运行 `pnpm release` 之前，先在 CI 上检查 `main`：
+`start.bat check` 不含依赖安全审计、ARM64 与 macOS 目标的 Clippy、许可声明检查和发行构建，也不在 CI 的环境里运行。CI 使用英文 Windows、管理员账户和当时最新的 stable Rust，Clippy 与测试带 `--locked`。因此，运行 `pnpm release` 之前，先在 CI 上检查 `main`：
 
 1. 推送 `main`：
 
@@ -390,7 +396,7 @@ git push --atomic origin main vX.Y.Z
 
 检查通过后，再运行 `pnpm release`。之后的发布提交只改版本号和 `changelog/` 下的更新日志，后者在推送前由 `node scripts/release.mjs verify` 在本地核对。
 
-`release.yml` 中构建与发布的步骤只在推送标签后运行，无法预先在 CI 上检查，包括用 Secrets 中的私钥构建并签名安装包、为更新内容签名、静默安装与卸载、生成清单和上传 Release。
+`release.yml` 中构建与发布的步骤只在推送标签后运行，无法预先在 CI 上检查，包括用 Secrets 中的私钥构建并签名安装包、为更新内容签名、静默安装与卸载、生成清单、接受检查和上传 Release。
 
 > [!WARNING]
 > 这些步骤新增或修改后，第一次运行就是正式发布。推送标签后，留意这些步骤的日志。
@@ -525,6 +531,65 @@ JSON 包含该版本及之前最近 15 个版本的 `changelog/zh-CN.md` 条目�
 
 应用只显示验签通过且版本号一致的更新内容，并按界面语言选用译文。缺少对应译文时，繁体中文界面显示简体中文，其他语言显示英文；英文也缺少时显示中文。
 
+### 后量子签名
+
+安装包与更新内容在 Minisign（Ed25519）签名之外，可另附 ML-DSA-65（FIPS 204）签名。两种签名都要求通过后，单独攻破其中一种算法不足以伪造更新，例如量子计算机攻破 Ed25519，或 ML-DSA 的实现有缺陷。ML-DSA 签名不替换 Minisign 签名，已安装的客户端继续只认现有的公钥。
+
+ML-DSA 签名的对象是一段声明：文件的种类（某一架构的安装包或更新内容）、版本号与文件的 SHA-512，上下文字符串为 `argus-update-v1`。同一签名因此不能用于其他版本、其他架构或其他种类的文件。`check-signature` 用 Node 内置的 OpenSSL 再校验一次，作为客户端所用 RustCrypto 实现之外的独立实现。
+
+后量子签名由以下配置决定：
+
+| 配置 | 内容 |
+| --- | --- |
+| `resources/app.json` 的 `updater.pqPubkeys` | 客户端信任的 ML-DSA 公钥列表：主密钥与离线保存的备用密钥 |
+| `resources/app.json` 的 `updater.pqRequired` | 为 `true` 时，客户端拒绝缺少 ML-DSA 签名或签名未通过的更新 |
+| Actions Secret `ARGUS_PQ_SIGNING_KEY` | 主密钥的私钥文本；签名工具据此为每个文件另写 `<文件>.pqsig` |
+
+`pqPubkeys` 为空时，发布流程与客户端的行为与之前相同。列有公钥后，发布文件缺少 `.pqsig` 时，`check-signature` 与 `manifest` 拒绝继续。
+
+#### 分阶段启用
+
+启用分两个版本进行，期间不中断已安装客户端的更新：
+
+| 阶段 | `resources/app.json` | 客户端 | 发布工作流 |
+| --- | --- | --- | --- |
+| 启用前 | 没有 `pqPubkeys` | 只校验 Minisign 签名 | 不生成 ML-DSA 签名 |
+| 版本 N | 列出两把公钥，`pqRequired` 为 `false` | 校验 ML-DSA 签名，结果只写入诊断日志 | 生成 ML-DSA 签名，由新构建严格核对 |
+| 版本 N+1 起 | `pqRequired` 改为 `true` | 缺少 ML-DSA 签名或签名未通过时拒绝更新 | 另由已发布的版本 N 严格核对 |
+
+维护者按以下步骤启用：
+
+1. 在离线的设备上生成主密钥与备用密钥。命令打印密钥标识与公钥，已有同名文件时不覆盖：
+
+   ```bash
+   cargo run -p argus-update-signer -- pq-keygen <主密钥文件>
+   cargo run -p argus-update-signer -- pq-keygen <备用密钥文件>
+   ```
+
+2. 把主密钥文件的内容保存为 Actions Secret：
+
+   ```bash
+   gh secret set ARGUS_PQ_SIGNING_KEY < <主密钥文件>
+   ```
+
+3. 把两把公钥依次写入 `updater.pqPubkeys`，随版本 N 发布。
+4. 在版本 N+1 中把 `updater.pqRequired` 设为 `true`。
+
+#### 密钥的保管与更换
+
+`cargo run -p argus-update-signer -- pq-public <密钥文件>` 可再次打印某个密钥文件的公钥。备用密钥离线保存，不放入 Secrets。主密钥泄露或丢失时，把 Secret 换成备用密钥即可继续发布：备用公钥已在列表中，已安装的客户端直接接受。
+
+> [!CAUTION]
+> 只用已随某个版本发布的公钥所对应的私钥签名。客户端只接受自身构建时列出的公钥；`pqRequired` 为 `true` 的版本收不到用未发布公钥签名的更新。
+
+ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。升级它时运行 `cargo test -p argus-update-signature`：测试用固定的测试密钥核对确定性签名的结果，并校验 OpenSSL 生成的签名。
+
+### 发布前的接受检查
+
+发布工作流在上传 Release 之前运行 `node scripts/update-acceptance.mjs`（`accept` 任务，x64 与 ARM64 各一次）。脚本先运行新构建的 `argus.exe --argus-verify-update <清单> <文件夹>`，按程序内置的公钥核对清单中的每个安装包与更新内容。列有后量子公钥时，这项检查要求 ML-DSA 签名通过，与客户端是否只记录结果无关。
+
+随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，按该版本的 `SHA256SUMS.txt` 核对后，用它们做同样的检查。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
+
 ## 更新通道
 
 GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.json`（稳定版）与同目录的 `beta.json`（测试版）。官网在 `update.argustask.com` 提供对应清单，发布流程校验版本与签名。
@@ -548,6 +613,8 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 清单由 `node scripts/release.mjs manifest` 生成，包含 `version`、`pub_date` 与按目标平台列出的 `platforms`（安装包地址与签名）。
 
 `argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。更新对话框只读这两项。
+
+`resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。旧版客户端忽略这个字段。
 
 ## 发布后发现严重问题时
 

@@ -1,7 +1,7 @@
 //! The process details pane: the selected row looked up in the snapshot, or this computer's parts.
 use super::*;
 use crate::frontend::charts::{bit_rate, byte_rate};
-use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
+use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA, link_speed};
 use argus_core::ExtraCounters;
 use gpui_kit::base::ElementExt;
 use gpui_kit::base::SelectableText;
@@ -20,7 +20,7 @@ impl Desktop {
             DetailsMode::Auto => self
                 .process
                 .selected
-                .get("processes")
+                .get(&Page::Processes)
                 .is_some_and(|key| !key.is_empty()),
         }
     }
@@ -260,7 +260,7 @@ impl Desktop {
     pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
         let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
             ExtraCounters::All
-        } else if self.nav.page == "processes" && self.details_shown() {
+        } else if self.nav.page == Page::Processes && self.details_shown() {
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
                 members.map(|member| member.pid).collect()
             };
@@ -272,7 +272,7 @@ impl Desktop {
                 let key = self
                     .process
                     .selected
-                    .get("processes")
+                    .get(&Page::Processes)
                     .cloned()
                     .unwrap_or_default();
                 ExtraCounters::processes(
@@ -305,19 +305,13 @@ impl Desktop {
             .and_then(|picked| picked.process)
             .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
         if let Some((pid, path)) = target {
-            let cache_key = format!("details:{key}");
-            let stale_count = self
-                .data
-                .keys()
-                .filter(|k| k.starts_with("details:"))
-                .count();
-            if stale_count > 8 {
-                self.data
-                    .retain(|k, _| !k.starts_with("details:") || k == &cache_key);
+            // Past the latest few, only this row's details stay.
+            if self.held.details.len() > 8 {
+                self.held.details.retain(|held, _| held == key);
             }
             self.request(
                 crate::app_command::AppCommand::ProcessDetails { pid, path },
-                Some(&cache_key),
+                Some(Answer::Details(key.to_owned())),
                 crate::app_command::RequestMeta::default(),
                 window,
                 cx,
@@ -334,12 +328,16 @@ impl Desktop {
         let key = self
             .process
             .selected
-            .get("processes")
+            .get(&Page::Processes)
             .cloned()
             .unwrap_or_default();
         let picked = self.details_pick(&key);
         let scroll = window
-            .use_keyed_state("details-scroll", cx, |_, _| ScrollHandle::new())
+            .use_keyed_state("details-scroll", cx, |_, _| {
+                let handle = ScrollHandle::new();
+                handle.isolate_glides();
+                handle
+            })
             .read(cx)
             .clone();
         // Rows picked together show as one selection, which settles in once
@@ -378,12 +376,26 @@ impl Desktop {
             Some(_) => (self.details_exited(cx), None, motion_duration()),
             None => (self.overview_view(cx), None, motion_duration()),
         };
+        let chart_layer = self.charts.layer.as_ref().map(|layer| layer.entity_id());
+        let pane_motion = self.charts.pane_motion.clone();
+        let glide = scroll.clone();
         let content = div()
             .relative()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
+            .on_prepaint(move |_, window, _| {
+                // Curve placement is painted by a sibling of the pane. Give
+                // it the same glide steps when the pane has charts of its own.
+                if glide.gliding()
+                    && !pane_motion.borrow().charts.is_empty()
+                    && let Some(layer) = chart_layer
+                {
+                    window
+                        .on_next_frame(move |window, _| window.request_isolated_view_redraw(layer));
+                }
+            })
             .child(
                 div()
                     .id("details-scroll")
@@ -528,11 +540,8 @@ impl Desktop {
         let Some(process) = picked.process else {
             return div().into_any_element();
         };
-        let info = self
-            .data
-            .get(&format!("details:{key}"))
-            .filter(|info| info.is_object());
-        let mono = theme::mono_font(cx);
+        let info = self.held.details.get(key);
+        let mono = theme::mono_font();
         let mut subtitle = div().mt(px(2.)).text_color(p.muted).child(if picked.group {
             format!(
                 "{} · {}",
@@ -601,7 +610,6 @@ impl Desktop {
             model::title(process),
             Some(subtitle),
             controls.into_any_element(),
-            cx,
         );
         let sum = |col: columns::ProcessColumn| {
             picked
@@ -712,7 +720,7 @@ impl Desktop {
                 .child(self.details_section_title(label("details.section.commandLine")))
                 .child(self.details_code("process-command", command, &mono));
         }
-        if !picked.group && info.is_some_and(|info| !boolean(info, "accessible")) {
+        if !picked.group && info.is_some_and(|info| !info.accessible) {
             body = body.child(
                 div()
                     .mt(px(14.))
@@ -840,6 +848,7 @@ impl Desktop {
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
     pub(in crate::frontend) fn missing_disk_hint(&self, requests: bool) -> String {
+        use argus_service::ServiceState;
         let processes = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
         let bytes = processes.iter().any(|p| {
             p.disk_read.is_some()
@@ -853,30 +862,23 @@ impl Desktop {
                 .as_ref()
                 .is_some_and(|e| e.disk_read_ops_total.is_some())
         });
-        let elevated = self
-            .data
-            .get("info")
-            .is_some_and(|info| boolean(info, "elevated"));
-        let service = self.data.get("privilege").filter(|s| s.is_object());
-        let reason = match service {
+        let info = &self.held.info;
+        let reason = match self.held.privilege.get() {
             // A privileged service from before requests were reported.
             _ if requests && bytes && !ops_total => "requests",
             _ if bytes => "pending",
             None => "unavailable",
-            _ if elevated => "unavailable",
-            Some(service) if text(service, "state") == "notInstalled" => "enable",
+            _ if info.elevated => "unavailable",
+            Some(service) if service.state == ServiceState::NotInstalled => "enable",
             Some(service) => {
-                let version = text(service, "version");
-                let app = self
-                    .data
-                    .get("info")
-                    .map(|info| text(info, "version"))
-                    .unwrap_or_default();
-                if boolean(service, "incompatible")
+                // A version that is not known is not taken for another one.
+                let version = service.version.as_deref().unwrap_or_default();
+                let app = info.version.as_str();
+                if service.incompatible
                     || (!version.is_empty() && !app.is_empty() && version != app)
                 {
                     "update"
-                } else if text(service, "state") == "stopped" && boolean(service, "authorized") {
+                } else if service.state == ServiceState::Stopped && service.authorized {
                     "start"
                 } else {
                     "service"
@@ -1106,7 +1108,6 @@ impl Desktop {
             label("details.exited.title"),
             None,
             close.into_any_element(),
-            cx,
         )
         .items_center()
         .into_any_element()
@@ -1119,7 +1120,6 @@ impl Desktop {
         title: String,
         subtitle: Option<Div>,
         controls: AnyElement,
-        cx: &App,
     ) -> Div {
         div()
             .flex()
@@ -1134,7 +1134,7 @@ impl Desktop {
                     .flex_col()
                     .child(
                         div()
-                            .font_family(theme::display_font(cx))
+                            .font_family(theme::display_font())
                             .text_size(theme::font(18.))
                             .font_weight(theme::LABEL_WEIGHT)
                             .line_height(relative(1.25))
@@ -1216,7 +1216,7 @@ impl Desktop {
             )
             .child(
                 div()
-                    .font_family(theme::display_font(cx))
+                    .font_family(theme::display_font())
                     .text_size(theme::font(18.))
                     .font_features(tabular())
                     .child(value),
@@ -1393,7 +1393,6 @@ impl Desktop {
                 label("details.overview.title"),
                 None,
                 controls,
-                cx,
             )
             .items_center();
         let accent = p.accent;
@@ -1595,7 +1594,7 @@ impl Desktop {
         let key = self
             .process
             .selected
-            .get("processes")
+            .get(&Page::Processes)
             .cloned()
             .unwrap_or_default();
         if self.details_pick(&key).is_some() {
@@ -1932,18 +1931,6 @@ pub(in crate::frontend) fn date_time(unix_ms: f64) -> String {
 /// A drive's capacity in the chosen byte units.
 fn capacity(bytes: f64) -> String {
     ByteUnit::current().capacity(bytes)
-}
-
-fn link_speed(bits_per_second: f64) -> String {
-    if bits_per_second >= 1e9 {
-        let gbps = format!("{:.1}", bits_per_second / 1e9);
-        format!(
-            "{} Gbps",
-            crate::regional::numeric(gbps.trim_end_matches(".0").to_owned())
-        )
-    } else {
-        crate::regional::number!("{:.0} Mbps", (bits_per_second / 1e6).round())
-    }
 }
 
 /// Media and bus of a disk: "SSD (NVMe)".

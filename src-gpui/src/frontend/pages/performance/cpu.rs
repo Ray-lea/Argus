@@ -1,6 +1,7 @@
 //! CPU performance view, core filter menu, overall/logical chart transitions, and core grid.
 use super::super::super::*;
 use super::{MAIN_MIN, cpu_motion, fmt_cache, ghz, kernel_fade, missing};
+use crate::frontend::plain::{PlainStyled as _, plain, plain_text};
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 
 /// Whether the CPU graphs draw kernel time under the usage curves.
@@ -160,13 +161,13 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let logical = self.perf.cpu_mode == "logical";
-        let mut items = ["overall", "logical"]
-            .into_iter()
-            .map(|mode| {
+        let logical = self.perf.cpu_mode == CpuMode::Logical;
+        let mut items = CpuMode::ALL
+            .iter()
+            .map(|&mode| {
                 MenuItem::new(
                     label(&format!("performance.cpu.view.{mode}")),
-                    FrontendAction::CpuMode(mode.into()),
+                    FrontendAction::CpuMode(mode),
                 )
                 .checked(self.perf.cpu_mode == mode)
             })
@@ -212,17 +213,13 @@ impl Desktop {
         let cpu = &hw.cpu;
         let pages = self.segments(
             "cpu-page",
-            ["overview", "details"]
-                .into_iter()
-                .map(|page| {
+            DevicePage::ALL
+                .iter()
+                .map(|&page| {
                     (
                         label(&format!("performance.cpu.page.{page}")),
                         None,
-                        FrontendAction::CpuMode(if page == "details" {
-                            "details".into()
-                        } else {
-                            self.perf.cpu_mode.clone()
-                        }),
+                        FrontendAction::CpuPage(page),
                         self.perf.cpu_page == page,
                     )
                 })
@@ -233,9 +230,8 @@ impl Desktop {
             label("common.resource.cpu"),
             Some(cpu.name.clone()),
             Some(pages),
-            cx,
         )];
-        if self.perf.cpu_page == "details" {
+        if self.perf.cpu_page == DevicePage::Details {
             out.push(self.cpu_details(hw, window, cx));
             return out;
         }
@@ -244,7 +240,7 @@ impl Desktop {
         let kinds = CoreKind::present(cpu);
         let hybrid = !kinds.is_empty();
         let filter = self.core_filter(&kinds);
-        let logical = self.perf.cpu_mode == "logical";
+        let logical = self.perf.cpu_mode == CpuMode::Logical;
         out.push(self.cpu_graphs(logical, hybrid, &filter, window, cx));
         // Live figures.
         let mut stats = vec![
@@ -253,7 +249,6 @@ impl Desktop {
                 format!("{}", f64::from(sys.cpu).round()),
                 Some("%".into()),
                 None,
-                cx,
             ),
             self.stat(
                 label("performance.cpu.speed"),
@@ -264,7 +259,6 @@ impl Desktop {
                     .unwrap_or_else(missing),
                 Some("GHz".into()),
                 None,
-                cx,
             ),
         ];
         if hybrid {
@@ -291,7 +285,6 @@ impl Desktop {
                         ),
                         Some("GHz".into()),
                         None,
-                        cx,
                     ));
                 }
             }
@@ -302,7 +295,6 @@ impl Desktop {
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-                cx,
             ));
         }
         // One power figure, its source named on hover. Graphics power belongs
@@ -313,7 +305,6 @@ impl Desktop {
                 charts::watts(watts),
                 Some("W".into()),
                 None,
-                cx,
             );
             stats.push(self.hinted("cpu-stat-power", Some(label(source)), stat));
         }
@@ -322,13 +313,12 @@ impl Desktop {
             (sys.thread_count, "performance.cpu.threads"),
             (sys.handle_count, "performance.cpu.handles"),
         ] {
-            stats.push(self.stat(label(title), theme::count(f64::from(value)), None, None, cx));
+            stats.push(self.stat(label(title), theme::count(f64::from(value)), None, None));
         }
         stats.push(self.stat_element(
             label("performance.cpu.uptime"),
             self.uptime_value(sys.uptime_ms as f64),
             None,
-            cx,
         ));
         // Specs.
         let base_source = match cpu.base_source {
@@ -942,18 +932,6 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let core_temperatures = self
-            .snapshot
-            .as_deref()
-            .and_then(|snap| snap.hardware.cpu_sensors.as_ref())
-            .map(|sensors| {
-                sensors
-                    .core_temperatures
-                    .iter()
-                    .map(|core| ((core.group, core.processor), f64::from(core.celsius)))
-                    .collect::<HashMap<_, _>>()
-            })
-            .unwrap_or_default();
         let mut grid = div()
             .relative()
             .w_full()
@@ -977,7 +955,6 @@ impl Desktop {
                 hybrid,
                 kernel,
                 interactive,
-                &core_temperatures,
                 cx,
             ));
         }
@@ -1026,7 +1003,6 @@ impl Desktop {
         hybrid: bool,
         kernel: f32,
         interactive: bool,
-        core_temperatures: &HashMap<(u16, u8), f64>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use super::super::super::shift::{Anchor, live};
@@ -1104,76 +1080,30 @@ impl Desktop {
             }
             None => chart,
         };
-        let thread = threads.get(index);
-        let core = thread
-            .map(|t| t.core.to_string())
-            .unwrap_or_else(|| "?".into());
-        let mut tip = match (hybrid, kind) {
-            (false, _) => tr!("performance.cpu.coreTip", index = index, core = core),
-            (_, CoreKind::Performance) => {
-                tr!("performance.cpu.coreTipP", index = index, core = core)
-            }
-            (_, CoreKind::Efficient) => {
-                tr!("performance.cpu.coreTipE", index = index, core = core)
-            }
-            (_, CoreKind::LowPower) => {
-                tr!("performance.cpu.coreTipLp", index = index, core = core)
-            }
-        };
-        if let Some(celsius) =
-            thread.and_then(|t| core_temperatures.get(&(t.group, t.processor)).copied())
-        {
-            tip.push_str(&format!(
-                "\n{}: {} °C",
-                label("common.resource.temperature"),
-                celsius.round()
-            ));
-        }
-        if kernel > 0.
-            && let Some(share) = self
-                .snapshot
-                .as_deref()
-                .and_then(|snap| snap.system.core_kernel.get(index).copied().flatten())
-                .map(f64::from)
-        {
-            tip.push_str(&format!(
-                "\n{}: {}%",
-                label("performance.cpu.kernelTime"),
-                share.round()
-            ));
-        }
         let mhz = hw
             .and_then(|hw| hw.core_mhz.get(index).copied())
             .map(f64::from)
             .unwrap_or(0.);
-        // What the caption leaves out, the tooltip tells, below the
-        // processor's name.
-        let mut left_out = String::new();
-        if caption.row <= px(0.)
-            && let Some(load) = value
-        {
-            left_out.push_str(&format!(
-                "\n{}: {}%",
-                label("performance.cpu.utilization"),
-                load.round()
-            ));
-        }
-        if mhz > 0. && !caption.full {
-            left_out.push_str(&format!(
-                "\n{}: {}",
-                label("performance.cpu.speed"),
-                ghz(mhz)
-            ));
-        }
-        tip.insert_str(tip.find('\n').unwrap_or(tip.len()), &left_out);
-        let name = div()
+        // Twenty and more cards draw their captions with every sample: the
+        // boxes are plain (nothing in them listens), and the tooltip text is
+        // written only when it shows.
+        let tip = CoreTip {
+            snapshot: self.snapshot.clone(),
+            index,
+            hybrid,
+            kind,
+            kernel: kernel > 0.,
+            without_load: caption.row <= px(0.),
+            without_speed: !caption.full,
+        };
+        let name = plain()
             .flex()
             .items_center()
             .gap(px(6.))
             .min_w_0()
             .when(hybrid, |d| {
                 d.child(
-                    div()
+                    plain()
                         .flex_none()
                         .min_w(px(15.))
                         .px(px(3.))
@@ -1184,23 +1114,21 @@ impl Desktop {
                         .font_weight(FontWeight::BOLD)
                         .line_height(px(15.))
                         .text_center()
-                        .child(kind.badge()),
+                        .child(plain_text(kind.badge())),
                 )
             })
             .child(
-                div()
+                plain_text(index.to_string())
                     .text_size(theme::font(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(index.to_string()),
+                    .font_weight(FontWeight::MEDIUM),
             )
             .when(mhz > 0. && caption.detail, |d| {
-                let frequency = div()
+                let frequency = plain_text(ghz(mhz))
                     .ml(px(2.))
                     .min_w_0()
                     .truncate()
                     .text_size(theme::font(11.))
-                    .text_color(p.muted)
-                    .child(ghz(mhz));
+                    .text_color(p.muted);
                 d.child(match &lives {
                     Some(lives) => live(
                         frequency,
@@ -1212,22 +1140,21 @@ impl Desktop {
                     None => frequency.into_any_element(),
                 })
             });
-        let load = div()
+        let load = plain()
             .flex_none()
             .flex()
             .items_baseline()
             .text_size(theme::font(13.))
             .font_weight(FontWeight::SEMIBOLD)
             .map(|d| match value {
-                Some(load) => d.child(format!("{}", load.round())).child(
-                    div()
+                Some(load) => d.child(plain_text(format!("{}", load.round()))).child(
+                    plain_text("%")
                         .ml(px(1.))
                         .text_size(theme::font(10.5))
                         .font_weight(FontWeight::NORMAL)
-                        .text_color(p.muted)
-                        .child("%"),
+                        .text_color(p.muted),
                 ),
-                None => d.child(missing()),
+                None => d.child(plain_text(missing())),
             });
         let (name, load) = match &lives {
             Some(lives) => (
@@ -1248,7 +1175,7 @@ impl Desktop {
             ),
             None => (name.into_any_element(), load.into_any_element()),
         };
-        let head = div()
+        let head = plain()
             .h(header)
             .flex_shrink_0()
             .flex()
@@ -1266,11 +1193,7 @@ impl Desktop {
             if caption.row > px(0.) {
                 head.into_any_element()
             } else {
-                head.absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .into_any_element()
+                head.absolute_top().into_any_element()
             }
         });
         let cell = div()
@@ -1294,7 +1217,7 @@ impl Desktop {
             .child(chart);
         let cell = if interactive {
             cell.id(("core-cell", index))
-                .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                .tooltip(move |window, cx| widgets::tooltip(tip.text(), window, cx))
                 .into_any_element()
         } else {
             cell.into_any_element()
@@ -1308,10 +1231,8 @@ impl Desktop {
         match slot {
             Some(slot) => {
                 let (left, top, width, height) = slot.fractions();
-                div()
-                    .absolute()
-                    .left(relative(left))
-                    .top(relative(top))
+                plain()
+                    .absolute_at(relative(left), relative(top))
                     .w(relative(width))
                     .h(relative(height))
                     .child(cell)
@@ -1319,5 +1240,101 @@ impl Desktop {
             }
             None => cell,
         }
+    }
+}
+
+/// What a logical processor's tooltip tells, written when it shows: its
+/// name and core, what its caption leaves out, its temperature and its
+/// kernel time.
+struct CoreTip {
+    snapshot: Option<Arc<argus_core::Snapshot>>,
+    index: usize,
+    hybrid: bool,
+    kind: CoreKind,
+    /// The kernel time layer is shown.
+    kernel: bool,
+    /// The caption is hidden, its load with it.
+    without_load: bool,
+    /// The caption leaves the frequency out.
+    without_speed: bool,
+}
+
+impl CoreTip {
+    fn text(&self) -> String {
+        let index = self.index;
+        let snapshot = self.snapshot.as_deref();
+        let thread = snapshot.and_then(|snap| snap.hardware.cpu.threads.get(index));
+        let core = thread
+            .map(|t| t.core.to_string())
+            .unwrap_or_else(|| "?".into());
+        let mut tip = match (self.hybrid, self.kind) {
+            (false, _) => tr!("performance.cpu.coreTip", index = index, core = core),
+            (_, CoreKind::Performance) => {
+                tr!("performance.cpu.coreTipP", index = index, core = core)
+            }
+            (_, CoreKind::Efficient) => {
+                tr!("performance.cpu.coreTipE", index = index, core = core)
+            }
+            (_, CoreKind::LowPower) => {
+                tr!("performance.cpu.coreTipLp", index = index, core = core)
+            }
+        };
+        // The last reading of the processor, as a map built from them would hold.
+        let celsius = thread.and_then(|t| {
+            snapshot?
+                .hardware
+                .cpu_sensors
+                .as_ref()?
+                .core_temperatures
+                .iter()
+                .rev()
+                .find(|core| (core.group, core.processor) == (t.group, t.processor))
+                .map(|core| f64::from(core.celsius))
+        });
+        if let Some(celsius) = celsius {
+            tip.push_str(&format!(
+                "\n{}: {} °C",
+                label("common.resource.temperature"),
+                celsius.round()
+            ));
+        }
+        if self.kernel
+            && let Some(share) = snapshot
+                .and_then(|snap| snap.system.core_kernel.get(index).copied().flatten())
+                .map(f64::from)
+        {
+            tip.push_str(&format!(
+                "\n{}: {}%",
+                label("performance.cpu.kernelTime"),
+                share.round()
+            ));
+        }
+        // What the caption leaves out, the tooltip tells, below the
+        // processor's name.
+        let mut left_out = String::new();
+        if self.without_load
+            && let Some(load) = snapshot
+                .and_then(|snap| snap.system.cores.get(index).copied().flatten())
+                .map(f64::from)
+        {
+            left_out.push_str(&format!(
+                "\n{}: {}%",
+                label("performance.cpu.utilization"),
+                load.round()
+            ));
+        }
+        let mhz = snapshot
+            .and_then(|snap| snap.hardware.core_mhz.get(index).copied())
+            .map(f64::from)
+            .unwrap_or(0.);
+        if mhz > 0. && self.without_speed {
+            left_out.push_str(&format!(
+                "\n{}: {}",
+                label("performance.cpu.speed"),
+                ghz(mhz)
+            ));
+        }
+        tip.insert_str(tip.find('\n').unwrap_or(tip.len()), &left_out);
+        tip
     }
 }

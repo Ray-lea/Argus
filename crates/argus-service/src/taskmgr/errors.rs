@@ -267,6 +267,16 @@ impl TaskmgrError {
         }
     }
 
+    pub(super) fn os_code(&self) -> Option<u32> {
+        match self {
+            Self::Service {
+                issue: ServiceIssue::Os { code },
+            } => Some(*code),
+            Self::Io { code, .. } => *code,
+            _ => None,
+        }
+    }
+
     pub(super) fn win(error: windows::core::Error) -> Self {
         let code = error.code().0 as u32;
         if code & 0xFFFF_0000 == 0x8007_0000 {

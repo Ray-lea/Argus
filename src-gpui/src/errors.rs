@@ -4,22 +4,15 @@
 use argus_core::actions::ActionError;
 use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
-use argus_core::tr;
+use argus_core::{os_message, tr};
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
 use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
-use serde_json::Value;
 
+/// Windows's words for a Win32 code in the interface language where Windows
+/// has them, with the code after them; the code alone where the system has
+/// no message for it (`os_message::win32_text`).
 pub(crate) fn win32_message(code: u32) -> String {
-    let raw = windows::core::Error::from_hresult(
-        windows::Win32::Foundation::WIN32_ERROR(code).to_hresult(),
-    )
-    .message();
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        format!("0x{code:08x}")
-    } else {
-        tr!("service.osError", error = trimmed, code = code)
-    }
+    os_message::win32_text(code)
 }
 
 pub(crate) fn format_handle_scan_issue(issue: &HandleScanIssue) -> String {
@@ -46,15 +39,33 @@ pub(crate) fn format_action_error(error: &ActionError) -> Option<String> {
         ActionError::StartupUnavailable => Some(tr!("startup.unavailable")),
         ActionError::StartupChanged => Some(tr!("startup.changed")),
         ActionError::HandleScan(issue) => Some(format_handle_scan_issue(issue)),
-        ActionError::Os(message) => Some(message.clone()),
+        ActionError::Os { code } => Some(hresult_message(*code)),
+        ActionError::Shell { code } => Some(shell_message(*code)),
+        ActionError::DesktopShell => Some(tr!("host.desktopShellTerminate")),
+        ActionError::UnexpectedReply => Some(tr!("host.serviceReply")),
         ActionError::AccessDenied
         | ActionError::NotFound
         | ActionError::Critical
         | ActionError::CriticalityUnknown
         | ActionError::Refused
         | ActionError::StillSuspended
-        | ActionError::UnsupportedPlatform => None,
+        | ActionError::UnsupportedPlatform
+        | ActionError::WindowRejected
+        | ActionError::Failed => None,
     }
+}
+
+/// Windows's own words for an HRESULT with the code after them, as
+/// `windows::core::Error` prints itself; the code alone where the system has
+/// no message for it. Looked up here, so in the interface language where
+/// Windows has it and never in that of the service's account.
+pub(crate) fn hresult_message(code: u32) -> String {
+    os_message::hresult_text(code)
+}
+
+/// A code of `SHFileOperationW`'s own, for which the system has no message.
+fn shell_message(code: u32) -> String {
+    format!("SHFileOperation 0x{code:X}")
 }
 
 pub(crate) fn format_handle_failure(failure: &HandleFailure) -> String {
@@ -75,7 +86,7 @@ pub(crate) fn format_handle_failure(failure: &HandleFailure) -> String {
             ActionError::AccessDenied => tr!("service.handles.accessDenied"),
             ActionError::NotFound => tr!("service.handles.targetGone"),
             ActionError::HandleScan(issue) => format_handle_scan_issue(issue),
-            ActionError::Os(message) => message.clone(),
+            ActionError::Os { code } => hresult_message(*code),
             _ => tr!("service.handles.failed"),
         },
         HandleFailure::ServiceIncomplete { service, local } => {
@@ -120,30 +131,10 @@ fn join_local(note: String, local: Option<&HandleFailure>) -> String {
     }
 }
 
-pub(crate) fn format_handle_failure_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<HandleFailure>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|failure| format_handle_failure(&failure))
-}
-
 pub(crate) fn format_restart_manager_error(error: &RestartManagerError) -> String {
     match error {
         RestartManagerError::Failed => tr!("core.fileLock.restartManagerFailed"),
     }
-}
-
-pub(crate) fn format_restart_manager_error_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<RestartManagerError>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|error| format_restart_manager_error(&error))
 }
 
 pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
@@ -214,16 +205,6 @@ pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     }
 }
 
-pub(crate) fn format_service_issue_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<ServiceIssue>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|issue| format_service_issue(&issue))
-}
-
 pub(crate) fn format_driver_error(error: &DriverError) -> String {
     match error {
         DriverError::Unsupported => {
@@ -242,16 +223,16 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         DriverError::DeviceDisabled => tr!("sensorSetup.deviceDisabled"),
         DriverError::Cancelled => tr!("sensorSetup.cancelled"),
         DriverError::StartTimeout => tr!("sensorSetup.startTimeout"),
-        DriverError::DriverInUse { code } => {
-            format!(
-                "{} {}",
-                tr!("sensorSetup.driverInUse"),
-                win32_message(*code)
-            )
-        }
-        DriverError::Reboot { code: Some(code) } => {
-            format!("{} {}", tr!("sensorSetup.reboot"), win32_message(*code))
-        }
+        DriverError::DriverInUse { code } => tr!(
+            "app.sentences",
+            first = tr!("sensorSetup.driverInUse"),
+            second = win32_message(*code)
+        ),
+        DriverError::Reboot { code: Some(code) } => tr!(
+            "app.sentences",
+            first = tr!("sensorSetup.reboot"),
+            second = win32_message(*code)
+        ),
         DriverError::Reboot { code: None } => tr!("sensorSetup.reboot"),
         DriverError::Service { issue } => format_service_issue(issue),
         DriverError::Text { message } => message.clone(),
@@ -269,16 +250,6 @@ pub(crate) fn format_admin_error(error: &AdminError) -> String {
         AdminError::Service { issue } => format_service_issue(issue),
         AdminError::Text { message } => message.clone(),
     }
-}
-
-pub(crate) fn format_admin_error_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<Option<AdminError>>(value.clone())
-        .ok()
-        .flatten()
-        .map(|error| format_admin_error(&error))
 }
 
 pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
@@ -425,9 +396,17 @@ pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
         Error::ChangedBeforeRestore => tr!("taskManager.changedBeforeRestore"),
         Error::VerifyFailed => tr!("taskManager.verifyFailed"),
         Error::Service { issue } => format_service_issue(issue),
-        Error::Io { message, .. } | Error::Hresult { message, .. } | Error::Text { message } => {
-            message.clone()
+        // The text beside a code was formatted where the error arose, perhaps
+        // in an elevated helper; the code is looked up again here.
+        Error::Io {
+            code: Some(code), ..
+        } => win32_message(*code),
+        Error::Hresult { code, .. } => hresult_message(*code as u32),
+        Error::Io {
+            code: None,
+            message,
         }
+        | Error::Text { message } => message.clone(),
     }
 }
 
@@ -490,13 +469,4 @@ pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
         TaskmgrDetail::Service { issue } => format_service_issue(issue),
         TaskmgrDetail::Text { message } => message.clone(),
     }
-}
-
-pub(crate) fn format_taskmgr_detail_value(value: &Value) -> Option<String> {
-    if let Some(text) = value.as_str() {
-        return Some(text.to_owned());
-    }
-    serde_json::from_value::<TaskmgrDetail>(value.clone())
-        .ok()
-        .map(|detail| format_taskmgr_detail(&detail))
 }
