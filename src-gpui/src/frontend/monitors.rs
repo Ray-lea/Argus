@@ -1219,7 +1219,7 @@ impl Desktop {
             monitor.rows,
             monitor.colored,
             monitor.opacity,
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1273,7 +1273,7 @@ impl Desktop {
             look.rows,
             look.colored,
             look.opacity,
-            family,
+            (family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1332,7 +1332,7 @@ impl Desktop {
             bits,
             ByteUnit::current().key(),
             swapped.clone(),
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
         ));
         if let Some((drawn, previews)) = &self.monitors.format_previews
             && *drawn == key
@@ -1417,7 +1417,7 @@ impl Desktop {
             String::from(look.size),
             look.colored,
             look.opacity,
-            &family,
+            (&family, look.font_weight),
             light,
             scale.to_bits(),
         ));

@@ -386,12 +386,14 @@ pub fn taskbar_preview(
     let chosen = argus_core::monitors::font_family(family).unwrap_or_default();
     PREVIEW_PAINTERS.with_borrow_mut(|painters| {
         painters.retain(|painter| painter.locale_tag == locale);
-        let found = painters
-            .iter()
-            .position(|painter| painter.font == font && painter.chosen == chosen);
+        let found = painters.iter().position(|painter| {
+            painter.font == font
+                && painter.chosen == chosen
+                && painter.font_weight == look.font_weight
+        });
         let painter = match found {
             Some(index) => painters.remove(index),
-            None => taskbar_draw::Painter::new(font, &chosen)?,
+            None => taskbar_draw::Painter::new(font, &chosen, look.font_weight)?,
         };
         painters.push(painter);
         if painters.len() > PREVIEW_PAINTERS_KEPT {

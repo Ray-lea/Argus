@@ -172,8 +172,8 @@ impl From<TrayMenu> for String {
 
 pub use argus_core::monitors::{
     Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
-    MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
+    MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarMonitor,
+    TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
     lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
@@ -452,6 +452,9 @@ impl Settings {
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
         self.taskbar_monitor.font = font_family(&self.taskbar_monitor.font).unwrap_or_default();
+        if !TASKBAR_FONT_WEIGHTS.contains(&self.taskbar_monitor.font_weight) {
+            self.taskbar_monitor.font_weight = 0;
+        }
         // A hand edit to a limit: values that cannot be used, holds on offer
         // nowhere.
         self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
@@ -611,6 +614,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn taskbar_font_weight_defaults_and_accepts_partial_updates() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"fontWeight":350}}"#).unwrap();
+        settings.migrate();
+        assert_eq!(settings.taskbar_monitor.font_weight, 0);
+
+        let mut patch = TaskbarMonitorPatch {
+            font_weight: Some(700),
+            ..Default::default()
+        };
+        assert!(patch.valid());
+        patch.merge(TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        });
+        patch.apply(&mut settings.taskbar_monitor);
+        assert_eq!(settings.taskbar_monitor.font_weight, 700);
+        assert_eq!(settings.taskbar_monitor.rows, 1);
+
+        let invalid = TaskbarMonitorPatch {
+            font_weight: Some(350),
+            ..Default::default()
+        };
+        assert!(!invalid.valid());
+
+        TaskbarMonitorPatch {
+            font_weight: Some(0),
+            ..Default::default()
+        }
+        .apply(&mut settings.taskbar_monitor);
+        assert_eq!(settings.taskbar_monitor.font_weight, 0);
     }
 
     #[test]
@@ -805,6 +842,7 @@ mod tests {
                 names: std::collections::BTreeMap::from([("gpuTemperature".into(), "显卡".into())]),
                 swapped: std::collections::BTreeSet::from(["disk".into()]),
                 font: "Contoso Sans".into(),
+                font_weight: 600,
             },
             ..Settings::default()
         };

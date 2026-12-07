@@ -424,7 +424,7 @@ pub(crate) struct Painter {
     typography: IDWriteTypography,
     /// The capitals' height per pixel of size.
     cap: f32,
-    value_weight: f32,
+    pub font_weight: u16,
     /// The display's alpha correction, as the interface applies it.
     gamma: [f32; 4],
     contrast: f32,
@@ -441,11 +441,7 @@ impl Painter {
     /// A painter for labels `font` pixels high, set in the family `chosen`
     /// when the system has it and it can show the readings, else in the
     /// default (`FAMILIES`).
-    pub fn new(font: i32, chosen: &str) -> Option<Self> {
-        Self::with_weight(font, chosen, VALUE_WEIGHT)
-    }
-
-    fn with_weight(font: i32, chosen: &str, value_weight: f32) -> Option<Self> {
+    pub fn new(font: i32, chosen: &str, font_weight: u16) -> Option<Self> {
         unsafe {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let params: IDWriteRenderingParams1 =
@@ -514,7 +510,7 @@ impl Painter {
                 widths: RefCell::new(HashMap::new()),
                 typography,
                 cap: f32::from(metrics.capHeight) / f32::from(metrics.designUnitsPerEm.max(1)),
-                value_weight,
+                font_weight,
                 gamma: gpui_kit::gpui::get_gamma_correction_ratios(params.GetGamma()),
                 contrast: params.GetGrayscaleEnhancedContrast(),
                 weights,
@@ -531,10 +527,10 @@ impl Painter {
         if let Some(format) = self.formats.borrow().get(&(size, value)) {
             return Some(format.clone());
         }
-        let weight = if value {
-            self.value_weight
-        } else {
-            NAME_WEIGHT
+        let weight = match self.font_weight {
+            0 if value => VALUE_WEIGHT,
+            0 => NAME_WEIGHT,
+            weight => f32::from(weight),
         };
         let format = unsafe {
             let format = self
@@ -1049,6 +1045,22 @@ mod tests {
     use argus_view_logic::heat::Level;
 
     #[test]
+    fn font_weight_applies_to_names_and_values() {
+        let Some(default) = Painter::new(16, "", 0) else {
+            return;
+        };
+        let weights = |painter: &Painter| {
+            [false, true]
+                .map(|value| unsafe { painter.format(16, value).unwrap().GetFontWeight().0 })
+        };
+        assert_eq!(weights(&default), [400, 500]);
+        for weight in [300, 400, 500, 600, 700] {
+            let painter = Painter::new(16, "", weight).unwrap();
+            assert_eq!(weights(&painter), [i32::from(weight); 2]);
+        }
+    }
+
+    #[test]
     fn joined_parts_fill_as_one_shape_with_round_corners() {
         let white = [1., 1., 1.];
         let (width, height) = (48, 24);
@@ -1112,19 +1124,19 @@ mod tests {
     /// default.
     #[test]
     fn text_is_set_in_the_chosen_family_or_else_the_default() {
-        let Some(usual) = Painter::new(16, "") else {
+        let Some(usual) = Painter::new(16, "", 0) else {
             return;
         };
         let widths =
             |painter: &Painter| ["iiii", "MMMM"].map(|text| painter.width(text, 16, false));
         let [narrow, wide] = widths(&usual);
         assert!(narrow < wide, "{narrow} {wide}");
-        let mono = Painter::new(16, " Consolas ").unwrap();
+        let mono = Painter::new(16, " Consolas ", 0).unwrap();
         assert_eq!(mono.chosen, "Consolas");
         let [narrow, wide] = widths(&mono);
         assert_eq!(narrow, wide);
         for missing in ["Contoso Sans", "Wingdings"] {
-            let painter = Painter::new(16, missing).unwrap();
+            let painter = Painter::new(16, missing, 0).unwrap();
             assert_eq!(painter.chosen, missing);
             assert_eq!(widths(&painter), widths(&usual), "{missing}");
         }
@@ -1132,7 +1144,7 @@ mod tests {
 
     #[test]
     fn text_shows_in_its_runs_and_the_rest_keeps_a_trace_of_alpha() {
-        let Some(painter) = Painter::new(16, "") else {
+        let Some(painter) = Painter::new(16, "", 0) else {
             return;
         };
         let groups = vec![Group {
@@ -1284,7 +1296,7 @@ mod tests {
             ),
             network,
         ];
-        let painter = Painter::new(15, "").unwrap();
+        let painter = Painter::new(15, "", 0).unwrap();
         let mut strips = Vec::new();
         for (height, style) in [48, 40].into_iter().flat_map(|height| {
             [

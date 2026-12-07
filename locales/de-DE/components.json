@@ -371,6 +371,16 @@
       "title": "Schriftart",
       "desc": "Schriftart der Taskleistenanzeige, unabhängig von der Schriftart der Oberfläche, für alle vier Stile. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
       "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
+    },
+    "fontWeight": {
+      "title": "Schriftstärke",
+      "desc": "Passt die Schriftstärke der Taskleistenanzeige an. Standardmäßig verwenden Beschriftungen 400 und Werte 500. Eine gewählte Stärke gilt für beide.",
+      "auto": "Standard (400/500)",
+      "light": "Leicht (300)",
+      "regular": "Normal (400)",
+      "medium": "Mittel (500)",
+      "semibold": "Halbfett (600)",
+      "bold": "Fett (700)"
     }
   },
   "planned": {

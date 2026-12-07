@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
-    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, font_family, taskbar_names, taskbar_swapped,
+    Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle,
+    Thresholds, ValueFormat, font_family, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -142,12 +142,16 @@ pub struct TaskbarMonitorPatch {
     pub swap: Option<BTreeMap<String, bool>>,
     /// The family to set the text in; empty for the default.
     pub font: Option<String>,
+    pub font_weight: Option<u16>,
 }
 
 impl TaskbarMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .font_weight
+                .is_none_or(|value| TASKBAR_FONT_WEIGHTS.contains(&value))
             && self
                 .format
                 .is_none_or(|format| (1..=MAX_AVERAGE).contains(&format.average))
@@ -204,6 +208,9 @@ impl TaskbarMonitorPatch {
         }
         if newer.font.is_some() {
             self.font = newer.font;
+        }
+        if newer.font_weight.is_some() {
+            self.font_weight = newer.font_weight;
         }
     }
 
@@ -274,6 +281,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(font) = self.font {
             monitor.font = font_family(&font).unwrap_or_default();
+        }
+        if let Some(weight) = self.font_weight {
+            monitor.font_weight = weight;
         }
     }
 }

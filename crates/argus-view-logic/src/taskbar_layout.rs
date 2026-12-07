@@ -618,6 +618,7 @@ pub struct Look {
     /// How much of the text and tiles shows, percent; one of the
     /// interface's monitor opacities.
     pub opacity: u8,
+    pub font_weight: u16,
 }
 
 impl Default for Look {
@@ -628,6 +629,7 @@ impl Default for Look {
             rows: 2,
             colored: false,
             opacity: 100,
+            font_weight: 0,
         }
     }
 }
@@ -640,6 +642,7 @@ impl From<&TaskbarMonitor> for Look {
             rows: monitor.rows,
             colored: monitor.colored,
             opacity: monitor.opacity,
+            font_weight: monitor.font_weight,
         }
     }
 }

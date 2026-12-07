@@ -1447,7 +1447,9 @@ impl Desktop {
 
     /// The taskbar monitor: on or off, its metrics and where it sits.
     fn taskbar_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        use crate::settings::{TaskbarMonitorPatch, TaskbarPlace, TaskbarSize};
+        use crate::settings::{
+            TASKBAR_FONT_WEIGHTS, TaskbarMonitorPatch, TaskbarPlace, TaskbarSize,
+        };
         let monitor = self.held.settings.taskbar_monitor.clone();
         let command = "set_taskbar_monitor";
         let enabled = self.setting_toggle(
@@ -1551,6 +1553,30 @@ impl Desktop {
             .collect(),
             cx,
         );
+        let weight_labels = ["auto", "light", "regular", "medium", "semibold", "bold"];
+        let font_weight = self.select(
+            "components-taskbar-font-weight",
+            label("components.taskbar.fontWeight.title"),
+            weight_labels
+                .into_iter()
+                .map(|key| label(&format!("components.taskbar.fontWeight.{key}")))
+                .collect(),
+            TASKBAR_FONT_WEIGHTS
+                .iter()
+                .position(|&weight| weight == monitor.font_weight),
+            false,
+            |this, index, window, cx| {
+                this.change_monitor(
+                    crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                        font_weight: Some(TASKBAR_FONT_WEIGHTS[index]),
+                        ..Default::default()
+                    }),
+                    window,
+                    cx,
+                );
+            },
+            cx,
+        );
         let opacity = self.select(
             "components-taskbar-opacity",
             label("components.taskbar.opacity.title"),
@@ -1642,6 +1668,13 @@ impl Desktop {
                 vec![size],
             ),
             self.taskbar_font_setting(cx),
+            self.setting_text(
+                "taskbarFontWeight",
+                "FontSizeIcon",
+                "components.taskbar.fontWeight.title",
+                "components.taskbar.fontWeight.desc",
+                vec![font_weight],
+            ),
             self.setting_text(
                 "taskbarOpacity",
                 "EyeIcon",

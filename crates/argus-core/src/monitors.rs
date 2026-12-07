@@ -625,6 +625,8 @@ impl ValueFormat {
     }
 }
 
+pub const TASKBAR_FONT_WEIGHTS: [u16; 6] = [0, 300, 400, 500, 600, 700];
+
 /// The taskbar monitor: live readings on the primary display's taskbar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -647,6 +649,9 @@ pub struct TaskbarMonitor {
     /// value that does not read (a hand edit) is the default too.
     #[serde(deserialize_with = "lenient_monitor")]
     pub font: String,
+    /// Text weight, with zero keeping the default weights for names and values.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub font_weight: u16,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
@@ -750,6 +755,7 @@ impl Default for TaskbarMonitor {
             style: TaskbarStyle::default(),
             size: TaskbarSize::default(),
             font: String::new(),
+            font_weight: 0,
             rows: 2,
             colored: false,
             opacity: 100,

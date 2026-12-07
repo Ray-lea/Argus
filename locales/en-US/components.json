@@ -371,6 +371,16 @@
       "title": "Font",
       "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
       "unsuitable": "The font {name} cannot show the readings. The default font is in use."
+    },
+    "fontWeight": {
+      "title": "Font weight",
+      "desc": "Adjusts the weight of taskbar monitor text. The default uses 400 for labels and 500 for values. A selected weight applies to both.",
+      "auto": "Default (400/500)",
+      "light": "Light (300)",
+      "regular": "Regular (400)",
+      "medium": "Medium (500)",
+      "semibold": "Semibold (600)",
+      "bold": "Bold (700)"
     }
   },
   "planned": {
