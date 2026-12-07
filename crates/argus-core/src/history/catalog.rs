@@ -186,22 +186,12 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         (
             "cpuTemp",
             "celsius",
-            sensors
-                .and_then(|s| s.package_celsius)
-                .or_else(|| {
-                    sensors.and_then(|s| {
-                        s.core_temperatures
-                            .iter()
-                            .map(|c| c.celsius)
-                            .reduce(f32::max)
-                    })
-                })
-                .map(f64::from),
+            sensors.and_then(|s| s.history_celsius()).map(f64::from),
         ),
         (
             "cpuVoltage",
             "volts",
-            sensors.and_then(|s| s.core_voltage).map(f64::from),
+            sensors.and_then(|s| s.history_voltage()).map(f64::from),
         ),
     ] {
         set(key, unit, "cpu", "", None, value);
@@ -669,6 +659,64 @@ mod tests {
         assert_eq!(points.series["cpuPeak"].low, vec![Some(4.), Some(14.)]);
         assert_eq!(points.series["cpuPeak"].high, vec![Some(9.), Some(19.)]);
         assert_eq!(points.peak, vec![midnight - 5000, midnight + 5000]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cpu_voltage_falls_back_to_smu_average_and_core_vid() {
+        use crate::hardware::{CpuMetricKind, CpuSensorSource, CpuSensors};
+        let dir = temp_dir("cpu-voltage");
+        let base = 20_739 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for frame_index in 0..4i64 {
+            let mut sensors = CpuSensors::default();
+            match frame_index {
+                0 => {
+                    sensors.core_voltage = Some(1.18);
+                    sensors.metric(
+                        CpuMetricKind::CoreSmuVoltage,
+                        Some(1.22),
+                        CpuSensorSource::Smu,
+                    );
+                    sensors.core_vid = Some(1.25);
+                }
+                1 => {
+                    sensors.metric(
+                        CpuMetricKind::CoreSmuVoltage,
+                        Some(1.22),
+                        CpuSensorSource::Smu,
+                    );
+                    sensors.core_vid = Some(1.25);
+                }
+                2 => {
+                    sensors.core_vid = Some(1.15);
+                }
+                _ => {}
+            }
+            for step in 0..5 {
+                let mut s = snapshot(base + frame_index * FRAME_MS + step * 1000, 10.0, vec![]);
+                s.hardware.cpu_sensors = Some(sensors.clone());
+                rec.record(&s);
+            }
+        }
+        // Close the fourth frame.
+        rec.record(&snapshot(base + 4 * FRAME_MS, 10.0, vec![]));
+        drop(rec);
+
+        let points = series(
+            &dir,
+            base,
+            base + 4 * FRAME_MS - 1,
+            FRAME_MS,
+            base,
+            &["cpuVoltage".into()],
+        );
+        let mean: Vec<_> = points.series["cpuVoltage"]
+            .mean
+            .iter()
+            .map(|v| v.map(|x| (x * 100.0).round() / 100.0))
+            .collect();
+        assert_eq!(mean, vec![Some(1.18), Some(1.22), Some(1.15), None]);
         fs::remove_dir_all(dir).unwrap();
     }
 }

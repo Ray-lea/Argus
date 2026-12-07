@@ -36,6 +36,8 @@ pub(super) enum Axis {
     Auto,
     /// 30 °C to a round ten above the highest (60 … 110).
     Temperature,
+    /// 0.6 V to 1.4 V, widened in 0.2 V steps when readings reach past either end.
+    Voltage,
     /// Around zero, as far either way as the furthest value.
     Signed,
     /// From a round value below the lowest count.
@@ -281,6 +283,7 @@ impl Reading {
                 let top = (((high.max(50.) + 4.) / 10.).ceil() * 10.).clamp(60., 110.);
                 (30_f64.min(lowest.unwrap_or(30.)).max(0.), top)
             }
+            Axis::Voltage => voltage_axis_range(lowest, highest),
             Axis::Signed => {
                 let far = high.abs().max(lowest.unwrap_or(0.).abs()).max(1.);
                 let top = self.round_top(far);
@@ -399,6 +402,15 @@ impl Reading {
     }
 }
 
+/// Core voltage spans 0.6–1.4 V by default and widens in 0.2 V steps when a
+/// processor idles lower or boosts higher.
+fn voltage_axis_range(lowest: Option<f64>, highest: Option<f64>) -> (f64, f64) {
+    let low = lowest.map_or(0.6, |v| ((v.min(0.6) * 5.).floor() / 5.).max(0.));
+    let high = highest.unwrap_or(0.);
+    let top = (((high.max(1.3) + 0.04) * 5.).ceil() / 5.).clamp(1.4, 2.5);
+    (low, top.max(low + 0.2))
+}
+
 /// The larger of two values either of which may be unknown.
 fn larger(a: Option<f64>, b: Option<f64>) -> Option<f64> {
     match (a, b) {
@@ -495,7 +507,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
         ("cpuClock", p.cpu_e, Unit::Megahertz, Axis::Auto),
         ("cpuPower", p.group_users[0], Unit::Watts, Axis::Auto),
         ("cpuTemp", p.temperature, Unit::Celsius, Axis::Temperature),
-        ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Fixed(0.6, 1.4)),
+        ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Voltage),
     ] {
         let mut reading =
             Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis).process("cpu");
@@ -1049,6 +1061,9 @@ pub(super) enum SensorsDown {
     /// `performance.cpu.sensorState` (the privileged service stopped or
     /// missing, the driver unavailable).
     State(&'static str),
+    /// The sensor subsystem is ready, yet this specific metric is unavailable
+    /// on the current processor.
+    ReadingUnavailable,
 }
 
 /// What keeps the kernel sensors from giving readings, from whether this
@@ -1079,7 +1094,16 @@ pub(super) fn sensors_down(
 
 #[cfg(test)]
 mod tests {
-    use super::{SensorsDown, device_of, sensors_down};
+    use super::{SensorsDown, device_of, sensors_down, voltage_axis_range};
+
+    #[test]
+    fn voltage_axis_defaults_to_core_band_and_widens_for_idle_and_boost() {
+        assert_eq!(voltage_axis_range(None, None), (0.6, 1.4));
+        assert_eq!(voltage_axis_range(Some(0.78), Some(1.32)), (0.6, 1.4));
+        assert_eq!(voltage_axis_range(Some(0.78), Some(1.45)), (0.6, 1.6));
+        assert_eq!(voltage_axis_range(Some(0.51), Some(1.25)), (0.4, 1.4));
+        assert_eq!(voltage_axis_range(Some(0.51), Some(1.48)), (0.4, 1.6));
+    }
 
     #[test]
     fn sensors_are_down_when_off_or_failing_but_not_while_coming() {
