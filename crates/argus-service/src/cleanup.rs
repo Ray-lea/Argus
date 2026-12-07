@@ -177,11 +177,11 @@ impl Directory {
         }
     }
 
-    pub(crate) fn remove_file(&self, name: &str) -> Result<()> {
+    fn open_for_removal(&self, name: &str) -> Result<Option<Handle>> {
         // Like DeleteFile, removes a leaf link itself. Never open or truncate
         // its target, and never recurse into a directory with a matching
         // filename.
-        let file = match open_in(
+        match open_in(
             self.folder()?,
             Self::leaf(name)?,
             DELETE,
@@ -189,11 +189,35 @@ impl Directory {
             FILE_OPEN,
             FILE_NON_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT,
         ) {
-            Ok(file) => file,
-            Err(2 | 3) => return Ok(()),
-            Err(code) => return Err(code),
-        };
-        delete(&file, true)
+            Ok(file) => Ok(Some(file)),
+            Err(2 | 3) => Ok(None),
+            Err(code) => Err(code),
+        }
+    }
+
+    pub(crate) fn remove_file(&self, name: &str) -> Result<()> {
+        if let Some(file) = self.open_for_removal(name)? {
+            delete(&file, true)?;
+        }
+        Ok(())
+    }
+
+    /// A sharing violation on any old installation file must leave all of
+    /// them available if the user cancels. Keep delete access until removal.
+    pub(crate) fn remove_install_files<'a>(
+        &self,
+        names: &[&'a str],
+    ) -> std::result::Result<(), (&'a str, u32)> {
+        let mut files = Vec::with_capacity(names.len());
+        for &name in names {
+            if let Some(file) = self.open_for_removal(name).map_err(|code| (name, code))? {
+                files.push((name, file));
+            }
+        }
+        for (name, file) in files {
+            delete(&file, true).map_err(|code| (name, code))?;
+        }
+        Ok(())
     }
 
     /// Takes part in a management lock that other helpers hold as an
