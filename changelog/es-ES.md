@@ -89,7 +89,7 @@ La [guía de uso](https://github.com/Ray-lea/Argus/blob/main/docs/guide/settings
 ### Otros cambios
 
 - **Marco de interfaz**: GPUI Kit se actualiza a 0.12.0 y GPUI a 0.3.15. Las ventanas en otros escritorios virtuales pausan el dibujo y se redibujan en el siguiente refresco de pantalla al volver. Al mover la selección de una tabla con el teclado, la fila o columna de destino queda a la vista. Al comparar compilaciones de distribución antes y después de actualizar solo el marco, el tiempo de CPU al desplazar rápidamente las gráficas y la página del historial bajó aproximadamente un 20 %.
-- **Dependencias**: La biblioteca de interfaces de Windows `windows` se actualiza a 0.101.0 y heapless a 0.9.4. Esta última corrige los nueve avisos de seguridad de memoria de RUSTSEC-2026-0574 a RUSTSEC-2026-0582. Las actualizaciones se instalan con Argus sin pasos adicionales.
+- **Dependencias**: La biblioteca de interfaces de Windows `windows` se actualiza a 0.101.0 y heapless a 0.9.4. Esta última corrige los nueve avisos de seguridad de memoria de RUSTSEC-2026-0574 a RUSTSEC-2026-0582. La biblioteca de análisis de JSON serde_json se actualiza a la versión 1.0.157 para corregir dos problemas de seguridad. Las actualizaciones se instalan con Argus sin pasos adicionales.
 
 ### Notas de actualización
 

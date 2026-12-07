@@ -89,7 +89,7 @@ Die [Anleitung](https://github.com/Ray-lea/Argus/blob/main/docs/guide/settings/a
 ### Sonstiges
 
 - **Oberflächen-Framework**: GPUI Kit wurde auf 0.12.0 und GPUI auf 0.3.15 aktualisiert. Fenster auf anderen virtuellen Desktops pausieren das Zeichnen und werden bei der Rückkehr mit der nächsten Bildschirmaktualisierung neu gezeichnet. Bei Auswahlwechseln per Tastatur in Tabellen scrollt die Zielzeile oder -spalte ins Bild. Im isolierten Vergleich der Release-Builds vor und nach dem Framework-Update sank die CPU-Zeit beim schnellen Verschieben und Scrollen im Verlauf um rund 20 %.
-- **Abhängigkeiten**: Die Windows-Schnittstellenbibliothek `windows` wurde auf 0.101.0 aktualisiert. heapless 0.9.4 behebt die neun in RUSTSEC-2026-0574 bis RUSTSEC-2026-0582 gemeldeten Speichersicherheitsprobleme. Die Updates werden mit Argus installiert und erfordern keine gesonderten Schritte.
+- **Abhängigkeiten**: Die Windows-Schnittstellenbibliothek `windows` wurde auf 0.101.0 aktualisiert. heapless 0.9.4 behebt die neun in RUSTSEC-2026-0574 bis RUSTSEC-2026-0582 gemeldeten Speichersicherheitsprobleme. Der JSON-Parser serde_json wurde auf Version 1.0.157 aktualisiert, die zwei gemeldete Sicherheitsprobleme behebt. Die Updates werden mit Argus installiert und erfordern keine gesonderten Schritte.
 
 ### Hinweise zur Aktualisierung
 

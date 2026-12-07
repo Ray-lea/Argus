@@ -89,7 +89,7 @@ Le [guide d’utilisation](https://github.com/Ray-lea/Argus/blob/main/docs/guide
 ### Autres changements
 
 - **Bibliothèques d’interface**: GPUI Kit passe à la version 0.12.0 et GPUI à la version 0.3.15. Les fenêtres situées sur un autre bureau virtuel suspendent leur dessin et sont redessinées au rafraîchissement d’écran suivant le retour. Déplacer la sélection au clavier dans un tableau amène la ligne ou la colonne cible à l’écran. En comparant des versions de production avant et après la seule mise à niveau de ces bibliothèques, le temps CPU a baissé d’environ 20 % lors des déplacements et défilements rapides dans l’historique.
-- **Dépendances**: La bibliothèque d’interfaces Windows `windows` passe à la version 0.101.0. heapless passe à la version 0.9.4 et corrige les problèmes de sûreté mémoire des neuf avis RUSTSEC-2026-0574 à RUSTSEC-2026-0582. Ces mises à jour sont installées avec Argus, sans intervention distincte.
+- **Dépendances**: La bibliothèque d’interfaces Windows `windows` passe à la version 0.101.0. heapless passe à la version 0.9.4 et corrige les problèmes de sûreté mémoire des neuf avis RUSTSEC-2026-0574 à RUSTSEC-2026-0582. La bibliothèque d’analyse JSON serde_json passe à la version 1.0.157 pour corriger deux problèmes de sécurité signalés. Ces mises à jour sont installées avec Argus, sans intervention distincte.
 
 ### Remarques sur la mise à jour
 

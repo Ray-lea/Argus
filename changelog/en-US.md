@@ -89,7 +89,7 @@ The [user guide](https://github.com/Ray-lea/Argus/blob/main/docs/guide/settings/
 ### Other
 
 - **Interface framework**: GPUI Kit is updated to 0.12.0 and GPUI to 0.3.15. Windows on other virtual desktops pause drawing and redraw on the next screen refresh upon return. Moving a selection in a table with the keyboard scrolls the target row or column into view. In release builds compared before and after the framework upgrade alone, CPU time fell by about 20% when rapidly panning and scrolling History.
-- **Dependencies**: The `windows` interface library is updated to 0.101.0. heapless is updated to 0.9.4, addressing nine memory safety advisories from RUSTSEC-2026-0574 through RUSTSEC-2026-0582. These updates are installed with Argus and require no separate action.
+- **Dependencies**: The `windows` interface library is updated to 0.101.0. heapless is updated to 0.9.4, addressing nine memory safety advisories from RUSTSEC-2026-0574 through RUSTSEC-2026-0582. The JSON parser serde_json is updated to 1.0.157 to fix two reported security issues. These updates are installed with Argus and require no separate action.
 
 ### Upgrading
 
