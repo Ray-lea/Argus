@@ -96,10 +96,8 @@ impl Family {
 }
 
 fn folded(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect()
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    crate::search_fold::fold(&compact)
 }
 
 /// Sorts families by the name shown, with `compare` (the interface

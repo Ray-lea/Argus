@@ -9,14 +9,14 @@
 pub fn parse_query(query: &str) -> Vec<String> {
     query
         .split_whitespace()
-        .map(str::to_lowercase)
+        .map(crate::search_fold::fold)
         .filter(|token| !token.is_empty())
         .collect()
 }
 
-/// Normalizes one searchable string into `(lowercased, compact_without_whitespace)`.
+/// Normalizes one searchable string into `(folded, compact_without_whitespace)`.
 fn normalize_text(text: &str) -> (String, Option<String>) {
-    let lower = text.to_lowercase();
+    let lower = crate::search_fold::fold(text);
     if lower.chars().any(char::is_whitespace) {
         let compact: String = lower.chars().filter(|ch| !ch.is_whitespace()).collect();
         (lower, Some(compact))
@@ -110,5 +110,13 @@ mod tests {
             &card
         ));
         assert!(!card_matches(&parse_query("更新"), "启动与后台", &card));
+    }
+
+    #[test]
+    fn turkish_dotted_capital_i_matches_a_plain_i() {
+        let card = terms(&["Ayrıcalıklı hizmet", "İşlem önceliklerini değiştirir."]);
+        assert!(card_matches(&parse_query("izin"), "İzinler", &card));
+        assert!(card_matches(&parse_query("işlem"), "İzinler", &card));
+        assert!(card_matches(&parse_query("AYRICALIKLI"), "İzinler", &card));
     }
 }

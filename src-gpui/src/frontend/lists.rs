@@ -234,7 +234,7 @@ fn connection_order(c: &Connection, column: tables::ConnectionSort, owners: &Own
 /// The rows of a service, startup or connection list, in the page's order with
 /// pinned rows first, as the tables show them.
 pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners) -> Vec<Row> {
-    let query = spec.query.trim().to_lowercase();
+    let query = argus_view_logic::search_fold::fold(spec.query.trim());
     let number_query = query.parse::<u64>().ok();
     let contains = |value: &str| model::contains_folded(value, &query);
     let column = spec.sort.map(|sort| sort.key);

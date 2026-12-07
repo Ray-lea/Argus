@@ -301,7 +301,7 @@ pub(super) fn group_rows(
         Some(group) => scoped_key(&key, &group.id),
         None => key,
     };
-    let query = options.query.trim().to_lowercase();
+    let query = crate::search_fold::fold(options.query.trim());
     let numeric = !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit());
     let matches = |p: &ProcessRow| {
         let contains = |value: &str| super::contains_folded(value, &query);

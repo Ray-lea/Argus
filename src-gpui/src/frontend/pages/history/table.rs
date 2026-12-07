@@ -691,7 +691,7 @@ impl Desktop {
             .overlay
             .inputs
             .get("historySearch")
-            .map(|input| input.read(cx).value().trim().to_lowercase())
+            .map(|input| argus_view_logic::search_fold::fold(input.read(cx).value().trim()))
             .unwrap_or_default();
         let searching = !search.is_empty();
         // The order survives restarts (`tableSort.history`).
