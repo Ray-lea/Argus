@@ -119,23 +119,21 @@ pub fn target(key: usize, current: Point<Pixels>) -> Point<Pixels> {
 }
 
 /// Base offset for a wheel step of `delta`: a running glide's target along axes
-/// continuing in the same direction, or its current animated position along axes
-/// where `delta` opposes remaining travel.
+/// continuing in the same direction, or the last painted position on reversal.
 pub fn step_from(key: usize, current: Point<Pixels>, delta: Point<Pixels>) -> Point<Pixels> {
-    let now = Instant::now();
     GLIDES.with_borrow(|glides| match glides.get(&key) {
         Some(glide) if glide.written == current => {
-            let pos = glide.value(now);
-            let axis = |at: Pixels, to: Pixels, step: Pixels| {
-                if f32::from(to - at) * f32::from(step) < 0. {
+            let travel = glide.to - glide.from;
+            let axis = |at: Pixels, to: Pixels, travel: Pixels, step: Pixels| {
+                if f32::from(travel) * f32::from(step) < 0. {
                     at
                 } else {
                     to
                 }
             };
             point(
-                axis(pos.x, glide.to.x, delta.x),
-                axis(pos.y, glide.to.y, delta.y),
+                axis(current.x, glide.to.x, travel.x, delta.x),
+                axis(current.y, glide.to.y, travel.y, delta.y),
             )
         }
         _ => current,
@@ -149,10 +147,20 @@ pub fn glide_to(key: usize, current: Point<Pixels>, to: Point<Pixels>) {
     GLIDES.with_borrow_mut(|glides| {
         let (from, velocity) = match glides.get(&key) {
             Some(glide) if glide.written == current => {
-                let from = glide.value(now);
+                // Keep inter-frame progress only along the path from the last
+                // paint to the new target. The old curve may have run far past
+                // the visible offset since the last frame.
+                let pos = glide.value(now);
+                let axis = |pos: Pixels, at: Pixels, to: Pixels| pos.clamp(at.min(to), at.max(to));
+                let from = point(axis(pos.x, current.x, to.x), axis(pos.y, current.y, to.y));
                 let velocity = glide.velocity(now);
                 let distance = major(to - from);
-                (from, if velocity * distance > 0. { velocity } else { 0. })
+                let velocity = if velocity * distance > 0. {
+                    velocity
+                } else {
+                    0.
+                };
+                (from, velocity)
             }
             _ => (current, 0.),
         };

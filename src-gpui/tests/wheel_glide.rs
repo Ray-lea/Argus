@@ -358,6 +358,8 @@ fn div_wheel_reversal_mid_glide_discards_windup_and_stays_monotonic() {
     let at_turn = scroll.offset().y;
     assert!(scroll.wheel_target().y < at_turn - px(300.));
 
+    // Input can arrive between paints. The last frame is still on screen.
+    std::thread::sleep(std::time::Duration::from_millis(20));
     visual.simulate_event(ScrollEvent {
         position: point(px(50.), px(25.)),
         delta: ScrollDelta::Lines(point(0., 3.)),
@@ -366,7 +368,10 @@ fn div_wheel_reversal_mid_glide_discards_windup_and_stays_monotonic() {
         source: ScrollSource::Pointer,
     });
     let target = scroll.wheel_target().y;
-    assert!(target > at_turn);
+    assert!(
+        (target - at_turn - px(100.)).abs() < px(0.01),
+        "reversed notch did not start at the last paint: offset={at_turn:?}, target={target:?}"
+    );
     let mut prev = at_turn;
     for _ in 0..10 {
         std::thread::sleep(std::time::Duration::from_millis(8));
