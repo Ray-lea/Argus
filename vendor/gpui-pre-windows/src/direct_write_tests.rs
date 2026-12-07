@@ -385,6 +385,11 @@ fn right_to_left_edge_cases() -> Result<()> {
         assert!(end - start <= wrap_width, "{start:?}..{end:?}");
         start = end;
     }
+    // Each row starts at its first character in the text, not at its
+    // boundary glyph, which right to left is its last.
+    let text = "אבג דהו";
+    let lines = shape(text, Some(px(30.0)))?;
+    assert_eq!(lines[0].row_start_indices(), vec!["אבג ".len()]);
     Ok(())
 }
 

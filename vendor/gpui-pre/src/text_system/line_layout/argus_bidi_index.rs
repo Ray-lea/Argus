@@ -116,3 +116,33 @@ impl WrappedLineLayout {
         ))
     }
 }
+
+impl WrappedLineLayout {
+    /// The byte where each wrapped row after the first starts in the text:
+    /// the smallest index among its glyphs. A row's wrap boundary is its
+    /// leftmost glyph, which in right-to-left text is its last character.
+    pub fn row_start_indices(&self) -> Vec<usize> {
+        let layout = &self.unwrapped_layout;
+        let glyphs = layout.runs.iter().enumerate().flat_map(|(run_ix, run)| {
+            run.glyphs
+                .iter()
+                .enumerate()
+                .map(move |(glyph_ix, glyph)| ((run_ix, glyph_ix), glyph.index))
+        });
+        let mut starts = vec![usize::MAX; self.wrap_boundaries.len()];
+        for (at, index) in glyphs {
+            let row = self
+                .wrap_boundaries
+                .iter()
+                .take_while(|boundary| (boundary.run_ix, boundary.glyph_ix) <= at)
+                .count();
+            if let Some(start) = row.checked_sub(1).and_then(|row| starts.get_mut(row)) {
+                *start = (*start).min(index);
+            }
+        }
+        starts
+            .into_iter()
+            .map(|start| start.min(layout.len))
+            .collect()
+    }
+}
