@@ -4,7 +4,7 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
-## [0.8.0] - 2026-12-05
+## [0.8.0](https://github.com/Ray-lea/Argus/compare/v0.7.0...v0.8.0) - 2026-12-07
 
 v0.8.0 introduces AI access, disabled by default. When enabled, local AI clients can use MCP to query the process, performance, history, service and startup data collected by Argus. This read-only access can help identify the causes of slowdowns, high resource usage and heat. In-app updates now use a post-quantum ML-DSA-65 signature alongside Ed25519 to verify the origin and integrity of installers and release notes. In this release, the Ed25519 signature still determines whether an update is installed. Argus writes the post-quantum verification result to the diagnostic log. Future versions will require both signatures to pass, so even a quantum computer capable of breaking Ed25519 could not forge an update with that signature alone.
 

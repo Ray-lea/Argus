@@ -4,7 +4,7 @@
 
 Modifications visibles par les utilisateurs dans chaque version d’Argus. Les numéros de version suivent la [gestion sémantique de version](https://semver.org/lang/fr/). Ce fichier est traduit du [journal des modifications en chinois simplifié](zh-CN.md), auquel il correspond entrée par entrée.
 
-## [0.8.0] - 2026-12-05
+## [0.8.0](https://github.com/Ray-lea/Argus/compare/v0.7.0...v0.8.0) - 2026-12-07
 
 La version v0.8.0 introduit l’accès IA, désactivé par défaut. Une fois cet accès activé, les clients d’IA locaux peuvent interroger en lecture seule, via MCP, les données recueillies par Argus sur les processus, les performances, l’historique, les services et le démarrage pour rechercher les causes de ralentissements, d’une forte utilisation des ressources ou d’un échauffement. Pour les mises à jour depuis l’application, une signature postquantique ML-DSA-65 complète la signature Ed25519 pour vérifier l’origine et l’intégrité des programmes d’installation et des notes de version. Dans cette version, la décision d’installer une mise à jour dépend toujours de la signature Ed25519. Le résultat de la vérification postquantique est consigné dans le journal de diagnostic. Les versions ultérieures exigeront la validation des deux signatures. Même si un ordinateur quantique parvenait à casser Ed25519, cette seule signature ne permettrait alors pas de falsifier une mise à jour.
 

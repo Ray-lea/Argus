@@ -4,7 +4,7 @@
 
 Cambios visibles para el usuario en cada versión de Argus. La numeración sigue el [versionado semántico](https://semver.org/lang/es/). Este archivo es una traducción del [registro de cambios en chino simplificado](zh-CN.md), con correspondencia entrada por entrada.
 
-## [0.8.0] - 2026-12-05
+## [0.8.0](https://github.com/Ray-lea/Argus/compare/v0.7.0...v0.8.0) - 2026-12-07
 
 La versión v0.8.0 incorpora el acceso de IA, desactivado de forma predeterminada. Al activarlo, los clientes de IA locales pueden consultar mediante MCP, en modo de solo lectura, los datos de procesos, rendimiento, historial, servicios y elementos de inicio que recoge Argus para investigar ralentizaciones, consumos elevados y calentamiento. Las actualizaciones desde la aplicación añaden una firma poscuántica ML-DSA-65 a la firma Ed25519 para verificar el origen y la integridad de los instaladores y las notas de la versión. En esta versión, la instalación sigue dependiendo de la firma Ed25519. El resultado de verificar la firma poscuántica se guarda en el registro de diagnóstico. Las versiones posteriores exigirán que se verifiquen ambas firmas, por lo que, aunque un ordenador cuántico logre romper Ed25519, esa firma por sí sola no bastará para falsificar una actualización.
 
