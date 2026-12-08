@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const workflow = readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8");
+const wingetWorkflow = readFileSync(new URL("../../.github/workflows/winget.yml", import.meta.url), "utf8");
 
 // The update signing secrets, as GitHub expressions name them: `secrets.NAME`
 // or `secrets['NAME']`, in any case.
@@ -99,4 +100,20 @@ test("the release signing keys reach only the step that runs the prebuilt signer
   }
   const checks = build.flatMap((step, at) => (step.run.some((line) => /\brelease\.mjs\s+check-signature\b/.test(line)) ? [at] : []));
   assert(checks.length && checks.every((at) => at > signing), "the signature checks must come after the signing step");
+});
+
+test("the WinGet publishing workflow stays isolated from signing keys, pins actions, and publishes stable releases only", () => {
+  assert.equal(keys(wingetWorkflow).length, 0, "winget.yml must never touch update signing secrets");
+  for (const match of wingetWorkflow.matchAll(/\buses:\s*([^\s#]+)/g)) {
+    const ref = match[1];
+    assert.match(ref, /@[0-9a-f]{40}$/, `winget.yml action is not pinned to a commit SHA: ${ref}`);
+  }
+  assert.match(
+    workflow,
+    /\bwinget:\s*\r?\n\s+needs:\s*publish\r?\n\s+if:\s*\$\{\{\s*!contains\(github\.ref_name,\s*'-'\)\s*&&\s*vars\.ARGUS_WINGET_PUBLISH\s*==\s*'true'\s*\}\}/,
+    "release.yml must gate winget submission on publish, stable tags, and ARGUS_WINGET_PUBLISH",
+  );
+  // WINGET_GITHUB_TOKEN appears only in workflow_call declaration, boolean check, and the submit step.
+  const tokenRefs = [...wingetWorkflow.matchAll(/secrets\.WINGET_GITHUB_TOKEN/g)];
+  assert.equal(tokenRefs.length, 2, "WINGET_GITHUB_TOKEN should only be referenced by the preflight check and submit step");
 });
