@@ -635,7 +635,7 @@ impl Default for Look {
             size: TaskbarSize::default(),
             rows: 2,
             colored: false,
-            label_color_mode: ColorMode::Style,
+            label_color_mode: ColorMode::Device,
             label_color: [0, 0, 0],
             value_color_mode: ColorMode::System,
             value_color: [0x1F, 0x9D, 0x55],
@@ -777,15 +777,12 @@ fn figure_from(
     }
 }
 
-pub(super) fn label_paint(look: Look, tone: Tone, default_ink: bool) -> (Paint, Shade) {
+pub(super) fn label_paint(look: Look, tone: Tone) -> (Paint, Shade) {
     match look.label_color_mode {
         ColorMode::System => (Paint::Ink, Shade::Full),
         ColorMode::Custom => (Paint::Custom(look.label_color), Shade::Full),
-        ColorMode::Style if default_ink => (Paint::Ink, Shade::Name),
-        ColorMode::Style | ColorMode::Device if tone != Tone::Plain => {
-            (Paint::Tone(tone), Shade::Full)
-        }
-        ColorMode::Style | ColorMode::Device => (Paint::Ink, Shade::Name),
+        ColorMode::Device if tone != Tone::Plain => (Paint::Tone(tone), Shade::Full),
+        ColorMode::Device => (Paint::Ink, Shade::Name),
     }
 }
 
@@ -799,7 +796,7 @@ pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
         look.value_color_mode
     };
     match effective_mode {
-        ColorMode::System | ColorMode::Style => Paint::Ink,
+        ColorMode::System => Paint::Ink,
         ColorMode::Device if tone != Tone::Plain => Paint::Tone(tone),
         ColorMode::Device => Paint::Ink,
         ColorMode::Custom => Paint::Custom(look.value_color),
@@ -1302,7 +1299,7 @@ fn labels(
                 // figure's name. A reading of no device (an uptime) has no
                 // colour to take: its name stays a plain one's quieter ink,
                 // apart from its value of the same size.
-                let (paint, shade) = label_paint(look, group.tone, false);
+                let (paint, shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: tag.clone(),
                     x,
@@ -1368,7 +1365,7 @@ fn curves(
                 ));
                 let width = inside + name + px(9.) + room + inside;
                 let baseline = top + px(15.);
-                let (tag_paint, tag_shade) = label_paint(look, group.tone, true);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x: x + inside,
@@ -1411,7 +1408,7 @@ fn curves(
                 let width = inside + marks + px(6.) + room + inside;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = top + [px(13.), px(26.)][row];
-                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, false);
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x: x + inside,
@@ -1494,7 +1491,7 @@ fn capsules(
             [cell] => {
                 let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
                 x += dot + px(5.);
-                let (tag_paint, tag_shade) = label_paint(look, group.tone, true);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x,
@@ -1525,7 +1522,7 @@ fn capsules(
                     if row > 0 {
                         x += px(8.);
                     }
-                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, false);
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
@@ -1606,7 +1603,7 @@ fn figures(
                     figure_width(fonts, &cell.widest, large, unit),
                 );
                 let width = fonts.width(cell.tag(), name_size, false).max(room);
-                let (tag_paint, tag_shade) = label_paint(look, group.tone, false);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 // In its device's colour even when the value is amber.
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
@@ -1652,7 +1649,7 @@ fn figures(
                 let width = marks + px(4.) + room;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = middle + [-px(3.), px(14.)][row];
-                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, false);
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
@@ -2417,12 +2414,12 @@ mod tests {
 
         let groups = [single("CPU", "1%")];
         for style in [Style::Curves, Style::Capsules] {
-            let previous = look(style);
-            let colored = Look {
-                label_color_mode: ColorMode::Device,
-                ..previous
+            let colored = look(style);
+            let monochrome = Look {
+                label_color_mode: ColorMode::System,
+                ..colored
             };
-            for (look, expected) in [(previous, Paint::Ink), (colored, Paint::Tone(Tone::Cpu))] {
+            for (look, expected) in [(monochrome, Paint::Ink), (colored, Paint::Tone(Tone::Cpu))] {
                 let horizontal = lay_out(&groups, 48, 1., look, &Even, None);
                 let vertical = super::lay_out_column(&groups, 48, 1., look, &Even, None, 240);
                 for layout in [horizontal, vertical] {

@@ -1608,7 +1608,6 @@ impl Desktop {
         let label_color_mode = self.segments(
             "setting-taskbarLabelColor",
             [
-                (ColorMode::Style, "default"),
                 (ColorMode::System, "system"),
                 (ColorMode::Device, "device"),
                 (ColorMode::Custom, "custom"),

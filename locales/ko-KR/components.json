@@ -259,7 +259,6 @@
     "labelColor": {
       "title": "이름 색상",
       "desc": "CPU, 메모리, GPU 등 장치 이름의 색상입니다. 임계값은 이름 색상에 영향을 주지 않습니다.",
-      "default": "기본값",
       "system": "단색",
       "device": "장치별 색상",
       "custom": "사용자 지정",

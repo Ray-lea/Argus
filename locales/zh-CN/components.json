@@ -259,7 +259,6 @@
     "labelColor": {
       "title": "标签颜色",
       "desc": "仅控制 CPU、内存、GPU 等标签文字的颜色，不随阈值变色。",
-      "default": "默认",
       "system": "单色",
       "device": "彩色",
       "custom": "自定义",

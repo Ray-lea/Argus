@@ -259,7 +259,6 @@
     "labelColor": {
       "title": "ラベルの色",
       "desc": "CPU、メモリ、GPU などのラベルの色です。しきい値はラベルの色に影響しません。",
-      "default": "既定",
       "system": "単色",
       "device": "デバイス別",
       "custom": "カスタム",

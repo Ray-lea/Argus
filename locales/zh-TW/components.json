@@ -259,7 +259,6 @@
     "labelColor": {
       "title": "標籤顏色",
       "desc": "CPU、記憶體、GPU 等裝置標籤的顏色。閾值不影響標籤顏色。",
-      "default": "預設",
       "system": "單色",
       "device": "依裝置上色",
       "custom": "自訂",

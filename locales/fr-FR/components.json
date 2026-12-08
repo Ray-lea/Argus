@@ -259,7 +259,6 @@
     "labelColor": {
       "title": "Couleur des libellés",
       "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
-      "default": "Par défaut",
       "system": "Monochrome",
       "device": "Par périphérique",
       "custom": "Personnalisé",
