@@ -36,7 +36,7 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
-[Özellikler](#-özellikler) · [İndir](#-indir) · [Kaynaktan derle](#-kaynaktan-derle) · [Klavye kısayolları](#-klavye-kısayolları) · [Belgeler](#-belgeler) · [Topluluk](#-topluluk)
+[Özellikler](#-özellikler) · [İndir](#download) · [Kaynaktan derle](#-kaynaktan-derle) · [Klavye kısayolları](#-klavye-kısayolları) · [Belgeler](#-belgeler) · [Topluluk](#-topluluk)
 
 </div>
 
@@ -122,6 +122,8 @@ Yapay zekâ istemcileri yalnızca veri okuyabilir: işlemleri sonlandıramaz vey
 
 <sub>README'nin izin verdiği alan ve görsel biçimleri nedeniyle yukarıdaki demolar, örnek işlemler ve verilerle hazırlanmış Argus arayüzünün sadeleştirilmiş yeniden çizimleridir. Yalnızca referans amaçlıdır; esas alınan uygulamanın kendisidir.</sub>
 
+<a id="download"></a>
+
 ## 📦 İndir
 
 En son kararlı sürümü ve SHA-256 sağlama toplamlarını [resmî indirme sayfasından](https://argustask.com/tr/download/) edinin. Tüm sürümler [GitHub Releases](https://github.com/Ray-lea/Argus/releases) üzerinde mevcuttur.
@@ -174,7 +176,7 @@ Tam kısayol listesi **Ayarlar → Klavye kısayolları → Kısayolları görü
 
 ## 📚 Belgeler
 
-Resmî belgeler İngilizce (`docs-en/`) ve Çince (`docs/`) olarak sunulmaktadır; [çevrimiçi belgeler](https://argustask.com/tr/docs/) (hem kararlı hem geliştirme sürümleri) de mevcuttur.
+Resmî belgeler İngilizce (`docs-en/`) ve Çince (`docs/`) olarak sunulmaktadır; [çevrimiçi belgeler](https://argustask.com/en/docs/) (hem kararlı hem geliştirme sürümleri) de mevcuttur.
 
 | Belge | Genel bakış |
 | --- | --- |
