@@ -338,8 +338,9 @@ fn write_failure_actions(service: &Service) {
             argus_core::diagnostics::code(win(error)),
         );
     }
-    // The flag takes effect the next time the system is started, so until that
-    // boot only a crash queues the actions. The array above has no such delay.
+    // Microsoft's documentation says the flag takes effect the next time the
+    // system is started. On Windows 11 25H2 it took effect at once: a service
+    // stopping with an error right after this write was restarted.
     let flag = SERVICE_FAILURE_ACTIONS_FLAG {
         fFailureActionsOnNonCrashFailures: BOOL::from(true),
     };
