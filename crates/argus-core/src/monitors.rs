@@ -192,16 +192,15 @@ impl Thresholds {
             .unwrap_or_default()
     }
 
-    /// Only the limits that can be used, of metrics that have them, and
-    /// none that are the built-in ones anyway.
+    /// Keep non-default limits, including entries this version cannot apply,
+    /// so that saving settings preserves limits set by newer versions.
     pub fn sanitized(self) -> Self {
         Self(
             self.0
                 .into_iter()
                 .filter_map(|(name, limit)| {
                     let limit = limit.sanitized();
-                    let known = Metric::LIMITED.iter().any(|metric| metric.name() == name);
-                    (known && limit != Limit::default()).then_some((name, limit))
+                    (limit != Limit::default()).then_some((name, limit))
                 })
                 .collect(),
         )
@@ -960,7 +959,7 @@ mod tests {
         }))
         .unwrap();
         let kept = thresholds.sanitized();
-        assert_eq!(kept.0.len(), 1);
+        assert_eq!(kept.limit(Metric::Uptime), Limit::default());
         assert_eq!(
             kept.limit(Metric::Cpu),
             Limit {
@@ -972,7 +971,11 @@ mod tests {
         // Saved only as changed.
         assert_eq!(
             serde_json::to_value(&kept).unwrap(),
-            serde_json::json!({ "cpu": { "critical": 95.0 } })
+            serde_json::json!({
+                "cpu": { "critical": 95.0 },
+                "uptime": { "high": 4000.0 },
+                "fromANewerVersion": { "high": 1.0 },
+            })
         );
     }
 }

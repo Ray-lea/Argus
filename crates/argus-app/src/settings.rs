@@ -1174,7 +1174,7 @@ mod tests {
     }
 
     #[test]
-    fn hand_edited_limits_keep_what_can_be_used() {
+    fn settings_save_keeps_valid_limits_even_when_unsupported() {
         let dir = scratch();
         let path = dir.join("settings.json");
         std::fs::write(
@@ -1195,7 +1195,11 @@ mod tests {
             r#"{"thresholds": {"cpu": {"high": 90, "hold": 6}, "uptime": {"high": 1}}}"#,
         )
         .unwrap();
-        let loaded = SettingsStore::load(path.clone()).get();
+        let store = SettingsStore::load(path.clone());
+        store
+            .update(|settings| settings.close_to_tray = false)
+            .unwrap();
+        let loaded = SettingsStore::load(path).get();
         assert_eq!(
             loaded.thresholds.limit(Metric::Cpu),
             Limit {
@@ -1204,7 +1208,9 @@ mod tests {
                 hold: 0,
             }
         );
-        assert_eq!(loaded.thresholds.0.len(), 1);
+        assert!(!loaded.close_to_tray);
+        assert_eq!(loaded.thresholds.limit(Metric::Uptime), Limit::default());
+        assert_eq!(loaded.thresholds.0["uptime"].high, Some(1.));
         std::fs::remove_dir_all(dir).unwrap();
     }
     fn scratch() -> PathBuf {
