@@ -828,6 +828,10 @@ mod tests {
             self.register(Some(image.into()));
             Ok(())
         }
+        fn recover(&mut self) {
+            // The policy lives in the SCM, which the world does not model:
+            // nothing on disk changes and no later step depends on it.
+        }
         fn delete(&mut self) -> Result<()> {
             self.step("delete", &[])?;
             // On disk a deletion, or the mark that keeps the service from

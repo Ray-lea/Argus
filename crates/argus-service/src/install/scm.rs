@@ -22,6 +22,8 @@ pub(super) trait ScmControl {
     fn create(&mut self, image: &Path) -> Result<()>;
     /// Makes the registration name `image`.
     fn point(&mut self, image: &Path) -> Result<()>;
+    /// Re-applies the recovery policy to the registration the update keeps.
+    fn recover(&mut self);
     /// Deletes the registration. It may outlast the call, marked for
     /// deletion, while another program holds a handle to it.
     fn delete(&mut self) -> Result<()>;
@@ -263,11 +265,14 @@ fn set_binary(service: &Service, path: &Path) -> Result<()> {
     )
 }
 
-/// Lets the SCM restart the service after an unexpected exit: three attempts
-/// spaced out, then no more until the reset period passes. A stop the
-/// installer or an update asks for is clean and is not counted as a failure,
-/// so the service stays stopped. Missing actions cost a restart, never an
-/// installation, so a refusal is only recorded.
+/// Lets the SCM restart the service after an unexpected exit, three times with
+/// growing pauses, and then do nothing until the reset period passes. The
+/// trailing `SC_ACTION_NONE` is what ends the sequence: once the failures
+/// outnumber the actions, the SCM repeats the last one, so a restart there
+/// would go on forever. A stop the installer or an update asks for is clean
+/// and is not counted as a failure, so the service stays stopped. A refused
+/// policy leaves the service running without it, which is never worth failing
+/// an installation over, so the refusal is only recorded.
 fn set_failure_actions(service: &Service) {
     let mut actions = [
         SC_ACTION {
@@ -281,6 +286,10 @@ fn set_failure_actions(service: &Service) {
         SC_ACTION {
             Type: SC_ACTION_RESTART,
             Delay: 60_000,
+        },
+        SC_ACTION {
+            Type: SC_ACTION_NONE,
+            Delay: 0,
         },
     ];
     let failure = SERVICE_FAILURE_ACTIONSW {
@@ -400,6 +409,12 @@ impl ScmControl for Machine<'_> {
 
     fn point(&mut self, image: &Path) -> Result<()> {
         set_binary(self.service()?, image)
+    }
+
+    fn recover(&mut self) {
+        if let Some(service) = self.service.as_ref() {
+            set_failure_actions(service);
+        }
     }
 
     fn delete(&mut self) -> Result<()> {

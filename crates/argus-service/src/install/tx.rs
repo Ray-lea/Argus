@@ -201,6 +201,9 @@ fn swap<S: ScmControl + ImageStore>(
     was_running: bool,
 ) -> Result<()> {
     system.stop()?;
+    // The registration is the one the update keeps, and an in-place update
+    // never reaches `point`, so the policy is written here as well.
+    system.recover();
     let swapped = (|| {
         let backup = if system.present(image) {
             Some(system.backup(image)?)
