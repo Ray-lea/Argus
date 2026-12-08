@@ -2252,7 +2252,14 @@ impl Render for Desktop {
             .on_drop(cx.listener(Self::accept_dropped_files))
             // Before any text input, which then takes over from it.
             .children(composer)
-            .when(self.nav.drag.is_some(), |d| d.child(self.drag_capture(cx)))
+            .when(
+                self.nav.drag.is_some()
+                    || self
+                        .overlay
+                        .color_picker
+                        .is_some_and(|open| open.drag.is_some()),
+                |d| d.child(self.drag_capture(cx)),
+            )
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)
