@@ -356,7 +356,8 @@ mod native {
     use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{
-        ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0,
+        ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE,
+        WAIT_OBJECT_0,
     };
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, KEY_WRITE, REG_DWORD,
@@ -764,9 +765,17 @@ mod native {
 
     /// The daemon versions in `record`, by registration (`Registration::guid`).
     fn recorded_daemons(record: &str) -> HashMap<String, String> {
+        read_records(record).0
+    }
+
+    /// The records in `record`, and whether they are all of them: not when
+    /// the key or one of its values could not be read, so that deleting the
+    /// key is not taken to retire only the records returned.
+    fn read_records(record: &str) -> (HashMap<String, String>, bool) {
         let Some(key) = open_key(HKEY_CURRENT_USER, record, KEY_READ) else {
-            return HashMap::new();
+            return (HashMap::new(), false);
         };
+        let mut whole = true;
         let mut out = HashMap::new();
         let mut index = 0u32;
         loop {
@@ -791,7 +800,18 @@ mod native {
             if code == ERROR_NO_MORE_ITEMS {
                 break;
             }
-            if code != ERROR_SUCCESS || kind != REG_SZ.0 {
+            // A value too long for a record is passed over; any other
+            // failure ends the reading.
+            if code == ERROR_MORE_DATA {
+                whole = false;
+                continue;
+            }
+            if code != ERROR_SUCCESS {
+                whole = false;
+                break;
+            }
+            if kind != REG_SZ.0 {
+                whole = false;
                 continue;
             }
             let name =
@@ -806,9 +826,11 @@ mod native {
             let version = String::from_utf16_lossy(trimmed);
             if !name.is_empty() && !version.is_empty() {
                 out.insert(name, version);
+            } else {
+                whole = false;
             }
         }
-        out
+        (out, whole)
     }
 
     /// The names of the distributions with a known daemon, installed by Argus
@@ -1204,7 +1226,7 @@ mod native {
         unsafe {
             let _ = RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(seen_path.as_ptr()));
         }
-        let recorded = recorded_daemons(TRACK_KEY);
+        let (recorded, all_records) = read_records(TRACK_KEY);
         let (registered, whole) = registered();
         let mut failed = 0usize;
         for guid in recorded.keys() {
@@ -1228,7 +1250,9 @@ mod native {
                 }
             }
         }
-        if failed == 0 {
+        // The key goes only with every record in it accounted for: one that
+        // could not be read stays for another attempt.
+        if failed == 0 && all_records {
             let key_path = wide(TRACK_KEY);
             unsafe {
                 let _ = RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(key_path.as_ptr()));
