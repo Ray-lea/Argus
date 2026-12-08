@@ -1201,6 +1201,8 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::KoKr => "/ko",
         Locale::FrFr => "/fr",
         Locale::RuRu => "/ru",
+        // The website has no Turkish pages yet; English is the closest.
+        Locale::TrTr => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -1756,12 +1758,13 @@ mod tests {
             website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
-        // Every language has its own address.
+        // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
+            .filter(|locale| **locale != Locale::TrTr)
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len());
+        assert_eq!(pages.len(), Locale::ALL.len() - 1);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

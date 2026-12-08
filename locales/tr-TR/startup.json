@@ -1,0 +1,73 @@
+{
+  "location": {
+    "hkcuRun": "Kayıt defteri (geçerli kullanıcı)",
+    "hklmRun": "Kayıt defteri (tüm kullanıcılar)",
+    "hklmRun32": "Kayıt defteri (tüm kullanıcılar, 32 bit)",
+    "userFolder": "Başlangıç klasörü (geçerli kullanıcı)",
+    "commonFolder": "Başlangıç klasörü (tüm kullanıcılar)",
+    "package": "Uygulama paketi (geçerli kullanıcı)",
+    "userTask": "Zamanlanmış görev (geçerli kullanıcı)",
+    "commonTask": "Zamanlanmış görev (tüm kullanıcılar)",
+    "systemTask": "Zamanlanmış görev (SYSTEM)",
+    "otherTask": "Zamanlanmış görev (diğer kullanıcı)"
+  },
+  "menu": {
+    "copyCommand": "Komutu kopyala"
+  },
+  "delete": {
+    "title": "{name} başlangıç uygulaması silinsin mi?",
+    "registry": "“{entry}”, {location} konumundan kaldırılacak. Bu işlem geri alınamaz; programın kendisi korunur.",
+    "file": "{location} içindeki “{entry}” Geri Dönüşüm Kutusu'na taşınacak; programın kendisi korunur.",
+    "program": "{location} içindeki “{entry}” Geri Dönüşüm Kutusu'na taşınacak. Bu dosya, başlangıçta çalışan programın veya betiğin kendisidir.",
+    "task": "“{entry}” zamanlanmış görevi Görev Zamanlayıcı'dan kaldırılacak. Bu işlem geri alınamaz; programın kendisi korunur.",
+    "done": "{name} başlangıç uygulaması silindi.",
+    "error": {
+      "accessDenied": "Erişim reddedildi: {name} başlangıç uygulaması silinemedi. Tüm kullanıcılara ait öğeler için Argus'un yönetici olarak çalışması gerekir; diğer öğeler dosya veya kayıt defteri izinleriyle korunuyor olabilir.",
+      "taskAccessDenied": "Erişim reddedildi: {name} zamanlanmış görevi silinemedi. Argus'u yönetici olarak çalıştırıp yeniden deneyin.",
+      "taskAccessDeniedElevated": "Erişim reddedildi: {name} zamanlanmış görevi, Argus yönetici olarak çalışırken de silinemedi.",
+      "notFound": "{name} başlangıç öğesi bulunamadı.",
+      "refused": "{name} başlangıç uygulaması silinemez. Uygulama paketlerinin başlangıç görevleri yalnızca devre dışı bırakılabilir.",
+      "generic": "{name} başlangıç uygulaması silinemedi: {error}"
+    },
+    "disableOnly": "Yalnızca devre dışı bırakılabilir"
+  },
+  "copied": {
+    "command": "Komut"
+  },
+  "search": "Ad, yayımcı veya komut ara",
+  "column": {
+    "publisher": "Yayımcı",
+    "location": "Konum"
+  },
+  "missing": {
+    "label": "Dosya eksik",
+    "title": "Bu komutun işaret ettiği program artık yok; bu öğe devre dışı bırakılabilir"
+  },
+  "toggle": {
+    "enable": "{name} öğesini etkinleştir",
+    "disable": "{name} öğesini devre dışı bırak",
+    "error": {
+      "accessDenied": "Erişim reddedildi: {name} başlangıç öğesi değiştirilemedi. Tüm kullanıcılara, diğer hesaplara veya SYSTEM'e ait öğeler ve zamanlanmış görevler için Argus'un yönetici olarak çalıştırılması gerekir.",
+      "taskAccessDenied": "Erişim reddedildi: {name} zamanlanmış görevi değiştirilemedi. Argus'u yönetici olarak çalıştırıp yeniden deneyin.",
+      "taskAccessDeniedElevated": "Erişim reddedildi: {name} zamanlanmış görevi, Argus yönetici olarak çalışırken de değiştirilemedi.",
+      "notFound": "{name} başlangıç öğesi bulunamadı.",
+      "refused": "{name} başlangıç öğesi değiştirilemez."
+    }
+  },
+  "blocked": {
+    "managed": "Bu uygulama, bu başlangıç görevinde elle değişiklik yapılmasına izin vermiyor.",
+    "unavailable": "Bu başlangıç görevinin durumu okunamadı. Hiçbir değişiklik yapılmadı."
+  },
+  "stateUnavailable": "Kullanılamıyor",
+  "loading": "Başlangıç uygulamaları okunuyor…",
+  "noMatch": "Eşleşen başlangıç uygulaması yok",
+  "summary": "{total} öğeden {enabled} tanesi etkin",
+  "note": "Devre dışı bırakılan öğeler yeniden etkinleştirilebilir. Tüm kullanıcılara ait bir başlangıç öğesini değiştirmek için yönetici hakları gerekir.",
+  "locationFilter": {
+    "all": "Tümü",
+    "registry": "Kayıt defteri",
+    "folder": "Başlangıç klasörü",
+    "package": "Uygulama paketi",
+    "task": "Zamanlanmış görev"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "filter": {
+    "all": {
+      "label": "Tümü"
+    },
+    "listen": {
+      "label": "Dinleniyor"
+    },
+    "established": {
+      "label": "Kurulmuş"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "Dinleniyor",
+    "established": "Kurulmuş",
+    "synSent": "SYN gönderildi",
+    "synReceived": "SYN alındı",
+    "finWait1": "Kapanıyor",
+    "finWait2": "Kapanıyor",
+    "closeWait": "Kapanma bekleniyor",
+    "closing": "Kapanıyor",
+    "lastAck": "Kapanıyor",
+    "timeWait": "Zaman beklemesi",
+    "closed": "Kapalı"
+  },
+  "menu": {
+    "end": "{name} işlemini sonlandır",
+    "close": "Bu bağlantıyı kapat",
+    "copyLocal": "Yerel adresi kopyala",
+    "copyRemote": "Uzak adresi kopyala"
+  },
+  "copied": {
+    "local": "Yerel adres",
+    "remote": "Uzak adres"
+  },
+  "search": "Bağlantı noktası, adres veya işlem, ör. 8080",
+  "column": {
+    "process": "İşlem",
+    "protocol": "Protokol",
+    "localAddress": "Yerel adres",
+    "localPort": "Yerel bağlantı noktası",
+    "remoteAddress": "Uzak adres",
+    "remotePort": "Uzak bağlantı noktası"
+  },
+  "exited": "Çıkış yaptı",
+  "unowned": "Sahibi olan işlem yok",
+  "loading": "Bağlantılar okunuyor…",
+  "noMatch": "Eşleşen bağlantı yok",
+  "noMatchPort": "Eşleşen bağlantı yok: {port} bağlantı noktasını kullanan bir program yok",
+  "clearFilter": "Filtreleri temizle",
+  "note": "İşlemine gitmek için bir bağlantıya çift tıklayın.",
+  "close": {
+    "failed": "{local} → {remote} bağlantısı kapatılamadı. {error}",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile işlemi reddetti.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin."
+    }
+  }
+}

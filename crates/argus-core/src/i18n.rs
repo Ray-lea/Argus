@@ -34,13 +34,15 @@ pub enum Locale {
     FrFr,
     #[serde(rename = "ru-RU")]
     RuRu,
+    #[serde(rename = "tr-TR")]
+    TrTr,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 9] = [
+    pub const ALL: [Locale; 10] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -50,6 +52,7 @@ impl Locale {
         Self::KoKr,
         Self::FrFr,
         Self::RuRu,
+        Self::TrTr,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -63,6 +66,7 @@ impl Locale {
             Locale::KoKr => "ko-KR",
             Locale::FrFr => "fr-FR",
             Locale::RuRu => "ru-RU",
+            Locale::TrTr => "tr-TR",
         }
     }
 
@@ -112,6 +116,7 @@ impl Locale {
             0x12 => Some(Self::KoKr),
             0x0c => Some(Self::FrFr),
             0x19 => Some(Self::RuRu),
+            0x1f => Some(Self::TrTr),
             _ => None,
         }
     }
@@ -172,6 +177,7 @@ impl Locale {
                 Locale::KoKr => include_str!("../../../locales/ko-KR/native.json"),
                 Locale::FrFr => include_str!("../../../locales/fr-FR/native.json"),
                 Locale::RuRu => include_str!("../../../locales/ru-RU/native.json"),
+                Locale::TrTr => include_str!("../../../locales/tr-TR/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -368,7 +374,7 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         {
             "many"
         }
-        Locale::EsEs if n == 1. => "one",
+        Locale::EsEs | Locale::TrTr if n == 1. => "one",
         Locale::EnUs | Locale::DeDe if n == 1. && !fraction => "one",
         _ => "other",
     }
@@ -469,6 +475,8 @@ mod tests {
             ("ko", Locale::KoKr),
             ("KO_kr", Locale::KoKr),
             ("ru-KZ", Locale::RuRu),
+            ("tr", Locale::TrTr),
+            ("tr-CY", Locale::TrTr),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -495,6 +503,7 @@ mod tests {
             (0x0411, Locale::JaJp),
             (0x0412, Locale::KoKr),
             (0x0419, Locale::RuRu),
+            (0x041f, Locale::TrTr),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -543,6 +552,15 @@ mod tests {
         }
         assert_eq!(plural(Locale::RuRu, "9007199254741021"), "one");
         assert_eq!(plural(Locale::EsEs, "1.0"), "one");
+        for (count, form) in [
+            ("0", "other"),
+            ("1", "one"),
+            ("1.0", "one"),
+            ("2", "other"),
+            ("1.5", "other"),
+        ] {
+            assert_eq!(plural(Locale::TrTr, count), form, "{count}");
+        }
         for locale in [Locale::EnUs, Locale::DeDe] {
             assert_eq!(plural(locale, "1.0"), "other");
         }
