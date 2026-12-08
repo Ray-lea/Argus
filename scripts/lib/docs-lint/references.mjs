@@ -11,9 +11,9 @@ import { isReferenceSource } from "./scope.mjs";
 import { checkTarget, resolveLink } from "./targets.mjs";
 
 const FRAGMENT = String.raw`[\p{L}\p{M}\p{N}_%-]+`;
-const GITHUB = new RegExp(String.raw`https?://github\.com/Ray-lea/Argus/blob/main/(docs/[A-Za-z0-9_./-]*?\.md)(?:\?[^\s#"'<>()[\]]*)?(?:#(${FRAGMENT}))?`, "gu");
-// A path that starts with docs/ itself: not ../docs/ or website/content/docs/.
-const MENTION = new RegExp(String.raw`(?<![\p{L}\p{N}_./\\-])(docs/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md)(?:#(${FRAGMENT}))?`, "gu");
+const GITHUB = new RegExp(String.raw`https?://github\.com/Ray-lea/Argus/blob/main/(docs(?:-en)?/[A-Za-z0-9_./-]*?\.md)(?:\?[^\s#"'<>()[\]]*)?(?:#(${FRAGMENT}))?`, "gu");
+// A path that starts with docs/ or docs-en/ itself: not ../docs/ or website/content/docs/.
+const MENTION = new RegExp(String.raw`(?<![\p{L}\p{N}_./\\-])(docs(?:-en)?/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.md)(?:#(${FRAGMENT}))?`, "gu");
 // Destinations of Markdown links and images, link definitions, and HTML attributes.
 const INLINE = /\]\(\s*(<[^>\n]*>|[^\s()<>]*(?:\([^\s()<>]*\)[^\s()<>]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?\s*\)/g;
 const DEFINITION = /^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^>\n]*>|\S+)/gm;
@@ -71,7 +71,7 @@ export function findReferences(text, { path, root = REPO_ROOT, markdown = /\.md$
       const target = resolveLink(destination, from, root);
       if (!target) continue;
       const into = repoPath(target.file, root);
-      if (into.startsWith("docs/") && /\.md$/i.test(into)) found.push({ index, target, kind: "link" });
+      if ((into.startsWith("docs/") || into.startsWith("docs-en/")) && /\.md$/i.test(into)) found.push({ index, target, kind: "link" });
     }
   }
   const inside = (index) => covered.some(([start, end]) => index >= start && index < end);

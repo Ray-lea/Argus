@@ -4,8 +4,10 @@
 // script tests hold them to these.
 import { matchesAny } from "./paths.mjs";
 
-/** Every rule: the documentation pages. */
+/** Every rule: the Chinese source documentation pages. */
 export const PAGES = ["docs/**/*.md"];
+/** Structure, headings, alerts, UI paths and links: the English documentation pages. */
+export const PAGES_EN = ["docs-en/**/*.md"];
 /** Structure and link rules only (overrides in .markdownlint-cli2.jsonc): public Markdown outside docs/. */
 export const PUBLIC = ["README*.md", "readme/README*.md", "PRIVACY.md", ".github/**/*.md"];
 /** Checked by neither markdownlint nor AutoCorrect; their references to docs/ still are. */
@@ -19,7 +21,7 @@ export const AUTOCORRECT = ["docs/**/*.md", "README.md", "readme/README.zh-TW.md
  */
 export const REFERENCE_EXCLUDED = ["vendor/**", "**/*.lock", "pnpm-lock.yaml", "THIRD-PARTY-NOTICES.txt", "docs/images/**", "scripts/tests/**"];
 
-export const isMarkdownlintTarget = (path) => matchesAny(path, [...PAGES, ...PUBLIC]) && !matchesAny(path, EXCLUDED);
+export const isMarkdownlintTarget = (path) => matchesAny(path, [...PAGES, ...PAGES_EN, ...PUBLIC]) && !matchesAny(path, EXCLUDED);
 export const isAutocorrectTarget = (path) => matchesAny(path, AUTOCORRECT) && !matchesAny(path, EXCLUDED);
 export const isReferenceSource = (path) => !matchesAny(path, REFERENCE_EXCLUDED);
 
