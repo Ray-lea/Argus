@@ -363,10 +363,12 @@ pub fn run() -> anyhow::Result<()> {
                 .sampler
                 .send(Control::SetKernelSensors(saved.kernel_sensors));
         }
-        state
-            .sampler
-            .send(Control::SetWslPolicy(saved.wsl.collect_policy()));
     }
+    // Needs no privileged service, so test instances sampling live data get
+    // it too; the default policy samples nothing.
+    state
+        .sampler
+        .send(Control::SetWslPolicy(saved.wsl.collect_policy()));
     state.sampler.send(saved.background_intervals());
     state.sampler.send(Control::Subscribe(Channel::new({
         let host = host.clone();
