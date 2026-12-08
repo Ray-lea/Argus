@@ -187,13 +187,8 @@ impl HardwareSource for HardwareTracker {
 pub type Collector =
     CollectorWith<WinSystemSource, ProcessTracker, GpuProcessTracker, HardwareTracker>;
 
-#[cfg(target_os = "macos")]
-pub type Collector = CollectorWith<
-    crate::mac::MacSystem,
-    crate::mac::MacProcesses,
-    crate::mac::MacGpuProcesses,
-    crate::mac::MacHardware,
->;
+// macOS's collector is `mac::Collector`: naming its sources here would make
+// `collector` and `mac` depend on each other.
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

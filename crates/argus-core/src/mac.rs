@@ -1828,7 +1828,17 @@ fn push_unique(list: &mut Vec<String>, value: String) {
 // ---------------------------------------------------------------------------
 // The collector made of these sources
 
-impl crate::Collector {
+/// The macOS collector: the sources above, in the order the collector holds
+/// them. Defined here rather than in `collector` so that the two modules do
+/// not depend on each other.
+pub type Collector = crate::collector::CollectorWith<
+    MacSystem,
+    MacProcesses,
+    MacGpuProcesses,
+    MacHardware,
+>;
+
+impl Collector {
     /// Creates the collector and takes a priming sample, so the first
     /// snapshot already has meaningful rates.
     pub fn new(_meta: Arc<MetaStore>) -> Self {
