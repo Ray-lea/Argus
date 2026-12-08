@@ -1233,7 +1233,7 @@ impl Desktop {
             ("#1F9D55", "green"),
             ("#4FD18B", "mint"),
             ("#46CFF4", "cyan"),
-            ("#F4B446", "amber"),
+            ("#3B82F6", "blue"),
             ("#FF7AA8", "pink"),
             ("#9B8CFF", "violet"),
         ];
@@ -1601,7 +1601,7 @@ impl Desktop {
             ("#1F9D55", "green"),
             ("#4FD18B", "mint"),
             ("#46CFF4", "cyan"),
-            ("#F4B446", "amber"),
+            ("#3B82F6", "blue"),
             ("#FF7AA8", "pink"),
             ("#9B8CFF", "violet"),
         ];
