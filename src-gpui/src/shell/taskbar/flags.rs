@@ -3,8 +3,7 @@
 //!
 //! They are kept between refreshes until a value under Explorer's settings
 //! key changes (`RegNotifyChangeKeyValue`). `WM_SETTINGCHANGE` alone does not
-//! tell: an elevated Argus hears no broadcast from the medium-integrity shell
-//! unless its window lets the message in, and the key can change without one.
+//! tell: the key can change without the message being broadcast.
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Registry::*;

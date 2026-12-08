@@ -559,9 +559,11 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         return;
     };
     unsafe {
-        // An elevated Argus still hears the shell restart, and the settings
-        // and displays change: the filter drops these from a process of
-        // lower integrity, the shell's among them.
+        // An elevated Argus still hears the shell restart: the filter drops
+        // the registered message's broadcast from a process of lower
+        // integrity, the shell's among them. Broadcasts of the settings and
+        // display changes pass it anyway; allowed too, they come in even
+        // when sent to this window alone.
         for message in [
             super::taskbar_created_message(),
             WM_SETTINGCHANGE,

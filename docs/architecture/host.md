@@ -271,7 +271,7 @@ Windows 11 的垂直任务栏在 build 26300、2560×1440、100% 缩放下实测
 
 Windows 11 原生任务栏按钮由 XAML 内容绘制，监控覆盖在托盘区左侧或任务栏起始处的空白上。位置参考 `TaskbarAl`、`TaskbarDa`、组策略**允许小组件**（`AllowNewsAndInterests`）与小组件包是否存在。该策略禁用时，任务栏隐藏小组件按钮，`TaskbarDa` 保持原值。
 
-这些值读取一次后保留，直到 `Explorer\Advanced` 键下的值改变（`taskbar/flags.rs` 以 `RegNotifyChangeKeyValue` 监视，收到通知时先重新登记再读取，期间的改动不会遗漏）。不依赖 `WM_SETTINGCHANGE`：以管理员身份运行时，消息过滤会丢弃 Explorer 等较低完整性进程发来的这条消息，键也可能不经广播就被改动。收到 `WM_SETTINGCHANGE` 时同样重新读取，组策略的键不在监视之内。
+这些值读取一次后保留，直到 `Explorer\Advanced` 键下的值改变（`taskbar/flags.rs` 以 `RegNotifyChangeKeyValue` 监视，收到通知时先重新登记再读取，期间的改动不会遗漏）。不依赖 `WM_SETTINGCHANGE`：这些值可能不经这条广播就被改动，例如直接写入注册表。收到 `WM_SETTINGCHANGE` 时同样重新读取，组策略的键不在监视之内。
 
 经典任务栏的监控收窄按钮区，为读数腾出空间。主显示器的按钮位于 `ReBarWindow32` 内的 `MSTaskSwWClass`，其他显示器的按钮位于 `WorkerW` 内的 `MSTaskListWClass`。Windows 11 上，如果任务栏没有原生 XAML 容器且找到经典按钮区（如 StartAllBack），也使用此布局。垂直任务栏沿纵向缩短。Explorer 重新排布按钮区后，监控根据新的边界留出空间。
 
@@ -283,7 +283,7 @@ Windows 11 原生任务栏按钮由 XAML 内容绘制，监控覆盖在托盘区
 
 线程每 500 ms 检查任务栏与托盘区（`TrayNotifyWnd`）的位置、DPI 和子窗口层次，必要时重新定位并移回子窗口顶层。读数、几何与预留宽度均未变时跳过排版和绘制，并复用分层窗口的 `LayeredSurface`（GDI DC、DIB 与像素缓冲）。
 
-线程的控制窗口以 `ChangeWindowMessageFilterEx` 放行 `TaskbarCreated`、`WM_SETTINGCHANGE` 与 `WM_DISPLAYCHANGE`。以管理员身份运行时，监控因此同样能得知 Explorer 重启、系统设置（含任务栏的浅色与深色）与显示器的变化。
+以管理员身份运行时，消息过滤会丢弃较低完整性进程广播的 `TaskbarCreated`。线程的控制窗口以 `ChangeWindowMessageFilterEx` 放行它，监控因此同样能得知 Explorer 重启。`WM_SETTINGCHANGE` 与 `WM_DISPLAYCHANGE` 的广播不受过滤影响；控制窗口同样放行这两条消息，直接发给它的也能收到。
 
 放置方式变化时，诊断日志记一行 `taskbar monitor layout`：任务栏类型、按钮是否居中、小组件按钮、所选位置与实际所在的一端，便于判读位置不对的报告。
 
