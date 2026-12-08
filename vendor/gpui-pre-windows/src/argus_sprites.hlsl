@@ -1,3 +1,17 @@
+// Sample a monochrome or subpixel atlas tile as if surrounded by a transparent
+// border of its own. The shared atlas packs glyphs and SVG icons without
+// padding and wraps at texture edges, so transformed sprites whose outer pixel
+// centers fall within half a source texel of the tile boundary must clamp to
+// the tile's outer texel centers and fade across that half-texel ring.
+// Stationary glyphs and 2x SVGs sample at >= 0.5 texels inside the tile, where
+// `weights == 1` and `clamp` is a no-op.
+float sample_atlas_tile_border(float2 texel, float4 tile_bounds, float2 atlas_size, out float2 uv) {
+    float2 edge = min(texel - tile_bounds.xy, tile_bounds.zw - texel);
+    float2 weights = saturate(edge + 0.5);
+    uv = clamp(texel, tile_bounds.xy + 0.5, tile_bounds.zw - 0.5) / atlas_size;
+    return weights.x * weights.y;
+}
+
 struct PolychromeSprite {
     uint order;
     uint pad;
