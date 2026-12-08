@@ -485,7 +485,7 @@
         "one": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin",
         "other": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin"
       },
-      "separator": ".",
+      "separator": ". ",
       "sentence": "{parts}."
     }
   },

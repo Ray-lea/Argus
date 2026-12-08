@@ -22,7 +22,7 @@ test("native and desktop catalogs cannot define the same key", () => {
 });
 test("singular words cannot stand in for every French or Russian one count", () => {
   for (const locale of ["fr-FR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
-  for (const locale of ["en-US", "de-DE", "es-ES"]) assert.equal(maySpellOne(locale), true);
+  for (const locale of ["en-US", "de-DE", "es-ES", "tr-TR"]) assert.equal(maySpellOne(locale), true);
 });
 
 test("recovery instructions preserve registry values, JSON literals, paths and switches", () => {

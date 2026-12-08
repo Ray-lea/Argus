@@ -195,7 +195,7 @@
       "useFilter": "taskmgr.exe'nin IFEO anahtarında bir UseFilter değeri (program yoluna göre IFEO filtreleme) var.",
       "subkeys": "taskmgr.exe'nin IFEO anahtarında alt anahtarlar var: {names}.",
       "moreSubkeys": "taskmgr.exe'nin IFEO anahtarında {names} dahil {count} alt anahtar var.",
-      "separator": ","
+      "separator": ", "
     },
     "invalidDirectory": "Geçersiz klasör",
     "launcherKept": "Argus değiştirmesinin kurtarma kaydı eksik; başlatıcı silinmedi",
@@ -267,6 +267,13 @@
     "packageInvalid": "PawnIO yükleyicisinin boyutu veya SHA-256 değeri eşleşmedi. Yükleme durduruldu.",
     "signatureInvalid": "Windows, PawnIO yükleyicisinin imzasını doğrulayamadı. Yükleme durduruldu.",
     "foreignDriver": "Mevcut PawnIO hizmet türü, sürücü konumu veya sürüm kimliği doğrulamadan geçemedi. Hizmet değiştirilmedi. Başarısız denetim ve sürücü ayrıntıları tanılama günlüğünde; kurulumu resmi yükleyiciyle onarıp yeniden deneyin.",
+    "foreignDriverServiceType": "Mevcut PawnIO hizmeti bir çekirdek sürücüsü olarak yapılandırılmadığından hizmet değiştirilmedi. Sürücü ayrıntıları tanılama günlüğünde; bu hizmeti kaldırıp resmi sürücüyü yüklemeden önce neyin yüklediğini denetleyin.",
+    "foreignDriverPath": "Mevcut PawnIO hizmetinin sürücü yolu söz dizimi veya dosya adı doğrulamadan geçemediğinden hizmet değiştirilmedi. Sürücü ayrıntıları tanılama günlüğünde; hizmet yapılandırmasını denetleyin, ardından resmi yükleyiciyle onarıp yeniden deneyin.",
+    "foreignDriverThirdParty": "Mevcut PawnIO hizmeti, büyük olasılıkla çevre birimi veya donanım yazılımı tarafından yüklenen ve resmi yükleme dizinleri dışında bulunan bir sürücüye işaret ettiğinden hizmet değiştirilmedi. Sensörleri etkinleştirmek için resmi sürümle değiştirin. Sürücü yolu tanılama günlüğünde.",
+    "replaceTitle": "Resmi PawnIO ile değiştirilsin mi?",
+    "replaceBody": "Mevcut PawnIO, sürücüsü resmi yükleme dizinleri dışında olacak şekilde başka bir yazılım tarafından kaydedilmiş. Değiştirildiğinde resmi imzalı PawnIO'ya geçilir ve özgün sürücü dosyasına dokunulmaz; resmi modülleri kullanan yazılımlar genellikle çalışmaya devam eder. Değiştirme sırasında bu yazılımın donanım değerleri kesilebilir ve Windows'un yeniden başlatılması gerekebilir. Yazılım daha sonra kendi sürücüsüne geri dönerse yeniden değiştirin.",
+    "replaceConfirm": "Değiştir",
+    "foreignDriverIdentity": "Mevcut PawnIO sürücü dosyası sürüm kimliği doğrulamasından geçemediğinden hizmet değiştirilmedi. Sürüm ayrıntıları tanılama günlüğünde; kaynağını doğrulayın, ardından resmi yükleyiciyle onarıp yeniden deneyin.",
     "legacyLayout": "Eski bir PawnIO sürücüsü bulundu ancak konumu veya kaldırma bilgileri resmi varsayılan kurulumla eşleşmiyor. Otomatik geçiş durduruldu. Eski sürümü Windows Uygulamalar'dan kaldırın, ardından PawnIO web sitesinden en son sürümü yükleyin.",
     "driverInUse": "PawnIO şu anda durdurulamıyor veya başka bir uygulama tarafından hâlâ kullanılıyor. Yükseltme durduruldu. Donanım sensörlerini kullanan diğer uygulamaları kapatıp yeniden deneyin; yine başarısız olursa Windows'u yeniden başlatıp yeniden deneyin.",
     "unsafeDriverPath": "PawnIO sürücü yolu sahiplik, izin veya bağlantı denetiminden geçemedi. Etkinleştirme durduruldu. Bir yöneticiden sürücü dosyasını ve üst dizinlerini denetlemesini isteyin.",
