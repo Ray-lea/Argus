@@ -183,13 +183,21 @@ pub fn set_extra_counters(sampler: &Sampler, rows: argus_core::ExtraCounters, fi
 }
 
 pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
+    process_details_instance(pid, ProcessBirthMs::PENDING, path)
+}
+
+pub fn process_details_instance(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    path: Option<String>,
+) -> ProcessDetails {
     #[cfg(windows)]
     {
-        details::query(pid, path.as_deref())
+        details::query_instance(pid, create_time, path.as_deref())
     }
     #[cfg(not(windows))]
     {
-        let _ = (pid, path);
+        let _ = (pid, create_time, path);
         let _ = details::ProcessDetails::default();
         ProcessDetails::default()
     }
@@ -350,6 +358,27 @@ fn unsupported<T>() -> Result<T, ActionError> {
     Err(ActionError::UnsupportedPlatform)
 }
 
+fn terminate_local(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    force: bool,
+    quiet_denied: bool,
+) -> Result<(), ActionError> {
+    #[cfg(windows)]
+    {
+        if quiet_denied {
+            actions::terminate_quiet_denied(pid, create_time, force)
+        } else {
+            actions::terminate(pid, create_time, force)
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (pid, create_time, force, quiet_denied);
+        unsupported()
+    }
+}
+
 fn terminate(
     elevated: bool,
     router: &dyn PrivilegeRouter,
@@ -361,20 +390,37 @@ fn terminate(
         return Err(AppActionError::Action(ActionError::Refused));
     }
     explorer::check_termination(pid).map_err(AppActionError::from)?;
+    // When running un-elevated, try terminating ordinary user-owned processes
+    // locally first so a stalled privileged service cannot block ending our own
+    // processes; escalate via the service only when local rights are denied.
+    #[cfg(windows)]
+    let preflight_err = if !elevated {
+        match terminate_local(pid, create_time, force, true) {
+            Ok(()) => return Ok(()),
+            Err(error @ (ActionError::NotFound | ActionError::Refused | ActionError::Critical)) => {
+                return action_result(
+                    "terminate process",
+                    "local",
+                    Err(AppActionError::Action(error)),
+                );
+            }
+            Err(error) => Some(error),
+        }
+    } else {
+        None
+    };
+    #[cfg(not(windows))]
+    let preflight_err: Option<ActionError> = None;
     privileged(
         elevated,
         router,
         PrivilegedOperation::Terminate { pid, create_time },
         done,
         || {
-            #[cfg(windows)]
-            {
-                actions::terminate(pid, create_time, force)
-            }
-            #[cfg(not(windows))]
-            {
-                let _ = (pid, create_time, force);
-                unsupported()
+            if let Some(error) = preflight_err {
+                Err(error)
+            } else {
+                terminate_local(pid, create_time, force, false)
             }
         },
     )
@@ -408,17 +454,45 @@ pub fn kill_process_tree(
 ) -> Result<TreeKillReport, AppActionError> {
     explorer::check_termination(pid).map_err(AppActionError::from)?;
     #[cfg(windows)]
-    let result = actions::terminate_tree_with(
-        pid,
-        ProcessBirthMs::from_raw(create_time),
-        |pid, created| terminate(elevated, router, pid, created, false),
-        |err| {
-            (
-                matches!(err, AppActionError::Action(ActionError::CriticalityUnknown)),
-                matches!(err, AppActionError::ServiceOutdated),
-            )
-        },
-    );
+    let result = {
+        let mut stalled_routing: Option<String> = None;
+        actions::terminate_tree_with(
+            pid,
+            ProcessBirthMs::from_raw(create_time),
+            |pid, created| {
+                if let Some(reason) = &stalled_routing {
+                    if pid == std::process::id() {
+                        return Err(AppActionError::Action(ActionError::Refused));
+                    }
+                    explorer::check_termination(pid).map_err(AppActionError::from)?;
+                    return match terminate_local(pid, created, false, true) {
+                        Ok(()) => Ok(()),
+                        Err(ActionError::AccessDenied) => action_result(
+                            "terminate process",
+                            "service routing",
+                            Err(AppActionError::Routing(reason.clone())),
+                        ),
+                        Err(error) => action_result(
+                            "terminate process",
+                            "local fallback (service stalled)",
+                            Err(AppActionError::from(error)),
+                        ),
+                    };
+                }
+                let res = terminate(elevated, router, pid, created, false);
+                if let Err(AppActionError::Routing(reason)) = &res {
+                    stalled_routing = Some(reason.clone());
+                }
+                res
+            },
+            |err| {
+                (
+                    matches!(err, AppActionError::Action(ActionError::CriticalityUnknown)),
+                    matches!(err, AppActionError::ServiceOutdated),
+                )
+            },
+        )
+    };
     #[cfg(not(windows))]
     let result = {
         let _ = (elevated, router, pid, create_time);

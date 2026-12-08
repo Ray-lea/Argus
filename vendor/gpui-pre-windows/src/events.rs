@@ -34,6 +34,7 @@ pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
 pub(crate) const WM_GPUI_TRIM_IDLE_DEVICE: u32 = WM_USER + 11;
 pub(crate) const WM_GPUI_VISIBILITY_CHANGED: u32 = WM_USER + 12;
 pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_USER + 13;
+pub(crate) const WM_GPUI_POWER_BROADCAST: u32 = WM_USER + 14;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 pub(crate) const SCROLL_COPY_TIMER_ID: usize = 2;
@@ -1428,7 +1429,7 @@ impl WindowsWindowInner {
                 if !paint_messages::update_visibility(
                     &this.state.last_visibility,
                     visibility,
-                    this.state.force_render_pending.get(),
+                    this.state.force_render_pending.get() || this.state.present_retry_pending.get(),
                     &this.state.frame_demand,
                 ) {
                     return;
@@ -1486,19 +1487,28 @@ impl WindowsWindowInner {
         }
         let devices = lparam.0 as *const DirectXDevices;
         let devices = unsafe { &*devices };
-        if let Err(err) = self
-            .state
-            .renderer
-            .borrow_mut()
-            .handle_device_lost(&devices)
-        {
+        let Ok(mut renderer) = self.state.renderer.try_borrow_mut() else {
+            static LAST_DEFERRED: std::sync::Mutex<Option<std::time::Instant>> =
+                std::sync::Mutex::new(None);
+            let mut last = LAST_DEFERRED.lock().unwrap_or_else(|e| e.into_inner());
+            if last.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(60)) {
+                *last = Some(std::time::Instant::now());
+                log::warn!(
+                    target: "argus::graphics",
+                    "DirectX window recovery deferred; renderer currently borrowed"
+                );
+            }
+            return Some(DEVICE_LOST_BUSY);
+        };
+        if let Err(err) = renderer.handle_device_lost(&devices) {
             crate::device_fallback::log_renderer_failure("device recovery", &err, devices);
-            panic!("Device lost: {err}");
+            return Some(1);
         }
         // Make sure the first `draw_window` after recovery (whether it comes
         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
         // between) is treated as a forced render so it both clears
         // `skip_draws` and bypasses the view cache.
+        self.state.present_retry_pending.set(false);
         self.state.force_render_pending.set(true);
         Some(0)
     }
@@ -1545,6 +1555,7 @@ impl WindowsWindowInner {
             }
         }
 
+        let require_presentation = self.state.present_retry_pending.take();
         let force_render = force_render || self.state.force_render_pending.take();
         if force_render {
             // Re-enable drawing after a device loss recovery. The forced render
@@ -1556,7 +1567,7 @@ impl WindowsWindowInner {
             |(at, source)| (Some(at), source),
         );
         request_frame(RequestFrameOptions {
-            require_presentation: false,
+            require_presentation,
             force_render,
             signal_at,
             signal_source,

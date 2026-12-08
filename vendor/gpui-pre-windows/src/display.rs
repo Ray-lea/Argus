@@ -239,6 +239,24 @@ fn get_scale_factor_for_monitor(monitor: HMONITOR) -> Result<f32> {
     let mut dpi_x = 0;
     let mut dpi_y = 0;
     unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }?;
-    assert_eq!(dpi_x, dpi_y);
-    Ok(dpi_x as f32 / USER_DEFAULT_SCREEN_DPI as f32)
+    if dpi_x != dpi_y {
+        static LOGGED_ANISOTROPIC_DPI: std::sync::Mutex<Vec<(u32, u32)>> =
+            std::sync::Mutex::new(Vec::new());
+        let mut seen = LOGGED_ANISOTROPIC_DPI
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let pair = (dpi_x, dpi_y);
+        if seen.len() < 16 && !seen.contains(&pair) {
+            seen.push(pair);
+            log::warn!(
+                target: "argus::graphics",
+                "Anisotropic monitor DPI; dpi_x={dpi_x}; dpi_y={dpi_y}"
+            );
+        }
+    }
+    let dpi = match dpi_x.max(dpi_y) {
+        0 => USER_DEFAULT_SCREEN_DPI,
+        dpi => dpi,
+    };
+    Ok(dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32)
 }

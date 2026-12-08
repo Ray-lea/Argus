@@ -65,6 +65,7 @@ mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
 #[path = "argus_renderer.rs"]
 mod argus_renderer;
+pub(crate) use argus_renderer::{PresentOutcome, is_device_lost_error};
 
 const TAKEOVER_PASSES: usize = 4;
 
@@ -119,6 +120,12 @@ pub(crate) struct DirectXRenderer {
     /// Whether the composed swap chain still awaits DirectComposition binding
     /// on its first successful present (`finish_device_change`).
     swapchain_bind_pending: bool,
+    /// Whether the compositor root must be restored to the swap visual after a
+    /// deferred `PresentOutcome::Busy` frame.
+    restore_root_pending: bool,
+    /// Set when composition takeover fails on a healthy device and the window
+    /// needs a recovery pass to switch onto an HWND swap chain.
+    recovery_required: bool,
     /// The scroll containers of earlier scenes, by id, with the frame sequence last prepainted.
     scroll_seen: std::collections::HashMap<usize, (ScrollRegion, u64)>,
     scroll_seq: u64,
@@ -177,6 +184,9 @@ struct DirectXResources {
     streak: bool,
     frames: Frames,
     present_dirty: Option<Vec<RECT>>,
+    /// Latched false if the driver rejects `DXGI_PRESENT_DO_NOT_WAIT` with
+    /// `DXGI_ERROR_INVALID_CALL` so subsequent frames skip the redundant retry.
+    do_not_wait_supported: bool,
     // Direct3D rendering objects
     swap_chain: IDXGISwapChain1,
     render_target: Option<ID3D11Texture2D>,
@@ -293,23 +303,72 @@ impl DirectXRenderer {
         }
         device_fallback::injected_failure(directx_devices)?;
 
-        let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
+        let mut disable_direct_composition = disable_direct_composition;
+        let mut devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
             .map_err(device_fallback::at(Stage::Devices))?;
 
-        let hwnd_swap_chain = disable_direct_composition || windows_opaque_window_requested();
-        let resources = DirectXResources::new(&devices, 1, 1, hwnd, hwnd_swap_chain)
-            .context("Creating DirectX resources")?;
+        let mut hwnd_swap_chain = disable_direct_composition || windows_opaque_window_requested();
+        let mut resources = match DirectXResources::new(&devices, 1, 1, hwnd, hwnd_swap_chain) {
+            Ok(resources) => resources,
+            Err(error)
+                if !hwnd_swap_chain
+                    && device_fallback::is_swap_chain_stage(&error)
+                    && !is_device_lost_error(&error)
+                    && unsafe { devices.device.GetDeviceRemovedReason() }.is_ok() =>
+            {
+                device_fallback::log_renderer_failure(
+                    "swap chain composition fallback",
+                    &error,
+                    directx_devices,
+                );
+                log::warn!(
+                    target: "argus::graphics",
+                    "Falling back to HWND swap chain without DirectComposition"
+                );
+                disable_direct_composition = true;
+                hwnd_swap_chain = true;
+                devices = DirectXRendererDevices::new(directx_devices, true)
+                    .map_err(device_fallback::at(Stage::Devices))?;
+                DirectXResources::new(&devices, 1, 1, hwnd, true)
+                    .context("Creating DirectX resources")?
+            }
+            Err(error) => return Err(error).context("Creating DirectX resources"),
+        };
         let globals = DirectXGlobalElements::new(&devices.device)
             .map_err(device_fallback::at(Stage::Globals))?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)
             .map_err(device_fallback::at(Stage::Pipelines))?;
 
-        let direct_composition = DirectComposition::for_window(
+        let direct_composition = match DirectComposition::for_window(
             &devices,
             hwnd,
             (!hwnd_swap_chain).then_some(&resources.swap_chain),
-        )
-        .map_err(device_fallback::at(Stage::Composition))?;
+        ) {
+            Ok(composition) => composition,
+            Err(error)
+                if !hwnd_swap_chain
+                    && !is_device_lost_error(&error)
+                    && unsafe { devices.device.GetDeviceRemovedReason() }.is_ok() =>
+            {
+                let wrapped = device_fallback::at(Stage::Composition)(error);
+                device_fallback::log_renderer_failure(
+                    "direct composition fallback",
+                    &wrapped,
+                    directx_devices,
+                );
+                log::warn!(
+                    target: "argus::graphics",
+                    "Falling back to HWND swap chain without DirectComposition"
+                );
+                disable_direct_composition = true;
+                devices = DirectXRendererDevices::new(directx_devices, true)
+                    .map_err(device_fallback::at(Stage::Devices))?;
+                resources = DirectXResources::new(&devices, 1, 1, hwnd, true)
+                    .context("Creating DirectX resources")?;
+                None
+            }
+            Err(error) => return Err(device_fallback::at(Stage::Composition)(error)),
+        };
 
         let atlas = Arc::new(DirectXAtlas::new(
             &devices.device,
@@ -346,6 +405,8 @@ impl DirectXRenderer {
             request: directx_devices.request,
             retired: None,
             swapchain_bind_pending: false,
+            restore_root_pending: false,
+            recovery_required: false,
             scroll_seen: Default::default(),
             scroll_seq: 0,
             scroll_blocks_charts: false,
@@ -640,7 +701,9 @@ impl DirectXRenderer {
     }
 
     pub(crate) fn mark_drawable(&mut self) {
-        self.skip_draws = false;
+        if self.devices.is_some() && self.resources.is_some() {
+            self.skip_draws = false;
+        }
     }
 }
 
@@ -702,6 +765,7 @@ impl DirectXResources {
             streak: false,
             frames: Frames::new(flip_buffer_count(width, height)),
             present_dirty: None,
+            do_not_wait_supported: true,
             render_target: Some(render_target),
             render_target_view,
             depth_stencil_view: None,

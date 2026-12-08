@@ -84,6 +84,7 @@ impl Worker {
         std::thread::Builder::new()
             .name("argus-tray".into())
             .spawn(move || {
+                argus_core::privilege::lower_current_thread_priority();
                 let mut applied = 0;
                 let mut seen_epoch = 0;
                 let mut last_step = Instant::now();

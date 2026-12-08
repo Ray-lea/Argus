@@ -196,6 +196,11 @@ pub fn run() -> anyhow::Result<()> {
         leftovers::close_copies(&options.identifier);
         return Ok(());
     }
+    if !options.test {
+        // Elevate scheduling priority at the start of GUI launch so
+        // admin/instance/settings steps do not starve under 100% CPU load.
+        argus_core::privilege::raise_self_priority();
+    }
     let launch_args = std::env::args().collect::<Vec<_>>();
     if admin::route(&options.identifier, &launch_args) {
         return Ok(());
@@ -257,11 +262,8 @@ pub fn run() -> anyhow::Result<()> {
     if !options.test {
         diagnostics::log_privileged_state();
     }
-    if !options.test {
-        argus_core::privilege::raise_self_priority();
-        if elevated {
-            argus_core::privilege::enable_debug_privilege();
-        }
+    if !options.test && elevated {
+        argus_core::privilege::enable_debug_privilege();
     }
     let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
     let rules = Arc::new(RuleRunner::spawn(elevated));
@@ -390,6 +392,14 @@ pub fn run() -> anyhow::Result<()> {
             if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
                 log::error!("task manager launch timed out before first frame");
                 host.exit(1);
+                // Hard-exit backstop in case DirectX/UI thread init is wedged
+                // before the GPUI event loop can drain `host.exit(1)`.
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
+                    stop_network_session();
+                    log::logger().flush();
+                    std::process::exit(1);
+                }
             }
         });
     }
