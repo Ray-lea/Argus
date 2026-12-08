@@ -68,6 +68,23 @@ impl Desktop {
             }
             "set_kernel_sensors" => {
                 self.overlay.busy.remove("sensors");
+                // Another program registered PawnIO outside the official
+                // folders: the card says so, and only a confirmed request
+                // lets the official setup take that registration over.
+                if let AppReply::SensorDriverForeign(message) = reply {
+                    self.overlay
+                        .errors
+                        .insert("sensors".into(), message.clone());
+                    self.ask(
+                        label("sensorSetup.replaceTitle"),
+                        label("sensorSetup.replaceBody"),
+                        label("sensorSetup.replaceConfirm"),
+                        true,
+                        |this, window, cx| this.replace_sensor_driver(window, cx),
+                        window,
+                        cx,
+                    );
+                }
             }
             // The pipe opened or closed: its state follows at once.
             "set_ai_access" => self.request(

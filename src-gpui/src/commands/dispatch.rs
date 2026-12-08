@@ -313,9 +313,14 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::history_open_dir(host).map_err(super::history::history_error_message)?;
             Ok(AppReply::Unit)
         }
-        AppCommand::SetKernelSensors { enabled } => Ok(AppReply::Settings(
-            commands::set_kernel_sensors(host, enabled)?,
-        )),
+        AppCommand::SetKernelSensors { enabled, replace } => {
+            match commands::set_kernel_sensors(host, enabled, replace) {
+                Ok(view) => Ok(AppReply::Settings(view)),
+                // The card asks whether to replace it, not only shows it.
+                Err(error) if error.replaceable => Ok(AppReply::SensorDriverForeign(error.message)),
+                Err(error) => Err(error.message.into()),
+            }
+        }
         AppCommand::ClearHistory => {
             commands::clear_history(host)?;
             Ok(AppReply::Unit)

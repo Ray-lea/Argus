@@ -515,13 +515,33 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.request_sensors(enabled, false, window, cx);
+    }
+
+    /// After the user agreed to replace the PawnIO registration another
+    /// program made (`AppReply::SensorDriverForeign`).
+    pub(in crate::frontend) fn replace_sensor_driver(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.request_sensors(true, true, window, cx);
+    }
+
+    fn request_sensors(
+        &mut self,
+        enabled: bool,
+        replace: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.overlay.busy.contains("sensors") || self.options.fixture.is_some() {
             return;
         }
         self.overlay.busy.insert("sensors".into());
         self.overlay.errors.remove("sensors");
         self.request(
-            crate::app_command::AppCommand::SetKernelSensors { enabled },
+            crate::app_command::AppCommand::SetKernelSensors { enabled, replace },
             None,
             crate::app_command::RequestMeta::default(),
             window,

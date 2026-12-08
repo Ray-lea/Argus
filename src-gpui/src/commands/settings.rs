@@ -287,12 +287,19 @@ pub fn rule_stats(state: &AppState) -> HashMap<String, RuleStats> {
 
 /// The explicit switch action may request UAC; startup never does. Persist
 /// only after the driver is ready, so cancellation/failure leaves it off.
-pub fn set_kernel_sensors(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+/// `replace`: the user agreed to replace a PawnIO registration other software
+/// made, after a replaceable failure.
+pub fn set_kernel_sensors(
+    app: &Host,
+    enabled: bool,
+    replace: bool,
+) -> Result<SettingsView, argus_app::ports::KernelSensorError> {
     app_commands::set_kernel_sensors(
         app.settings(),
         &app.app().sampler,
         &ServicePrivilegeRouter,
         enabled,
+        replace,
     )?;
     Ok(settings_view(app))
 }

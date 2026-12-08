@@ -247,9 +247,16 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
         })
     }
 
-    fn ensure_kernel_sensors_ready(&self) -> Result<(), String> {
-        argus_service::driver::ensure_ready()
-            .map_err(|error| crate::errors::format_driver_error(&error))
+    fn ensure_kernel_sensors_ready(
+        &self,
+        replace: bool,
+    ) -> Result<(), argus_app::ports::KernelSensorError> {
+        argus_service::driver::ensure_ready(replace).map_err(|error| {
+            argus_app::ports::KernelSensorError {
+                message: crate::errors::format_driver_error(&error),
+                replaceable: error.replaceable(),
+            }
+        })
     }
 
     fn kernel_sensors_diagnostic_status(&self) -> String {

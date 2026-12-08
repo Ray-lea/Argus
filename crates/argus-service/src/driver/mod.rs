@@ -42,6 +42,9 @@ pub(crate) use probe::{device_version, running_device_version};
 pub const SUPPORTED: bool = cfg!(target_arch = "x86_64");
 
 pub(crate) const MANAGE_ARG: &str = "--argus-sensor-driver-manage";
+/// As `MANAGE_ARG`, after the user agreed to replace a PawnIO registration
+/// other software made outside the official folders (`ensure_ready`).
+pub(crate) const REPLACE_ARG: &str = "--argus-sensor-driver-replace";
 /// Run by the NSIS uninstaller after the other helpers; see `remove_setup_folder`.
 pub(crate) const CLEANUP_ARG: &str = "--argus-sensor-setup-remove";
 /// Under Program Files: this setup's lock and staging folders, and the
@@ -152,6 +155,17 @@ impl DriverError {
             Self::Service { issue } => issue.diagnostic(),
             Self::Text { .. } => "external error".into(),
         }
+    }
+
+    /// Other software registered PawnIO outside the official folders: the
+    /// user may have the official setup replace it (`ensure_ready(true)`).
+    pub fn replaceable(&self) -> bool {
+        matches!(
+            self,
+            Self::ForeignDriver {
+                reason: Some(ForeignDriverReason::ThirdPartyLocation)
+            }
+        )
     }
 }
 
@@ -321,7 +335,39 @@ fn run_installer(path: &Path, args: &[&str], legacy: bool) -> Result<()> {
     result
 }
 
-fn install_package(root: &Path, migrate: bool) -> Result<()> {
+/// Stops a driver other software registered before the official setup takes
+/// its registration over, so that the official driver loads without a
+/// restart. One that cannot stop (still in use, or loaded for a PnP node) is
+/// left to the setup, which then asks for a restart (3010). Its file is never
+/// started, changed or removed.
+fn stop_for_replacement() {
+    let Ok(Some(service)) = open(SERVICE_STOP | SERVICE_QUERY_STATUS) else {
+        return;
+    };
+    let mut status = SERVICE_STATUS::default();
+    if let Err(error) = unsafe { ControlService(service.0, SERVICE_CONTROL_STOP, &mut status) } {
+        let code = win(error);
+        // 1062: not running.
+        if code != 1062 {
+            argus_core::diagnostics::warn(
+                "PawnIO replacement stop",
+                argus_core::diagnostics::code(code),
+            );
+        }
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        match state(&service) {
+            Ok(status) if status.dwCurrentState != SERVICE_STOPPED => {}
+            _ => return,
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    argus_core::diagnostics::warn("PawnIO replacement stop", "still stopping after 10 s");
+}
+
+fn install_package(root: &Path, migrate: bool, replace: bool) -> Result<()> {
     // Acquire both payloads before touching a working legacy installation.
     let bytes = package::download(package::manifest())?;
     let legacy_bytes = migrate
@@ -364,14 +410,17 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
             )
         } else {
             // Rechecked: other software may have repaired the node meanwhile.
-            match current_plan()? {
-                Plan::Install => install(),
-                Plan::Reinstall => reinstall(
-                    || run_installer(&installer, &UNINSTALL_ARGS, false),
-                    install,
-                ),
-                Plan::Ready | Plan::Start => Ok(()),
-                Plan::MigrateLegacy => Err(LEGACY_LAYOUT),
+            match current_plan() {
+                Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION) if replace => {
+                    stop_for_replacement();
+                    install()
+                }
+                plan => match plan? {
+                    Plan::Install => install(),
+                    Plan::Reinstall => reinstall(uninstall, install),
+                    Plan::Ready | Plan::Start => Ok(()),
+                    Plan::MigrateLegacy => Err(LEGACY_LAYOUT),
+                },
             }
         }
     })();
@@ -382,7 +431,9 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
     result
 }
 
-pub(crate) fn run_helper() -> Result<()> {
+/// `replace`: the user agreed to replace a registration other software made
+/// outside the official folders (`REPLACE_ARG`).
+pub(crate) fn run_helper(replace: bool) -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
@@ -411,9 +462,13 @@ pub(crate) fn run_helper() -> Result<()> {
     // What the setups of Argus 0.5 and earlier left (a portable Argus never
     // runs the installer's maintenance that removes it otherwise).
     let _ = retire_legacy_setup();
-    let result = current_plan().and_then(|plan| {
+    let plan = match current_plan() {
+        Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION) if replace => Ok(Plan::Install),
+        plan => plan,
+    };
+    let result = plan.and_then(|plan| {
         let migrate = plan == Plan::MigrateLegacy;
-        finish_preparation(plan, || install_package(&root, migrate), start)
+        finish_preparation(plan, || install_package(&root, migrate, replace), start)
     });
     drop(lock);
     drop(pin);
@@ -506,17 +561,23 @@ fn remove_setup_folder_in(root: &Path) -> Result<()> {
 
 /// Called only when the settings switch is explicitly turned on. Only this
 /// action may migrate a shared driver; saved preferences never trigger UAC.
-pub fn ensure_ready() -> std::result::Result<(), DriverError> {
+/// `replace` only after the user agreed to replace the registration that
+/// `DriverError::replaceable` reported; the official setup then takes it over.
+pub fn ensure_ready(replace: bool) -> std::result::Result<(), DriverError> {
     if !SUPPORTED {
         return Err(DriverError::Unsupported);
     }
     require_service()?;
     let install_dir = crate::layout::root().ok();
     let map_code = |code| error_from_code(code, install_dir.as_deref());
-    if current_plan().map_err(map_code)? == Plan::Ready {
-        return Ok(());
+    match current_plan() {
+        Ok(Plan::Ready) => return Ok(()),
+        Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION) if replace => {}
+        plan => {
+            plan.map_err(map_code)?;
+        }
     }
-    elevate_and_prepare(install_dir.as_deref())?;
+    elevate_and_prepare(install_dir.as_deref(), replace)?;
     if current_plan().map_err(map_code)? != Plan::Ready {
         return Err(DriverError::NotReady);
     }
@@ -545,10 +606,13 @@ fn require_service() -> std::result::Result<(), DriverError> {
     Ok(())
 }
 
-fn elevate_and_prepare(install_dir: Option<&Path>) -> std::result::Result<(), DriverError> {
+fn elevate_and_prepare(
+    install_dir: Option<&Path>,
+    replace: bool,
+) -> std::result::Result<(), DriverError> {
     let map_code = |code| error_from_code(code, install_dir);
     if argus_core::privilege::is_elevated() {
-        run_helper().map_err(map_code)?;
+        run_helper(replace).map_err(map_code)?;
     } else {
         let executable = std::env::current_exe().map_err(|error| DriverError::Service {
             issue: util::ServiceIssue::Os {
@@ -558,7 +622,7 @@ fn elevate_and_prepare(install_dir: Option<&Path>) -> std::result::Result<(), Dr
         let directory = program_files().map_err(map_code)?;
         let code = crate::uac::run(&crate::uac::Request {
             exe: &executable,
-            parameters: MANAGE_ARG,
+            parameters: if replace { REPLACE_ARG } else { MANAGE_ARG },
             directory: Some(&directory),
             timeout_ms: INFINITE,
             shell_stage: "PawnIO ShellExecuteExW (UAC)",
@@ -1171,6 +1235,21 @@ mod tests {
             let err = error_from_code(code, None);
             assert_eq!(err, DriverError::ForeignDriver { reason: expected });
             assert!(err.diagnostic().contains(&format!("0x{code:08x}")));
+        }
+    }
+
+    #[test]
+    fn only_a_third_party_location_is_offered_for_replacement() {
+        assert!(error_from_code(FOREIGN_DRIVER_THIRD_PARTY_LOCATION, None).replaceable());
+        for code in [
+            FOREIGN_DRIVER,
+            FOREIGN_DRIVER_SERVICE_TYPE,
+            FOREIGN_DRIVER_DRIVER_PATH,
+            FOREIGN_DRIVER_IDENTITY,
+            LEGACY_LAYOUT,
+            NOT_READY,
+        ] {
+            assert!(!error_from_code(code, None).replaceable(), "{code:#x}");
         }
     }
 

@@ -74,10 +74,16 @@ const PROTOCOL: u32 = 13;
 pub fn run_mode() -> Option<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some(driver::MANAGE_ARG) if args.len() == 1 => Some(diagnostics::helper(
-            "sensor driver helper",
-            driver::run_helper,
-        )),
+        Some(driver::MANAGE_ARG) if args.len() == 1 => {
+            Some(diagnostics::helper("sensor driver helper", || {
+                driver::run_helper(false)
+            }))
+        }
+        Some(driver::REPLACE_ARG) if args.len() == 1 => {
+            Some(diagnostics::helper("sensor driver helper", || {
+                driver::run_helper(true)
+            }))
+        }
         Some(handles::WORKER_ARG) if args.len() == 2 => Some(handles::worker(&args[1]) as i32),
         Some(SERVICE_ARG) if args.len() == 1 => {
             argus_core::diagnostics::capture_helper_failures();
@@ -104,6 +110,7 @@ pub fn run_mode() -> Option<i32> {
             | REFRESH_ARG
             | handles::WORKER_ARG
             | driver::MANAGE_ARG
+            | driver::REPLACE_ARG
             | driver::CLEANUP_ARG,
         ) => Some(87),
         _ => None,

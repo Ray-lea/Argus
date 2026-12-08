@@ -663,6 +663,9 @@ pub enum AppCommand {
     HistoryOpenDir,
     SetKernelSensors {
         enabled: bool,
+        /// The user agreed to replace a PawnIO registration other software
+        /// made (`AppReply::SensorDriverForeign`).
+        replace: bool,
     },
     ClearHistory,
     Quit,
@@ -835,6 +838,10 @@ pub enum AppReply {
     Connections(Vec<Connection>),
     LockReport(LockReport),
     Batch(BatchReply),
+    /// Preparing the kernel sensors stopped at a PawnIO registration other
+    /// software made outside the official folders: the message, and the card
+    /// asks whether to replace it.
+    SensorDriverForeign(String),
 }
 
 impl AppReply {
@@ -850,7 +857,7 @@ impl AppReply {
                 serde_json::to_value(v).expect("serializable process details")
             }
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
-            Self::Text(v) => Value::String(v),
+            Self::Text(v) | Self::SensorDriverForeign(v) => Value::String(v),
             Self::OptionalText(v) => serde_json::to_value(v).expect("serializable optional text"),
             Self::Settings(v) => serde_json::to_value(v).expect("serializable settings view"),
             Self::PrivilegedServiceStatus(v) => {
@@ -1475,8 +1482,10 @@ impl AppCommand {
             | Self::SetAiAccess { enabled }
             | Self::SetHotkeyEnabled { enabled }
             | Self::SetAutostart { enabled }
-            | Self::SetHistoryEnabled { enabled }
-            | Self::SetKernelSensors { enabled } => json!({ "enabled": enabled }),
+            | Self::SetHistoryEnabled { enabled } => json!({ "enabled": enabled }),
+            Self::SetKernelSensors { enabled, replace } => {
+                json!({ "enabled": enabled, "replace": replace })
+            }
             Self::SetTray { icon, card, menu } => {
                 json!({ "icon": icon, "card": card, "menu": menu })
             }
