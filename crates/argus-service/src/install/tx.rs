@@ -204,10 +204,11 @@ fn swap<S: ScmControl + ImageStore>(
     // A service stopped before the update stays stopped if it fails, so its
     // failure actions go first: a replacement that dies while starting would
     // otherwise queue a restart the SCM runs after the rollback, bringing back
-    // the image the rollback restores. A running one keeps them, and the
-    // update starts it either way.
+    // the image the rollback restores. The clear has to take effect to protect
+    // anything, so a refusal ends the update here with the image untouched. A
+    // running one keeps them, and the update starts it either way.
     if !was_running {
-        system.clear_failure_actions();
+        system.clear_failure_actions()?;
     }
     let result = replace(system, image, staged, was_running);
     // Written back whatever the outcome: the replacement has run by now, and

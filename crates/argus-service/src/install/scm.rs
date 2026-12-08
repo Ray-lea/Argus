@@ -26,10 +26,10 @@ pub(super) trait ScmControl {
     /// registration an update keeps.
     fn set_failure_actions(&mut self);
     /// Removes them (`clear_failure_actions`). An update that replaces the
-    /// image of a service it found stopped clears them first, so the
-    /// replacement cannot leave a restart queued for the image a failed
-    /// update puts back.
-    fn clear_failure_actions(&mut self);
+    /// image of a service it found stopped clears them first, and fails if the
+    /// SCM refuses: a replacement running with them in place could leave a
+    /// restart queued for the image a rollback puts back.
+    fn clear_failure_actions(&mut self) -> Result<()>;
     /// Deletes the registration. It may outlast the call, marked for
     /// deletion, while another program holds a handle to it.
     fn delete(&mut self) -> Result<()>;
@@ -356,7 +356,7 @@ fn write_failure_actions(service: &Service) {
 /// this: a queued restart cannot be cancelled, and the documentation's only way
 /// to keep one from running is to disable the service, which an update must not
 /// leave behind.
-fn clear_failure_actions(service: &Service) {
+fn clear_failure_actions(service: &Service) -> Result<()> {
     // Zero actions with a pointer is what deletes the array and the reset
     // period; with a null pointer the SCM ignores both, leaving them in place.
     let mut none = [SC_ACTION {
@@ -376,13 +376,9 @@ fn clear_failure_actions(service: &Service) {
             SERVICE_CONFIG_FAILURE_ACTIONS,
             Some((&failure as *const SERVICE_FAILURE_ACTIONSW).cast()),
         )
-    };
-    if let Err(error) = result {
-        argus_core::diagnostics::warn(
-            "service ChangeServiceConfig2W",
-            argus_core::diagnostics::code(win(error)),
-        );
     }
+    .map_err(win);
+    crate::util::stage("service ChangeServiceConfig2W", result)
 }
 
 /// The service's registration and its trusted, pinned folder. A removal
@@ -488,9 +484,10 @@ impl ScmControl for Machine<'_> {
         }
     }
 
-    fn clear_failure_actions(&mut self) {
-        if let Some(service) = self.service.as_ref() {
-            clear_failure_actions(service);
+    fn clear_failure_actions(&mut self) -> Result<()> {
+        match self.service.as_ref() {
+            Some(service) => clear_failure_actions(service),
+            None => Ok(()),
         }
     }
 

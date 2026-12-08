@@ -701,6 +701,8 @@ mod tests {
         /// `failure_actions` at each start: what a start that fails is
         /// measured against.
         started_with: Vec<Option<bool>>,
+        /// Whether the SCM refuses to remove the failure actions.
+        policy_refused: bool,
         /// The calls that fail: the nth of a step, counted from one.
         refused: Vec<(&'static str, usize)>,
         calls: std::collections::HashMap<&'static str, usize>,
@@ -737,6 +739,7 @@ mod tests {
                 held: false,
                 failure_actions: None,
                 started_with: Vec::new(),
+                policy_refused: false,
                 refused: Vec::new(),
                 calls: Default::default(),
                 steps: Vec::new(),
@@ -745,6 +748,12 @@ mod tests {
 
         fn refusing(mut self, step: &'static str, nth: usize) -> Self {
             self.refused.push((step, nth));
+            self
+        }
+
+        /// The SCM refuses to remove the failure actions.
+        fn refusing_policy_clear(mut self) -> Self {
+            self.policy_refused = true;
             self
         }
 
@@ -843,8 +852,12 @@ mod tests {
             // step depends on it.
             self.failure_actions = Some(true);
         }
-        fn clear_failure_actions(&mut self) {
+        fn clear_failure_actions(&mut self) -> Result<()> {
+            if self.policy_refused {
+                return Err(REFUSED);
+            }
             self.failure_actions = Some(false);
+            Ok(())
         }
         fn delete(&mut self) -> Result<()> {
             self.step("delete", &[])?;
@@ -1041,6 +1054,19 @@ mod tests {
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("old"));
         assert!(world.running);
+    }
+
+    #[test]
+    fn an_update_stops_when_the_failure_actions_cannot_be_removed() {
+        // A replacement that runs with the actions still in place could queue
+        // a restart of the image a rollback puts back, so the update stops
+        // before anything is replaced.
+        let mut world = World::installed(IMAGE, true).refusing_policy_clear();
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
+        assert_eq!(world.files(), [IMAGE]);
+        assert_eq!(world.build(), Some("old"));
+        assert!(!world.running);
+        assert_eq!(world.failure_actions, None);
     }
 
     #[test]
