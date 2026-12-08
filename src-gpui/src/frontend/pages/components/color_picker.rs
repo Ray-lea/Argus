@@ -226,12 +226,22 @@ impl Desktop {
                 open.hue = (rx * 360.).min(359.99);
             }
         }
-        let target = open.target;
         let hex = format_hex(hsv_to_rgb(open.hue, open.sat, open.val));
         if let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
-            let value = hex.clone();
-            input.update(cx, |s, cx| s.set_value(value, window, cx));
+            input.update(cx, |s, cx| s.set_value(hex, window, cx));
         }
+        cx.notify();
+    }
+
+    fn commit_picker_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.overlay.color_picker.as_mut() else {
+            return;
+        };
+        if open.drag.take().is_none() {
+            return;
+        }
+        let target = open.target;
+        let hex = format_hex(hsv_to_rgb(open.hue, open.sat, open.val));
         self.apply_target_hex(target, hex, window, cx);
         cx.notify();
     }
@@ -299,7 +309,11 @@ impl Desktop {
     ) -> Option<AnyElement> {
         let picker = self.overlay.color_picker?;
         let p = self.nav.palette;
-        let current = self.target_hex(picker.target).to_owned();
+        let current = if picker.drag.is_some() {
+            format_hex(hsv_to_rgb(picker.hue, picker.sat, picker.val))
+        } else {
+            self.target_hex(picker.target).to_owned()
+        };
         let viewport = window.viewport_size();
         let at = self
             .nav
@@ -484,15 +498,22 @@ impl Desktop {
                             else {
                                 return;
                             };
+                            if event.pressed_button != Some(MouseButton::Left) {
+                                this.commit_picker_drag(window, cx);
+                                return;
+                            }
                             this.update_from_pointer(drag, event.position, window, cx);
                         }))
                         .on_mouse_up(
                             MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                if let Some(open) = this.overlay.color_picker.as_mut() {
-                                    open.drag = None;
-                                    cx.notify();
-                                }
+                            cx.listener(|this, _, window, cx| {
+                                this.commit_picker_drag(window, cx);
+                            }),
+                        )
+                        .on_mouse_up_out(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| {
+                                this.commit_picker_drag(window, cx);
                             }),
                         )
                         .on_mouse_down(
