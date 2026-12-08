@@ -134,9 +134,10 @@ set ARGUS_LOCALE=zh-CN
 | `node scripts/readme-previews.mjs` | 中英文 README 的浅色与深色进程页截图，取自当前发行构建 |
 | `node scripts/readme-features.mjs` | 各语言 README 特性区的浅色与深色操作演示，界面文字取自 `locales/` |
 | `node scripts/supporters.mjs` | 各语言的支持者与致谢卡片，数据取自 `website/src/data/supporters.json` |
+| `node scripts/lang-bar.mjs` | 各语言 README 顶部语言导航的浅色与深色磁贴（5 + 5 排布），文案取自 `scripts/lib/lang-bar.mjs` |
 | `node scripts/site-badge.mjs` | 各语言 README 顶部官网链接的浅色与深色磁贴，文案取自 `scripts/lib/site-badge.mjs` |
 
-操作演示保存在 `docs/images/features/`，官网链接保存在 `docs/images/website/`。`supporters.mjs` 同时更新 README 中的卡片区块，`site-badge.mjs` 同时改写 README 中的官网链接。
+操作演示保存在 `docs/images/features/`，语言导航保存在 `docs/images/languages/`，官网链接保存在 `docs/images/website/`。`supporters.mjs`、`lang-bar.mjs` 与 `site-badge.mjs` 同时改写各 README 中对应的区块或链接。
 
 ## 使用指南截图
 
