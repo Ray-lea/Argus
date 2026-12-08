@@ -26,8 +26,8 @@ use windows::core::PCWSTR;
 use crate::util::{Handle, Result, io, wide, win};
 use crate::{security, util};
 use plan::{
-    Plan, current_plan, finish_preparation, installer_exit, migrate_then_install,
-    normalize_installer_exit, reinstall,
+    Plan, current_plan, finish_preparation, install_or_repair, installer_exit,
+    migrate_then_install, normalize_installer_exit, package_version, reinstall,
 };
 use probe::{inspect, open, program_files, protect_setup_path, state};
 
@@ -334,7 +334,15 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
     let legacy_installer = directory.join(LEGACY_INSTALLER);
     let result = (|| {
         let _verified = stage_package(&installer, &bytes, package::manifest())?;
-        let install = || run_installer(&installer, &INSTALL_ARGS, false);
+        let uninstall = || run_installer(&installer, &UNINSTALL_ARGS, false);
+        let install = || {
+            install_or_repair(
+                || run_installer(&installer, &INSTALL_ARGS, false),
+                uninstall,
+                legacy::registered_version,
+                package_version(),
+            )
+        };
         if let Some(bytes) = legacy_bytes {
             let _legacy_verified =
                 stage_package(&legacy_installer, &bytes, package::legacy_manifest())?;
@@ -727,6 +735,51 @@ mod tests {
             package::manifest(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_repeated_install_uninstalls_its_own_registration_first() {
+        let pinned = Some((2, 2, 0, 0));
+        let run = |first: u32, registered: Option<(u32, u32, u32, u32)>| {
+            let order = std::cell::RefCell::new(Vec::new());
+            let result = install_or_repair(
+                || {
+                    let mut order = order.borrow_mut();
+                    order.push("install");
+                    if order.len() == 1 && first != 0 {
+                        Err(first)
+                    } else {
+                        Ok(())
+                    }
+                },
+                || {
+                    order.borrow_mut().push("uninstall");
+                    Ok(())
+                },
+                || registered,
+                pinned,
+            );
+            (result, order.into_inner())
+        };
+        // The service was deleted or pointed at another driver while the
+        // pinned version stayed registered.
+        for registered in [(2, 2, 0, 0), (2, 1, 0, 0)] {
+            assert_eq!(
+                run(183, Some(registered)),
+                (Ok(()), vec!["install", "uninstall", "install"])
+            );
+        }
+        // A newer registration belongs to other software; none at all leaves
+        // nothing to uninstall.
+        for registered in [Some((2, 3, 0, 0)), None] {
+            assert_eq!(run(183, registered), (Err(183), vec!["install"]));
+        }
+        assert_eq!(run(0, Some((2, 2, 0, 0))), (Ok(()), vec!["install"]));
+        assert_eq!(run(3010, Some((2, 2, 0, 0))), (Err(3010), vec!["install"]));
+        assert_eq!(
+            install_or_repair(|| Err(183), || Err(5), || Some((2, 2, 0, 0)), pinned),
+            Err(5)
+        );
     }
 
     #[test]

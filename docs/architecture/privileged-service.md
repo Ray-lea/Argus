@@ -472,6 +472,8 @@ Nuvoton 传感器访问使用 `Global\Access_ISABUS.HTP.Method`，等待不超�
 
 因此，驱动版本不高于固定安装包时，先以同一安装包执行 `-uninstall -silent`，再执行 `-install -silent` 重建节点；执行前，在下载完成后复查一次状态。卸载这一步清除安装登记，保留服务与驱动包；无登记时同样返回 0，中断后可重试。驱动版本更高时不降级，提示未就绪。
 
+其他软件删除 `PawnIO` 服务或把它改回自己的驱动后，官方登记仍在，安装程序同样以 183 退出、不做改动。因此任何一次安装得到 183 时，若卸载登记（`Uninstall\PawnIO` 的 `DisplayVersion`）不高于固定安装包，先卸载再安装一次；登记的版本更高或没有登记时保留 183 错误。
+
 设备枚举带 `CM_GETIDLIST_DONOTGENERATE`，只枚举已有设备节点。启动完成后，用固定的版本 IOCTL 确认设备可访问。仅在检查就绪后保存开启状态。
 
 关闭开关或卸载 Argus 会保留系统中的共享 PawnIO 驱动。具体传感器语义见[硬件数据](../guide/hardware-data.md)。
