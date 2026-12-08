@@ -1150,7 +1150,7 @@ mod tests {
 
         for wrong in [
             ThresholdsPatch {
-                limits: [("cpuClock".to_owned(), Some(hot))].into(),
+                limits: [("uptime".to_owned(), Some(hot))].into(),
                 ..Default::default()
             },
             ThresholdsPatch {

@@ -55,12 +55,19 @@ fn reading_part(name: impl IntoElement, now: impl IntoElement, name_width: f32) 
 /// ("温度"), as the monitors' readings are named on this page.
 fn reading_names(metric: Metric) -> (String, String) {
     let device = match metric {
-        Metric::Cpu | Metric::CpuTemperature => label("components.metrics.group.cpu"),
-        Metric::Memory => label("components.metrics.group.memory"),
-        Metric::Gpu | Metric::GpuTemperature | Metric::GpuMemory => {
-            label("components.metrics.group.gpu")
+        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
+            label("components.metrics.group.cpu")
         }
-        Metric::DiskActive | Metric::DiskTemperature => label("components.metrics.group.disk"),
+        Metric::Memory => label("components.metrics.group.memory"),
+        Metric::Gpu
+        | Metric::GpuTemperature
+        | Metric::GpuMemory
+        | Metric::GpuClock
+        | Metric::GpuPower
+        | Metric::GpuFan => label("components.metrics.group.gpu"),
+        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => {
+            label("components.metrics.group.disk")
+        }
         Metric::Network => label("components.metrics.group.network"),
         _ => label("components.metric.battery.name"),
     };
@@ -128,6 +135,9 @@ const ROW: f32 = 44.;
 enum Unit {
     Percent,
     Celsius,
+    Gigahertz,
+    Watts,
+    Rpm,
     /// Bytes a second, shown in megabytes or megabits a second.
     Rate,
 }
@@ -138,7 +148,10 @@ impl Unit {
             Metric::CpuTemperature | Metric::GpuTemperature | Metric::DiskTemperature => {
                 Unit::Celsius
             }
-            Metric::Network => Unit::Rate,
+            Metric::CpuClock | Metric::GpuClock => Unit::Gigahertz,
+            Metric::CpuPower | Metric::GpuPower => Unit::Watts,
+            Metric::GpuFan => Unit::Rpm,
+            Metric::Disk | Metric::Network => Unit::Rate,
             _ => Unit::Percent,
         }
     }
@@ -148,6 +161,9 @@ impl Unit {
         match self {
             Unit::Percent => 100.,
             Unit::Celsius => 150.,
+            Unit::Gigahertz => 20.,
+            Unit::Watts => 2000.,
+            Unit::Rpm => 20_000.,
             Unit::Rate => 1_000_000.,
         }
     }
@@ -174,7 +190,14 @@ fn box_key(metric: Metric, edge: Edge) -> String {
 fn built_in(metric: Metric) -> Option<f64> {
     match metric {
         Metric::Battery => Some(LOW_BATTERY),
-        Metric::DiskTemperature | Metric::Network => None,
+        Metric::DiskTemperature
+        | Metric::CpuClock
+        | Metric::CpuPower
+        | Metric::GpuClock
+        | Metric::GpuPower
+        | Metric::GpuFan
+        | Metric::Disk
+        | Metric::Network => None,
         _ => Some(HIGH),
     }
 }
@@ -298,14 +321,75 @@ impl Desktop {
         Ok(Some(figure * self.limit_scale(metric)))
     }
 
+    fn power_limit(&self, metric: Metric) -> Option<f64> {
+        let snap = self.snapshot.as_deref()?;
+        match metric {
+            Metric::CpuPower => {
+                use argus_core::hardware::CpuMetricKind;
+                let sensors = snap.hardware.cpu_sensors.as_ref()?;
+                sensors
+                    .metrics
+                    .iter()
+                    .find(|m| m.kind == CpuMetricKind::Pl1Watts)
+                    .or_else(|| {
+                        sensors
+                            .metrics
+                            .iter()
+                            .find(|m| m.kind == CpuMetricKind::TdpWatts)
+                    })
+                    .map(|m| f64::from(m.value))
+                    .filter(|w| *w > 0.)
+            }
+            Metric::GpuPower => snap
+                .hardware
+                .gpus
+                .iter()
+                .max_by_key(|g| g.info.dedicated_total)
+                .and_then(|g| g.board_power_limit)
+                .map(f64::from)
+                .filter(|w| *w > 0.),
+            _ => None,
+        }
+    }
+
+    fn offered_high(&self, metric: Metric) -> f64 {
+        match metric {
+            Metric::CpuClock => 4.5,
+            Metric::GpuClock => 2.2,
+            Metric::CpuPower => self
+                .power_limit(metric)
+                .map_or(65., |w| (w * 0.8).round()),
+            Metric::GpuPower => self
+                .power_limit(metric)
+                .map_or(80., |w| (w * 0.8).round()),
+            Metric::GpuFan => 2500.,
+            Metric::Disk => 50. * rate_scale(self.bits()).0,
+            Metric::Network => self.offered_rate(),
+            _ => built_in(metric).unwrap_or(HIGH),
+        }
+    }
+
     /// The critical limit offered as it is turned on.
     fn offered_critical(&self, metric: Metric) -> f64 {
         match metric {
             Metric::Battery => 10.,
-            Metric::Network => {
+            Metric::CpuClock => 5.2,
+            Metric::GpuClock => 2.6,
+            Metric::CpuPower | Metric::GpuPower => {
+                let base = self.power_limit(metric).map_or_else(
+                    || if metric == Metric::CpuPower { 85. } else { 100. },
+                    |w| (w * 0.95).round(),
+                );
+                match self.set_limit(metric).high {
+                    Some(high) if high >= base => (high * 1.15).round(),
+                    _ => base,
+                }
+            }
+            Metric::GpuFan => 3200.,
+            Metric::Disk | Metric::Network => {
                 self.set_limit(metric)
                     .high
-                    .unwrap_or_else(|| self.offered_rate())
+                    .unwrap_or_else(|| self.offered_high(metric))
                     * 4.
             }
             _ => 95.,
@@ -373,7 +457,7 @@ impl Desktop {
                     .inputs
                     .get(&box_key(metric, edge))
                     .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window));
-                if !typing || (metric == Metric::Network && units_changed) {
+                if !typing || (matches!(metric, Metric::Disk | Metric::Network) && units_changed) {
                     let text = self.limit_text(metric, value);
                     self.fill_box(metric, edge, text, window, cx);
                 }
@@ -480,7 +564,7 @@ impl Desktop {
             Edge::High => {
                 limit.high = match limit.high {
                     Some(_) => None,
-                    None => Some(self.offered_rate()),
+                    None => Some(self.offered_high(metric)),
                 };
                 limit.high
             }
@@ -671,6 +755,9 @@ impl Desktop {
         let unit = match Unit::of(metric) {
             Unit::Percent => "%".to_owned(),
             Unit::Celsius => "°C".to_owned(),
+            Unit::Gigahertz => "GHz".to_owned(),
+            Unit::Watts => "W".to_owned(),
+            Unit::Rpm => "RPM".to_owned(),
             Unit::Rate => rate_scale(self.bits()).1,
         };
         // A battery is low (high) going down.
@@ -715,12 +802,11 @@ impl Desktop {
         let high = self.limit_cell(
             metric,
             Edge::High,
-            // Only a rate's high limit can be off.
-            (metric == Metric::Network).then_some(set.high.is_some()),
+            (built_in(metric).is_none() && metric != Metric::DiskTemperature)
+                .then_some(set.high.is_some()),
             match metric {
                 Metric::DiskTemperature => label("components.thresholds.reported"),
-                Metric::Network => self.limit_text(metric, Some(self.offered_rate())),
-                _ => self.limit_text(metric, built_in(metric)),
+                _ => self.limit_text(metric, Some(self.offered_high(metric))),
             },
             below,
             &unit,

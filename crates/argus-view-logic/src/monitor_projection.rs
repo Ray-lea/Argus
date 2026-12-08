@@ -720,7 +720,7 @@ pub fn gauges(
             crate::regional::number!("{:.2} GHz", 8.88),
             None,
             false,
-            None,
+            mhz.map(|mhz| mhz / 1000.),
             None,
         )
     };
@@ -731,7 +731,7 @@ pub fn gauges(
             format!("{} W", watts(888.)),
             None,
             false,
-            None,
+            value,
             None,
         )
     };
@@ -921,7 +921,7 @@ pub fn gauges(
                         "8888 RPM".into(),
                         None,
                         false,
-                        None,
+                        rpm.map(f64::from),
                         None,
                     )
                 }
@@ -2078,7 +2078,7 @@ mod tests {
                 Metric::Cpu,
                 Metric::GpuTemperature,
                 Metric::Network,
-                Metric::CpuClock,
+                Metric::Uptime,
             ]),
             false,
             &set,
