@@ -22,7 +22,7 @@
 
 账户有权读取和执行任务，管理员与 SYSTEM 可修改。任务动作指向受保护的 Argus 程序，助手参数仅编码窗口显隐、更新标记和任务管理器就绪握手。
 
-启动任务采用优先级 4，使启动助手使用普通 CPU、I/O 与内存优先级，符合交互应用的启动用途。数值映射见 [Task Scheduler 的 Priority 定义](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-priority-settingstype-element)。
+启动任务采用优先级 1，使启动助手以 `HIGH_PRIORITY_CLASS` 及普通 I/O 与内存优先级运行，避免满载时启动受阻；校验仍兼容既有优先级 4 任务。数值映射见 [Task Scheduler 的 Priority 定义](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-priority-settingstype-element)。
 
 计划任务将用户 SID 规范化为账户名后，校验仍按用户 SID 进行。裸账户名命中同名计算机或域对象时，使用查询返回的域限定账户名重新解析，并确认结果为用户账户。
 
