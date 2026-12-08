@@ -40,6 +40,10 @@ impl DiskMonitor {
         self.reader.snapshot().map(|frame| (*frame).clone())
     }
 
+    pub fn shutdown(&self) {
+        self.reader.stop();
+    }
+
     #[cfg(test)]
     pub fn disabled() -> Self {
         Self {

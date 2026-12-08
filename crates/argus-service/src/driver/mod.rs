@@ -32,7 +32,7 @@ use plan::{
 use probe::{inspect, open, program_files, protect_setup_path, state};
 
 pub use probe::diagnostic_status;
-pub(crate) use probe::{device_version, running_device_version};
+pub(crate) use probe::{cached_running_device_version, device_version};
 
 /// Embedded PawnIO sensor modules target x86_64 MSR/SMU/LPC interfaces only.
 /// The PawnIO driver itself ships ARM64 builds, but each embedded module's

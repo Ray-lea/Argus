@@ -6,7 +6,9 @@ use std::time::{Duration, SystemTime};
 use argus_core::i18n::{Locale, text_in};
 use argus_core::tr;
 use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED};
-use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetSystemMetrics, MB_ICONERROR, MB_OK, MessageBoxW, SM_CLEANBOOT,
+};
 use windows::core::PCWSTR;
 
 use super::errors::{ManageTaskmgrAction, TaskmgrError};
@@ -614,6 +616,7 @@ fn uninstall_guard() -> Result<()> {
 }
 
 pub fn launcher_main() -> i32 {
+    argus_core::privilege::raise_self_priority();
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--probe-child") if args.len() == 1 => 0,
@@ -643,6 +646,13 @@ pub fn launcher_main() -> i32 {
             run_launcher_native()
         }
         Some("--task-manager") => {
+            if unsafe { GetSystemMetrics(SM_CLEANBOOT) } != 0 {
+                log_fixed(
+                    "Safe Mode detected; opening Windows Task Manager",
+                    "bypassing replacement",
+                );
+                return run_launcher_native();
+            }
             let result = (|| {
                 let machine = machine()?;
                 let map_code = |code| TaskmgrError::service_code(code, Some(&machine.dir));
