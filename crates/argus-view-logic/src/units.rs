@@ -57,9 +57,12 @@ impl ByteUnitExt for ByteUnit {
     }
 }
 
-/// A connection's link speed: "1.2 Gbps", "1 Gbps", "866 Mbps".
+/// A connection's link speed: "1.2 Tbps", "1.2 Gbps", "1 Gbps", "866 Mbps".
 pub fn link_speed(bits_per_second: f64) -> String {
-    if bits_per_second >= 1e9 {
+    if bits_per_second >= 999.95e9 {
+        let tbps = format!("{:.1}", bits_per_second / 1e12);
+        format!("{} Tbps", numeric(tbps.trim_end_matches(".0").to_owned()))
+    } else if bits_per_second >= 999.5e6 {
         let gbps = format!("{:.1}", bits_per_second / 1e9);
         format!("{} Gbps", numeric(gbps.trim_end_matches(".0").to_owned()))
     } else {
@@ -74,8 +77,12 @@ mod tests {
 
     #[test]
     fn link_speeds_drop_a_whole_gigabits_tenth() {
+        assert_eq!(link_speed(1.2e12), numeric("1.2 Tbps".into()));
+        assert_eq!(link_speed(1e12), "1 Tbps");
+        assert_eq!(link_speed(999.96e9), "1 Tbps");
         assert_eq!(link_speed(1.201e9), numeric("1.2 Gbps".into()));
         assert_eq!(link_speed(1e9), "1 Gbps");
+        assert_eq!(link_speed(999.6e6), "1 Gbps");
         assert_eq!(link_speed(866.7e6), "867 Mbps");
     }
 

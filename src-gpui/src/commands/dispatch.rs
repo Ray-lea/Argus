@@ -138,9 +138,15 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::set_paused(app, paused);
             Ok(AppReply::Unit)
         }
-        AppCommand::ProcessDetails { pid, path } => Ok(AppReply::ProcessDetails(
-            commands::process_details(pid, path),
-        )),
+        AppCommand::ProcessDetails {
+            pid,
+            create_time,
+            path,
+        } => Ok(AppReply::ProcessDetails(commands::process_details(
+            pid,
+            create_time,
+            path,
+        ))),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
         ))),

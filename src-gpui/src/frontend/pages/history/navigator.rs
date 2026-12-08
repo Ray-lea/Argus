@@ -363,6 +363,7 @@ impl Desktop {
             fill: true,
             background_separate: false,
             large_chart_layer: false,
+            dense_grid: false,
             curve_fade: None,
             smooth: false,
             ticks: None,

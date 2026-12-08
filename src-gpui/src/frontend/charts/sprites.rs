@@ -338,12 +338,20 @@ pub(in crate::frontend) fn sparkline_image(
     let (width, height) = size;
     let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
     let (w, h) = (width as f32, height as f32);
+    let safe_top = if top.is_finite() && top > 0. { top } else { 1. };
     let last = (trend.len().max(2) - 1) as f32;
-    let at = |i: usize, v: f64| (w * i as f32 / last, h - h * (v / top).clamp(0., 1.) as f32);
+    let at = |i: usize, v: f64| {
+        let ratio = if v.is_finite() {
+            (v / safe_top).clamp(0., 1.)
+        } else {
+            0.
+        };
+        (w * i as f32 / last, h - h * ratio as f32)
+    };
     let mut area = tiny_skia::PathBuilder::new();
     let mut line = tiny_skia::PathBuilder::new();
     for (i, value) in trend.iter().enumerate() {
-        let (x, y) = at(i, value.unwrap_or(0.));
+        let (x, y) = at(i, value.filter(|v| v.is_finite()).unwrap_or(0.));
         if i == 0 {
             area.move_to(x, h);
             line.move_to(x, y);

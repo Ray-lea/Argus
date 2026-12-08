@@ -64,6 +64,8 @@ pub(in crate::frontend) struct NetworkListState {
     pub startup: Option<Arc<Vec<Arc<argus_core::startup::StartupItem>>>>,
     /// Connection list as last read, shared with row builds off the UI thread.
     pub connections: Option<Arc<Vec<Arc<argus_core::connections::Connection>>>>,
+    /// Precomputed `(listen, established, udp)` counts for the Network page footer.
+    pub connection_counts: (usize, usize, usize),
     /// Reads of the connection list that changed it.
     pub connections_read: u64,
     /// Owners of the connections in the current snapshot, and how often they changed.
@@ -152,6 +154,7 @@ pub(in crate::frontend) struct ChartRuntime {
     pub sensor_layout: model::SensorFieldMask,
     pub clock: Rc<RefCell<motion::Clock>>,
     pub entries: RefCell<HashMap<String, charts::ChartEntry>>,
+    pub preview_count: Cell<usize>,
     pub layer: Option<Entity<charts::ChartLayer>>,
     pub active: Rc<RefCell<HashSet<String>>>,
     pub placements: charts::Placements,

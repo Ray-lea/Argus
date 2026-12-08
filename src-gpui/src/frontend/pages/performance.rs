@@ -131,9 +131,15 @@ fn split(value: String) -> (String, Option<String>) {
     }
 }
 fn duration(seconds: f64) -> String {
-    let hours = (seconds / 3600.).floor();
-    let minutes = ((seconds % 3600.) / 60.).round();
-    if hours > 0. {
+    let seconds = if seconds.is_finite() {
+        seconds.max(0.)
+    } else {
+        0.
+    };
+    let total_minutes = (seconds / 60.).round() as u64;
+    let hours = total_minutes / 60;
+    let minutes = total_minutes % 60;
+    if hours > 0 {
         tr!(
             "performance.battery.hoursMinutes",
             hours = hours,

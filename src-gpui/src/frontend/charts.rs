@@ -404,6 +404,9 @@ pub struct TimePlot {
     pub(in crate::frontend) background_separate: bool,
     /// The visible charts in the layer together cover a large device area.
     pub(in crate::frontend) large_chart_layer: bool,
+    /// Many charts are active simultaneously (e.g. 32–256 logical CPU cores),
+    /// so rasterize at native device scale instead of 2× supersampling.
+    pub(in crate::frontend) dense_grid: bool,
     /// Smooth monotone curves; history charts join their points with straight lines.
     pub smooth: bool,
     /// Vertical lines at these times, in this colour, drawn into the curve's
@@ -920,6 +923,7 @@ impl Render for ChartLayer {
                     let now = clock.end(Instant::now());
                     let mut elements = Vec::new();
                     let active = active.borrow();
+                    let dense_grid = active.len() >= 32;
                     let large_chart_layer = cfg!(target_os = "windows") && {
                         let area: f32 = active
                             .iter()
@@ -985,6 +989,7 @@ impl Render for ChartLayer {
                         // The overview strip is shallow even on a 4K desktop. Apply the
                         // grid's per-tile density threshold to its individual cards.
                         plot.large_chart_layer = large_chart_layer || placement.overlay.is_some();
+                        plot.dense_grid = dense_grid;
                         let background = plot.clone();
                         let mut element = div()
                             .size_full()
@@ -1483,8 +1488,35 @@ impl Desktop {
         present: impl IntoIterator<Item = &'a str>,
     ) {
         let present = present.into_iter().collect::<HashSet<_>>();
-        retain_present_previews(&mut self.charts.entries.borrow_mut(), &present);
+        let mut entries = self.charts.entries.borrow_mut();
+        retain_present_previews(&mut entries, &present);
+        let previews = entries
+            .keys()
+            .filter(|id| id.starts_with(DEVICE_PREVIEW))
+            .count();
+        self.charts.preview_count.set(previews);
+        drop(entries);
         retain_present_previews(&mut self.charts.placements.borrow_mut(), &present);
+    }
+
+    /// Reclaims inactive non-preview chart entries/placements after leaving a
+    /// large chart grid (such as 64–256 logical CPU cores).
+    pub(in crate::frontend) fn prune_inactive_charts(&self) {
+        let entries_len = self.charts.entries.borrow().len();
+        let active = self.charts.active.borrow();
+        let previews = self.charts.preview_count.get();
+        if entries_len
+            <= active
+                .len()
+                .saturating_add(previews)
+                .saturating_add(16)
+                .max(64)
+        {
+            return;
+        }
+        let keep = |id: &String| id.starts_with(DEVICE_PREVIEW) || active.contains(id);
+        self.charts.entries.borrow_mut().retain(|id, _| keep(id));
+        self.charts.placements.borrow_mut().retain(|id, _| keep(id));
     }
 
     /// How many series chart `id` draws, layers included (test control `inspectLayout`).
@@ -1902,6 +1934,7 @@ impl Desktop {
             curve_fade: None,
             background_separate: false,
             large_chart_layer: false,
+            dense_grid: false,
             smooth: true,
             ticks: None,
             geometry_start: start,
@@ -1922,6 +1955,11 @@ impl Desktop {
             entry.plot.clone()
         } else {
             let plot_rc = Rc::new(RefCell::new(plot));
+            if id.starts_with(DEVICE_PREVIEW) {
+                self.charts
+                    .preview_count
+                    .set(self.charts.preview_count.get().saturating_add(1));
+            }
             entries.insert(
                 id.into(),
                 ChartEntry {
@@ -2313,6 +2351,7 @@ mod tests {
             curve_fade: None,
             background_separate: false,
             large_chart_layer: false,
+            dense_grid: false,
             smooth: true,
             ticks: None,
             geometry_start: 0.,

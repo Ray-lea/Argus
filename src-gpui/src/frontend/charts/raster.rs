@@ -264,10 +264,15 @@ pub(super) fn prepare(
     let density = if reduced {
         reduced_density(bounds.size, window.scale_factor())
     } else {
+        let preferred = if plot.dense_grid {
+            density(window).min(window.scale_factor())
+        } else {
+            density(window)
+        };
         super::geometry::plot_density(
             bounds.size,
             window.scale_factor(),
-            density(window),
+            preferred,
             plot.large_chart_layer,
         )
     };
@@ -549,6 +554,7 @@ mod tests {
             curve_fade: None,
             background_separate: false,
             large_chart_layer: false,
+            dense_grid: false,
             smooth: true,
             ticks: None,
             geometry_start: 0.,

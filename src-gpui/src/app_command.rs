@@ -510,6 +510,7 @@ pub enum AppCommand {
     },
     ProcessDetails {
         pid: u32,
+        create_time: Option<i64>,
         path: Option<String>,
     },
     DiskDetails {
@@ -1467,7 +1468,16 @@ impl AppCommand {
             } => json!({ "user": user, "domain": domain, "sessions": sessions }),
             Self::ManageTaskManager { action } => json!({ "action": action }),
             Self::ManagePrivilegedService { action } => json!({ "action": action }),
-            Self::ProcessDetails { pid, path } => json!({ "pid": pid, "path": path }),
+            Self::ProcessDetails {
+                pid,
+                create_time,
+                path,
+            } => match create_time {
+                Some(create_time) => {
+                    json!({ "pid": pid, "createTime": create_time, "path": path })
+                }
+                None => json!({ "pid": pid, "path": path }),
+            },
             Self::DiskDetails { index } => json!({ "index": index }),
             Self::RevealInExplorer { path } => json!({ "path": path }),
             Self::SetAdministratorMode {

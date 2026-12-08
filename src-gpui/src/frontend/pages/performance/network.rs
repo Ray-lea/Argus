@@ -10,15 +10,7 @@ struct AddressCopy {
 }
 
 fn link_speed(bits: f64) -> String {
-    if bits >= 1e9 {
-        let value = format!("{:.1}", bits / 1e9);
-        format!(
-            "{} Gbps",
-            crate::regional::numeric(value.trim_end_matches(".0").to_owned())
-        )
-    } else {
-        format!("{} Mbps", (bits / 1e6).round())
-    }
+    crate::frontend::units::link_speed(bits)
 }
 
 impl Desktop {

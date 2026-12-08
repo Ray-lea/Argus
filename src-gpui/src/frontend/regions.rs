@@ -229,6 +229,7 @@ impl Desktop {
                 .clone_from(&added);
         }
         self.nav.regions.charts.insert(kind, added);
+        self.prune_inactive_charts();
         self.schedule_chart_tick(window, cx);
         element
     }

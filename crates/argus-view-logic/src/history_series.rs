@@ -530,17 +530,17 @@ impl Points {
     }
 
     /// Whether the line joins point `i` to the next: not across a recorded gap,
-    /// nor across a hole wider than the slowest cadence and three points.
+    /// backward timestamp jump, or a hole wider than the slowest cadence and three points.
     pub fn joins(&self, i: usize) -> bool {
-        let Some(next) = self.ts.get(i + 1) else {
+        let Some(&next) = self.ts.get(i + 1) else {
             return false;
         };
-        let end = self.ts[i] + self.span[i];
-        if self.gaps_after_at(i).next().is_some() {
+        if next < self.ts[i] || self.gaps_after_at(i).next().is_some() {
             return false;
         }
+        let end = self.ts[i].saturating_add(self.span[i]);
         let widest = self.span[i].max(self.span[i + 1]);
-        next - end <= (3 * widest).max(MAX_CADENCE)
+        next.saturating_sub(end) <= widest.saturating_mul(3).max(MAX_CADENCE)
     }
 
     /// The recorded gaps the lanes show hatched: those the line breaks for,
@@ -597,7 +597,7 @@ impl Points {
         let after = if self.single(i) {
             self.ts[i]
         } else {
-            self.ts[i] + self.span[i] - 1
+            self.ts[i].saturating_add(self.span[i]).saturating_sub(1)
         };
         self.gaps_across_at(after, before)
     }

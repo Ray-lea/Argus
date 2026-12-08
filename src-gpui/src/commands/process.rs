@@ -101,8 +101,13 @@ pub(crate) fn set_extra_counters(state: &AppState, rows: argus_core::ExtraCounte
     app_commands::set_extra_counters(&state.sampler, rows, fill);
 }
 
-pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
-    app_commands::process_details(pid, path)
+pub fn process_details(pid: u32, create_time: Option<i64>, path: Option<String>) -> ProcessDetails {
+    match create_time {
+        Some(ct) => {
+            app_commands::process_details_instance(pid, argus_core::ProcessBirthMs(ct), path)
+        }
+        None => app_commands::process_details(pid, path),
+    }
 }
 
 /// Reads a disk's details, on the caller's worker thread. The read reaches the

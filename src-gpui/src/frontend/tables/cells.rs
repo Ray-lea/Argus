@@ -1251,7 +1251,8 @@ impl NativeTable {
             && app.is_some_and(|desktop| desktop.net_lists.connection_view == ConnectionView::Apps);
         let mut element = element.gap_2();
         if processes || grouped {
-            element = element.pl(px(6. + inset + row.depth as f32 * 20.));
+            let visual_depth = row.depth.min(super::widths::MAX_VISUAL_TREE_DEPTH);
+            element = element.pl(px(6. + inset + visual_depth as f32 * 20.));
             element = if row.expandable {
                 // The button carries the margin itself: a wrapper for it would
                 // be one more node in every row, laid out on every frame.
