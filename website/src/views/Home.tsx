@@ -20,7 +20,7 @@ import { DownloadButton } from "@/components/site/DownloadButton";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
-import { differences, docs, fastest, latency, questions } from "@/lib/home-content";
+import { differences, docs, docsEn, fastest, latency, questions } from "@/lib/home-content";
 import { pageMetadata } from "@/lib/page";
 import { about, docsBaseFor, localized, mebibytes, origin, releases, site, softwareSchema, text, type Language } from "@/lib/site";
 
@@ -77,7 +77,7 @@ const copy = {
       path: "The program path is the one shown on the settings card; for the portable version it is where the program is.",
     },
     setupCopy: { ways: "Ways to add Argus", copy: "Copy", copied: "Copied", failed: "Could not copy" },
-    guide: "Guide (Chinese)",
+    guide: "Guide",
     demo: "See it in the demo",
     changelog: [
       "Always improving",
@@ -484,7 +484,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             </ul>
             <p className="note">
               {t.guard.privacy}
-              <SiteLink lang={lang} className="text-link" href={docs("docs/guide/settings/ai-access.md")}>
+              <SiteLink lang={lang} className="text-link" href={lang === "zh" || lang === "zh-TW" ? docs("docs/guide/settings/ai-access.md") : docsEn("docs-en/guide/settings/ai-access.md")}>
                 {t.guide} <Icon name="arrow" size={14} />
               </SiteLink>
             </p>
@@ -524,7 +524,7 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             <span>{t.oss[2]}</span>
           </p>
         </header>
-        <OpenSource lang={lang} guide={docs("docs/development/README.md")} />
+        <OpenSource lang={lang} guide={lang === "zh" || lang === "zh-TW" ? docs("docs/development/README.md") : docsEn("docs-en/development/README.md")} />
       </section>
 
       <section className="site-wrap section faq" id="faq" aria-labelledby="faq-title">

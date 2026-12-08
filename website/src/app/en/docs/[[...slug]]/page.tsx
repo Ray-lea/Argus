@@ -12,7 +12,7 @@ import { BookOpen, Code, Compass, Layers, Map, Palette, TriangleAlert } from "lu
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Children, type ComponentProps, type FC, type ReactNode } from "react";
-import { DocsBlockquote } from "@/components/docs-blockquote";
+import { DocsBlockquoteEn } from "@/components/docs-blockquote";
 import {
   articleSchema,
   breadcrumbSchema,
@@ -68,7 +68,7 @@ const Link = defaultMdxComponents.a;
 
 const baseMdxComponents = {
   ...defaultMdxComponents,
-  blockquote: DocsBlockquote,
+  blockquote: DocsBlockquoteEn,
   Callout,
   Card,
   Cards,
