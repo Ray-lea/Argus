@@ -17,9 +17,9 @@ use super::plan::{Plan, missing_node_plan, package_version, plan, reuse_or_inspe
 use super::{
     FOREIGN_DRIVER, FOREIGN_DRIVER_DRIVER_PATH, FOREIGN_DRIVER_IDENTITY,
     FOREIGN_DRIVER_SERVICE_TYPE, FOREIGN_DRIVER_THIRD_PARTY_LOCATION, LEGACY_LAYOUT, MIN_VERSION,
-    NOT_READY, UNSAFE_DRIVER_PATH, UNSAFE_SETUP_PATH, WRITABLE_DRIVER_STORE,
+    NOT_READY, UNSAFE_DRIVER_PATH, UNSAFE_DRIVER_PATH_BASE, UNSAFE_SETUP_PATH,
 };
-use crate::util::{Handle, Result, win};
+use crate::util::{Handle, Result, UnsafeReason, win};
 use crate::{security, util};
 
 pub(super) struct Service(pub(super) SC_HANDLE);
@@ -108,7 +108,7 @@ pub(super) fn program_files() -> Result<PathBuf> {
     Ok(crate::layout::root()?.parent().ok_or(87u32)?.to_owned())
 }
 
-fn windows_dir() -> Result<PathBuf> {
+pub(super) fn windows_dir() -> Result<PathBuf> {
     let raw =
         unsafe { SHGetKnownFolderPath(&FOLDERID_Windows, KF_FLAG_DEFAULT, None) }.map_err(win)?;
     let value = unsafe { raw.to_string() }.map_err(|_| 87u32);
@@ -203,6 +203,137 @@ pub(super) fn image_path(
     Ok(path)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DriverPathTarget {
+    Windows,
+    System32,
+    System32Drivers,
+    System32DriversItem,
+    DriverStore,
+    FileRepository,
+    FileRepositoryItem,
+    ProgramFiles,
+    PawnIoDir,
+    PawnIoItem,
+}
+
+impl DriverPathTarget {
+    #[cfg(test)]
+    pub(super) const ALL: [Self; 10] = [
+        Self::Windows,
+        Self::System32,
+        Self::System32Drivers,
+        Self::System32DriversItem,
+        Self::DriverStore,
+        Self::FileRepository,
+        Self::FileRepositoryItem,
+        Self::ProgramFiles,
+        Self::PawnIoDir,
+        Self::PawnIoItem,
+    ];
+
+    fn index(self) -> u32 {
+        match self {
+            Self::Windows => 0,
+            Self::System32 => 1,
+            Self::System32Drivers => 2,
+            Self::System32DriversItem => 3,
+            Self::DriverStore => 4,
+            Self::FileRepository => 5,
+            Self::FileRepositoryItem => 6,
+            Self::ProgramFiles => 7,
+            Self::PawnIoDir => 8,
+            Self::PawnIoItem => 9,
+        }
+    }
+
+    fn from_index(index: u32) -> Option<Self> {
+        match index {
+            0 => Some(Self::Windows),
+            1 => Some(Self::System32),
+            2 => Some(Self::System32Drivers),
+            3 => Some(Self::System32DriversItem),
+            4 => Some(Self::DriverStore),
+            5 => Some(Self::FileRepository),
+            6 => Some(Self::FileRepositoryItem),
+            7 => Some(Self::ProgramFiles),
+            8 => Some(Self::PawnIoDir),
+            9 => Some(Self::PawnIoItem),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_item(self) -> bool {
+        matches!(
+            self,
+            Self::System32DriversItem | Self::FileRepositoryItem | Self::PawnIoItem
+        )
+    }
+
+    pub(super) fn display_path(
+        self,
+        windows: Option<&Path>,
+        programs: Option<&Path>,
+    ) -> Option<PathBuf> {
+        match self {
+            Self::Windows => windows.map(Path::to_path_buf),
+            Self::System32 => windows.map(|w| w.join("System32")),
+            Self::System32Drivers | Self::System32DriversItem => {
+                windows.map(|w| w.join(r"System32\drivers"))
+            }
+            Self::DriverStore => windows.map(|w| w.join(r"System32\DriverStore")),
+            Self::FileRepository | Self::FileRepositoryItem => {
+                windows.map(|w| w.join(r"System32\DriverStore\FileRepository"))
+            }
+            Self::ProgramFiles => programs.map(Path::to_path_buf),
+            Self::PawnIoDir | Self::PawnIoItem => programs.map(|p| p.join("PawnIO")),
+        }
+    }
+
+    pub(super) fn classify(path: &Path, windows: &Path, programs: &Path) -> Option<Self> {
+        match security::path_relation(path, &windows.join(r"System32\DriverStore\FileRepository")) {
+            Some(false) => return Some(Self::FileRepository),
+            Some(true) => return Some(Self::FileRepositoryItem),
+            None => {}
+        }
+        if security::path_relation(path, &windows.join(r"System32\DriverStore")) == Some(false) {
+            return Some(Self::DriverStore);
+        }
+        match security::path_relation(path, &windows.join(r"System32\drivers")) {
+            Some(false) => return Some(Self::System32Drivers),
+            Some(true) => return Some(Self::System32DriversItem),
+            None => {}
+        }
+        if security::path_relation(path, &windows.join("System32")) == Some(false) {
+            return Some(Self::System32);
+        }
+        if security::path_relation(path, windows) == Some(false) {
+            return Some(Self::Windows);
+        }
+        match security::path_relation(path, &programs.join("PawnIO")) {
+            Some(false) => return Some(Self::PawnIoDir),
+            Some(true) => return Some(Self::PawnIoItem),
+            None => {}
+        }
+        if security::path_relation(path, programs) == Some(false) {
+            return Some(Self::ProgramFiles);
+        }
+        None
+    }
+}
+
+pub(super) fn unsafe_driver_path_code(target: DriverPathTarget, reason: UnsafeReason) -> u32 {
+    UNSAFE_DRIVER_PATH_BASE + target.index() * 4 + reason.index()
+}
+
+pub(super) fn decode_unsafe_driver_path(code: u32) -> Option<(DriverPathTarget, UnsafeReason)> {
+    let offset = code.checked_sub(UNSAFE_DRIVER_PATH_BASE)?;
+    Some((
+        DriverPathTarget::from_index(offset / 4)?,
+        UnsafeReason::from_index(offset % 4)?,
+    ))
+}
+
 /// Keep every directory below the known protected root pinned while reading
 /// the version and, for a stopped driver, until StartService finishes.
 fn pin_image(
@@ -211,11 +342,7 @@ fn pin_image(
     programs: &Path,
     trace: &mut Inspection,
 ) -> Result<Vec<Handle>> {
-    let root = if path
-        .to_string_lossy()
-        .to_ascii_lowercase()
-        .starts_with(&windows.to_string_lossy().to_ascii_lowercase())
-    {
+    let root = if security::path_relation(path, windows).is_some() {
         windows
     } else {
         programs
@@ -234,12 +361,16 @@ fn pin_image(
                 "driver file"
             } else if part == root {
                 "protected root"
-            } else if part.as_os_str().eq_ignore_ascii_case(
-                windows
-                    .join(r"System32\DriverStore\FileRepository")
-                    .as_os_str(),
-            ) {
+            } else if security::path_relation(
+                part,
+                &windows.join(r"System32\DriverStore\FileRepository"),
+            ) == Some(false)
+            {
                 "FileRepository directory"
+            } else if security::path_relation(part, &windows.join(r"System32\DriverStore"))
+                == Some(false)
+            {
+                "DriverStore directory"
             } else {
                 "ancestor directory"
             };
@@ -247,26 +378,25 @@ fn pin_image(
             security::inspect_path_with(part, &mut check).map_err(|error| {
                 trace.failed_path = Some(part.to_owned());
                 trace.path_check = Some(check);
-                driver_path_error(part, windows, error)
+                driver_path_error(part, windows, programs, error)
             })
         })
         .collect()
 }
 
-pub(super) fn driver_path_error(path: &Path, windows: &Path, error: security::PathError) -> u32 {
-    if let security::PathError::Os(code) = error {
-        return code;
-    }
-    if error == security::PathError::Writable
-        && path.as_os_str().eq_ignore_ascii_case(
-            windows
-                .join(r"System32\DriverStore\FileRepository")
-                .as_os_str(),
-        )
-    {
-        WRITABLE_DRIVER_STORE
-    } else {
-        UNSAFE_DRIVER_PATH
+pub(super) fn driver_path_error(
+    path: &Path,
+    windows: &Path,
+    programs: &Path,
+    error: security::PathError,
+) -> u32 {
+    let reason = match error.unsafe_reason() {
+        Ok(reason) => reason,
+        Err(code) => return code,
+    };
+    match DriverPathTarget::classify(path, windows, programs) {
+        Some(target) => unsafe_driver_path_code(target, reason),
+        None => UNSAFE_DRIVER_PATH,
     }
 }
 

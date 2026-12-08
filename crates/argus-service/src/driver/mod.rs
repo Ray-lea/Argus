@@ -66,6 +66,7 @@ const WRITABLE_DRIVER_STORE: u32 = 0x2000_0107;
 const UNSAFE_SETUP_PATH: u32 = 0x2000_0108;
 const LEGACY_LAYOUT: u32 = 0x2000_0109;
 const DEVICE_DISABLED: u32 = 0x2000_010a;
+const UNSAFE_DRIVER_PATH_BASE: u32 = 0x2000_0120;
 const REBOOT_REQUIRED: u32 = 3010;
 const MIN_VERSION: (u32, u32, u32, u32) = (2, 2, 0, 0);
 const MIN_DEVICE_VERSION: u32 = (MIN_VERSION.0 << 16) | (MIN_VERSION.1 << 8) | MIN_VERSION.2;
@@ -105,7 +106,16 @@ pub enum DriverError {
         reason: Option<ForeignDriverReason>,
     },
     NotReady,
-    UnsafeDriverPath,
+    UnsafeDriverPath {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<util::UnsafeReason>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<u32>,
+    },
     WritableDriverStore,
     UnsafeSetupPath,
     LegacyLayout,
@@ -139,7 +149,12 @@ impl DriverError {
             )
             .into(),
             Self::NotReady => argus_core::diagnostics::code(NOT_READY).into(),
-            Self::UnsafeDriverPath => argus_core::diagnostics::code(UNSAFE_DRIVER_PATH).into(),
+            Self::UnsafeDriverPath {
+                code: Some(code), ..
+            } => argus_core::diagnostics::code(*code).into(),
+            Self::UnsafeDriverPath { .. } => {
+                argus_core::diagnostics::code(UNSAFE_DRIVER_PATH).into()
+            }
             Self::WritableDriverStore => {
                 argus_core::diagnostics::code(WRITABLE_DRIVER_STORE).into()
             }
@@ -176,6 +191,27 @@ impl fmt::Display for DriverError {
 }
 
 fn error_from_code(code: u32, install_dir: Option<&Path>) -> DriverError {
+    let windows = probe::windows_dir().ok();
+    error_from_code_with_roots(code, windows.as_deref(), install_dir)
+}
+
+fn error_from_code_with_roots(
+    code: u32,
+    windows: Option<&Path>,
+    install_dir: Option<&Path>,
+) -> DriverError {
+    if let Some((target, reason)) = probe::decode_unsafe_driver_path(code) {
+        let programs = install_dir.and_then(Path::parent);
+        let path = target
+            .display_path(windows, programs)
+            .map(|path| path.display().to_string());
+        return DriverError::UnsafeDriverPath {
+            reason: Some(reason),
+            item: Some(target.is_item()),
+            path,
+            code: Some(code),
+        };
+    }
     match code {
         DOWNLOAD_FAILED => DriverError::Download,
         PACKAGE_INVALID => DriverError::PackageInvalid,
@@ -194,7 +230,12 @@ fn error_from_code(code: u32, install_dir: Option<&Path>) -> DriverError {
             reason: Some(ForeignDriverReason::VersionIdentity),
         },
         NOT_READY => DriverError::NotReady,
-        UNSAFE_DRIVER_PATH => DriverError::UnsafeDriverPath,
+        UNSAFE_DRIVER_PATH => DriverError::UnsafeDriverPath {
+            reason: None,
+            item: None,
+            path: None,
+            code: Some(UNSAFE_DRIVER_PATH),
+        },
         WRITABLE_DRIVER_STORE => DriverError::WritableDriverStore,
         UNSAFE_SETUP_PATH => DriverError::UnsafeSetupPath,
         LEGACY_LAYOUT => DriverError::LegacyLayout,
@@ -656,8 +697,9 @@ pub fn verify_installer_download() -> std::result::Result<&'static str, DriverEr
 mod tests {
     use super::plan::{missing_node_plan, package_version, parse_version, plan, reuse_or_inspect};
     use super::probe::{
-        Inspection, check_original_filename, check_service_type, driver_path_error, image_path,
-        image_version, protect_setup_path, service_device_version,
+        DriverPathTarget, Inspection, check_original_filename, check_service_type,
+        decode_unsafe_driver_path, driver_path_error, image_path, image_version,
+        protect_setup_path, service_device_version, unsafe_driver_path_code,
     };
     use super::*;
     use std::path::PathBuf;
@@ -1002,31 +1044,117 @@ mod tests {
     #[test]
     fn unsafe_driver_paths_report_the_driver_instead_of_the_argus_service() {
         let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+        let install_dir = programs.join("Argus Privileged");
+        let driver_store = Path::new(r"C:\WINDOWS\System32\DriverStore");
         let repository = Path::new(r"C:\WINDOWS\System32\DriverStore\FileRepository");
-        assert_eq!(
-            driver_path_error(repository, windows, security::PathError::Writable),
-            WRITABLE_DRIVER_STORE
+
+        // Regression for Issue #315: a writable grant on System32\DriverStore
+        // itself names System32\DriverStore and its exact cause.
+        let code = driver_path_error(
+            driver_store,
+            windows,
+            programs,
+            security::PathError::Writable,
         );
-        for error in [
-            security::PathError::Owner,
-            security::PathError::Permissions,
-            security::PathError::ReparsePoint,
+        assert_eq!(
+            error_from_code_with_roots(code, Some(windows), Some(&install_dir)),
+            DriverError::UnsafeDriverPath {
+                reason: Some(util::UnsafeReason::Writable),
+                item: Some(false),
+                path: Some(r"C:\Windows\System32\DriverStore".into()),
+                code: Some(code),
+            }
+        );
+
+        for target in DriverPathTarget::ALL {
+            let expected_path = target
+                .display_path(Some(windows), Some(programs))
+                .unwrap()
+                .display()
+                .to_string();
+            for reason in util::UnsafeReason::ALL {
+                let code = unsafe_driver_path_code(target, reason);
+                assert_eq!(decode_unsafe_driver_path(code), Some((target, reason)));
+                assert!(
+                    argus_core::diagnostics::code(code).starts_with("unsafe driver "),
+                    "missing diagnostic label for 0x{code:08x}"
+                );
+                let parsed = error_from_code_with_roots(code, Some(windows), Some(&install_dir));
+                assert_eq!(
+                    parsed,
+                    DriverError::UnsafeDriverPath {
+                        reason: Some(reason),
+                        item: Some(target.is_item()),
+                        path: Some(expected_path.clone()),
+                        code: Some(code),
+                    }
+                );
+                assert!(parsed.diagnostic().starts_with("unsafe driver "));
+            }
+        }
+
+        for (sample, expected_target) in [
+            (r"C:\Windows", DriverPathTarget::Windows),
+            (r"c:\windows\system32", DriverPathTarget::System32),
+            (
+                r"C:\Windows\System32\drivers",
+                DriverPathTarget::System32Drivers,
+            ),
+            (
+                r"C:\Windows\System32\drivers\PawnIO.sys",
+                DriverPathTarget::System32DriversItem,
+            ),
+            (
+                r"C:\WINDOWS\System32\DriverStore",
+                DriverPathTarget::DriverStore,
+            ),
+            (
+                r"C:\WINDOWS\System32\DriverStore\FileRepository",
+                DriverPathTarget::FileRepository,
+            ),
+            (
+                r"C:\Windows\System32\DriverStore\FileRepository\pawnio.inf_amd64_a\PawnIO.sys",
+                DriverPathTarget::FileRepositoryItem,
+            ),
+            (r"C:\Program Files", DriverPathTarget::ProgramFiles),
+            (r"C:\Program Files\PawnIO", DriverPathTarget::PawnIoDir),
+            (
+                r"C:\Program Files\PawnIO\PawnIO.sys",
+                DriverPathTarget::PawnIoItem,
+            ),
         ] {
             assert_eq!(
-                driver_path_error(repository, windows, error),
-                UNSAFE_DRIVER_PATH
+                DriverPathTarget::classify(Path::new(sample), windows, programs),
+                Some(expected_target),
+                "{sample}"
             );
         }
+
         assert_eq!(
             driver_path_error(
-                &repository.join("PawnIO.sys"),
+                Path::new(r"D:\Other\PawnIO.sys"),
                 windows,
+                programs,
                 security::PathError::Writable
             ),
             UNSAFE_DRIVER_PATH
         );
         assert_eq!(
-            driver_path_error(repository, windows, security::PathError::Os(5)),
+            error_from_code_with_roots(UNSAFE_DRIVER_PATH, Some(windows), Some(&install_dir)),
+            DriverError::UnsafeDriverPath {
+                reason: None,
+                item: None,
+                path: None,
+                code: Some(UNSAFE_DRIVER_PATH),
+            }
+        );
+        assert_eq!(
+            error_from_code_with_roots(WRITABLE_DRIVER_STORE, Some(windows), Some(&install_dir)),
+            DriverError::WritableDriverStore
+        );
+        assert_eq!(
+            driver_path_error(repository, windows, programs, security::PathError::Os(5)),
             5
         );
         assert_eq!(
