@@ -13,10 +13,12 @@
 | `kernel_sensors.rs` | 与特权服务共享的固定 CPU 传感器快照 | [内核传感器](#内核传感器) |
 | `battery.rs` | 经电池类驱动 IOCTL 读取电量、充放电功率、电压、设计与完全充电容量和循环次数；标准用户可只读打开电池设备 | 无 |
 | `memory.rs` | 解析 SMBIOS（类型 17）中的内存条：速度、插槽、外形规格、DDR 代数 | 无 |
-| `disk.rs` | 磁盘的型号、容量、介质、卷、温度与性能计数 | [磁盘的计数与温度](#磁盘的计数与温度) |
+| `disk.rs` | 磁盘协调器与纯逻辑：非阻塞汇总型号、容量、介质、卷、温度与性能计数 | [磁盘的计数与温度](#磁盘的计数与温度) |
 | `disk/controller.rs` | 从 PnP 设备树读取磁盘父设备的驱动服务名 | [存储驱动的限定](#存储驱动的限定) |
-| `disk/discovery.rs` | 经 SetupDi 枚举现有的磁盘接口，按物理磁盘编号给出接口路径与驱动服务名 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/access.rs` | 为缓存的磁盘句柄注册 PnP 移除通知 | [设备移除](#设备移除) |
+| `disk/discovery.rs` | 零 I/O 枚举 PnP 磁盘接口、监听热插拔通知并读取 `\GLOBAL??` 的 `PhysicalDrive` 符号链接 | [磁盘的计数与温度](#磁盘的计数与温度) |
+| `disk/access.rs` | 为缓存的磁盘句柄注册 PnP 移除通知，并提供无锁移除阶段镜像 | [设备移除](#设备移除) |
+| `disk/worker.rs` | 单盘独立后台工作线程：执行打开、几何查询、计数采样、过期清零与超时指数退避 | [磁盘的计数与温度](#磁盘的计数与温度) |
+| `disk/volume_probe.rs` | 按盘符隔离的卷映射探测：以 `QueryDosDeviceW` 检测变更，并提供有界并发卷查询 | [盘符的归属](#盘符的归属) |
 | `disk/volumes.rs` | 物理计数接口不支持时读取卷层计数 | [卷层计数](#卷层计数) |
 | `disk_details.rs`、`disk_details/` | 磁盘详情的单次只读查询 | [磁盘详情接口](disk-details.md) |
 | `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量，`GetAdaptersAddresses` 取地址 | 无 |
@@ -92,9 +94,13 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 磁盘的计数与温度
 
-`disk.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
+`disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
 
-温度查询是周期采样中唯一到达磁盘本身的请求，发送前按磁盘的状态判断：
+每块物理磁盘在独立后台工作线程（`disk/worker.rs`）中完成打开句柄、几何查询与周期采样，避免单块异常或无响应的磁盘阻塞采样线程、延迟首帧或连累其余健康磁盘。拓扑变化由 `disk/discovery.rs` 的零 I/O SetupDi 枚举、`QueryDosDeviceW` 与 `GUID_DEVINTERFACE_DISK` PnP 接口通知驱动。已存活且信息完整的磁盘不再周期重开句柄或重复发送 `IOCTL_DISK_GET_DRIVE_GEOMETRY_EX`。
+
+启动初始化与首轮预热共享 400 ms 有界预算（与显卡和电池初始化重叠），稳态每拍至多等待 50 ms。超时未返回的磁盘进入延迟状态：10 秒内沿用上次读数，超过 10 秒清空实时速率与温度但保留磁盘条目，并在延迟调用最终返回时重置计数基线。发生 `ERROR_SEM_TIMEOUT`、2 秒以上的慢失败或 10 秒以上的严重阻塞时，该磁盘进入 30 s、60 s、120 s 指数退避；PnP 到达事件或未超时的成功读取会重置冷却。
+
+温度查询是稳态周期采样中唯一到达磁盘本身的请求，发送前按磁盘的状态判断：
 
 - `GetDevicePowerState` 报告磁盘不在工作状态时，不发送，并清除读数；磁盘恢复工作后查询一次。
 - 机械硬盘只在 `IOCTL_DISK_PERFORMANCE` 的读写次数较上次查询有变化时发送，空闲时保留上次读数。
@@ -119,11 +125,11 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 设备移除
 
-`disk/access.rs` 为周期采样缓存的设备句柄，通过 [CM_Register_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification) 注册 PnP 移除事件。通知不可用时，只在查询期间使用临时句柄。
+`disk/access.rs` 为周期采样缓存的设备句柄，通过 [CM_Register_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification) 注册 PnP 移除事件，并维护无锁阶段镜像供协调器读取。通知不可用时，只在查询期间使用临时句柄。
 
-收到弹出请求时，回调等待当前查询或重开操作完成，关闭句柄、暂停访问，然后返回成功。取消弹出只更新状态，由采样线程重新打开设备、重置计数基线，并变更采样代次。
+收到弹出请求时，回调等待当前查询或重开操作完成，关闭句柄、暂停访问，然后返回成功；协调器据此暂停新的拓扑与卷探测。取消弹出只更新状态，由该盘的工作线程重新打开设备、重置计数基线，并变更采样代次。
 
-通知的注销在拥有句柄的线程执行，等待回调退出后释放上下文，遵循 [CM_Unregister_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_unregister_notification) 的生命周期要求。
+通知的注销在拥有句柄的工作线程执行，等待回调退出后释放上下文，遵循 [CM_Unregister_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_unregister_notification) 的生命周期要求。
 
 ## 卷层计数
 
@@ -140,7 +146,9 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 盘符的归属
 
-盘符按 `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` 归入磁盘，只查询类型为本地固定或可移动的盘符。含长度为零的区段的卷不归入任何磁盘。
+`disk/volume_probe.rs` 按 `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` 将盘符归入物理磁盘，只查询类型为本地固定或可移动的盘符，并全程使用不注册 PnP 移除通知的临时句柄。含长度为零的区段的卷不归入任何磁盘。
+
+`VolumeMapper` 通过 `GetLogicalDrives` 与零 I/O 的 `QueryDosDeviceW` 跟踪盘符的内核目标变化，仅为新增、变更或重试到期的盘符启动独立短生命周期探测线程，并将结果异步合并到各磁盘。按需的磁盘详情接口（`disk_details/io.rs`）通过 `volume_map_bounded` 在 500 ms 预算内并发收集健康盘符，避免无关故障卷阻塞查询。
 
 显示为本地磁盘的虚拟驱动器也应答这一查询。Dokan（Google Drive 的盘符）只报告一个区段，其余字段不填，读出来是磁盘 0 上长度为零的区段。
 
