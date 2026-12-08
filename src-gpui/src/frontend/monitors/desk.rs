@@ -20,7 +20,19 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    pub value_color: Option<[u8; 3]>,
     pub spots: Option<Spots>,
+}
+
+thread_local! {
+    static VALUE_COLOR: Cell<Option<[u8; 3]>> = const { Cell::new(None) };
+}
+
+fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
+    gpui_kit::gpui::rgba(
+        (u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF,
+    )
+    .into()
 }
 
 /// Where the groups were drawn, each by its first reading's key: what the
@@ -212,7 +224,7 @@ fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
 /// none while normal.
 fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
     match level {
-        Level::Normal => None,
+        Level::Normal => VALUE_COLOR.get().map(custom_hsla),
         Level::High => Some(p.heat),
         Level::Critical => Some(p.danger),
     }
@@ -367,6 +379,7 @@ pub(in crate::frontend) fn panel(
     window: &Window,
     cx: &App,
 ) -> Div {
+    VALUE_COLOR.set(shown.value_color);
     let ranges = groups(shown.gauges);
     let sized = |panel: Div| match width {
         Some(width) => panel.w(px(width)),
@@ -838,10 +851,12 @@ pub(in crate::frontend) fn strip(
     room: f32,
     extent: Rc<Cell<Option<(f32, f32)>>>,
     spots: &Spots,
+    value_color: Option<[u8; 3]>,
     p: &Palette,
     window: &Window,
     cx: &App,
 ) -> Div {
+    VALUE_COLOR.set(value_color);
     let ranges = groups(gauges);
     let placed: Placed = Rc::new(RefCell::new(vec![None; ranges.len()]));
     let line = p.stroke_strong;

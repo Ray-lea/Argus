@@ -374,6 +374,16 @@
       "title": "Fuente",
       "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
       "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
+    },
+    "fontWeight": {
+      "title": "Grosor del texto",
+      "desc": "Ajusta el grosor del texto del monitor de la barra de tareas. Por defecto, las etiquetas usan 400 y los valores usan 500. El grosor elegido se aplica a ambos.",
+      "auto": "Predeterminado (400/500)",
+      "light": "Fino (300)",
+      "regular": "Normal (400)",
+      "medium": "Medio (500)",
+      "semibold": "Seminegrita (600)",
+      "bold": "Negrita (700)"
     }
   },
   "planned": {

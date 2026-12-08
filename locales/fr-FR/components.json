@@ -374,6 +374,16 @@
       "title": "Police",
       "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
+    },
+    "fontWeight": {
+      "title": "Graisse du texte",
+      "desc": "Règle la graisse du texte du moniteur de la barre des tâches. Par défaut, les libellés utilisent 400 et les valeurs 500. La graisse choisie s’applique aux deux.",
+      "auto": "Par défaut (400/500)",
+      "light": "Léger (300)",
+      "regular": "Normal (400)",
+      "medium": "Moyen (500)",
+      "semibold": "Demi-gras (600)",
+      "bold": "Gras (700)"
     }
   },
   "planned": {

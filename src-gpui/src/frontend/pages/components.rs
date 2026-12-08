@@ -1225,6 +1225,63 @@ impl Desktop {
                 .collect(),
             cx,
         );
+        use crate::settings::ColorMode;
+        const COLOR_PRESETS: [(&str, &str); 9] = [
+            ("#000000", "black"),
+            ("#FFFFFF", "white"),
+            ("#333333", "gray"),
+            ("#1F9D55", "green"),
+            ("#4FD18B", "mint"),
+            ("#46CFF4", "cyan"),
+            ("#F4B446", "amber"),
+            ("#FF7AA8", "pink"),
+            ("#9B8CFF", "violet"),
+        ];
+        let desk_color = self.segments(
+            "setting-desktopColor",
+            [(ColorMode::System, "default"), (ColorMode::Custom, "custom")]
+                .iter()
+                .map(|&(mode, name)| {
+                    (
+                        label(&format!("components.desktop.color.{name}")),
+                        None,
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                            DesktopMonitorPatch {
+                                value_color_mode: Some(mode),
+                                ..Default::default()
+                            },
+                        )),
+                        monitor.value_color_mode == mode,
+                    )
+                })
+                .collect(),
+            cx,
+        );
+        let desk_color_pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
+            self.select(
+                "components-desktop-value-color",
+                label("components.desktop.color.pick"),
+                COLOR_PRESETS
+                    .iter()
+                    .map(|(_, key)| label(&format!("components.taskbar.palette.{key}")))
+                    .collect(),
+                COLOR_PRESETS
+                    .iter()
+                    .position(|(hex, _)| *hex == monitor.value_color),
+                false,
+                move |this, index, window, cx| {
+                    this.desk_look(
+                        DesktopMonitorPatch {
+                            value_color: Some(COLOR_PRESETS[index].0.to_owned()),
+                            ..Default::default()
+                        },
+                        window,
+                        cx,
+                    );
+                },
+                cx,
+            )
+        });
         let panel = monitor.layout == DeskLayout::Panel;
         let style = panel.then(|| self.desk_style_card(monitor.style, window, cx));
         // Gauges are tiles: set apart already.
@@ -1290,6 +1347,16 @@ impl Desktop {
         cards.extend(style);
         cards.extend(grouping);
         cards.extend([
+            self.setting_text(
+                "desktopColor",
+                "ThemeIcon",
+                "components.desktop.color.title",
+                "components.desktop.color.desc",
+                desk_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(desk_color))
+                    .collect(),
+            ),
             {
                 let title = label("components.desktop.topmost.title");
                 SectionCard::new(
@@ -1523,26 +1590,122 @@ impl Desktop {
                 .collect(),
             cx,
         );
-        let colored = self.segments(
-            "setting-taskbarColor",
-            [(false, "ink"), (true, "tone")]
-                .iter()
-                .map(|&(value, name)| {
-                    (
-                        label(&format!("components.taskbar.color.{name}")),
-                        None,
-                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
-                            TaskbarMonitorPatch {
-                                colored: Some(value),
-                                ..Default::default()
-                            },
-                        )),
-                        monitor.colored == value,
-                    )
-                })
-                .collect(),
+        use crate::settings::ColorMode;
+        const COLOR_PRESETS: [(&str, &str); 9] = [
+            ("#000000", "black"),
+            ("#FFFFFF", "white"),
+            ("#333333", "gray"),
+            ("#1F9D55", "green"),
+            ("#4FD18B", "mint"),
+            ("#46CFF4", "cyan"),
+            ("#F4B446", "amber"),
+            ("#FF7AA8", "pink"),
+            ("#9B8CFF", "violet"),
+        ];
+        let label_color_mode = self.segments(
+            "setting-taskbarLabelColor",
+            [
+                (ColorMode::System, "system"),
+                (ColorMode::Device, "device"),
+                (ColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.taskbar.labelColor.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            label_color_mode: Some(mode),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.label_color_mode == mode,
+                )
+            })
+            .collect(),
             cx,
         );
+        let label_color_pick = (monitor.label_color_mode == ColorMode::Custom).then(|| {
+            self.select(
+                "components-taskbar-label-color",
+                label("components.taskbar.labelColor.pick"),
+                COLOR_PRESETS
+                    .iter()
+                    .map(|(_, key)| label(&format!("components.taskbar.palette.{key}")))
+                    .collect(),
+                COLOR_PRESETS
+                    .iter()
+                    .position(|(hex, _)| *hex == monitor.label_color),
+                false,
+                move |this, index, window, cx| {
+                    this.change_monitor(
+                        crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                            label_color: Some(COLOR_PRESETS[index].0.to_owned()),
+                            ..Default::default()
+                        }),
+                        window,
+                        cx,
+                    );
+                },
+                cx,
+            )
+        });
+        let value_mode = if monitor.colored && monitor.value_color_mode == ColorMode::System {
+            ColorMode::Device
+        } else {
+            monitor.value_color_mode
+        };
+        let colored = self.segments(
+            "setting-taskbarColor",
+            [
+                (ColorMode::System, "ink"),
+                (ColorMode::Device, "tone"),
+                (ColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.taskbar.color.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            colored: Some(mode == ColorMode::Device),
+                            value_color_mode: Some(mode),
+                            ..Default::default()
+                        },
+                    )),
+                    value_mode == mode,
+                )
+            })
+            .collect(),
+            cx,
+        );
+        let value_color_pick = (value_mode == ColorMode::Custom).then(|| {
+            self.select(
+                "components-taskbar-value-color",
+                label("components.taskbar.color.pick"),
+                COLOR_PRESETS
+                    .iter()
+                    .map(|(_, key)| label(&format!("components.taskbar.palette.{key}")))
+                    .collect(),
+                COLOR_PRESETS
+                    .iter()
+                    .position(|(hex, _)| *hex == monitor.value_color),
+                false,
+                move |this, index, window, cx| {
+                    this.change_monitor(
+                        crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                            value_color: Some(COLOR_PRESETS[index].0.to_owned()),
+                            ..Default::default()
+                        }),
+                        window,
+                        cx,
+                    );
+                },
+                cx,
+            )
+        });
         let size = self.segments(
             "setting-taskbarSize",
             [
@@ -1565,6 +1728,27 @@ impl Desktop {
                 )
             })
             .collect(),
+            cx,
+        );
+        let weight_chosen = if monitor.font_weight >= 600 { 700 } else { 0 };
+        let font_weight = self.segments(
+            "setting-taskbarFontWeight",
+            [("standard", 0u16), ("bold", 700u16)]
+                .iter()
+                .map(|&(name, weight)| {
+                    (
+                        label(&format!("components.taskbar.fontWeight.{name}")),
+                        None,
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                            TaskbarMonitorPatch {
+                                font_weight: Some(weight),
+                                ..Default::default()
+                            },
+                        )),
+                        weight_chosen == weight,
+                    )
+                })
+                .collect(),
             cx,
         );
         let opacity = self.select(
@@ -1640,14 +1824,27 @@ impl Desktop {
                 "components.taskbar.rows.desc",
                 vec![rows],
             ));
-            cards.push(self.setting_text(
-                "taskbarColor",
-                "ThemeIcon",
-                "components.taskbar.color.title",
-                "components.taskbar.color.desc",
-                vec![colored],
-            ));
         }
+        cards.push(self.setting_text(
+            "taskbarLabelColor",
+            "ThemeIcon",
+            "components.taskbar.labelColor.title",
+            "components.taskbar.labelColor.desc",
+            label_color_pick
+                .into_iter()
+                .chain(std::iter::once(label_color_mode))
+                .collect(),
+        ));
+        cards.push(self.setting_text(
+            "taskbarColor",
+            "ThemeIcon",
+            "components.taskbar.color.title",
+            "components.taskbar.color.desc",
+            value_color_pick
+                .into_iter()
+                .chain(std::iter::once(colored))
+                .collect(),
+        ));
         cards.push(format);
         cards.extend([
             self.setting_text(
@@ -1658,6 +1855,13 @@ impl Desktop {
                 vec![size],
             ),
             self.taskbar_font_setting(cx),
+            self.setting_text(
+                "taskbarFontWeight",
+                "FontSizeIcon",
+                "components.taskbar.fontWeight.title",
+                "components.taskbar.fontWeight.desc",
+                vec![font_weight],
+            ),
             self.setting_text(
                 "taskbarOpacity",
                 "EyeIcon",

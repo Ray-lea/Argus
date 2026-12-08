@@ -545,7 +545,18 @@ impl Render for DeskMonitor {
                 let room = self.room(scale);
                 (
                     room,
-                    desk::strip(&self.gauges, room, extent.clone(), &spots, &p, window, cx),
+                    desk::strip(
+                        &self.gauges,
+                        room,
+                        extent.clone(),
+                        &spots,
+                        (settings.value_color_mode == crate::settings::ColorMode::Custom)
+                            .then(|| crate::settings::parse_hex_color(&settings.value_color))
+                            .flatten(),
+                        &p,
+                        window,
+                        cx,
+                    ),
                 )
             }
             DeskLayout::Panel => {
@@ -555,6 +566,9 @@ impl Render for DeskMonitor {
                     curves: &self.curves,
                     style: settings.style,
                     grouping: settings.grouping,
+                    value_color: (settings.value_color_mode == crate::settings::ColorMode::Custom)
+                        .then(|| crate::settings::parse_hex_color(&settings.value_color))
+                        .flatten(),
                     spots: Some(spots.clone()),
                 };
                 (width, desk::panel(&shown, Some(width), &p, window, cx))
@@ -1217,9 +1231,15 @@ impl Desktop {
             readings,
             String::from(monitor.size),
             monitor.rows,
-            monitor.colored,
+            (
+                monitor.colored,
+                monitor.label_color_mode,
+                &monitor.label_color,
+                monitor.value_color_mode,
+                &monitor.value_color,
+            ),
             monitor.opacity,
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1271,9 +1291,15 @@ impl Desktop {
             String::from(look.style),
             String::from(look.size),
             look.rows,
-            look.colored,
+            (
+                look.colored,
+                look.label_color_mode,
+                look.label_color,
+                look.value_color_mode,
+                look.value_color,
+            ),
             look.opacity,
-            family,
+            (family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1325,14 +1351,20 @@ impl Desktop {
         let swapped = monitor.swapped.clone();
         let key = super::charts::hash_of((
             String::from(monitor.size),
-            monitor.colored,
+            (
+                monitor.colored,
+                monitor.label_color_mode,
+                &monitor.label_color,
+                monitor.value_color_mode,
+                &monitor.value_color,
+            ),
             monitor.opacity,
             light,
             scale.to_bits(),
             bits,
             ByteUnit::current().key(),
             swapped.clone(),
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
         ));
         if let Some((drawn, previews)) = &self.monitors.format_previews
             && *drawn == key
@@ -1415,9 +1447,15 @@ impl Desktop {
             format!("{:?}", group.cells),
             look.rows,
             String::from(look.size),
-            look.colored,
+            (
+                look.colored,
+                look.label_color_mode,
+                look.label_color,
+                look.value_color_mode,
+                look.value_color,
+            ),
             look.opacity,
-            &family,
+            (&family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1597,6 +1635,9 @@ impl Desktop {
             curves: &curves,
             style,
             grouping: desktop.grouping,
+            value_color: (desktop.value_color_mode == crate::settings::ColorMode::Custom)
+                .then(|| crate::settings::parse_hex_color(&desktop.value_color))
+                .flatten(),
             spots: None,
         };
         div()

@@ -33,7 +33,9 @@
 //!
 //! The layout measures text through `Fonts`; the interface sets and draws it
 //! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
-use argus_core::monitors::{Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style};
+use argus_core::monitors::{
+    ColorMode, Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style, parse_hex_color,
+};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -189,6 +191,7 @@ pub trait Fonts {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Paint {
     Ink,
+    Custom([u8; 3]),
     High,
     Critical,
     Tone(Tone),
@@ -615,9 +618,14 @@ pub struct Look {
     pub rows: u8,
     /// Labels' values in their device's colour rather than the taskbar's.
     pub colored: bool,
+    pub label_color_mode: ColorMode,
+    pub label_color: [u8; 3],
+    pub value_color_mode: ColorMode,
+    pub value_color: [u8; 3],
     /// How much of the text and tiles shows, percent; one of the
     /// interface's monitor opacities.
     pub opacity: u8,
+    pub font_weight: u16,
 }
 
 impl Default for Look {
@@ -627,19 +635,35 @@ impl Default for Look {
             size: TaskbarSize::default(),
             rows: 2,
             colored: false,
+            label_color_mode: ColorMode::Device,
+            label_color: [0, 0, 0],
+            value_color_mode: ColorMode::System,
+            value_color: [0x1F, 0x9D, 0x55],
             opacity: 100,
+            font_weight: 0,
         }
     }
 }
 
 impl From<&TaskbarMonitor> for Look {
     fn from(monitor: &TaskbarMonitor) -> Self {
+        let value_color_mode = if monitor.colored && monitor.value_color_mode == ColorMode::System
+        {
+            ColorMode::Device
+        } else {
+            monitor.value_color_mode
+        };
         Self {
             style: monitor.style,
             size: monitor.size,
             rows: monitor.rows,
             colored: monitor.colored,
+            label_color_mode: monitor.label_color_mode,
+            label_color: parse_hex_color(&monitor.label_color).unwrap_or([0, 0, 0]),
+            value_color_mode,
+            value_color: parse_hex_color(&monitor.value_color).unwrap_or([0x1F, 0x9D, 0x55]),
             opacity: monitor.opacity,
+            font_weight: monitor.font_weight,
         }
     }
 }
@@ -754,17 +778,34 @@ fn figure_from(
     }
 }
 
-fn value_paint(cell: &Cell) -> Paint {
-    Paint::of(cell.level).unwrap_or(Paint::Ink)
+pub(super) fn label_paint(look: Look, tone: Tone, default_ink: bool) -> (Paint, Shade) {
+    match look.label_color_mode {
+        ColorMode::System => (Paint::Ink, Shade::Full),
+        ColorMode::Custom => (Paint::Custom(look.label_color), Shade::Full),
+        ColorMode::Device => {
+            if default_ink || tone == Tone::Plain {
+                (Paint::Ink, Shade::Name)
+            } else {
+                (Paint::Tone(tone), Shade::Full)
+            }
+        }
+    }
 }
 
-pub(super) fn label_value_paint(cell: &Cell, tone: Tone, colored: bool) -> Paint {
+pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
     if let Some(paint) = Paint::of(cell.level) {
-        paint
-    } else if colored && tone != Tone::Plain {
-        Paint::Tone(tone)
+        return paint;
+    }
+    let effective_mode = if look.colored && look.value_color_mode == ColorMode::System {
+        ColorMode::Device
     } else {
-        Paint::Ink
+        look.value_color_mode
+    };
+    match effective_mode {
+        ColorMode::System => Paint::Ink,
+        ColorMode::Device if tone != Tone::Plain => Paint::Tone(tone),
+        ColorMode::Device => Paint::Ink,
+        ColorMode::Custom => Paint::Custom(look.value_color),
     }
 }
 
@@ -894,9 +935,9 @@ pub fn lay_out_within(
                 fonts,
                 reserve,
             ),
-            Style::Curves => curves(&mut layout, &mut ends, laid, scale, fonts),
-            Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, fonts, reserve),
-            Style::Figures => figures(&mut layout, &mut ends, laid, scale, fonts, reserve),
+            Style::Curves => curves(&mut layout, &mut ends, laid, scale, look, fonts),
+            Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
+            Style::Figures => figures(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
         };
         (layout, ends)
     };
@@ -1264,10 +1305,7 @@ fn labels(
                 // figure's name. A reading of no device (an uptime) has no
                 // colour to take: its name stays a plain one's quieter ink,
                 // apart from its value of the same size.
-                let (paint, shade) = match group.tone {
-                    Tone::Plain => (Paint::Ink, Shade::Name),
-                    tone => (Paint::Tone(tone), Shade::Full),
-                };
+                let (paint, shade) = label_paint(look, group.tone, false);
                 layout.runs.push(Run {
                     text: tag.clone(),
                     x,
@@ -1284,7 +1322,7 @@ fn labels(
                 baseline: y,
                 size: font,
                 value: true,
-                paint: label_value_paint(cell, group.tone, look.colored),
+                paint: value_paint(cell, group.tone, look),
                 shade: Shade::Full,
             });
         }
@@ -1303,6 +1341,7 @@ fn curves(
     ends: &mut Ends,
     groups: &[Group],
     scale: f32,
+    look: Look,
     fonts: &impl Fonts,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
@@ -1332,14 +1371,15 @@ fn curves(
                 ));
                 let width = inside + name + px(9.) + room + inside;
                 let baseline = top + px(15.);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone, true);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x: x + inside,
                     baseline,
                     size: small,
                     value: false,
-                    paint: Paint::Ink,
-                    shade: Shade::Name,
+                    paint: tag_paint,
+                    shade: tag_shade,
                 });
                 figure(
                     &mut layout.runs,
@@ -1349,7 +1389,7 @@ fn curves(
                     baseline,
                     body,
                     small,
-                    value_paint(cell),
+                    value_paint(cell, group.tone, look),
                 );
                 (width, top + px(20.))
             }
@@ -1374,14 +1414,15 @@ fn curves(
                 let width = inside + marks + px(6.) + room + inside;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = top + [px(13.), px(26.)][row];
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, false);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x: x + inside,
                         baseline,
                         size: small,
                         value: true,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                     });
                     figure(
                         &mut layout.runs,
@@ -1391,7 +1432,7 @@ fn curves(
                         baseline,
                         small,
                         small,
-                        value_paint(cell),
+                        value_paint(cell, group.tone, look),
                     );
                 }
                 (width, top + px(29.))
@@ -1423,6 +1464,7 @@ fn capsules(
     ends: &mut Ends,
     groups: &[Group],
     scale: f32,
+    look: Look,
     fonts: &impl Fonts,
     mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
@@ -1455,14 +1497,15 @@ fn capsules(
             [cell] => {
                 let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
                 x += dot + px(5.);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone, true);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x,
                     baseline,
                     size: name_size,
                     value: false,
-                    paint: Paint::Ink,
-                    shade: Shade::Name,
+                    paint: tag_paint,
+                    shade: tag_shade,
                 });
                 x += fonts.width(cell.tag(), name_size, false) + px(5.);
                 // The value right after its name, as rates follow their
@@ -1475,7 +1518,7 @@ fn capsules(
                     baseline,
                     value_size,
                     unit,
-                    value_paint(cell),
+                    value_paint(cell, group.tone, look),
                 );
                 x += room(cell.kept("capsules"), cell);
                 Some((centre, dot as f32 / 2.))
@@ -1485,14 +1528,15 @@ fn capsules(
                     if row > 0 {
                         x += px(8.);
                     }
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, false);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
                         baseline,
                         size: name_size,
                         value: true,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                     });
                     x += fonts.width(&cell.label, name_size, true) + px(4.);
                     // The rate right after its arrow; room for a wider one
@@ -1505,7 +1549,7 @@ fn capsules(
                         baseline,
                         value_size,
                         unit,
-                        value_paint(cell),
+                        value_paint(cell, group.tone, look),
                     );
                     x += room(cell.kept("capsules"), cell);
                 }
@@ -1535,6 +1579,7 @@ fn figures(
     ends: &mut Ends,
     groups: &[Group],
     scale: f32,
+    look: Look,
     fonts: &impl Fonts,
     mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
@@ -1564,6 +1609,7 @@ fn figures(
                     figure_width(fonts, &cell.widest, large, unit),
                 );
                 let width = fonts.width(cell.tag(), name_size, false).max(room);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone, false);
                 // In its device's colour even when the value is amber.
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
@@ -1571,8 +1617,8 @@ fn figures(
                     baseline: middle - px(5.),
                     size: name_size,
                     value: false,
-                    paint: Paint::Tone(group.tone),
-                    shade: Shade::Full,
+                    paint: tag_paint,
+                    shade: tag_shade,
                 });
                 // The figure starts under its name: room left over for a
                 // wider value lies after it, not between the columns' text.
@@ -1584,7 +1630,7 @@ fn figures(
                     middle + px(14.),
                     large,
                     unit,
-                    value_paint(cell),
+                    value_paint(cell, group.tone, look),
                 );
                 x += width;
             }
@@ -1609,14 +1655,15 @@ fn figures(
                 let width = marks + px(4.) + room;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = middle + [-px(3.), px(14.)][row];
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, false);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
                         baseline,
                         size: body,
                         value: true,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                     });
                     figure(
                         &mut layout.runs,
@@ -1626,7 +1673,7 @@ fn figures(
                         baseline,
                         body,
                         unit,
-                        value_paint(cell),
+                        value_paint(cell, group.tone, look),
                     );
                 }
                 x += width;

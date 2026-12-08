@@ -1276,19 +1276,20 @@ impl Worker {
         let font = super::taskbar_draw::font_size(
             super::taskbar_draw::size_scale(across, scale) * state.look.size.factor(),
         );
-        if self.painter.as_ref().is_none_or(|painter| {
-            painter.font != font || painter.chosen != state.font || painter.locale_tag != locale_tag
-        }) {
-            // Widths measured in another family hold no room in this one
-            // (`Reserve::start` lets go of another size's itself).
-            if self
+        let font_weight = state.look.font_weight;
+        let face_changed = self.painter.as_ref().is_some_and(|painter| {
+            painter.chosen != state.font || painter.font_weight != font_weight
+        });
+        if face_changed
+            || self
                 .painter
                 .as_ref()
-                .is_some_and(|painter| painter.chosen != state.font)
-            {
+                .is_none_or(|painter| painter.font != font || painter.locale_tag != locale_tag)
+        {
+            if face_changed {
                 self.reserve = Default::default();
             }
-            self.painter = Painter::new(font, &state.font);
+            self.painter = Painter::new(font, &state.font, font_weight);
             self.image.clear();
             self.distinct_revisions = 0;
             self.reserve_dirty_until = None;

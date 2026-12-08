@@ -171,10 +171,12 @@ impl From<TrayMenu> for String {
 }
 
 pub use argus_core::monitors::{
-    Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
-    MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace,
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, Decimals, DeskGrouping, DeskLayout,
+    DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME,
+    MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS, TaskbarMonitor, TaskbarPlace,
     TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
+    lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
+    taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -451,7 +453,24 @@ impl Settings {
         self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        let norm_or = |s: &str, fallback: &str| {
+            let n = normalize_hex_color(s);
+            if n.is_empty() {
+                fallback.to_owned()
+            } else {
+                n
+            }
+        };
+        self.desktop_monitor.value_color =
+            norm_or(&self.desktop_monitor.value_color, DEFAULT_VALUE_COLOR);
         self.taskbar_monitor.font = font_family(&self.taskbar_monitor.font).unwrap_or_default();
+        self.taskbar_monitor.label_color =
+            norm_or(&self.taskbar_monitor.label_color, DEFAULT_LABEL_COLOR);
+        self.taskbar_monitor.value_color =
+            norm_or(&self.taskbar_monitor.value_color, DEFAULT_VALUE_COLOR);
+        if !TASKBAR_FONT_WEIGHTS.contains(&self.taskbar_monitor.font_weight) {
+            self.taskbar_monitor.font_weight = 0;
+        }
         // A hand edit to a limit: values that cannot be used, holds on offer
         // nowhere.
         self.thresholds = std::mem::take(&mut self.thresholds).sanitized();
@@ -611,6 +630,40 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn taskbar_font_weight_defaults_and_accepts_partial_updates() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"fontWeight":350}}"#).unwrap();
+        settings.migrate();
+        assert_eq!(settings.taskbar_monitor.font_weight, 0);
+
+        let mut patch = TaskbarMonitorPatch {
+            font_weight: Some(700),
+            ..Default::default()
+        };
+        assert!(patch.valid());
+        patch.merge(TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        });
+        patch.apply(&mut settings.taskbar_monitor);
+        assert_eq!(settings.taskbar_monitor.font_weight, 700);
+        assert_eq!(settings.taskbar_monitor.rows, 1);
+
+        let invalid = TaskbarMonitorPatch {
+            font_weight: Some(350),
+            ..Default::default()
+        };
+        assert!(!invalid.valid());
+
+        TaskbarMonitorPatch {
+            font_weight: Some(0),
+            ..Default::default()
+        }
+        .apply(&mut settings.taskbar_monitor);
+        assert_eq!(settings.taskbar_monitor.font_weight, 0);
     }
 
     #[test]
@@ -774,6 +827,8 @@ mod tests {
                 topmost: false,
                 locked: true,
                 click_through: true,
+                value_color_mode: ColorMode::Custom,
+                value_color: "#46CFF4".into(),
                 opacity: 70,
                 position: Some([10, 20]),
             },
@@ -792,6 +847,10 @@ mod tests {
                 size: TaskbarSize::Large,
                 rows: 1,
                 colored: true,
+                label_color_mode: ColorMode::Custom,
+                label_color: "#111111".into(),
+                value_color_mode: ColorMode::Custom,
+                value_color: "#4FD18B".into(),
                 opacity: 70,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),
@@ -805,6 +864,7 @@ mod tests {
                 names: std::collections::BTreeMap::from([("gpuTemperature".into(), "显卡".into())]),
                 swapped: std::collections::BTreeSet::from(["disk".into()]),
                 font: "Contoso Sans".into(),
+                font_weight: 700,
             },
             ..Settings::default()
         };
