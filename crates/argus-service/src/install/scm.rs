@@ -240,6 +240,7 @@ fn command(path: &Path) -> Vec<u16> {
 }
 
 fn set_binary(service: &Service, path: &Path) -> Result<()> {
+    set_failure_actions(service);
     crate::util::file_stage(
         "service ChangeServiceConfigW",
         path,
@@ -260,6 +261,48 @@ fn set_binary(service: &Service, path: &Path) -> Result<()> {
         }
         .map_err(win),
     )
+}
+
+/// Lets the SCM restart the service after an unexpected exit: three attempts
+/// spaced out, then no more until the reset period passes. A stop the
+/// installer or an update asks for is clean and is not counted as a failure,
+/// so the service stays stopped. Missing actions cost a restart, never an
+/// installation, so a refusal is only recorded.
+fn set_failure_actions(service: &Service) {
+    let mut actions = [
+        SC_ACTION {
+            Type: SC_ACTION_RESTART,
+            Delay: 5_000,
+        },
+        SC_ACTION {
+            Type: SC_ACTION_RESTART,
+            Delay: 15_000,
+        },
+        SC_ACTION {
+            Type: SC_ACTION_RESTART,
+            Delay: 60_000,
+        },
+    ];
+    let failure = SERVICE_FAILURE_ACTIONSW {
+        dwResetPeriod: 86_400,
+        lpRebootMsg: PWSTR(std::ptr::null_mut()),
+        lpCommand: PWSTR(std::ptr::null_mut()),
+        cActions: actions.len() as u32,
+        lpsaActions: actions.as_mut_ptr(),
+    };
+    let result = unsafe {
+        ChangeServiceConfig2W(
+            service.0,
+            SERVICE_CONFIG_FAILURE_ACTIONS,
+            Some((&failure as *const SERVICE_FAILURE_ACTIONSW).cast()),
+        )
+    };
+    if let Err(error) = result {
+        argus_core::diagnostics::warn(
+            "service ChangeServiceConfig2W",
+            argus_core::diagnostics::code(win(error)),
+        );
+    }
 }
 
 /// The service's registration and its trusted, pinned folder. A removal
@@ -350,6 +393,7 @@ impl ScmControl for Machine<'_> {
                 Some((&desc as *const SERVICE_DESCRIPTIONW).cast()),
             );
         }
+        set_failure_actions(&service);
         self.service = Some(service);
         Ok(())
     }
