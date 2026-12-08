@@ -10,7 +10,7 @@ import { autocorrectSupported, maskFences, unmask } from "../lib/docs-lint/autoc
 import { clearListings, existence, globToRegExp } from "../lib/docs-lint/paths.mjs";
 import { checkReferences, findReferences, maskCode } from "../lib/docs-lint/references.mjs";
 import rules from "../lib/docs-lint/rules.mjs";
-import { AUTOCORRECT, EXCLUDED, PAGES, PUBLIC, isAutocorrectTarget, isMarkdownlintTarget, targets } from "../lib/docs-lint/scope.mjs";
+import { AUTOCORRECT, EXCLUDED, PAGES, PAGES_EN, PUBLIC, isAutocorrectTarget, isMarkdownlintTarget, targets } from "../lib/docs-lint/scope.mjs";
 import { sentences } from "../lib/docs-lint/tokens.mjs";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -38,7 +38,7 @@ function repository(files) {
 }
 
 test("the configuration lists the files scope.mjs checks and configures every rule", () => {
-  assert.deepEqual(config.globs, [...PAGES, ...PUBLIC]);
+  assert.deepEqual(config.globs, [...PAGES, ...PAGES_EN, ...PUBLIC]);
   assert.deepEqual(config.ignores, EXCLUDED);
   assert.deepEqual(config.overrides[0].filter, PUBLIC);
   for (const rule of rules) {
@@ -51,6 +51,7 @@ test("the configuration lists the files scope.mjs checks and configures every ru
 
 test("each tool's files: docs pages for everything, public Markdown for structure, AGENTS.md and the changelog for neither", () => {
   assert(isMarkdownlintTarget("docs/guide/settings.md"));
+  assert(isMarkdownlintTarget("docs-en/guide/settings.md") && !isAutocorrectTarget("docs-en/guide/settings.md"));
   assert(isMarkdownlintTarget("readme/README.ja.md") && isMarkdownlintTarget(".github/CONTRIBUTING.md") && isMarkdownlintTarget(".github/contributing/CONTRIBUTING.ja.md"));
   assert(!isMarkdownlintTarget("docs/AGENTS.md") && !isMarkdownlintTarget("changelog/zh-CN.md") && !isMarkdownlintTarget("crates/argus-core/README.md"));
   assert(isAutocorrectTarget("readme/README.zh-TW.md") && !isAutocorrectTarget("readme/README.ja.md") && !isAutocorrectTarget(".github/AGENTS.md"));

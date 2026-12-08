@@ -1,10 +1,12 @@
 import { copyFor, localize } from "@/lib/site-i18n";
-import { development, localized, repo, site, stable, text, type Language } from "@/lib/site";
+import { docsEditionsFor, localized, repo, site, text, type Language } from "@/lib/site";
 import { SiteLink } from "./SiteLink";
 
 export function Footer({ lang = "zh" }: { lang?: Language }) {
   const t = text[lang],
     en = lang !== "zh";
+  const { stable: docsStable, development: docsDev } = docsEditionsFor(lang);
+  const guideGroup = docsStable.nav.find((group) => group.label === "使用指南" || group.label === "User guide") ?? docsStable.nav[0];
   const columns = localize(lang, [
     {
       title: localize(lang, en ? "Product" : "产品"),
@@ -15,12 +17,12 @@ export function Footer({ lang = "zh" }: { lang?: Language }) {
       ],
     },
     {
-      title: localize(lang, en ? "Documentation (Chinese)" : "文档"),
+      title: localize(lang, en ? "Documentation" : "文档"),
       links: [
-        [stable.base, localize(lang, en ? "Stable" : "稳定版") + " " + site.release.tag],
-        [development.base, localize(lang, en ? "Development" : "开发版")],
+        [docsStable.base, localize(lang, en ? "Stable" : "稳定版") + " " + site.release.tag],
+        [docsDev.base, localize(lang, en ? "Development" : "开发版")],
         [
-          (stable.nav.find((group) => group.label === "使用指南") ?? stable.nav[0])?.items[0]?.path ?? stable.base,
+          guideGroup?.items[0]?.path ?? docsStable.base,
           localize(lang, en ? "User guide" : "使用指南"),
         ],
       ],

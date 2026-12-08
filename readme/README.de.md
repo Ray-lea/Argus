@@ -19,6 +19,7 @@ Die interaktive Oberfläche und die Funktionsübersicht können auf der [offizie
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
+<a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
 [Funktionen](#features) · [Download](#download) · [Aus dem Quellcode bauen](#build-from-source) · [Tastenkombinationen](#keyboard-shortcuts) · [Dokumentation](#documentation) · [Community](#community)
 
@@ -68,7 +69,7 @@ Wenn Argus im Alltag hilfreich ist, unterstützt ein Stern auf GitHub das Projek
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-de-dark.svg"><img src="../docs/images/features/ports-de-light.svg" width="390" alt="Eine Suche nach 8080 auf der Seite Verbindungen findet den Prozess, der den Port abhört, und den damit verbundenen Prozess; die Verbindung wird geschlossen"></picture><br><b>Verbindungen und Ports</b>: Verbindungen und ihre Prozesse nach Port finden und schließen</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-de-dark.svg"><img src="../docs/images/features/ai-de-light.svg" width="806" alt="Ein KI-Client fragt, warum der PC gestern Nachmittag langsam wurde, und antwortet, nachdem er über MCP zwei Werkzeuge von Argus aufgerufen hat; daneben markiert die Verlaufsseite von Argus 15:05–15:20 und listet die aktivsten Prozesse dieses Zeitraums"></picture><br><b>KI-Zugriff</b>: KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente nur lesend abfragen; standardmäßig ausgeschaltet (<a href="../docs/guide/settings/ai-access.md">Anleitung</a> auf Chinesisch)</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-de-dark.svg"><img src="../docs/images/features/ai-de-light.svg" width="806" alt="Ein KI-Client fragt, warum der PC gestern Nachmittag langsam wurde, und antwortet, nachdem er über MCP zwei Werkzeuge von Argus aufgerufen hat; daneben markiert die Verlaufsseite von Argus 15:05–15:20 und listet die aktivsten Prozesse dieses Zeitraums"></picture><br><b>KI-Zugriff</b>: KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente nur lesend abfragen; standardmäßig ausgeschaltet (<a href="../docs-en/guide/settings/ai-access.md">Anleitung</a> auf Englisch)</td>
 </tr>
 </table>
 
@@ -78,7 +79,7 @@ Wenn Argus im Alltag hilfreich ist, unterstützt ein Stern auf GitHub das Projek
 <td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt die CPU-Auslastung live, Desktop- und Taskleistenanzeige halten Messwerte sichtbar; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Chinesisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu. „Neue Aufgabe ausführen“ bietet unter „Ausführen als“ fünf Optionen.</td>
+<td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs-en/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Englisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu. „Neue Aufgabe ausführen“ bietet unter „Ausführen als“ fünf Optionen.</td>
 <td width="50%" valign="top"><b>Oberfläche und Sprachen</b><br>Mica-Hintergrund, Akzentfarbe sowie helles oder dunkles Design folgen Windows; 9 Oberflächensprachen</td>
 </tr>
 <tr>
@@ -106,7 +107,7 @@ Zuerst in den Einstellungen in der Gruppe **KI-Zugriff** die Option **KI-Clients
 }
 ```
 
-KI-Clients können nur Daten lesen, aber keine Prozesse beenden oder Einstellungen ändern; Befehlszeilen, Fenstertitel, Kontonamen, Netzwerkverbindungen und Adressen erhalten sie nicht. Ein KI-Client kann Abfrageergebnisse an den von ihm genutzten Modelldienst senden; vor dem Einschalten daher die Datenschutzbestimmungen des Clients prüfen. Einzelheiten enthält die Anleitung [KI-Zugriff](../docs/guide/settings/ai-access.md) (auf Chinesisch).
+KI-Clients können nur Daten lesen, aber keine Prozesse beenden oder Einstellungen ändern; Befehlszeilen, Fenstertitel, Kontonamen, Netzwerkverbindungen und Adressen erhalten sie nicht. Ein KI-Client kann Abfrageergebnisse an den von ihm genutzten Modelldienst senden; vor dem Einschalten daher die Datenschutzbestimmungen des Clients prüfen. Einzelheiten enthält die Anleitung [KI-Zugriff](../docs-en/guide/settings/ai-access.md) (auf Englisch).
 
 </details>
 
@@ -133,7 +134,7 @@ Die aktuelle stabile Version und SHA-256-Prüfsummen stehen auf der [offiziellen
 - **Betriebssystem**: Windows 10 22H2, Build 19045, oder neuer, einschließlich Windows 11; x64 und ARM64.
 - **Grafik**: Grafikgerät und Treiber mit Unterstützung für DirectX 11.
 
-Geprüfte Windows-Versionen, Funktionsunterschiede und erforderliche Berechtigungen beschreibt die [Kompatibilitätsübersicht](../docs/guide/hardware-data.md#系统兼容范围) auf Chinesisch.
+Geprüfte Windows-Versionen, Funktionsunterschiede und erforderliche Berechtigungen beschreibt die [Kompatibilitätsübersicht](../docs-en/guide/hardware-data.md#system-compatibility) auf Englisch.
 
 <a id="build-from-source"></a>
 
@@ -152,7 +153,7 @@ Im Stammverzeichnis des Repositorys mit PowerShell ausführen:
 .\start.bat build     # Release-Build: erzeugt target\release\argus.exe
 ```
 
-Codeprüfungen, das Erstellen des Installationsprogramms und die Cache-Bereinigung erläutert die [Entwicklungsanleitung](../docs/development/README.md) auf Chinesisch.
+Codeprüfungen, das Erstellen des Installationsprogramms und die Cache-Bereinigung erläutert die [Entwicklungsanleitung](../docs-en/development/README.md) auf Englisch.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -168,22 +169,22 @@ Codeprüfungen, das Erstellen des Installationsprogramms und die Cache-Bereinigu
 | Task beenden | <kbd>Alt</kbd>+<kbd>E</kbd> oder <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> überspringt die Bestätigung |
 | Fenster global ein- oder ausblenden | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-Die vollständige Liste steht unter **Einstellungen → Tastenkombinationen → Tastenkombinationen anzeigen**. Weitere Bedienhinweise enthält die [Benutzeranleitung](../docs/guide/README.md) auf Chinesisch.
+Die vollständige Liste steht unter **Einstellungen → Tastenkombinationen → Tastenkombinationen anzeigen**. Weitere Bedienhinweise enthält die [Benutzeranleitung](../docs-en/guide/README.md) auf Englisch.
 
 <a id="documentation"></a>
 
 ## 📚 Dokumentation
 
-Die ausführliche Dokumentation ist auf Chinesisch verfasst. Die [Online-Dokumentation](https://argustask.com/docs/) bietet eine stabile und eine Entwicklungsausgabe.
+Die ausführliche Dokumentation ist auf Englisch verfasst. Die [Online-Dokumentation](https://argustask.com/en/docs/) bietet eine stabile und eine Entwicklungsausgabe.
 
 | Dokument | Inhalt |
 | --- | --- |
-| [Erste Schritte](../docs/start/quick-start.md) | Schnellstart, Einführung in Argus, Installation und Updates, Vergleich mit dem Windows-Task-Manager |
-| [Benutzeranleitung](../docs/guide/README.md) | Oberfläche und Bedienung, Infobereich und Tastenkombinationen, Einstellungen, Hardwaredaten und deren Grenzen |
-| [Entwicklungsanleitung](../docs/development/README.md) | Umgebung und Befehle, Builds und Caches, Leistungsreferenzen und Messverfahren |
-| [Architektur](../docs/architecture/README.md) | Systemschichten, Datenfluss, Technologien und Modulaufgaben |
-| [Design](../docs/design/README.md) | Gestaltungsprinzipien, Diagrammanimationen, Fenster und Materialien |
-| [Bekannte Probleme](../docs/known-issues.md) | Bekannte Einschränkungen der aktuellen Version |
+| [Erste Schritte](../docs-en/start/quick-start.md) | Schnellstart, Einführung in Argus, Installation und Updates, Vergleich mit dem Windows-Task-Manager |
+| [Benutzeranleitung](../docs-en/guide/README.md) | Oberfläche und Bedienung, Infobereich und Tastenkombinationen, Einstellungen, Hardwaredaten und deren Grenzen |
+| [Entwicklungsanleitung](../docs-en/development/README.md) | Umgebung und Befehle, Builds und Caches, Leistungsreferenzen und Messverfahren |
+| [Architektur](../docs-en/architecture/README.md) | Systemschichten, Datenfluss, Technologien und Modulaufgaben |
+| [Design](../docs-en/design/README.md) | Gestaltungsprinzipien, Diagrammanimationen, Fenster und Materialien |
+| [Bekannte Probleme](../docs-en/known-issues.md) | Bekannte Einschränkungen der aktuellen Version |
 | [Änderungsprotokoll](../changelog/de-DE.md) | Detaillierte Änderungen jeder Version |
 
 <a id="community"></a>
@@ -204,9 +205,9 @@ Fehlermeldungen und Pull Requests sind willkommen. Vor einer Mitarbeit bitte die
 
 ## 🧭 Roadmap
 
-Veröffentlichte Änderungen stehen im [Änderungsprotokoll](../changelog/de-DE.md), geplante Arbeiten in der [Roadmap](../docs/roadmap.md) (auf Chinesisch). Zu den aktuellen Vorhaben gehören die folgenden Punkte.
+Veröffentlichte Änderungen stehen im [Änderungsprotokoll](../changelog/de-DE.md), geplante Arbeiten in der [Roadmap](../docs-en/roadmap.md) (auf Englisch). Zu den aktuellen Vorhaben gehören die folgenden Punkte.
 
-- [ ] **Weitere Hardwaresensoren**: Unterstützung zusätzlicher Consumer-Hardware über den offiziellen PawnIO-Treiber; siehe [Hardwareabdeckung](../docs/guide/hardware-data.md) auf Chinesisch.
+- [ ] **Weitere Hardwaresensoren**: Unterstützung zusätzlicher Consumer-Hardware über den offiziellen PawnIO-Treiber; siehe [Hardwareabdeckung](../docs-en/guide/hardware-data.md) auf Englisch.
 - [ ] **Erweiterte Tastenkombinationen**: linke und rechte Modifikatortasten unterscheiden sowie Kombinationen nur aus Modifikatoren oder aus zwei gewöhnlichen Tasten unterstützen.
 
 <a id="code-signing-policy"></a>

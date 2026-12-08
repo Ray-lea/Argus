@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 
 use windows::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, GENERIC_READ, GENERIC_WRITE};
 use windows::Win32::Storage::FileSystem::{
@@ -15,8 +15,9 @@ use super::device;
 use super::legacy;
 use super::plan::{Plan, missing_node_plan, package_version, plan, reuse_or_inspect};
 use super::{
-    FOREIGN_DRIVER, LEGACY_LAYOUT, MIN_VERSION, NOT_READY, UNSAFE_DRIVER_PATH, UNSAFE_SETUP_PATH,
-    WRITABLE_DRIVER_STORE,
+    FOREIGN_DRIVER, FOREIGN_DRIVER_DRIVER_PATH, FOREIGN_DRIVER_IDENTITY,
+    FOREIGN_DRIVER_SERVICE_TYPE, FOREIGN_DRIVER_THIRD_PARTY_LOCATION, LEGACY_LAYOUT, MIN_VERSION,
+    NOT_READY, UNSAFE_DRIVER_PATH, UNSAFE_SETUP_PATH, WRITABLE_DRIVER_STORE,
 };
 use crate::util::{Handle, Result, win};
 use crate::{security, util};
@@ -130,7 +131,7 @@ pub(super) fn image_path(
         .and_then(|s| s.strip_suffix('"'))
         .unwrap_or(raw);
     if raw.contains(['"', '\0', '\n', '\r']) {
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_DRIVER_PATH);
     }
     let lower = raw.to_ascii_lowercase();
     let path = if lower.starts_with(r"\systemroot\") {
@@ -148,21 +149,29 @@ pub(super) fn image_path(
     };
     if !path.is_absolute() {
         trace.image_location = "relative or unsupported prefix";
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_DRIVER_PATH);
+    }
+    if !matches!(
+        path.components().next(),
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    ) {
+        trace.image_location = "unsupported path prefix";
+        return Err(FOREIGN_DRIVER_DRIVER_PATH);
     }
     if path
         .components()
         .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
     {
         trace.image_location = "path traversal";
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_DRIVER_PATH);
     }
     if path
         .file_name()
         .is_none_or(|n| !n.eq_ignore_ascii_case("PawnIO.sys"))
     {
         trace.image_location = "unexpected driver filename";
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_DRIVER_PATH);
     }
     let path_text = path.to_string_lossy().to_ascii_lowercase();
     trace.image_path = Some(path.clone());
@@ -189,7 +198,7 @@ pub(super) fn image_path(
         _ => "outside supported roots",
     };
     if location.is_none() {
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION);
     }
     Ok(path)
 }
@@ -278,7 +287,7 @@ pub(super) fn image_version(
 ) -> Result<Option<(u32, u32, u32, u32)>> {
     match file_version(path, trace) {
         Ok(version) => Ok(Some(version)),
-        Err(FOREIGN_DRIVER) if trace.version_info_bytes == Some(0) => {
+        Err(FOREIGN_DRIVER_IDENTITY) if trace.version_info_bytes == Some(0) => {
             trace.stage = "legacy driver SHA-256 identity check";
             legacy::verify_image(path, trace)?;
             trace.legacy_driver = true;
@@ -286,6 +295,19 @@ pub(super) fn image_version(
         }
         Err(error) => Err(error),
     }
+}
+
+pub(super) fn check_original_filename(name: Option<&str>, trace: &mut Inspection) -> Result<()> {
+    trace.stage = "VerQueryValueW OriginalFilename (040904b0)";
+    let Some(name) = name else {
+        return Err(FOREIGN_DRIVER_IDENTITY);
+    };
+    trace.original_name_matches = Some(name.eq_ignore_ascii_case("PawnIO.sys"));
+    trace.stage = "OriginalFilename identity check";
+    if trace.original_name_matches == Some(false) {
+        return Err(FOREIGN_DRIVER_IDENTITY);
+    }
+    Ok(())
 }
 
 fn file_version(path: &Path, trace: &mut Inspection) -> Result<(u32, u32, u32, u32)> {
@@ -296,21 +318,13 @@ fn file_version(path: &Path, trace: &mut Inspection) -> Result<(u32, u32, u32, u
             trace.stage = error.stage;
             trace.version_info_bytes = error.size;
             trace.native_error = error.native_error;
-            return Err(error.os_error.unwrap_or(FOREIGN_DRIVER));
+            return Err(error.os_error.unwrap_or(FOREIGN_DRIVER_IDENTITY));
         }
     };
     trace.version_info_bytes = Some(resource.size);
     trace.version = Some(resource.version);
     trace.translations.extend(resource.translations());
-    trace.stage = "VerQueryValueW OriginalFilename (040904b0)";
-    let Some(name) = resource.original_filename() else {
-        return Err(FOREIGN_DRIVER);
-    };
-    trace.original_name_matches = Some(name.eq_ignore_ascii_case("PawnIO.sys"));
-    trace.stage = "OriginalFilename identity check";
-    if trace.original_name_matches == Some(false) {
-        return Err(FOREIGN_DRIVER);
-    }
+    check_original_filename(resource.original_filename().as_deref(), trace)?;
     Ok(resource.version)
 }
 
@@ -320,6 +334,14 @@ pub(super) fn open(access: u32) -> Result<Option<Service>> {
         Ok(value) => Ok(Some(Service(value))),
         Err(error) if error.code() == ERROR_SERVICE_DOES_NOT_EXIST.to_hresult() => Ok(None),
         Err(error) => Err(win(error)),
+    }
+}
+
+pub(super) fn check_service_type(service_type: ENUM_SERVICE_TYPE) -> Result<()> {
+    if service_type == SERVICE_KERNEL_DRIVER {
+        Ok(())
+    } else {
+        Err(FOREIGN_DRIVER_SERVICE_TYPE)
     }
 }
 
@@ -338,9 +360,7 @@ pub(super) fn state(service: &Service) -> Result<SERVICE_STATUS_PROCESS> {
         )
     }
     .map_err(win)?;
-    if value.dwServiceType != SERVICE_KERNEL_DRIVER {
-        return Err(FOREIGN_DRIVER);
-    }
+    check_service_type(value.dwServiceType)?;
     Ok(value)
 }
 
@@ -431,11 +451,10 @@ fn inspect_with_trace(service: &Service, trace: &mut Inspection) -> Result<(Plan
     trace.service_type = Some(config.dwServiceType.0);
     trace.start_type = Some(config.dwStartType.0);
     trace.stage = "service type validation";
-    if config.dwServiceType != SERVICE_KERNEL_DRIVER {
-        return Err(FOREIGN_DRIVER);
-    }
+    check_service_type(config.dwServiceType)?;
     trace.stage = "service image path decoding";
-    let raw = unsafe { config.lpBinaryPathName.to_string() }.map_err(|_| FOREIGN_DRIVER)?;
+    let raw =
+        unsafe { config.lpBinaryPathName.to_string() }.map_err(|_| FOREIGN_DRIVER_DRIVER_PATH)?;
     let windows = windows_dir()?;
     let programs = program_files()?;
     let path = image_path(&raw, &windows, &programs, trace)?;

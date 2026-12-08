@@ -32,7 +32,7 @@ const themeBoot =
  * leaving page tags it too. Skipped on /docs/ where there is no LanguageSwitch.
  */
 const place =
-  '(()=>{if(location.pathname.startsWith("/docs/"))return;const k="argus-place",read=()=>{try{return JSON.parse(sessionStorage.getItem(k)||"null")}catch{return null}},pending=()=>{const p=read();return p&&p.to===location.pathname&&Date.now()-p.at<15000?p:null};let restored=false;const first=pending();if(first){document.documentElement.dataset.argusLanguageLanding=first.to;if(first.id){const l=document.createElement("link");l.rel="expect";l.href="#"+first.id;l.setAttribute("blocking","render");document.head.append(l)}}const restore=transition=>{const p=pending();if(!p||restored)return;restored=true;const h=document.documentElement;h.dataset.argusLanguageLanding=p.to;transition?.types?.add("lang");const pad=parseFloat(getComputedStyle(h).scrollPaddingTop)||0,el=p.id&&document.getElementById(p.id);scrollTo({top:el?el.getBoundingClientRect().top+scrollY-pad+p.within*el.offsetHeight:p.ratio*(h.scrollHeight-innerHeight),behavior:"instant"});};addEventListener("pagereveal",e=>restore(e.viewTransition),{once:true});addEventListener("pageshow",()=>restore(),{once:true});addEventListener("pageswap",e=>{const p=read();if(e.viewTransition&&p&&e.activation&&new URL(e.activation.entry.url).pathname===p.to)e.viewTransition.types?.add("lang")})})()';
+  '(()=>{if(location.pathname.startsWith("/docs/")||location.pathname.startsWith("/en/docs/"))return;const k="argus-place",read=()=>{try{return JSON.parse(sessionStorage.getItem(k)||"null")}catch{return null}},pending=()=>{const p=read();return p&&p.to===location.pathname&&Date.now()-p.at<15000?p:null};let restored=false;const first=pending();if(first){document.documentElement.dataset.argusLanguageLanding=first.to;if(first.id){const l=document.createElement("link");l.rel="expect";l.href="#"+first.id;l.setAttribute("blocking","render");document.head.append(l)}}const restore=transition=>{const p=pending();if(!p||restored)return;restored=true;const h=document.documentElement;h.dataset.argusLanguageLanding=p.to;transition?.types?.add("lang");const pad=parseFloat(getComputedStyle(h).scrollPaddingTop)||0,el=p.id&&document.getElementById(p.id);scrollTo({top:el?el.getBoundingClientRect().top+scrollY-pad+p.within*el.offsetHeight:p.ratio*(h.scrollHeight-innerHeight),behavior:"instant"});};addEventListener("pagereveal",e=>restore(e.viewTransition),{once:true});addEventListener("pageshow",()=>restore(),{once:true});addEventListener("pageswap",e=>{const p=read();if(e.viewTransition&&p&&e.activation&&new URL(e.activation.entry.url).pathname===p.to)e.viewTransition.types?.add("lang")})})()';
 
 /*
  * The home page's address opens the language a visitor picked (languages.ts)
@@ -48,7 +48,7 @@ function headBootScript(lang: Language) {
   const parts = [themeBoot];
   if (lang === "zh") parts.push(entry);
   parts.push(place);
-  parts.push(`if(!location.pathname.startsWith("/docs/")){${offerMark(lang)}}`);
+  parts.push(`if(!location.pathname.startsWith("/docs/")&&!location.pathname.startsWith("/en/docs/")){${offerMark(lang)}}`);
   parts.push(windowWait(localized(lang, "/")));
   return parts.join(";");
 }

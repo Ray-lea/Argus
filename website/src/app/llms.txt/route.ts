@@ -1,5 +1,5 @@
 import { differences, fastest, latency, questions } from "@/lib/home-content";
-import { about, development, localized, mebibytes, origin, repo, site, stable } from "@/lib/site";
+import { about, developmentEn, localized, mebibytes, origin, repo, site, stable, stableEn } from "@/lib/site";
 
 export const dynamic = "force-static";
 
@@ -7,8 +7,8 @@ export const dynamic = "force-static";
 // that describes the released version, when it has one.
 const absolute = (href: string) => {
   const [path, hash] = href.split(/#(.*)/s);
-  const file = Object.keys(development.routes).find((name) => development.routes[name] === path);
-  return origin + ((file && stable.routes[file]) || path) + (hash ? "#" + hash : "");
+  const file = Object.keys(developmentEn.routes).find((name) => developmentEn.routes[name] === path);
+  return origin + ((file && stableEn.routes[file]) || path) + (hash ? "#" + hash : "");
 };
 const markdown = (path: string) => origin + "/llms.mdx" + path + "content.md";
 
@@ -50,7 +50,7 @@ export function GET() {
     "",
     ...questions("en").map(([, question, answer, link]) => `- ${question} ${answer} (${absolute(link)})`),
     "",
-    `The documentation is written in Chinese. The sections after Website link to the Markdown of each page in the stable edition, released with ${r.tag}.`,
+    `Official documentation is available in English and Chinese. The sections after Website link to the Markdown of each page in the English stable edition, released with ${r.tag}.`,
     "",
     "## Website",
     "",
@@ -60,7 +60,7 @@ export function GET() {
     `- [Privacy](${origin}/en/privacy/): local data, update requests and network connections`,
     `- [Security](${origin}/en/security/): reporting a vulnerability`,
     "",
-    ...stable.nav.flatMap((group) => [
+    ...stableEn.nav.flatMap((group) => [
       "## " + group.label,
       "",
       ...group.items.flatMap((item) => [
@@ -73,8 +73,9 @@ export function GET() {
     ]),
     "## Optional",
     "",
-    `- [Full documentation](${origin}/llms-full.txt): every page above in one file, in Chinese`,
-    `- [Development documentation](${origin + development.base}): the main branch, with changes not yet released`,
+    `- [Full documentation](${origin}/llms-full.txt): every English page above in one file`,
+    `- [Development documentation](${origin + developmentEn.base}): the main branch, with changes not yet released`,
+    `- [Chinese documentation](${origin + stable.base}): the Simplified Chinese source documentation`,
     `- [Interaction latency](${origin}/benchmarks/windows-interaction.json): the raw measurements behind the speed figure`,
     `- [简体中文首页](${origin + localized("zh")}): the home page in Chinese`,
   ];

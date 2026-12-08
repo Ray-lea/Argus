@@ -19,6 +19,7 @@ Try the full interactive interface and guided tour right in your browser on the 
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
+<a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
 [Features](#-features) · [Download](#-download) · [Build from source](#-build-from-source) · [Keyboard shortcuts](#-keyboard-shortcuts) · [Documentation](#-documentation) · [Community](#-community)
 
@@ -62,7 +63,7 @@ If Argus is useful in your daily workflow, please consider giving it a star on G
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-en-dark.svg"><img src="../docs/images/features/ports-en-light.svg" width="390" alt="A search for 8080 on the Connections page finds the process listening on the port and the one connected to it, and the connection is closed"></picture><br><b>Connections and ports</b>: find connections and their processes by port, and close them</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-en-dark.svg"><img src="../docs/images/features/ai-en-light.svg" width="806" alt="An AI client asks why the PC slowed down yesterday afternoon and answers after calling two Argus tools over MCP; beside it, the Argus History page marks 15:05–15:20 and lists the busiest processes in that span"></picture><br><b>AI access</b>: AI clients on this computer can read processes, performance, history, services and startup items through MCP, read-only and off by default (<a href="../docs/guide/settings/ai-access.md">guide</a>, in Chinese)</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-en-dark.svg"><img src="../docs/images/features/ai-en-light.svg" width="806" alt="An AI client asks why the PC slowed down yesterday afternoon and answers after calling two Argus tools over MCP; beside it, the Argus History page marks 15:05–15:20 and lists the busiest processes in that span"></picture><br><b>AI access</b>: AI clients on this computer can read processes, performance, history, services and startup items through MCP, read-only and off by default (<a href="../docs-en/guide/settings/ai-access.md">guide</a>)</td>
 </tr>
 </table>
 
@@ -72,7 +73,7 @@ If Argus is useful in your daily workflow, please consider giving it a star on G
 <td width="50%" valign="top"><b>Tray and monitors</b><br>The tray icon shows live CPU usage, and the desktop and taskbar monitors keep readings on screen; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> shows or hides the window at any time</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Task Manager replacement</b><br>Can <a href="../docs/architecture/task-manager.md">replace Windows Task Manager</a> (in Chinese) and open on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; runs new tasks and restarts Windows Explorer. Run new task offers five choices under Run as.</td>
+<td width="50%" valign="top"><b>Task Manager replacement</b><br>Can <a href="../docs-en/architecture/task-manager.md">replace Windows Task Manager</a> and open on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; runs new tasks and restarts Windows Explorer. Run new task offers five choices under Run as.</td>
 <td width="50%" valign="top"><b>Look and languages</b><br>Mica backdrop, following the system accent color and light or dark theme; 9 interface languages</td>
 </tr>
 <tr>
@@ -100,7 +101,7 @@ Turn on **Allow AI clients** in the **AI access** group of Settings, then add Ar
 }
 ```
 
-AI clients can only read data: they cannot end processes or change settings, and they are not given command lines, window titles, account names, network connections or addresses. An AI client may send query results to the model service it uses, so check its privacy terms before turning this on. See [AI access](../docs/guide/settings/ai-access.md) (in Chinese) for details.
+AI clients can only read data: they cannot end processes or change settings, and they are not given command lines, window titles, account names, network connections or addresses. An AI client may send query results to the model service it uses, so check its privacy terms before turning this on. See [AI access](../docs-en/guide/settings/ai-access.md) for details.
 
 </details>
 
@@ -123,7 +124,7 @@ Get the latest stable build and SHA-256 checksums from the [official download pa
 - **Operating system**: Windows 10 version 22H2 (build 19045) or later, including Windows 11 (x64 and ARM64)
 - **Graphics**: a graphics device and driver supporting DirectX 11
 
-See [compatibility](../docs/guide/hardware-data.md#系统兼容范围) (in Chinese) for tested Windows versions, feature differences, and permission requirements.
+See [compatibility](../docs-en/guide/hardware-data.md#system-compatibility) for tested Windows versions, feature differences, and permission requirements.
 
 ## 🔧 Build from source
 
@@ -140,7 +141,7 @@ Run the following commands in PowerShell from the repository root:
 .\start.bat build     # release build: outputs target\release\argus.exe
 ```
 
-For code checks, packaging the installer, and cleaning caches, see the [development guide](../docs/development/README.md) (in Chinese).
+For code checks, packaging the installer, and cleaning caches, see the [development guide](../docs-en/development/README.md).
 
 ## 🔑 Keyboard shortcuts
 
@@ -154,20 +155,20 @@ For code checks, packaging the installer, and cleaning caches, see the [developm
 | End task | <kbd>Alt</kbd>+<kbd>E</kbd> or <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> skips the confirmation) |
 | Show or hide the window (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-The full shortcut list is available in Settings → Keyboard shortcuts → View shortcuts, and further usage details are covered in the [user guide](../docs/guide/README.md) (in Chinese).
+The full shortcut list is available in Settings → Keyboard shortcuts → View shortcuts, and further usage details are covered in the [user guide](../docs-en/guide/README.md).
 
 ## 📚 Documentation
 
-The documentation is in Chinese; [online documentation](https://argustask.com/docs/) (both stable and development editions) is also available.
+Official documentation is available in English (`docs-en/`) and Chinese (`docs/`); [online documentation](https://argustask.com/en/docs/) (both stable and development editions) is also available.
 
 | Document | Overview |
 | --- | --- |
-| [Getting started](../docs/start/quick-start.md) | Quick start, an introduction to Argus, installation and updates, comparison with Windows Task Manager |
-| [User guide](../docs/guide/README.md) | Interface and operations, background tray and shortcuts, settings, hardware data sources and limitations |
-| [Development guide](../docs/development/README.md) | Environment and commands, builds and caches, performance baselines and measurement |
-| [Architecture](../docs/architecture/README.md) | System layers and data flow, tech stack, module responsibilities |
-| [Design](../docs/design/README.md) | Design principles, chart animation, window appearance and materials |
-| [Known issues](../docs/known-issues.md) | Known limitations of the current version |
+| [Getting started](../docs-en/start/quick-start.md) | Quick start, an introduction to Argus, installation and updates, comparison with Windows Task Manager |
+| [User guide](../docs-en/guide/README.md) | Interface and operations, background tray and shortcuts, settings, hardware data sources and limitations |
+| [Development guide](../docs-en/development/README.md) | Environment and commands, builds and caches, performance baselines and measurement |
+| [Architecture](../docs-en/architecture/README.md) | System layers and data flow, tech stack, module responsibilities |
+| [Design](../docs-en/design/README.md) | Design principles, chart animation, window appearance and materials |
+| [Known issues](../docs-en/known-issues.md) | Known limitations of the current version |
 | [Changelog](../changelog/en-US.md) | Detailed changes in each release |
 
 ## 💬 Community
@@ -182,9 +183,9 @@ Issues and pull requests are welcome; please read the [contributing guide](../.g
 
 ## 🧭 Roadmap
 
-See the [changelog](../changelog/en-US.md) for released changes and the [roadmap](../docs/roadmap.md) (in Chinese) for planned work. Current priorities include the following.
+See the [changelog](../changelog/en-US.md) for released changes and the [roadmap](../docs-en/roadmap.md) for planned work. Current priorities include the following.
 
-- [ ] **Expanded hardware sensors**: continuing to broaden consumer hardware sensor coverage through the official PawnIO driver (see [hardware coverage](../docs/guide/hardware-data.md), in Chinese)
+- [ ] **Expanded hardware sensors**: continuing to broaden consumer hardware sensor coverage through the official PawnIO driver (see [hardware coverage](../docs-en/guide/hardware-data.md))
 - [ ] **Extended keyboard shortcuts**: distinguishing left and right modifiers, and supporting combinations of only modifier keys or of two non-modifier keys
 
 <a id="code-signing-policy"></a>

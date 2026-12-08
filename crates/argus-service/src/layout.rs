@@ -17,6 +17,7 @@
 use std::fs;
 use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use windows::Win32::Storage::FileSystem::{
     CREATE_NEW, CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_WRITE,
@@ -121,7 +122,11 @@ fn create_protected_in(path: &Path, install_dir: &Path) -> Result<Handle> {
     } {
         let code = win(error);
         if code != 183 {
-            return Err(code);
+            return crate::util::file_stage(
+                "protected directory CreateDirectoryW",
+                path,
+                Err(code),
+            );
         }
     }
     security::protect_directory(path, install_dir)
@@ -169,25 +174,38 @@ pub(crate) fn is_aside(stem: &str, name: &str) -> bool {
     }
 }
 
+/// How long `rename` waits out a file held by another process.
+pub(crate) const RENAME_WAIT: Duration = Duration::from_secs(1);
+
 /// Renames `from` to `to`, in place of a file of that name, in one step that
 /// reaches the disk before it returns. A scanner that has just opened a new
 /// file, or the one it replaces, may hold it for a moment: refused access is
-/// retried for up to a second.
+/// retried for up to `RENAME_WAIT`.
 pub(crate) fn rename(from: &Path, to: &Path) -> Result<()> {
-    let (from, to) = (wide(&from.to_string_lossy()), wide(&to.to_string_lossy()));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    rename_within(from, to, RENAME_WAIT)
+}
+
+/// `rename`, retrying refused access for up to `wait`. A refusal that
+/// outlasts it is logged with what holds either file (`holders`).
+pub(crate) fn rename_within(from: &Path, to: &Path, wait: Duration) -> Result<()> {
+    let (wide_from, wide_to) = (wide(&from.to_string_lossy()), wide(&to.to_string_lossy()));
+    let deadline = std::time::Instant::now() + wait;
     loop {
         let result = unsafe {
             MoveFileExW(
-                PCWSTR(from.as_ptr()),
-                PCWSTR(to.as_ptr()),
+                PCWSTR(wide_from.as_ptr()),
+                PCWSTR(wide_to.as_ptr()),
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
             )
         }
         .map_err(win);
         match result {
             Err(5 | 32) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(std::time::Duration::from_millis(50));
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(code @ (5 | 32)) => {
+                crate::holders::log_refused_rename(from, to, code);
+                return Err(code);
             }
             result => return result,
         }
@@ -230,13 +248,23 @@ impl Swapped {
 /// program that is running. A file `target` names keeps an `aside` name
 /// first, which `Swapped` undoes or releases.
 pub(crate) fn swap_in(staged: &Path, target: &Path, stem: &str) -> Result<Swapped> {
+    swap_in_within(staged, target, stem, RENAME_WAIT)
+}
+
+/// `swap_in`, waiting up to `wait` for the rename (`rename_within`).
+pub(crate) fn swap_in_within(
+    staged: &Path,
+    target: &Path,
+    stem: &str,
+    wait: Duration,
+) -> Result<Swapped> {
     let dir = target.parent().ok_or(87u32)?;
     let aside = match fs::symlink_metadata(target) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(io(error)),
         Ok(_) => Some(link_aside(dir, target, stem)?),
     };
-    if let Err(code) = rename(staged, target) {
+    if let Err(code) = rename_within(staged, target, wait) {
         if let Some(aside) = &aside {
             let _ = fs::remove_file(aside);
         }

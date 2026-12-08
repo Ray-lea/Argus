@@ -19,6 +19,7 @@ Explore la interfaz interactiva y el recorrido de funciones en el [sitio oficial
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
+<a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
 [Funciones](#features) · [Descarga](#download) · [Compilar desde el código fuente](#build-from-source) · [Atajos de teclado](#keyboard-shortcuts) · [Documentación](#documentation) · [Comunidad](#community)
 
@@ -68,7 +69,7 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-es-dark.svg"><img src="../docs/images/features/ports-es-light.svg" width="390" alt="Una búsqueda de 8080 en la página Conexiones encuentra el proceso que escucha en el puerto y el que está conectado a él, y se cierra la conexión"></picture><br><b>Conexiones y puertos</b>: buscar conexiones y sus procesos por puerto, y cerrarlas</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-es-dark.svg"><img src="../docs/images/features/ai-es-light.svg" width="806" alt="Un cliente de IA pregunta por qué el equipo se volvió lento ayer por la tarde y responde tras llamar a dos herramientas de Argus mediante MCP; al lado, la página Historial de Argus marca de 15:05 a 15:20 y muestra los procesos más activos de ese intervalo"></picture><br><b>Acceso de IA</b>: los clientes de IA de este equipo pueden consultar, solo en lectura, procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP; desactivado de forma predeterminada (<a href="../docs/guide/settings/ai-access.md">guía</a>, en chino)</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-es-dark.svg"><img src="../docs/images/features/ai-es-light.svg" width="806" alt="Un cliente de IA pregunta por qué el equipo se volvió lento ayer por la tarde y responde tras llamar a dos herramientas de Argus mediante MCP; al lado, la página Historial de Argus marca de 15:05 a 15:20 y muestra los procesos más activos de ese intervalo"></picture><br><b>Acceso de IA</b>: los clientes de IA de este equipo pueden consultar, solo en lectura, procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP; desactivado de forma predeterminada (<a href="../docs-en/guide/settings/ai-access.md">guía</a>, en inglés)</td>
 </tr>
 </table>
 
@@ -78,7 +79,7 @@ Si Argus resulta útil en el trabajo diario, una estrella en GitHub es una forma
 <td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja muestra el uso de CPU en tiempo real, y los monitores de escritorio y de la barra de tareas mantienen las lecturas a la vista; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en chino— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>
+<td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs-en/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en inglés— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>
 <td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 9 idiomas de interfaz</td>
 </tr>
 <tr>
@@ -106,7 +107,7 @@ Active **Permitir clientes de IA** en el grupo **Acceso de IA** de la configurac
 }
 ```
 
-Los clientes de IA solo pueden leer datos: no pueden finalizar procesos ni cambiar la configuración, y no reciben líneas de comandos, títulos de ventana, nombres de cuenta, conexiones de red ni direcciones. Un cliente de IA puede enviar los resultados de las consultas al servicio de modelos que utiliza; revise su política de privacidad antes de activar esta opción. Más información en [Acceso de IA](../docs/guide/settings/ai-access.md), en chino.
+Los clientes de IA solo pueden leer datos: no pueden finalizar procesos ni cambiar la configuración, y no reciben líneas de comandos, títulos de ventana, nombres de cuenta, conexiones de red ni direcciones. Un cliente de IA puede enviar los resultados de las consultas al servicio de modelos que utiliza; revise su política de privacidad antes de activar esta opción. Más información en [Acceso de IA](../docs-en/guide/settings/ai-access.md), en inglés.
 
 </details>
 
@@ -133,7 +134,7 @@ La [página oficial de descargas](https://argustask.com/es/download/) ofrece la 
 - **Sistema operativo**: Windows 10 22H2 —compilación 19045— o posterior, incluido Windows 11; arquitecturas x64 y ARM64.
 - **Gráficos**: dispositivo gráfico y controlador compatibles con DirectX 11.
 
-Las versiones de Windows verificadas, las diferencias entre funciones y los permisos necesarios se detallan en la [guía de compatibilidad](../docs/guide/hardware-data.md#系统兼容范围), en chino.
+Las versiones de Windows verificadas, las diferencias entre funciones y los permisos necesarios se detallan en la [guía de compatibilidad](../docs-en/guide/hardware-data.md#system-compatibility), en inglés.
 
 <a id="build-from-source"></a>
 
@@ -152,7 +153,7 @@ Ejecutar en PowerShell desde la raíz del repositorio:
 .\start.bat build     # Compilación de distribución: genera target\release\argus.exe
 ```
 
-La [guía de desarrollo](../docs/development/README.md), en chino, explica las comprobaciones de código, la creación del instalador y la limpieza de cachés.
+La [guía de desarrollo](../docs-en/development/README.md), en inglés, explica las comprobaciones de código, la creación del instalador y la limpieza de cachés.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -168,22 +169,22 @@ La [guía de desarrollo](../docs/development/README.md), en chino, explica las c
 | Finalizar tarea | <kbd>Alt</kbd>+<kbd>E</kbd> o <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> omite la confirmación |
 | Mostrar u ocultar la ventana, global | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-La lista completa está en **Configuración → Atajos de teclado → Ver atajos**. La [guía de uso](../docs/guide/README.md), en chino, incluye más detalles.
+La lista completa está en **Configuración → Atajos de teclado → Ver atajos**. La [guía de uso](../docs-en/guide/README.md), en inglés, incluye más detalles.
 
 <a id="documentation"></a>
 
 ## 📚 Documentación
 
-Las guías detalladas están en chino. La [documentación en línea](https://argustask.com/docs/) ofrece ediciones estable y de desarrollo.
+Las guías detalladas están en inglés. La [documentación en línea](https://argustask.com/en/docs/) ofrece ediciones estable y de desarrollo.
 
 | Documento | Contenido |
 | --- | --- |
-| [Primeros pasos](../docs/start/quick-start.md) | Inicio rápido, presentación de Argus, instalación y actualizaciones, comparación con el Administrador de tareas de Windows |
-| [Guía de uso](../docs/guide/README.md) | Interfaz y operaciones, bandeja y atajos, configuración, fuentes y límites de los datos de hardware |
-| [Guía de desarrollo](../docs/development/README.md) | Entorno y comandos, compilación y cachés, referencias y medición del rendimiento |
-| [Arquitectura](../docs/architecture/README.md) | Capas del sistema, flujo de datos, tecnologías y responsabilidades de los módulos |
-| [Diseño](../docs/design/README.md) | Principios de diseño, animación de gráficos, aspecto y materiales de las ventanas |
-| [Problemas conocidos](../docs/known-issues.md) | Limitaciones de la versión actual |
+| [Primeros pasos](../docs-en/start/quick-start.md) | Inicio rápido, presentación de Argus, instalación y actualizaciones, comparación con el Administrador de tareas de Windows |
+| [Guía de uso](../docs-en/guide/README.md) | Interfaz y operaciones, bandeja y atajos, configuración, fuentes y límites de los datos de hardware |
+| [Guía de desarrollo](../docs-en/development/README.md) | Entorno y comandos, compilación y cachés, referencias y medición del rendimiento |
+| [Arquitectura](../docs-en/architecture/README.md) | Capas del sistema, flujo de datos, tecnologías y responsabilidades de los módulos |
+| [Diseño](../docs-en/design/README.md) | Principios de diseño, animación de gráficos, aspecto y materiales de las ventanas |
+| [Problemas conocidos](../docs-en/known-issues.md) | Limitaciones de la versión actual |
 | [Registro de cambios](../changelog/es-ES.md) | Cambios detallados de cada versión |
 
 <a id="community"></a>
@@ -204,9 +205,9 @@ Se agradecen los informes de problemas y las solicitudes de cambios. Antes de co
 
 ## 🧭 Hoja de ruta
 
-Consulte el [registro de cambios](../changelog/es-ES.md) para conocer las novedades publicadas y la [hoja de ruta](../docs/roadmap.md) (en chino) para conocer los planes. Estas son algunas de las tareas previstas.
+Consulte el [registro de cambios](../changelog/es-ES.md) para conocer las novedades publicadas y la [hoja de ruta](../docs-en/roadmap.md) (en inglés) para conocer los planes. Estas son algunas de las tareas previstas.
 
-- [ ] **Más sensores de hardware**: ampliar la cobertura de hardware de consumo mediante el controlador oficial PawnIO; consultar el [hardware compatible](../docs/guide/hardware-data.md), en chino.
+- [ ] **Más sensores de hardware**: ampliar la cobertura de hardware de consumo mediante el controlador oficial PawnIO; consultar el [hardware compatible](../docs-en/guide/hardware-data.md), en inglés.
 - [ ] **Más combinaciones de teclas**: distinguir modificadores izquierdos y derechos, y admitir combinaciones compuestas solo por modificadores o por dos teclas normales.
 
 <a id="code-signing-policy"></a>

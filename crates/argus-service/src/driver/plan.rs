@@ -157,3 +157,29 @@ pub(super) fn reinstall(
     uninstall()?;
     install()
 }
+
+const ALREADY_INSTALLED: u32 = 183;
+
+/// The pinned setup exits 183 and changes nothing while its own version is
+/// registered, also after other software deleted the `PawnIO` service or
+/// pointed it back at its own driver. Its uninstall clears that registration
+/// (keeping the driver package), after which install registers the service
+/// and node again. A newer registered version belongs to other software and
+/// is never downgraded.
+pub(super) fn install_or_repair(
+    install: impl Fn() -> Result<()>,
+    uninstall: impl FnOnce() -> Result<()>,
+    registered: impl FnOnce() -> Option<(u32, u32, u32, u32)>,
+    pinned: Option<(u32, u32, u32, u32)>,
+) -> Result<()> {
+    match install() {
+        Err(ALREADY_INSTALLED)
+            if registered()
+                .is_some_and(|version| pinned.is_some_and(|pinned| version <= pinned)) =>
+        {
+            uninstall()?;
+            install()
+        }
+        result => result,
+    }
+}
