@@ -6,7 +6,7 @@ use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
 use argus_core::{os_message, tr};
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
-use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
+use argus_service::{AdminError, DriverError, ForeignDriverReason, ServiceIssue, UnsafeReason};
 
 /// Windows's words for a Win32 code in the interface language where Windows
 /// has them, with the code after them; the code alone where the system has
@@ -214,7 +214,17 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         DriverError::Download => tr!("sensorSetup.download"),
         DriverError::PackageInvalid => tr!("sensorSetup.packageInvalid"),
         DriverError::SignatureInvalid => tr!("sensorSetup.signatureInvalid"),
-        DriverError::ForeignDriver => tr!("sensorSetup.foreignDriver"),
+        DriverError::ForeignDriver { reason } => match reason {
+            Some(ForeignDriverReason::ServiceType) => tr!("sensorSetup.foreignDriverServiceType"),
+            Some(ForeignDriverReason::DriverPath) => tr!("sensorSetup.foreignDriverPath"),
+            Some(ForeignDriverReason::ThirdPartyLocation) => {
+                tr!("sensorSetup.foreignDriverThirdParty")
+            }
+            Some(ForeignDriverReason::VersionIdentity) => {
+                tr!("sensorSetup.foreignDriverIdentity")
+            }
+            None => tr!("sensorSetup.foreignDriver"),
+        },
         DriverError::NotReady => tr!("sensorSetup.notReady"),
         DriverError::UnsafeDriverPath => tr!("sensorSetup.unsafeDriverPath"),
         DriverError::WritableDriverStore => tr!("sensorSetup.writableDriverStore"),

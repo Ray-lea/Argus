@@ -35,7 +35,7 @@ pub use admin::AdminError;
 pub use background::{NetworkClient, RuleRunner};
 pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
-pub use driver::DriverError;
+pub use driver::{DriverError, ForeignDriverReason};
 pub use install::{
     Damage, ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status,
 };
