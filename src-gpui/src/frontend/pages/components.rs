@@ -223,13 +223,18 @@ impl Desktop {
             section("thresholds", thresholds, Vec::new()),
             section("planned", planned, Vec::new()),
         ];
-        self.section_page(
+        let page = self.section_page(
             "components",
             |this| &mut this.nav.components_rail,
             sections,
             window,
             cx,
-        )
+        );
+        div()
+            .size_full()
+            .child(page)
+            .children(self.color_picker_layer(window, cx))
+            .into_any_element()
     }
 
     /// Opens the page at a section (`SECTIONS`), as the tray's and the
@@ -1600,12 +1605,7 @@ impl Desktop {
                 cx,
             )
         });
-        let value_mode = match monitor.value_color_mode {
-            ColorMode::Style if labels && monitor.colored => ColorMode::Device,
-            ColorMode::Style => ColorMode::System,
-            mode => mode,
-        };
-        let colored = self.segments(
+        let value_color_mode = self.segments(
             "setting-taskbarColor",
             [
                 (ColorMode::System, "ink"),
@@ -1623,13 +1623,13 @@ impl Desktop {
                             ..Default::default()
                         },
                     )),
-                    value_mode == mode,
+                    monitor.value_color_mode == mode,
                 )
             })
             .collect(),
             cx,
         );
-        let value_color_pick = (value_mode == ColorMode::Custom).then(|| {
+        let value_color_pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
             self.color_swatch_button(
                 ColorTarget::TaskbarValue,
                 label("components.taskbar.color.pick"),
@@ -1744,11 +1744,7 @@ impl Desktop {
             style,
         ];
         // The box asking a reading's name, over the page: it takes no room.
-        let overlays: Vec<AnyElement> = self
-            .naming_layer(window, cx)
-            .into_iter()
-            .chain(self.color_picker_layer(window, cx))
-            .collect();
+        let overlays = self.naming_layer(window, cx).into_iter().collect();
         // Only labels have a choice of row count.
         if labels {
             cards.push(self.setting_text(
@@ -1779,7 +1775,7 @@ impl Desktop {
                 "components.taskbar.color.desc",
                 value_color_pick
                     .into_iter()
-                    .chain(std::iter::once(colored))
+                    .chain(std::iter::once(value_color_mode))
                     .collect(),
             ),
         );

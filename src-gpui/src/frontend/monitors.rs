@@ -1234,7 +1234,6 @@ impl Desktop {
             String::from(monitor.size),
             monitor.rows,
             (
-                monitor.colored,
                 monitor.label_color_mode,
                 &monitor.label_color,
                 monitor.value_color_mode,
@@ -1294,7 +1293,6 @@ impl Desktop {
             String::from(look.size),
             look.rows,
             (
-                look.colored,
                 look.label_color_mode,
                 look.label_color,
                 look.value_color_mode,
@@ -1354,7 +1352,6 @@ impl Desktop {
         let key = super::charts::hash_of((
             String::from(monitor.size),
             (
-                monitor.colored,
                 monitor.label_color_mode,
                 &monitor.label_color,
                 monitor.value_color_mode,
@@ -1450,7 +1447,6 @@ impl Desktop {
             look.rows,
             String::from(look.size),
             (
-                look.colored,
                 look.label_color_mode,
                 look.label_color,
                 look.value_color_mode,
@@ -1705,7 +1701,7 @@ impl Desktop {
             "taskbarStyle": taskbar.style,
             "taskbarSize": String::from(taskbar.size),
             "taskbarRows": taskbar.rows,
-            "taskbarColored": taskbar.colored,
+            "taskbarValueColorMode": taskbar.value_color_mode,
             "taskbarOpacity": taskbar.opacity,
             "taskbarFormat": taskbar.format,
             // The values it was last given, in its format: a list per

@@ -258,7 +258,7 @@
     },
     "labelColor": {
       "title": "Label color",
-      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds. With no selection, labels use the style's colors.",
+      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds.",
       "system": "Monochrome",
       "device": "Colored",
       "custom": "Custom",

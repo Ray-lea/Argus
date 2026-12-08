@@ -617,8 +617,6 @@ pub struct Look {
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// ignore it.
     pub rows: u8,
-    /// Labels' values in their device's colour rather than the taskbar's.
-    pub colored: bool,
     pub label_color_mode: ColorMode,
     pub label_color: [u8; 3],
     pub value_color_mode: ColorMode,
@@ -635,10 +633,9 @@ impl Default for Look {
             style: Style::default(),
             size: TaskbarSize::default(),
             rows: 2,
-            colored: false,
-            label_color_mode: ColorMode::Style,
+            label_color_mode: ColorMode::Device,
             label_color: [0, 0, 0],
-            value_color_mode: ColorMode::Style,
+            value_color_mode: ColorMode::System,
             value_color: [0x1F, 0x9D, 0x55],
             opacity: 100,
             font_weight: 0,
@@ -652,7 +649,6 @@ impl From<&TaskbarMonitor> for Look {
             style: monitor.style,
             size: monitor.size,
             rows: monitor.rows,
-            colored: monitor.colored,
             label_color_mode: monitor.label_color_mode,
             label_color: parse_hex_color(&monitor.label_color).unwrap_or([0, 0, 0]),
             value_color_mode: monitor.value_color_mode,
@@ -773,18 +769,11 @@ fn figure_from(
     }
 }
 
-pub(super) fn label_paint(look: Look, tone: Tone, rate: bool) -> (Paint, Shade) {
+pub(super) fn label_paint(look: Look, tone: Tone) -> (Paint, Shade) {
     match look.label_color_mode {
         ColorMode::System => (Paint::Monochrome, Shade::Full),
         ColorMode::Custom => (Paint::Custom(look.label_color), Shade::Full),
-        ColorMode::Style if !rate && matches!(look.style, Style::Curves | Style::Capsules) => {
-            (Paint::Ink, Shade::Name)
-        }
-        ColorMode::Style if look.style == Style::Labels && tone == Tone::Plain => {
-            (Paint::Ink, Shade::Name)
-        }
-        ColorMode::Style => (Paint::Tone(tone), Shade::Full),
-        ColorMode::Device if tone == Tone::Plain => (Paint::Ink, Shade::Name),
+        ColorMode::Device if tone == Tone::Plain => (Paint::Monochrome, Shade::Full),
         ColorMode::Device => (Paint::Tone(tone), Shade::Full),
     }
 }
@@ -794,13 +783,9 @@ pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
         return paint;
     }
     match look.value_color_mode {
-        ColorMode::Style if look.style == Style::Labels && look.colored && tone != Tone::Plain => {
-            Paint::Tone(tone)
-        }
-        ColorMode::Style => Paint::Ink,
         ColorMode::System => Paint::Monochrome,
         ColorMode::Device if tone != Tone::Plain => Paint::Tone(tone),
-        ColorMode::Device => Paint::Ink,
+        ColorMode::Device => Paint::Monochrome,
         ColorMode::Custom => Paint::Custom(look.value_color),
     }
 }
@@ -901,7 +886,6 @@ pub fn lay_out_within(
 ) -> Layout {
     let low = height < (36. * scale).round() as i32;
     let style = if low { Style::Labels } else { look.style };
-    let look = Look { style, ..look };
     let bar_scale = scale;
     let scale = size_scale(height, scale) * look.size.factor();
     // Lays out `laid`, noting where each reading (each column of labels)
@@ -1302,7 +1286,7 @@ fn labels(
                 // figure's name. A reading of no device (an uptime) has no
                 // colour to take: its name stays a plain one's quieter ink,
                 // apart from its value of the same size.
-                let (paint, shade) = label_paint(look, group.tone, group.cells.len() > 1);
+                let (paint, shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: tag.clone(),
                     x,
@@ -1368,7 +1352,7 @@ fn curves(
                 ));
                 let width = inside + name + px(9.) + room + inside;
                 let baseline = top + px(15.);
-                let (tag_paint, tag_shade) = label_paint(look, group.tone, false);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x: x + inside,
@@ -1411,7 +1395,7 @@ fn curves(
                 let width = inside + marks + px(6.) + room + inside;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = top + [px(13.), px(26.)][row];
-                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, true);
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x: x + inside,
@@ -1494,7 +1478,7 @@ fn capsules(
             [cell] => {
                 let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
                 x += dot + px(5.);
-                let (tag_paint, tag_shade) = label_paint(look, group.tone, false);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x,
@@ -1525,7 +1509,7 @@ fn capsules(
                     if row > 0 {
                         x += px(8.);
                     }
-                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, true);
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
@@ -1606,7 +1590,7 @@ fn figures(
                     figure_width(fonts, &cell.widest, large, unit),
                 );
                 let width = fonts.width(cell.tag(), name_size, false).max(room);
-                let (tag_paint, tag_shade) = label_paint(look, group.tone, false);
+                let (tag_paint, tag_shade) = label_paint(look, group.tone);
                 // In its device's colour even when the value is amber.
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
@@ -1652,7 +1636,7 @@ fn figures(
                 let width = marks + px(4.) + room;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = middle + [-px(3.), px(14.)][row];
-                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone, true);
+                    let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
                         x,
@@ -1691,7 +1675,7 @@ mod tests {
         Cell, Fonts, Group, Layout, Level, Look, Paint, Run, Shade, Tone, columns, font_size,
         lay_out, lay_out_within, size_scale, split,
     };
-    use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
+    use argus_core::monitors::{ColorMode, TaskbarSize, TaskbarStyle as Style};
 
     fn look(style: Style) -> Look {
         Look {
@@ -2308,29 +2292,29 @@ mod tests {
         // Values match the taskbar ink by default, or take their device's
         // colour when enabled; uptime has no device colour and stays ink,
         // and a high value stays amber either way.
-        assert_eq!(values(&two.runs)[0].paint, Paint::Ink);
+        assert_eq!(values(&two.runs)[0].paint, Paint::Monochrome);
         let colored = lay_out(
             &[groups[0].clone(), uptime],
             48,
             1.,
             Look {
-                colored: true,
+                value_color_mode: ColorMode::Device,
                 ..look(Style::Labels)
             },
             &Even,
             None,
         );
         assert_eq!(values(&colored.runs)[0].paint, Paint::Tone(Tone::Cpu));
-        assert_eq!(values(&colored.runs)[1].paint, Paint::Ink);
+        assert_eq!(values(&colored.runs)[1].paint, Paint::Monochrome);
         let mut high = groups.clone();
         high[0].cells[0].level = Level::High;
-        for colored in [false, true] {
+        for value_color_mode in [ColorMode::System, ColorMode::Device] {
             let amber = lay_out(
                 &high,
                 48,
                 1.,
                 Look {
-                    colored,
+                    value_color_mode,
                     ..look(Style::Labels)
                 },
                 &Even,
@@ -2413,8 +2397,6 @@ mod tests {
 
     #[test]
     fn default_labels_follow_the_style_and_allow_color_overrides() {
-        use argus_core::monitors::ColorMode;
-
         let groups = [single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
         for style in [
             Style::Labels,
@@ -2422,12 +2404,7 @@ mod tests {
             Style::Capsules,
             Style::Figures,
         ] {
-            let original = match style {
-                Style::Curves | Style::Capsules => (Paint::Ink, Shade::Name),
-                Style::Labels | Style::Figures => (Paint::Tone(Tone::Cpu), Shade::Full),
-            };
             for (mode, expected) in [
-                (ColorMode::Style, original),
                 (ColorMode::System, (Paint::Monochrome, Shade::Full)),
                 (ColorMode::Device, (Paint::Tone(Tone::Cpu), Shade::Full)),
                 (ColorMode::Custom, (Paint::Custom([1, 2, 3]), Shade::Full)),
@@ -2442,23 +2419,13 @@ mod tests {
                 for layout in [horizontal, vertical] {
                     let label = layout.runs.iter().find(|run| run.text == "CPU").unwrap();
                     assert_eq!((label.paint, label.shade), expected);
-                    if mode == ColorMode::Style {
-                        let arrow = layout
-                            .runs
-                            .iter()
-                            .find(|run| run.text.contains('↓'))
-                            .unwrap();
-                        assert_eq!(arrow.paint, Paint::Tone(Tone::Network));
-                    }
                 }
             }
         }
     }
 
     #[test]
-    fn legacy_value_color_only_follows_the_labels_layout() {
-        use argus_core::monitors::ColorMode;
-
+    fn value_color_modes_apply_to_all_styles_and_preserve_alerts() {
         let mut hot = single("GPU", "90%");
         hot.cells[0].level = Level::High;
         let groups = [single("CPU", "1%"), hot];
@@ -2468,18 +2435,8 @@ mod tests {
             Style::Capsules,
             Style::Figures,
         ] {
-            let legacy = Look {
-                colored: true,
-                ..look(style)
-            };
             let device = Paint::Tone(Tone::Cpu);
-            let original = if style == Style::Labels {
-                device
-            } else {
-                Paint::Ink
-            };
             for (mode, expected) in [
-                (ColorMode::Style, original),
                 (ColorMode::System, Paint::Monochrome),
                 (ColorMode::Device, device),
                 (ColorMode::Custom, Paint::Custom([4, 5, 6])),
@@ -2487,20 +2444,15 @@ mod tests {
                 let look = Look {
                     value_color_mode: mode,
                     value_color: [4, 5, 6],
-                    ..legacy
+                    ..look(style)
                 };
                 let horizontal = lay_out(&groups, 48, 1., look, &Even, None);
                 let vertical = super::lay_out_column(&groups, 48, 1., look, &Even, None, 480);
                 let short = lay_out(&groups, 30, 1., look, &Even, None);
-                let short_expected = if mode == ColorMode::Style {
-                    device
-                } else {
-                    expected
-                };
                 for (layout, expected) in [
                     (horizontal, expected),
                     (vertical, expected),
-                    (short, short_expected),
+                    (short, expected),
                 ] {
                     let value = |prefix: &str| {
                         layout
@@ -2694,7 +2646,7 @@ mod tests {
                 names,
                 [
                     ("CPU", Paint::Tone(Tone::Cpu), Shade::Full),
-                    ("Up", Paint::Ink, Shade::Name),
+                    ("Up", Paint::Monochrome, Shade::Full),
                     ("↑", Paint::Tone(Tone::Network), Shade::Full),
                     ("↓", Paint::Tone(Tone::Network), Shade::Full),
                 ],
@@ -2704,7 +2656,7 @@ mod tests {
             assert!(
                 values(&layout.runs)
                     .iter()
-                    .all(|run| run.paint == Paint::Ink)
+                    .all(|run| run.paint == Paint::Monochrome)
             );
         }
     }

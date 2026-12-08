@@ -700,7 +700,6 @@ mod tests {
         // Settings without the later appearance fields show the defaults.
         assert_eq!(newer.taskbar_monitor.size, TaskbarSize::Medium);
         assert_eq!(newer.taskbar_monitor.rows, 2);
-        assert!(!newer.taskbar_monitor.colored);
         assert_eq!(newer.taskbar_monitor.opacity, 100);
         assert!(newer.taskbar_monitor.display.is_empty());
         let styled: Settings =
@@ -712,9 +711,8 @@ mod tests {
         .unwrap();
         assert_eq!(sized.taskbar_monitor.size, TaskbarSize::Large);
         assert_eq!(sized.taskbar_monitor.rows, 1);
-        assert!(sized.taskbar_monitor.colored);
-        assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Style);
-        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::Style);
+        assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Device);
+        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::System);
         assert_eq!(sized.taskbar_monitor.opacity, 70);
         let unnamed: Settings =
             serde_json::from_str(r#"{"taskbarMonitor": {"size": "huge"}}"#).unwrap();
@@ -785,7 +783,7 @@ mod tests {
         let mut sparse = Settings::default();
         sparse.taskbar_monitor.size = TaskbarSize::Small;
         sparse.taskbar_monitor.rows = 1;
-        sparse.taskbar_monitor.colored = true;
+        sparse.taskbar_monitor.value_color_mode = ColorMode::Device;
         sparse.taskbar_monitor.opacity = 60;
         sparse.taskbar_monitor.format.average = 3;
         sparse
@@ -844,7 +842,6 @@ mod tests {
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
-                colored: true,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),
                 value_color_mode: ColorMode::Custom,
@@ -1104,12 +1101,13 @@ mod tests {
             ..Default::default()
         };
         taskbar.merge(TaskbarMonitorPatch {
-            colored: Some(true),
+            value_color_mode: Some(ColorMode::Device),
             ..Default::default()
         });
         let mut tb_state = TaskbarMonitor::default();
         taskbar.apply(&mut tb_state);
-        assert!(tb_state.enabled && tb_state.colored && tb_state.rows == 2);
+        assert!(tb_state.enabled && tb_state.rows == 2);
+        assert_eq!(tb_state.value_color_mode, ColorMode::Device);
         // Names replace those saved, cut as kept.
         tb_state.names.insert("memory".into(), "RAM".into());
         TaskbarMonitorPatch {
@@ -1160,34 +1158,6 @@ mod tests {
         assert_eq!(tb_state.font, "Contoso Sans");
         font("", &mut tb_state);
         assert_eq!(tb_state.font, "");
-    }
-
-    #[test]
-    fn explicit_taskbar_value_color_mode_overrides_the_legacy_flag() {
-        let mut monitor = TaskbarMonitor::default();
-        TaskbarMonitorPatch {
-            colored: Some(true),
-            ..Default::default()
-        }
-        .apply(&mut monitor);
-        assert!(monitor.colored);
-
-        TaskbarMonitorPatch {
-            colored: Some(true),
-            value_color_mode: Some(ColorMode::System),
-            ..Default::default()
-        }
-        .apply(&mut monitor);
-        assert_eq!(monitor.value_color_mode, ColorMode::System);
-        assert!(!monitor.colored);
-
-        TaskbarMonitorPatch {
-            value_color_mode: Some(ColorMode::Device),
-            ..Default::default()
-        }
-        .apply(&mut monitor);
-        assert_eq!(monitor.value_color_mode, ColorMode::Device);
-        assert!(monitor.colored);
     }
 
     #[test]

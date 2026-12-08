@@ -258,7 +258,7 @@
     },
     "labelColor": {
       "title": "Color de las etiquetas",
-      "desc": "Color de las etiquetas de dispositivos como CPU, RAM y GPU. Los umbrales no cambian su color. Sin selección, las etiquetas usan los colores del estilo.",
+      "desc": "Color de las etiquetas de dispositivos como CPU, RAM y GPU. Los umbrales no cambian su color.",
       "system": "Monocromo",
       "device": "Por dispositivo",
       "custom": "Personalizado",

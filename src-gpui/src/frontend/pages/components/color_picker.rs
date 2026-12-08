@@ -7,7 +7,7 @@ use crate::frontend::monitors::MonitorPatch;
 use crate::frontend::state::{ColorDrag, ColorPickerState, ColorTarget};
 use crate::frontend::widgets::Field;
 use crate::settings::{DesktopMonitorPatch, TaskbarMonitorPatch};
-use argus_core::monitors::{normalize_hex_color, parse_hex_color};
+use argus_core::monitors::parse_hex_color;
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, point, rgb};
 
 const POPOVER_WIDTH: f32 = 224.;
@@ -148,12 +148,6 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
         if let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
-            if !input.read(cx).focus_handle(cx).is_focused(window)
-                && input.read(cx).value() != current
-            {
-                let value = current.to_owned();
-                input.update(cx, |state, cx| state.set_value(value, window, cx));
-            }
             return input;
         }
         let initial = current.to_owned();
@@ -165,35 +159,71 @@ impl Desktop {
         self.subscriptions.push(cx.subscribe_in(
             &input,
             window,
-            move |this, state, event, window, cx| match event {
-                InputEvent::PressEnter { .. } | InputEvent::Blur => {
-                    let Some(picker) = this.overlay.color_picker else {
-                        return;
-                    };
-                    let raw = state.read(cx).value().to_string();
-                    let normalized = normalize_hex_color(&raw);
-                    if let Some(rgb_val) = parse_hex_color(&normalized) {
-                        let (hue, sat, val) = rgb_to_hsv(rgb_val);
-                        if let Some(open) = this.overlay.color_picker.as_mut() {
-                            open.hue = hue;
-                            open.sat = sat;
-                            open.val = val;
-                        }
-                        if raw != normalized {
-                            let text = normalized.clone();
-                            state.update(cx, |s, cx| s.set_value(text, window, cx));
-                        }
-                        this.apply_target_hex(picker.target, normalized, window, cx);
-                    }
-                    cx.notify();
+            |this, state, event, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    this.apply_hex_input(state, matches!(event, InputEvent::Blur), window, cx);
                 }
-                _ => {}
             },
         ));
+        let picker_window = window.window_handle();
+        let desktop = cx.weak_entity();
+        let hex_input = input.downgrade();
+        self.subscriptions
+            .push(cx.intercept_keystrokes(move |event, window, cx| {
+                let key = &event.keystroke;
+                if window.window_handle() == picker_window
+                    && key.key == "tab"
+                    && !key.modifiers.control
+                    && !key.modifiers.alt
+                    && !key.modifiers.platform
+                    && let Some(input) = hex_input.upgrade()
+                    && input.read(cx).focus_handle(cx).is_focused(window)
+                {
+                    let _ = desktop.update(cx, |this, cx| {
+                        this.apply_hex_input(&input, true, window, cx);
+                    });
+                }
+            }));
         self.overlay
             .inputs
             .insert(HEX_INPUT_KEY.to_owned(), input.clone());
         input
+    }
+
+    fn apply_hex_input(
+        &mut self,
+        input: &Entity<InputState>,
+        restore_invalid: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(picker) = self.overlay.color_picker else {
+            return;
+        };
+        let raw = input.read(cx).value().to_string();
+        let Some(rgb) = parse_hex_color(&raw) else {
+            if restore_invalid {
+                let saved = self.target_hex(picker.target).to_owned();
+                input.update(cx, |state, cx| state.set_value(saved, window, cx));
+            }
+            return;
+        };
+        let normalized = format_hex(rgb);
+        if raw != normalized {
+            input.update(cx, |state, cx| {
+                state.set_value(normalized.clone(), window, cx)
+            });
+        }
+        if normalized != self.target_hex(picker.target) {
+            let (hue, sat, val) = rgb_to_hsv(rgb);
+            if let Some(open) = self.overlay.color_picker.as_mut() {
+                open.hue = hue;
+                open.sat = sat;
+                open.val = val;
+            }
+            self.apply_target_hex(picker.target, normalized, window, cx);
+            cx.notify();
+        }
     }
 
     pub(in crate::frontend) fn update_from_pointer(

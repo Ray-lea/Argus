@@ -145,7 +145,6 @@ pub struct TaskbarMonitorPatch {
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
-    pub colored: Option<bool>,
     pub label_color_mode: Option<ColorMode>,
     pub label_color: Option<String>,
     pub value_color_mode: Option<ColorMode>,
@@ -202,9 +201,6 @@ impl TaskbarMonitorPatch {
         }
         if newer.rows.is_some() {
             self.rows = newer.rows;
-        }
-        if newer.colored.is_some() {
-            self.colored = newer.colored;
         }
         if newer.label_color_mode.is_some() {
             self.label_color_mode = newer.label_color_mode;
@@ -272,9 +268,6 @@ impl TaskbarMonitorPatch {
         if let Some(rows) = self.rows {
             monitor.rows = rows.clamp(1, 2);
         }
-        if let Some(colored) = self.colored {
-            monitor.colored = colored;
-        }
         if let Some(mode) = self.label_color_mode {
             monitor.label_color_mode = mode;
         }
@@ -288,7 +281,6 @@ impl TaskbarMonitorPatch {
         }
         if let Some(mode) = self.value_color_mode {
             monitor.value_color_mode = mode;
-            monitor.colored = mode == ColorMode::Device;
         }
         if let Some(color) = self.value_color {
             let norm = normalize_hex_color(&color);

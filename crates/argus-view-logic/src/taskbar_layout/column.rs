@@ -524,7 +524,7 @@ impl<F: Fonts> Column<'_, F> {
             if row > 0 {
                 self.y += self.px(3.);
             }
-            let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone, true);
+            let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
             let name = Name {
                 text: &cell.label,
                 value: true,
@@ -585,7 +585,7 @@ impl<F: Fonts> Column<'_, F> {
                 [cell] => {
                     // A reading of no device (an uptime) has no colour to
                     // take: its name stays a plain one's quieter ink.
-                    let (paint, shade) = label_paint(self.look, group.tone, false);
+                    let (paint, shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag_after(before),
                         value: false,
@@ -628,7 +628,7 @@ impl<F: Fonts> Column<'_, F> {
             match group.cells.as_slice() {
                 [cell] => {
                     // In its device's colour even when the value is amber.
-                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone, false);
+                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
                         value: false,
@@ -674,7 +674,7 @@ impl<F: Fonts> Column<'_, F> {
             self.y += self.px(4.);
             match group.cells.as_slice() {
                 [cell] => {
-                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone, false);
+                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
                         value: false,
@@ -731,7 +731,7 @@ impl<F: Fonts> Column<'_, F> {
             let paint = Paint::Tone(group.tone);
             let dot = match group.cells.as_slice() {
                 [cell] => {
-                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone, false);
+                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
                         value: false,
@@ -1237,7 +1237,7 @@ mod tests {
         let value = run(&layout, "5 d 14 h");
         // "99 d 23 h" is 9 characters: 7 px fit 37 of 40, kept at 8.
         assert_eq!(value.size, 8);
-        assert_eq!(run(&layout, "Up").paint, Paint::Ink);
+        assert_eq!(run(&layout, "Up").paint, Paint::Monochrome);
         assert_eq!(
             lay_out_column(&[uptime], 30, 1., Style::Labels, &Scaled, None).width,
             0
@@ -1266,7 +1266,7 @@ mod tests {
             1.,
             Look {
                 size: TaskbarSize::Large,
-                colored: true,
+                value_color_mode: argus_core::monitors::ColorMode::Device,
                 opacity: 70,
                 ..look(Style::Labels)
             },
@@ -1276,7 +1276,7 @@ mod tests {
         );
         assert!(large.font > medium.font);
         assert_eq!(large.opacity, 70);
-        assert_eq!(run(&medium, "41").paint, Paint::Ink);
+        assert_eq!(run(&medium, "41").paint, Paint::Monochrome);
         assert_eq!(run(&large, "41").paint, Paint::Tone(Tone::Cpu));
         assert_eq!(run(&large, "12.4").paint, Paint::Tone(Tone::Network));
     }
