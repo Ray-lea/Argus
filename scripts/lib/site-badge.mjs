@@ -25,6 +25,7 @@ const labels = {
   ko: "공식 웹 사이트 및 라이브 데모",
   fr: "Site web et démo",
   ru: "Сайт и демо",
+  tr: "Web sitesi ve canlı demo",
   "pt-BR": "Site e demonstração",
 };
 
