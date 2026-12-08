@@ -91,6 +91,34 @@ impl<'de> serde::Deserialize<'de> for StartupItem {
     }
 }
 
+/// The executable a task action names in its working directory, which Task
+/// Scheduler documents as the directory that contains the executable: the
+/// name as written, or with `.exe` when it has no extension. Bare names only;
+/// a path with its own directory is taken as written.
+#[cfg(any(windows, test))]
+pub(super) fn program_in_working_dir(
+    program: &str,
+    working_dir: Option<&str>,
+    is_file: impl Fn(&std::path::Path) -> bool,
+) -> Option<String> {
+    if program.is_empty() || program.contains(['\\', '/', ':']) {
+        return None;
+    }
+    let dir = working_dir?.trim();
+    if dir.is_empty() {
+        return None;
+    }
+    let with_exe = std::path::Path::new(program)
+        .extension()
+        .is_none()
+        .then(|| format!("{program}.exe"));
+    std::iter::once(program.to_owned())
+        .chain(with_exe)
+        .map(|name| std::path::Path::new(dir).join(name))
+        .find(|file| is_file(file))
+        .map(|file| file.to_string_lossy().into_owned())
+}
+
 #[cfg(windows)]
 mod native {
     use std::{io::ErrorKind, os::windows::fs::OpenOptionsExt, path::Path};
@@ -972,5 +1000,67 @@ mod tests {
             }
         }
         assert_eq!(found, 1, "the file is in the Recycle Bin, once");
+    }
+}
+
+#[cfg(test)]
+mod action_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn existing(files: Vec<PathBuf>) -> impl Fn(&Path) -> bool {
+        move |path| files.iter().any(|file| file == path)
+    }
+
+    #[test]
+    fn a_bare_action_name_is_found_in_the_tasks_working_directory() {
+        let dir = PathBuf::from("C:/Program Files/FanControl");
+        let exe = dir.join("FanControl.exe");
+        assert_eq!(
+            program_in_working_dir(
+                "FanControl",
+                Some(&dir.to_string_lossy()),
+                existing(vec![exe.clone()]),
+            ),
+            Some(exe.to_string_lossy().into_owned())
+        );
+    }
+
+    #[test]
+    fn a_name_with_its_extension_is_kept_and_a_path_is_not_searched() {
+        let dir = PathBuf::from("C:/Contoso/bin");
+        let exe = dir.join("agent.exe");
+        assert_eq!(
+            program_in_working_dir(
+                "agent.exe",
+                Some(&dir.to_string_lossy()),
+                existing(vec![exe.clone()]),
+            ),
+            Some(exe.to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            program_in_working_dir(
+                r"C:\Contoso\agent.exe",
+                Some(&dir.to_string_lossy()),
+                existing(vec![exe]),
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn nothing_there_or_no_directory_leaves_the_name_alone() {
+        let dir = PathBuf::from("C:/Contoso/bin");
+        let exe = dir.join("agent.exe");
+        assert_eq!(
+            program_in_working_dir("other", Some(&dir.to_string_lossy()), existing(vec![exe])),
+            None
+        );
+        assert_eq!(program_in_working_dir("agent", None, |_| true), None);
+        assert_eq!(program_in_working_dir("agent", Some("  "), |_| true), None);
+        assert_eq!(
+            program_in_working_dir("", Some("C:/Contoso"), |_| true),
+            None
+        );
     }
 }
