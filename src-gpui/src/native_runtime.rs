@@ -15,7 +15,15 @@ use std::{
     },
 };
 pub use url::Url;
+#[cfg(windows)]
 use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+
+/// The main window's identity on a platform without window handles. GPUI
+/// owns the window; the value only tells "bound" from "not bound".
+#[cfg(not(windows))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct HWND(pub isize);
 
 pub type Result<T> = anyhow::Result<T>;
 pub use argus_app::channel::Channel;
@@ -39,7 +47,24 @@ impl Paths {
 const TEST_DATA_ROOT: &str = "ARGUS_TEST_DATA_ROOT";
 impl Paths {
     fn directory(&self, base: &str) -> Result<PathBuf> {
-        self.directory_in(base, |name| std::env::var_os(name))
+        // The Windows variable names stand for the folders the platform puts
+        // settings and cache data in; macOS has its own.
+        #[cfg(windows)]
+        let variable = |name: &str| std::env::var_os(name);
+        #[cfg(target_os = "macos")]
+        let variable = |name: &str| {
+            // The test root is a variable of its own, not a folder.
+            if name == TEST_DATA_ROOT {
+                return std::env::var_os(name);
+            }
+            let folder = match name {
+                "APPDATA" => "Library/Application Support",
+                "LOCALAPPDATA" => "Library/Caches",
+                _ => return None,
+            };
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(folder).into())
+        };
+        self.directory_in(base, variable)
     }
     /// `<base>\<identifier>`, or `<ARGUS_TEST_DATA_ROOT>\<base>\<identifier>`
     /// for a test identity when that root is set; other identities never move.
@@ -373,51 +398,81 @@ pub struct NativeWindow {
 impl NativeWindow {
     /// GPUI defers hidden-window placement until activation. Size it without showing or activating it.
     pub fn prepare_hidden_size(&self, width: f32, height: f32) -> Result<()> {
-        use windows::Win32::{Foundation::RECT, UI::HiDpi::GetDpiForWindow};
-        unsafe {
-            let hwnd = self.hwnd()?;
-            let mut client = RECT::default();
-            let mut frame = RECT::default();
-            GetClientRect(hwnd, &mut client)?;
-            GetWindowRect(hwnd, &mut frame)?;
-            let scale = GetDpiForWindow(hwnd) as f32 / 96.;
-            SetWindowPos(
-                hwnd,
-                None,
-                0,
-                0,
-                (width * scale).round() as i32 + frame.right - frame.left - client.right,
-                (height * scale).round() as i32 + frame.bottom - frame.top - client.bottom,
-                SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE,
-            )?;
+        #[cfg(windows)]
+        {
+            use windows::Win32::{Foundation::RECT, UI::HiDpi::GetDpiForWindow};
+            unsafe {
+                let hwnd = self.hwnd()?;
+                let mut client = RECT::default();
+                let mut frame = RECT::default();
+                GetClientRect(hwnd, &mut client)?;
+                GetWindowRect(hwnd, &mut frame)?;
+                let scale = GetDpiForWindow(hwnd) as f32 / 96.;
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    (width * scale).round() as i32 + frame.right - frame.left - client.right,
+                    (height * scale).round() as i32 + frame.bottom - frame.top - client.bottom,
+                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE,
+                )?;
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            // The GPUI window was created with this size already.
+            let _ = (width, height);
         }
         Ok(())
     }
     pub fn hwnd(&self) -> Result<HWND> {
         let value = self.host.0.hwnd.load(Ordering::Acquire);
         anyhow::ensure!(value != 0, "window unavailable");
-        Ok(HWND(value as _))
+        #[cfg(windows)]
+        return Ok(HWND(value as _));
+        #[cfg(not(windows))]
+        return Ok(HWND(value));
     }
     pub fn app_handle(&self) -> &Host {
         &self.host
     }
 
     pub fn is_visible(&self) -> Result<bool> {
-        Ok(unsafe { IsWindowVisible(self.hwnd()?).as_bool() })
+        #[cfg(windows)]
+        return Ok(unsafe { IsWindowVisible(self.hwnd()?).as_bool() });
+        #[cfg(not(windows))]
+        {
+            self.hwnd()?;
+            Ok(true)
+        }
     }
     pub fn is_minimized(&self) -> Result<bool> {
-        Ok(unsafe { IsIconic(self.hwnd()?).as_bool() })
+        #[cfg(windows)]
+        return Ok(unsafe { IsIconic(self.hwnd()?).as_bool() });
+        // GPUI's zoom state is not read here: the interface treats the window
+        // as restored.
+        #[cfg(not(windows))]
+        Ok(false)
     }
 
     pub fn set_title(&self, title: &str) -> Result<()> {
-        let text: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
-        unsafe {
-            SetWindowTextW(self.hwnd()?, windows::core::PCWSTR(text.as_ptr()))?;
+        #[cfg(windows)]
+        {
+            let text: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+            unsafe {
+                SetWindowTextW(self.hwnd()?, windows::core::PCWSTR(text.as_ptr()))?;
+            }
         }
+        #[cfg(not(windows))]
+        let _ = title;
         Ok(())
     }
     pub fn set_focus(&self) -> Result<()> {
+        #[cfg(windows)]
         crate::activation::focus(self.hwnd()?);
+        #[cfg(not(windows))]
+        let _ = self.hwnd()?;
         Ok(())
     }
 }

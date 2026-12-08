@@ -19,3 +19,8 @@ zeroize = "1.9"
 [target.'cfg(windows)'.dependencies]
 argus-service = { path = "../argus-service" }
 windows.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+# Same library name as the Windows service: the sampler compiles unchanged,
+# and every privileged operation reports that none is available.
+argus-service-mac = { path = "../argus-service-mac" }

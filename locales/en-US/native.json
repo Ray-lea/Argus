@@ -69,7 +69,8 @@
     "pickTask": "Choose an app or file to run",
     "pickFailed": "Couldn't open the dialog for choosing a file or folder.",
     "invalidInterval": "This refresh interval isn't supported",
-    "autostartNotInstalled": "This window was opened by the Task Manager replacement and no installed Argus was found, so starting at sign-in can't be turned on here. Quit Argus, run it directly, then turn this on."
+    "autostartNotInstalled": "This window was opened by the Task Manager replacement and no installed Argus was found, so starting at sign-in can't be turned on here. Quit Argus, run it directly, then turn this on.",
+    "noHomeFolder": "The home folder was not found; launch at login cannot be changed."
   },
   "updater": {
     "devBuild": "Dev builds don't check for updates.",
@@ -91,6 +92,7 @@
     "downloadFailed": "Couldn't download the update: {error}",
     "nothingReady": "No update is ready to install.",
     "installerFailed": "Couldn't start the installer: {error}",
+    "unsupported": "Installing updates is not supported on macOS yet.",
     "invalidVersion": "Invalid version number",
     "noDataFolder": "Couldn't find the folder for downloaded updates",
     "saveFailed": "Couldn't save the downloaded update: {error}",

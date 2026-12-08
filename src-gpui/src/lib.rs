@@ -1,8 +1,21 @@
+// The macOS port reuses the Windows host modules while parts of the shell
+// (tray, hotkey, desk monitor, autostart) still have stubs that nothing calls.
+// Unreferenced helpers are expected until those are wired.
+#![cfg_attr(target_os = "macos", allow(dead_code))]
+#[cfg(target_os = "windows")]
 mod activation;
 mod admin;
 mod app_command;
 mod async_runtime;
+#[cfg(target_os = "windows")]
 mod automation;
+#[cfg(target_os = "macos")]
+#[path = "automation_macos.rs"]
+mod automation;
+#[cfg(target_os = "windows")]
+mod autostart;
+#[cfg(target_os = "macos")]
+#[path = "autostart_macos.rs"]
 mod autostart;
 mod catalog;
 mod commands;
@@ -13,20 +26,36 @@ mod errors;
 mod explorer;
 mod frontend;
 mod hotkey;
+#[cfg(target_os = "windows")]
 mod installer;
+#[cfg(target_os = "windows")]
 mod instance;
+#[cfg(target_os = "windows")]
 mod leftovers;
 mod logging;
+#[cfg(target_os = "windows")]
+mod memory_pressure;
+#[cfg(target_os = "macos")]
+#[path = "memory_pressure_macos.rs"]
 mod memory_pressure;
 mod native_runtime;
+#[cfg(target_os = "windows")]
 mod packaging;
 mod platform;
 mod regional;
 mod sampler;
 mod settings;
+#[cfg(target_os = "windows")]
 mod shell;
+#[cfg(target_os = "macos")]
+#[path = "shell_macos.rs"]
+mod shell;
+#[cfg(target_os = "windows")]
 mod subclass;
 #[cfg(target_os = "windows")]
+mod system_fonts;
+#[cfg(target_os = "macos")]
+#[path = "system_fonts_macos.rs"]
 mod system_fonts;
 mod tasks;
 mod tray_anchor;
@@ -35,28 +64,44 @@ mod update_signature;
 mod update_state;
 mod update_transport;
 mod updater;
+#[cfg(target_os = "windows")]
 mod window_motion;
+#[cfg(target_os = "macos")]
+#[path = "window_motion_macos.rs"]
+mod window_motion;
+#[cfg(target_os = "windows")]
 mod window_picker;
+#[cfg(target_os = "windows")]
+mod window_state;
+#[cfg(target_os = "macos")]
+#[path = "window_state_macos.rs"]
 mod window_state;
 
 include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
-use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
+#[cfg(any(windows, target_os = "macos"))]
+use argus_core::Collector;
+use argus_core::{MetaStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
 use native_runtime::{Channel, Host};
 use sampler::{Control, Sampler};
 use settings::SettingsStore;
+#[cfg(windows)]
+use std::sync::OnceLock;
 use std::{
     path::PathBuf,
     sync::{
-        Arc, OnceLock, RwLock,
+        Arc, RwLock,
         atomic::{AtomicBool, Ordering},
     },
 };
 static TASKMGR_COMPLETED: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
 static NETWORK_OWNED: AtomicBool = AtomicBool::new(false);
+#[cfg(windows)]
 static NETWORK_SESSION: OnceLock<String> = OnceLock::new();
 pub(crate) fn stop_network_session() {
+    #[cfg(windows)]
     if NETWORK_OWNED.swap(false, Ordering::AcqRel)
         && let Some(session) = NETWORK_SESSION.get()
     {
@@ -140,12 +185,16 @@ pub fn run() -> anyhow::Result<()> {
     for mode in [
         updater::run_mode,
         update_check::run_mode,
-        packaging::run_mode,
-        installer::run_mode,
         explorer::run_mode,
         tasks::run_mode,
         argus_app::reveal::run_mode,
     ] {
+        if let Some(code) = mode() {
+            std::process::exit(code);
+        }
+    }
+    #[cfg(windows)]
+    for mode in [packaging::run_mode, installer::run_mode] {
         if let Some(code) = mode() {
             std::process::exit(code);
         }
@@ -183,6 +232,7 @@ pub fn run() -> anyhow::Result<()> {
     if let Some(code) = automation::run_mode(&options.identifier) {
         std::process::exit(code);
     }
+    #[cfg(windows)]
     let _ = NETWORK_SESSION.set(format!(
         "{} Network ({})",
         argus_app::config::product_name(),
@@ -192,6 +242,7 @@ pub fn run() -> anyhow::Result<()> {
         std::process::exit(code);
     }
     let paths = native_runtime::Paths::new(options.identifier.clone());
+    #[cfg(windows)]
     if std::env::args().any(|a| leftovers::is_close_arg(&a)) {
         leftovers::close_copies(&options.identifier);
         return Ok(());
@@ -200,6 +251,9 @@ pub fn run() -> anyhow::Result<()> {
     if admin::route(&options.identifier, &launch_args) {
         return Ok(());
     }
+    // macOS runs one instance per launch; the platform's own activation
+    // brings a running application forward when it is opened again.
+    #[cfg(windows)]
     let _owner = match instance::acquire(&options.identifier, &launch_args) {
         Ok(Some(owner)) => owner,
         Ok(None) => return Ok(()),
@@ -225,7 +279,13 @@ pub fn run() -> anyhow::Result<()> {
     settings::apply_graphics_settings(&initial_settings);
     // A test instance answers its test controls alone: the pointer of whoever
     // uses the desktop neither hovers, clicks, scrolls nor activates it.
+    //
+    // macOS applies the platform's own isolation instead: a test instance
+    // started hidden is not in front and receives only synthetic events.
+    #[cfg(windows)]
     gpui_kit::gpui::set_windows_system_pointer_ignored(options.test);
+    #[cfg(not(windows))]
+    let _ = options.test;
     logging::init(
         paths.app_log_dir()?.join("diagnostics"),
         std::env::args().any(|arg| arg == "--startup-trace"),
@@ -263,32 +323,60 @@ pub fn run() -> anyhow::Result<()> {
             argus_core::privilege::enable_debug_privilege();
         }
     }
-    let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
+    // Executable metadata (versions, icons) has no macOS source yet: the
+    // store stays empty rather than reporting invented values.
+    #[cfg(windows)]
+    let metrics = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
+    #[cfg(not(windows))]
+    let metrics = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::inactive);
     let rules = Arc::new(RuleRunner::spawn(elevated));
     let sampler = if options.fixture.is_some() {
         log::info!(target: "argus_startup", "phase=host.sampler; fixture=true; native_collection=false");
         Sampler::inactive()
     } else {
-        Sampler::spawn(
-            {
-                let meta = meta.clone();
-                let test = options.test;
-                move || {
-                    let mut collector =
+        #[cfg(windows)]
+        {
+            Sampler::spawn(
+                {
+                    let meta = metrics.clone();
+                    let test = options.test;
+                    move || {
+                        let mut collector =
+                            argus_core::diagnostics::startup_phase("collector.construct", || {
+                                Collector::new(meta)
+                            });
+                        if !test {
+                            let owned = collector.enable_process_network(
+                                NETWORK_SESSION.get().expect("network identity initialized"),
+                            );
+                            NETWORK_OWNED.store(owned, Ordering::Release);
+                        }
+                        collector
+                    }
+                },
+                rules.clone(),
+            )
+        }
+        #[cfg(target_os = "macos")]
+        {
+            Sampler::spawn(
+                {
+                    let meta = metrics.clone();
+                    move || {
                         argus_core::diagnostics::startup_phase("collector.construct", || {
                             Collector::new(meta)
-                        });
-                    if !test {
-                        let owned = collector.enable_process_network(
-                            NETWORK_SESSION.get().expect("network identity initialized"),
-                        );
-                        NETWORK_OWNED.store(owned, Ordering::Release);
+                        })
                     }
-                    collector
-                }
-            },
-            rules.clone(),
-        )
+                },
+                rules.clone(),
+            )
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            // Native collection is not wired up for this platform yet.
+            log::warn!("native collection is not available here; this run shows no live data");
+            Sampler::inactive()
+        }
     };
     let task_manager_start =
         argus_service::taskmgr::ready::queue(&std::env::args().collect::<Vec<_>>());
@@ -297,7 +385,7 @@ pub fn run() -> anyhow::Result<()> {
         sampler,
         elevated,
         task_manager_start,
-        meta,
+        meta: metrics,
         services: ServiceCatalog::default(),
         rules,
     };
@@ -437,5 +525,6 @@ pub fn shutdown_all(host: &native_runtime::HostServices) {
     flush_settings(host);
     host.app().sampler.shutdown();
     shell::shutdown(host);
+    #[cfg(windows)]
     instance::shutdown(host);
 }

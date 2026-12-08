@@ -61,7 +61,7 @@ pub struct CpuInfo {
     pub threads: Vec<CpuThread>,
     /// Processor Information instance names use a NUMA node and an index within it.
     #[serde(skip)]
-    pub(super) counter_threads: BTreeMap<u32, Vec<Option<usize>>>,
+    pub(crate) counter_threads: BTreeMap<u32, Vec<Option<usize>>>,
 }
 
 #[derive(Default, Deserialize)]

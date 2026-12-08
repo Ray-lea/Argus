@@ -21,6 +21,16 @@ fn open_with_share(opts: &mut OpenOptions, mode: u32, path: &Path) -> std::io::R
     opts.open(path)
 }
 
+/// A live store holds an exclusive advisory lock where sharing modes are not
+/// available, so retention skips a store that is still open.
+fn lock_writer(file: &File) -> std::io::Result<()> {
+    #[cfg(unix)]
+    crate::history::maintenance::try_lock(file)?;
+    #[cfg(not(unix))]
+    let _ = file;
+    Ok(())
+}
+
 pub const FILE_NAME: &str = "program-watch.v1.bin";
 const MAGIC: &[u8; 8] = b"ARGWCH01";
 const HEADER: u64 = 1 << 20;
@@ -213,6 +223,11 @@ impl Store {
         let mut opts = OpenOptions::new();
         opts.read(true).write(true).create_new(true);
         let mut file = open_with_share(&mut opts, 1, path).map_err(|_| WatchError::Storage)?;
+        if lock_writer(&file).is_err() {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            return Err(WatchError::Storage);
+        }
         let result = (|| -> std::io::Result<()> {
             file.write_all(MAGIC)?;
             file.write_all(&(encoded.len() as u32).to_le_bytes())?;
@@ -264,7 +279,9 @@ impl Store {
     fn open_writer(path: &Path) -> std::io::Result<File> {
         let mut opts = OpenOptions::new();
         opts.read(true).write(true);
-        open_with_share(&mut opts, 1, path)
+        let file = open_with_share(&mut opts, 1, path)?;
+        lock_writer(&file)?;
+        Ok(file)
     }
 
     pub(super) fn delete_saved(path: &Path) -> Result<(), WatchError> {
@@ -282,7 +299,11 @@ impl Store {
             Ok(file) => Self::read(file, now)
                 .map(drop)
                 .map_err(|_| std::io::ErrorKind::InvalidData.into()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound || e.raw_os_error() == Some(32) => {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    || e.kind() == std::io::ErrorKind::WouldBlock
+                    || e.raw_os_error() == Some(32) =>
+            {
                 Ok(())
             }
             Err(e) => Err(e),

@@ -10,15 +10,20 @@ use std::{fs::File, io::Read};
 
 use argus_core::{Snapshot, hardware::GpuPowerSource};
 use sha2::{Digest, Sha256};
+#[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
+#[cfg(windows)]
 use windows::Win32::Security::{
     GetTokenInformation, TOKEN_ELEVATION_TYPE, TOKEN_QUERY, TokenElevationType,
     TokenElevationTypeDefault, TokenElevationTypeFull, TokenElevationTypeLimited,
 };
+#[cfg(windows)]
 use windows::Win32::System::Registry::{
     HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+#[cfg(windows)]
 use windows::core::{PCWSTR, w};
 
 /// One line about the system Argus runs on.
@@ -38,13 +43,14 @@ pub fn log_environment(elevated: bool) {
     );
 }
 
-/// "Windows 11 24H2 (build 26100.4061)".
+/// "Windows 11 24H2 (build 26100.4061)", or "macOS 14.5".
 pub(crate) fn windows_version() -> Option<&'static str> {
     static VERSION: OnceLock<Option<String>> = OnceLock::new();
-    VERSION.get_or_init(read_windows_version).as_deref()
+    VERSION.get_or_init(read_os_version).as_deref()
 }
 
-fn read_windows_version() -> Option<String> {
+#[cfg(windows)]
+fn read_os_version() -> Option<String> {
     const KEY: PCWSTR = w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
     let text = |name: PCWSTR| {
         let mut buf = [0u16; 64];
@@ -97,8 +103,24 @@ fn read_windows_version() -> Option<String> {
     Some(format!("{name}{release} (build {build}{ubr})"))
 }
 
+/// "macOS 14.5", from `sw_vers`; the product version is all the log needs.
+#[cfg(target_os = "macos")]
+fn read_os_version() -> Option<String> {
+    let output = std::process::Command::new("sw_vers")
+        .arg("-productVersion")
+        .output()
+        .ok()?;
+    let version = String::from_utf8(output.stdout).ok()?;
+    let version = version.trim();
+    let valid = !version.is_empty()
+        && version.len() <= 16
+        && version.bytes().all(|c| c.is_ascii_digit() || c == b'.');
+    valid.then(|| format!("macOS {version}"))
+}
+
 /// Whether the account has a split token (UAC) and which half Argus runs with:
 /// it decides how the task manager replacement starts the interface.
+#[cfg(windows)]
 fn token_kind() -> &'static str {
     let mut token = HANDLE::default();
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }.is_err() {
@@ -130,6 +152,12 @@ fn token_kind() -> &'static str {
     } else {
         "token unknown"
     }
+}
+
+/// macOS has no split token.
+#[cfg(not(windows))]
+fn token_kind() -> &'static str {
+    "no split token"
 }
 
 static HARDWARE_LOGGED: AtomicBool = AtomicBool::new(false);

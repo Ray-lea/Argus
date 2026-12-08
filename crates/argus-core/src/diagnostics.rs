@@ -107,7 +107,10 @@ pub fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
 /// The folder of an account's profile, usually the account's name, reads
 /// `<user>`.
 pub fn path(value: &Path) -> String {
+    #[cfg(windows)]
     let own = std::env::var_os("USERPROFILE").map(std::path::PathBuf::from);
+    #[cfg(not(windows))]
+    let own = std::env::var_os("HOME").map(std::path::PathBuf::from);
     let value = without_account(value, own.as_deref());
     let value = value.to_string_lossy();
     let mut bounded: String = value.chars().take(2048).collect();
@@ -118,47 +121,27 @@ pub fn path(value: &Path) -> String {
 }
 
 /// `value` with an account's profile folder named `<user>`: any folder right
-/// under `Users` on a drive or share but the shared ones, and `own` (this
-/// account's profile, which can have been moved elsewhere) wherever it is.
+/// under `Users` on a drive or share on Windows or under `/` elsewhere but the
+/// shared ones, and `own` (this account's profile, which can have been moved
+/// elsewhere) wherever it is.
 pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
     use std::path::{Component, PathBuf};
-    const SHARED: [&str; 4] = ["Public", "Default", "Default User", "All Users"];
     let parts: Vec<Component> = value.components().collect();
-    let under_users = match parts.as_slice() {
-        [
-            Component::Prefix(_),
-            Component::RootDir,
-            Component::Normal(users),
-            Component::Normal(name),
-            ..,
-        ] => {
-            users.eq_ignore_ascii_case("Users")
-                && !SHARED
-                    .iter()
-                    .any(|shared| name.eq_ignore_ascii_case(shared))
-        }
-        _ => false,
-    };
-    // The system profile (a service's) names no person.
-    let own = own
-        .map(|own| own.components().collect::<Vec<_>>())
-        .filter(|own| {
-            own.len() >= 3
-                && !own
-                    .iter()
-                    .any(|part| part.as_os_str().eq_ignore_ascii_case("system32"))
-        });
-    let at = if under_users {
-        3
-    } else if let Some(own) = own.filter(|own| {
-        parts.len() >= own.len()
+    let at = profile_index(&parts).or_else(|| {
+        let own: Vec<Component> = own?.components().collect();
+        // The system profile (a service's) names no person.
+        (own.len() >= 3
+            && !own
+                .iter()
+                .any(|part| part.as_os_str().eq_ignore_ascii_case("system32"))
+            && parts.len() >= own.len()
             && own
                 .iter()
                 .zip(&parts)
-                .all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
-    }) {
-        own.len() - 1
-    } else {
+                .all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str())))
+        .then_some(own.len() - 1)
+    });
+    let Some(at) = at else {
         return Cow::Borrowed(value);
     };
     let mut redacted = PathBuf::new();
@@ -170,6 +153,45 @@ pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path>
         });
     }
     Cow::Owned(redacted)
+}
+
+/// Index in `parts` of the account folder right under `Users`: below the drive
+/// or share prefix on Windows, below the root elsewhere.
+fn profile_index(parts: &[std::path::Component<'_>]) -> Option<usize> {
+    use std::path::Component;
+    // Shared folders and the system profile name no account.
+    const SHARED: [&str; 5] = ["Public", "Default", "Default User", "All Users", "Shared"];
+    let is_profile = |users: &std::ffi::OsStr, name: &std::ffi::OsStr| {
+        users.eq_ignore_ascii_case("Users")
+            && !SHARED
+                .iter()
+                .any(|shared| name.eq_ignore_ascii_case(shared))
+    };
+    #[cfg(windows)]
+    {
+        match parts {
+            [
+                Component::Prefix(_),
+                Component::RootDir,
+                Component::Normal(users),
+                Component::Normal(name),
+                ..,
+            ] => is_profile(users, name).then_some(3),
+            _ => None,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        match parts {
+            [
+                Component::RootDir,
+                Component::Normal(users),
+                Component::Normal(name),
+                ..,
+            ] => is_profile(users, name).then_some(2),
+            _ => None,
+        }
+    }
 }
 
 #[track_caller]
@@ -531,6 +553,7 @@ mod tests {
         );
         assert!(!logged.contains('\n'));
         let long = path(Path::new(&"a".repeat(3000)));
+        #[cfg(windows)]
         assert!(
             path(Path::new(
                 r"C:\Users\Someone\AppData\Local\dev.argus.taskmanager\updates"
@@ -546,6 +569,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn profile_folders_are_logged_without_the_account_name() {
         let shown = |value: &str, own: Option<&str>| {
@@ -588,6 +612,38 @@ mod tests {
         );
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn profile_folders_are_logged_without_the_account_name() {
+        let shown = |value: &str, own: Option<&str>| {
+            without_account(Path::new(value), own.map(Path::new))
+                .to_string_lossy()
+                .into_owned()
+        };
+        for (value, expected) in [
+            (
+                "/Users/Someone/Library/Application Support/x/settings.json",
+                "/Users/<user>/Library/Application Support/x/settings.json",
+            ),
+            ("/Users", "/Users"),
+            ("/Users/Shared/a", "/Users/Shared/a"),
+            ("/Applications/Argus.app", "/Applications/Argus.app"),
+            ("Users/Someone/a", "Users/Someone/a"),
+        ] {
+            assert_eq!(shown(value, None), expected);
+        }
+        // A profile moved off `Users`.
+        let own = Some("/Volumes/Home/someone");
+        assert_eq!(
+            shown("/Volumes/Home/someone/Library/x", own),
+            "/Volumes/Home/<user>/Library/x"
+        );
+        assert_eq!(
+            shown("/Volumes/Home/other/Library/x", own),
+            "/Volumes/Home/other/Library/x"
+        );
+    }
+
     #[test]
     fn numeric_and_chained_failures_keep_codes_without_free_form_messages() {
         for value in [
@@ -598,7 +654,10 @@ mod tests {
             assert!(output.contains(&format!("0x{value:08x}")));
             assert!(output.contains(&format!("code={value}")));
         }
+        #[cfg(windows)]
         assert!(io(&std::io::Error::from_raw_os_error(5)).contains("PermissionDenied"));
+        #[cfg(unix)]
+        assert!(io(&std::io::Error::from_raw_os_error(13)).contains("PermissionDenied"));
         assert!(
             !error_chain(&std::io::Error::other("C:/private --token secret")).contains("secret")
         );

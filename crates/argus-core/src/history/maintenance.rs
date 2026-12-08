@@ -35,12 +35,35 @@ fn lock_directory(dir: &Path) -> io::Result<fs::File> {
         .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
         .open(path)
 }
+/// Takes an exclusive advisory lock without waiting, standing in for the
+/// deny-writers sharing mode used on Windows. The kernel releases the lock when
+/// the handle closes, including on abnormal exit.
+#[cfg(unix)]
+pub(super) fn try_lock(file: &fs::File) -> io::Result<()> {
+    use std::os::fd::AsRawFd;
+    const LOCK_EX: std::os::raw::c_int = 2;
+    const LOCK_NB: std::os::raw::c_int = 4;
+    unsafe extern "C" {
+        fn flock(fd: std::os::raw::c_int, operation: std::os::raw::c_int) -> std::os::raw::c_int;
+    }
+    // SAFETY: `file` owns a valid descriptor for the duration of the call.
+    if unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
 #[cfg(not(windows))]
-fn lock_directory(_dir: &Path) -> io::Result<fs::File> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "history directory lease is only supported on Windows",
-    ))
+fn lock_directory(dir: &Path) -> io::Result<fs::File> {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(".argus-history-maintenance.lock"))?;
+    #[cfg(unix)]
+    try_lock(&file)?;
+    Ok(file)
 }
 pub(super) fn today() -> i64 {
     unix_ms().div_euclid(DAY_MS)

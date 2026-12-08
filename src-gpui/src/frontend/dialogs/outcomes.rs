@@ -336,6 +336,24 @@ impl Desktop {
                 );
             }
             _ => {
+                // Lists that exist only on Windows: macOS refuses them, and
+                // the startup prefetch asks for them anyway. The log records
+                // the refusal; a toast would add "the operation couldn't be
+                // completed" at every start with nothing to act on.
+                if matches!(
+                    pending.command_name(),
+                    "list_services"
+                        | "list_startup"
+                        | "list_connections"
+                        | "registered_debugger"
+                        | "desktop_shell"
+                ) && matches!(
+                    error,
+                    HostActionError::Action(argus_core::actions::ActionError::UnsupportedPlatform)
+                ) {
+                    window.refresh();
+                    return;
+                }
                 if !self.settings_failed(pending.command_name(), error, &message, window, cx) {
                     self.notify_toast(ToastKind::Error, message);
                 }

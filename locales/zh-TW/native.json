@@ -66,7 +66,8 @@
     "pickTask": "選取要執行的程式或檔案",
     "pickFailed": "無法開啟選擇檔案或資料夾的對話方塊。",
     "invalidInterval": "不支援此重新整理間隔",
-    "autostartNotInstalled": "此視窗透過工作管理員取代功能開啟，找不到已安裝的 Argus，無法在此開啟開機啟動。請結束 Argus，直接執行 Argus 後再開啟。"
+    "autostartNotInstalled": "此視窗透過工作管理員取代功能開啟，找不到已安裝的 Argus，無法在此開啟開機啟動。請結束 Argus，直接執行 Argus 後再開啟。",
+    "noHomeFolder": "找不到使用者主目錄，無法設定開機啟動。"
   },
   "updater": {
     "devBuild": "開發版不檢查更新。",
@@ -88,6 +89,7 @@
     "downloadFailed": "下載失敗：{error}",
     "nothingReady": "沒有可安裝的更新。",
     "installerFailed": "無法啟動安裝程式：{error}",
+    "unsupported": "macOS 暫不支援安裝此更新。",
     "invalidVersion": "版本號無效",
     "noDataFolder": "找不到儲存更新的資料夾",
     "saveFailed": "無法儲存下載的更新：{error}",

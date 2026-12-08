@@ -275,6 +275,7 @@ fn paths_write_the_users_folders_as_variables() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn shared_program_paths_omit_the_file_servers_address() {
     for (program, private) in [

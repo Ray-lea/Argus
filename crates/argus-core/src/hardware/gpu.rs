@@ -833,7 +833,7 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
     ))
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
     vendor == Some(0x8086) && pci == Some((0, 2, 0))
 }
@@ -908,6 +908,8 @@ fn engine_type_name(kind: DXGK_ENGINE_TYPE) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    // Adapter, PDH and DXGI behavior, measured on Windows.
+    #![cfg(windows)]
     use super::*;
     use std::time::Duration;
 

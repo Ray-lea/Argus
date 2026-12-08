@@ -66,7 +66,8 @@
     "pickTask": "실행할 앱 또는 파일 선택",
     "pickFailed": "파일 또는 폴더를 선택하는 대화 상자를 열지 못했습니다.",
     "invalidInterval": "지원하지 않는 새로 고침 간격입니다.",
-    "autostartNotInstalled": "작업 관리자 대체 기능으로 연 창에서는 Argus 설치 버전을 찾지 못해 로그인 시 자동 실행을 켤 수 없습니다. Argus를 종료한 뒤 직접 실행하여 이 기능을 켜세요."
+    "autostartNotInstalled": "작업 관리자 대체 기능으로 연 창에서는 Argus 설치 버전을 찾지 못해 로그인 시 자동 실행을 켤 수 없습니다. Argus를 종료한 뒤 직접 실행하여 이 기능을 켜세요.",
+    "noHomeFolder": "홈 폴더를 찾을 수 없어 로그인 시 자동 실행을 설정할 수 없습니다."
   },
   "updater": {
     "devBuild": "개발 버전은 업데이트를 확인하지 않습니다.",
@@ -88,6 +89,7 @@
     "downloadFailed": "업데이트를 다운로드하지 못했습니다: {error}",
     "nothingReady": "설치할 수 있는 업데이트가 없습니다.",
     "installerFailed": "설치 프로그램을 시작하지 못했습니다: {error}",
+    "unsupported": "macOS에서는 아직 업데이트를 설치할 수 없습니다.",
     "invalidVersion": "버전 번호가 올바르지 않습니다.",
     "noDataFolder": "업데이트를 저장할 폴더를 찾을 수 없습니다.",
     "saveFailed": "다운로드한 업데이트를 저장하지 못했습니다: {error}",

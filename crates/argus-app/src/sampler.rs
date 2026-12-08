@@ -3,37 +3,37 @@
 
 use std::io;
 use std::path::PathBuf;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 use std::sync::Arc;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 use std::time::Instant;
 
 use crate::channel::Channel;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use argus_core::Collector;
 use argus_core::Snapshot;
 use argus_core::history;
-#[cfg(any(windows, test))]
 use argus_core::history::HistoryRecorder;
 #[cfg(windows)]
 use argus_core::power::PowerTracker;
 use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
+use argus_service::RuleRunner;
 #[cfg(windows)]
-use argus_service::{DiskClient, NetworkClient, RuleRunner, SensorClient};
+use argus_service::{DiskClient, NetworkClient, SensorClient};
 
 /// Shortest window over which CPU percentages are still meaningful.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 const MIN_SAMPLE_GAP: Duration = Duration::from_millis(250);
 /// Cadence while the window is minimized or in the tray until the settings
 /// say otherwise: history and the process rules keep going, and the first
 /// frame after showing is fresh, at a fraction of the cost.
 pub const BACKGROUND_INTERVAL: Duration = Duration::from_secs(5);
 /// Cadence while the view is paused, for history and the rules.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 const PAUSED_INTERVAL: Duration = Duration::from_secs(5);
 pub const DEFAULT_INTERVAL: Duration = Duration::from_millis(1000);
 
@@ -51,7 +51,7 @@ type Probe = Box<dyn Fn() -> WindowState + Send>;
 /// Publish an action's refresh once a native process query that started after
 /// it is accepted. Cached rows and late pre-action replies
 /// must not consume it, even when their enclosing snapshot is newly built.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 fn publish_refresh(pending: &mut Option<Instant>, observed: Option<Instant>) -> bool {
     let Some(requested) = *pending else {
         return false;
@@ -101,25 +101,25 @@ pub enum Control {
     ),
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 fn maintenance_due(previous: Option<(i64, Instant)>, day: i64, now: Instant) -> bool {
     previous.is_none_or(|(old, time)| {
         old != day || now.saturating_duration_since(time) >= Duration::from_secs(3600)
     })
 }
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 enum MaintenanceJob {
     Run(PathBuf, history::HistoryOptions, i64, i64, u64),
     Barrier(Sender<()>),
 }
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 struct Maintenance {
     tx: Sender<MaintenanceJob>,
     dir: Option<PathBuf>,
     last: Option<(i64, Instant)>,
     generation: Arc<std::sync::atomic::AtomicU64>,
 }
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 impl Maintenance {
     fn start() -> Self {
         let (tx, rx) = mpsc::channel();
@@ -214,12 +214,12 @@ impl Maintenance {
         }
     }
 }
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 type SuspendedWatch = Box<dyn FnOnce(PathBuf) -> Result<WatchRecorder, WatchError> + Send>;
 
 /// Tracks the sampler's process-observation writer and active history directory
 /// so superseded or paused directory commands can never reopen an old folder.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 #[derive(Default)]
 pub(crate) struct WatchSlot {
     watch: Option<WatchRecorder>,
@@ -228,7 +228,7 @@ pub(crate) struct WatchSlot {
     paused: bool,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 impl WatchSlot {
     pub(crate) fn set_active_dir(&mut self, dir: PathBuf) {
         self.active_dir = Some(dir);
@@ -303,7 +303,7 @@ pub struct Sampler {
 }
 
 /// When the sampling thread samples: the next timed tick, and the last sample.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 struct Schedule {
     next_tick: Instant,
     last_sample: Instant,
@@ -313,7 +313,7 @@ struct Schedule {
     first_sample: bool,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 impl Schedule {
     fn new(now: Instant, period: Duration) -> Self {
         Self {
@@ -393,7 +393,7 @@ impl Schedule {
 
 /// How often to sample: the chosen interval while shown, the background ones
 /// while minimized or in the tray, and no faster than every 5 s while paused.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, test, target_os = "macos"))]
 fn cadence(
     state: WindowState,
     paused: bool,
@@ -426,7 +426,7 @@ impl Sampler {
     /// (PDH queries, adapter enumeration, a priming sample) overlaps the
     /// native window startup instead of delaying it.
     /// Every sample also queues process rules and goes into the history.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     pub fn spawn(
         make_collector: impl FnOnce() -> Collector + Send + 'static,
         rules: Arc<RuleRunner>,
@@ -436,10 +436,15 @@ impl Sampler {
             .name("argus-sampler".into())
             .spawn(move || {
                 let mut collector = make_collector();
+                #[cfg(windows)]
                 let mut network = NetworkClient::spawn();
+                #[cfg(windows)]
                 let mut disk = DiskClient::spawn();
+                #[cfg(windows)]
                 let mut sensors = SensorClient::spawn();
+                #[cfg(windows)]
                 let mut power = PowerTracker::default();
+                #[cfg(windows)]
                 let mut kernel_sensors = false;
                 let mut extra_counters = argus_core::ExtraCounters::Off;
                 let mut subscriber: Option<Channel<Snapshot>> = None;
@@ -463,10 +468,15 @@ impl Sampler {
                     let state = window.as_ref().map_or(WindowState::Shown, |probe| probe());
                     let forced = match received {
                         Ok(Control::SetKernelSensors(enabled)) => {
-                            kernel_sensors = enabled;
-                            if !enabled {
-                                sensors.disable();
+                            #[cfg(windows)]
+                            {
+                                kernel_sensors = enabled;
+                                if !enabled {
+                                    sensors.disable();
+                                }
                             }
+                            #[cfg(not(windows))]
+                            let _ = enabled;
                             true
                         }
                         Ok(Control::SetExtraCounters { rows, fill }) => {
@@ -581,17 +591,27 @@ impl Sampler {
                     }
 
                     let stale_after = schedule.taken(now, forced, period);
+                    #[cfg(not(windows))]
+                    let _ = stale_after;
                     collector.set_background(state != WindowState::Shown);
+                    #[cfg_attr(not(windows), allow(unused_mut))]
                     let mut builder = collector.sample_unsealed();
+                    // The privileged-service clients and the cycle-based power
+                    // estimate exist for Windows only; macOS keeps the values
+                    // the collector measured.
+                    #[cfg(windows)]
                     let snapshot = builder.snapshot_mut();
-                    sensors.enrich(snapshot, kernel_sensors, period, stale_after);
-                    network.enrich(snapshot, stale_after);
-                    disk.enrich(snapshot, stale_after);
-                    if let Some(failure) = disk.new_failure() {
-                        log::warn!("per-process disk I/O unavailable: {failure}");
+                    #[cfg(windows)]
+                    {
+                        sensors.enrich(snapshot, kernel_sensors, period, stale_after);
+                        network.enrich(snapshot, stale_after);
+                        disk.enrich(snapshot, stale_after);
+                        if let Some(failure) = disk.new_failure() {
+                            log::warn!("per-process disk I/O unavailable: {failure}");
+                        }
+                        let logical_cpus = snapshot.system.logical_cpus;
+                        power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
                     }
-                    let logical_cpus = snapshot.system.logical_cpus;
-                    power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
                     let snapshot = builder.seal();
                     rules.observe(&snapshot.processes);
                     if let Some(recorder) = &mut history {
@@ -603,6 +623,9 @@ impl Sampler {
                         history::sweep_index_cache();
                         argus_core::services::sweep_caches();
                     }
+                    // Process observation opens handles to other processes;
+                    // only the Windows host records it so far.
+                    #[cfg(windows)]
                     if watch.record_at_interval(&snapshot, stale_after).is_err() {
                         argus_core::diagnostics::warn(
                             "process observation",
@@ -794,6 +817,10 @@ mod tests {
         let start = Instant::now();
         for (ts, exists) in [(8 * 86_400_000 - 1, true), (8 * 86_400_000, false)] {
             m.tick(options, ts, start, None);
+            // The barrier cancels maintenance still queued (pausing history
+            // during a migration does that on purpose); let the run finish
+            // first on machines fast enough to queue the barrier behind it.
+            std::thread::sleep(Duration::from_millis(100));
             let (tx, rx) = mpsc::channel();
             m.tx.send(MaintenanceJob::Barrier(tx)).unwrap();
             rx.recv_timeout(Duration::from_secs(5)).unwrap();

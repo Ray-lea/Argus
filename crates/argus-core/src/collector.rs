@@ -187,6 +187,14 @@ impl HardwareSource for HardwareTracker {
 pub type Collector =
     CollectorWith<WinSystemSource, ProcessTracker, GpuProcessTracker, HardwareTracker>;
 
+#[cfg(target_os = "macos")]
+pub type Collector = CollectorWith<
+    crate::mac::MacSystem,
+    crate::mac::MacProcesses,
+    crate::mac::MacGpuProcesses,
+    crate::mac::MacHardware,
+>;
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Snapshot {

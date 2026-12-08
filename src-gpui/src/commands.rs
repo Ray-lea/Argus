@@ -135,7 +135,16 @@ impl ShellPort for HostShellPort<'_> {
     }
 
     fn windows_system_pointer_ignored(&self) -> bool {
-        gpui_kit::gpui::windows_system_pointer_ignored()
+        #[cfg(windows)]
+        {
+            gpui_kit::gpui::windows_system_pointer_ignored()
+        }
+        // Windows leaves the system's pointer out of test instances; the
+        // macOS window never receives it from the test controls that way.
+        #[cfg(not(windows))]
+        {
+            false
+        }
     }
 }
 
@@ -242,6 +251,8 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
                 Reply::Done => PrivilegedReply::Done,
                 Reply::Priority(p) => PrivilegedReply::Priority(p),
                 Reply::Error(e) => PrivilegedReply::Error(e),
+                // The stub service answers only the variants above.
+                #[cfg(windows)]
                 _ => PrivilegedReply::Error(ActionError::UnexpectedReply),
             })),
         })
