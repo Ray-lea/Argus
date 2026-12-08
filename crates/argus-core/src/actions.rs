@@ -1,7 +1,7 @@
 //! Operations that change process state.
 
 #[cfg(windows)]
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[cfg(windows)]
 use std::time::{Duration, Instant};
 
@@ -79,13 +79,29 @@ pub(crate) fn open_with_policy(
     policy: InstancePolicy,
     access: PROCESS_ACCESS_RIGHTS,
 ) -> Result<OwnedHandle, ActionError> {
+    open_with_policy_inner(pid, policy, access, false)
+}
+
+#[cfg(windows)]
+fn open_with_policy_inner(
+    pid: u32,
+    policy: InstancePolicy,
+    access: PROCESS_ACCESS_RIGHTS,
+    quiet_denied: bool,
+) -> Result<OwnedHandle, ActionError> {
     let handle = unsafe { OpenProcess(access | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
         .inspect_err(|error| {
-            crate::diagnostics::warn(
+            let code = error.code().0 as u32;
+            let denied = code == windows::Win32::Foundation::ERROR_ACCESS_DENIED.0
+                || code == windows::Win32::Foundation::E_ACCESSDENIED.0 as u32;
+            if quiet_denied && denied {
+                return;
+            }
+            crate::diagnostics::warn_with_detail(
                 "process action OpenProcess",
+                crate::diagnostics::code(code),
                 format!(
-                    "{}; pid={pid}; access=0x{:08x}",
-                    crate::diagnostics::code(error.code().0 as u32),
+                    "; pid={pid}; access=0x{:08x}",
                     (access | PROCESS_QUERY_LIMITED_INFORMATION).0
                 ),
             )
@@ -111,11 +127,33 @@ pub fn terminate(
     create_time: ProcessBirthMs,
     allow_critical: bool,
 ) -> Result<(), ActionError> {
+    terminate_inner(pid, create_time, allow_critical, false)
+}
+
+/// Like [`terminate`], but suppresses `ERROR_ACCESS_DENIED` diagnostic warnings
+/// for callers that will immediately escalate access-denied failures to the
+/// privileged service.
+#[cfg(windows)]
+pub fn terminate_quiet_denied(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    allow_critical: bool,
+) -> Result<(), ActionError> {
+    terminate_inner(pid, create_time, allow_critical, true)
+}
+
+#[cfg(windows)]
+fn terminate_inner(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    allow_critical: bool,
+    quiet_denied: bool,
+) -> Result<(), ActionError> {
     if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
         return Err(ActionError::Refused);
     }
     let policy = InstancePolicy::from_birth(create_time)?;
-    let handle = open_with_policy(pid, policy, PROCESS_TERMINATE)?;
+    let handle = open_with_policy_inner(pid, policy, PROCESS_TERMINATE, quiet_denied)?;
     permit_termination(criticality(&handle), allow_critical)?;
     unsafe { TerminateProcess(handle.0, 1) }?;
     Ok(())
@@ -145,7 +183,8 @@ pub fn end_and_wait(targets: &[(u32, ProcessBirthMs)], wait: Duration) -> usize 
     let deadline = Instant::now() + wait;
     for handle in &ended {
         let left = deadline.saturating_duration_since(Instant::now());
-        unsafe { WaitForSingleObject(handle.0, left.as_millis() as u32) };
+        let ms = left.as_millis().min(u32::MAX as u128 - 1) as u32;
+        unsafe { WaitForSingleObject(handle.0, ms) };
     }
     ended.len()
 }
@@ -519,9 +558,135 @@ impl TreeKillReport {
     }
 }
 
+/// Collects the lineage subtree rooted at `seeds` in DFS pre-order without
+/// revisiting any `(pid, create_time)` instance (guarding against same-ms PPID
+/// cycles and PID reuse across fork-bomb sweeps), including orphaned children
+/// whose parent seed already exited or was killed in an earlier sweep.
+#[cfg(windows)]
+fn collect_tree_order(
+    procs: &[(u32, u32, ProcessBirthMs)],
+    seeds: &[(u32, ProcessBirthMs)],
+    visited: &mut HashSet<(u32, ProcessBirthMs)>,
+) -> Vec<(u32, ProcessBirthMs)> {
+    let mut children: HashMap<u32, Vec<(u32, ProcessBirthMs)>> = HashMap::new();
+    let created: HashMap<u32, ProcessBirthMs> = procs.iter().map(|&(p, _, c)| (p, c)).collect();
+    let mut seed_births: HashMap<u32, ProcessBirthMs> = HashMap::with_capacity(seeds.len());
+    for &(seed_pid, seed_created) in seeds {
+        if seed_created.is_known() {
+            seed_births
+                .entry(seed_pid)
+                .and_modify(|existing| {
+                    if seed_created < *existing {
+                        *existing = seed_created;
+                    }
+                })
+                .or_insert(seed_created);
+        }
+    }
+    for &(p, parent, c) in procs {
+        if !c.is_known() || p == parent {
+            continue;
+        }
+        // A child must start at or after its parent; otherwise the parent PID
+        // was reused. Also recognize orphaned children of an already-ended seed
+        // whose PID is either gone or recycled by a younger process.
+        let live_match = created
+            .get(&parent)
+            .is_some_and(|&pc| pc.is_known() && pc <= c);
+        let dead_seed_match = seed_births.get(&parent).is_some_and(|&sc| {
+            sc <= c
+                && created
+                    .get(&parent)
+                    .is_none_or(|&live| live == sc || live > c)
+        });
+        if live_match || dead_seed_match {
+            children.entry(parent).or_default().push((p, c));
+        }
+    }
+
+    let mut order = Vec::new();
+    let mut stack: Vec<(u32, ProcessBirthMs)> = Vec::new();
+    for &(seed_pid, seed_created) in seeds {
+        if !seed_created.is_known() {
+            continue;
+        }
+        if let Some(kids) = children.get(&seed_pid) {
+            for &(kid_pid, kid_created) in kids {
+                if seed_created <= kid_created
+                    && created
+                        .get(&seed_pid)
+                        .is_none_or(|&live| live == seed_created || live > kid_created)
+                {
+                    stack.push((kid_pid, kid_created));
+                }
+            }
+        }
+    }
+    while let Some((p, c)) = stack.pop() {
+        if !visited.insert((p, c)) {
+            continue;
+        }
+        order.push((p, c));
+        if let Some(kids) = children.get(&p) {
+            stack.extend(kids.iter().copied());
+        }
+    }
+    order
+}
+
+/// RAII guard that resumes a locally suspended process if dropped before
+/// termination succeeds (including on panic unwind).
+#[cfg(windows)]
+struct SuspendGuard(Option<OwnedHandle>);
+
+#[cfg(windows)]
+impl SuspendGuard {
+    fn disarm(&mut self) {
+        self.0.take();
+    }
+}
+
+#[cfg(windows)]
+impl Drop for SuspendGuard {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            let _ = unsafe { crate::nt::NtResumeProcess(handle.0) };
+        }
+    }
+}
+
+/// Best-effort local suspend of a target about to be terminated so an active
+/// fork bomb stops spawning children while its tree is swept.
+#[cfg(windows)]
+fn try_suspend_for_tree_kill(pid: u32, create_time: ProcessBirthMs) -> Option<SuspendGuard> {
+    if pid == 0 || pid == 4 || pid == unsafe { GetCurrentProcessId() } {
+        return None;
+    }
+    let BirthTime::Verified(birth) = create_time.birth() else {
+        return None;
+    };
+    let handle = open_with_policy_inner(
+        pid,
+        InstancePolicy::Verified(birth),
+        PROCESS_SUSPEND_RESUME,
+        true,
+    )
+    .ok()?;
+    if crate::process::frozen(handle.0) || require_suspendable(handle.0).is_err() {
+        return None;
+    }
+    if unsafe { crate::nt::NtSuspendProcess(handle.0) }.is_ok() {
+        Some(SuspendGuard(Some(handle)))
+    } else {
+        None
+    }
+}
+
 /// Terminates a process and all of its descendants, deepest first.
 /// Enumerates locally while allowing the host to route individual operations
 /// through its privileged service. Every target retains its creation time.
+/// Best-effort suspends the root and newly discovered descendants and sweeps
+/// across bounded passes so an active fork bomb cannot escape mid-traversal.
 #[cfg(windows)]
 pub fn terminate_tree_with<E: From<ActionError>>(
     pid: u32,
@@ -529,51 +694,72 @@ pub fn terminate_tree_with<E: From<ActionError>>(
     mut terminate_one: impl FnMut(u32, ProcessBirthMs) -> Result<(), E>,
     classify_error: impl Fn(&E) -> (bool, bool),
 ) -> Result<TreeKillReport, E> {
+    const MAX_SWEEPS: usize = 4;
+
     if create_time.is_pending() {
         return Err(ActionError::NotFound.into());
     }
-    let procs = list_lineage();
-    let mut children: HashMap<u32, Vec<(u32, ProcessBirthMs)>> = HashMap::new();
-    let created: HashMap<u32, ProcessBirthMs> = procs.iter().map(|&(p, _, c)| (p, c)).collect();
-    for &(p, parent, c) in &procs {
-        // A child must start after its parent; otherwise the parent PID was reused.
-        if let Some(&pc) = created.get(&parent)
-            && pc.is_known()
-            && c.is_known()
-            && pc <= c
-            && p != parent
-        {
-            children.entry(parent).or_default().push((p, c));
-        }
-    }
-    if created.get(&pid) != Some(&create_time) {
+    let initial = list_lineage();
+    if !initial
+        .iter()
+        .any(|&(p, _, c)| p == pid && c == create_time)
+    {
         return Err(ActionError::NotFound.into());
     }
 
-    // Post-order: collect descendants, then reverse so leaves go first.
-    let mut order = Vec::new();
-    let mut stack = vec![(pid, create_time)];
-    while let Some((p, c)) = stack.pop() {
-        order.push((p, c));
-        if let Some(kids) = children.get(&p) {
-            stack.extend(kids.iter().copied());
-        }
-    }
-    let root = order.remove(0);
-
+    // Halt spawning at the root first; RAII resumes automatically if root kill fails or unwinds.
+    let mut root_suspended = try_suspend_for_tree_kill(pid, create_time);
+    let mut visited = HashSet::from([(pid, create_time)]);
+    let mut parents = vec![(pid, create_time)];
     let mut report = TreeKillReport::default();
-    for (p, c) in order.into_iter().rev() {
-        match terminate_one(p, c) {
-            Ok(()) => report.note_outcome(true, false, false),
-            Err(err) => {
-                let (criticality_unknown, service_outdated) = classify_error(&err);
-                report.note_outcome(false, criticality_unknown, service_outdated);
+
+    for sweep in 0..MAX_SWEEPS {
+        let procs = if sweep == 0 && root_suspended.is_none() {
+            initial.clone()
+        } else {
+            list_lineage()
+        };
+        let newly_found = collect_tree_order(&procs, &parents, &mut visited);
+        if newly_found.is_empty() {
+            break;
+        }
+        // Suspend discovered descendants top-down before terminating leaves-first
+        // so intermediate nodes stop spawning while their children are ended.
+        let mut suspended: HashMap<(u32, ProcessBirthMs), SuspendGuard> = HashMap::new();
+        for &(p, c) in &newly_found {
+            if let Some(guard) = try_suspend_for_tree_kill(p, c) {
+                suspended.insert((p, c), guard);
+            }
+        }
+        parents.extend(newly_found.iter().copied());
+        for (p, c) in newly_found.into_iter().rev() {
+            match terminate_one(p, c) {
+                Ok(()) => {
+                    if let Some(mut guard) = suspended.remove(&(p, c)) {
+                        guard.disarm();
+                    }
+                    report.note_outcome(true, false, false);
+                }
+                Err(err) => {
+                    // Dropping the guard resumes the process immediately.
+                    suspended.remove(&(p, c));
+                    let (criticality_unknown, service_outdated) = classify_error(&err);
+                    report.note_outcome(false, criticality_unknown, service_outdated);
+                }
             }
         }
     }
-    terminate_one(root.0, root.1)?;
-    report.terminated += 1;
-    Ok(report)
+
+    match terminate_one(pid, create_time) {
+        Ok(()) => {
+            if let Some(guard) = root_suspended.as_mut() {
+                guard.disarm();
+            }
+            report.terminated += 1;
+            Ok(report)
+        }
+        Err(err) => Err(err),
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -1050,5 +1236,36 @@ mod tests {
             serde_json::to_string(&report).unwrap(),
             r#"{"terminated":2,"failed":3,"criticalityUnknown":1,"serviceOutdated":true}"#
         );
+    }
+
+    #[test]
+    fn collect_tree_order_breaks_same_millisecond_ppid_cycles() {
+        let birth = ProcessBirthMs::from_raw(1_700_000_000_000);
+        // 10 -> 20 -> 30 -> 20 cycle sharing the same 1 ms birth timestamp.
+        let procs = vec![
+            (10, 1, birth),
+            (20, 10, birth),
+            (30, 20, birth),
+            (20, 30, birth),
+        ];
+        let mut visited = HashSet::from([(10, birth)]);
+        let order = super::collect_tree_order(&procs, &[(10, birth)], &mut visited);
+        assert_eq!(order.len(), 2);
+        assert!(order.contains(&(20, birth)));
+        assert!(order.contains(&(30, birth)));
+    }
+
+    #[test]
+    fn collect_tree_order_discovers_orphaned_descendants_of_exited_seeds() {
+        let t0 = ProcessBirthMs::from_raw(1_700_000_000_000);
+        let t1 = ProcessBirthMs::from_raw(1_700_000_000_010);
+        let t2 = ProcessBirthMs::from_raw(1_700_000_000_020);
+        let t3 = ProcessBirthMs::from_raw(1_700_000_000_050);
+        // Intermediate seed 20 (t1) was already killed in sweep 0; its child 30 (t2)
+        // survived, and PID 20 was even recycled later at t3 by an unrelated process.
+        let procs = vec![(10, 1, t0), (30, 20, t2), (20, 1, t3)];
+        let mut visited = HashSet::from([(10, t0), (20, t1)]);
+        let order = super::collect_tree_order(&procs, &[(10, t0), (20, t1)], &mut visited);
+        assert_eq!(order, vec![(30, t2)]);
     }
 }

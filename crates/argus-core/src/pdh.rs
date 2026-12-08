@@ -14,13 +14,22 @@ use crate::util::AlignedBuf;
 // pdh.h; this scaling flag is omitted from the generated Windows bindings.
 const PDH_FMT_NOCAP100: PDH_FMT = PDH_FMT(0x0000_8000);
 const MIN_BUFFER_BYTES: usize = 256 * 1024;
+const MAX_BUFFER_BYTES: usize = 64 * 1024 * 1024;
 /// Spans multiple complete sample ticks across shared counters (`GPU Engine` + up
 /// to three `GPU Process Memory` counters, or `SensorTracker`'s six counters) so
 /// a small counter never shrinks the buffer below its sibling counter's size.
 const SHRINK_WINDOW_READS: u8 = 16;
 
+fn try_prepare_buffer(buf: &mut AlignedBuf, needed: usize) -> Option<bool> {
+    if needed > MAX_BUFFER_BYTES {
+        return None;
+    }
+    buf.try_fit_windowed(needed, MIN_BUFFER_BYTES, SHRINK_WINDOW_READS)
+}
+
+#[cfg(test)]
 fn prepare_buffer(buf: &mut AlignedBuf, needed: usize) -> bool {
-    buf.fit_windowed(needed, MIN_BUFFER_BYTES, SHRINK_WINDOW_READS)
+    try_prepare_buffer(buf, needed).unwrap_or(false)
 }
 
 pub(crate) struct Query(PDH_HQUERY);
@@ -168,7 +177,9 @@ fn formatted_array(
         return false;
     }
     // The items are followed by the instance name strings they point into.
-    prepare_buffer(buf, size as usize);
+    if try_prepare_buffer(buf, size as usize).is_none() {
+        return false;
+    }
     let items = buf.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
     if unsafe { PdhGetFormattedCounterArrayW(counter, format, &mut size, &mut count, Some(items)) }
         != 0

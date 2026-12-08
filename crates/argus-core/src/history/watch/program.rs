@@ -40,6 +40,7 @@ pub(super) struct ProgramWatch {
     state: WatchState,
     last: Option<Instant>,
     last_ts: Option<i64>,
+    prune_retry_at: Option<Instant>,
 }
 
 impl ProgramWatch {
@@ -69,6 +70,7 @@ impl ProgramWatch {
             state: WatchState::Recording,
             last: None,
             last_ts: None,
+            prune_retry_at: None,
         })
     }
 
@@ -89,6 +91,7 @@ impl ProgramWatch {
             state,
             last,
             last_ts,
+            prune_retry_at,
         } = self;
         drop(store);
         move |dir| {
@@ -107,6 +110,7 @@ impl ProgramWatch {
                 state,
                 last,
                 last_ts,
+                prune_retry_at,
             })
         }
     }
@@ -133,6 +137,7 @@ impl ProgramWatch {
             state,
             last: None,
             last_ts: None,
+            prune_retry_at: None,
         })
     }
 
@@ -227,7 +232,16 @@ impl ProgramWatch {
             self.recent_generation = self.recent_generation.wrapping_add(1);
         }
         if !self.active {
-            return self.store.prune(snapshot.timestamp);
+            if self.prune_retry_at.is_some_and(|at| Instant::now() < at) {
+                return Ok(());
+            }
+            let res = self.store.prune(snapshot.timestamp);
+            if res.is_err() {
+                self.prune_retry_at = Some(Instant::now() + Duration::from_secs(60));
+            } else {
+                self.prune_retry_at = None;
+            }
+            return res;
         }
         let result = self.sample(snapshot, cadence);
         if result.is_err() {

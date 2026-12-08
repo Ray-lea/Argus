@@ -121,9 +121,17 @@ impl ByteUnit {
         format_number(format!("{:.1}", bytes / self.multiple(GIGA)))
     }
 
-    /// Memory: tenths of a gigabyte from ten up, hundredths from one, else
-    /// tenths of a megabyte: "12.3 GB", "3.45 GB", "512.0 MB".
+    /// Memory: promotes to terabytes from 1 TB up, then tenths of a gigabyte
+    /// from ten up, hundredths from one, else tenths of a megabyte:
+    /// "1.50 TB", "12.3 GB", "3.45 GB", "512.0 MB".
     pub fn memory_with(self, bytes: f64, format_number: impl FnOnce(String) -> String) -> String {
+        let terabytes = bytes / self.multiple(TERA);
+        if terabytes >= 10. {
+            return self.figure_with(bytes, TERA, 1, format_number);
+        }
+        if terabytes >= 1. {
+            return self.figure_with(bytes, TERA, 2, format_number);
+        }
         let gigabytes = bytes / self.multiple(GIGA);
         if gigabytes >= 10. {
             self.figure_with(bytes, GIGA, 1, format_number)
@@ -162,7 +170,8 @@ impl ByteUnit {
     }
 
     /// A rate with its unit even when idle: whole kilobytes, then tenths of
-    /// a megabyte and hundredths of a gigabyte: "0 KB/s", "312 KB/s", "1.2 MB/s".
+    /// a megabyte and hundredths of a gigabyte or terabyte: "0 KB/s", "312 KB/s",
+    /// "1.2 MB/s", "1.25 TB/s".
     pub fn rate_shown_with(
         self,
         bytes: f64,
@@ -182,11 +191,17 @@ impl ByteUnit {
                 bytes / self.multiple(MEGA),
                 self.rate_symbol(MEGA)
             ))
-        } else {
+        } else if bytes < self.multiple(TERA) {
             format_number(format!(
                 "{:.2} {}",
                 bytes / self.multiple(GIGA),
                 self.rate_symbol(GIGA)
+            ))
+        } else {
+            format_number(format!(
+                "{:.2} {}",
+                bytes / self.multiple(TERA),
+                self.rate_symbol(TERA)
             ))
         }
     }
@@ -200,9 +215,12 @@ impl ByteUnit {
         }
     }
 
-    /// A processor cache: tenths of a megabyte, else whole kilobytes.
+    /// A processor cache: tenths of a gigabyte from 1 GB up, tenths of a
+    /// megabyte from 1 MB up, else whole kilobytes.
     pub fn cache_with(self, bytes: f64, format_number: impl FnOnce(String) -> String) -> String {
-        if bytes >= self.multiple(MEGA) {
+        if bytes >= self.multiple(GIGA) {
+            self.figure_with(bytes, GIGA, 1, format_number)
+        } else if bytes >= self.multiple(MEGA) {
             self.figure_with(bytes, MEGA, 1, format_number)
         } else {
             self.rounded(bytes, KILO)
@@ -332,5 +350,21 @@ mod tests {
         assert_eq!(ByteUnit::Iec.relabel("888.8 MB/s"), "888.8 MiB/s");
         assert_eq!(ByteUnit::Iec.relabel("8888 KB"), "8888 KiB");
         assert_eq!(ByteUnit::Iec.relabel("888.8 Mbps"), "888.8 Mbps");
+    }
+
+    #[test]
+    fn extreme_terabyte_memory_rates_and_gigabyte_caches_promote_units() {
+        let id = |s: String| s;
+        let tib = GIB * 1024.;
+        assert_eq!(ByteUnit::Traditional.memory_with(1.5 * tib, id), "1.50 TB");
+        assert_eq!(ByteUnit::Traditional.memory_with(12.3 * tib, id), "12.3 TB");
+        assert_eq!(ByteUnit::Iec.memory_with(2. * tib, id), "2.00 TiB");
+        assert_eq!(ByteUnit::Si.memory_with(2e12, id), "2.00 TB");
+        assert_eq!(
+            ByteUnit::Traditional.rate_shown_with(1.25 * tib, id),
+            "1.25 TB/s"
+        );
+        assert_eq!(ByteUnit::Iec.rate_shown_with(2. * tib, id), "2.00 TiB/s");
+        assert_eq!(ByteUnit::Traditional.cache_with(1.5 * GIB, id), "1.5 GB");
     }
 }

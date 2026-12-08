@@ -1072,12 +1072,16 @@ impl DiskStats {
 }
 
 #[cfg(windows)]
+const MAX_RATE_INTERVAL_TICKS: i64 = 35 * 10_000_000;
+
+#[cfg(windows)]
 fn rates(previous: &DISK_PERFORMANCE, now: &DISK_PERFORMANCE) -> Option<Rates> {
     if !valid_performance(previous)
         || !valid_performance(now)
         || previous.StorageDeviceNumber != now.StorageDeviceNumber
         || previous.StorageManagerName != now.StorageManagerName
         || now.QueryTime <= previous.QueryTime
+        || now.QueryTime.saturating_sub(previous.QueryTime) > MAX_RATE_INTERVAL_TICKS
         || now.BytesRead < previous.BytesRead
         || now.BytesWritten < previous.BytesWritten
         || now.IdleTime < previous.IdleTime

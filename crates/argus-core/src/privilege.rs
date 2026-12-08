@@ -7,7 +7,8 @@ use windows::Win32::Security::{
     TOKEN_PRIVILEGES, TOKEN_QUERY, TokenElevation,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, HIGH_PRIORITY_CLASS, OpenProcessToken, SetPriorityClass,
+    GetCurrentProcess, GetCurrentThread, HIGH_PRIORITY_CLASS, OpenProcessToken, SetPriorityClass,
+    SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
 };
 use windows::core::PCWSTR;
 
@@ -77,5 +78,15 @@ fn enable_privilege(name: PCWSTR) -> bool {
 pub fn raise_self_priority() {
     unsafe {
         let _ = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    }
+}
+
+/// Drops a background worker thread one notch below the UI thread inside a
+/// `HIGH_PRIORITY_CLASS` process (base priority 12 vs 13): it still preempts
+/// ordinary (`NORMAL` / `ABOVE_NORMAL`) processes under saturation, while
+/// yielding immediately to Argus's own interactive UI thread.
+pub fn lower_current_thread_priority() {
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     }
 }

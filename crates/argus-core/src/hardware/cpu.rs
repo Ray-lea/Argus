@@ -9,9 +9,9 @@ use windows::Win32::System::Power::{
 };
 #[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
-    GROUP_AFFINITY, GetLogicalProcessorInformationEx, RelationAll, RelationCache, RelationNumaNode,
-    RelationNumaNodeEx, RelationProcessorCore, RelationProcessorPackage,
-    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+    CACHE_RELATIONSHIP, GROUP_AFFINITY, GetLogicalProcessorInformationEx, NUMA_NODE_RELATIONSHIP,
+    PROCESSOR_RELATIONSHIP, RelationAll, RelationCache, RelationNumaNode, RelationNumaNodeEx,
+    RelationProcessorCore, RelationProcessorPackage, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
 };
 #[cfg(windows)]
 use windows::Win32::System::Threading::{
@@ -384,15 +384,30 @@ pub fn cpu_info() -> CpuInfo {
 
     let mut len = 0u32;
     let _ = unsafe { GetLogicalProcessorInformationEx(RelationAll, None, &mut len) };
-    if len == 0 {
-        return info;
+    let mut buf = AlignedBuf::with_capacity(0);
+    let mut ok = false;
+    for _ in 0..4 {
+        if len == 0 || len as usize > 16 * 1024 * 1024 {
+            return info;
+        }
+        let Some(fresh) = AlignedBuf::try_with_capacity(len as usize) else {
+            return info;
+        };
+        buf = fresh;
+        match unsafe {
+            GetLogicalProcessorInformationEx(RelationAll, Some(buf.as_mut_ptr().cast()), &mut len)
+        } {
+            Ok(()) => {
+                ok = true;
+                break;
+            }
+            Err(error)
+                if error.code()
+                    == windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER.to_hresult() => {}
+            Err(_) => return info,
+        }
     }
-    let mut buf = AlignedBuf::with_capacity(len as usize);
-    if unsafe {
-        GetLogicalProcessorInformationEx(RelationAll, Some(buf.as_mut_ptr().cast()), &mut len)
-    }
-    .is_err()
-    {
+    if !ok {
         return info;
     }
 
@@ -401,31 +416,48 @@ pub fn cpu_info() -> CpuInfo {
     let mut l3_masks: Vec<(u16, usize)> = Vec::new();
     let mut numa_masks = BTreeMap::<(u32, u16), usize>::new();
     let mut offset = 0usize;
-    while offset < len as usize {
-        // SAFETY: records are laid out back to back, each `Size` bytes long.
-        let rec = unsafe {
-            &*(buf.as_ptr().add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)
-        };
-        if rec.Size == 0 || rec.Size as usize > len as usize - offset {
+    let total_len = (len as usize).min(buf.len());
+    let header_size = std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Anonymous);
+    while offset + header_size <= total_len {
+        let base_ptr = unsafe { buf.as_ptr().add(offset) };
+        let rec_ptr = base_ptr as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX;
+        if !rec_ptr.is_aligned() {
             break;
         }
-        // GroupCount was reserved (zero) on systems reporting one mask per
-        // cache or NUMA node. Bound the variable array by this record.
-        let masks_in_record = |start: *const GROUP_AFFINITY, groups: u16| {
-            let end = std::ptr::from_ref(rec) as usize + rec.Size as usize;
-            let room = end.saturating_sub(start as usize) / size_of::<GROUP_AFFINITY>();
-            unsafe { std::slice::from_raw_parts(start, usize::from(groups.max(1)).min(room)) }
+        // Read the fixed header fields via raw pointers first so a short trailing
+        // record cannot over-read past `total_len` via a full struct reference.
+        let (relationship, rec_size) = unsafe {
+            (
+                std::ptr::addr_of!((*rec_ptr).Relationship).read(),
+                std::ptr::addr_of!((*rec_ptr).Size).read() as usize,
+            )
         };
-        match rec.Relationship {
+        if rec_size < header_size || rec_size > total_len - offset {
+            break;
+        }
+        let rec_end = base_ptr as usize + rec_size;
+        // GroupCount was reserved (zero) on systems reporting one mask per
+        // cache or NUMA node, while ProcessorCore uses exact GroupCount.
+        let masks_in_record = |start: *const GROUP_AFFINITY, groups: u16, min_groups: u16| {
+            let room = rec_end.saturating_sub(start as usize) / size_of::<GROUP_AFFINITY>();
+            unsafe {
+                std::slice::from_raw_parts(start, usize::from(groups.max(min_groups)).min(room))
+            }
+        };
+        match relationship {
             r if r == RelationProcessorCore => {
-                let p = unsafe { &rec.Anonymous.Processor };
+                let p_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Processor) };
+                if (p_ptr as usize) + size_of::<PROCESSOR_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let p = unsafe { &*p_ptr };
                 let core = info.cores;
                 info.cores += 1;
                 core_classes.push(p.EfficiencyClass);
-                // GroupMask is a variable-length array of GroupCount entries.
-                let masks = unsafe {
-                    std::slice::from_raw_parts(p.GroupMask.as_ptr(), p.GroupCount as usize)
-                };
+                // Derive the flexible-array pointer from the raw record pointer so
+                // provenance covers all GroupCount masks, not only `[GROUP_AFFINITY; 1]`.
+                let masks_ptr = unsafe { std::ptr::addr_of!((*p_ptr).GroupMask) }.cast();
+                let masks = masks_in_record(masks_ptr, p.GroupCount, 0);
                 for m in masks {
                     for bit in 0..usize::BITS as usize {
                         if m.Mask & (1usize << bit) != 0 {
@@ -441,16 +473,23 @@ pub fn cpu_info() -> CpuInfo {
             }
             r if r == RelationProcessorPackage => info.sockets += 1,
             r if r == RelationNumaNode || r == RelationNumaNodeEx => {
-                let node = unsafe { &rec.Anonymous.NumaNode };
-                for mask in masks_in_record(
-                    unsafe { node.Anonymous.GroupMasks.as_ptr() },
-                    node.GroupCount,
-                ) {
+                let node_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.NumaNode) };
+                if (node_ptr as usize) + size_of::<NUMA_NODE_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let node = unsafe { &*node_ptr };
+                let masks_ptr =
+                    unsafe { std::ptr::addr_of!((*node_ptr).Anonymous.GroupMasks) }.cast();
+                for mask in masks_in_record(masks_ptr, node.GroupCount, 1) {
                     *numa_masks.entry((node.NodeNumber, mask.Group)).or_default() |= mask.Mask;
                 }
             }
             r if r == RelationCache => {
-                let cache = unsafe { &rec.Anonymous.Cache };
+                let cache_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Cache) };
+                if (cache_ptr as usize) + size_of::<CACHE_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let cache = unsafe { &*cache_ptr };
                 let size = cache.CacheSize as u64;
                 match cache.Level {
                     1 => info.l1 += size,
@@ -459,17 +498,16 @@ pub fn cpu_info() -> CpuInfo {
                     _ => {}
                 }
                 if cache.Level == 3 {
-                    for m in masks_in_record(
-                        unsafe { cache.Anonymous.GroupMasks.as_ptr() },
-                        cache.GroupCount,
-                    ) {
+                    let masks_ptr =
+                        unsafe { std::ptr::addr_of!((*cache_ptr).Anonymous.GroupMasks) }.cast();
+                    for m in masks_in_record(masks_ptr, cache.GroupCount, 1) {
                         l3_masks.push((m.Group, m.Mask));
                     }
                 }
             }
             _ => {}
         }
-        offset += rec.Size as usize;
+        offset += rec_size;
     }
 
     let mut served = vec![false; core_classes.len()];

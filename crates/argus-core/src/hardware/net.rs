@@ -119,8 +119,12 @@ impl NicTracker {
     }
 
     pub fn sample(&mut self) -> Vec<NicStats> {
+        const MAX_RATE_INTERVAL_SECS: f64 = 35.0;
         let now = Instant::now();
-        let secs = self.last.map(|t| now.duration_since(t).as_secs_f64());
+        let secs = self
+            .last
+            .map(|t| now.saturating_duration_since(t).as_secs_f64())
+            .filter(|&s| s > 0.0 && s <= MAX_RATE_INTERVAL_SECS);
         self.last = Some(now);
 
         if self
@@ -189,7 +193,7 @@ mod ops {
         if filter || row.Type == IF_TYPE_LOOPBACK || row.OperStatus != IfOperStatusUp {
             return false;
         }
-        hardware || row.InOctets + row.OutOctets > 0
+        hardware || row.InOctets.saturating_add(row.OutOctets) > 0
     }
 
     pub(super) fn describe(
@@ -235,9 +239,12 @@ mod ops {
     pub(super) fn adapter_addresses_with_query(
         mut query: impl FnMut(*mut IP_ADAPTER_ADDRESSES_LH, &mut u32) -> u32,
     ) -> HashMap<u64, (Vec<String>, Vec<String>)> {
+        const MAX_ADDR_BYTES: usize = 16 * 1024 * 1024;
         let mut map = HashMap::new();
         let mut size = 16 * 1024u32;
-        let mut buf = AlignedBuf::with_capacity(size as usize);
+        let Some(mut buf) = AlignedBuf::try_with_capacity(size as usize) else {
+            return map;
+        };
         let mut completed = false;
         for _ in 0..3 {
             let err = query(buf.as_mut_ptr().cast(), &mut size);
@@ -246,7 +253,19 @@ mod ops {
                     completed = true;
                     break;
                 }
-                111 => buf.grow_to(size as usize), // ERROR_BUFFER_OVERFLOW
+                111 => {
+                    // ERROR_BUFFER_OVERFLOW
+                    if size as usize > MAX_ADDR_BYTES || buf.len() >= MAX_ADDR_BYTES {
+                        return map;
+                    }
+                    let next = (size as usize)
+                        .max(buf.len().saturating_mul(2))
+                        .min(MAX_ADDR_BYTES);
+                    if next <= buf.len() || !buf.try_grow_to(next) {
+                        return map;
+                    }
+                    size = buf.len() as u32;
+                }
                 _ => return map,
             }
         }

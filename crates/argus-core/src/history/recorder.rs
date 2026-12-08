@@ -2,6 +2,7 @@
 //! sample of the next one arrives. The last ten minutes of samples are
 //! published for the readers (`live`).
 use super::*;
+use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub(super) struct ProcAcc {
@@ -98,6 +99,10 @@ pub struct HistoryRecorder {
     /// and the catalog index of its `gpu.<id>.util` channel. Empty while the
     /// day records fewer than two adapters (`tell_adapters`).
     gpu_adapters: Vec<(u64, u16)>,
+    /// Exponential backoff after open/write errors (e.g. full or read-only
+    /// disk) so `record()` does not repeatedly scan `.hist` and rebuild `.idx`.
+    retry_after: Option<Instant>,
+    io_failures: u32,
 }
 
 /// Adds a sample's GPU use of one process to its sums by adapter: the
@@ -177,6 +182,8 @@ impl HistoryRecorder {
             pending_recording: None,
             measurement: Measurement::default(),
             gpu_adapters: Vec::new(),
+            retry_after: None,
+            io_failures: 0,
             dir,
             file: None,
             window: Window::default(),
@@ -194,6 +201,8 @@ impl HistoryRecorder {
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
+        self.retry_after = None;
+        self.io_failures = 0;
         clear(&self.dir)
     }
 
@@ -236,8 +245,10 @@ impl HistoryRecorder {
             .file
             .as_ref()
             .is_none_or(|f| f.day != slot.div_euclid(DAY_MS))
+            && self.can_retry_io()
             && let Err(error) = self.open(s.timestamp, boot, unbiased_ms())
         {
+            self.note_io_failure();
             crate::diagnostics::file_failure(
                 "history open",
                 &day_path(&self.dir, slot.div_euclid(DAY_MS)),
@@ -428,6 +439,26 @@ impl HistoryRecorder {
         }
     }
 
+    fn can_retry_io(&self) -> bool {
+        self.retry_after.is_none_or(|at| Instant::now() >= at)
+    }
+
+    fn note_io_failure(&mut self) {
+        let backoff = match self.io_failures {
+            0 => Duration::from_secs(5),
+            1 => Duration::from_secs(15),
+            2 => Duration::from_secs(60),
+            _ => Duration::from_secs(300),
+        };
+        self.io_failures = self.io_failures.saturating_add(1);
+        self.retry_after = Some(Instant::now() + backoff);
+    }
+
+    fn note_io_success(&mut self) {
+        self.io_failures = 0;
+        self.retry_after = None;
+    }
+
     fn open(&mut self, ts: i64, boot: i64, awake: i64) -> io::Result<()> {
         let day = ts.div_euclid(DAY_MS);
         if self.file.as_ref().is_some_and(|f| f.day == day) {
@@ -441,6 +472,7 @@ impl HistoryRecorder {
         forget(&self.dir);
         file.marker(1, ts, boot, awake)?;
         self.file = Some(file);
+        self.note_io_success();
         Ok(())
     }
     /// Called by the sampler on enable, including before its first snapshot.
@@ -451,6 +483,7 @@ impl HistoryRecorder {
         rec.boot = Some(boot);
         rec.clock_is_live = true;
         if let Err(e) = rec.open(ts, boot, unbiased_ms()) {
+            rec.note_io_failure();
             crate::diagnostics::file_failure(
                 "history start marker",
                 &day_path(&rec.dir, ts.div_euclid(DAY_MS)),
@@ -465,9 +498,15 @@ impl HistoryRecorder {
         }
         let mut w = std::mem::take(&mut self.window);
         (w.programs, w.program_count) = programs_of(&w.last_names);
+        if self.file.is_none() && !self.can_retry_io() {
+            w.reset();
+            self.window = w;
+            return;
+        }
         match self.write(&w) {
             Ok(false) => (),
             Ok(true) => {
+                self.note_io_success();
                 self.live.frames.push_back(w.start);
                 self.live.previous = Some(Stamp {
                     ts: w.start,
@@ -479,6 +518,7 @@ impl HistoryRecorder {
             }
             Err(error) => {
                 self.file = None;
+                self.note_io_failure();
                 crate::diagnostics::file_failure(
                     "history frame write",
                     &day_path(&self.dir, w.start.div_euclid(DAY_MS)),

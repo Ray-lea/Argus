@@ -196,6 +196,9 @@ impl HardwareTracker {
     pub(crate) fn gpu_adapters(&self) -> GpuAdapters {
         self.gpus.adapters()
     }
+    pub(crate) fn gpu_needs_refresh(&self) -> bool {
+        self.gpus.needs_refresh()
+    }
     /// Enumerates the GPUs again; see `GpuTracker::refresh`.
     pub(crate) fn refresh_gpus(&mut self, unknown: &HashSet<u64>) {
         self.npus.refresh();
