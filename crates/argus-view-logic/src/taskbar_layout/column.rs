@@ -21,8 +21,8 @@
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
-    Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys,
-    label_paint, size_scale, split, value_paint,
+    Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys, label_paint,
+    size_scale, split, value_paint,
 };
 use std::time::Instant;
 

@@ -1239,22 +1239,25 @@ impl Desktop {
         ];
         let desk_color = self.segments(
             "setting-desktopColor",
-            [(ColorMode::System, "default"), (ColorMode::Custom, "custom")]
-                .iter()
-                .map(|&(mode, name)| {
-                    (
-                        label(&format!("components.desktop.color.{name}")),
-                        None,
-                        FrontendAction::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
-                            DesktopMonitorPatch {
-                                value_color_mode: Some(mode),
-                                ..Default::default()
-                            },
-                        )),
-                        monitor.value_color_mode == mode,
-                    )
-                })
-                .collect(),
+            [
+                (ColorMode::System, "default"),
+                (ColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.desktop.color.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                        DesktopMonitorPatch {
+                            value_color_mode: Some(mode),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.value_color_mode == mode,
+                )
+            })
+            .collect(),
             cx,
         );
         let desk_color_pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
@@ -1605,6 +1608,7 @@ impl Desktop {
         let label_color_mode = self.segments(
             "setting-taskbarLabelColor",
             [
+                (ColorMode::Style, "default"),
                 (ColorMode::System, "system"),
                 (ColorMode::Device, "device"),
                 (ColorMode::Custom, "custom"),
@@ -1814,8 +1818,7 @@ impl Desktop {
         ];
         // The box asking a reading's name, over the page: it takes no room.
         let overlays: Vec<AnyElement> = self.naming_layer(window, cx).into_iter().collect();
-        // One row or two on a horizontal taskbar, and device-coloured values,
-        // belong to the labels style alone.
+        // Only labels have a choice of row count.
         if labels {
             cards.push(self.setting_text(
                 "taskbarRows",
@@ -1825,26 +1828,30 @@ impl Desktop {
                 vec![rows],
             ));
         }
-        cards.push(self.setting_text(
-            "taskbarLabelColor",
-            "ThemeIcon",
-            "components.taskbar.labelColor.title",
-            "components.taskbar.labelColor.desc",
-            label_color_pick
-                .into_iter()
-                .chain(std::iter::once(label_color_mode))
-                .collect(),
-        ));
-        cards.push(self.setting_text(
-            "taskbarColor",
-            "ThemeIcon",
-            "components.taskbar.color.title",
-            "components.taskbar.color.desc",
-            value_color_pick
-                .into_iter()
-                .chain(std::iter::once(colored))
-                .collect(),
-        ));
+        cards.push(
+            self.setting_text(
+                "taskbarLabelColor",
+                "ThemeIcon",
+                "components.taskbar.labelColor.title",
+                "components.taskbar.labelColor.desc",
+                label_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(label_color_mode))
+                    .collect(),
+            ),
+        );
+        cards.push(
+            self.setting_text(
+                "taskbarColor",
+                "ThemeIcon",
+                "components.taskbar.color.title",
+                "components.taskbar.color.desc",
+                value_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(colored))
+                    .collect(),
+            ),
+        );
         cards.push(format);
         cards.extend([
             self.setting_text(

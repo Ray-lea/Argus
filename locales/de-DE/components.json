@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Desktopanzeige",
     "desc": "Zeigt die ausgewählten Werte in einem kleinen Fenster auf dem Desktop. Ein Doppelklick öffnet Argus, ein Rechtsklick das Menü.",
+    "color": {
+      "title": "Wertfarbe",
+      "desc": "Farbe für normale Werte. Hohe Werte werden bernsteinfarben, kritische rot.",
+      "default": "Einfarbig",
+      "custom": "Benutzerdefiniert",
+      "pick": "Farbe"
+    },
     "layout": {
       "title": "Darstellung",
       "desc": "Ein Bereich zeigt die Gerätegruppen untereinander; eine Leiste ordnet sie nebeneinander an und bricht bei Platzmangel zwischen den Gruppen um.",
@@ -242,10 +249,32 @@
       "one": "Eine Zeile"
     },
     "color": {
-      "title": "Wertefarbe",
-      "desc": "Werte bei Beschriftungen nutzen standardmäßig die Textfarbe der Taskleiste oder die Gerätefarbe; hohe Werte bleiben bernsteinfarben, kritische rot.",
+      "title": "Wertfarbe",
+      "desc": "Farbe für normale Werte. Hohe Werte werden bernsteinfarben, kritische rot.",
       "ink": "Einfarbig",
-      "tone": "Farbig"
+      "tone": "Gerätefarben",
+      "custom": "Benutzerdefiniert",
+      "pick": "Farbe"
+    },
+    "labelColor": {
+      "title": "Beschriftungsfarbe",
+      "desc": "Farbe für Gerätenamen wie CPU, RAM und GPU. Schwellenwerte ändern ihre Farbe nicht.",
+      "default": "Standard",
+      "system": "Einfarbig",
+      "device": "Gerätefarben",
+      "custom": "Benutzerdefiniert",
+      "pick": "Farbe"
+    },
+    "palette": {
+      "black": "Schwarz (#000000)",
+      "white": "Weiß (#FFFFFF)",
+      "gray": "Dunkelgrau (#333333)",
+      "green": "Grün (#1F9D55)",
+      "mint": "Mint (#4FD18B)",
+      "cyan": "Cyan (#46CFF4)",
+      "amber": "Bernstein (#F4B446)",
+      "pink": "Rosa (#FF7AA8)",
+      "violet": "Violett (#9B8CFF)"
     },
     "size": {
       "title": "Textgröße",
@@ -374,13 +403,9 @@
     },
     "fontWeight": {
       "title": "Schriftstärke",
-      "desc": "Passt die Schriftstärke der Taskleistenanzeige an. Standardmäßig verwenden Beschriftungen 400 und Werte 500. Eine gewählte Stärke gilt für beide.",
-      "auto": "Standard (400/500)",
-      "light": "Leicht (300)",
-      "regular": "Normal (400)",
-      "medium": "Mittel (500)",
-      "semibold": "Halbfett (600)",
-      "bold": "Fett (700)"
+      "desc": "Standard nutzt normale Beschriftungen und mittlere Werte. Fett setzt den gesamten Text der Taskleistenanzeige fett.",
+      "standard": "Standard",
+      "bold": "Fett"
     }
   },
   "planned": {

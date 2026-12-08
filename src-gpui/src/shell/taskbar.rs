@@ -1277,14 +1277,14 @@ impl Worker {
             super::taskbar_draw::size_scale(across, scale) * state.look.size.factor(),
         );
         let font_weight = state.look.font_weight;
-        let face_changed = self.painter.as_ref().is_some_and(|painter| {
+        let face_changed = self.painter.as_ref().is_none_or(|painter| {
             painter.chosen != state.font || painter.font_weight != font_weight
         });
         if face_changed
             || self
                 .painter
                 .as_ref()
-                .is_none_or(|painter| painter.font != font || painter.locale_tag != locale_tag)
+                .is_some_and(|painter| painter.font != font || painter.locale_tag != locale_tag)
         {
             if face_changed {
                 self.reserve = Default::default();

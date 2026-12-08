@@ -455,11 +455,7 @@ impl Settings {
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
         let norm_or = |s: &str, fallback: &str| {
             let n = normalize_hex_color(s);
-            if n.is_empty() {
-                fallback.to_owned()
-            } else {
-                n
-            }
+            if n.is_empty() { fallback.to_owned() } else { n }
         };
         self.desktop_monitor.value_color =
             norm_or(&self.desktop_monitor.value_color, DEFAULT_VALUE_COLOR);

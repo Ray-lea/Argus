@@ -29,10 +29,8 @@ thread_local! {
 }
 
 fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
-    gpui_kit::gpui::rgba(
-        (u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF,
-    )
-    .into()
+    gpui_kit::gpui::rgba((u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF)
+        .into()
 }
 
 /// Where the groups were drawn, each by its first reading's key: what the
@@ -224,7 +222,7 @@ fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
 /// none while normal.
 fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
     match level {
-        Level::Normal => VALUE_COLOR.get().map(custom_hsla),
+        Level::Normal => None,
         Level::High => Some(p.heat),
         Level::Critical => Some(p.danger),
     }
@@ -232,7 +230,7 @@ fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
 
 /// A value at `level`: figures and units in its colour when it has one.
 fn leveled(text: &str, level: Level, size: Face, p: &Palette) -> Div {
-    match level_color(level, p) {
+    match level_color(level, p).or_else(|| VALUE_COLOR.get().map(custom_hsla)) {
         Some(color) => value(text, size, color, color),
         None => value(text, size, p.ink, p.muted),
     }

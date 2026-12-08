@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Monitor de escritorio",
     "desc": "Muestra las lecturas elegidas en una pequeña ventana del escritorio. Haga doble clic para abrir Argus o clic derecho para abrir el menú.",
+    "color": {
+      "title": "Color de los valores",
+      "desc": "Color de los valores normales. Los valores altos aparecen en ámbar y los críticos en rojo.",
+      "default": "Monocromo",
+      "custom": "Personalizado",
+      "pick": "Color"
+    },
     "layout": {
       "title": "Disposición",
       "desc": "Un panel apila los grupos de dispositivos; una franja los dispone en horizontal y salta de línea entre grupos si falta espacio.",
@@ -243,9 +250,31 @@
     },
     "color": {
       "title": "Color de los valores",
-      "desc": "En Etiquetas, los valores usan el color del texto de la barra de forma predeterminada o el color de cada dispositivo; los valores altos siguen en ámbar y los críticos, en rojo.",
-      "ink": "Un color",
-      "tone": "Color"
+      "desc": "Color de los valores normales. Los valores altos aparecen en ámbar y los críticos en rojo.",
+      "ink": "Monocromo",
+      "tone": "Por dispositivo",
+      "custom": "Personalizado",
+      "pick": "Color"
+    },
+    "labelColor": {
+      "title": "Color de las etiquetas",
+      "desc": "Color de las etiquetas de dispositivos como CPU, RAM y GPU. Los umbrales no cambian su color.",
+      "default": "Predeterminado",
+      "system": "Monocromo",
+      "device": "Por dispositivo",
+      "custom": "Personalizado",
+      "pick": "Color"
+    },
+    "palette": {
+      "black": "Negro (#000000)",
+      "white": "Blanco (#FFFFFF)",
+      "gray": "Gris oscuro (#333333)",
+      "green": "Verde (#1F9D55)",
+      "mint": "Menta (#4FD18B)",
+      "cyan": "Cian (#46CFF4)",
+      "amber": "Ámbar (#F4B446)",
+      "pink": "Rosa (#FF7AA8)",
+      "violet": "Violeta (#9B8CFF)"
     },
     "size": {
       "title": "Tamaño del texto",
@@ -377,13 +406,9 @@
     },
     "fontWeight": {
       "title": "Grosor del texto",
-      "desc": "Ajusta el grosor del texto del monitor de la barra de tareas. Por defecto, las etiquetas usan 400 y los valores usan 500. El grosor elegido se aplica a ambos.",
-      "auto": "Predeterminado (400/500)",
-      "light": "Fino (300)",
-      "regular": "Normal (400)",
-      "medium": "Medio (500)",
-      "semibold": "Seminegrita (600)",
-      "bold": "Negrita (700)"
+      "desc": "Estándar usa etiquetas de grosor normal y valores de grosor medio. Negrita aplica ese grosor a todo el texto del monitor.",
+      "standard": "Estándar",
+      "bold": "Negrita"
     }
   },
   "planned": {

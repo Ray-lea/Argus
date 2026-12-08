@@ -639,6 +639,7 @@ impl ValueFormat {
 pub enum ColorMode {
     #[default]
     System,
+    Style,
     Device,
     Custom,
 }
@@ -646,6 +647,7 @@ pub enum ColorMode {
 impl From<String> for ColorMode {
     fn from(name: String) -> Self {
         match name.as_str() {
+            "style" => ColorMode::Style,
             "device" => ColorMode::Device,
             "custom" => ColorMode::Custom,
             _ => ColorMode::System,
@@ -657,6 +659,7 @@ impl From<ColorMode> for String {
     fn from(mode: ColorMode) -> Self {
         match mode {
             ColorMode::System => "system",
+            ColorMode::Style => "style",
             ColorMode::Device => "device",
             ColorMode::Custom => "custom",
         }
@@ -720,7 +723,7 @@ pub struct TaskbarMonitor {
     pub rows: u8,
     /// Legacy flag kept for backward compatibility; superseded by `value_color_mode`.
     pub colored: bool,
-    /// How taskbar labels are colored (`system`, `device`, `custom`).
+    /// How taskbar labels are colored (`style`, `system`, `device`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color_mode: ColorMode,
     /// Custom `#RRGGBB` color for labels when `label_color_mode` is `custom`.
@@ -831,7 +834,7 @@ impl Default for TaskbarMonitor {
             font_weight: 0,
             rows: 2,
             colored: false,
-            label_color_mode: ColorMode::Device,
+            label_color_mode: ColorMode::Style,
             label_color: DEFAULT_LABEL_COLOR.to_owned(),
             value_color_mode: ColorMode::System,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),

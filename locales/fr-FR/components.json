@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Moniteur de bureau",
     "desc": "Affiche les mesures choisies dans une petite fenêtre sur le bureau. Double-cliquez pour ouvrir Argus et cliquez avec le bouton droit pour ouvrir le menu.",
+    "color": {
+      "title": "Couleur des valeurs",
+      "desc": "Couleur des valeurs normales. Les valeurs élevées sont en ambre et les valeurs critiques en rouge.",
+      "default": "Monochrome",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
     "layout": {
       "title": "Disposition",
       "desc": "Un panneau empile les groupes de périphériques ; une bande les dispose horizontalement et passe à la ligne entre les groupes si la place manque.",
@@ -243,9 +250,31 @@
     },
     "color": {
       "title": "Couleur des valeurs",
-      "desc": "Dans Étiquettes, les valeurs prennent par défaut la couleur du texte de la barre, ou celle de l’appareil ; les valeurs élevées restent ambre, et les valeurs critiques rouges.",
-      "ink": "Unie",
-      "tone": "Couleur"
+      "desc": "Couleur des valeurs normales. Les valeurs élevées sont en ambre et les valeurs critiques en rouge.",
+      "ink": "Monochrome",
+      "tone": "Par périphérique",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
+    "labelColor": {
+      "title": "Couleur des libellés",
+      "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
+      "default": "Par défaut",
+      "system": "Monochrome",
+      "device": "Par périphérique",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
+    "palette": {
+      "black": "Noir (#000000)",
+      "white": "Blanc (#FFFFFF)",
+      "gray": "Gris foncé (#333333)",
+      "green": "Vert (#1F9D55)",
+      "mint": "Menthe (#4FD18B)",
+      "cyan": "Cyan (#46CFF4)",
+      "amber": "Ambre (#F4B446)",
+      "pink": "Rose (#FF7AA8)",
+      "violet": "Violet (#9B8CFF)"
     },
     "size": {
       "title": "Taille du texte",
@@ -377,13 +406,9 @@
     },
     "fontWeight": {
       "title": "Graisse du texte",
-      "desc": "Règle la graisse du texte du moniteur de la barre des tâches. Par défaut, les libellés utilisent 400 et les valeurs 500. La graisse choisie s’applique aux deux.",
-      "auto": "Par défaut (400/500)",
-      "light": "Léger (300)",
-      "regular": "Normal (400)",
-      "medium": "Moyen (500)",
-      "semibold": "Demi-gras (600)",
-      "bold": "Gras (700)"
+      "desc": "Standard utilise des libellés de graisse normale et des valeurs de graisse moyenne. Gras s’applique à tout le texte du moniteur.",
+      "standard": "Standard",
+      "bold": "Gras"
     }
   },
   "planned": {

@@ -635,7 +635,7 @@ impl Default for Look {
             size: TaskbarSize::default(),
             rows: 2,
             colored: false,
-            label_color_mode: ColorMode::Device,
+            label_color_mode: ColorMode::Style,
             label_color: [0, 0, 0],
             value_color_mode: ColorMode::System,
             value_color: [0x1F, 0x9D, 0x55],
@@ -647,8 +647,7 @@ impl Default for Look {
 
 impl From<&TaskbarMonitor> for Look {
     fn from(monitor: &TaskbarMonitor) -> Self {
-        let value_color_mode = if monitor.colored && monitor.value_color_mode == ColorMode::System
-        {
+        let value_color_mode = if monitor.colored && monitor.value_color_mode == ColorMode::System {
             ColorMode::Device
         } else {
             monitor.value_color_mode
@@ -782,13 +781,11 @@ pub(super) fn label_paint(look: Look, tone: Tone, default_ink: bool) -> (Paint, 
     match look.label_color_mode {
         ColorMode::System => (Paint::Ink, Shade::Full),
         ColorMode::Custom => (Paint::Custom(look.label_color), Shade::Full),
-        ColorMode::Device => {
-            if default_ink || tone == Tone::Plain {
-                (Paint::Ink, Shade::Name)
-            } else {
-                (Paint::Tone(tone), Shade::Full)
-            }
+        ColorMode::Style if default_ink => (Paint::Ink, Shade::Name),
+        ColorMode::Style | ColorMode::Device if tone != Tone::Plain => {
+            (Paint::Tone(tone), Shade::Full)
         }
+        ColorMode::Style | ColorMode::Device => (Paint::Ink, Shade::Name),
     }
 }
 
@@ -802,7 +799,7 @@ pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
         look.value_color_mode
     };
     match effective_mode {
-        ColorMode::System => Paint::Ink,
+        ColorMode::System | ColorMode::Style => Paint::Ink,
         ColorMode::Device if tone != Tone::Plain => Paint::Tone(tone),
         ColorMode::Device => Paint::Ink,
         ColorMode::Custom => Paint::Custom(look.value_color),
@@ -2412,6 +2409,28 @@ mod tests {
             tiles.tiles[0].rect[3] - tiles.tiles[0].rect[1]
                 > medium_tiles.tiles[0].rect[3] - medium_tiles.tiles[0].rect[1]
         );
+    }
+
+    #[test]
+    fn device_colored_labels_apply_to_curves_and_capsules() {
+        use argus_core::monitors::ColorMode;
+
+        let groups = [single("CPU", "1%")];
+        for style in [Style::Curves, Style::Capsules] {
+            let previous = look(style);
+            let colored = Look {
+                label_color_mode: ColorMode::Device,
+                ..previous
+            };
+            for (look, expected) in [(previous, Paint::Ink), (colored, Paint::Tone(Tone::Cpu))] {
+                let horizontal = lay_out(&groups, 48, 1., look, &Even, None);
+                let vertical = super::lay_out_column(&groups, 48, 1., look, &Even, None, 240);
+                for layout in [horizontal, vertical] {
+                    let label = layout.runs.iter().find(|run| run.text == "CPU").unwrap();
+                    assert_eq!(label.paint, expected);
+                }
+            }
+        }
     }
 
     #[test]

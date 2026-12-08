@@ -1059,7 +1059,10 @@ mod tests {
                 .map(|value| unsafe { painter.format(16, value).unwrap().GetFontWeight().0 })
         };
         assert_eq!(weights(&default), [400, 500]);
-        for weight in [300, 400, 500, 600, 700] {
+        for weight in argus_core::monitors::TASKBAR_FONT_WEIGHTS
+            .into_iter()
+            .filter(|&weight| weight != 0)
+        {
             let painter = Painter::new(16, "", weight).unwrap();
             assert_eq!(weights(&painter), [i32::from(weight); 2]);
         }
