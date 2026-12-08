@@ -4,6 +4,7 @@
 //! settings, and the limits that colour their readings one of their own
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
+mod color_picker;
 mod names;
 mod swap;
 mod thresholds;
@@ -19,21 +20,8 @@ use crate::frontend::monitors::{
 };
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
-use crate::frontend::widgets::{Field, Tone};
-use argus_core::monitors::{normalize_hex_color, parse_hex_color};
-use std::rc::Rc;
-
-const COLOR_PRESETS: [(&str, &str); 9] = [
-    ("#000000", "black"),
-    ("#FFFFFF", "white"),
-    ("#333333", "gray"),
-    ("#1F9D55", "green"),
-    ("#4FD18B", "mint"),
-    ("#46CFF4", "cyan"),
-    ("#3B82F6", "blue"),
-    ("#FF7AA8", "pink"),
-    ("#9B8CFF", "violet"),
-];
+use crate::frontend::state::ColorTarget;
+use crate::frontend::widgets::Tone;
 use crate::settings::{
     DeskLayout, DeskStyle, MONITOR_OPACITIES, Metric, Reading, TaskbarStyle, TrayIcon, TrayMenu,
 };
@@ -1264,21 +1252,10 @@ impl Desktop {
             cx,
         );
         let desk_color_pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
-            self.color_picker_row(
-                "components-desktop-value-color",
+            self.color_swatch_button(
+                ColorTarget::DesktopValue,
                 label("components.desktop.color.pick"),
                 &monitor.value_color,
-                |this, hex, window, cx| {
-                    this.desk_look(
-                        DesktopMonitorPatch {
-                            value_color: Some(hex),
-                            ..Default::default()
-                        },
-                        window,
-                        cx,
-                    );
-                },
-                window,
                 cx,
             )
         });
@@ -1616,21 +1593,10 @@ impl Desktop {
             cx,
         );
         let label_color_pick = (monitor.label_color_mode == ColorMode::Custom).then(|| {
-            self.color_picker_row(
-                "components-taskbar-label-color",
+            self.color_swatch_button(
+                ColorTarget::TaskbarLabel,
                 label("components.taskbar.labelColor.pick"),
                 &monitor.label_color,
-                |this, hex, window, cx| {
-                    this.change_monitor(
-                        crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                            label_color: Some(hex),
-                            ..Default::default()
-                        }),
-                        window,
-                        cx,
-                    );
-                },
-                window,
                 cx,
             )
         });
@@ -1664,21 +1630,10 @@ impl Desktop {
             cx,
         );
         let value_color_pick = (value_mode == ColorMode::Custom).then(|| {
-            self.color_picker_row(
-                "components-taskbar-value-color",
+            self.color_swatch_button(
+                ColorTarget::TaskbarValue,
                 label("components.taskbar.color.pick"),
                 &monitor.value_color,
-                |this, hex, window, cx| {
-                    this.change_monitor(
-                        crate::frontend::monitors::MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                            value_color: Some(hex),
-                            ..Default::default()
-                        }),
-                        window,
-                        cx,
-                    );
-                },
-                window,
                 cx,
             )
         });
@@ -1789,7 +1744,11 @@ impl Desktop {
             style,
         ];
         // The box asking a reading's name, over the page: it takes no room.
-        let overlays: Vec<AnyElement> = self.naming_layer(window, cx).into_iter().collect();
+        let overlays: Vec<AnyElement> = self
+            .naming_layer(window, cx)
+            .into_iter()
+            .chain(self.color_picker_layer(window, cx))
+            .collect();
         // Only labels have a choice of row count.
         if labels {
             cards.push(self.setting_text(
@@ -2019,114 +1978,6 @@ impl Desktop {
             "components.tray.moved.desc",
             vec![open],
         )
-    }
-
-    fn hex_color_input(
-        &mut self,
-        key: &str,
-        current: &str,
-        on_commit: Rc<dyn Fn(&mut Self, String, &mut Window, &mut Context<Self>)>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Entity<InputState> {
-        if let Some(input) = self.overlay.inputs.get(key).cloned() {
-            if !input.read(cx).focus_handle(cx).is_focused(window)
-                && input.read(cx).value() != current
-            {
-                let value = current.to_owned();
-                input.update(cx, |state, cx| state.set_value(value, window, cx));
-            }
-            return input;
-        }
-        let initial = current.to_owned();
-        let input = cx.new(|cx| {
-            let mut state = InputState::new(window, cx);
-            state.set_value(initial, window, cx);
-            state
-        });
-        self.subscriptions.push(cx.subscribe_in(
-            &input,
-            window,
-            move |this, state, event, window, cx| match event {
-                InputEvent::PressEnter { .. } | InputEvent::Blur => {
-                    let raw = state.read(cx).value().to_string();
-                    let normalized = normalize_hex_color(&raw);
-                    if !normalized.is_empty() {
-                        if raw != normalized {
-                            let text = normalized.clone();
-                            state.update(cx, |s, cx| s.set_value(text, window, cx));
-                        }
-                        on_commit(this, normalized, window, cx);
-                    }
-                    cx.notify();
-                }
-                _ => {}
-            },
-        ));
-        self.overlay.inputs.insert(key.to_owned(), input.clone());
-        input
-    }
-
-    fn color_picker_row(
-        &mut self,
-        id: &str,
-        title: impl Into<SharedString>,
-        current: &str,
-        on_pick: impl Fn(&mut Self, String, &mut Window, &mut Context<Self>) + 'static,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let on_pick: Rc<dyn Fn(&mut Self, String, &mut Window, &mut Context<Self>)> =
-            Rc::new(on_pick);
-        let swatch_bg: Hsla = parse_hex_color(current)
-            .map(|[r, g, b]| {
-                gpui_kit::gpui::rgba(
-                    (u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF,
-                )
-                .into()
-            })
-            .unwrap_or(self.nav.palette.control_face);
-        let swatch = div()
-            .size(px(18.))
-            .flex_none()
-            .rounded(px(4.))
-            .border_1()
-            .border_color(self.nav.palette.stroke_strong)
-            .bg(swatch_bg);
-        let pick_cb = on_pick.clone();
-        let select = self.select(
-            id.to_owned(),
-            title,
-            COLOR_PRESETS
-                .iter()
-                .map(|(_, key)| label(&format!("components.taskbar.palette.{key}")))
-                .collect(),
-            COLOR_PRESETS.iter().position(|(hex, _)| *hex == current),
-            false,
-            move |this, index, window, cx| {
-                pick_cb(this, COLOR_PRESETS[index].0.to_owned(), window, cx);
-            },
-            cx,
-        );
-        let input_key = format!("color-hex-{id}");
-        let input = self.hex_color_input(&input_key, current, on_pick, window, cx);
-        let hex_box = div().w(px(86.)).flex_none().child(self.text_field(
-            &input,
-            widgets::input(&input),
-            Field::Boxed,
-            "#RRGGBB".into(),
-            true,
-            window,
-            cx,
-        ));
-        div()
-            .flex()
-            .items_center()
-            .gap(px(6.))
-            .child(swatch)
-            .child(select)
-            .child(hex_box)
-            .into_any_element()
     }
 }
 

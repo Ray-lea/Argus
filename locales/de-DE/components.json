@@ -264,17 +264,6 @@
       "custom": "Benutzerdefiniert",
       "pick": "Farbe"
     },
-    "palette": {
-      "black": "Schwarz (#000000)",
-      "white": "Weiß (#FFFFFF)",
-      "gray": "Dunkelgrau (#333333)",
-      "green": "Grün (#1F9D55)",
-      "mint": "Mint (#4FD18B)",
-      "cyan": "Cyan (#46CFF4)",
-      "blue": "Blau (#3B82F6)",
-      "pink": "Rosa (#FF7AA8)",
-      "violet": "Violett (#9B8CFF)"
-    },
     "size": {
       "title": "Textgröße",
       "desc": "Größe von Text, Kurvenkacheln und Kapseln auf der Taskleiste für alle vier Stile.",

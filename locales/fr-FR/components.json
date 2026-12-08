@@ -264,17 +264,6 @@
       "custom": "Personnalisé",
       "pick": "Couleur"
     },
-    "palette": {
-      "black": "Noir (#000000)",
-      "white": "Blanc (#FFFFFF)",
-      "gray": "Gris foncé (#333333)",
-      "green": "Vert (#1F9D55)",
-      "mint": "Menthe (#4FD18B)",
-      "cyan": "Cyan (#46CFF4)",
-      "blue": "Bleu (#3B82F6)",
-      "pink": "Rose (#FF7AA8)",
-      "violet": "Violet (#9B8CFF)"
-    },
     "size": {
       "title": "Taille du texte",
       "desc": "Taille du texte, des tuiles de courbe et des capsules sur la barre des tâches, pour les quatre styles.",
