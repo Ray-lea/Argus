@@ -280,7 +280,15 @@ impl Desktop {
         cx.notify();
     }
 
-    fn close_color_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn close_color_picker(
+        &mut self,
+        submit_input: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if submit_input && let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
+            self.apply_hex_input(&input, false, window, cx);
+        }
         if let Some(picker) = self.overlay.color_picker.take() {
             self.focus_for(anchor_id(picker.target), cx)
                 .focus(window, cx);
@@ -323,7 +331,7 @@ impl Desktop {
                     .color_picker
                     .is_some_and(|open| open.target == target)
                 {
-                    this.close_color_picker(window, cx);
+                    this.close_color_picker(true, window, cx);
                     return;
                 }
                 let current = this.target_hex(target).to_owned();
@@ -521,7 +529,7 @@ impl Desktop {
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
-                    this.close_color_picker(window, cx);
+                    this.close_color_picker(false, window, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -540,13 +548,13 @@ impl Desktop {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _, window, cx| {
-                                this.close_color_picker(window, cx);
+                                this.close_color_picker(true, window, cx);
                             }),
                         )
                         .on_mouse_down(
                             MouseButton::Right,
                             cx.listener(|this, _, window, cx| {
-                                this.close_color_picker(window, cx);
+                                this.close_color_picker(true, window, cx);
                             }),
                         )
                         .on_scroll(|_, _, cx| cx.stop_propagation())
