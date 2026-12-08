@@ -229,6 +229,47 @@ fn classic_bar_remembers_the_minimum_and_refits_when_the_shell_changes_the_band(
 }
 
 #[test]
+fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing() {
+    let mut bar = Fixture::new(false);
+    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+    register(START_CLASS, Some(stand_in_procedure), None);
+    let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
+    let move_start = |x| unsafe {
+        SetWindowPos(
+            start,
+            None,
+            x,
+            0,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+        .unwrap();
+    };
+    let before_start = |bar: &Fixture| {
+        let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+        monitor[0] > rect_of(bar.host).unwrap()[0] && monitor[2] < rect_of(start).unwrap()[0]
+    };
+    bar.refresh();
+    assert!(before_start(&bar));
+    assert_eq!(bar.button_length(), 196);
+
+    // The start button at the taskbar's start: by the tray, in room the
+    // buttons give up.
+    move_start(0);
+    bar.refresh();
+    let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+    assert!(rect_of(bar.buttons).unwrap()[2] < monitor[0]);
+    assert!(bar.button_length() < 196);
+
+    // Centred again: before it, the buttons given their length back.
+    move_start(400);
+    bar.refresh();
+    assert!(before_start(&bar));
+    assert_eq!(bar.button_length(), 196);
+}
+
+#[test]
 fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
     let mut bar = Fixture::new(false);
     let strip = unsafe { GetParent(bar.buttons) }.unwrap();

@@ -29,7 +29,9 @@
 //! give the space before the tray to the task buttons (`MSTaskSwWClass`).
 //! The monitor shortens them by its own length and gives it back when it goes.
 //! The shell may lengthen them again when a window opens; the next check
-//! shortens them once more.
+//! shortens them once more. Asked for the taskbar's start, the monitor takes
+//! the free space before a classic start button centred with the buttons
+//! (StartAllBack), where there is one, and leaves the buttons as they are.
 //!
 //! A test instance never touches the shell: its monitor attaches to a
 //! stand-in taskbar of its own, shown at the bottom of the z-order without
@@ -39,6 +41,7 @@
 mod classic;
 #[cfg(test)]
 mod classic_tests;
+mod flags;
 
 use super::taskbar_draw::{
     Glow, Group, Layout, Look, PaintScratch, Painter, Reserve, Spot, block_of, lay_out_column,
@@ -50,6 +53,7 @@ use crate::settings::{TaskbarPlace, ValueFormat};
 use argus_view_logic::reading_card::Device;
 use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
+use flags::ShellFlags;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -439,8 +443,11 @@ struct Worker {
     classic: ClassicSpace,
     /// How wide the capsules' values have been lately.
     reserve: WidthReserve,
-    /// Cached `(centred, widgets)` shell flags, refreshed on `WM_SETTINGCHANGE`.
-    shell_flags: Option<(bool, bool)>,
+    /// The shell's `(centred, widgets)` taskbar settings, read again when
+    /// they change.
+    shell_flags: ShellFlags,
+    /// Where the log last said the monitor lies (`note_place`).
+    noted: Option<String>,
     /// State revision and geometry of the last full layout pass.
     applied_revision: Option<u64>,
     distinct_revisions: u64,
@@ -552,13 +559,16 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
         return;
     };
     unsafe {
-        // An elevated Argus still hears the shell restart.
-        let _ = ChangeWindowMessageFilterEx(
-            control,
+        // An elevated Argus still hears the shell restart, and the settings
+        // and displays change: the filter drops these from a process of
+        // lower integrity, the shell's among them.
+        for message in [
             super::taskbar_created_message(),
-            MSGFLT_ALLOW,
-            None,
-        );
+            WM_SETTINGCHANGE,
+            WM_DISPLAYCHANGE,
+        ] {
+            let _ = ChangeWindowMessageFilterEx(control, message, MSGFLT_ALLOW, None);
+        }
         SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
     }
     shared.control.store(control.0 as isize, Ordering::Release);
@@ -625,7 +635,7 @@ unsafe extern "system" fn control_procedure(
                 super::displays::forget();
             }
             with_worker(|worker| {
-                worker.shell_flags = None;
+                worker.shell_flags.forget();
                 worker.classic.settings_changed();
                 worker.applied_revision = None;
                 worker.last_geometry = None;
@@ -773,7 +783,8 @@ impl Worker {
             under: None,
             classic: ClassicSpace::default(),
             reserve: WidthReserve::default(),
-            shell_flags: None,
+            shell_flags: ShellFlags::default(),
+            noted: None,
             applied_revision: None,
             distinct_revisions: 0,
             reserve_dirty_until: None,
@@ -1099,6 +1110,7 @@ impl Worker {
         self.hide();
         self.classic = ClassicSpace::default();
         self.painter = None;
+        self.noted = None;
         self.set_cut(&[]);
     }
 
@@ -1171,12 +1183,40 @@ impl Worker {
     }
 
     fn shell_flags(&mut self) -> (bool, bool) {
-        *self.shell_flags.get_or_insert_with(|| {
-            (
-                explorer_flag(w!("TaskbarAl")).unwrap_or(true),
-                widgets_shown(),
-            )
-        })
+        self.shell_flags.get()
+    }
+
+    /// Logs where the monitor lies on what kind of taskbar, when that
+    /// changed (`side`: the room's end it lies at, or none without room),
+    /// so that a report of a misplaced monitor says which layout it took.
+    fn note_place(&mut self, geometry: &Geometry, place: TaskbarPlace, side: Option<bool>) {
+        let taskbar = match (geometry.classic_buttons.is_some(), geometry.windows11) {
+            (true, _) => "classic",
+            (false, true) => "windows11",
+            (false, false) => "unrecognised",
+        };
+        let asked = match place {
+            TaskbarPlace::Tray => "tray",
+            TaskbarPlace::Start => "start",
+        };
+        let side = match side {
+            Some(true) => "tray",
+            Some(false) => "start",
+            None => "none (no room)",
+        };
+        let noted = format!(
+            "taskbar={taskbar}; vertical={}; centred={}; widgets={}; start_button={}; \
+             tray={}; place={asked}; placed={side}",
+            geometry.vertical(),
+            geometry.centred,
+            geometry.widgets,
+            geometry.start.is_some(),
+            geometry.tray.is_some(),
+        );
+        if self.noted.as_deref() != Some(noted.as_str()) {
+            log::info!(target: "argus_taskbar", "taskbar monitor layout: {noted}");
+            self.noted = Some(noted);
+        }
     }
 
     /// Lays the monitor out, places it and draws it as the state, the
@@ -1316,19 +1356,24 @@ impl Worker {
             (layout.width > 0 && layout.height > 0).then_some(layout)
         };
         let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
-            if let Some(buttons) = geometry.classic_buttons {
-                return self.classic.place(buttons, &geometry, room, &mut fit);
+            if room.narrows
+                && let Some(buttons) = geometry.classic_buttons
+            {
+                let (layout, at) = self.classic.place(buttons, &geometry, room, &mut fit)?;
+                return Some((layout, at, room.at_end));
             }
-            self.classic.clear();
             let layout = fit(room.end - room.start)?;
+            // Free space: the classic buttons, narrowed for another room
+            // before, get their length back.
+            self.classic.clear();
             let at = room.at(if vertical {
                 layout.height
             } else {
                 layout.width
             });
-            Some((layout, at))
+            Some((layout, at, room.at_end))
         });
-        let Some((layout, at)) = found else {
+        let Some((layout, at, at_end)) = found else {
             // No room for a reading: every one is cut.
             let all = state
                 .groups
@@ -1338,8 +1383,10 @@ impl Worker {
                 .collect::<Vec<_>>();
             self.set_cut(&all);
             self.hide();
+            self.note_place(&geometry, state.place, None);
             return;
         };
+        self.note_place(&geometry, state.place, Some(at_end));
         self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
@@ -1752,12 +1799,15 @@ fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {
 
 /// Room along the taskbar: from `start` to `end` in its client pixels
 /// (across a horizontal taskbar, down a vertical one); the monitor lies at
-/// its end (by the tray) when `at_end`, else at its start.
+/// its end (by the tray) when `at_end`, else at its start. A room that
+/// `narrows` is the classic task buttons' own, made by narrowing them
+/// (`ClassicSpace`); the others are free space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Room {
     pub start: i32,
     pub end: i32,
     pub at_end: bool,
+    pub narrows: bool,
 }
 
 impl Room {
@@ -1779,7 +1829,10 @@ impl Room {
 /// buttons lie about the taskbar's middle as far as the tray lets them, as
 /// long a space after them as before them from the start button on, none
 /// once the tray pushes them. Otherwise by the tray, past the start button
-/// (classic task buttons are narrowed within this room).
+/// (classic task buttons are narrowed within this room); on a classic
+/// taskbar whose start button lies away from the taskbar's start (as
+/// StartAllBack centres it with the buttons), `TaskbarPlace::Start` tries
+/// the free space before the start button first.
 /// Without the start button known, a room reaches the tray, or the
 /// taskbar's start.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
@@ -1809,21 +1862,35 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
         .start
         .map(|start| (start[axis] - from, start[axis + 2] - from));
     if !(geometry.windows11 && geometry.centred) {
-        return vec![Room {
+        let classic = geometry.classic_buttons.is_some();
+        let by_tray = Room {
             start: start.map_or(0, |(_, end)| end + gap),
             end: tray - widgets,
             at_end: true,
-        }];
+            narrows: classic,
+        };
+        let before_start = start
+            .filter(|_| classic && place == TaskbarPlace::Start)
+            .map(|(start, _)| Room {
+                start: gap,
+                end: start - gap,
+                at_end: false,
+                narrows: false,
+            })
+            .filter(|room| room.end > room.start);
+        return before_start.into_iter().chain([by_tray]).collect();
     }
     let before = Room {
         start: gap + widgets,
         end: start.map_or(tray, |(start, _)| start - gap),
         at_end: false,
+        narrows: false,
     };
     let after = Room {
         start: start.map_or(0, |(start, _)| length - start + gap),
         end: tray,
         at_end: true,
+        narrows: false,
     };
     if place == TaskbarPlace::Start {
         vec![before, after]
@@ -1891,84 +1958,12 @@ fn windows11() -> bool {
     super::os_build().is_some_and(|build| build >= 22000)
 }
 
-/// A DWORD value; none when unset.
-fn registry_dword(
-    hive: windows::Win32::System::Registry::HKEY,
-    key: PCWSTR,
-    name: PCWSTR,
-) -> Option<u32> {
-    use windows::Win32::System::Registry::*;
-    let mut value = 0u32;
-    let mut bytes = 4;
-    unsafe {
-        RegGetValueW(
-            hive,
-            key,
-            name,
-            RRF_RT_REG_DWORD,
-            None,
-            Some((&raw mut value).cast()),
-            Some(&mut bytes),
-        )
-        .ok()
-        .ok()?;
-    }
-    Some(value)
-}
-
-/// A DWORD of the shell's taskbar settings, as a flag; none when unset.
-fn explorer_flag(name: PCWSTR) -> Option<bool> {
-    registry_dword(
-        windows::Win32::System::Registry::HKEY_CURRENT_USER,
-        w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"),
-        name,
-    )
-    .map(|value| value != 0)
-}
-
-/// Whether the taskbar's setting (`TaskbarDa`, none when never changed)
-/// and the "Allow widgets" group policy (`AllowNewsAndInterests`, none when
-/// not configured) leave the widgets button showing. The policy disabled
-/// hides the button but leaves the setting as it was, and greys it out in
-/// Settings; enabled, it lets the setting decide.
-fn widgets_allowed(setting: Option<bool>, policy: Option<u32>) -> bool {
-    setting != Some(false) && policy != Some(0)
-}
-
-/// Whether the taskbar shows the widgets button: allowed by the setting and
-/// the group policy, with the widgets installed. Whether they are installed
-/// is looked up once.
-fn widgets_shown() -> bool {
-    static INSTALLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let policy = registry_dword(
-        windows::Win32::System::Registry::HKEY_LOCAL_MACHINE,
-        w!(r"SOFTWARE\Policies\Microsoft\Dsh"),
-        w!("AllowNewsAndInterests"),
-    );
-    widgets_allowed(explorer_flag(w!("TaskbarDa")), policy)
-        && *INSTALLED.get_or_init(|| {
-            std::env::var_os("LOCALAPPDATA").is_some_and(|local| {
-                std::path::Path::new(&local)
-                    .join("Packages")
-                    .read_dir()
-                    .is_ok_and(|mut packages| {
-                        packages.any(|entry| {
-                            entry.is_ok_and(|entry| {
-                                entry
-                                    .file_name()
-                                    .to_string_lossy()
-                                    .starts_with("MicrosoftWindows.Client.WebExperience")
-                            })
-                        })
-                    })
-            })
-        })
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Geometry, Room, rooms, widgets_allowed};
+    use super::flags::widgets_allowed;
+    use super::{Geometry, Room, rooms};
     use crate::settings::TaskbarPlace;
+    use windows::Win32::Foundation::HWND;
 
     #[test]
     fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
@@ -2192,11 +2187,13 @@ mod tests {
             start: 4,
             end: 792,
             at_end: false,
+            narrows: false,
         };
         let after = Room {
             start: 2560 - 796 + 4,
             end: 2043,
             at_end: true,
+            narrows: false,
         };
         assert_eq!(rooms(&g, TaskbarPlace::Start), [before, after]);
         assert_eq!(rooms(&g, TaskbarPlace::Tray), [after, before]);
@@ -2214,7 +2211,61 @@ mod tests {
             [Room {
                 start: 61,
                 end: 2043,
-                at_end: true
+                at_end: true,
+                narrows: false,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_classic_taskbar_narrows_its_buttons_or_takes_the_space_before_a_centred_start_button() {
+        let classic = HWND(std::ptr::dangling_mut());
+        let g = Geometry {
+            windows11: false,
+            centred: false,
+            classic_buttons: Some((classic, classic)),
+            start: Some([0, 1392, 48, 1440]),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 52,
+            end: 2043,
+            at_end: true,
+            narrows: true,
+        };
+        // The start button at the taskbar's start: by the tray whatever the
+        // place, in room the buttons give up.
+        assert_eq!(rooms(&g, TaskbarPlace::Tray), [by_tray]);
+        assert_eq!(rooms(&g, TaskbarPlace::Start), [by_tray]);
+        // Centred with the buttons (StartAllBack): the space before it is
+        // free, tried first when the place asks for the start.
+        let centred = Geometry {
+            start: Some([900, 1392, 948, 1440]),
+            ..g
+        };
+        let by_tray = Room {
+            start: 952,
+            ..by_tray
+        };
+        let before = Room {
+            start: 4,
+            end: 896,
+            at_end: false,
+            narrows: false,
+        };
+        assert_eq!(rooms(&centred, TaskbarPlace::Start), [before, by_tray]);
+        assert_eq!(rooms(&centred, TaskbarPlace::Tray), [by_tray]);
+        assert_eq!(place(&centred, 200, TaskbarPlace::Start), Some(4));
+        // Windows 10 without its buttons found: by the tray, nothing narrowed.
+        let unknown = Geometry {
+            classic_buttons: None,
+            ..centred
+        };
+        assert_eq!(
+            rooms(&unknown, TaskbarPlace::Start),
+            [Room {
+                narrows: false,
+                ..by_tray
             }]
         );
     }
@@ -2235,6 +2286,7 @@ mod tests {
             start: 4,
             end: 157,
             at_end: false,
+            narrows: false,
         };
         // No room above the tray: as much after the buttons as before them
         // would reach past it.
@@ -2242,6 +2294,7 @@ mod tests {
             start: 1440 - 161 + 4,
             end: 920,
             at_end: true,
+            narrows: false,
         };
         assert_eq!(rooms(&g, TaskbarPlace::Start), [top, pushed]);
         assert_eq!(rooms(&g, TaskbarPlace::Tray), [pushed, top]);
@@ -2279,6 +2332,7 @@ mod tests {
             start: 45,
             end: 920 - 48,
             at_end: true,
+            narrows: false,
         };
         assert_eq!(rooms(&from_top, TaskbarPlace::Start), [only]);
         // Another display's taskbar, without a tray, leaves the clock its
@@ -2295,7 +2349,8 @@ mod tests {
             Room {
                 start: 0,
                 end: 1440 - 108,
-                at_end: true
+                at_end: true,
+                narrows: false,
             }
         );
     }
