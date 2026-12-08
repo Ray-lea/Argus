@@ -49,11 +49,11 @@ pub fn identifier() -> &'static str {
 /// `scripts/dev-data.mjs` mirrors this derivation; change both together.
 pub fn development_identifier(workspace: &str) -> String {
     use sha2::{Digest, Sha256};
-    let workspace = if cfg!(windows) {
-        workspace.replace('\\', "/").to_lowercase()
-    } else {
-        workspace.into()
-    };
+    // The same name on every platform, as the test below and the script
+    // expect: Windows paths are case-insensitive and may use either
+    // separator, and lowercasing elsewhere keeps one checkout one profile
+    // whichever system prepares it.
+    let workspace = workspace.replace('\\', "/").to_lowercase();
     let suffix = Sha256::digest(workspace.as_bytes())[..6]
         .iter()
         .map(|byte| format!("{byte:02x}"))
