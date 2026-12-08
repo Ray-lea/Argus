@@ -693,6 +693,9 @@ mod tests {
         lost: Vec<PathBuf>,
         record: Record,
         running: bool,
+        /// Which build the running process loaded, if one runs: the image the
+        /// name held when it started, which a replacement can change under it.
+        running_build: Option<&'static str>,
         /// Whether the SCM runs a failure recovery restart as the service
         /// stops, which starts whatever the registration names at that moment.
         queued_restart: bool,
@@ -741,6 +744,7 @@ mod tests {
                 lost: Vec::new(),
                 record: Record::Unusable(2),
                 running: false,
+                running_build: None,
                 queued_restart: false,
                 restarted: None,
                 held: false,
@@ -835,6 +839,7 @@ mod tests {
         fn stop(&mut self) -> Result<()> {
             self.step("stop", &[])?;
             self.running = false;
+            self.running_build = None;
             // A restart queued for an earlier failure runs at its delay, after
             // the stop as easily as before it, and starts what the
             // registration names at that moment.
@@ -842,16 +847,22 @@ mod tests {
                 let build = self.build();
                 self.restarted = build;
                 self.running = build.is_some();
+                self.running_build = build;
             }
             Ok(())
         }
         fn start(&mut self) -> Result<()> {
             self.started_with.push(self.failure_actions);
             self.step("start", &[])?;
+            // A service already running is as started, whatever it loaded.
+            if self.running {
+                return Ok(());
+            }
             // An image that is not there cannot start.
             match &self.scm {
                 Some(image) if self.files.contains_key(image) => {
                     self.running = true;
+                    self.running_build = self.build();
                     Ok(())
                 }
                 Some(_) => Err(2),
@@ -1006,6 +1017,7 @@ mod tests {
                 "stop",
                 "link argus-service.exe argus-service.old.exe",
                 "rename argus-service.new.exe argus-service.exe",
+                "stop",
                 "start",
                 "registered",
                 "flush",
@@ -1014,6 +1026,7 @@ mod tests {
         );
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("new"));
+        assert_eq!(world.running_build, Some("new"));
         assert!(world.running);
         assert_eq!(world.failure_actions, Some(true));
         // The registration never changed.
@@ -1029,6 +1042,20 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_the_scm_runs_after_the_stop_does_not_leave_the_old_image_running() {
+        let mut world = World::installed(IMAGE, true).restarting_on_stop();
+        world.running = true;
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
+        // The restart ran the image the name held then, and the replacement
+        // takes that name from under it: the process goes on running what it
+        // loaded. An update taking the service as started would report the new
+        // image while that one runs, so it is stopped before the start.
+        assert_eq!(world.restarted, Some("old"));
+        assert_eq!(world.running_build, Some("new"));
+        assert!(world.running);
+    }
+
+    #[test]
     fn a_fixed_image_that_does_not_start_gives_way_to_the_one_before() {
         let mut world = World::installed(IMAGE, true).refusing("start", 1);
         world.running = true;
@@ -1041,6 +1068,7 @@ mod tests {
                 "stop",
                 "link argus-service.exe argus-service.old.exe",
                 "rename argus-service.new.exe argus-service.exe",
+                "stop",
                 "start",
                 "stop",
                 "rename argus-service.old.exe argus-service.exe",

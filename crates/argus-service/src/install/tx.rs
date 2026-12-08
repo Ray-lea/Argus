@@ -245,6 +245,14 @@ fn replace<S: ScmControl + ImageStore>(
             return Err(error);
         }
     };
+    // A restart the SCM queued for a failure before the update cannot be
+    // cancelled, and it runs after the stop above as easily as before it. An
+    // instance it started holds the image the name had then, and the name can
+    // be replaced under it: the process keeps running what it loaded. Nothing
+    // here has started the service yet, so anything up now is that instance,
+    // and it is stopped before the start below: what runs from then on loads
+    // the new image, whether this start begins it or the SCM does.
+    system.stop()?;
     if let Err(error) = system.start() {
         if let Some(backup) = backup {
             system.stop()?;
