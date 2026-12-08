@@ -715,12 +715,12 @@ mod tests {
         // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
-            .filter(|locale| **locale != Locale::TrTr)
+            .filter(|locale| !matches!(locale, Locale::TrTr | Locale::PtBr))
             .map(|locale| {
                 app_commands::website_page("https://argustask.com", *locale, "/download/")
             })
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 1);
+        assert_eq!(pages.len(), Locale::ALL.len() - 2);
         assert_eq!(
             app_commands::website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"

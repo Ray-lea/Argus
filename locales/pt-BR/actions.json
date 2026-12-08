@@ -1,0 +1,301 @@
+{
+  "endAll": "Finalizar tudo",
+  "end": {
+    "title": "Finalizar {name}?",
+    "body": "PID {pid}. Os dados não salvos serão perdidos.",
+    "done": "{name} finalizado.",
+    "failed": "Não foi possível finalizar {name}. {error}",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador. Processos protegidos ainda podem não ser finalizados.",
+      "accessDeniedPrivileged": "O Windows negou a operação, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "notFound": "O processo já foi encerrado.",
+      "critical": "Este é um processo crítico do sistema. Finalizá-lo causaria uma falha no Windows, portanto a ação foi bloqueada.",
+      "refused": "O Argus não permite finalizar este processo.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+      "criticalityUnknown": "Não foi possível verificar se este é um processo crítico do sistema, portanto a ação foi bloqueada."
+    }
+  },
+  "endGroup": {
+    "body": {
+      "one": "{count} processo de {name} será finalizado. Os dados não salvos serão perdidos.",
+      "many": "Todos os {count} processos de {name} serão finalizados. Os dados não salvos serão perdidos.",
+      "other": "Todos os {count} processos de {name} serão finalizados. Os dados não salvos serão perdidos."
+    },
+    "done": {
+      "one": "{count} processo de {name} finalizado.",
+      "many": "{count} processos de {name} finalizados.",
+      "other": "{count} processos de {name} finalizados."
+    },
+    "partial": "{error} (não finalizados: {count})"
+  },
+  "endTree": {
+    "title": "Finalizar a árvore de processos de {name}?",
+    "body": {
+      "one": "O PID {pid} e {count} processo filho serão finalizados. Os dados não salvos serão perdidos.",
+      "many": "O PID {pid} e seus {count} processos filhos serão finalizados. Os dados não salvos serão perdidos.",
+      "other": "O PID {pid} e seus {count} processos filhos serão finalizados. Os dados não salvos serão perdidos."
+    },
+    "bodyAlone": "O PID {pid} não tem processos filhos. Apenas este processo será finalizado.",
+    "done": {
+      "one": "{count} processo finalizado.",
+      "many": "{count} processos finalizados.",
+      "other": "{count} processos finalizados."
+    },
+    "partial": {
+      "one": "{count} processo finalizado; não foi possível finalizar {failed} (acesso negado ou já encerrado).",
+      "many": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou já encerrados).",
+      "other": "{count} processos finalizados; não foi possível finalizar {failed} (acesso negado ou já encerrados)."
+    },
+    "unchecked": "{count} processos finalizados; {failed} não foram finalizados, incluindo {unchecked} cujo estado crítico não pôde ser verificado.",
+    "failed": "Não foi possível finalizar a árvore de processos de {name}. {error}"
+  },
+  "priority": {
+    "confirmTitle": "Definir {name} com prioridade Tempo real?",
+    "confirmBody": "Processos em Tempo real executam antes das tarefas do sistema. Se um processo consumir todo o tempo do processador, o mouse e o teclado podem parar de responder.",
+    "confirm": "Definir como Tempo real",
+    "failed": "Não foi possível alterar a prioridade de {name}. {error}",
+    "downgraded": "A prioridade Tempo real requer privilégios de administrador; foi definida como “Alta”.",
+    "partial": {
+      "one": "Prioridade alterada em {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
+      "many": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
+      "other": "Prioridade alterada em {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+    },
+    "done": "A prioridade de {name} foi definida como “{priority}”.",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador. Processos protegidos ainda podem impedir a alteração de prioridade.",
+      "accessDeniedPrivileged": "O Windows negou a alteração, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "refused": "O Argus não permite esta alteração para este processo.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente."
+    }
+  },
+  "ioPriority": {
+    "failed": "Não foi possível alterar a prioridade de I/O de {name}. {error}",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador. Processos protegidos ainda podem impedir a alteração da prioridade de I/O.",
+      "accessDeniedPrivileged": "O Windows negou a alteração, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "refused": "O Argus não permite esta alteração para este processo.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+      "notFound": "{name} já foi encerrado."
+    },
+    "partial": {
+      "one": "Prioridade de I/O alterada em {count} processo; não foi possível alterar {failed}: {error}",
+      "many": "Prioridade de I/O alterada em {count} processos; não foi possível alterar {failed}: {error}",
+      "other": "Prioridade de I/O alterada em {count} processos; não foi possível alterar {failed}: {error}"
+    },
+    "done": "A prioridade de I/O de {name} foi definida como “{priority}”."
+  },
+  "memoryPriority": {
+    "failed": "Não foi possível alterar a prioridade de memória de {name}. {error}",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador; processos protegidos ainda podem permanecer inacessíveis.",
+      "accessDeniedPrivileged": "O Windows negou a alteração, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "refused": "O Argus não permite esta alteração para este processo.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+      "notFound": "{name} já foi encerrado."
+    },
+    "partial": {
+      "one": "Prioridade de memória alterada em {count} processo; não foi possível alterar {failed}: {error}",
+      "many": "Prioridade de memória alterada em {count} processos; não foi possível alterar {failed}: {error}",
+      "other": "Prioridade de memória alterada em {count} processos; não foi possível alterar {failed}: {error}"
+    },
+    "done": "A prioridade de memória de {name} foi definida como “{priority}”."
+  },
+  "efficiency": {
+    "on": {
+      "failed": "Não foi possível ativar o Modo de eficiência para {name}. {error}",
+      "partial": {
+        "one": "Modo de eficiência ativado para {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
+        "many": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
+        "other": "Modo de eficiência ativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+      },
+      "done": "Modo de eficiência ativado para {name}."
+    },
+    "off": {
+      "failed": "Não foi possível desativar o Modo de eficiência para {name}. {error}",
+      "partial": {
+        "one": "Modo de eficiência desativado para {count} processo; não foi possível alterar {failed} (acesso negado ou já encerrado).",
+        "many": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados).",
+        "other": "Modo de eficiência desativado para {count} processos; não foi possível alterar {failed} (acesso negado ou já encerrados)."
+      },
+      "done": "Modo de eficiência desativado para {name}."
+    },
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador. Processos protegidos ainda podem impedir a alteração do Modo de eficiência.",
+      "accessDeniedPrivileged": "O Windows negou a alteração, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "refused": "O Argus não permite esta alteração para este processo.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente."
+    }
+  },
+  "suspend": {
+    "title": "Suspender {name}?",
+    "body": "Todas as threads do PID {pid} serão interrompidas até que ele seja retomado. Suas janelas deixarão de responder e conexões de rede podem expirar; alguns programas (jogos, aplicativos com anticheat ou autoproteção) podem falhar.",
+    "bodyGroup": {
+      "one": "{count} processo de {name} será interrompido até ser retomado. Suas janelas deixarão de responder e conexões de rede podem expirar; alguns programas (jogos, aplicativos com anticheat ou autoproteção) podem falhar.",
+      "many": "Todos os {count} processos de {name} serão interrompidos até serem retomados. Suas janelas deixarão de responder e conexões de rede podem expirar; alguns programas (jogos, aplicativos com anticheat ou autoproteção) podem falhar.",
+      "other": "Todos os {count} processos de {name} serão interrompidos até serem retomados. Suas janelas deixarão de responder e conexões de rede podem expirar; alguns programas (jogos, aplicativos com anticheat ou autoproteção) podem falhar."
+    },
+    "confirm": "Suspender",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador; processos protegidos ainda podem permanecer inacessíveis.",
+      "accessDeniedPrivileged": "O Windows negou a operação, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "refused": "É um processo do sistema, congelado pelo Windows ou cuja suspensão faria a tela ou o Argus parar de responder.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+      "critical": "{name} é um processo crítico do sistema. Suspendê-lo faria o Windows parar de responder, portanto a ação foi bloqueada.",
+      "stillSuspended": "{name} ainda pode estar suspenso: algumas threads não puderam ser retomadas ou não foi possível ler seu estado. Tente novamente."
+    },
+    "on": {
+      "failed": "Não foi possível suspender {name}. {error}",
+      "partial": {
+        "one": "{count} processo suspenso; não foi possível suspender {failed}: {error}",
+        "many": "{count} processos suspensos; não foi possível suspender {failed}: {error}",
+        "other": "{count} processos suspensos; não foi possível suspender {failed}: {error}"
+      },
+      "done": "{name} suspenso."
+    },
+    "off": {
+      "failed": "Não foi possível retomar {name}. {error}",
+      "partial": {
+        "one": "{count} processo retomado; não foi possível retomar {failed}: {error}",
+        "many": "{count} processos retomados; não foi possível retomar {failed}: {error}",
+        "other": "{count} processos retomados; não foi possível retomar {failed}: {error}"
+      },
+      "done": "{name} retomado."
+    }
+  },
+  "ruleScope": {
+    "title": "Adicionar regra para todos os processos com este nome?",
+    "body": "As regras correspondem ao nome do executável {name}. A regra será aplicada a todos os processos com esse nome, independentemente do host ou caminho de instalação.",
+    "confirm": "Continuar para as configurações de regras"
+  },
+  "copied": "Copiado: {what}.",
+  "staleProcess": "As informações da instância do processo estão desatualizadas. Atualize e tente novamente.",
+  "copyWhat": {
+    "path": "caminho",
+    "name": "nome",
+    "imageName": "nome da imagem",
+    "commandLine": "linha de comando",
+    "details": "detalhes",
+    "version": "número da versão"
+  },
+  "dump": {
+    "writing": "Criando arquivo de despejo de memória de {name}…",
+    "done": "Arquivo de despejo de memória de {name} criado",
+    "failed": "Não foi possível criar o arquivo de despejo de memória de {name}. {error}",
+    "error": {
+      "accessDenied": "O acesso a {name} foi negado. Execute o Argus como administrador para criar o arquivo de despejo de memória; processos protegidos não podem ser despejados.",
+      "accessDeniedPrivileged": "{name} é protegido pelo Windows, portanto seu arquivo de despejo de memória não pode ser criado.",
+      "notFound": "{name} já foi encerrado.",
+      "refused": "Não é possível criar um arquivo de despejo de memória para {name}."
+    }
+  },
+  "debug": {
+    "title": "Depurar {name}?",
+    "body": "{debugger} será anexado ao PID {pid}. O processo pode ser pausado durante a depuração e ser encerrado ao finalizar; os dados não salvos serão perdidos.",
+    "started": "{debugger} iniciado para {name}.",
+    "failed": "Não foi possível depurar {name}. {error}",
+    "error": {
+      "accessDenied": "O acesso a {name} foi negado. Execute o Argus como administrador para depurá-lo; processos protegidos não podem ser depurados.",
+      "accessDeniedPrivileged": "{name} é protegido pelo Windows e não pode ser depurado.",
+      "notFound": "{name} já foi encerrado.",
+      "refused": "Não é possível depurar {name}: enquanto estiver pausado, a tela ou o Argus para de responder.",
+      "critical": "{name} é um processo crítico do sistema. Se ele encerrar ao final da depuração, o Windows falhará, portanto a ação foi bloqueada.",
+      "criticalityUnknown": "Não foi possível verificar se {name} é um processo crítico do sistema. A depuração foi bloqueada."
+    }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "Finalizar {count} processo selecionado?",
+        "many": "Finalizar {count} processos selecionados?",
+        "other": "Finalizar {count} processos selecionados?"
+      },
+      "body": "Inclui {names}. Os dados não salvos serão perdidos.",
+      "done": {
+        "one": "{count} processo finalizado.",
+        "many": "{count} processos finalizados.",
+        "other": "{count} processos finalizados."
+      }
+    },
+    "suspend": {
+      "title": {
+        "one": "Suspender {count} processo selecionado?",
+        "many": "Suspender {count} processos selecionados?",
+        "other": "Suspender {count} processos selecionados?"
+      },
+      "body": "Inclui {names}. Eles serão interrompidos até serem retomados. Suas janelas deixarão de responder e conexões de rede podem expirar; alguns programas (jogos, aplicativos com anticheat ou autoproteção) podem falhar.",
+      "on": {
+        "failed": "Não foi possível suspender os processos selecionados. {error}",
+        "done": {
+          "one": "{count} processo suspenso.",
+          "many": "{count} processos suspensos.",
+          "other": "{count} processos suspensos."
+        }
+      },
+      "off": {
+        "failed": "Não foi possível retomar os processos selecionados. {error}",
+        "done": {
+          "one": "{count} processo retomado.",
+          "many": "{count} processos retomados.",
+          "other": "{count} processos retomados."
+        }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Definir {count} processo selecionado com prioridade Tempo real?",
+        "many": "Definir {count} processos selecionados com prioridade Tempo real?",
+        "other": "Definir {count} processos selecionados com prioridade Tempo real?"
+      },
+      "failed": "Não foi possível alterar a prioridade dos processos selecionados. {error}",
+      "done": {
+        "one": "A prioridade de {count} processo foi definida como “{priority}”.",
+        "many": "A prioridade de {count} processos foi definida como “{priority}”.",
+        "other": "A prioridade de {count} processos foi definida como “{priority}”."
+      }
+    },
+    "ioPriority": {
+      "failed": "Não foi possível alterar a prioridade de I/O dos processos selecionados. {error}",
+      "done": {
+        "one": "A prioridade de I/O de {count} processo foi definida como “{priority}”.",
+        "many": "A prioridade de I/O de {count} processos foi definida como “{priority}”.",
+        "other": "A prioridade de I/O de {count} processos foi definida como “{priority}”."
+      }
+    },
+    "memoryPriority": {
+      "failed": "Não foi possível alterar a prioridade de memória dos processos selecionados. {error}",
+      "done": {
+        "one": "A prioridade de memória de {count} processo foi definida como “{priority}”.",
+        "many": "A prioridade de memória de {count} processos foi definida como “{priority}”.",
+        "other": "A prioridade de memória de {count} processos foi definida como “{priority}”."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "Não foi possível ativar o Modo de eficiência para os processos selecionados. {error}",
+        "done": {
+          "one": "Modo de eficiência ativado para {count} processo.",
+          "many": "Modo de eficiência ativado para {count} processos.",
+          "other": "Modo de eficiência ativado para {count} processos."
+        }
+      },
+      "off": {
+        "failed": "Não foi possível desativar o Modo de eficiência para os processos selecionados. {error}",
+        "done": {
+          "one": "Modo de eficiência desativado para {count} processo.",
+          "many": "Modo de eficiência desativado para {count} processos.",
+          "other": "Modo de eficiência desativado para {count} processos."
+        }
+      }
+    }
+  },
+  "window": {
+    "failed": "Não foi possível controlar a janela de {name}. {error}",
+    "error": {
+      "accessDenied": "Acesso negado. Execute o Argus como administrador e tente novamente.",
+      "accessDeniedPrivileged": "A janela recusou a operação, mesmo com privilégios de administrador.",
+      "windowRejected": "A janela recusou a operação.",
+      "notFound": "A janela foi fechada ou o processo foi encerrado.",
+      "refused": "O Argus não permite controlar esta janela."
+    }
+  }
+}

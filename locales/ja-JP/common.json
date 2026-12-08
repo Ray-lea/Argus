@@ -69,7 +69,8 @@
     "koKR": "한국어",
     "frFR": "Français",
     "ruRU": "Русский",
-    "trTR": "Türkçe"
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)"
   },
   "build": {
     "development": "開発版",

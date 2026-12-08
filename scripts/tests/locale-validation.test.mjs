@@ -20,8 +20,8 @@ test("native and desktop catalogs cannot define the same key", () => {
   assert.deepEqual(sharedKeys(["host.items.other"], ["host.items"]), ["host.items.other"]);
   assert.deepEqual(sharedKeys(["startup.changed", "startup.blocked.unavailable"], ["startup.changed.title", "startup.unavailable"]), []);
 });
-test("singular words cannot stand in for every French or Russian one count", () => {
-  for (const locale of ["fr-FR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
+test("singular words cannot stand in for every French, Portuguese or Russian one count", () => {
+  for (const locale of ["fr-FR", "pt-BR", "ru-RU", "ja-JP", "zh-CN"]) assert.equal(maySpellOne(locale), false);
   for (const locale of ["en-US", "de-DE", "es-ES", "tr-TR"]) assert.equal(maySpellOne(locale), true);
 });
 

@@ -41,6 +41,7 @@ pub fn register() {
     register!(FrFr, "fr-FR");
     register!(RuRu, "ru-RU");
     register!(TrTr, "tr-TR");
+    register!(PtBr, "pt-BR");
 }
 
 #[cfg(test)]

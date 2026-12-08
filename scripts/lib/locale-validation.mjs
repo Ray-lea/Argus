@@ -34,7 +34,7 @@ export function technicalLiterals(source) {
   ]);
 }
 export function maySpellOne(locale) {
-  // French includes zero; Russian includes 21, 31, etc. in category "one".
+  // French and Brazilian Portuguese include zero; Russian includes 21, 31, etc. in category "one".
   return ["en-US", "de-DE", "es-ES", "tr-TR"].includes(locale);
 }
 

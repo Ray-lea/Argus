@@ -1,0 +1,130 @@
+{
+  "loadingProcesses": "Lendo processos…",
+  "nav": {
+    "expand": "Expandir navegação",
+    "collapse": "Recolher navegação",
+    "resize": "Redimensionar a barra de navegação"
+  },
+  "page": {
+    "processes": "Processos",
+    "performance": "Desempenho",
+    "services": "Serviços",
+    "startup": "Inicialização",
+    "network": "Conexões",
+    "history": "Histórico",
+    "components": "Componentes",
+    "settings": "Configurações",
+    "about": "Sobre"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Administrador",
+    "adminHint": "O Argus está sendo executado como administrador e pode visualizar e finalizar quase todos os processos",
+    "service": "Serviço privilegiado",
+    "serviceHint": "O Argus é executado como usuário padrão; o serviço privilegiado realiza o que requer privilégios de administrador",
+    "standard": "Usuário padrão",
+    "standardHint": "Alguns processos do sistema exigem privilégios de administrador para leitura ou finalização"
+  },
+  "interval": {
+    "label": "Taxa de atualização",
+    "option": "A cada {seconds} s"
+  },
+  "background": {
+    "confirm": {
+      "minimized": {
+        "title": "Atualizar com mais frequência quando minimizado?",
+        "body": "Enquanto a janela estiver minimizada, o Argus coletará dados de todos os processos e sensores a cada {seconds} s. Intervalos menores que 5 segundos aumentam sensivelmente o uso de CPU e o consumo de energia, especialmente na bateria. O histórico e as regras funcionam bem no padrão de 5 segundos."
+      },
+      "tray": {
+        "title": "Atualizar com mais frequência na bandeja do sistema?",
+        "body": "Enquanto estiver oculto na bandeja do sistema, o Argus coletará dados de todos os processos e sensores a cada {seconds} s. Intervalos menores que 5 segundos aumentam sensivelmente o uso de CPU e o consumo de energia, especialmente na bateria. O histórico e as regras funcionam bem no padrão de 5 segundos."
+      },
+      "accept": "Usar {seconds} s mesmo assim"
+    },
+    "notice": {
+      "minimized": "Enquanto a janela esteve minimizada, o Argus atualizou a cada {to} s em vez de a cada {from} s para economizar recursos.",
+      "tray": "Enquanto o Argus esteve na bandeja do sistema, ele atualizou a cada {to} s em vez de a cada {from} s para economizar recursos.",
+      "adjust": "Ajustar",
+      "quiet": "Não lembrar novamente"
+    }
+  },
+  "pause": "Pausar atualizações",
+  "resume": "Retomar atualizações",
+  "window": {
+    "onTop": "Sempre no topo",
+    "onTopOff": "Desativar sempre no topo"
+  },
+  "more": {
+    "label": "Mais ações",
+    "runTask": "Executar nova tarefa…",
+    "fileLock": "Encontrar processos usando um arquivo…",
+    "fileLockDetail": "Ou arraste arquivos",
+    "exportCsv": "Exportar página atual como CSV…",
+    "csvFile": "Arquivos CSV",
+    "csvSaved": "Arquivo CSV exportado.",
+    "csvFailed": "Não foi possível salvar o arquivo CSV. Verifique se a pasta tem permissão de gravação e se o arquivo não está em uso.",
+    "csvRows": {
+      "one": "{count} linha",
+      "many": "{count} linhas",
+      "other": "{count} linhas"
+    }
+  },
+  "details": {
+    "label": "Painel de detalhes",
+    "mode": {
+      "open": "Sempre mostrar",
+      "auto": "Mostrar ao selecionar um processo",
+      "closed": "Ocultar"
+    },
+    "current": "Painel de detalhes: {mode}",
+    "next": "Clique para “{mode}”; clique com o botão direito para escolher"
+  },
+  "search": {
+    "processes": "Pesquisar nome, PID, caminho ou serviço",
+    "clear": "Limpar pesquisa"
+  },
+  "viewMode": {
+    "apps": {
+      "label": "Aplicativos"
+    },
+    "tree": {
+      "label": "Árvore"
+    },
+    "list": {
+      "label": "Lista"
+    }
+  },
+  "status": {
+    "threads": "Threads",
+    "handles": "Identificadores",
+    "cached": "Em cache",
+    "pagedPool": "Pool paginado",
+    "uptime": "Tempo de atividade",
+    "orderHeld": "Ordenação pausada",
+    "orderHeldHint": "O ponteiro está sobre a lista de processos: as linhas mantêm sua posição enquanto os valores são atualizados, e serão reordenadas quando o ponteiro sair da lista.",
+    "paused": "Atualizações pausadas",
+    "holdHint": "Segure Ctrl na página Processos ou Desempenho para pausar brevemente",
+    "interval": "Atualiza a cada {seconds} s",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nClique para ver as novidades desta versão; clique com o botão direito para copiar o número da versão"
+  },
+  "star": {
+    "title": "Dê uma estrela ao Argus no GitHub",
+    "body": "O Argus é gratuito e de código aberto. Uma estrela no GitHub ajuda mais pessoas a encontrá-lo e incentiva o desenvolvimento contínuo.",
+    "open": "Dar estrela no GitHub",
+    "quiet": "Não lembrar novamente",
+    "off": "Lembrete de estrela desativado. Ele pode ser reativado em Configurações.",
+    "settings": "Abrir Configurações"
+  },
+  "portable": {
+    "title": "Esta é a versão portátil",
+    "body": "Ela não possui atualizações no aplicativo, atalho no menu Iniciar nem entrada de desinstalação, e não atualiza o serviço privilegiado nem a substituição do Gerenciador de Tarefas junto com o Argus. A versão instalada é recomendada para o uso diário; as configurações e o histórico atuais serão mantidos.",
+    "website": "Baixar pelo site",
+    "github": "Baixar pelo GitHub"
+  },
+  "pickWindow": {
+    "label": "Localizar processo da janela",
+    "hint": "Pressione e arraste até uma janela, depois solte para localizar o processo",
+    "dragNotice": "Pressione e arraste a mira até uma janela de destino, depois solte para localizar o processo."
+  }
+}
