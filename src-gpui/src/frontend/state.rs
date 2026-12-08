@@ -355,6 +355,8 @@ pub(in crate::frontend) struct ColorPickerState {
     pub sat: f32,
     pub val: f32,
     pub drag: Option<ColorDrag>,
+    /// Whether the hex field has a user edit not yet submitted.
+    pub hex_dirty: bool,
 }
 
 /// The installed font families the font dialog lists, read off the

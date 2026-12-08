@@ -348,6 +348,8 @@ impl Desktop {
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
                 if settings {
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(Some(window), cx);
                 }
@@ -375,6 +377,8 @@ impl Desktop {
                         }
                         _ => false,
                     };
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     if restored_monitor {
                         self.sync_monitors(Some(window), cx);

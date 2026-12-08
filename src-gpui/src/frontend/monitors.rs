@@ -1045,13 +1045,14 @@ impl Desktop {
             thresholds.clone().apply(&mut settings.thresholds);
         }
         if let Some(patch) = self.monitors.queued.take_next() {
-            self.request(
-                patch.into_command(),
-                Some(Answer::Settings),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
+            let command = patch.into_command();
+            let meta = crate::app_command::RequestMeta::default();
+            if self.settings_queue.waiting() > 0 {
+                // A patch moved here earlier must be saved first.
+                self.settings_queue.push(command, meta);
+            } else {
+                self.request(command, Some(Answer::Settings), meta, window, cx);
+            }
         }
     }
 

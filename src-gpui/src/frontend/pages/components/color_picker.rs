@@ -159,10 +159,19 @@ impl Desktop {
         self.subscriptions.push(cx.subscribe_in(
             &input,
             window,
-            |this, state, event, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
-                    this.apply_hex_input(state, matches!(event, InputEvent::Blur), window, cx);
+            |this, state, event, window, cx| match event {
+                InputEvent::Change => {
+                    if let Some(picker) = this.overlay.color_picker.as_mut() {
+                        picker.hex_dirty = true;
+                    }
                 }
+                InputEvent::PressEnter { .. } => {
+                    this.apply_hex_input(state, false, true, window, cx);
+                }
+                InputEvent::Blur => {
+                    this.apply_hex_input(state, true, false, window, cx);
+                }
+                _ => {}
             },
         ));
         let picker_window = window.window_handle();
@@ -180,7 +189,7 @@ impl Desktop {
                     && input.read(cx).focus_handle(cx).is_focused(window)
                 {
                     let _ = desktop.update(cx, |this, cx| {
-                        this.apply_hex_input(&input, true, window, cx);
+                        this.apply_hex_input(&input, true, true, window, cx);
                     });
                 }
             }));
@@ -194,20 +203,32 @@ impl Desktop {
         &mut self,
         input: &Entity<InputState>,
         restore_invalid: bool,
+        explicit: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(picker) = self.overlay.color_picker else {
             return;
         };
+        // Blur and dismissal only submit a new edit. Enter and Tab may
+        // explicitly retry a previously submitted color after a save fails.
+        if !explicit && !picker.hex_dirty {
+            return;
+        }
         let raw = input.read(cx).value().to_string();
         let Some(rgb) = parse_hex_color(&raw) else {
             if restore_invalid {
                 let saved = self.target_hex(picker.target).to_owned();
                 input.update(cx, |state, cx| state.set_value(saved, window, cx));
+                if let Some(open) = self.overlay.color_picker.as_mut() {
+                    open.hex_dirty = false;
+                }
             }
             return;
         };
+        if let Some(open) = self.overlay.color_picker.as_mut() {
+            open.hex_dirty = false;
+        }
         let normalized = format_hex(rgb);
         if raw != normalized {
             input.update(cx, |state, cx| {
@@ -276,6 +297,7 @@ impl Desktop {
         }
         let target = open.target;
         let hex = format_hex(hsv_to_rgb(open.hue, open.sat, open.val));
+        open.hex_dirty = false;
         self.apply_target_hex(target, hex, window, cx);
         cx.notify();
     }
@@ -287,7 +309,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if submit_input && let Some(input) = self.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
-            self.apply_hex_input(&input, false, window, cx);
+            self.apply_hex_input(&input, false, false, window, cx);
         }
         if let Some(picker) = self.overlay.color_picker.take() {
             self.focus_for(anchor_id(picker.target), cx)
@@ -344,6 +366,7 @@ impl Desktop {
                     sat,
                     val,
                     drag: None,
+                    hex_dirty: false,
                 });
                 let input = this.hex_input(&current, window, cx);
                 input.update(cx, |state, cx| {
