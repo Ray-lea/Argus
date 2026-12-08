@@ -328,6 +328,8 @@ fn write_failure_actions(service: &Service) {
             argus_core::diagnostics::code(win(error)),
         );
     }
+    // The flag takes effect the next time the system is started, so until that
+    // boot only a crash queues the actions. The array above has no such delay.
     let flag = SERVICE_FAILURE_ACTIONS_FLAG {
         fFailureActionsOnNonCrashFailures: BOOL::from(true),
     };
