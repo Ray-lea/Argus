@@ -17,6 +17,11 @@ pub(super) trait ScmControl {
     fn registered(&mut self) -> Result<Option<PathBuf>>;
     fn running(&mut self) -> Result<bool>;
     fn stop(&mut self) -> Result<()>;
+    /// Starts the service. It runs the image the registration names, so a
+    /// failure recovery restart the SCM had queued starts that one too: every
+    /// caller points the registration at the image it wants before it stops
+    /// anything (`change`), or replaces the image in place under a name that
+    /// never changes (`swap`).
     fn start(&mut self) -> Result<()>;
     /// Registers the service, naming `image`.
     fn create(&mut self, image: &Path) -> Result<()>;
@@ -159,6 +164,10 @@ const DENIED_WAIT: Duration = Duration::from_secs(30);
 const DENIED_RETRY: Duration = Duration::from_secs(2);
 
 pub(super) fn start(service: &Service) -> Result<()> {
+    // Running counts as started: the callers point the registration at the
+    // image they want before they get here, so whatever is up runs that image,
+    // whether this call, an earlier attempt of the caller or an SCM restart
+    // queued for a failure started it.
     if query(service)?.dwCurrentState == SERVICE_RUNNING {
         return Ok(());
     }
@@ -168,8 +177,9 @@ pub(super) fn start(service: &Service) -> Result<()> {
         || std::thread::sleep(DENIED_RETRY),
         || match unsafe { StartServiceW(service.0, None) }.map_err(win) {
             // 1056: something started the service between the check above and
-            // this call, such as a restart the SCM had queued. What has to run
-            // is starting, so this is not a failure.
+            // this call, such as a restart the SCM had queued. The
+            // registration names the image wanted here, so that is what
+            // started, and this is not a failure.
             Err(1056) => Ok(()),
             other => other,
         },

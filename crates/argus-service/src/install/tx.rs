@@ -279,13 +279,22 @@ fn change<S: ScmControl + ImageStore + OwnerStore>(
         }
         return Ok(());
     };
-    system.stop()?;
-    if let Err(error) = system.point(new).and_then(|_| system.start()) {
+    // The registration is pointed before anything is stopped. A restart the SCM
+    // queued for a failure before the update runs at its delay, after the stop
+    // as easily as before it, and starts whatever the registration names at
+    // that moment. Pointed first, that is the image being installed, and the
+    // start below only has to wait for it. Pointed after, it would be the image
+    // being replaced: it would come back up under a registration naming the
+    // new one, and a start finding it running could not tell them apart.
+    system.point(new)?;
+    if let Err(error) = system.stop().and_then(|()| system.start()) {
         // An image that is gone is nothing to go back to: a new one that
-        // got registered stays, and may start the next time.
+        // got registered stays, and may start the next time. Going back names
+        // `old` first, for the same reason, and even when the service refuses
+        // to stop: what runs then is what the registration has to name.
         if system.present(old) {
-            system.stop()?;
             system.point(old)?;
+            system.stop()?;
             if was_running {
                 system.start()?;
             }
