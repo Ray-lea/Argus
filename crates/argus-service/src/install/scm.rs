@@ -351,13 +351,24 @@ fn write_failure_actions(service: &Service) {
 /// would otherwise leave the SCM a restart it runs after the rollback, on the
 /// image the rollback restores. The clear happens before the replacement runs,
 /// so no failure of its own is ever measured against a policy.
+///
+/// A restart the SCM queued for a failure before the update is not cancelled by
+/// this: a queued restart cannot be cancelled, and the documentation's only way
+/// to keep one from running is to disable the service, which an update must not
+/// leave behind.
 fn clear_failure_actions(service: &Service) {
+    // Zero actions with a pointer is what deletes the array and the reset
+    // period; with a null pointer the SCM ignores both, leaving them in place.
+    let mut none = [SC_ACTION {
+        Type: SC_ACTION_NONE,
+        Delay: 0,
+    }];
     let failure = SERVICE_FAILURE_ACTIONSW {
         dwResetPeriod: 0,
         lpRebootMsg: PWSTR(std::ptr::null_mut()),
         lpCommand: PWSTR(std::ptr::null_mut()),
         cActions: 0,
-        lpsaActions: std::ptr::null_mut(),
+        lpsaActions: none.as_mut_ptr(),
     };
     let result = unsafe {
         ChangeServiceConfig2W(
